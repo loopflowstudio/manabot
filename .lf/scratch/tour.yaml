@@ -1,37 +1,39 @@
-at: db2cebc3e9b380f6f295c1749ef35255aaeac271
+at: c3cc41af094d0606e87eb89eb8e43e779e459b84
 first:
   - path: docs/engine.md
-    why: How a casting permission sets payment
-  - path: managym/cards/src/hob.rs
-    why: The 32 cards and the rules they compose
-  - path: managym/state/src/ability.rs
-    why: Target groups, entry modifications, and linked abilities
-  - path: managym/state/src/card.rs
-    why: Gift costs, inherited abilities, and trigger doubling
-  - path: managym/state/src/permission.rs
-    why: Life-for-mana-value alternative casting cost
-  - path: managym/src/flow/cast_permission.rs
-    why: Price the face chosen for casting
-  - path: managym/src/flow/resolution.rs
-    why: Resolve exchanges, attachments, and conditional counterspell exile
-  - path: managym/src/flow/layers.rs
-    why: Apply hone counters and inherit donor abilities
-  - path: managym/src/flow/stabilization.rs
-    why: Release links when an acquired set disappears
-  - path: managym/src/flow/identity.rs
-    why: Capture layered characteristics as a permanent leaves
-  - path: managym/src/flow/triggers.rs
-    why: Double triggers and share their captured source
-  - path: managym/cards/tests/cards/hob.rs
-    why: Exercise the cards through player decisions
-  - path: managym/src/flow/target_authority_tests.rs
-    why: Fork trigger placement after a source reenters
-  - path: managym/examples/bench_states/hob.rs
-    why: Construct the six measured positions
-  - path: .lf/scratch/plan.md
-    why: Check behavior, handoff results, and measured search costs
-hide:
+    why: Play through empty combat with a castable instant
+  - path: docs/academy.md
+    why: Academy stops and Full Control during combat
+  - path: managym/src/flow/combat.rs
+    why: Remember an attacker after its combat row disappears
+  - path: managym/src/state/hash.rs
+    why: Removed attackers distinguish otherwise identical combat states
+  - path: managym/src/flow/tick.rs
+    why: One skip decision serves progression and prediction
+  - path: managym/src/flow/game.rs
+    why: Advance from the current or last skipped step
+  - path: managym/tests/rules/cr_508_attackers.rs
+    why: Exact step sequences after declaration, entry, and removal
+  - path: managym/src/flow/step_skip_tests.rs
+    why: Compare predicted steps with actual priority windows
+  - path: managym/src/agent/public_facts/tests.rs
+    why: Skipped steps produce no public facts
+  - path: tests/model/test_scene_board.py
+    why: Scene reports the next combat step
+  - path: managym/cards/tests/cards/tla.rs
+    why: Lion-Turtle restrictions at the intended combat steps
+  - path: managym/perf/baseline.json
+    why: Adopted CI Engine Budget reference for CR 508.8
+  - path: conformance/README.md
+    why: Seeded games and authored replay results
   - path: managym/academy/fixtures/
-    why: Regenerated opening positions use the expanded catalog
-  - path: managym/tests/fixtures/scryfall_cards.json
-    why: Appended Scryfall printing rows for the 32 cards
+    why: Live openings omit skipped priority passes
+  - path: tests/fixtures/current-capacity-w17-smart-payment.json
+    why: Capacity tapes drop 92 skipped empty-combat passes
+hide:
+  - path: conformance/semantic-kernel-w17-v6/evidence-hob-4-adventures-skip-empty-combat.json
+    why: Regenerated digests summarized in the conformance README
+  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-hob-4-adventures-skip-empty-combat.json
+    why: Generated authority ledger with the original Commands
+  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-hob-4-adventures-skip-empty-combat.json
+    why: Generated checkpoints for the three authored replay surfaces

@@ -54,8 +54,11 @@ fn cr_510_negative_no_attacker_means_no_player_damage() {
     s.decline_attack();
 
     let life_before = s.life(1);
-    s.advance_to_active_step(0, StepKind::CombatDamage);
+    assert_eq!(s.current_step(), StepKind::DeclareAttackers);
+    s.pass_priority();
+    s.pass_priority();
 
+    assert_eq!(s.current_step(), StepKind::EndOfCombat);
     assert_eq!(s.life(1), life_before);
 }
 

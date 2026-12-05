@@ -1,127 +1,211 @@
-<h1>MTG-707 concept review: HOB 4 as built</h1>
+<h1>MTG-660 concept review 2 (built): the rule and the code line up; nothing to change in the engine</h1>
 
-<p><strong>Area taken.</strong> The whole Task against its base (<code>196824659b</code>, synced to
-<code>31a2adc5c3</code>): 32 Hobbit cards and the twelve shared mechanisms under them
-(<code>M1</code>–<code>M12</code>), followed from card definitions through <code>managym/state</code>
-rules types, targeting, triggers, layers and the cast-permission view that policy, LLM text and Academy read.
-The use: a card author composes HOB-style cards from native verbs, and self-play and Academy players cast
-Adventures, flashback spells and exiled cards, promise gifts and equip. This is the second pass, rewritten at <code>02d1c64202</code> after slice 7;
-the first pass is in <code>2223ea31d2</code>.</p>
+<p><strong>Area taken.</strong> How the engine decides which steps of a turn are played and how a combat
+remembers that it had attackers, with the whole CR 508.8 change in it, read against its base
+<code>23f3098b02</code>. The use is ordinary training, search and Academy games on <code>managym</code>, where
+many combats have no attackers. I also followed the change out to its consumers: Scene's
+<code>step_after_passes</code>, the public fact log, Academy stops and fixtures, and the conformance receipts.</p>
 
-<p><strong>Verdict.</strong> The concepts line up. Slice 7 (<code>93a53cb30a</code>) fixed both
-this-Task findings from the previous pass: the four within-clause target booleans are one
-<code>TargetsTogether</code> enum with one checker, and trigger doubling reads its scope through the shared
-static-scope matcher. All three review targets hold. The one remaining mismatch, the cast-permission view's
-cost booleans (finding 3), is a separate outcome that needs a person's approval for a published-surface change.
-Nothing more to fix on this Task.</p>
+<p><strong>Verdict.</strong> The built change is the design review 1 asked for: one stored fact with one writer,
+one skip predicate with one owner. Review targets 1 to 3 hold. Target 4 holds for the focused suites and is
+open for the full suites, which have not run because the branch has no PR yet. The two findings are about
+the conformance directory this change had to re-record, not about the rule; both are separate outcomes.</p>
 
 <h2>Review targets</h2>
+
 <table>
-<thead><tr><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
-<tbody>
-<tr><td>One <code>together: Option&lt;TargetsTogether&gt;</code>, one checker for announcement, partner pruning and resolution</td><td>yes</td><td><code>git grep</code> for the four old names finds only <code>token_renames.rs</code>. <code>Game::targets_hold_together</code> is called from <code>triggers.rs:603</code> (announcement, which partner pruning in <code>play.rs:2981</code> reuses through <code>can_add_clause_target</code>) and <code>resolution.rs:1533</code>. Pinned pilot passes on the rebuilt extension (it was left to CI in slice 7).</td></tr>
-<tr><td>No <code>unreachable!</code> or per-scope match in <code>additional_trigger_times</code>; <code>OtherYouControl</code> doubles another creature's trigger, not its own</td><td>yes</td><td>It calls <code>matches_static_scope</code> with a predicate closure that reads live state or LKI; <code>target_authority_tests::other_you_control_doubles_another_permanents_trigger_not_its_own</code> exists. The <code>Attached</code> arm now finds a host that just left through LKI, which is correct for CR 603.10a and shared with every other static.</td></tr>
-<tr><td>Gollum's ETB fizzles when its only target leaves</td><td>yes</td><td><code>hob::gollum_the_abandoned_enter_trigger_fizzles_when_its_target_leaves</code>.</td></tr>
-</tbody>
+  <thead><tr><th>Target</th><th>Met?</th><th>What I saw</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>1. One fact, <code>attacker_removed</code>, one writer; same field in the hash; hash version 42</td>
+      <td>yes</td>
+      <td>The only write is in <code>CombatState::remove_from_combat</code>, inside the branch that deletes an
+      attacker row. Nothing writes it at the declaration commit or in <code>install_permanent</code>.
+      <code>CanonicalCombat</code> carries the same name with the same skip rule.
+      <code>MATCH_STATE_HASH_VERSION</code> is 42.</td>
+    </tr>
+    <tr>
+      <td>2. One predicate in <code>skipped_step</code> returning <code>Some(step)</code> for both steps; doc names CR 508.8</td>
+      <td>yes</td>
+      <td><code>skipped_without_attackers</code> covers both steps and the doc comment names CR 614.10 and
+      CR 508.8.</td>
+    </tr>
+    <tr>
+      <td>3. Directed tests that would fail if the feature broke</td>
+      <td>yes</td>
+      <td>All seven cases are present. The public-fact test runs both <code>skip_trivial</code> modes with a
+      castable Lightning Bolt and asserts the cast is offered at every visited step. The Teferi's Protection
+      test checks the removed attacker's combat, the hash difference and the reset in the additional combat
+      in one walk. The entering-attacking test checks the damage landed (life 19).</td>
+    </tr>
+    <tr>
+      <td>4. Full Rust debug suite, re-records, public API check, targeted Python suites</td>
+      <td>partly</td>
+      <td>Focused Rust and Python suites, the semantic and authored re-records and the public API check
+      passed (plan, Passes). Not run: the full Rust workspace and the Academy browser suites, left for CI,
+      and there is no PR for this branch yet. Clippy with warnings denied stops on seven lints in
+      <code>managym/state</code> whose sources match the base. The plan's
+      <code>public_commitment_parity verify</code> line cannot pass on the base or on this branch
+      (finding 1).</td>
+    </tr>
+  </tbody>
 </table>
 
-<h2>Concepts people work with vs. the code</h2>
+<h2>Walking it</h2>
+
+<p>A person plays a turn with no attack. They pass in beginning of combat and in declare attackers, and the
+game is in end of combat. Nothing to configure and nothing new to learn. With an instant in hand the two
+empty windows no longer appear, in either <code>skip_trivial</code> mode.</p>
+
+<p>The failure real play meets is an attacker that stops attacking before blockers. Death and bounce keep the
+row, so the combat is visibly non-empty. Phasing out and control change delete the row, and that is where
+the flag is set:</p>
+
+<lf-diff path="managym/src/flow/combat.rs"></lf-diff>
+
+<p>The rule has one owner, shared by turn progression and by the policy input:</p>
+
+<lf-diff path="managym/src/flow/tick.rs"></lf-diff>
+
+<h2>Do the concepts line up?</h2>
+
 <table>
-<thead><tr><th>What a person knows</th><th>Code concept</th><th>Lines up</th><th>Note</th></tr></thead>
-<tbody>
-<tr><td>Adventure: cast the spell, then cast the creature from exile</td><td><code>InsetSpell::Adventure</code>, <code>PlayGrant</code> (on-adventure)</td><td>yes</td><td>Unchanged; four HOB Adventures compose it.</td></tr>
-<tr><td>Flashback, "if cast from a graveyard"</td><td><code>StaticAbility::Flashback</code>, <code>Condition::CastFrom</code></td><td>yes</td><td><code>hob_flashback_spell</code> names the frame three cards share.</td></tr>
-<tr><td>Gift a Treasure, "if the gift was promised"</td><td><code>AdditionalCost::Gift(GiftKind)</code>, <code>CastOption::Gift</code> on <code>KickerChoice</code></td><td>yes</td><td>One optional-cost choice, named by its <code>CastOption</code>; gift delivered before the spell's effects.</td></tr>
-<tr><td>"Players can't cast spells this turn"</td><td><code>Modification::CantCast</code> → <code>CastProhibition</code></td><td>yes</td><td>Static <code>CantCast</code> and the turn-long record feed one prohibition check (<code>source</code> now optional).</td></tr>
-<tr><td>Pay life equal to mana value instead</td><td><code>PlayCost::PayLifeManaValue</code></td><td>yes</td><td>One cost variant priced by <code>PlayPermission::life_cost</code>.</td></tr>
-<tr><td>Counter it; exile it if it's a permanent spell</td><td><code>Effect::Counter { exile_if }</code>, <code>EventBinding::Countered.exiled</code></td><td>yes</td><td>Read on the stack, so an Adventure sorcery is not a permanent spell.</td></tr>
-<tr><td>Exchange control</td><td><code>Effect::ExchangeControl</code></td><td>yes</td><td>Two indefinite control records.</td></tr>
-<tr><td>Two target permanents that share a card type</td><td><code>TargetRequirement.together: Option&lt;TargetsTogether&gt;</code></td><td>yes</td><td>One enum for all four within-clause relations; clause text names each one.</td></tr>
-<tr><td>"They're Food artifacts" as they enter</td><td><code>Effect::Move.entry_modifications</code> → <code>ZoneEntry</code></td><td>yes</td><td>Replaced the one-off <code>add_type</code>.</td></tr>
-<tr><td>Return an Aura attached to a creature</td><td><code>Effect::Move.attach_to: AttachHost</code></td><td>yes</td><td>Same CR 303.4g entry gate as Aura spells.</td></tr>
-<tr><td>"You may attach", "Equipment attached this way"</td><td><code>Effect::Attach { optional }</code>, <code>attach_permanent_to → bool</code>, <code>Moved</code></td><td>yes</td><td>Already-attached does nothing (CR 701.3b).</td></tr>
-<tr><td>Hone counters</td><td><code>CounterKind::Hone</code>, <code>modifies_pt</code></td><td>yes</td><td>Layer 7c, survives ability loss.</td></tr>
-<tr><td>Flash / extra land "as long as …"</td><td><code>CastSpellsAsThoughFlash { condition }</code>, <code>ControllerHas { condition }</code></td><td>yes</td><td>Same optional-condition shape <code>StaticKeywordGrant</code> already uses.</td></tr>
-<tr><td>Can't attack</td><td><code>Restriction::CantAttack</code></td><td>yes</td><td>Badge in Academy and protocol schemas.</td></tr>
-<tr><td>"Equipped creature's triggered abilities trigger an additional time"</td><td><code>TriggersAdditionalTime(StaticScope)</code></td><td>yes</td><td>Every scope answered by <code>matches_static_scope</code>.</td></tr>
-<tr><td>Has the activated abilities of Elf cards in your graveyard</td><td><code>HasActivatedAbilitiesOf { source, predicate }</code>, <code>GrantKey.donor</code></td><td>yes</td><td>Graveyard and exiled-with share one owner; links die with the donor appearance.</td></tr>
-<tr><td>What it costs to cast this exiled card</td><td><code>CastPermissionData</code> flags <code>waterbend</code>, <code>foretold</code>, <code>pay_life</code></td><td><strong>no</strong></td><td>One enum on the rules side, booleans per variant on the view; free and fixed-mana grants have none (finding 3).</td></tr>
-</tbody>
+  <thead><tr><th>What a person knows</th><th>Code concept (built)</th><th>Lines up?</th><th>Comment</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>"Nobody attacked, so combat goes straight to its end"</td>
+      <td><code>Game::skipped_step</code>, read by <code>skip_steps_if_required</code> and <code>step_after_passes</code></td>
+      <td>yes</td>
+      <td>One authority. Scene's column and the step actually entered agree in the Rust and Python tests.</td>
+    </tr>
+    <tr>
+      <td>"This combat had an attacker"</td>
+      <td><code>CombatState::had_attackers()</code> = rows present or <code>attacker_removed</code></td>
+      <td>yes</td>
+      <td>One derived question over one stored fact. The rows stay the record of who attacked.</td>
+    </tr>
+    <tr>
+      <td>"A creature came in attacking" (CR 508.4)</td>
+      <td>the <code>attack_targets</code> row pushed by <code>install_permanent</code></td>
+      <td>yes</td>
+      <td>No extra code; the directed test goes through the row.</td>
+    </tr>
+    <tr>
+      <td>Players still get a window in declare attackers (CR 508.2)</td>
+      <td>unchanged priority and <code>AttackersDeclared</code> fact</td>
+      <td>yes</td>
+      <td>The public-fact test asserts the fact is still recorded.</td>
+    </tr>
+    <tr>
+      <td>Academy stops hold only "while attacking"</td>
+      <td><code>ACTIVE_COMBAT_STOP_STEPS</code> + <code>_has_attackers(obs)</code></td>
+      <td>yes</td>
+      <td>A different question from the engine's (attacking now, not attacked this combat), and
+      <code>docs/academy.md</code> says which is which. Still needed for declare attackers and for a blockers
+      step whose attackers all left.</td>
+    </tr>
+    <tr>
+      <td>Skipping a step costs nothing</td>
+      <td><code>TrackedState::advance_step_from</code></td>
+      <td>yes</td>
+      <td>One caller. It also covers the CR 614.10 skips, which used to invalidate derived caches.</td>
+    </tr>
+    <tr>
+      <td>"The conformance checks say the engine still plays the recorded games"</td>
+      <td>semantic and authored receipts (re-recorded here); <code>conformance/public_commitment_parity.py</code></td>
+      <td>no</td>
+      <td>The first two are live. The third is a verifier that nothing runs and that stops at its first
+      check on the base and on this branch. (Finding 1)</td>
+    </tr>
+    <tr>
+      <td>"The receipt is what the engine does today"</td>
+      <td>38 files in <code>conformance/authored-match-w17-v2/</code>, one read</td>
+      <td>no</td>
+      <td>One current record sits among 37 superseded ones. (Finding 2)</td>
+    </tr>
+  </tbody>
 </table>
 
-<h2>Biggest mismatch: resolved here — how targets in one clause relate</h2>
+<h2>Biggest mismatch: a verifier that cannot verify</h2>
 
-<p>The previous pass called this the biggest mismatch: "two target permanents that share a card type"
-was a fourth single-card boolean beside three others, each checked in turn by three readers. It is now
-one type, and the three readers call one function that reads each target live or, if it has left, as it
-last existed on the battlefield.</p>
+<p>The plan's acceptance list runs <code>python -m conformance.public_commitment_parity verify</code>. It
+fails before it touches the engine: it expects the authority receipt to hash to a value starting
+<code data-no-check>39ec3796</code>, and the file it reads hashes to <code data-no-check>48f7a851</code> on both the base
+and this branch. No workflow runs it. This branch handled that by rewording the README:</p>
 
-<lf-diff path="managym/state/src/ability.rs" lines="3657-3690"></lf-diff>
+<lf-diff path="conformance/README.md" lines="17-22"></lf-diff>
+
+<lf-file path="conformance/public_commitment_parity.py" lines="83-86"></lf-file>
 
 <lf-component name="before-after">
-<div slot="before"><pre>pub struct TargetRequirement {
-    pub shares_creature_type: bool,
-    pub shares_card_type: bool,
-    pub distinct_card_types: bool,
-    pub same_graveyard: bool,
-    ...
-}
-// triggers.rs, play.rs, resolution.rs each test
-// every boolean with their own helper</pre></div>
-<div slot="after"><pre>pub struct TargetRequirement {
-    pub together: Option&lt;TargetsTogether&gt;,
-    ...
-}
-// Game::targets_hold_together(together, targets)
-// serves announcement, partner pruning and
-// resolution; a failed relation at resolution
-// makes every target of the clause illegal.</pre></div>
+<slot name="before">
+<p><strong>Today</strong></p>
+<ul>
+  <li><code>conformance/public_commitment_parity.py</code> (705 lines) and
+  <code>scripts/verify-public-commitment-parity</code> are in the tree.</li>
+  <li>The README lists the script as runnable "at its recording revision".</li>
+  <li>A person who runs it at <code>HEAD</code> gets an SHA mismatch and has to work out that it is not
+  their change.</li>
+</ul>
+</slot>
+<slot name="after">
+<p><strong>Proposed</strong> (separate outcome)</p>
+<ul>
+  <li>Keep the receipt directory as frozen evidence.</li>
+  <li>Delete the verifier module and its script, and say in the README that the receipt is read-only
+  evidence from its recording commit.</li>
+  <li>Or, if public-commitment parity is still a property worth holding, re-record it against the current
+  authority and run it in CI beside authored-match parity.</li>
+</ul>
+</slot>
 </lf-component>
-
-<p>Trigger doubling no longer matches scopes itself:</p>
-<lf-diff path="managym/src/flow/triggers.rs" lines="2073-2103"></lf-diff>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Within-clause target booleans folded into one enum" recommendation="Drop">
-<p>Done in slice 7; kept here so the numbering matches the plan. Program tokens moved as a compatible
-rename (<code>shares_creature_type → together</code>; the other two retired), and the pinned pilot passes.</p>
+<lf-component name="decision" id="f1" title="1. Retire or revive the public-commitment verifier" recommendation="File Task">
+<p>Separate outcome. The diff neither adds to nor edits this mechanism; it only reworded one README line.
+The fix is a deletion of the module and script with the receipts kept, or a re-record plus a CI job. It
+needs someone to say whether the property still matters. For this Task, the plan's acceptance step 2 should
+drop the <code>public_commitment_parity verify</code> line so the stated checks are ones that can pass.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Trigger doubling reads its scope through the shared static-scope matcher" recommendation="Drop">
-<p>Done in slice 7, with the directed <code>OtherYouControl</code> test. Trigger doubling now ignores
-sources that are not permanents and have no battlefield LKI; no doubled trigger has such a source today.</p>
+<lf-component name="decision" id="f2" title="2. Keep one current receipt per conformance corpus" recommendation="File Task">
+<p>Separate outcome. This change is about 1,000 lines of code, tests, docs and fixtures, plus 60,084 lines of
+new receipts in a 61,149-line diff. The authored authority directory now holds 38 files and 46 MB; code reads
+only the newest (nothing references <code>hob-2-play-permissions</code> after this branch). Overwriting one
+receipt per corpus would leave history in git, make an engine change's diff show what moved, and stop every
+rules PR from looking 60 times its size. It changes an established convention across three corpora, which is
+why it is not folded in here.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. The cast-permission view names its cost by flag, not by PlayCost" recommendation="File Task">
-<p><code>CastPermissionData</code> mirrors <code>PlayCost</code> with one boolean per variant someone
-needed (<code>waterbend</code>, <code>foretold</code>, now <code>pay_life</code>). Variants with no
-boolean are invisible on the permission row: Thranduil's Decree's
-<code>WithoutPayingManaCost</code> grant reads the same as a normal-cost grant until the cast offer
-prices it. The direct shape is <code>cost: PlayCostData</code> serialized by name. This changes the
-published observation, protocol schemas, Academy and the <code>tests/public_api.json</code> surface, a
-break nobody has approved, so it is a separate outcome: one Task that replaces the cost booleans with a
-named cost (old keys kept as deprecated readers for 0.Y.x) and adds the free/mana variants. Not
-blocking this Task: <code>pay_life</code> follows the existing pattern and is correct.</p>
-</lf-component>
-
-<h3>Notes (speculative or already recorded)</h3>
+<h3>Notes (no action)</h3>
 <ul>
-<li>CR 603.10a: if Wizard's Staff and its creature leave simultaneously, the creature's dies trigger is not doubled (the static is not looked back on). Needs a wrath with the Staff on board; recorded in slice 5.</li>
-<li>Gift on permanent spells (CR 702.174j) is unmodeled; no HOB card needs it. BLB will.</li>
-<li>Once-each-turn usage on an inherited ability is keyed by effective ability index, so a graveyard reorder could shift it; no HOB card has such an ability (recorded in slice 1).</li>
-<li><code>targets_hold_together</code> drops a target with no live or LKI reading from the comparison, and <code>ShareCreatureType</code> now ignores non-permanent targets where it used to fail. Every clause using it targets permanents only, so nothing changes in play.</li>
-<li>Static <code>CantCast { who, spells }</code> and <code>Modification::CantCast</code> are the ordinary static/effect-record pair feeding one <code>CastProhibition</code>; no change.</li>
+  <li>Attacker rows are pushed as each attacker is declared, so during the declaration choices
+  <code>step_after_passes</code> reads end of combat until the first "attack" and declare blockers after it.
+  That is true to the state at each choice.</li>
+  <li>Frozen Scene checkpoints now meet one pair they never saw in training (step declare attackers,
+  <code>step_after_passes</code> end of combat) and no longer get the two empty-combat windows. No column,
+  token or vocabulary changed.</li>
+  <li>Accepted from review 1 and unchanged: an Academy state edit that removes a partly declared attacker
+  while declaration is open sets the flag, so that combat runs blockers and damage with no attackers. Only an
+  edit reaches it.</li>
+  <li><code>managym/README.md</code> and <code>docs/engine.md</code> each describe the rule. They overlap in
+  three sentences; the README adds the public-fact and <code>step_after_passes</code> consequences and links
+  to the guide. Left as is.</li>
+  <li>Review 1's finding 4 (keep removed attackers as rows) stays dropped for the reason given there.</li>
 </ul>
 
-<h2>Cross-consumer checks</h2>
-<p>Slice 7 ran the five affected card roots, the engine filters for targeting, token renames, resolution,
-triggers and play, <code>public_api.py check</code> and <code>verify_plan.py</code>. This pass ran the one check left
-to CI, <code>tests/model/test_pinned_pilot.py</code>, on the extension built after <code>93a53cb30a</code>: it passes with no drift.
-No Academy, Python or protocol schema file names the old fields (<code>git grep</code> outside <code>.lf</code>
-finds only <code>token_renames.rs</code>). Engine Budget and the debug suite are left to CI.</p>
-
 <h2>Questions</h2>
-<ol>
-<li>Finding 3: file the named-cost Task for <code>CastPermissionData</code> now, or wait until another cost variant needs a view?</li>
-</ol>
+
+<div data-choice="q1" data-label="1. Public-commitment verifier">
+  <p>1. What happens to the public-commitment verifier?</p>
+  <button data-value="a">1a. Delete the verifier and script, keep the receipts as evidence (recommended)</button>
+  <button data-value="b">1b. Re-record it and run it in CI</button>
+  <button data-value="c">1c. Leave it</button>
+</div>
+
+<div data-choice="q2" data-label="2. Superseded conformance receipts">
+  <p>2. Should each conformance corpus keep only its current receipt, with earlier ones in git history?</p>
+  <button data-value="a">2a. Yes, file it as its own Task (recommended)</button>
+  <button data-value="b">2b. No, keep accumulating named receipts</button>
+</div>
