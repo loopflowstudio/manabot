@@ -13,6 +13,7 @@ use managym::{
         effect::Modification,
         game_object::{AbilitySource, ObjectId, PlayerId},
         predicate::CardPredicate,
+        stack_object::StackObject,
         zone::ZoneType,
     },
 };
@@ -60,8 +61,13 @@ fn cr_704_4_sba_waits_for_suspended_resolution_to_finish() {
         ],
     );
     s.pass_priority(); // place the trigger
+    let id = s.game().state.stack_objects[0].id();
     s.pass_priority();
     s.pass_priority(); // resolve to the choice
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::TriggeredAbility(trigger)] if trigger.id == id
+    ));
     assert_eq!(s.game().state.players[0].life, 0);
     assert!(s.game().state.loss(0).is_none());
     assert_ne!(s.action_space().kind, ActionSpaceKind::Priority);
@@ -76,6 +82,29 @@ fn cr_704_4_sba_waits_for_suspended_resolution_to_finish() {
     assert!(s.game().state.loss(0).is_none());
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     assert!(s.game().state.stack_objects.is_empty());
+}
+
+/// CR 725.1b: an activated ability ending the turn clears itself and the
+/// spell beneath it. The spell goes to exile without resolving.
+#[test]
+fn cr_608_activated_end_the_turn_clears_the_stack() {
+    use crate::support::play::{activate, cast, resolve_top};
+    use managym::state::{game_object::Target, player::ManaPayment};
+
+    let mut s = five_color_setup(&["Sundial of the Infinite", "Lightning Bolt"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let sundial = s.force_permanent_on_battlefield(0, "Sundial of the Infinite");
+    let bolt = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    activate(&mut s, sundial, 0);
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::Spell(_), StackObject::ActivatedAbility(_)]
+    ));
+    resolve_top(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+    assert_eq!(s.life(1), 20);
 }
 
 /// CR 115.10b, 603.5: "you may" is a choice on resolution, not a target
