@@ -21,9 +21,6 @@ def bootstrap_predictions(
     policy: ActorCritic | ScenePolicy,
 ) -> Tensor:
     """Preserve trajectory order; only raw critic predictions survive each chunk."""
-    if not len(admitted.batch.next_done):
-        width = 3 if policy.config.value_kind == "categorical_wdl" else 1
-        return torch.empty((0, width), dtype=torch.float32, device=learner.device)
     outputs: list[Tensor] = []
     size = learner.bootstrap_rows or len(admitted.batch.next_done)
     for obs in admitted.next_observations(learner.device, size):

@@ -108,7 +108,24 @@ Read when the change touches training (`manabot/training`, recipes, models, back
 - Training guide (`docs/training-loop.md`): run its example command verbatim
   (about 20 s on CPU), save and reload the policy as it says, call both
   maintained rules directly on a collected batch, and compare the tables'
-  signatures with `inspect.signature`.
+  signatures with `inspect.signature`. `minimal.py` is not bit-reproducible
+  run to run (same code, three runs, weights differ by about 6e-8), so compare
+  revisions on a `self_play` recipe instead.
+- Learner credit and targets (`manabot/policy/returns.py`,
+  `training/updates/targets.py`, `backends/torch/rl.py`): write one `.runs/`
+  recipe over `baseline.settings` with `streams=4, transitions=16, workers=1`
+  and config switches for the layouts: complete games, `exact-quota` with
+  `learning_seats` one (rectangular cuts) and both (packed), and a
+  `SnapshotConfig(horizon=8, group_size=4, ...)` arm (5 updates), crossed with
+  `value_kind` scalar/`categorical_wdl` and `Learning(horizon=updates)` for
+  PPO. Run every arm against the merge-base worktree (see "Files from before a
+  change"; about 55 s an arm with `OMP_NUM_THREADS=2`, about 5.5 min for six),
+  then compare `out/policies/*` tensors and every numeric metric except time,
+  RSS and `host_load`. CPU `self_play` is bit-reproducible, so any difference
+  is the change. Also call `rl.transition_gae` / `categorical_lambda_returns`
+  directly with malformed `ends` (1-D, `T=0`), a wrong `next_value` or
+  `bootstrap` width and an open final row, and check that errors name the
+  caller's arguments.
 - Training recipes: run `uv run etude train manabot/recipes/local.py --experiment smoke`.
   Inspect `~/.etude/track/smoke/` (or `$ETUDE_HOME/track/smoke/`):
   `run.json`, logged rows, `out/state/current.json` and the save folder it
