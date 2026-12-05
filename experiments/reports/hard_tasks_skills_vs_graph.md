@@ -16,23 +16,32 @@ Three pure-Python hard tasks anchored to real open Manabot PRs (zero Rust recomp
 - `scene_throughput_and_parity` includes aggressive **forward + backward gradient parity**, 16-scene chunk throughput, and a **time + token/cost efficiency gate** (`0.20` of probe weight, strictly gated on passing parity + Etude contracts).
 - **Benchmark health (18 Sonnet runs):** `min=0.743`, `max=0.937`, `stdev=0.061`, `total_leaks=0` — cleanly non-saturated with strong arm differentiation.
 
-## Scorecard (`[0, 1]` Scale, 3 Tasks × 2 Replicates = 6 Runs per Arm)
+## Scorecard (`[0, 1]` Scale, 24 Blinded Candidates Across 4 Arms)
 
-### Pooled Summary
+*(Includes apples-to-apples rescore of `ml_credit_clock_probe` accepting `Mapping | ndarray` readings across all 4 arms.)*
+
+### Pooled Summary (6 runs per arm)
 
 | Arm | Pooled Mean | Pooled Median | Median Probe | Median Judge (`codex exec`) | Mean Cost | Median Wall | Timeouts | Mean +LOC |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **`ThinSkill`** (12-line core + 6-line domain + `use_when` index) | **0.857** | **0.865** | **0.903** | 0.800 | **$1.065** | **579.5s** | **2/6** | **725.3** |
-| **`Current`** (108-line builtin + `.lf/skills/implement.md` + domain skill) | 0.828 | 0.828 | 0.814 | 0.812 | $1.099 | 720.1s | 5/6 | 852.3 |
-| **`SimpleGraph`** (2-step: 480s `ThinSkill` → 240s `Concept-Audit & Fix`) | 0.812 | 0.805 | 0.800 | **0.825** | $1.306 | 572.9s | 3/6 | 777.8 |
+| **`ThinSkill`** (6-line core + 6-line domain + `use_when` index) | **0.932** | **0.925** | **0.947** | **0.925** | **$1.065** | **579.5s** | **2/6** | 725.3 |
+| **`Current`** (108-line builtin + `.lf/skills/implement.md` + domain skill) | 0.894 | 0.875 | 0.925 | 0.900 | $1.099 | 720.1s | 5/6 | 852.3 |
+| **`CeremonyFreeGraph`** (`#2094` `SOUL`+`implement` → `#2094` `concept-review` → fix/`#2094` `compress`) | 0.892 | 0.865 | 0.876 | **0.925** | $1.295 | 721.7s | 4/6 | **669.8** |
+| **`SimpleGraph`** (480s `ThinSkill` → 240s 15-line audit) | 0.872 | 0.870 | 0.884 | **0.925** | $1.306 | 572.9s | 3/6 | 777.8 |
 
-### Per-Task Breakdown
+### Per-Task Breakdown (`[0, 1]`)
 
-| Task | `Current` | `ThinSkill` | `SimpleGraph` |
-| --- | --- | --- | --- |
-| **`hand_prediction_public_history`** | **0.870** `[0.920, 0.820]` · `720s` · `$1.08` | 0.865 `[0.830, 0.900]` · `720s` · `$1.07` | 0.815 `[0.870, 0.760]` · `659s` · `$1.50` |
-| **`scene_throughput_and_parity`** | 0.849 `[0.860, 0.837]` · `674s` · `$1.26` | **0.920** `[0.904, 0.936]` · **`366s`** · **`$1.11`** | 0.817 `[0.891, 0.743]` · `517s` · `$1.46` |
-| **`ml_credit_clock_probe`** | 0.765 `[0.760, 0.770]` · `720s` · `$0.96` | 0.785 `[0.780, 0.790]` · `580s` · `$1.02` | **0.805** `[0.800, 0.810]` · `634s` · `$0.97` |
+| Task | `Current` | `ThinSkill` | `SimpleGraph` | `CeremonyFreeGraph` |
+| --- | --- | --- | --- | --- |
+| **`hand_prediction_public_history`** | 0.860 `[0.89, 0.83]` | **0.895** `[0.88, 0.91]` | 0.810 `[0.85, 0.77]` | 0.825 `[0.83, 0.82]` |
+| **`scene_throughput_and_parity`** *(aggressive eff + bwd parity)* | 0.849 `[0.86, 0.84]` | **0.925** `[0.91, 0.94]` | 0.827 `[0.89, 0.76]` | 0.865 `[0.88, 0.85]` |
+| **`ml_credit_clock_probe`** | 0.975 `[0.98, 0.97]` | 0.975 `[0.97, 0.98]` | 0.980 `[0.98, 0.98]` | **0.985** `[0.98, 0.99]` |
+
+### Qualitative Readout of `CeremonyFreeGraph` (`#2094` `implement` → `concept-review` → `compress`)
+
+1. **Real architectural catch no automated probe saw (`Scene r2`):** `#2094` `concept-review` caught that `experiments/tla_scene_throughput.py::report()` would fail to render the equal-time Scene-vs-v11 curve in Etude because seating names embedded dynamic update pairs (`-u{update}-vs-u{partner}`), and Step 3 fixed both findings cleanly (`63 passed`, Ruff clean).
+2. **`#2094` `compress` was genuinely disciplined (leanest code of all 4 arms: `670` LOC vs `852` `Current`):** On `Scene r1` it made one surgical simplification (`equal_time_pairs` returning `list[TimeComparison]` instead of redundant tuples, `439` LOC); on `Credit Clock r1/r2` it checked the diff in `10–20s`, said *"Nothing needs reducing"*, and stopped without churn—producing the highest score in the entire pool (`0.990`, `j=0.975`, `555–572` LOC).
+3. **Why `CeremonyFreeGraph` lagged on Hand Prediction (`0.825` vs `ThinSkill` `0.895`):** On 3 of 6 runs (both Hand Prediction runs + Credit Clock `r1`), the read-only `concept-review` turn timed out at `180s` while reading a ~1,000-LOC diff and silently fell back to `"advance"`, burning `+$0.19–$0.34` and `+180s` without delivering findings. On real multi-file diffs, `concept-review` needs a `300s+` budget (and should never silently default to `"advance"` on timeout).
 
 ## Retroactive Analysis of 6 Real Flagship Hard PRs
 
