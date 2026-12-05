@@ -464,3 +464,9 @@ repeated before abandoned local records were recovered (Etude Task a3689f).
 - `pay_life` is a new cast-permission term on every observation surface rather than encoding life in `cost`; the mana `cost` shows `{0}` beside it. Reversible if review prefers a structured cost.
 - `CounterUnlessPays` moved to `exile_if` with `Counter` so one vocabulary names countered-spell exile; Syncopate keeps `Some(CardPredicate::default())`.
 - Gift is delivered only for instant/sorcery resolution; permanent-spell gifts wait for a card that needs them.
+
+## Slice 4 choices
+
+- `Effect::Move.attach_to` became an explicit `AttachHost { Player, Permanent }` rather than an untagged enum, so its serialization names which kind of host it is. Radiant Grace's learning program gains one wrapper token; no token is retired.
+- `ExchangeControl` records each side with its own timestamp (two `record_continuous` calls) rather than adding a shared-timestamp path; the records affect different objects.
+- Thorin's "when one or more Equipment become attached this way" is `if_you_do` over the attachments `Attach` binds as `Moved`; Vow to Erebor's choice may pick an Equipment already on the Dwarf (a legal choice that does nothing).

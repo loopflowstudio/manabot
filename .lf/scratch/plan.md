@@ -247,21 +247,13 @@ Ordered **riskiest primitive first**, sized for ~30–50 minutes of implementati
 - The Adventure-instant half of the Decree obligation is covered by the stack-read predicate, not a directed Adventure fixture; add one in slice 4 with Burglar's Plot.
 - `scripts/public_api.py check`, Python/Academy consumers of `pay_life`, `verify_plan.py`, pinned-pilot drift (two token renames) and Engine Budget remain deferred to the final slice / CI.
 
-### Slice 4 — Control exchange, Aura graveyard return & attachment tracking (`M5`, `M7`, `M11`: 4 cards)
+### Slice 4 — done in `04c7cf03ea` (`M5`, `M7`, `M11`: Bilbo, Luckwearer // Burglar's Plot; Eagle's Rescue; Thorin, Mountain-king; Vow to Erebor)
 
-- **Cards (4):** `Bilbo, Luckwearer // Burglar's Plot`, `Eagle's Rescue`, `Thorin, Mountain-king`, `Vow to Erebor`.
-- **Engine & state changes:**
-  - **M5:** Add `TargetRequirement::shares_card_type: bool` (enforced in `play.rs`, `triggers.rs`, `resolution.rs::require_shared_card_type` with LKI) and `Effect::ExchangeControl { what }` (paired same-timestamp indefinite `Modification::Control`, no-op on missing target or same controller).
-  - **M7:** Generalize `Effect::Move.attach_to` to support permanent targets (`ObjectSelector`) alongside player targets (migrating `vow.rs:5862`), enforcing CR 303.4g pre-entry enchant/protection legality before leaving the graveyard.
-  - **M11:** Add `optional: bool` to `Effect::Attach`, wire `Effect::Attach` into `Effect::chosen()` (`Decision::ChooseObject`), return `bool` from `attach_permanent_to` (CR 701.3b: false if already attached or illegal), bind `frame.moved` to newly attached Equipment, and ensure `ObjectSelector::Remembered` property/damage-source reads fall back to `ObjectLki`.
-  - Update `observability.rs`, `ability_description.rs`, and `cards/tokens.rs`.
-- **Obsolete symbols deleted:** None (pure additions / field generalization).
-- **Surfaces touched:** Native state/engine, learning tokens, LLM text, `observability.rs`.
-- **Cache ownership & scaling:** `shares_card_type` lookahead runs only for clauses with the flag (`S3`); `Thorin` target selection scales linearly with controlled Equipment (`S5`).
-- **Verification:**
-  - Card test roots: `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test hob --test vow --test catalog --test observability`
-  - Engine filters: `CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib target_authority_tests::` and `resolution_tests::`
-- **Key interactions:** `Burglar's Plot` exchange vs same controller vs departed target (exiles on Adventure) vs type-changed illegal pair (fizzles to graveyard); `Eagle's Rescue` graveyard sorcery return with power-changed fizzle and protection stay-in-graveyard; `Thorin` attaching new vs already-attached Equipment + reflexive damage with post-equipment power and LKI; `Vow to Erebor` Dwarf check + optional non-targeted Equipment attach.
+`TargetRequirement::shares_card_type` (announcement in `can_add_clause_target`, partner pruning now shared by spell and activation targeting via `with_partners`, resolution `require_shared_card_type` over LKI `battlefield.types`); `Effect::ExchangeControl { what }`; `Effect::Move.attach_to: Option<AttachHost>` (`Player` | `Permanent`, vow Radiant Grace migrated) with the CR 303.4g entry gate extended to permanent hosts in `enter_attached_choice`; `Effect::Attach.optional` (declinable `Chosen`), `attach_permanent_to -> bool` (CR 701.3b: already attached does nothing, no new timestamp) binding only moved attachments as `Moved`; `Remembered` property reads and damage source fall back to LKI. Directed tests `hob::burglars_plot_exchange_shared_type_departure_and_same_controller`, `hob::thranduils_decree_treats_an_adventure_on_the_stack_as_a_sorcery`, `hob::eagles_rescue_returns_attached_from_the_graveyard_until_power_exceeds_one`, `hob::thorin_actual_attachment_reflexive_trigger_and_vow_to_erebor_optional_attach` (mutation-checked against the 701.3b guard); review rows removed. Checks: `cargo test -p managym-cards --test hob --test vow --test catalog --test observability`, engine lib `target_authority_tests:: resolution_tests:: token_renames`. Findings:
+- Exchange uses two control records with consecutive timestamps rather than one shared timestamp; they affect different objects, so layer order is unchanged.
+- Triggered-ability targeting still does not prune partnerless first targets; no trigger uses `shares_*`.
+- Eagle's Rescue's target spec is stricter than its enchant spec, so no reachable fixture separates CR 303.4g from target legality; the permanent-host gate is covered only through Aura spells and the return path. No protection-from-color card exists in the pool for that case.
+- Program tokens gain `AttachHost::*`, `ExchangeControl`, `shares_card_type` and Attach `optional`; Radiant Grace's program gains an `AttachHost::Player` wrapper. Nothing is retired. Pinned-pilot drift, `verify_plan.py`, Scryfall fixture rows and Engine Budget remain deferred to the final slice / CI.
 
 ### Slice 5 — Hone counters, Radagast, CantAttack, Thranduil's Company & Wizard's Staff (`M1`, `M6`, `M8`, `M9`: 6 cards)
 
