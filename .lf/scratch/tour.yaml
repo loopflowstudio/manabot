@@ -1,22 +1,22 @@
-at: eb93127ca28953eda3781863b5600266fe569f04
+at: 99603f7664ae68a5e55d995d404e20cd53728020
 first:
   - path: docs/academy.md
-    why: Replay, model analysis and persistent forks
-  - path: protocol/README.md
-    why: Experience v1 wire compatibility through the patch line
-  - path: managym/src/decision.rs
-    why: Frozen Command JSON and recorded object addresses
-  - path: managym/src/agent/decision_surface.rs
-    why: Direct bindings for casts, attackers and defenders
+    why: Replay continuity for saved games and older links
+  - path: managym/academy/trace.py
+    why: Compact game record and incremental serialization
+  - path: managym/academy/attempts.py
+    why: Older SQLite records upgrade on read
+  - path: managym/academy/recording.py
+    why: Recorded positions reassemble actor-safe frames
   - path: managym/academy/server.py
-    why: Play and resume without accumulating engine checkpoints
-  - path: academy/ui/src/routes/replay/+page.svelte
-    why: Recorded choices and the surviving Play on link
-  - path: conformance/authority_probe.py
-    why: Exact engine checkpoints for parity checks
+    why: Play and resume commit the same trace shape
+  - path: academy/ui/src/lib/recording.ts
+    why: Replay consumes only the public decision fields
+  - path: conformance/authored_match_parity.py
+    why: Frozen replay witnesses read the compact trace
   - path: tests/academy/test_resume.py
-    why: Resume clones only the pending decision
-  - path: managym/tests/rules/attack_targets.rs
-    why: Recorded planeswalker addresses and grouped attack execution
-  - path: managym/tests/interchangeable.rs
-    why: Folded target addresses and grouped combat previews
+    why: Resume and upgrade preserve stored decisions
+  - path: tests/academy/test_watch.py
+    why: Acting history and spectator visibility stay intact
+  - path: managym/src/agent/decision_surface.rs
+    why: Native offers retain direct candidate bindings

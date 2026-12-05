@@ -20,6 +20,22 @@ Pass 2 took three local choices.
 - Replace the deleted Rust structured-offer test in the parity source manifest with the checkpoint probe. Build the browser unit tests' priority and attack cases from existing board fixtures. The frozen receipts were verified byte for byte.
 - A Watch step whose producer has left memory returns HTTP 409 with `watch_stopped`.
 
+Pass 3 keeps only the acting observation, the chosen Command and its
+frame metadata in each deliberate step. Retain prompt controls and displayed
+deck names with the frame because stops and seat swaps can change them.
+Watch keeps the other hand separately for spectator reveal. Compact JSON
+separators contribute to the storage reduction without changing JSON values.
+An old encoded choice link opens the latest saved position.
+
+The storage comparison held the freshly rebuilt native extension constant.
+Both runs played UR Lessons against random GW Allies with deal seed 0, stops
+off and human choices from `random.Random(3)` for eight prompts, then a
+new `Random(3)` to finish. Read `attempts.trace_json` as UTF-8. The 152-step
+game ended with seat 1 winning in both runs. The old and compact unfinished
+rows resumed at `42d7eed889127320af762d94dba0edb2ac357fadfd6c266b615a511d475ef03e`.
+Reading and reopening left the old JSON untouched. One further Command
+produced a compact row with 20 steps.
+
 ---
 
 # MTG-731 decisions and assumptions
