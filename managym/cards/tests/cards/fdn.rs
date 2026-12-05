@@ -6939,6 +6939,9 @@ fn redcap_makes_nonblocking_rats_and_trades_one_for_a_counter_and_a_card() {
         rats.iter().all(|rat| !blockers.contains(rat)),
         "{blockers:?}"
     );
+    for &rat in &rats {
+        assert_eq!(crate::support::cards::cant_block_sources(&s, rat), [None]);
+    }
 
     let top = |s: &crate::support::game::Scenario| -> ObjectId {
         s.game()
@@ -10383,4 +10386,17 @@ fn muldrothas_spent_permission_survives_vizier_leaving() {
     assert!(!castable(&mut s, bear));
     move_card(&mut s, vizier, ZoneType::Graveyard);
     assert!(!castable(&mut s, bear));
+}
+
+/// Vampire Soulcaller can't block: it is never asked to, and Academy shows
+/// the restriction as its own.
+#[test]
+fn vampire_soulcaller_cant_block() {
+    use crate::support::cards::{blocks_against, cant_block_sources};
+    let mut s = five_color_setup(&["Vampire Soulcaller", "Gray Ogre"]);
+    let soulcaller = s.force_permanent_on_battlefield(1, "Vampire Soulcaller");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert_eq!(cant_block_sources(&s, soulcaller), [None]);
+    assert_eq!(blocks_against(&mut s, attacker), [(ogre, vec![attacker])]);
 }

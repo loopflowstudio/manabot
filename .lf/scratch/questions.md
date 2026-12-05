@@ -1687,3 +1687,36 @@ decision notes.
   for Jack Heart on `.lf/scratch/ship-review.page.html`.
 - Refreshed `.lf/scratch/tour.yaml` at `076ce28c45`, compiled
   `.lf/scratch/ship-review.html`, and advanced to delivery.
+
+
+## MTG-649 kickoff (headless)
+
+- Probing `0f43790005` showed that `4433cd3240` (MTG-588, PR #684) already migrated `isd.vampire_interloper`, `fdn.vampire_soulcaller`, and `token.rat` to `StaticAbility::Restriction(Restriction::CantBlock, StaticScope::This)` and removed `Game::cant_block_unconditionally`. However, three Crimson Vow definitions landed afterwards using `BlockRestriction::CantBlock(CardPredicate::default())` (`vow.voltaic_visionary` back face `Volt-Charged Berserker`, `vow.falkenrath_forebear`, and `vow.blood_hypnotist`), which currently miss `PermanentRestriction::CantBlock` in `permanent_details` and stay in `eligible_blockers`.
+- **Reversible choice 1 — Enforce nonempty predicates on both `BlockRestriction` variants in `definitions.rs` and `debug_assert_ne!` in `blocker_can_block_attacker`:** Every existing `BlockRestriction::CantBeBlockedBy` is already nonempty (8 of 8), and unconditional unblockability uses `Restriction::CantBeBlocked` / `Modification::CantBeBlocked`. Keeping `BlockRestriction` strictly for nonempty predicates prevents the regression from recurring on either side.
+- **Reversible choice 2 — Deduplicate `PermanentId` sources in `Game::unconditional_block_prohibitions`:** Keeps `block_prohibition_sources` zero-allocation on the `can_block` hot path while preventing duplicate `RestrictionView { kind: CantBlock, source: None }` entries when a creature with printed `Restriction::CantBlock` (like Blood Hypnotist) is also affected by `Modification::CantBlock`.
+- **Reversible choice 3 — New named conformance receipt trio (`cant-block-static`), zero `token_renames.rs` or `pinned_pilot` churn:** Learning token vocabulary is set-invariant (both `BlockRestriction::CantBlock` and `Restriction::CantBlock` remain live), so shipped checkpoints and the pinned pilot need no shim or re-recording; only `content_digest`-bound Academy opening fixtures and a fresh named conformance receipt trio update while prior frozen receipts stay intact.
+
+## MTG-649 concept review 1 (plan, headless)
+
+- **Reversible — no `debug_assert_ne!` in `blocker_can_block_attacker`.** An empty predicate still refuses every attacker pairwise; "nonempty" is an authoring convention, so the catalog test `every_block_restriction_has_a_nonempty_predicate` is its only guard. Overrides kickoff choice 1's engine half; the catalog half stands for both `BlockRestriction` variants.
+- **Reversible — add `StaticAbility::restriction(scope, kind)` (`unless: None`) and use it for all six own-scope cant-block definitions.** The wrong spelling regressed three times because it was one line against five. Serialized definitions are unchanged by the constructor; the other 14 `unless: None` literals stay.
+- Deduplication in `unconditional_block_prohibitions` keeps first-seen order and removes non-adjacent repeats (`[self, Void Winnower, self]`).
+- Notes only, nothing built: the guard is syntactic (a total non-default predicate would pass); a static `Modification::CantBlock` is unread by `Game::cant_block`, and no card authors one.
+
+## MTG-649 implement pass 1
+
+- Local `cargo clippy --all-targets --all-features -- -D warnings` (clippy 0.1.98) fails on pre-existing `large_enum_variant`, `should_implement_trait` and other lints in untouched files; no finding lands on a line this Task changed. Left as is; CI runs no clippy job.
+- Volt-Charged Berserker's blocker exclusion is not walked through a combat (it transforms on its controller's turn); it shares the static and `block_prohibition_sources` path the other three walks cover.
+
+## MTG-649 concept review 2 (built, headless)
+
+- Advance. Moved the CR 205.3 doc comment back onto `every_authored_subtype_has_a_category` in `definitions.rs` (the guard had been inserted between them); comment-only, not rebuilt.
+- Deferred to ship-review: tie the guard's `scanned` floor to the JSON walk.
+
+## MTG-649 ship-review (headless)
+
+- Built `.lf/scratch/ship-review.page.html` / `.lf/scratch/ship-review.html` and updated `.lf/scratch/tour.yaml` at `76ca1be44a01d231ecd84318ea06cb81eada0ffe`.
+- No code fixes or backlog Tasks needed: concept review 2's only deferred item (tying the catalog guard's `scanned >= 3` floor to JSON-visited keys) already landed in `76d827a8af`, and all five remaining outside items (non-`CantBlock` `unless: None` literals, syntactic guard scope, unread static `Modification::CantBlock`, minor QA notes, and unrelated CI flake) drop cleanly.
+- Verified paired `Engine Budget` CI (`run 47505969428`, job `145630271744`, candidate `76ca1be44a` vs reference `142f2748d`): PASS, all 4 digests identical, `-2.32%` steps (`30,156.6` -> `29,458.3/s`), `+3.25%` search total (`71.867` -> `74.204 s`), `+2.56%` worst reply (`1.707` -> `1.750 s`). Matches cumulative `main` drift already present at base `0f43790005`; zero hot-path or allocation changes in this diff.
+- Noted unrelated `Academy UI` CI failure (`e2e/search.spec.ts` dark-mode Watch `card-policy` timeout; light mode passed, zero `academy/ui/` or search files changed) for delivery CI re-run.
+- Kept headless defaults (`1a` catalog-only guard, `2a` leave non-`CantBlock` `unless: None` literals untouched) and left questions 1–2 open for Jack Heart on `.lf/scratch/ship-review.page.html`; advancing to delivery.

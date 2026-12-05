@@ -1,169 +1,163 @@
-<h1>MTG-730 ship review: Use one target announcement operation for spells and abilities</h1>
+<h1>MTG-649 ship review: Use one static rule for creatures that can't block</h1>
 
-<p><strong>Status.</strong> Implemented in <code>5d38dce37a</code>, verified on v16 serialization, Commands, and cold replay in <code>41845aae29</code>, tightened on Burglar's Plot partner lookahead in <code>17641ce587</code>, compressed in <code>7311ed924d</code>, QA-checked across 420 release games and 200 debug games against merge base <code>0f43790005</code> in <code>d92a364da4</code>, and published in <a href="https://github.com/loopflowstudio/manabot/pull/775">PR #775</a>. Every CI check on PR #775 passed, including paired <strong>Engine Budget</strong> (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47504769349">run 47504769349</a>) with all four digests identical. Net production Rust under <code>managym/src/</code> shrank by <strong>41 lines</strong> (+1,245 / &minus;1,286). Headless ship-review found no code or doc gaps to fix, filed no speculative backlog Tasks (legacy <code>DivideAmongTargets</code> is already tracked in <code>MTG-743</code>; the remaining deferred items wait on a deliberate state-schema or policy-input break), refreshed <a href=".lf/scratch/tour.yaml">tour.yaml</a>, and advanced to delivery. Questions 1&ndash;2 remain open before merge.</p>
+<p><strong>Status.</strong> Built across two passes, reviewed twice, compressed in <code>76d827a8af</code>, QA-checked on a live board and in Academy (<a href=".lf/scratch/qa.page.html">qa.page.html</a>), and published in <a href="https://github.com/loopflowstudio/manabot/pull/776">PR #776</a> against <code>0f43790005</code>. Every Rust, Python, conformance, release-package, and paired <strong>Engine Budget</strong> check on PR #776 passed (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47505969428">run 47505969428</a>) with zero digest shifts; only an unrelated dark-mode timeout in <code>Academy UI</code> (<code>e2e/search.spec.ts</code>) failed while its light-mode twin passed. Headless ship-review found no remaining code gaps to fix (the one deferred concept-review item was already landed in <code>76d827a8af</code>), filed no speculative backlog Tasks, kept the two settled headless defaults (both reversible before merge), refreshed <a href=".lf/scratch/tour.yaml">tour.yaml</a>, and advanced to delivery. Questions 1&ndash;2 remain open for Jack Heart before merge.</p>
 
-<h2>1. What changes</h2>
+<h2>1. What changes for the person</h2>
 
-<p>Spells (CR 601.2c&ndash;d), activated abilities (CR 602.2b), and triggered abilities (CR 603.3d) now announce targets and per-clause divisions through one <code>TargetAnnouncement</code> struct and one progression in <a href="managym/src/flow/targeting.rs">targeting.rs</a>. A future rule or provenance change to target slots touches one module instead of three parallel cursor loops.</p>
+<p>Three Crimson Vow creatures that unconditionally can't block &mdash; <strong>Volt-Charged Berserker</strong> (back face of Voltaic Visionary), <strong>Falkenrath Forebear</strong>, and <strong>Blood Hypnotist</strong> &mdash; had regressed after MTG-588 (PR #684) to authoring an empty attacker filter (<code>BlockRestriction::CantBlock(CardPredicate::default())</code>). Because <code>managym</code> only reads unconditional prohibitions from <code>Restriction::CantBlock</code>, those three creatures still entered <code>eligible_blockers</code> (the defending player's list of creatures offered during blocker declaration) and missed their "Can't block" chip in Academy's <code>permanent_details</code> (the per-permanent UI inspection payload). Now all seven own-scope "can't block" definitions use one short static constructor, Academy deduplicates overlapping prohibitions per source, and a catalog test blocks the empty-filter spelling from returning.</p>
 
-<ul>
-  <li><strong>One visible bug fix for players and agents:</strong> <em>Burglar's Plot</em> (the Adventure on <code>hob.bilbo_luckwearer</code>, requiring two nonland permanents that share a card type) is no longer offered as a cast when no eligible pair shares a card type. Previously, casting it on a board with only Gray Ogre and Dwarven Shortsword offered the cast and then returned <code>AgentError("no legal targets")</code> (<code>17641ce587</code>, covered by <code>hob::burglars_plot_requires_a_shared_card_type_to_cast</code>).</li>
-  <li><strong>Unified per-clause division for triggers:</strong> Triggered abilities now divide each divided clause immediately after finishing that clause, matching spells and activations. On <em>Gandalf, Spark Starter</em>, this moves the serialized <code>PendingTrigger.requirement_index</code> cursor during <code>DivideAmount</code> from <code>1</code> to <code>0</code> (the clause actually being divided) while leaving <code>Observation</code> (the v11 policy/Academy board view) and <code>Scene</code> (the graph-based policy projection) byte-identical.</li>
-  <li><strong>Zero change to legal choices, order, Commands, or observations on printed cards:</strong> Across 420 seeded games against <code>0f43790005</code> (<a href=".lf/scratch/qa.page.html">qa.page.html</a>), every observation matched byte for byte and all four Engine Budget digests matched <code>managym/perf/baseline.json</code>.</li>
-</ul>
+<p><strong>Try it:</strong></p>
 
-<p><strong>How to try it:</strong></p>
-<pre><code data-no-check>CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test-threads 2 \
-  -p managym-engine --lib -E 'test(target_authority_tests)' &amp;&amp; \
-CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test-threads 2 \
-  -p managym-cards -p managym --test n_r --test hob --test fdn --test search_state_contract \
-  -E 'test(diaochan) | test(gandalf_spark_starter) | test(chandra) | test(burglar) | binary(=search_state_contract)'</code></pre>
+<pre><code>(cd managym &amp;&amp; CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
+  -p managym-cards --test catalog --test vow --test fdn --test h_l --test a_c \
+  -E 'test(every_block_restriction_has_a_nonempty_predicate) | test(voltaic_visionary) | test(falkenrath_forebear) | test(blood_hypnotist) | test(wanderlight_spirit) | test(vampire_soulcaller) | test(redcap_makes_nonblocking_rats) | test(cr_113_2a_vampire_interloper_cannot_block) | test(void_winnower_beside_a_creature_that_cant_block_reports_each_source_once)')</code></pre>
 
-<p>Real output from seeded parity, debug-invariant play, Command rejection, and mid-announcement replay QA against <code>0f43790005</code> (<a href=".lf/scratch/qa.page.html">qa.page.html</a>):</p>
+<p>Real output from the live engine probe and Academy browser session against Passive (<code>managym academy play --deck vamps.txt --opponent-deck plains.txt --opponent passive --seed 3</code>, recorded in <a href=".lf/scratch/qa.page.html">qa.page.html</a>):</p>
 
-<pre><code data-no-check>420 seeded games (release wheel 7311ed924d vs base 0f43790005):
-  decisions 83,983   ChooseTarget 4,607 (head) = 4,607 (base)   errors 0
-  observation (toJSON) differences   0
-  state_digest differences          25 — every one a "Assign 1 to … (2 remaining)" trigger division (Gandalf)
-  other division decisions          68 — byte-identical (Rolling Thunder / Fiery Annihilation)
+<pre><code data-no-check>Engine probe (Falkenrath Forebear, Blood Hypnotist, Vampire Interloper, Vampire Soulcaller + Gray Ogre per seat):
+  permanent_details_json (both viewers): all 8 vampires carry one {"kind":"cant_block"}; Gray Ogres carry none
+  DECLARE_BLOCKER offers:                only Gray Ogre (focus [91, 86], [91, 83], or no block); zero vampires offered
+  With opponent Void Winnower on board:  Vampire Interloper (MV 2) reports [cant_block, cant_block source "Void Winnower"]
 
-200 debug-wheel games (all debug_assert! active):
-  decisions 42,382   ChooseTarget 2,548   panics 0 (count &gt;= min assertion never fired)
+Academy browser (turn 13 battlefield against Passive):
+  Falkenrath Forebear 3/1 — Can't block, Flying, Untapped
+  Blood Hypnotist 3/3 — Can't block, Untapped
+  Vampire Interloper 2/1 — Can't block, Flying, Untapped
+  Inspect panel: one "Can't block" chip per card, zero duplicates, zero console errors</code></pre>
 
-Mid-announcement snapshot &amp; cold replay (30 showcase games, 958 target/division decisions):
-  exact restore   958/958 identical
-  cold replay     958/958 identical state digests before and after the next step</code></pre>
+<p><img src="qa/mtg649-academy-hypnotist.png" alt="Academy table showing Can't block chips on Falkenrath Forebear, Blood Hypnotist, and Vampire Interloper with Blood Hypnotist Inspect open" style="max-width:100%"></p>
 
 <h2>2. How it works</h2>
 
-<p><strong>One slot-and-clause representation with v16-compatible serialization.</strong> <a href="managym/src/flow/targeting.rs">targeting.rs</a> defines <code>TargetAnnouncement</code> (replaces the four duplicated fields on <code>SpellTargeting</code>, <code>ActivatedTargeting</code>, and <code>PendingTrigger</code>). Custom serializers keep the v16 canonical-state field names and order at the digest boundary, and <code>into_compact_parts</code> preserves omitted clause-0-only vectors on stacked activations:</p>
-
-<lf-diff path="managym/src/flow/targeting.rs" lines="27-115">
-  <lf-note line="29">Same <code>usize</code> + 3 <code>Vec</code> layout (80 bytes) as the four fields it replaces: 0 bytes added to <code>GameState</code> or <code>Game</code>.</lf-note>
-  <lf-note line="65">Activations keep omitting <code>target_req_indices</code> when every target belongs to clause 0, matching v16 bytes.</lf-note>
-</lf-diff>
-
-<p><strong>One producer-parameterized progression for offers, selection, decline, and division.</strong> <code>TargetContext</code> and <code>TargetProducer</code> isolate the inputs that genuinely differ (spell self-exclusion and payable prefix; activation target-cost-reduction pricing and optional opposing chooser; trigger APNAP placement and silent removal). <code>advance_target_announcement</code> and <code>select_clause_target</code> drive all three producers, while <code>clause_available</code> backs all three up-front availability checks through the same <code>clause_candidates</code> reader:</p>
-
-<lf-diff path="managym/src/flow/targeting.rs" lines="453-549">
-  <lf-note line="468">Streams candidates through <code>read</code>: spells collect into the cached <code>Vec&lt;Target&gt;</code>; activations and triggers use <code>enough_targets</code> (<code>nth(needed - 1)</code>) with zero vector allocation.</lf-note>
-  <lf-note line="485">Asserts that an offered choice never leaves a clause stranded below its minimum; replaces silent under-minimum finishes and partial trigger drops.</lf-note>
-  <lf-note line="512">Single actor check honors <code>opponent_chooses</code> on activations (e.g., Diaochan, Artful Beauty).</lf-note>
-</lf-diff>
-
-<p><strong>State structs, trigger placement, and ActionSpace collapse onto the shared path.</strong> <a href="managym/src/flow/game.rs">game.rs</a> removes the unused generic parameter from <code>ActivatedTargeting</code> and embeds <code>TargetAnnouncement</code> on both spell and activation targeting; <a href="managym/src/flow/trigger.rs">trigger.rs</a> embeds it on <code>PendingTrigger</code>; <a href="managym/src/flow/triggers.rs">triggers.rs</a> replaces the inline trigger targeting and post-loop division blocks with a single <code>match self.advance_trigger_targets(&amp;mut trigger)</code>; and <a href="managym/src/flow/action.rs">action.rs</a> routes both <code>ChooseTargets</code> and <code>ActivatedTarget</code> through <code>spell_target_action_space</code>, <code>activation_target_action_space</code>, and <code>announcement_target_action</code>:</p>
-
-<lf-diff path="managym/src/flow/game.rs" lines="434-485"></lf-diff>
-
-<lf-diff path="managym/src/flow/trigger.rs" lines="60-68"></lf-diff>
-
-<lf-diff path="managym/src/flow/triggers.rs" lines="617-636">
-  <lf-note line="620">Replaces 100+ lines of trigger-only targeting loops, <code>trigger_requirements</code> cloning, and <code>next_trigger_division</code>.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/action.rs" lines="1723-1736"></lf-diff>
-
-<p><strong>Policy observation compatibility during trigger division.</strong> In <a href="managym/src/agent/continuation.rs">continuation.rs</a>, the <code>PLACING_TRIGGER</code> continuation frame keeps reporting the end-of-clauses marker (<code>requirements.len()</code>) while <code>DivisionParent::Trigger</code> is active so Gandalf, Spark Starter's v11 observation stays unchanged (see Question 1):</p>
-
-<lf-diff path="managym/src/agent/continuation.rs" lines="789-815">
-  <lf-note line="796">14-line v11 compatibility shim; removing it aligns the continuation frame with <code>PendingTrigger.targets.clause</code> at the next deliberate policy-input update.</lf-note>
-</lf-diff>
-
-<h2>3. Key types and producer contract</h2>
+<p><strong>Three concepts, three types (<a href="docs/engine.md">docs/engine.md</a>).</strong> The rules surface keeps each blocking rule in its own type rather than overloading an attacker predicate:</p>
 
 <table>
-  <thead>
-    <tr><th>Producer</th><th>State carrier</th><th>Raw candidates &amp; filter</th><th>Chooser</th><th><code>Impossible</code> / <code>Complete</code></th></tr>
-  </thead>
+  <thead><tr><th>Rules text (CR 509.1b)</th><th>Authoring form</th><th>Evaluated by</th><th>Eligible blockers &amp; Academy chip</th></tr></thead>
   <tbody>
     <tr>
-      <td><strong>Spell</strong></td>
-      <td><code>SpellTargeting</code> in <code>PendingChoice::ChooseTargets</code> (caches <code>legal_targets</code>)</td>
-      <td>Printed requirements for <code>chosen_modes</code>; excludes self; payable-prefix check on every pick; partner lookahead on availability &amp; selection</td>
-      <td><code>targeting.player</code></td>
-      <td><code>Err("no legal targets")</code> / <code>finish_casting</code></td>
+      <td>"This creature can't block" / "[scope] can't block"</td>
+      <td><code>StaticAbility::restriction(scope, Restriction::CantBlock)</code> (or <code>StaticRestriction</code> when <code>unless</code> is set)</td>
+      <td><code>LayerBoard::restrictions</code> &rarr; <code>Game::block_prohibition_sources</code></td>
+      <td>Excluded from <code>eligible_blockers</code>; shows <code>PermanentRestriction::CantBlock</code> (<code>source: None</code> for own static, source name for external statics such as Void Winnower).</td>
     </tr>
     <tr>
-      <td><strong>Activation</strong></td>
-      <td><code>ActivatedTargeting</code> in <code>PendingChoice::ActivatedTarget</code></td>
-      <td><code>ability.target_requirements()</code>; per-reduction-amount <code>BTreeMap&lt;u8, bool&gt;</code> payment cache when target-priced</td>
-      <td>Opponent if <code>clause.opponent_chooses</code>, else controller</td>
-      <td>Up-front <code>activation_targets_available</code> + <code>Err("no legal ability targets")</code> / <code>pay_activation</code></td>
+      <td>"Can't block this turn"</td>
+      <td><code>Effect::ApplyContinuous</code> with <code>Modification::CantBlock</code></td>
+      <td><code>Game::cant_block</code> &rarr; <code>Game::block_prohibition_sources</code></td>
+      <td>Shares the unconditional path until its <code>EffectDuration</code> expires; deduplicated per source in <code>permanent_details</code>.</td>
     </tr>
     <tr>
-      <td><strong>Trigger</strong></td>
-      <td><code>PendingTrigger</code> in <code>TriggerPlacement.placing</code></td>
-      <td>Borrowed <code>rule.target_requirements(final_modes)</code> (no normalized copy); no cost check</td>
-      <td><code>trigger.controller</code></td>
-      <td>Drop trigger in APNAP <code>flush_triggers</code> / <code>place_triggered_ability_on_stack</code></td>
+      <td>"Can't block [these attackers]"</td>
+      <td><code>StaticAbility::BlockRestriction(BlockRestriction::CantBlock(predicate))</code> with nonempty <code>CardPredicate</code></td>
+      <td><code>Game::blocker_can_block_attacker</code> only</td>
+      <td>Remains an eligible blocker with no unconditional <code>CantBlock</code> chip; rejected pairwise against matching attackers (<code>token.spirit</code>, Cipherbound Spirit, Wanderlight Spirit).</td>
     </tr>
   </tbody>
 </table>
 
+<p><strong>One-line constructor so the right spelling beats the wrong one.</strong> The wrong empty-predicate spelling regressed three times because it was shorter than a five-line <code>StaticRestriction</code> literal. <a href="managym/state/src/card.rs">card.rs</a> adds <code>StaticAbility::restriction(scope, kind)</code>, producing the identical serialized value:</p>
+
+<lf-diff path="managym/state/src/card.rs" lines="2009-2022">
+  <lf-note line="2014">Builds the exact same <code>StaticRestriction { kind, scope, unless: None }</code> struct, so already-correct cards keep their serialized bytes and <code>content_digest</code>.</lf-note>
+</lf-diff>
+
+<p><strong>Three regressed Crimson Vow definitions migrated (<a href="managym/cards/src/vow.rs">vow.rs</a>)</strong>, and the four already-correct own-scope sites (<a href="managym/cards/src/isd.rs">isd.rs</a> Vampire Interloper, <a href="managym/cards/src/fdn.rs">fdn.rs</a> Vampire Soulcaller, <a href="managym/cards/src/tokens.rs">tokens.rs</a> Rat token, and <a href="managym/cards/src/hob.rs">hob.rs</a> Gollum the Abandoned) adopt the same constructor. Void Winnower (<a href="managym/cards/src/bfz.rs">bfz.rs</a>) keeps the full literal because it carries a scope predicate:</p>
+
+<lf-diff path="managym/cards/src/vow.rs" lines="1297-1305">
+  <lf-note line="1300">Volt-Charged Berserker (back face of Voltaic Visionary).</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/cards/src/vow.rs" lines="2621-2629"></lf-diff>
+
+<lf-diff path="managym/cards/src/vow.rs" lines="3546-3554"></lf-diff>
+
+<p><strong>First-seen source deduplication off the hot path (<a href="managym/src/flow/combat_actions.rs">combat_actions.rs</a>).</strong> <code>block_prohibition_sources</code> stays an allocation-free iterator for <code>can_block</code>; only <code>unconditional_block_prohibitions</code> (read exclusively by <code>permanent_details</code>) collects and deduplicates sources, handling non-adjacent repeats such as <code>[self, Void Winnower, self]</code>:</p>
+
+<lf-file path="managym/src/flow/combat_actions.rs" lines="144-157"></lf-file>
+
+<lf-diff path="managym/src/flow/combat_actions.rs" lines="158-171">
+  <lf-note line="165">Uses <code>!sources.contains(&amp;source)</code> instead of adjacent-only <code>Vec::dedup</code> so a creature with its own static, a duration-limited <code>Modification::CantBlock</code>, and an intervening external source (Void Winnower) reports itself once while keeping the external source.</lf-note>
+</lf-diff>
+
+<p><strong>One catalog guard at the authoring boundary (<a href="managym/cards/tests/cards/definitions.rs">definitions.rs</a>).</strong> Walks the serialized JSON of every card face, token, emblem, and meld result (catching granted statics inside effect programs as well as printed <code>statics</code>) and fails with card name and JSON pointer on any empty <code>CardPredicate::default()</code> in <code>BlockRestriction::CantBlock</code> or <code>CantBeBlockedBy</code>:</p>
+
+<lf-diff path="managym/cards/tests/cards/definitions.rs" lines="694-746">
+  <lf-note line="730">Compressed in <code>76d827a8af</code>: <code>scanned</code> counts keys visited by the JSON walk itself, so the <code>&gt;= 3</code> floor fails immediately if the serialized enum tag ever moves.</lf-note>
+</lf-diff>
+
+<p><strong>Catalog digests, checkpoints, and public surfaces:</strong></p>
+
 <ul>
-  <li><strong>Preserved untouched:</strong> <a href="managym/src/flow/retarget.rs">retarget.rs</a> (CR 115.7e copy/stack retargeting), <a href="managym/src/flow/resolution.rs">resolution.rs</a> (CR 608.2b resolution legality), legacy <code>PendingChoice::DivideAmongTargets</code> (<code>rna.biogenic_upgrade</code>, tracked in <code>MTG-743</code>), public Python/PyO3 API, <code>protocol/*.schema.json</code>, and <code>academy/ui</code>.</li>
-  <li><strong>Documentation updated:</strong> <a href="managym/README.md">managym/README.md</a> now states clause-order targeting and per-clause division across spells and abilities.</li>
+  <li><strong>Policy vocabulary &amp; checkpoints:</strong> Set-invariant &mdash; both <code>BlockRestriction::CantBlock</code> (Spirit token, Cipherbound Spirit, Wanderlight Spirit) and <code>Restriction::CantBlock</code> remain live in <code>catalog_tokens</code>, so zero changes to <code>token_renames.rs</code>, <code>pinned_pilot/v11/game.json</code>, or shipped checkpoint bindings.</li>
+  <li><strong>Catalog-digest fixtures:</strong> Moving the three VOW definitions changes <code>ContentPack::content_digest()</code> (the hash over every authored definition). Five Academy opening fixtures under <code>managym/academy/fixtures/</code> refreshed digests only (offer labels unchanged), and a new conformance receipt trio (<code>cant-block-static</code>) was recorded across 14 semantic cases (2,810 commands, outcomes unchanged), the 174-decision authored match, and 1,050 live/headless/replay parity viewer comparisons. Earlier frozen receipts stay untouched.</li>
+  <li><strong>Published library / protocol / Academy UI surfaces:</strong> Unchanged (<code>managym/__init__.pyi</code>, <code>tests/public_api.json</code>, <code>protocol/*.schema.json</code>, and <code>academy/ui/</code> untouched).</li>
 </ul>
 
-<h2>4. Trade-offs, engine performance, and security</h2>
+<h2>3. Trade-offs, performance &amp; security</h2>
 
 <ul>
-  <li><strong>Engine performance impact (<code>Engine Budget</code>):</strong> Measured by paired CI <a href="https://github.com/loopflowstudio/manabot/actions/runs/47504769349">run 47504769349</a> (job 145626502483) on candidate <code>d89ea1117d</code> against baseline reference <code>142f2748d</code> (GitHub-hosted <code>ubuntu-24.04</code>, Intel Xeon 6975P-C 4 vCPU, release, ABBA order, 10% tolerance) &mdash; <strong>PASS</strong>, all 4 digests and all 3 <code>score_digest_blake3</code> hashes identical (zero trajectory shifts):
+  <li><strong>Engine performance impact (<code>Engine Budget</code>):</strong> Measured by paired CI <a href="https://github.com/loopflowstudio/manabot/actions/runs/47505969428">run 47505969428</a> (job 145630271744) on candidate <code>76ca1be44a</code> against reference <code>142f2748d</code> (GitHub-hosted <code>ubuntu-24.04</code>, Intel Xeon 6975P-C 4 vCPU, release, ABBA order, 10% tolerance) &mdash; <strong>PASS</strong>, all 4 digests identical (zero trajectory shifts):
     <table>
-      <thead><tr><th>Metric</th><th>Reference (<code>142f2748d</code>)</th><th>Candidate (<code>d89ea1117d</code>)</th><th>Delta</th><th>Result</th></tr></thead>
+      <thead><tr><th>Metric</th><th>Reference (<code>142f2748d</code>)</th><th>Candidate (<code>76ca1be44a</code>)</th><th>Delta</th><th>Result</th></tr></thead>
       <tbody>
-        <tr><td><code>bench_steps</code> throughput (512 games, 115,897 steps)</td><td>30,190.4 steps/s</td><td>29,567.1 steps/s</td><td>&minus;2.06%</td><td>ok (digest <code data-no-check>3012881727928954212</code> identical)</td></tr>
-        <tr><td><code>bench_search</code> total (seeds 1&ndash;3)</td><td>71.672 s</td><td>74.443 s</td><td>+3.87%</td><td>ok (all 3 seed digests identical)</td></tr>
-        <tr><td><code>bench_search</code> worst reply (seed 1)</td><td>1.699 s</td><td>1.757 s</td><td>+3.39%</td><td>ok (digest <code data-no-check>16887867001761502607</code> identical)</td></tr>
+        <tr><td><code>bench_steps</code> throughput (512 games, 115,897 steps)</td><td>30,156.6 steps/s</td><td>29,458.3 steps/s</td><td>&minus;2.32%</td><td>ok (digest <code data-no-check>3012881727928954212</code> identical)</td></tr>
+        <tr><td><code>bench_search</code> total (seeds 1&ndash;3)</td><td>71.867 s</td><td>74.204 s</td><td>+3.25%</td><td>ok (all 3 seed digests identical)</td></tr>
+        <tr><td><code>bench_search</code> worst reply (seed 1)</td><td>1.707 s</td><td>1.750 s</td><td>+2.56%</td><td>ok (digest <code data-no-check>16887867001761502607</code> identical)</td></tr>
       </tbody>
     </table>
-    <p><em>Per-seed &amp; hot-path diagnosis (from CI artifact <code>engine-budget</code>):</em> Every seed shifted uniformly with identical decisions, simulation counts (8,448 sims on seed 1), and action counts &mdash; seed 1: 31.230 &rarr; 32.402 s (+3.75%, worst 1.699 &rarr; 1.757 s), seed 2: 18.715 &rarr; 19.431 s (+3.82%, worst 1.013 &rarr; 1.047 s), seed 3: 21.727 &rarr; 22.610 s (+4.06%, worst 1.183 &rarr; 1.233 s). Paired ABBA rounds were tight (reference <code>bench_search</code> 71.750 s / 71.594 s vs candidate 74.473 s / 74.412 s; reference <code>bench_steps</code> 30,254.9 / 30,126.2 vs candidate 29,568.6 / 29,565.7 steps/s). Two factors account for the gap:</p>
+    <p><em>Per-seed &amp; hot-path diagnosis (from artifact <code>engine-budget</code>):</em> Every seed kept identical trajectories, simulation counts (8,448 / 7,168 / 6,656), and BLAKE3 score digests &mdash; seed 1: 31.325 &rarr; 32.355 s (+3.29%, worst 1.707 &rarr; 1.750 s), seed 2: 18.732 &rarr; 19.330 s (+3.19%, worst 1.012 &rarr; 1.043 s), seed 3: 21.809 &rarr; 22.518 s (+3.25%, worst 1.187 &rarr; 1.226 s); ABBA rounds were tightly matched (reference <code>bench_search</code> 71.782 / 71.951 s vs candidate 74.175 / 74.233 s; <code>bench_steps</code> 30,174.8 / 30,138.4/s vs 29,380.2 / 29,536.9/s). Two facts confirm zero overhead from MTG-649:</p>
     <ul>
-      <li><strong>Cumulative <code>main</code> drift since baseline <code>142f2748d</code>:</strong> Seven engine commits landed on <code>main</code> between <code>142f2748d</code> and this branch's base <code>0f43790005</code>. Immediately before this PR, base commit <code>0f43790005</code> (PR #773) already measured &minus;3.04% on <code>bench_steps</code> and +2.70% / +2.41% on <code>bench_search</code> total / worst against <code>142f2748d</code>.</li>
-      <li><strong>MTG-730 hot-path &amp; allocation check (~+1% residual on <code>bench_search</code>, faster on <code>bench_steps</code>):</strong> Zero inline struct growth (<code>TargetAnnouncement</code> is the exact 80 bytes it replaces; all <code>size_of</code> ceilings in <a href="managym/src/flow/game.rs">game.rs</a> hold). Trigger placement dropped its per-step <code>trigger_requirements</code> owned <code>Vec</code> clone, and <code>7311ed924d</code> eliminated the intermediate <code>Vec&lt;Target&gt;</code> allocation in <code>activation_target_action_space</code>. The one added hot-path cost is routing spell cast-stage availability (<code>clause_has_targets</code>, called on priority action-space scans) through <code>clause_candidates</code> with a <code>&amp;mut dyn Iterator&lt;Item = Target&gt;</code> consumer instead of the earlier monomorphized spell-only iterator. It stays well inside the 10% budget (&lt;4% total including 7 prior commits).</li>
+      <li><strong>Cumulative <code>main</code> drift already present at base <code>0f43790005</code>:</strong> Five engine commits landed between reference <code>142f2748d</code> and base <code>0f43790005</code> (including HOB 3 in <code>467329fd19</code>, <code>60c5947856</code>, and PR #773 in <code>0f43790005</code>, which already measured &minus;3.04% steps / +2.70% search total / +2.41% worst reply against <code>142f2748d</code>).</li>
+      <li><strong>Hot-path and allocation audit of MTG-649's diff:</strong> <code>block_prohibition_sources</code> (called by <code>can_block</code>) is unchanged and stays zero-allocation; <code>unconditional_block_prohibitions</code> is called solely from <code>permanent_details.rs</code> (Academy UI, never executed by <code>bench_steps</code> or <code>bench_search</code>); <code>StaticAbility::restriction</code> constructs the same <code>StaticRestriction</code> with zero <code>GameState</code> size change; and none of the three migrated Crimson Vow cards appear in the UR Lessons vs GW Allies benchmark decks.</li>
     </ul>
   </li>
-  <li><strong>Security surface:</strong> Pure internal rules-engine refactor inside <code>managym/src/flow/</code>; no auth, credentials, network, file I/O, viewer-privacy, or untrusted wire schema changes. <code>lf security-review</code> is not needed.</li>
-  <li><strong>Settled defaults taken headless (reversible before merge):</strong>
+  <li><strong>CI note:</strong> 24 of 26 PR #776 checks passed (including <code>Rust Tests</code>, <code>Python Unit Tests</code>, <code>Semantic Kernel Conformance</code>, <code>Protocol v1 Conformance</code>, <code>Academy Integration</code>, <code>Clean-machine Play</code>, <code>Engine Budget</code>, and all <code>Release packages</code> builds/installs). <code>Academy UI</code> failed one test &mdash; <code>e2e/search.spec.ts</code> dark-mode Watch timed out waiting for <code>getByTestId('card-policy').first()</code> while the identical light-mode test passed. Zero files under <code>academy/ui/</code> or search changed on this branch; delivery CI will re-run on the pushed branch.</li>
+  <li><strong>Security &amp; privacy:</strong> No authentication, secrets, network endpoints, untrusted input parsing, or viewer-privacy/closed-decklist paths change. <code>lf security-review</code> is not needed.</li>
+  <li><strong>Settled headless defaults (reversible before merge &mdash; see Section 5):</strong>
     <ul>
-      <li><em>Focused <code>managym/src/flow/targeting.rs</code> module:</em> Mirrors <code>flow/modes.rs</code> and <code>flow/retarget.rs</code> rather than growing 3,296-line <code>play.rs</code>.</li>
-      <li><em>Payable-prefix filter on every spell candidate:</em> Applied uniformly in <code>clause_candidates</code> rather than only on entering a clause. A full catalog scan (<a href=".lf/scratch/questions.md">questions.md</a> #11) confirmed no printed spell combines target-dependent pricing (<code>cost_reduction_if_targets</code> or <code>AnyOf</code> additional costs) with a multi-target clause, so zero existing offers change.</li>
-      <li><em>Partner lookahead applied to spell availability (<code>17641ce587</code>):</em> Removes the invalid cast offer on Burglar's Plot when no two nonland permanents share a card type (CR 601.2c; previously errored when stepped).</li>
-      <li><em>Keep v16 wire layouts and cached spell <code>legal_targets</code>:</em> Preserves byte-identical state digests across spells and activations and avoids rescanning spell targets on action-space construction.</li>
-      <li><em>Trigger division cursor <code>0</code> in state + v11 <code>active_clause: 1</code> shim (Q1 &rarr; 1a) and <code>debug_assert!(count &gt;= min)</code> instead of rewind (Q2 &rarr; 2a):</em> See Section 6 below.</li>
+      <li><em>Single guard at the catalog boundary, no engine debug assertion (Q1 &rarr; 1a):</em> Concept review 1 removed the kickoff plan's <code>debug_assert_ne!</code> in <code>blocker_can_block_attacker</code> because an empty predicate still returns the right pairwise answer and "nonempty predicate" is an authoring convention owned once in <code>definitions.rs</code>.</li>
+      <li><em>Scope <code>StaticAbility::restriction</code> to the seven own-scope <code>CantBlock</code> sites (Q2 &rarr; 2a):</em> Avoids diff noise across ~14 unrelated <code>unless: None</code> <code>StaticRestriction</code> literals (<code>AttacksEachCombat</code>, <code>CantBeBlocked</code>, <code>DoesntUntap</code>, etc.) while making every own-scope <code>CantBlock</code> uniform.</li>
+      <li><em>Preserve frozen conformance receipts and keep <code>token_renames.rs</code> untouched:</em> Vocabulary is set-invariant; only the active <code>cant-block-static</code> trio and five Academy opening digests move.</li>
     </ul>
   </li>
 </ul>
 
-<h2>5. Outside findings</h2>
+<h2>4. Outside findings</h2>
 
-<p>Everything left outside PR #775 from <a href=".lf/scratch/plan.md">plan.md</a> and <a href=".lf/scratch/concept-review.page.html">concept review pass 2</a>. None clear the bar to file a standalone Task now; legacy spell division is already tracked in <code>MTG-743</code>.</p>
+<p>Everything left outside PR #776 from <a href=".lf/scratch/plan.md">plan.md</a>, <a href=".lf/scratch/concept-review.page.html">concept review 2</a>, and <a href=".lf/scratch/qa.page.html">QA</a>. Concept review 2's only deferred item (tying the guard's <code>scanned &gt;= 3</code> floor to keys visited by the JSON walk) was already fixed in <code>76d827a8af</code>. None of the remaining items clear the bar for a standalone Task; all recommend <strong>Drop</strong>.</p>
 
-<lf-component name="decision" id="f1" title="1. Schema-coupled cleanups: DivisionParent::Trigger copy, stored spell legal_targets, and v11 trigger active_clause shim" recommendation="Drop">
-  <p>Three small cleanups share one blocker &mdash; each breaks serialized <code>PendingChoice</code> bytes or v11 policy observations without changing game behavior: (a) <code>DivisionParent::Trigger</code> duplicates <code>chosen</code> and <code>divisions</code> from <code>TriggerPlacement.placing</code> (~40 lines); (b) <code>PendingChoice::ChooseTargets</code> stores <code>legal_targets: Vec&lt;Target&gt;</code> while activations and triggers derive offers; (c) <code>continuation.rs</code> keeps <code>PLACING_TRIGGER.active_clause = requirements.len()</code> during trigger division to avoid a v11 observation change on Gandalf, Spark Starter. Recommend dropping until the next deliberate state-schema / policy-input revision, or queue them as one bundled Task:</p>
-  <p><button data-lf='{"kind":"task.create","title":"Align DivisionParent::Trigger, ChooseTargets legal_targets, and trigger division active_clause at the next state/policy schema break"}'>File bundled schema-break cleanup Task</button></p>
+<lf-component name="decision" id="f1" title="1. Remaining ~14 unless: None StaticRestriction literals outside CantBlock" recommendation="Drop">
+  <p>Other restriction kinds (<code>AttacksEachCombat</code>, <code>CantBeBlocked</code>, <code>DoesntUntap</code>, etc.) across twelve set files still write <code>StaticAbility::Restriction(StaticRestriction { ..., unless: None })</code>. Converting them changes zero serialized bytes and does not prevent the empty-<code>BlockRestriction</code> regression; authors can adopt <code>StaticAbility::restriction</code> opportunistically as cards are touched (see Q2).</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Legacy PendingChoice::DivideAmongTargets (rna.biogenic_upgrade)" recommendation="Drop">
-  <p><code>PrintedCharacteristics.division: u8</code> and <code>target_shares: Vec&lt;u8&gt;</code> keep their separate <code>"target_shares"</code> offer contract (prompts even on 1 target). Already tracked in existing <code>engine</code> Wave Task <strong>MTG-743</strong> (<em>Divide spells through one vocabulary: retire PrintedCharacteristics.division and target_shares</em>); no duplicate Task needed.</p>
+<lf-component name="decision" id="f2" title="2. Catalog guard is syntactic (CardPredicate::default() only)" recommendation="Drop">
+  <p><code>every_block_restriction_has_a_nonempty_predicate</code> rejects an empty <code>CardPredicate::default()</code>, not a semantically total predicate such as bare <code>CardPredicate::creature()</code> (since every attacker is a creature). No printed card reads that way and no authored card writes one; speculative, drop.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Catalog-unreachable lookahead edge cases (3+ together targets, spell availability pricing, late empty clause)" recommendation="Drop">
-  <p>Three speculative notes from concept review that no printed card in the catalog reaches: (a) <code>clause.needs_partner()</code> looks one partner ahead, so a hypothetical <code>together</code> clause with <code>min &gt;= 3</code> could dead-end on its third pick; (b) spell cast-stage availability skips <code>target_leaves_cost_payable</code> (all four printed reduced-cost spells only reduce cost by targeting); (c) a later required clause emptying after an earlier pick returns <code>Err</code> and clears <code>pending_choice</code> for spells/activations (relation lookahead covers every printed case). Drop until a card authors one of these shapes.</p>
+<lf-component name="decision" id="f3" title="3. Static Modification::CantBlock would be unread" recommendation="Drop">
+  <p><code>Game::cant_block</code> reads continuous-effect records (<code>Effect::ApplyContinuous</code>), so a hypothetical <code>StaticAbility::Continuous</code> carrying <code>Modification::CantBlock</code> ("enchanted creature can't block") would do nothing. All six existing uses are <code>Effect::until_end_of_turn</code>, and static restrictions use <code>Restriction::CantBlock</code> with <code>StaticScope</code>. Revisit only when an Aura needs it.</p>
 </lf-component>
 
-<h2>6. Open questions</h2>
+<lf-component name="decision" id="f4" title="4. QA gaps left to directed Rust tests and post-merge manual check" recommendation="Drop">
+  <p>Three narrow QA notes grouped: (a) Volt-Charged Berserker's exclusion is asserted via <code>cant_block_sources</code> rather than walked through a post-transform combat (shares the exact <code>block_prohibition_sources</code> path walked by Forebear, Soulcaller, Hypnotist, and Interloper); (b) the passive Academy browser session never triggered an opponent attack, so block-offer exclusion was verified via the engine probe on the same native path; (c) Blood Hypnotist's own static surviving cleanup expiry of its "can't block this turn" effect is covered by <code>blood_hypnotist_cant_block_and_reports_itself_once</code> and noted in the PR body as untried interactively in Academy. Drop.</p>
+</lf-component>
 
-<p>Both defaults were taken headless to advance PR #775 to delivery and remain reversible before merge (reply e.g. <code>1a 2a</code>).</p>
+<lf-component name="decision" id="f5" title="5. Unrelated Academy UI CI failure (e2e/search.spec.ts dark mode)" recommendation="Drop">
+  <p>In CI <a href="https://github.com/loopflowstudio/manabot/actions/runs/47505969428">run 47505969428</a>, <code>e2e/search.spec.ts:71</code> timed out waiting for <code>getByTestId('card-policy').first()</code> in dark-mode Watch while light-mode passed. Zero files under <code>academy/ui/</code> or search changed here; delivery CI will re-run on the pushed commit, and <code>ci-fix</code> owns it if it recurs.</p>
+</lf-component>
 
-<div data-choice="q1" data-label="1. Trigger-division cursor (0 in state) and v11 placing-trigger active_clause shim (1 in Observation)">
-  <p><strong>1.</strong> During trigger division (<em>Gandalf, Spark Starter</em>), <code>PendingTrigger.targets.clause</code> now serializes as <code>0</code> (the divided clause, matching spells and activations), while <a href="managym/src/agent/continuation.rs">continuation.rs</a> keeps the v11 <code>PLACING_TRIGGER</code> frame's <code>active_clause</code> at <code>1</code> so policy observations stay byte-identical. Keep the v11 shim?</p>
-  <button data-value="1a">1a &mdash; Keep cursor <code>0</code> in state and preserve v11 <code>active_clause: 1</code> until the next deliberate policy-input update (headless default; zero policy-input churn)</button>
-  <button data-value="1b">1b &mdash; Remove the 14-line shim in <code>continuation.rs</code> now and accept the v11 observation change on Gandalf, Spark Starter</button>
+<h2>5. Open questions</h2>
+
+<p>Two reversible choices were taken headless to advance PR #776 to delivery; both remain yours to confirm or change before merge (reply e.g. <code>1a 2a</code>).</p>
+
+<div data-choice="q1" data-label="1. Catalog-only guard vs. also asserting in blocker_can_block_attacker">
+  <p><strong>1.</strong> Keep <code>every_block_restriction_has_a_nonempty_predicate</code> in <code>definitions.rs</code> as the sole guard against empty <code>BlockRestriction</code> predicates, with no runtime <code>debug_assert_ne!</code> in <code>blocker_can_block_attacker</code>? Practical effect: one owner for an authoring rule and zero per-pair debug checks (an empty predicate still yields the right pairwise legality answer); cost: a synthetic Rust test constructing an uncataloged card with an empty predicate would silently skip <code>permanent_details</code> instead of panicking in debug.</p>
+  <button data-value="1a">1a &mdash; Keep catalog-only guard in <code>definitions.rs</code> (headless default)</button>
+  <button data-value="1b">1b &mdash; Also add <code>debug_assert_ne!</code> in <code>blocker_can_block_attacker</code></button>
 </div>
 
-<div data-choice="q2" data-label="2. Under-minimum clause exhaustion after a selection">
-  <p><strong>2.</strong> When a clause runs out of candidates after a target has already been picked, every producer hits <code>debug_assert!(count &gt;= min)</code> and finishes the clause instead of returning <code>Impossible</code> and rewinding the announcement. Keep the lookahead + assertion contract?</p>
-  <button data-value="2a">2a &mdash; Keep <code>debug_assert!(count &gt;= min)</code> + clause finish so offered choices never error (headless default; zero catalog cards reach it)</button>
-  <button data-value="2b">2b &mdash; Return <code>Impossible</code> and build transactional announcement rollback (closer to CR 601.2c, adds spell/activation rewind state)</button>
+<div data-choice="q2" data-label="2. Other unless: None StaticRestriction literals across the catalog">
+  <p><strong>2.</strong> Leave the ~14 non-<code>CantBlock</code> <code>StaticRestriction { ..., unless: None }</code> literals in other set files untouched rather than sweeping them onto <code>StaticAbility::restriction(scope, kind)</code> in this PR? Practical effect: keeps PR #776 focused strictly on can't-block with zero unrelated set-file churn; cost: both spellings coexist in older cards until touched opportunistically.</p>
+  <button data-value="2a">2a &mdash; Leave non-<code>CantBlock</code> literals for opportunistic cleanup (headless default)</button>
+  <button data-value="2b">2b &mdash; Convert all remaining <code>unless: None</code> <code>StaticRestriction</code> literals in this PR</button>
 </div>

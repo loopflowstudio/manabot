@@ -1,137 +1,82 @@
-# MTG-730: Use one target announcement operation for spells and abilities
-
-Direction: Give target announcement one ordered slot and clause representation (`TargetAnnouncement`) and one progression for offers, selection, decline, division, and completion across spells, activated abilities, and triggered abilities. Keep producer-specific inputs (cast payable-prefix rule, activation optional opposing chooser and target-cost-reduction pricing, trigger APNAP placement and impossible-trigger removal), preserve `retarget.rs` copy/stack retargeting and resolution legality checks, preserve serialized projections and exact object identity at the state digest boundary, and reduce net production engine lines.
+# MTG-649: Use one static rule for creatures that can’t block
 
 ## Outcome & demo
 
-Spells, activated abilities, and triggered abilities all announce targets and per-clause divisions through one `TargetAnnouncement` representation and one `Game` progression operation in `managym/src/flow/targeting.rs`. Duplicate slot-prefix cursors, optional-clause skip loops, candidate-filtering loops, `ActionSpace` offer builders, and per-clause division hooks in `game.rs`, `play.rs`, `trigger.rs`, `triggers.rs`, and `action.rs` are deleted, shrinking the net production diff under `managym/src/` while preserving offered choices, ordered offers, `Command`s, `Observation` / `Scene` projections, and state/replay digests. The places where the three paths differ today, and the one accepted digest exception, are listed under `## Behaviour differences to settle`.
+Every creature that unconditionally can't block is authored and evaluated through a single static rule—`StaticAbility::Restriction(StaticRestriction { kind: Restriction::CantBlock, scope: StaticScope::This, unless: None })`—spelled at every authoring site as `StaticAbility::restriction(StaticScope::This, Restriction::CantBlock)`, with no remaining empty-predicate `BlockRestriction::CantBlock(CardPredicate::default())` definitions anywhere in the catalog.
 
-Headless acceptance check (run from the repo root):
+The three concepts stay three types, one each: a printed or scoped "can't block" is `Restriction::CantBlock`; "can't block this turn" is `Modification::CantBlock` on an effect record; "can't block [these attackers]" is `BlockRestriction::CantBlock(predicate)`. The wrong spelling regressed three times in a week because it was one line and the right one was five, so this Task makes the right one the short one and keeps exactly one guard, at the authoring boundary.
 
-```sh
-CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test-threads 2 \
-  -p managym-engine --lib -E 'test(target_authority_tests)' && \
-CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test-threads 2 \
-  -p managym-cards -p managym --test n_r --test hob --test fdn --test search_state_contract \
-  -E 'test(diaochan) | test(gandalf_spark_starter) | test(chandra) | test(burglar) | binary(=search_state_contract)'
+**What probes on `0f43790005` established:**
+- `4433cd3240` (MTG-588, PR #684) already migrated `isd.vampire_interloper`, `fdn.vampire_soulcaller`, and `token.rat` (Redcap Gutter-Dweller's Rat token) to `Restriction::CantBlock` with `StaticScope::This`, removed `Game::cant_block_unconditionally` in favor of `Game::block_prohibition_sources` / `Game::unconditional_block_prohibitions`, and documented `BlockRestriction::CantBlock` as requiring a nonempty attacker predicate (`managym/state/src/card.rs:2119`).
+- However, without a catalog guard or debug assertion, three Crimson Vow definitions added after `4433cd3240` regressed to `BlockRestriction::CantBlock(CardPredicate::default())`:
+  1. `vow.voltaic_visionary` back face `Volt-Charged Berserker` (`managym/cards/src/vow.rs:1300-1302`), plus its test (`managym/cards/tests/cards/vow.rs:657`) asserting `BlockRestriction::CantBlock(_)`.
+  2. `vow.falkenrath_forebear` (`managym/cards/src/vow.rs:2624-2626`).
+  3. `vow.blood_hypnotist` (`managym/cards/src/vow.rs:3549-3551`).
+- Because `Game::cant_block_unconditionally` is already gone, those three VOW creatures currently have a live bug: `Game::unconditional_block_prohibitions` misses them (so Academy omits their `CantBlock` badge/restriction), and `Game::can_block` / `Game::eligible_blockers` still include them until pairwise `blocker_can_block_attacker` rejects every attacker.
+- In addition, `fdn.vampire_soulcaller` has no blocking test, `isd.vampire_interloper` and `token.rat` do not assert `permanent_details` (`PermanentRestriction::CantBlock`), and `unconditional_block_prohibitions` emits duplicate own `RestrictionView` entries if a creature with printed `Restriction::CantBlock` (such as Blood Hypnotist) is also affected by duration-limited `Modification::CantBlock`.
+
+**Headless acceptance check (demo):**
+
+```bash
+(cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
+  -p managym-cards --test catalog --test observability --test vow --test fdn --test h_l --test a_c \
+  -E 'test(every_block_restriction_has_a_nonempty_predicate) | test(every_static_and_cost_variant_reaches_the_learning_tokens) | test(voltaic_visionary) | test(falkenrath_forebear) | test(blood_hypnotist) | test(wanderlight_spirit) | test(vampire_soulcaller) | test(redcap_makes_nonblocking_rats) | test(cr_113_2a_vampire_interloper_cannot_block) | test(void_winnower_keeps_only_even_mana_value_opposing_creatures_from_blocking)')
+uv run --no-sync pytest tests/model/test_pinned_pilot.py tests/model/test_checkpoint_binding.py tests/semantic/test_static_ability_tokens.py -q
 ```
 
-Both commands pass in debug with all `debug_assert!` invariants active. The directed fixtures cover v16 targeting serialization, divided multi-clause spells with skipped clauses, opponent-chosen activation targets, and modal triggers with impossible required clauses. Engine Budget CI checks the `bench_steps` digest (`3012881727928954212`) across 512 games and 115,897 steps.
+All selected Rust catalog, observability, and card behavior tests pass in debug, and both the pinned `v11` pilot and the champion checkpoint vocabulary bind and replay identically with no `token_renames.rs` changes.
 
 ## Source of truth & affected surfaces
 
-### Canonical representation (`managym/src/flow/targeting.rs`)
-
-- **`TargetAnnouncement`** (replaces the 4 duplicated fields on `SpellTargeting`, `ActivatedTargeting`, and `PendingTrigger`):
-  - `clause: usize` — current clause cursor (`0..requirements.len()`).
-  - `chosen: Vec<Target>` — ordered chosen targets across all clauses.
-  - `clauses: Vec<usize>` — 1:1 clause index per slot in `chosen`.
-  - `divisions: Vec<i32>` — announced divided amounts aligned with `chosen` (empty until a divided clause assigns shares).
-  - Core methods: `choose(&mut self, target)`, `advance_clause(&mut self)`, `pairs(&self)`, `clause_slots(&self, clause)`, `clause_targets(&self, clause)`, `current_count(&self)`, `compact_clauses(&self)` / `into_compact_parts(self)` (for `ActivatedTargeting` / `ActivatedAbilityOnStack` v16 compatibility where clause-0-only vectors stay empty), and `serialize_spell` / `serialize_activation`.
-- **`TargetStep`** — one progression outcome shared by all three producers:
-  - `Offer { chooser: PlayerId, legal_targets: Vec<Target>, can_decline: bool }`
-  - `Divide { clause: usize, slots: Vec<usize>, total: i32 }`
-  - `Impossible`
-  - `Complete`
-- **Unified `Game` operations in `managym/src/flow/targeting.rs`**:
-  - `clause_candidates` — applies within-clause rules (`can_add_clause_target`), cross-clause lookahead (`relations_admit`), producer-specific payable-prefix predicate, and partner lookahead (`with_partners`).
-  - `advance_target_announcement` — skips optional clauses (`min == 0`) with no legal candidates or `effective_clause_max == 0`, returns `Impossible` for a required clause with no candidate on entry, triggers `clause_division_step` when a clause finishes with `requirement.division.is_some()`, and returns `TargetStep`.
-  - `select_clause_target` — validates actor == chooser and target legality (reusing cached `legal_targets` when available for spells), pushes `(target, clause)`, and advances via `advance_target_announcement`.
-  - `decline_clause_target` — validates actor == chooser, `count >= min`, and `effective_max > min`, checks `clause_division_step`, then advances via `advance_target_announcement`.
-  - `target_action_space` — constructs `ActionSpace { player: Some(chooser), kind: ActionSpaceKind::ChooseTarget, actions, focus }` with `Action::ChooseTarget` offers followed by `Action::Decline` iff `can_decline`.
-  - `begin_division`, `advance_division`, `choose_division_amount`, `finish_division_parent` — moved from `play.rs` into `targeting.rs`; `finish_division_parent` advances `clause` and resumes each producer (`Spell`, `Activation`, `Trigger`).
-
-### Producer-specific inputs preserved
-
-| Producer | Requirements & raw candidates | Payable-prefix rule | Chooser | `Impossible` / `Complete` |
-| --- | --- | --- | --- | --- |
-| **Spell** (`SpellTargeting`, `PendingChoice::ChooseTargets`) | `spell.target_requirements_for_modes(&chosen_modes)`; `legal_spell_targets` (excludes self) | `target_leaves_cost_payable` (monotone over `cost_reduction_if_targets` / `additional_cost`) | `targeting.player` | `Err(AgentError("no legal targets"))` / `finish_casting` (`DivideAmongTargets` if legacy `spell.division > 0`, else `begin_payment`) |
-| **Activation** (`ActivatedTargeting`, `PendingChoice::ActivatedTarget`) | `ability.target_requirements()`; `legal_clause_targets` | Cached per-reduction-amount `can_pay_announced_activation` when `activation_priced_by_targets && !equip_cost_waivable` | `if clause.opponent_chooses { opponent } else { player }` | Up-front `activation_targets_available` + `Err(AgentError("no legal ability targets"))` / `pay_activation` (`into_compact_parts` into `Operation::Activation`) |
-| **Trigger** (`PendingTrigger`, `TriggerPlacement.placing`) | `rule.target_requirements(trigger.final_modes())`; `legal_clause_targets` | Always `true` (triggers have no cost) | `trigger.controller` | Drop trigger and `continue 'placement` in APNAP `flush_triggers` / `place_triggered_ability_on_stack` |
-
-### Every consumer & serialization boundary
-
-- **Serialized projections (must remain byte-identical at state-digest / v16 boundary)**:
-  - `PendingTrigger::serialize` (`flow/trigger.rs`): emits `"targets"`, `"target_req_indices"`, optional `"target_divisions"`, `"requirement_index"` in existing v16 field order (locked by `target_authority_tests::pending_source_keeps_v16_field_order_and_nullable_reference`).
-  - `SpellTargeting` (`flow/game.rs`): `#[serde(flatten, serialize_with = "TargetAnnouncement::serialize_spell")] pub targets: TargetAnnouncement` emits `"requirement_index"`, `"chosen"`, `"chosen_req_indices"`, optional `"target_divisions"` in existing order; `PendingChoice::ChooseTargets { #[serde(flatten)] targeting, legal_targets }` keeps its exact JSON shape.
-  - `ActivatedTargeting` (`flow/game.rs`): non-generic (`<A = Box<ActivatedAbilityDefinition>>` removed); `#[serde(flatten, serialize_with = "TargetAnnouncement::serialize_activation")] pub targets: TargetAnnouncement` emits `"chosen"`, optional compact `"target_req_indices"`, optional `"target_divisions"`, optional non-zero `"requirement"` in existing order between `copiable_ability` and `x`.
-  - `DivisionParent` (`flow/game.rs`): `Spell(SpellTargeting)`, `Activation(ActivatedTargeting)`, and `Trigger { player, requirement, chosen, divisions }` keep their exact serialized variants and fields.
-  - `ActivatedAbilityOnStack.target_req_indices`: populated via `targets.into_compact_parts()` so clause-0-only activations keep omitting `"target_req_indices"` in `CanonicalMatchState`.
-- **Internal readers updated from 4 fields to `.targets.*`**:
-  - `managym/src/flow/action.rs` (`pending_choice_action_space` delegates to `spell_target_action_space` / `activation_target_action_space`; `execute_action` dispatch unchanged).
-  - `managym/src/flow/interchangeable.rs` (`walk_pending_trigger`, `walk_activated_targeting`, `walk_spell_targeting`).
-  - `managym/src/agent/continuation.rs` (`fill_spell_targeting`, `fill_activated_targeting`, `announcement_frame`, `trigger_placement` frame builder).
-  - `managym/src/scene/choices.rs` (`spell_targeting`, `activation_targeting`, `trigger_targeting`, `trigger_placement`, `decision`).
-  - `managym/src/flow/mana/preview.rs` (target-dependent cost preview for spells and activations).
-  - `managym/src/benchmark_layers.rs` (`cast_targets`).
-  - `managym/src/agent/observation.rs` (action-space focus — reads `SpellTargeting.object` and `ActivatedTargeting.source`, unaffected except any pattern match updates).
-- **Absent / error states**:
-  - Submitting `ChooseTarget` or `Decline` when no matching announcement is active, by the wrong actor (including the non-chooser on an `opponent_chooses` clause), with an illegal target, or before `min` is met returns `Err(AgentError)` and leaves `pending_choice` / `trigger_placement.placing` restored with prior progress intact.
-  - `PendingTrigger` targeting runs on a `.take()`'d local trigger and restores `placement.placing` on both `Err` and `Ok` before entering `begin_division`, so `finish_division_parent` can write divisions back immediately on auto-assign.
-
-## Behaviour differences to settle
-
-The three existing progressions are not the same rule three times. The shared one uses the rule below; each line names who changes and what proves it inert.
-
-1. **Payable prefix applies to every candidate.** Today a spell filters by `target_leaves_cost_payable` only on entering a clause (`advance_target_selection`); `choose_target_action` re-offers the same clause unfiltered. Activations filter every candidate. `clause_candidates` filters every candidate for all producers. Spells get stricter from a clause's second target. Prove inert: list catalog spells with `cost_reduction_if_targets` or an `additional_cost` branch and a clause with `max > 1`; for any found, compare ordered offers before and after and record the result. An offer that changes is kept only with its CR 601.2h justification written in the PR.
-2. **`Impossible` is returned only on entering a clause.** When a clause runs out of candidates after a selection, every producer does `debug_assert!(count >= min)` and finishes the clause. This replaces the spell/activation silent under-minimum finish, the trigger's drop after a partial choice, and the activation path that leaves a later required clause pending with nothing to offer (`next_activation_clause`, `min > 0 ||`). Never return `Err` for an action the engine offered. If the assertion fires in the suite, fix the candidate lookahead.
-3. **Trigger cursor during division is a digest change.** With per-clause division `PendingTrigger.targets.clause` serializes as the divided clause (`0` for `hob.gandalf_spark_starter`), where today `requirement_index` is `1`. This is the one exception to byte-identical state: pin the new value in `target_authority_tests`, and confirm no retained replay or snapshot fixture stops at a trigger `DivideAmount`.
-4. **One availability check.** `clause_has_targets` (spell), `activation_targets_available` and the per-clause closure in `trigger_mode_selection` all ask whether an empty announcement can fill each required clause. Route all three through `clause_candidates` on an empty `TargetAnnouncement` with a streaming `nth(min - 1)` consumer. Keep the producer-specific checks for a clause's own relation. Apply partner lookahead to spells too. Burglar's Plot previously offered a cast that returned `AgentError("no legal targets")` when no eligible pair shared a card type.
-5. **Printed requirements, evaluated at use.** Delete the normalised copy made by `trigger_requirements`; pass printed requirements with `x` and `kicked`, and evaluate `min_for` / `effective_clause_max` in the progression. Check `relations_admit` (`later.min > 0`) and `with_partners` (`clause.min`) against the evaluated minimum triggers gave them.
-6. **The spell's cached `legal_targets` is a memo of the shared read**, stored because it is serialized. It is filled only from the function the other producers call.
-
-## Review targets
-
-All met at `fecd0ec724` (evidence on `concept-review.page.html`); none open.
-
-- Met: `clause_candidates` looks for a partner during spell availability (`17641ce587`). `hob::burglars_plot_requires_a_shared_card_type_to_cast` passes at HEAD with the Diaochan, Gandalf, Chandra and exchange fixtures.
-- Deferred to CI: Engine Budget confirms the `bench_steps` and `bench_search` digests against `managym/perf/baseline.json`.
-
-## Deferred findings
-
-- `DivisionParent::Trigger { chosen, divisions }` duplicates the placing trigger's announcement. Removing it changes the serialized `PendingChoice` for every division decision; merge at the next deliberate state schema break (about 40 lines).
-- Spell offers are stored in state while activation and trigger offers are derived. Same reason to wait.
-- The placing-trigger frame in `agent/continuation.rs` reports the end-of-clauses marker as `active_clause` while a trigger divides, where the state cursor is the divided clause. Correcting it changes the v11 observation for Gandalf, Spark Starter, a policy-input change nobody approved.
-- Notes, unreachable in the catalog: partner lookahead is one target deep, so a `together` clause with a minimum of three could dead-end on its third pick; spell availability skips the payable-prefix filter; a later required clause that empties after an earlier pick returns `Err` for spells and activations and leaves no pending choice.
+| Concept | Canonical source of truth | Consumers | Absent / error behavior |
+| --- | --- | --- | --- |
+| Unconditional static cant-block | `StaticAbility::Restriction(StaticRestriction { kind: Restriction::CantBlock, scope, unless })` collected into `LayerBoard::restrictions` (`managym/src/flow/statics.rs:933`) | `Game::restriction_sources(board, id, Restriction::CantBlock)` → `Game::block_prohibition_sources` (`managym/src/flow/combat_actions.rs:147-156`) | Absent when abilities are lost in Layer 6 or `unless` holds; creature becomes eligible to block. |
+| Duration-limited cant-block | `Effect::ApplyContinuous` with `Modification::CantBlock` (`managym/src/flow/effects.rs:227`) | `Game::cant_block(id)` → `Game::block_prohibition_sources` | Expires normally at `EffectDuration` boundary. |
+| Unified unconditional block prohibition | `Game::block_prohibition_sources` (zero-allocation iterator for `can_block`) and `Game::unconditional_block_prohibitions` (deduplicated `Vec<PermanentId>` for `permanent_details`) | `Game::can_block` / `Game::eligible_blockers` (`combat_actions.rs:928-948`), `Game::permanent_details` (`permanent_details.rs:194-245`) | Empty means creature is not unconditionally barred; duplicate same-permanent sources (e.g. own static + `Modification::CantBlock`) collapse to one `RestrictionView { kind: CantBlock, source: None }`, including when an external source sits between them (`[self, Void Winnower, self]` → `[self, Void Winnower]`; adjacent-only `Vec::dedup` is not enough). |
+| Attacker-specific block restriction | `StaticAbility::BlockRestriction(BlockRestriction::CantBlock(predicate))` with `predicate != CardPredicate::default()` | `Game::blocker_can_block_attacker` (`combat_actions.rs:969-977`) only (`token.spirit`, `vow.soulcipher_board` / `Cipherbound Spirit`, `vow.wanderlight_spirit`) | Does **not** set `PermanentRestriction::CantBlock` or exclude from `eligible_blockers`. Empty `CardPredicate::default()` is rejected by the catalog guard in `definitions.rs`, the single owner of that authoring rule. The engine keeps no runtime assertion: an empty predicate still yields the right legality answer pairwise, so a debug panic there would guard a catalog convention on the per-pair path. |
+| Learning tokens & shipped checkpoints | `managym/src/cards/tokens.rs` (`catalog_tokens`) | `tests/model/test_pinned_pilot.py`, `tests/model/test_checkpoint_binding.py`, `tests/semantic/test_static_ability_tokens.py`, `tests/model/test_record_coverage.py` | **Set-invariant**: `BlockRestriction::CantBlock` remains live via `token.spirit` / `Cipherbound Spirit` / `Wanderlight Spirit`; `StaticAbility::Restriction`, `Restriction::CantBlock`, and `StaticScope::This` are already live via `isd.vampire_interloper`, `fdn.vampire_soulcaller`, `token.rat`, `bfz.void_winnower`, `hob.gollum_the_abandoned`. No `token_renames.rs` entry or policy-input compatibility shim is needed. |
+| Catalog-digest fixtures | `ContentPack::content_digest()` (`managym/src/cards/content_pack.rs:235`) | 5 Academy opening fixtures (`managym/academy/fixtures/*-opening-v1.json`) and active conformance receipt trio (`semantic-kernel-w17-v6`, `authored-match-w17-v2`, `authored-match-parity-w17-v2`) | Migrating the 3 VOW cards changes `content_digest` and `state_digest`. Refresh Academy fixtures via `scripts/refresh_academy_fixtures.py` (label-checked) and record a new named conformance receipt trio (`cant-block-static`), preserving all prior frozen receipts unchanged. |
 
 ## Boundaries & security
 
-- **Inline footprint ceilings** (`managym/src/flow/game.rs:1372-1384`): `TargetAnnouncement` holds the exact same `usize` + 3 `Vec` fields (80 bytes) as the 4 fields it replaces on `SpellTargeting`, `ActivatedTargeting`, and `PendingTrigger`. Zero growth to `Object`, `Permanent`, `GameState`, `TrackedState`, `Game`, or `DerivedCache`.
-- **Performance / Engine Budget** (`managym/perf/baseline.json`, 10% tolerance):
-  - `PendingChoice::ChooseTargets` retains `legal_targets: Vec<Target>` so `pending_choice_action_space` does not rescan spell targets.
-  - `activation_targets_available` passes a streaming `nth(min - 1).is_some()` consumer to `clause_candidates` (zero `Vec` allocation when `!clause.needs_partner()`), and `activation_clause_candidates` keeps the per-reduction-amount `BTreeMap<u8, bool>` cache.
-  - `bench_steps` and `bench_search` digests must match `managym/perf/baseline.json` (no unrequested change in offered actions or order).
-- **Security**: Pure internal rules-engine refactor inside `managym/src/flow/`; no auth, secrets, network, file I/O, or untrusted wire schema changes. `lf security-review` is not needed.
+- **Performance & memory:** `Game::block_prohibition_sources` remains zero-allocation on the hot `can_block` path. Source deduplication lives only in `Game::unconditional_block_prohibitions` (called from `permanent_details`). `blocker_can_block_attacker` is unchanged. `StaticAbility::restriction` builds the same `StaticRestriction` value, so serialized definitions and `content_digest` move only for the three migrated VOW cards. Zero `GameState` size change. `bench_steps` and `bench_search` (`managym/perf/baseline.json`) use UR Lessons vs GW Allies and do not hash `content_digest`, so Engine Budget digests and throughput stay unchanged.
+- **Build & test limits:** Run Cargo builds with `CARGO_BUILD_JOBS=2` and nextest with `--test-threads 2`, foreground only; no full-size training workloads locally.
+- **Security:** No auth, secrets, outbound network, or untrusted input boundaries change. `lf security-review` is not required.
 
 ## What goes
 
-Deleted in the same change:
-- `managym/src/flow/game.rs`:
-  - Per-struct cursor/slot fields (`requirement_index`, `chosen`, `chosen_req_indices`, `target_divisions` on `SpellTargeting`; `chosen`, `target_req_indices`, `target_divisions`, `requirement` on `ActivatedTargeting`).
-  - Generic `<A = Box<ActivatedAbilityDefinition>>` parameter and `Borrow` bound on `ActivatedTargeting`.
-  - Duplicate slot methods: `SpellTargeting::{choose, clause_slots, clause_targets}`, `ActivatedTargeting::{choose, clause_indices, clause_slots, clause_targets}`.
-- `managym/src/flow/trigger.rs`:
-  - Per-struct cursor/slot fields (`targets`, `target_req_indices`, `target_divisions`, `requirement_index`) and `PendingTrigger::clause_targets`.
-- `managym/src/flow/play.rs`:
-  - Duplicate progression & division paths: `finish_spell_clause`, `advance_target_selection`, `remaining_legal_targets`, `with_activation_targets`, `pending_activated_target`, `take_activated_target`, `finish_activation_clause`, `next_activation_clause`.
-  - Moved to `targeting.rs`: `announcement_division_total`, `effective_clause_max`, `begin_division`, `advance_division`, `choose_division_amount`, `finish_division_parent`, `with_partners`, and spell/activation targeting entry points.
-- `managym/src/flow/triggers.rs`:
-  - Duplicate trigger targeting & division paths: `trigger_requirements`, `trigger_division_total`, `next_trigger_division`, `trigger_relations_admit`, the inline targeting `while` loop and post-loop division block in `flush_triggers`, and the duplicate target-decline logic in `decline_trigger_target`.
-  - Moved to `targeting.rs`: `can_add_clause_target`, `relation_admits`, `relations_admit`, `target_attached_to`, `target_last_known_controller`, `target_mana_value`, `choose_trigger_target`.
-- `managym/src/flow/action.rs`:
-  - Duplicate `ActionSpace` assembly for `PendingChoice::ActivatedTarget` and `PendingChoice::ChooseTargets` in `pending_choice_action_space`.
+- Three empty-predicate `StaticAbility::BlockRestriction(BlockRestriction::CantBlock(CardPredicate::default()))` literals in `managym/cards/src/vow.rs`:
+  - `voltaic_visionary` back face `Volt-Charged Berserker` (`vow.rs:1300-1302`)
+  - `falkenrath_forebear` (`vow.rs:2624-2626`)
+  - `blood_hypnotist` (`vow.rs:3549-3551`)
+- The stale `StaticAbility::BlockRestriction(BlockRestriction::CantBlock(_))` assertion in `managym/cards/tests/cards/vow.rs::voltaic_visionary_transforms_when_its_exiled_card_is_played` (lines 650–658) and its now-unused `BlockRestriction` import if unreferenced elsewhere in `vow.rs`.
 
-Explicitly excluded (preserved untouched):
-- `managym/src/flow/retarget.rs` (changing an existing spell/ability or copy's target follows CR 115.7e whole-assignment rules).
-- Resolution legality checking in `managym/src/flow/resolution.rs`.
-- Legacy `PrintedCharacteristics.division: u8` / `PendingChoice::DivideAmongTargets` / `target_shares: Vec<u8>` (`rna.biogenic_upgrade`), which has its own offer contract (`"target_shares"` stage, asks even for 1 target) and serialized fields.
-- Public Python/PyO3 API (`scripts/public_api.py`), `protocol/*.schema.json`, and `managym/state/src/stack_object.rs` field layouts.
+**Exclusions (preserved unchanged):**
+- Attacker-specific `BlockRestriction::CantBlock(predicate)` definitions (`token.spirit`, `vow.soulcipher_board` back face `Cipherbound Spirit`, `vow.wanderlight_spirit`) and all `BlockRestriction::CantBeBlockedBy(predicate)` definitions.
+- Duration-limited `Modification::CantBlock` effects (`fdn.rs`, `vow.rs`, `tla.rs`, `psal.rs`) and opponent-scoped `bfz.void_winnower`.
+- Frozen historical conformance receipts (`evidence-hob-3-4-skip-empty-combat.json` and older), `managym/src/cards/token_renames.rs`, `tests/fixtures/pinned_pilot/v11/game.json`, `managym/perf/baseline.json`, and `tests/public_api.json`.
 
 ## Passes
 
-- Pass 1 implemented the shared representation and progression in `5d38dce37a` (33 fewer production engine lines). The 42 authority tests and 10 targeted card and state tests passed. `uv run --no-sync python scripts/verify_plan.py run --base 19b81861ade09a7d5f620eded1c8067ae752bdd3` passed in 245.537s, including 2,411 card tests and 297 Python tests. The receipt records the implementation commit. Keep Gandalf’s v11 observation projection while pinning the v16 trigger cursor change in pass 2.
+### Pass 1 — done in `c4004a4f06`
 
-- Pass 2 added v16 byte checks, target Commands, continuation and Scene checks, and cold replay in `41845aae29`. A constructed Fiery Annihilation covers division followed by an empty optional clause. Rolling Thunder, Diaochan, and Gandalf cover cold replay. The modal trigger fixture covers mode exclusion and APNAP placement after a drop. All 174 tests in `target_authority_tests` and `resolution_tests` passed.
-- Pass 3 finished local validation on `41845aae29`. `uv run --no-sync python scripts/verify_plan.py run --base 0bc7412cd4863e950a78a29b81abf555c352504c` passed in 216.434s with 2,411 card tests and 297 Python tests. `cargo fmt --all --check` and `cargo check --locked -p managym --features python` passed. The branch removes 33 production engine lines.
-- Review follow-up `17641ce587` requires a legal target pair before offering Burglar’s Plot. The new test failed before the fix and passed afterward with the existing exchange test and 48 target authority tests. `cargo fmt --all --check`, `cargo check --locked -p managym-cards`, and `uv run --no-sync python scripts/verify_plan.py run --base 2029fb15113c8726e69d6a3486d96301a07778bc` passed. The verifier took 250.925s with 2,412 card tests, 336 rules tests, 40 vector tests, three conformance tests, and 235 Python tests.
-- At PR validation, Engine Budget CI compares release performance and digests with `managym/perf/baseline.json`. The expected `bench_steps` digest is `3012881727928954212` and the expected seed 1 `bench_search` digest is `16887867001761502607`.
+Baseline on `1613d437bd`: pinned pilot + champion vocabulary 2 passed (12.5 s). Constructor, seven migrated sites, first-seen dedup, JSON-walk catalog guard (`every_block_restriction_has_a_nonempty_predicate`) and directed tests landed; 22 directed card tests and 60 `rules_tests` cr_509/cr_613 pass in debug; both dedup tests fail with dedup removed. Non-adjacent dedup is `bfz::void_winnower_beside_a_creature_that_cant_block_reports_each_source_once` (Interloper, MV 2). Volt-Charged Berserker asserts the static and `permanent_details`; its blocker exclusion relies on the shared path the Forebear/Soulcaller/Hypnotist block walks cover. Shared helpers `cant_block_sources` / `blocks_against` live in `managym/tests/support/cards.rs`. Local clippy 0.1.98 fails on pre-existing lints outside this diff (none in it); CI has no clippy job.
+
+### Pass 2 — done in `b371e16d91` (fixtures) and `9dad207a06` (receipts)
+
+cp313 extension rebuilt and installed atomically. Post-change: pinned pilot, checkpoint binding, static-ability tokens, record coverage and input scales 81 passed (30.5 s) with no `token_renames.rs` or pinned-pilot churn; text-observation label tests 14 passed; `public_api.py check` matches. Five Academy opening fixtures refreshed (digest-only, labels unchanged); learn-setup/choice-navigation/drift gates 24 passed. `cant-block-static` trio recorded: 14 semantic cases keep 2,810 commands and terminal outcomes (only trace/state/content digests moved); authored match keeps 174 decisions (only state/content digests moved); parity `RUL5_PARITY_OK` 1,050 viewers, divergence none. `semantic_conformance_tests` 20 passed; authority/parity pytest 7 passed. `verify_plan.py run --base 1613d437bd` passed in 217 s (5 nextest groups, dev maturin build, 235 pytest).
+
+## Docs
+
+Edited in place before implementation:
+- `docs/engine.md` (`### Blocking restrictions` — three-type rule, Falkenrath Forebear / Blood Hypnotist / Wanderlight Spirit examples, eligibility & `permanent_details` behavior, and catalog nonempty-predicate guard)
+- `managym/README.md` (`### Combat declaration and damage rules` — concise summary linking to `docs/engine.md#blocking-restrictions`)
+- `managym/cards/AGENTS.md` (`### Effects and abilities` — card-authoring constraint for `StaticAbility::restriction`, `Modification::CantBlock`, and nonempty `BlockRestriction` predicates)
+
+## Concept review 2 (built) — advance
+
+Review 1's three decisions are met at `cf40a375d4`: one catalog guard and no engine assertion, the short spelling at all seven own-scope sites (only Void Winnower keeps the literal), and first-seen deduplication. `origin/main` is still the merge base `0f43790005`. No review targets remain.
+
+## Compress
+
+The catalog guard's `>= 3` floor now counts the `BlockRestriction` keys its JSON walk visits, so it fails if the serialized spelling moves; that replaces the synthetic `rejects_an_empty_block_restriction_predicate` control. The Interloper and Volt-Charged Berserker tests assert the restriction through `cant_block_sources` instead of also matching the static's spelling, and Interloper's block walk uses `blocks_against`.

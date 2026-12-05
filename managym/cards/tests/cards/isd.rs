@@ -298,35 +298,33 @@ fn foundations_5f_stromkirk_noble() {
 /// block, while its controller's other creature is.
 #[test]
 fn cr_113_2a_vampire_interloper_cannot_block() {
-    use crate::support::game::clear_summoning_sickness;
-    use crate::support::play::attack_with;
-    use managym::flow::turn::StepKind;
-    use managym::state::card::{
-        Keyword, Restriction, StaticAbility, StaticRestriction, StaticScope,
-    };
+    use crate::support::cards::{blocks_against, cant_block_sources};
+    use crate::support::game::until_end_of_turn;
+    use managym::state::card::Keyword;
+    use managym::state::effect::Modification;
     let mut s = five_color_setup(&["Vampire Interloper", "Gray Ogre"]);
     let interloper = s.force_permanent_on_battlefield(1, "Vampire Interloper");
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    clear_summoning_sickness(&mut s, attacker);
     assert!(s
         .game()
         .characteristics(interloper)
         .keywords
         .has(Keyword::Flying));
-    assert!(s
-        .game()
-        .characteristics(interloper)
-        .static_abilities
-        .contains(&StaticAbility::Restriction(StaticRestriction {
-            kind: Restriction::CantBlock,
-            scope: StaticScope::This,
-            unless: None,
-        })));
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with(&mut s, attacker);
-    let blocks = crate::walk_block_declaration(&mut s);
-    assert_eq!(blocks, [(ogre, vec![attacker])]);
+    assert_eq!(cant_block_sources(&s, interloper), [None]);
+    let mut stripped = s.clone();
+    assert_eq!(blocks_against(&mut s, attacker), [(ogre, vec![attacker])]);
+
+    // Without its abilities it can block again (CR 613.1f).
+    until_end_of_turn(&mut stripped, interloper, Modification::LoseAllAbilities);
+    assert!(cant_block_sources(&stripped, interloper).is_empty());
+    let blocks = blocks_against(&mut stripped, attacker);
+    assert!(
+        blocks
+            .iter()
+            .any(|(blocker, offered)| *blocker == interloper && offered == &[attacker]),
+        "{blocks:?}"
+    );
 }
 
 #[test]

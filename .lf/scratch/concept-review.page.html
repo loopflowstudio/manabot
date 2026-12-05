@@ -1,122 +1,142 @@
-<h1>MTG-730 concept review (built, pass 2): one announcement, one progression, and availability that agrees with targeting</h1>
+<h1>MTG-649 concept review 2 (built, at <code data-no-check>cf40a375d4</code>): three rules, three types; one guard, one short spelling</h1>
 
-<p><strong>Area taken.</strong> Target announcement in <code>managym</code>: how a spell (CR 601.2c–d), an activated
-ability (602.2b) and a triggered ability (603.3d) walk their <code>TargetRequirement</code> clauses, offer candidates,
-take a choice or a decline, divide an amount and hand the result to payment or the stack. Reviewed at
-<code>fecd0ec724</code> against <code>origin/main</code>. It serves every game the engine plays for training, search
-and Academy, where an offered action that returns an error ends the game.</p>
+<p><strong>Area taken.</strong> How <code>managym</code> says a creature can't block (CR 509.1b), from the card
+author's keyboard through <code>LayerBoard::restrictions</code>, <code>Game::can_block</code>, the pairwise
+<code>blocker_can_block_attacker</code>, and Academy's <code>permanent_details</code> badge. The use is ordinary
+training, search and Academy games on one laptop plus rented collectors, with card batches authored by headless
+runs. This pass read the built diff against <code data-no-check>0f43790005</code> (still
+<code>origin/main</code>) and compared it with what review 1 asked for.</p>
 
-<p><strong>Verdict: advance.</strong> Pass 1 of this review set one target: stop offering Burglar's Plot when no
-two nonland permanents share a card type. <code>17641ce587</code> removed the spell exemption from
-<code>clause_candidates</code> and added <code>hob::burglars_plot_requires_a_shared_card_type_to_cast</code>, which I
-ran at HEAD with the Diaochan, Gandalf, Chandra and exchange fixtures (5 passed). The merge of <code>main</code> since
-then touched block triggers in <code>triggers.rs</code>, not announcement. Nothing new meets the bar.</p>
+<p><strong>Verdict: advance.</strong> The built code is the plan. No finding blocks the outcome; two small ones
+wait for <code>ship-review</code>.</p>
 
-<h2>Domain concepts against the code</h2>
+<h2>Domain vs code concepts</h2>
 
 <table>
-<thead><tr><th>Domain concept</th><th>Code at HEAD</th><th>Aligned?</th></tr></thead>
+<thead><tr><th>Rules text</th><th>Code concept</th><th>Read by</th><th>Aligned?</th></tr></thead>
 <tbody>
-<tr><td>An announcement in progress: ordered targets, a clause per target, optional shares</td>
-<td><code>TargetAnnouncement</code> on <code>SpellTargeting</code>, <code>ActivatedTargeting</code> and
-<code>PendingTrigger</code>; v16 spellings live in <code>serialize_spell</code>, <code>serialize_activation</code>
-and <code>PendingTrigger::serialize</code></td><td>Yes</td></tr>
-<tr><td>Who is announcing</td>
-<td><code>TargetContext</code> (controller, source identity, X, kicked) plus <code>TargetProducer</code> for the
-three inputs that differ: spell self-exclusion and payable prefix, activation pricing and opposing chooser, nothing
-for triggers</td><td>Yes. The trigger's normalised requirement copy is gone.</td></tr>
-<tr><td>The next step: offer, divide, impossible, complete</td>
-<td><code>advance_target_announcement</code> returning <code>TargetStep</code>; <code>select_clause_target</code>
-handles both a target and a decline</td><td>Yes</td></tr>
-<tr><td>Can this announcement be completed at all</td>
-<td><code>clause_available</code> behind <code>clause_has_targets</code>, <code>activation_targets_available</code>
-and <code>trigger_mode_targets_available</code>, all reading <code>clause_candidates</code></td>
-<td>Yes for every printed card. The <code>availability</code> flag still skips the relation and payable-prefix filters for spells; neither changes an answer in the catalog (notes below).</td></tr>
-<tr><td>Dividing a clause's amount</td>
-<td>Per clause for all three producers; <code>DivisionParent::Trigger</code> still copies the trigger's targets</td>
-<td>Yes in behaviour; the copy is a deferred schema item.</td></tr>
-<tr><td>Retargeting (115.7) and resolution legality (608.2b)</td>
-<td><code>retarget.rs</code>, <code>resolution.rs</code>, untouched</td><td>Yes</td></tr>
+<tr><td>"This creature can't block" / "[scope] can't block"</td>
+<td><code>Restriction::CantBlock</code> in a <code>StaticRestriction</code>, authored as
+<code>StaticAbility::restriction(scope, kind)</code></td>
+<td><code>block_prohibition_sources</code> → <code>can_block</code>, <code>eligible_blockers</code>, badge</td>
+<td>Yes, for all seven own-scope definitions (Vampire Interloper, Vampire Soulcaller, Rat token, Gollum the
+Abandoned, Volt-Charged Berserker, Falkenrath Forebear, Blood Hypnotist). Void Winnower keeps the long literal
+because it carries a scope predicate.</td></tr>
+<tr><td>"Can't block this turn"</td>
+<td><code>Modification::CantBlock</code> on an effect record</td>
+<td><code>Game::cant_block</code> → same iterator</td>
+<td>Yes. Unchanged.</td></tr>
+<tr><td>"Can't block [these] creatures", "can block only fliers"</td>
+<td><code>BlockRestriction::CantBlock(predicate)</code></td>
+<td><code>blocker_can_block_attacker</code> only</td>
+<td>Yes for <code>token.spirit</code>, Cipherbound Spirit, Wanderlight Spirit. No empty predicate remains, and
+the catalog test rejects the next one.</td></tr>
 </tbody>
 </table>
 
-<h2>Review targets from the plan</h2>
+<h2>Review targets</h2>
+
+<p><code>plan.md</code> carried no <code>## Review targets</code> section. The three "Fix here" decisions from
+review 1 stand in for it:</p>
 
 <table>
-<thead><tr><th>Target</th><th>Status</th><th>Evidence</th></tr></thead>
+<thead><tr><th>Asked for</th><th>Built</th><th>Evidence</th></tr></thead>
 <tbody>
-<tr><td>Items 1–5 each have a directed test or a recorded scan</td><td>Met</td>
-<td>Item 1: catalog scan in questions.md item 11 (no priced spell has a multi-target clause). Item 2:
-<code>debug_assert!</code> in the progression, exercised by the whole debug suite. Item 3:
-<code>gandalf_division_replays_with_the_v16_cursor_on_the_divided_clause</code>. Item 4: the three wrappers share
-<code>clause_available</code>. Item 5: <code>trigger_requirements</code> no longer exists.</td></tr>
-<tr><td>No path returns <code>Err</code> from an offered <code>ChooseTarget</code> or <code>Decline</code></td>
-<td>Met for the catalog</td>
-<td>A later required clause that turns out empty still returns <code>Err</code> for spells and activations
-(<code>resume_spell_targets</code>, <code>resume_activation_targets</code>). Relation lookahead and the one-target
-pricing scan keep it unreachable today. Noted below.</td></tr>
-<tr><td>The three availability checks do no filtering of their own</td><td>Met</td>
-<td>All three delegate to <code>clause_available</code>, and partner lookahead now runs for spells as it does for
-activations and triggers.</td></tr>
-<tr><td>Pass 2: no Adventure offer for Bilbo with only Gray Ogre and Dwarven Shortsword; cast and both picks once Runeclaw Bear arrives</td>
-<td>Met</td><td><code>hob::burglars_plot_requires_a_shared_card_type_to_cast</code> passes at HEAD; the plan records it failing before the fix.</td></tr>
-<tr><td>Pass 2: <code>bench_steps</code> and <code>bench_search</code> digests unchanged</td>
-<td>Deferred to CI</td><td>Engine Budget compares both with <code>managym/perf/baseline.json</code> on the PR. A removed offer whose only outcome was an error cannot appear in a retained game.</td></tr>
-<tr><td>Serialization tests name the Gandalf cursor exception only</td><td>Met</td>
-<td><code>target_authority_tests</code> pins the v16 field order for all three producers and the cursor value 0.</td></tr>
+<tr><td>One guard at the catalog, none in the engine</td><td>Met</td>
+<td><code>every_block_restriction_has_a_nonempty_predicate</code> walks the serialized form of every face,
+token, emblem and meld result, so granted abilities are covered too. <code>blocker_can_block_attacker</code> is
+untouched.</td></tr>
+<tr><td>Short spelling at every own-scope site</td><td>Met</td>
+<td>Seven sites, one more than planned: Gollum the Abandoned landed on main in between and was moved too.
+<code>grep "kind: Restriction::CantBlock" managym/cards/src</code> finds only Void Winnower.</td></tr>
+<tr><td>First-seen deduplication, non-adjacent repeats included</td><td>Met</td>
+<td><code>void_winnower_beside_a_creature_that_cant_block_reports_each_source_once</code>; pass 1 records that
+it fails with the deduplication removed.</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch (closed this pass): availability and targeting disagreed for Burglar's Plot</h2>
+<h2>Biggest mismatch and recommendation</h2>
 
-<p>Burglar's Plot (the Adventure on <code>hob.bilbo_luckwearer</code>) needs two target nonland permanents that share
-a card type. With a Gray Ogre and a Dwarven Shortsword as the only nonland permanents, the engine at <code>0cc8bb9d54</code> offered the cast and
-then refused it. A probe test added to <code>managym/cards/tests/cards/hob.rs</code> and removed again printed:</p>
-
-<pre>thread 'hob::zz_probe_burglars_plot_unrelated_types' panicked at tests/support/play.rs:48:31:
-scenario step should succeed: AgentError("no legal targets")</pre>
-
-<p>The same happens on <code>origin/main</code>; the old <code>clause_has_targets</code> never looked for a partner.
-The branch did not introduce it. It did meet it, record it as "the historical cast offer" and write the exception
-into the shared reader to keep it.</p>
+<p>None left in this area. What was the mismatch, and what closed it:</p>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong><code>0cc8bb9d54</code>.</strong> The cast-stage check counted raw candidates; the targeting step that followed required a
-partner. Two answers to one question, and the offer between them errored (CR 601.2c).</p>
-<pre>let look_for_partner = clause.needs_partner() &amp;&amp; !(availability &amp;&amp; spell.is_some());</pre>
+<p><strong><code>origin/main</code>.</strong> The attacker-specific type spells the unconditional rule, in one
+line. Legality stays right pairwise; the badge and <code>eligible_blockers</code> are wrong.</p>
+<pre>statics: vec![StaticAbility::BlockRestriction(
+    BlockRestriction::CantBlock(CardPredicate::default()),
+)],</pre>
 </slot>
 <slot name="after">
-<p><strong>HEAD.</strong> Availability looks for a partner the way activations already did (Secret Tunnel) and the way
-targeting itself does. The cast offer is gone exactly where stepping it failed.</p>
-<lf-file path="managym/src/flow/targeting.rs" lines="355-369"></lf-file>
+<p><strong>This branch.</strong> The right type is now the short spelling, and the wrong one fails a catalog
+test with the card's name and JSON pointer.</p>
+<pre>statics: vec![StaticAbility::restriction(
+    StaticScope::This,
+    Restriction::CantBlock,
+)],</pre>
 </slot>
 </lf-component>
 
-<h2>Findings</h2>
+<lf-file path="managym/state/src/card.rs" lines="2012-2020"></lf-file>
 
-<lf-component name="decision" id="f1" title="1. Burglar's Plot is offered when no two permanents share a card type" recommendation="Fix here">
-<p><em>This work, done in <code>17641ce587</code>.</em> The exemption and its doc sentence are removed; the hob test
-covers the board with no shared type and the board with one.</p>
+<p>The guard, which is the part that keeps this from happening a fourth time:</p>
+
+<lf-file path="managym/cards/tests/cards/definitions.rs" lines="722-753"></lf-file>
+
+<p>Deduplication stays off the hot path: <code>block_prohibition_sources</code> is still the allocation-free
+iterator <code>can_block</code> reads, and only the Academy detail view collects.</p>
+
+<lf-file path="managym/src/flow/combat_actions.rs" lines="144-171"></lf-file>
+
+<h2>Findings and open questions</h2>
+
+<lf-component name="decision" id="b1" title="1. The guard's coverage floor counts typed statics, not what the JSON walk visited" recommendation="Defer">
+<p><em>Deferred to ship-review; a few lines in the test.</em> <code>scanned</code> counts
+<code>StaticAbility::BlockRestriction</code> values by type, while the check itself matches the JSON key
+<code>"BlockRestriction"</code>. If the enum's serialized spelling ever changed, the count would stay at 3 and
+the walk would find nothing. Counting the keys the walk visits would tie the floor to the check. The enum is
+externally tagged with no rename today, and <code>rejects_an_empty_block_restriction_predicate</code> pins the
+walker against that shape, so nothing is wrong now.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. The placing-trigger frame reports clause 1 while the state says 0 during division" recommendation="Drop">
-<p><em>Deferred, with reason.</em> <code>continuation.rs</code> rewrites <code>active_clause</code> to the
-end-of-clauses marker while a trigger divides, so Gandalf's v11 observation stays as it was. The honest value needs a
-policy-input change nobody approved. Left for ship-review with the two schema items already deferred.</p>
+<lf-component name="decision" id="b2" title="2. Fixed in this pass: a doc comment separated from its test" recommendation="Fix here">
+<p><em>This work, done.</em> The guard was inserted between
+<code>every_authored_subtype_has_a_category</code> and its CR 205.3 doc comment, leaving that comment on
+<code>empty_block_restrictions</code>. Moved back; comment-only edit in the test file.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Notes (speculative, no card reaches them)" recommendation="Drop">
+<lf-component name="decision" id="b3" title="3. Note: Volt-Charged Berserker's exclusion is asserted, not walked" recommendation="Drop">
+<p><em>Note.</em> Its test asserts the static and the badge; the blocker walk runs on Forebear, Soulcaller and
+Hypnotist through the same <code>block_prohibition_sources</code> path. A transformed-face walk would test
+transformation, which has its own tests.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. Note: the guard is syntactic" recommendation="Drop">
+<p><em>Note, speculative.</em> The catalog test rejects <code>CardPredicate::default()</code>. A predicate that is
+total for other reasons (say, bare <code>CardPredicate::creature()</code>, since every attacker is a creature)
+would pass the guard and reproduce the same gap. No authored card does this and no printed card reads that way.
+Nothing to build.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Note: a static Modification::CantBlock would be invisible" recommendation="Drop">
+<p><em>Note, speculative.</em> <code>Game::cant_block</code> reads effect records only, so a
+<code>StaticAbility::Continuous</code> carrying <code>Modification::CantBlock</code> ("enchanted creature can't
+block") would do nothing. No card authors one: all six uses are <code>Effect::until_end_of_turn</code>, and
+<code>Restriction::CantBlock</code> with <code>StaticScope</code> is the static spelling. The first Aura that
+needs it is the place to decide whether a guard is worth having.</p>
+</lf-component>
+
+<h3>What held up under checking</h3>
 <ul>
-<li>A clause with <code>together</code> and a minimum of three or more looks one partner ahead only; a third pick
-could dead-end and trip the <code>debug_assert!</code>. No printed clause has that shape.</li>
-<li>Spell availability also skips the payable-prefix filter. A priced spell whose only legal target leaves the cost
-unpayable would be offered and then return <code>Err</code>. The four reduced-cost spells only get cheaper by
-targeting, so none reaches it.</li>
-<li>A spell or activation whose later required clause empties after an earlier pick returns <code>Err</code> and
-leaves no pending choice. Relation lookahead covers every printed case.</li>
+<li><strong>Base.</strong> <code>origin/main</code> is still <code data-no-check>0f43790005</code>, the merge
+base. It carries the three empty-predicate definitions and no fourth.</li>
+<li><strong>Receipts and fixtures.</strong> The <code>cant-block-static</code> trio keeps 2,810 semantic
+commands and the 174-decision authored match; only trace, state and content digests moved. Earlier receipts are
+untouched. Five Academy openings changed digests only.</li>
+<li><strong>Learning tokens.</strong> Both <code>BlockRestriction::CantBlock</code> and
+<code>Restriction::CantBlock</code> stay live in the catalog, so no token rename and no pinned-pilot churn; pass
+2 ran the pilot and checkpoint-binding tests green.</li>
+<li><strong>Other engines.</strong> No new rules mechanism: <code>Restriction::CantBlock</code> predates this
+branch (MTG-588) and the constructor builds the same value. No Phase, Forge or XMage comparison is owed.</li>
+<li><strong>No legacy clash.</strong> No published API, wire format, token name or checkpoint field moves.</li>
 </ul>
-</lf-component>
-
-<h2>Open questions</h2>
-<p>None that need a person. The three deferred items (the <code>DivisionParent::Trigger</code> copy, stored spell offers, the placing-trigger frame cursor) wait for ship-review; each needs a state-schema or policy-input break nobody approved.</p>
