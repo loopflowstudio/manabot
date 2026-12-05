@@ -325,3 +325,16 @@ and the existing verifiers still read all three FIN conformance receipts.
   than only the latest one, because the kind-choice loop continues as
   further `RemoveCounters { chosen: Some(_) }` instructions. Selection scopes
   start their own count, so Garnet reads only its removals.
+
+## MTG-712 Slice 7
+
+- Qutrub Forayer's test covers noncombat damage (Lightning Bolt) only. The
+  predicate reads the same `taken_this_turn` bit that combat damage sets, and
+  prevented damage never sets it (`take_damage` records only positive
+  amounts), so no separate combat or prevention subcase was added.
+- `ObjectSelector::AttachedTo` is unsupported in layer value evaluation (the
+  `LayerValueEnv` falls through to `None`); no static ability uses it. Add a
+  layer arm and an attachment read dependency when one does.
+- The first damage to a permanent each turn now advances `revisions.history`.
+  Check the engine-budget run for any cost from evicting history-reading
+  layer boards at that point.
