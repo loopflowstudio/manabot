@@ -18,6 +18,7 @@ from manabot.backends.torch.live_tokens import attend_jagged
 from manabot.backends.torch.object_attention import qk_rms_norm
 from manabot.backends.torch.packed_gru import packed_gru
 from manabot.backends.torch.policy import ProjectionLayer, layer_init
+from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import Prepared
 from manabot.policy.readings import input_width
 from manabot.scene.config import Encoder, SceneConfig
@@ -238,11 +239,20 @@ class ScenePolicy(nn.Module):
 
     @overload
     def prepare(
-        self, scene: SceneRows, *, inference: bool = False
+        self,
+        scene: SceneRows,
+        *,
+        inference: bool = False,
+        layout: InferenceLayout | None = None,
     ) -> PreparedScene[np.ndarray]: ...
 
+    # Scene rows have one layout; a v11 `layout` does not apply to them.
     def prepare(
-        self, scene: _Scene | SceneRows, *, inference: bool = False
+        self,
+        scene: _Scene | SceneRows,
+        *,
+        inference: bool = False,
+        layout: InferenceLayout | None = None,
     ) -> SceneInput[Tensor] | PreparedScene[np.ndarray]:
         if isinstance(scene, SceneRows):
             return self.prepare_rows(
@@ -250,13 +260,19 @@ class ScenePolicy(nn.Module):
             )
         return self.prepare_many([scene])[0]
 
-    def check_observation(self, rows: SceneRows) -> None:
+    def check_observation(
+        self, rows: SceneRows, *, layout: InferenceLayout | None = None
+    ) -> None:
         if not isinstance(rows, SceneRows):
             raise TypeError("ScenePolicy requires native Scene rows")
         rows.check_action_support()
 
     def prepare_admitted(
-        self, rows: SceneRows, *, needs: np.ndarray | None = None
+        self,
+        rows: SceneRows,
+        *,
+        layout: InferenceLayout | None = None,
+        needs: np.ndarray | None = None,
     ) -> PreparedScene[np.ndarray]:
         return self.prepare_rows(rows, prepare_cards=True)
 

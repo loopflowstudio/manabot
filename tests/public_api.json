@@ -30,7 +30,7 @@
         "members": {
           "__init__": {
             "kind": "method",
-            "signature": "(self, *, device, seed, precision=...)"
+            "signature": "(self, *, device, seed, precision=..., layout=...)"
           },
           "check_packed": {
             "kind": "staticmethod",
@@ -80,7 +80,7 @@
           },
           "check_observation": {
             "kind": "method",
-            "signature": "(self, obs, *, belief=...)"
+            "signature": "(self, obs, *, layout=..., belief=...)"
           },
           "clear_cache": {
             "kind": "method",
@@ -122,7 +122,7 @@
           },
           "inference_scope": {
             "kind": "method",
-            "signature": "(self, *, cache_catalog=...)"
+            "signature": "(self, *, cache_catalog=..., layout=...)"
           },
           "memory_gates": {
             "kind": "method",
@@ -141,11 +141,11 @@
           },
           "prepare": {
             "kind": "method",
-            "signature": "(self, obs, *, inference=..., belief=..., memory_roots=..., program_definitions=...)"
+            "signature": "(self, obs, *, inference=..., layout=..., belief=..., memory_roots=..., program_definitions=...)"
           },
           "prepare_admitted": {
             "kind": "method",
-            "signature": "(self, obs, *, inference=..., belief=..., needs=..., memory_roots=...)"
+            "signature": "(self, obs, *, inference=..., layout=..., belief=..., needs=..., memory_roots=...)"
           },
           "resident_bytes": {
             "kind": "property"
@@ -173,7 +173,7 @@
         "members": {
           "__init__": {
             "kind": "method",
-            "signature": "(self, agent, *, cache_catalog=...)"
+            "signature": "(self, agent, *, cache_catalog=..., layout=...)"
           },
           "cache_programs": {
             "kind": "method",
@@ -857,7 +857,7 @@
         "members": {
           "__init__": {
             "kind": "method",
-            "signature": "(self, observation_selection, actions, logprobs, rewards, dones, values, next_obs, next_done, action_data, outcome_probabilities=..., assignments=..., target_residuals=..., trajectories=..., episode_source=..., snapshot_id=..., branch_group_id=..., is_root_decision=..., sample_weight=..., observation_needs=..., clock_readings=...)"
+            "signature": "(self, observation_selection, actions, logprobs, rewards, dones, values, next_obs, next_done, action_data, outcome_probabilities=..., assignments=..., target_residuals=..., trajectories=..., episode_source=..., snapshot_id=..., branch_group_id=..., is_root_decision=..., sample_weight=..., observation_needs=..., clock_readings=..., layout=...)"
           },
           "action_columns": {
             "kind": "method",
@@ -912,6 +912,10 @@
             "required": false
           },
           "is_root_decision": {
+            "kind": "field",
+            "required": false
+          },
+          "layout": {
             "kind": "field",
             "required": false
           },

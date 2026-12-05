@@ -45,6 +45,7 @@ from manabot.verify.representation import shared_effect_root
 from manabot.verify.text_observation import priority_root
 import managym
 from scripts.bench_policy_input import tla_batch
+from tests.fixtures.layouts import layout
 from tests.fixtures.observation_rows import packed_batch
 from tests.model.prepared_routes import device_input
 
@@ -116,10 +117,12 @@ def test_prepared_joins_match_admitted_rows(kind: str, bucketed: bool) -> None:
         attention_layers=2 if kind == "two_layers" else 1,
         record_vocabulary="hashed" if kind == "hashed" else "catalog",
     )
-    agent = ActorCritic(space, config, bucketed_shapes=bucketed)
+    agent = ActorCritic(space, config)
     spec = agent._admission_spec()
     tables = spec.tables
-    device_input(agent, obs)
+    device_input(
+        agent, obs, layout(bucketed=bucketed, attention_on=config.attention_on)
+    )
     measured = admit(obs, spec, bucketed=bucketed)
     assert (measured.buckets is not None) == bucketed
     assert "tables" not in vars(measured)
@@ -383,9 +386,9 @@ def test_bucketed_prepare_translates_only_extracted_joins(legacy: bool) -> None:
     )
     readings = legacy_readings(space) if legacy else fresh_readings(space)
     padded = ActorCritic(space, config, readings=readings)
-    agent = ActorCritic(space, config, bucketed_shapes=True, readings=readings)
+    agent = ActorCritic(space, config, readings=readings)
     expected = padded.prepare(obs)
-    actual = agent.prepare(obs)
+    actual = agent.prepare(obs, layout=layout(bucketed=True))
     measured = _spans(obs, space, bucketed=True)
     assert measured.buckets is not None and measured.buckets.trims_objects
     slots = kept_object_slots(space, measured)
@@ -517,7 +520,6 @@ def test_object_buckets_keep_turn_rows_aligned() -> None:
         ModelConfig(
             hidden_dim=8, num_attention_heads=2, value_aggregation="masked_mean"
         ),
-        bucketed_shapes=True,
     )
     measured = _marked_turn_state(_spans(obs, space, bucketed=True))
     assert measured.buckets is not None and measured.buckets.trims_objects
@@ -545,7 +547,7 @@ def test_masked_mean_forward_and_gradients_survive_object_buckets(
     )
     torch.manual_seed(76)
     padded = ActorCritic(space, config).eval()
-    bucketed = ActorCritic(space, config, bucketed_shapes=True).eval()
+    bucketed = ActorCritic(space, config).eval()
     bucketed.load_state_dict(padded.state_dict())
     legal = torch.from_numpy(_spans(obs, space).dense("actions_valid")).bool()
 
@@ -554,7 +556,7 @@ def test_masked_mean_forward_and_gradients_survive_object_buckets(
             _spans(
                 obs,
                 space,
-                bucketed=model.bucketed_shapes,
+                bucketed=model is bucketed,
                 objects=model.object_trimming(),
             )
         )
@@ -582,7 +584,7 @@ def test_masked_mean_forward_and_gradients_survive_object_buckets(
     with torch.no_grad():
         for left, right in zip(
             padded(device_input(padded, obs)),
-            bucketed(device_input(bucketed, obs)),
+            bucketed(device_input(bucketed, obs, layout(bucketed=True))),
             strict=True,
         ):
             torch.testing.assert_close(left, right, atol=1e-6, rtol=1e-5)
@@ -607,8 +609,6 @@ def test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition(
             world=managym.WORLD_SETUP,
             recent_events=history,
         ),
-        bucketed_shapes=bucketed,
-        live_tokens=True,
     )
     with pytest.raises(ValueError, match="layout differs"):
         other = ActorCritic(
@@ -820,7 +820,7 @@ def test_torch_learners_and_dense_attention_prepare_no_columns() -> None:
         ModelConfig(hidden_dim=8, num_attention_heads=2, attention_on=False),
     )
     assert off.prepare(obs, inference=True).attention_columns is None
-    live = ActorCritic(space, config, live_tokens=True).prepare(obs, inference=True)
+    live = agent.prepare(obs, inference=True, layout=layout(live_tokens=True))
     assert live.attention_columns is None and live.live_index is not None
     if torch.backends.mps.is_available():
         columns = agent.to("mps").prepare(obs, inference=True).attention_columns
@@ -863,7 +863,7 @@ def test_bucketed_columns_keep_logits_and_values(kind: str, device: str) -> None
         belief_count_buckets=2 if kind == "belief" else 0,
         belief_card_vocab_size=3 if kind == "belief" else 0,
     )
-    agent = ActorCritic(space, config, bucketed_shapes=kind == "bucketed_shapes")
+    agent = ActorCritic(space, config)
     spec = agent._admission_spec()
     agent.to(device)
     rows = _spans(

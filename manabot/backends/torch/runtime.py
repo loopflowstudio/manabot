@@ -23,9 +23,9 @@ from manabot.training.learning import Precision
 from manabot.training.mps import mps_torch_error
 
 
-def admit_execution(device: str, *, live_tokens: bool) -> None:
-    if live_tokens and device != "cuda":
-        raise ValueError("live tokens require CUDA on the torch backend")
+def admit_execution(device: str) -> None:
+    """Refuse an unavailable device before a run opens."""
+    require_device(device)
 
 
 def require_device(device: str) -> None:
@@ -51,8 +51,6 @@ def create_policy(
     space: ObservationSpace,
     config: ModelConfig,
     *,
-    bucketed_shapes: bool = False,
-    live_tokens: bool = False,
     pretrained: ActorCritic | None = None,
 ) -> ActorCritic:
     """Construct float32 master weights. Collection and learning scope autocast."""
@@ -60,8 +58,6 @@ def create_policy(
         space,
         config,
         readings=pretrained.readings if pretrained is not None else None,
-        bucketed_shapes=bucketed_shapes,
-        live_tokens=live_tokens,
         fact_kinds=(
             FACT_KINDS
             if pretrained is None

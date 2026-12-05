@@ -1,53 +1,25 @@
-at: 46e8146261a33afa03a10b4046ceeee27104a8ba
+at: 72df4be79c1eb0d6429b20d5e78ebd7fc1f2987d
 first:
-  - path: docs/engine.md
-    why: Stack residency through choices, nested casts, and copy lifetime
-  - path: docs/observation-and-model.md
-    why: Stack references in v11, Scene, and decision memory
-  - path: conformance/README.md
-    why: Which replay checkpoints, inventory rows, and digests changed
-  - path: managym/src/flow/decision.rs
-    why: FrameCompletion::Ability and the shared resolution continuation walk
-  - path: managym/src/flow/resolution.rs
-    why: Resolving abilities on the stack and ending the turn
-  - path: managym/src/flow/zones.rs
-    why: Single remove_stack_ability exit and departing spell copy lifecycle
-  - path: managym/src/flow/triggers.rs
-    why: Shared trigger iterators and CR 603.8 guard without side field
-  - path: managym/src/flow/game.rs
-    why: Removal of GameState::resolving_state_trigger
-  - path: managym/state/src/stack_object.rs
-    why: SpellLki.copiable retention contract
-  - path: managym/src/flow/interchangeable.rs
-    why: Census update for removed side field and Ability completion
-  - path: managym/src/state/hash.rs
-    why: Version comment clarification and removed side field
-  - path: managym/src/flow/selection_sampling.rs
-    why: Rebinding remembered cards across hidden worlds and nested casts
+  - path: managym/cards/tests/cards/README.md
+    why: How to register a runtime variant or label
+  - path: managym/src/agent/record_vocabulary.rs
+    why: Witness-derived runtime tokens and compile-time coverage checks
+  - path: managym/src/cards/tokens.rs
+    why: Zero-cost name sink for witness serialization
   - path: managym/src/agent/effect_execution.rs
-    why: v11 finish-ability token and stack target reference
-  - path: managym/src/cards/token_renames.rs
-    why: Registering finish ability beside finish spell
-  - path: managym/src/scene/execution.rs
-    why: Scene link from choice holder to resolving ability
-  - path: managym/src/agent/env/snapshot/resolving_ability_tests.rs
-    why: Exact restore, nested targeting, v11, Scene, and decision memory
-  - path: managym/tests/rules/cr_608_resolution.rs
-    why: State checks, counters, fizzles, and turn ending during resolution
-  - path: managym/cards/tests/cards/stx.rs
-    why: Ward, Teach by Example copies, Sundial, and equal Forest payments
+    why: Cycling label and viewer-safe payment object joins
+  - path: managym/src/agent/play_grant.rs
+    why: Internal visibility for complete struct witness literal
+  - path: managym/tests/support/inspect.rs
+    why: Shared suspended-frame observation and token check
   - path: managym/cards/tests/cards/vow.rs
-    why: Granted Olivia state trigger waiting through resolution
-  - path: tests/model/test_scene_retarget.py
-    why: Scene copy-target view with resolving trigger on the stack
-  - path: managym/perf/baseline.json
-    why: Adopted Engine Budget reference from CI run 47462060668
-hide:
-  - path: conformance/semantic-kernel-w17-v6/evidence-hob-2-play-permissions-ability-resolution.json
-    why: Regenerated 14-case semantic digest receipt (summarized in conformance/README.md)
-  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-hob-2-play-permissions.json
-    why: Regenerated Academy authority receipt (deltas listed in conformance/README.md)
-  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-hob-2-play-permissions.json
-    why: Regenerated Academy live-vs-headless parity receipt
-  - path: .lf/scratch/qa/
-    why: Binary Academy QA screenshots embedded in qa.html
+    why: By Invitation Only number choice and sacrifice check
+  - path: managym/cards/tests/cards/mh3.rs
+    why: Necrodominance paid life through draw replacement
+  - path: tests/model/test_effect_vocabulary.py
+    why: Prepare live suspended sacrifice with v11 policy
+  - path: managym/AGENTS.md
+    why: Fixture rule for distinguishable choice objects
+  - path: .lf/qa/engine.md
+    why: QA recipe for live runtime program tokens
+hide: []

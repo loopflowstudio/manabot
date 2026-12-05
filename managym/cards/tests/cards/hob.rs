@@ -5468,10 +5468,11 @@ fn desert_were_worm_triggers_on_first_12_power_attack_only() {
 fn gollum_parity_counts_x_on_the_stack_and_spends_each_mode_once() {
     use crate::support::{
         game::force_new_card_in_hand,
-        inspect::{counters, hand},
+        inspect::{assert_execution_tokens, counters, hand},
         play::{cast, cast_card, choose_entry_value, choose_mode, resolve_top},
     };
     use managym::agent::action::Action;
+    use managym::cards::tokens::TokenKind::Variant;
     use managym::state::{
         permanent::{EntryChoice, Parity},
         player::ManaPayment,
@@ -5497,6 +5498,7 @@ fn gollum_parity_counts_x_on_the_stack_and_spends_each_mode_once() {
         .map(|offer| offer.label.clone())
         .collect();
     assert_eq!(labels, ["Choose odd", "Choose even"]);
+    assert_execution_tokens(&s, &[(Variant, "EntryChoiceKind::Parity")]);
     choose_entry_value(&mut s, "even");
     let mine = permanent_named(&s, "Gollum, Riddle Master");
     assert_eq!(

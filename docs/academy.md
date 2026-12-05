@@ -2095,8 +2095,8 @@ on Apple Silicon. Manabot's baseline uses MLX there when available and CUDA
 when available on other hosts, with CPU float32 as the automatic fallback. The
 hosted width-64 checkpoint uses MLX float32. Wider models use bf16 where the
 backend and model shape support it. `MANABOT_EVAL_DEVICE` can select a device
-explicitly. The runner identity records the backend, precision and CUDA
-compaction settings.
+explicitly. The runner identity records the backend, device, precision and
+inference layout.
 
 Watch shows **Raw policy**, **Search values** and **Updated policy**, alongside
 belief, budget, elapsed/ceiling seconds, rollouts, regularization, the exact

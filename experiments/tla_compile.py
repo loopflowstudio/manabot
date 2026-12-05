@@ -46,11 +46,17 @@ from manabot.experiment.setup import machine_setup
 from manabot.infra.identity import file_sha256
 from manabot.policy.captured_observations import unpack_observation
 from manabot.policy.checkpoint import read_safetensors
+from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import Prepared
 from manabot.recipes import tla_trophy
 from manabot.recipes.tla_trophy_pools import ROOT, corpus_input, corpus_path
 from manabot.training.learning import IterationSchedule, recommended_training_precision
-from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
+from manabot.training.loops.self_play import (
+    CLOCKS,
+    SelfPlay,
+    collection_layout,
+    self_play,
+)
 from manabot.training.panels import self_play_report
 from manabot.training.state.continuation import LEARNER_FILE
 from manabot.training.updates.objective import minibatch_objective
@@ -565,11 +571,15 @@ def evaluate_learner(
 
 
 def compare_collection(
-    directory: Path, agent: ActorCritic, candidate: AbstractContextManager[object]
+    directory: Path,
+    agent: ActorCritic,
+    candidate: AbstractContextManager[object],
+    *,
+    layout: InferenceLayout | None,
 ) -> list[ParityComparison]:
     collection: list[ParityComparison] = []
     calls = json.loads((directory / "calls.json").read_text())
-    with PolicyInference(agent) as inference:
+    with PolicyInference(agent, layout=layout) as inference:
         for row in calls:
             with np.load(
                 directory / "collection" / f"{row['index']:05d}.npz"
@@ -595,27 +605,20 @@ def check_parity(
     checkpoint = read_policy(checkpoint_file)
     device = torch.device(workload.device)
     precision = workload.precision
+    layout = collection_layout(workload)
 
     def policy() -> ActorCritic:
-        return (
-            restore_policy(
-                checkpoint,
-                bucketed_shapes=workload.bucketed_shapes,
-                live_tokens=workload.live_tokens,
-            )
-            .to(device)
-            .train()
-        )
+        return restore_policy(checkpoint).to(device).train()
 
     agent = policy()
     with torch.no_grad(), forward_precision(precision, device):
-        collection = compare_collection(directory, agent, candidate)
+        collection = compare_collection(directory, agent, candidate, layout=layout)
     if not collection:
         raise ValueError("parity capture has no collection calls")
     raw, targets, coefficients, _ = next(
         minibatches(directory, 1, space=checkpoint.space)
     )
-    obs = on_device(agent.prepare(raw), device)
+    obs = on_device(agent.prepare(raw, layout=layout), device)
     del agent
 
     def measure() -> LearnerEvidence:
