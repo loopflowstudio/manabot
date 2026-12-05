@@ -53,7 +53,7 @@ def test_same_tape_parity_and_tampered_persisted_command():
     with pytest.raises(RuntimeError, match="seed"):
         verify_attempt(wrong_seed)
     changed = deepcopy(receipt)
-    changed["replay"]["decisions"][0]["command"]["offer_id"] = "forged"
+    changed["recording"]["events"][0]["decision"]["command"]["offer_id"] = "forged"
     with pytest.raises((ValueError, RuntimeError)):
         verify_attempt(changed)
 

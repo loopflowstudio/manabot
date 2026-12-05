@@ -31,7 +31,6 @@ from .attempts import AttemptStore, RecordedPlayer, bot_player
 from .deck_import import DeckImportSides
 from .extensions import bot_extension
 from .opponent import policy_registry
-from .replay_index import DecisionAddressV2
 from .trace import BRANCHING_INTERVENTIONS, GameConfig, RecordingImport
 from .villain import NATIVE_WATCH_PLAYERS, build_villain_policy, player_fields
 from .work import Work
@@ -326,68 +325,6 @@ def step_watch(trace_id: str, expected_revision: int, retry: bool = False) -> Wa
     return {"finished": bool(game.obs.game_over), "revision": game.revision}
 
 
-def inspect_watch(trace_id: str, ordinal: int, reveal: bool = False) -> dict[str, Any]:
-    recording, metadata = server._recording_read(trace_id)
-    payload = recording.payload
-    finished = payload.get("end_reason") == "game_over" and bool(
-        payload["final_observation"].get("game_over")
-    )
-    if not recording.watch and not recording.completed_mirror:
-        raise HTTPException(409, "not_a_bot_watch")
-    closed = finished or payload.get("end_reason") in {
-        "record_interrupted",
-        "record_diverged",
-    }
-    live = None if closed else live_watch(trace_id)
-    identities = metadata.get("players", [])
-    mirrors = server._recorded_mirrors(identities)
-    watched = payload["config"].get("watch_players")
-    replay = recording.replay
-    if ordinal == -1:
-        ordinal = max(0, len(replay.decisions) - 1) if replay else 0
-    if replay is None or ordinal < 0 or ordinal >= len(replay.decisions):
-        if live is not None and (replay is None or not replay.decisions):
-            pending = live.game.mirror_retry
-            raise HTTPException(
-                409,
-                {
-                    "code": pending["code"] if pending else "watch_pending",
-                    "message": pending["message"]
-                    if pending
-                    else "No decision recorded yet. Continue the pending bot decision explicitly.",
-                    "revision": live.game.revision,
-                    "mirror": mirrors,
-                },
-            )
-        raise HTTPException(404, "decision_not_found")
-    key = DecisionAddressV2.from_decision(replay, replay.decisions[ordinal]).serialize()
-    position = recording.read(
-        key, reveal=reveal, history_limit=server.MAX_PRESENTATION_EVENTS
-    )
-    opponent = payload["config"].get("opponent") or {}
-    return {
-        "id": trace_id,
-        "decision": position["decision"],
-        "observation": position["observation"],
-        "outputs": position["outputs"],
-        "presentation": position["history"],
-        "count": len(replay.decisions),
-        "finished": finished,
-        "revealed": reveal,
-        "revision": replay.decisions[ordinal].revision,
-        "winner": payload.get("winner"),
-        "players": watched or [identity["name"] for identity in identities],
-        "mirror": mirrors,
-        "mirror_retry": live.game.mirror_retry if live is not None else None,
-        "source_kind": "play"
-        if not watched
-        else opponent.get(
-            "source_kind", "evaluation" if opponent.get("kind") == "arena" else None
-        ),
-        "identities": metadata.get("players", []),
-    }
-
-
 def import_game(game_record: dict[str, Any]) -> dict[str, Any]:
     """Verify a training or evaluation game and bind its choices to Academy Commands.
 
@@ -480,7 +417,7 @@ def import_game(game_record: dict[str, Any]) -> dict[str, Any]:
         return {
             **created,
             "finished": True,
-            "count": len(game.canonical_decisions),
+            "count": len(game.trace.events),
             "source_sha256": game_record["game_trace_sha256"],
         }
     except Exception:
@@ -563,13 +500,13 @@ def import_record(record: GameRecord) -> dict[str, Any]:
         stop = replay.stop
         reason = "game_over" if stop.status == "complete" else f"record_{stop.status}"
         session.trace.recording_import = RecordingImport(
-            replace(stop, index=len(session.canonical_decisions)), replay.build_differs
+            replace(stop, index=len(session.trace.events)), replay.build_differs
         )
         session._persist_attempt(end_reason=reason)
         return {
             "id": session.match_id,
             "finished": True,
-            "count": len(session.canonical_decisions),
+            "count": len(session.trace.events),
             "stop": stop.status,
             "source_sha256": source,
         }

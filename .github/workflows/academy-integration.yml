@@ -60,7 +60,7 @@ jobs:
             tests/academy/test_authored_match_authority.py \
             tests/academy/test_authored_match_parity.py \
             tests/academy/test_learn_evidence.py \
-            tests/academy/test_replay_index.py \
+            tests/academy/test_recording_positions.py \
             tests/academy/test_choice_navigation.py \
             tests/academy/test_stops.py \
             tests/academy/test_play_modes.py
@@ -73,7 +73,7 @@ jobs:
             --ignore=tests/academy/test_authored_match_authority.py \
             --ignore=tests/academy/test_authored_match_parity.py \
             --ignore=tests/academy/test_learn_evidence.py \
-            --ignore=tests/academy/test_replay_index.py \
+            --ignore=tests/academy/test_recording_positions.py \
             --ignore=tests/academy/test_choice_navigation.py \
             --ignore=tests/academy/test_stops.py \
             --ignore=tests/academy/test_play_modes.py \

@@ -3,7 +3,6 @@
 from collections.abc import Iterator, Sequence
 from concurrent.futures import Future
 from dataclasses import dataclass, field, replace
-import json
 from pathlib import Path
 import random
 import sqlite3
@@ -267,9 +266,6 @@ def test_review_analyses_a_game_and_saves_it_beside_the_game(
     with store.connect() as db:
         (after,) = db.execute("SELECT trace_json FROM attempts").fetchone()
     assert after == before
-    assert "analys" not in json.dumps(
-        client.get(f"/api/traces/{trace_id}").json()
-    ).replace("analysis_observation", "")
 
 
 def test_following_an_analysis_does_not_re_execute_the_game(

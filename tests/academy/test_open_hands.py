@@ -12,6 +12,7 @@ from managym.academy import server, trace as trace_store
 from managym.academy.attempts import AttemptStore
 from managym.academy.numbers import game_numbers
 from managym.experience_projection import serialize_observation
+from tests.academy.recordings import choices
 from tests.academy.socket_messages import make_command, settled_message
 from tests.academy.test_played_replay import BOLT, play
 
@@ -67,8 +68,8 @@ def test_open_hands_shows_the_bots_hand_and_changes_nothing_else(
     frame, same = game.current_message()["frame"], blind.current_message()["frame"]
     assert frame["projection"] == same["projection"]
     assert frame["projection"]["opponent"]["hand"] == []
-    assert [d.frame.projection for d in game.canonical_decisions] == [
-        d.frame.projection for d in blind.canonical_decisions
+    assert [d.observation for d in choices(game)] == [
+        d.observation for d in choices(blind)
     ]
     assert [(e.actor, e.observation, e.action) for e in game.trace.events] == [
         (e.actor, e.observation, e.action) for e in blind.trace.events
@@ -198,14 +199,19 @@ def test_the_play_socket_carries_the_hand_beside_its_frame(
             websocket.send_json({"type": "set_open_hands", "open": False})
             assert settled_message(websocket)["open_hand"] is None
 
-        # The stored game, as a viewer reads it, holds no hand of the bot's.
-        export = client.get(f"/api/traces/{game}")
-        assert export.status_code == 200
-        stored = export.json()
-        assert '"open_hand"' not in json.dumps(stored)
-        boards = [event["observation"] for event in stored["events"]]
-        for board in (*boards, stored["final_observation"]):
-            bot = board["opponent" if board["agent"]["player_index"] == 0 else "agent"]
+        # The viewer still sees the acting hand only.
+        route = f"/api/traces/{game}"
+        index = client.get(f"{route}/recording").json()
+        for position in index["positions"]:
+            read = client.get(f"{route}/positions/{position['key']}")
+            assert read.status_code == 200
+            assert '"open_hand"' not in read.text
+            board = read.json()["observation"]
+            bot = (
+                board["opponent"]
+                if board["agent"]["player_index"] == 0
+                else board["agent"]
+            )
             assert bot["hand"] == [] and bot["hand_hidden_count"] > 0
     server.LIVE_GAMES.clear()
 

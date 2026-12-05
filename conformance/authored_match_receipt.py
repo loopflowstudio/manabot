@@ -290,37 +290,40 @@ def _ledger(
     programs_by_definition: dict[int, list[dict[str, Any]]],
 ) -> tuple[list[dict[str, Any]], dict[str, set[int]]]:
     transitions = session.authority_transitions
-    decisions = session.canonical_decisions
-    if len(transitions) != len(decisions):
+    events = session.trace.events
+    if len(transitions) != len(events):
         raise RuntimeError(
             "fixed receipt requires one deliberate decision per engine transition"
         )
 
     program_revisions: dict[str, set[int]] = defaultdict(set)
     ledger: list[dict[str, Any]] = []
-    for ordinal, (transition, decision) in enumerate(
-        zip(transitions, decisions, strict=True)
+    for ordinal, (transition, event) in enumerate(
+        zip(transitions, events, strict=True)
     ):
+        decision = event.decision
         if (
-            transition.automatic
+            decision is None
+            or transition.automatic
             or transition.command is None
             or transition.offer is None
         ):
             raise RuntimeError(
                 f"transition {ordinal} bypassed a deliberate bound command"
             )
-        decision_offer = decision.offer.model_dump(mode="json")
-        decision_command = decision.command.model_dump(mode="json")
+        decision_command = decision["command"]
+        decision_offer = next(
+            offer
+            for offer in decision["frame"]["offers"]
+            if offer["id"] == decision_command["offer_id"]
+        )
         if transition.offer != decision_offer or transition.command != decision_command:
-            raise RuntimeError(
-                f"canonical decision {ordinal} differs from authority step"
-            )
+            raise RuntimeError(f"recorded choice {ordinal} differs from authority step")
         if (
-            int(decision.ordinal) != ordinal
-            or int(decision.revision) != transition.from_revision
-            or int(decision.prompt_id) != transition.prompt_id
+            event.revision != transition.from_revision
+            or decision_command["prompt_id"] != transition.prompt_id
         ):
-            raise RuntimeError(f"canonical decision {ordinal} identity drifted")
+            raise RuntimeError(f"recorded choice {ordinal} identity drifted")
         if transition.offer_count != transition.legal_action_count:
             raise RuntimeError(f"server offer surface capped decision {ordinal}")
 

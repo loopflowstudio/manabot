@@ -11,6 +11,7 @@ from managym.academy import server, trace as trace_store
 from managym.experience import ExperienceFrame
 from managym.experience_projection import describe_actions
 from managym.payment import PaymentPreview, preview_payment
+from tests.academy.recordings import choices
 from tests.academy.socket_messages import settled_message
 
 
@@ -79,7 +80,7 @@ def test_payment_preview_is_authenticated_read_only_and_stale_after_tap(
             assert record.game.env is not None
             before = record.game.env.search_witness_json()
             prompt_count = record.game._next_prompt_id
-            decisions = len(record.game.canonical_decisions)
+            decisions = len(choices(record.game))
             response = client.post(endpoint, json=request)
             assert response.status_code == 200, response.text
             preview = response.json()["preview"]
@@ -88,7 +89,7 @@ def test_payment_preview_is_authenticated_read_only_and_stale_after_tap(
             assert preview["sources"]
             assert before == record.game.env.search_witness_json()
             assert record.game._next_prompt_id == prompt_count
-            assert len(record.game.canonical_decisions) == decisions
+            assert len(choices(record.game)) == decisions
             assert not record.game.accepted_commands
             for change in (
                 {"match_id": "other"},

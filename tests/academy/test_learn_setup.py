@@ -11,12 +11,13 @@ from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig, RewardConfig
 import managym
-from managym.academy import server, trace as trace_store
+from managym.academy import server
 from managym.academy.curated_pack import CURATED_PACK, JEONG_INCREMENT_PACK
 from managym.academy.play_demo import load_play_demo
 from managym.academy.server import viewer_view
 from managym.academy.trace import GameConfig, load_trace
 from managym.experience import ExperienceFrame
+from tests.academy.recordings import choices
 
 
 def test_session_reveal_evidence_uses_definition_identity(tmp_path: Path) -> None:
@@ -188,31 +189,6 @@ def test_closed_frames_name_only_what_the_viewer_knows(tmp_path: Path) -> None:
     assert opened["deck_names"] == {"hero": "UR Lessons", "villain": "GW Allies"}
 
 
-def test_closed_trace_export_hides_the_opponents_setup(tmp_path: Path) -> None:
-    session = server.GameSession(trace_dir=tmp_path)
-    session.new_game({"seed": 0, "villain_type": "random", "decklists": "closed"})
-    config = asdict(session.trace.config)
-    assert config["villain_deck"]
-    payload = {"config": config, "events": [], "final_observation": {}}
-
-    exported = trace_store.prepare_trace_payload(payload)["config"]
-    assert exported["villain_deck"] == {}
-    assert exported["villain_sideboard"] == {}
-    assert exported["villain_deck_name"] == "closed"
-    assert "asset_pack" not in exported
-    assert exported["hero_deck"] == config["hero_deck"]
-    assert payload["config"]["villain_deck"], "the stored trace keeps its setup"
-
-    finished = {
-        "config": config,
-        "events": [],
-        "end_reason": "game_over",
-        "final_observation": {"game_over": True},
-    }
-    revealed = trace_store.prepare_trace_payload(finished, reveal_hidden=True)
-    assert revealed["config"]["villain_deck"] == config["villain_deck"]
-
-
 def test_recorded_named_root_rejects_missing_sideboards_and_old_asset_identity():
     config = server._parse_game_config({"seed": 0, "villain_type": "random"})
     missing = asdict(config)
@@ -241,7 +217,7 @@ def test_checked_demo_uses_normal_commands_and_viewer_safe_projection(
     assert frame["action_space"] == "LEARN"
     assert frame["revision"] == load_play_demo("learn").decision_revision
     ExperienceFrame.model_validate(frame)
-    assert len(session.canonical_decisions) >= len(load_play_demo("learn").prefix)
+    assert len(choices(session)) >= len(load_play_demo("learn").prefix)
     assert len(frame["projection"]["agent"]["sideboard"]) == 3
     assert frame["projection"]["opponent"].get("sideboard", []) == []
     root = session.env.clone_env()

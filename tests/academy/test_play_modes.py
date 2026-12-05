@@ -141,31 +141,18 @@ def test_full_game_vs_search_villain(isolated_traces):
     assert trace_payload["end_reason"] == "game_over"
     assert trace_payload["winner"] in {0, 1, None}
 
-    # The stored game must be loadable through the replay API: always
-    # hero-perspective, villain hand hidden by default, visible on reveal.
-    trace_id = trace_files[0][0]
+    # Replay retains both hands after completion and hides the other seat by default.
+    route = f"/api/traces/{trace_files[0][0]}"
     with TestClient(app) as client:
-        loaded = client.get(
-            f"/api/traces/{trace_id}",
-        ).json()
-        observations = [event["observation"] for event in loaded["events"]]
-        observations.append(loaded["final_observation"])
-        for observation in observations:
-            assert observation["agent"]["player_index"] == 0
-            assert observation["opponent"]["hand"] == []
-
-        revealed = client.get(
-            f"/api/traces/{trace_id}?reveal_hidden=true",
-        ).json()
-        villain_hands = [
-            event["observation"]["opponent"]["hand"]
-            for event in revealed["events"]
-            if event["actor"] == "villain"
-        ]
-        assert villain_hands, "Expected villain decision points in the trace"
-        assert any(hand for hand in villain_hands), (
-            "reveal_hidden must expose the villain's hand"
+        index = client.get(f"{route}/recording").json()
+        choice = next(
+            row["key"] for row in index["positions"] if row["kind"] == "choice"
         )
+        acting = client.get(f"{route}/positions/{choice}").json()
+        revealed = client.get(f"{route}/positions/{choice}?reveal=true").json()
+        assert acting["observation"]["agent"]["player_index"] == 0
+        assert not acting["observation"]["opponent"]["hand"]
+        assert revealed["observation"]["opponent"]["hand"]
 
 
 def test_full_game_vs_random_villain(isolated_traces):
@@ -311,9 +298,7 @@ def test_deck_names_echoed_and_recorded_in_trace(isolated_traces):
     assert trace["config"]["villain_deck"] == server.GW_ALLIES_DECK
     assert trace["config"]["asset_pack"] == server.CURATED_PACK.reference
 
-    presentation = [
-        beat for event in trace["events"] for beat in event.get("presentation", [])
-    ]
+    presentation = trace["presentation_tracks"]["0"]
     kinds = [beat["kind"]["kind"] for beat in presentation]
     assert {"attack_group", "damage", "died", "turn_started"} <= set(kinds)
     assert [beat["seq"] for beat in presentation] == sorted(
@@ -408,9 +393,7 @@ def test_curated_combat_tape_is_identical_live_trace_and_inspector_fixture(
         pytest.fail("curated combat tape did not reach the next turn")
 
     assert session.trace is not None
-    trace_presentation = [
-        beat for event in session.trace.events for beat in event.presentation
-    ]
+    trace_presentation = session.trace.presentation_tracks[str(session.human_seat)]
     assert trace_presentation == live_presentation
     live_kinds = [beat["kind"]["kind"] for beat in live_presentation]
     combat_start = live_kinds.index("attack_group")
@@ -565,9 +548,9 @@ def test_jeong_matchup_uses_session_scoped_pack_identity(isolated_traces):
     assert payload["frame"]["asset_manifest_hash"] == session.asset_manifest_hash
     assert payload["asset_pack"] == server.JEONG_INCREMENT_PACK.reference
 
-    replay = session.canonical_replay()
-    assert replay.content_hash == session.content_hash
-    assert replay.asset_manifest_hash == session.asset_manifest_hash
+    identity = session.attempt_store.load(session.match_id)["frame_identity"]
+    assert identity["content_hash"] == session.content_hash
+    assert identity["asset_manifest_hash"] == session.asset_manifest_hash
 
 
 def _stub_action(
@@ -763,11 +746,10 @@ def test_native_seats_complete_record_and_reconstruct(
     assert human["seat"] == seat
     recording = Recording(game.match_id, payload)
     choices = [p for p in recording.positions if p.kind == "choice"]
-    assert choices and all(p.decision.viewer == seat for p in choices if p.decision)
+    assert choices and all(recording.read(p.key)["viewer"] == seat for p in choices)
     source = recording.read(choices[0].key)
     assert source["observation"]["agent"]["player_index"] == seat
-    prepared = trace_store.prepare_trace_payload(payload)
-    assert prepared["events"][0]["observation"]["agent"]["player_index"] == seat
+    assert recording.read("after:0")["viewer"] == seat
 
 
 def test_mana_tap_setup_records_default_off_identically_and_rejects_flags() -> None:
@@ -851,14 +833,19 @@ def test_mana_tap_survives_reconnect_and_records_source(
             position = next(
                 p
                 for p in recording.positions
-                if p.decision
-                and p.decision.command_id == "float"
-                and p.kind == "choice"
+                if p.kind == "choice"
+                and payload["events"][p.event_index]["decision"]["command"][
+                    "command_id"
+                ]
+                == "float"
             )
             decision = recording.read(position.key)["decision"]
             assert decision["frame"] == pending
-            assert decision["offer"] == tap
-            assert decision["command"] == command
+            assert decision["offer_id"] == tap["id"]
+            assert (
+                payload["events"][position.event_index]["decision"]["command"]
+                == command
+            )
 
 
 def _rematch(ws: Any, game: str, **fields: Any) -> dict[str, Any]:

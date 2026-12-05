@@ -1837,8 +1837,9 @@ production cannot be resumed.
 
 Older recordings use the same viewer with the frames they retained. SQLite
 traces saved in the earlier `canonical_replay` layout replay, analyse, play on
-and resume without manual migration (resuming one rewrites its row once in the
-compact format on the next save); legacy JSON traces stay read-only. Missing
+and resume without manual migration. The next save after resuming rewrites
+the row in the compact format. Legacy JSON traces stay read-only. An older
+decision link opens the latest saved position. Missing
 legal offers, consequences or policy outputs are explicitly
 unavailable; they are never inferred from a later frame. Reading an existing
 recording needs no original checkpoint or policy provider. Import verification

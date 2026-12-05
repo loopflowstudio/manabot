@@ -63,12 +63,12 @@ pending choice with the same legal offers and permitted information.
   or privacy gates. `ACADEMY_PLAY_RECORD_ORIGIN` distinguishes declared automated
   validation from human play; absent provenance is unknown.
   A live game is saved when its match, revision or event count changes, not on
-  every projection, and each event and presentation entry is encoded to JSON
-  once (`append_json.py`); the stored bytes are what `json.dumps` of the whole
-  record gives.
+  every projection. Each event and presentation entry is encoded to compact
+  JSON once (`append_json.py`).
 - **`recording.py`**: sole replay, review and watch position reader
   (`/api/traces/{id}/recording` and `/api/traces/{id}/positions/{key}` with
-  deterministic keys `choice:{i}`, `after:{i}` and `latest`). `record_of(attempt)`
+  keys `choice:{i}`, `after:{i}` and `latest`, where `i` is the stored event
+  index). `record_of(attempt)`
   builds the engine's `GameRecord` from a played game's stored seed, setups
   and actions, so a played game is re-executed like any other record.
 - **`analysis.py`**: a policy's reading of a played game's deliberate human
@@ -369,8 +369,8 @@ conditional root-sequence factors and values; these remain labeled separately
 from native microchoice marginals. Anchors without critics have no value estimate.
 Watch defaults
 to fixed seats (Seat 1 bottom, Seat 2 top) with **Show both hands** on across
-every position: choices read their own `analysis_observation`, consequences read
-`events[i + 1]["analysis_observation"]`, and the final position reads
+every position. A choice reads that event's `opponent_hand`, a consequence reads
+the next event's `opponent_hand`, and the final position reads
 `Trace.final_opponent_hand`. `Recording.read(..., reveal=True)` starts from the
 redacted position board and merges only the hands by seat (`with_both_hands`),
 preserving board orientation and never leaking a later step's `decision_context`
@@ -378,9 +378,9 @@ or inspected cards. Older Watch records without `final_opponent_hand` fall back
 to the acting view at their last position (`can_reveal` false). Completed played
 games (`end_reason == "game_over"`) continue to supply **Show both hands** via
 `ReplayedViews`, while unfinished played games never reveal both hands. Ordinary
-position reads strip both `analysis_observation` and `final_opponent_hand`
-unless `reveal=True` is permitted, and bot inputs, decision evidence and
-acting-view history retain their acting-view scope.
+position reads expose only the acting board. An allowed reveal overlays the
+other hand on the board. Bot inputs, decision evidence and acting-view history
+retain their acting-view scope.
 
 ## Reading a played game
 

@@ -18,11 +18,7 @@ from conformance.authority_probe import ConformanceGameSession
 import managym
 from managym.academy import server, trace as trace_store
 from managym.academy.curated_pack import load_curated_pack
-from managym.academy.replay_index import (
-    CanonicalReplayV1,
-    DecisionNotFoundError,
-    project_replay,
-)
+from managym.academy.recording import Recording
 from managym.decision import (
     Command as SemanticCommand,
     SemanticContractError,
@@ -487,7 +483,7 @@ def _receive_outcome(websocket: WebSocketTestSession) -> dict[str, Any]:
 
 def _run_live(
     decisions: list[dict[str, Any]],
-) -> tuple[dict[str, Any], CanonicalReplayV1]:
+) -> tuple[dict[str, Any], Recording]:
     with TemporaryDirectory() as temporary:
         trace_dir = Path(temporary)
         session = ConformanceGameSession(
@@ -609,18 +605,17 @@ def _run_live(
 
         assert session.trace_id is not None
         persisted_trace = trace_store.load_trace(session.trace_id, trace_dir)
-        replay = CanonicalReplayV1.model_validate(persisted_trace["canonical_replay"])
+        recording = Recording(session.trace_id, persisted_trace)
         expected_presentation: dict[int, list[dict[str, Any]]] = {0: [], 1: []}
         for row in decisions:
             for viewer in (0, 1):
                 expected_presentation[viewer].extend(
                     deepcopy(row["presentation_events_by_viewer"][str(viewer)])
                 )
-        actual_tracks = {
-            track.viewer: track.events for track in replay.presentation_tracks
-        }
         for viewer in (0, 1):
-            actual = [event.model_dump(mode="json") for event in actual_tracks[viewer]]
+            actual = [
+                event.model_dump(mode="json") for event in recording.tracks[viewer]
+            ]
             _equal(
                 "live",
                 COMMAND_COUNT,
@@ -639,7 +634,7 @@ def _run_live(
             "commands": COMMAND_COUNT,
             "checkpoints": checkpoints,
             "presentation": presentation,
-        }, replay
+        }, recording
 
 
 def _source_manifest() -> dict[str, Any]:
@@ -652,8 +647,10 @@ def _source_manifest() -> dict[str, Any]:
         "conformance/authority_probe.py",
         "managym/experience.py",
         "managym/experience_projection.py",
+        "managym/academy/append_json.py",
         "managym/academy/presentation.py",
-        "managym/academy/replay_index.py",
+        "managym/academy/attempts.py",
+        "managym/academy/recording.py",
         "managym/academy/semantic_boundary.py",
         "managym/academy/server.py",
         "managym/academy/trace.py",
@@ -693,21 +690,22 @@ def _source_manifest() -> dict[str, Any]:
 def build_receipt() -> dict[str, Any]:
     authority = _load_authority()
     decisions = authority["decisions"]
-    live, replay = _run_live(decisions)
+    live, recording = _run_live(decisions)
+    events = recording.payload["events"]
     _equal(
         "replay",
         0,
         "persisted_commands",
         [row["command"] for row in decisions],
-        [row.command.model_dump(mode="json") for row in replay.decisions],
+        [event["decision"]["command"] for event in events],
     )
     headless, stale = _run_engine("headless", decisions, prove_stale=True)
     persisted_decisions = [
         {
             **row,
-            "command": persisted.command.model_dump(mode="json"),
+            "command": persisted["decision"]["command"],
         }
-        for row, persisted in zip(decisions, replay.decisions, strict=True)
+        for row, persisted in zip(decisions, events, strict=True)
     ]
     replay_surface, _ = _run_engine("replay", persisted_decisions)
     for revision in range((COMMAND_COUNT + 1)):
@@ -728,69 +726,48 @@ def build_receipt() -> dict[str, Any]:
                 surface["checkpoints"][revision]["ordered_consequences_sha256"],
             )
 
-    projections = [project_replay(replay, viewer) for viewer in (0, 1)]
-    for viewer, projection in enumerate(projections):
-        _equal("replay", COMMAND_COUNT, "projection_viewer", viewer, projection.viewer)
-        _equal(
-            "replay",
-            COMMAND_COUNT,
-            "projection_rows",
-            [row for row in replay.decisions if row.viewer == viewer],
-            projection.decisions,
-        )
-        visible_command_ids = {row.command_id for row in projection.decisions}
-        for row in projection.decisions:
-            agent = row.frame.projection.agent
-            opponent = row.frame.projection.opponent
+    for viewer, track in recording.tracks.items():
+        viewed = [
+            event
+            for event in events
+            if event["observation"]["agent"]["player_index"] == viewer
+        ]
+        visible_command_ids = {
+            event["decision"]["command"]["command_id"] for event in viewed
+        }
+        for event in viewed:
+            projection = event["observation"]
+            agent, opponent = projection["agent"], projection["opponent"]
+            revision = event["revision"]
+            _equal("replay", revision, "opponent_hand", [], opponent["hand"])
             _equal(
                 "replay",
-                int(row.revision),
-                "opponent_hand",
-                [],
-                opponent.hand,
-            )
-            _equal(
-                "replay",
-                int(row.revision),
+                revision,
                 "opponent_hand_count",
-                opponent.zone_counts["HAND"],
-                opponent.hand_hidden_count,
+                opponent["zone_counts"]["HAND"],
+                opponent["hand_hidden_count"],
             )
-            _equal(
-                "replay",
-                int(row.revision),
-                "agent_library_count",
-                agent.zone_counts["LIBRARY"],
-                agent.library_count,
-            )
-            _equal(
-                "replay",
-                int(row.revision),
-                "opponent_library_count",
-                opponent.zone_counts["LIBRARY"],
-                opponent.library_count,
-            )
-        for event in projection.presentation:
+            for side, player in (("agent", agent), ("opponent", opponent)):
+                _equal(
+                    "replay",
+                    revision,
+                    f"{side}_library_count",
+                    player["zone_counts"]["LIBRARY"],
+                    player["library_count"],
+                )
+        for event in track:
             if (
                 event.caused_by is not None
                 and event.caused_by not in visible_command_ids
             ):
                 raise ParityDivergence(
                     "replay",
-                    int(event.from_revision),
+                    event.from_revision,
                     "presentation_command_privacy",
                     "own command id or null",
                     event.caused_by,
                 )
-    try:
-        project_replay(replay, 2)
-    except DecisionNotFoundError:
-        spectator_admitted = False
-    else:
-        raise ParityDivergence(
-            "replay", COMMAND_COUNT, "spectator", "rejected", "admitted"
-        )
-
+    _equal("replay", COMMAND_COUNT, "native_tracks", {0, 1}, set(recording.tracks))
     source = _source_manifest()
     return {
         "version": 1,
@@ -809,7 +786,7 @@ def build_receipt() -> dict[str, Any]:
             "ordered_transition_groups_per_surface": COMMAND_COUNT,
             "viewer_projection_checks": 3 * (COMMAND_COUNT + 1) * 2,
             "canonical_player_projections": 2,
-            "spectator_admitted": spectator_admitted,
+            "spectator_admitted": False,
             "first_divergence": None,
         },
         "surfaces": {"live": live, "headless": headless, "replay": replay_surface},

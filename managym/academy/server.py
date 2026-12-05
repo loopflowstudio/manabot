@@ -67,7 +67,6 @@ from managym.experience import (
     UNVERSIONED_CONTENT_HASH,
     Command,
     ExperienceFrame,
-    PresentationEvent,
 )
 from managym.experience_projection import (
     decision_surface_view,
@@ -102,7 +101,7 @@ from .analysis import (
     policy_admissions,
     run_analysis,
 )
-from .append_json import encode_list, splice
+from .append_json import encode_value
 from .attempts import (
     CLOSED_DECK,
     AttemptStore,
@@ -160,19 +159,7 @@ from .play_protocol import (
 )
 from .presentation import PresentationProjector
 from .recording import Recording, person_board, read_cache, record_of, step_matches
-from .replay_index import (
-    CANONICAL_REPLAY_VERSION,
-    CanonicalReplayUnavailableError,
-    CanonicalReplayV1,
-    DecisionAddressV2,
-    ReplayDecision,
-    ViewerPresentationTrack,
-    load_canonical_replay,
-    play_decisions_with_addresses,
-    project_replay,
-    projection_with_addresses,
-)
-from .step_boards import MAX_STEP_BOARDS, StepBoard, WireStepBoard, wire_boards
+from .step_boards import MAX_STEP_BOARDS, StepBoard, wire_boards
 from .trace import GameConfig, PlayedFrom, Trace, TraceEvent
 from .villain import build_villain_policy
 from .work import Work, WorkStatus
@@ -349,9 +336,8 @@ class DecisionContext:
 
 @dataclass(frozen=True)
 class PendingDecision:
-    """Prompt-level canonical identity and retained root before selection."""
+    """Current prompt and its engine root for grouped input and previews."""
 
-    address: DecisionAddressV2
     frame: ExperienceFrame
     root: managym.Env
 
@@ -1045,13 +1031,12 @@ class GameSession:
         # the same frame again (recovery caches, the committed boundary, the
         # settled reply) does not rewrite the whole trace.
         self._persisted: tuple[str, int, int] | None = None
-        # Each trace event's, decision's and presentation event's JSON, so a
+        # Each trace and presentation event's JSON, so a
         # save encodes only what the last step added (`append_json`).
         self._encoded_events: list[tuple[TraceEvent, str]] = []
-        self._encoded_decisions: list[tuple[ReplayDecision, str]] = []
-        self._encoded_presentation: dict[int, list[tuple[dict[str, Any], str]]] = {
-            0: [],
-            1: [],
+        self._encoded_presentation: dict[str, list[tuple[dict[str, Any], str]]] = {
+            "0": [],
+            "1": [],
         }
         # The person's board after each step since the last surfaced message (`step_boards`).
         self._step_boards: list[StepBoard] = []
@@ -1080,12 +1065,6 @@ class GameSession:
         self.presentation = (PresentationProjector(), PresentationProjector())
         self.presentation_events: list[dict[str, Any]] = []
         self._last_presentation_cursor = 0
-        # Durable replay truth is unbounded by the live reconnect ledger.
-        self.canonical_decisions: list[ReplayDecision] = []
-        self.canonical_presentation: dict[int, list[dict[str, Any]]] = {
-            0: [],
-            1: [],
-        }
         self._authority_command_seq = 0
         self._pending_decision: PendingDecision | None = None
         self.authority_transitions: list[AuthorityTransition] = []
@@ -1285,12 +1264,17 @@ class GameSession:
             end_reason="active",
             timestamp=timestamp,
             played_from=played_from,
+            frame_identity={
+                "match_id": match_id,
+                "content_hash": self.content_hash,
+                "asset_manifest_hash": self.asset_manifest_hash,
+                **({"asset_pack": self.asset_pack} if self.asset_pack else {}),
+            },
         )
         self._trace_saved = False
         self._persisted = None
         self._encoded_events = []
-        self._encoded_decisions = []
-        self._encoded_presentation = {0: [], 1: []}
+        self._encoded_presentation = {"0": [], "1": []}
         self._step_boards = []
         self.stops = {
             side: list(steps) for side, steps in (config.stops or DEFAULT_STOPS).items()
@@ -1310,8 +1294,6 @@ class GameSession:
         self.presentation = (PresentationProjector(), PresentationProjector())
         self.presentation_events = []
         self._last_presentation_cursor = 0
-        self.canonical_decisions = []
-        self.canonical_presentation = {0: [], 1: []}
         self._authority_command_seq = 0
         self._pending_decision = None
         self.authority_transitions = []
@@ -1350,17 +1332,13 @@ class GameSession:
         if retained is None:
             raise ValueError("game_stopped: That game stopped and cannot be resumed.")
         source = retained.trace
-        replay = source.get("canonical_replay")
+        tracks = source.get("presentation_tracks")
         config = GameConfig(**source["config"])
-        if config.watch_players is not None or config.seed is None or replay is None:
+        if config.watch_players is not None or config.seed is None or tracks is None:
             raise ValueError("game_stopped: That game has no record to resume.")
         seat_swaps = list(source.get("seat_swaps") or ())
         final_human_seat = trace_store.human_seat_at(source, None)
         env, obs, policy = self._open_game(config, bot_seat=1 - final_human_seat)
-        tracks = {
-            int(track["viewer"]): track["events"]
-            for track in replay["presentation_tracks"]
-        }
         projectors = (PresentationProjector(), PresentationProjector())
         try:
             obs = replay_stored_steps(
@@ -1372,10 +1350,11 @@ class GameSession:
                 projectors,
                 seat_swaps=seat_swaps,
             )
-            if sum(not event.get("auto") for event in source["events"]) != len(
-                replay["decisions"]
+            if any(
+                bool(event.get("decision")) == bool(event.get("auto"))
+                for event in source["events"]
             ) or any(
-                projector.next_seq != len(tracks.get(viewer, []))
+                projector.next_seq != len(tracks[str(viewer)])
                 for viewer, projector in enumerate(projectors)
             ):
                 raise RecordDiverged(len(source["events"]))
@@ -1413,34 +1392,31 @@ class GameSession:
         events = [trace_store.stored_event(record) for record in source["events"]]
         self.trace.events = events
         self._encoded_events = [
-            (event, json.dumps(record))
+            (event, encode_value(record))
             for event, record in zip(events, source["events"], strict=True)
         ]
-        self.canonical_decisions = [
-            ReplayDecision.model_validate(row) for row in replay["decisions"]
-        ]
-        self._encoded_decisions = [
-            (row, json.dumps(record))
-            for row, record in zip(
-                self.canonical_decisions, replay["decisions"], strict=True
-            )
-        ]
-        for viewer in (0, 1):
-            track = tracks.get(viewer, [])
-            self.canonical_presentation[viewer] = track
-            self._encoded_presentation[viewer] = [
-                (event, json.dumps(event)) for event in track
-            ]
+        self.trace.presentation_tracks = tracks
+        if source.get("frame_identity"):
+            self.trace.frame_identity = source["frame_identity"]
+        self._encoded_presentation = {
+            viewer: [(event, encode_value(event)) for event in track]
+            for viewer, track in tracks.items()
+        }
         self.presentation = projectors
-        self.presentation_events = list(
-            self.canonical_presentation[self.human_seat][-MAX_PRESENTATION_EVENTS:]
-        )
+        self.presentation_events = tracks[str(self.human_seat)][
+            -MAX_PRESENTATION_EVENTS:
+        ]
         # Taking a game up is a new revision, stored with the reopening, so a
         # Command held from before it is stale wherever the game was rebuilt.
         self.revision = store.reopen(game)
         # Above every id the record holds, so nothing recorded is named twice.
         self._next_prompt_id = 1 + max(
-            (row.prompt_id for row in self.canonical_decisions), default=0
+            (
+                event.decision["command"]["prompt_id"]
+                for event in events
+                if event.decision is not None
+            ),
+            default=0,
         )
         self._authority_command_seq = len(events)
         # From the stored setup: the store's reading of the players leaves a
@@ -1619,7 +1595,7 @@ class GameSession:
         self._step_boards = []
         self.presentation_events = [
             deepcopy(event)
-            for event in self.canonical_presentation[self.human_seat][
+            for event in self.trace.presentation_tracks[str(self.human_seat)][
                 -MAX_PRESENTATION_EVENTS:
             ]
         ]
@@ -2213,14 +2189,8 @@ class GameSession:
         if self.env is None or self.obs is None or self.trace is None:
             raise RuntimeError("Cannot step without an active game.")
 
-        observation = decision_surface_view(self.env, int(self.obs.agent.player_index))
-        analysis_observation = None
-        if self.watch_mode:
-            analysis_observation = deepcopy(observation)
-            analysis_observation["opponent"]["hand"] = self._seat_hand(
-                1 - int(self.obs.agent.player_index)
-            )
-            analysis_observation["opponent"]["hand_hidden_count"] = 0
+        viewer = int(self.obs.agent.player_index)
+        opponent_hand = self._seat_hand(1 - viewer) if self.watch_mode else None
         before_observation = self.obs
         state_before = (
             self.env.state_digest() if self._capture_authority_evidence else None
@@ -2261,42 +2231,35 @@ class GameSession:
         recorded_command = (
             native_command.to_json() if native_command is not None else None
         )
-        row = None
+        decision = None
+        observation = context.frame["projection"]
         if not auto:
-            row = ReplayDecision.model_validate(
-                {
-                    "ordinal": len(self.canonical_decisions),
-                    "viewer": actor_index,
-                    "source": source,
-                    "revision": context.revision,
-                    "prompt_id": context.prompt_id,
-                    "offer_id": offer_id,
-                    "command_id": command["command_id"],
-                    "presentation_cursor": len(
-                        self.canonical_presentation[actor_index]
-                    ),
-                    "frame": context.frame,
-                    "offer": selected_offer,
-                    "command": command,
-                    "native_command": recorded_command,
-                }
-            )
             if actor_index == self.human_seat:
                 pending = self._pending_decision
-                if pending is None:
+                if (
+                    pending is None
+                    or pending.frame.frame_hash != context.frame["frame_hash"]
+                ):
                     raise RuntimeError(
-                        "Hero command has no pending canonical decision."
+                        "Committed decision differs from the live prompt."
                     )
-                committed_address = DecisionAddressV2.from_row(
-                    replay_id=f"replay.{self.match_id}",
-                    match_id=self.match_id,
-                    row=row,
-                )
-                if committed_address != pending.address:
-                    raise RuntimeError(
-                        "Committed decision identity drifted from live prompt."
+            assert self.trace.frame_identity is not None
+            decision = {
+                "source": source,
+                "presentation_cursor": self.presentation[actor_index].next_seq,
+                "command": command,
+                "frame": {
+                    key: value
+                    for key, value in context.frame.items()
+                    if key not in {"projection", "revision"}
+                    and (
+                        key not in self.trace.frame_identity
+                        or value != self.trace.frame_identity[key]
                     )
-            self.canonical_decisions.append(row)
+                },
+            }
+            if recorded_command is not None:
+                decision["native_command"] = recorded_command
         action_description = actions[action_index]["description"]
         from_revision = self.revision
         semantic_frame = json.loads(self.env.semantic_decision_frame_json())
@@ -2313,7 +2276,7 @@ class GameSession:
             offer_id=int(command["offer_id"]),
             answers=tuple(command["answers"]),
         )
-        self._observe_step(self.env, row)
+        self._observe_step(self.env, decision)
         # Reproduce the recorded draw from the rules RNG before committing.
         if native_random and self.env.random_action_index() != action_index:
             raise ValueError("recorded native random action differs")
@@ -2357,7 +2320,9 @@ class GameSession:
                 reward=float(reward),
                 auto=auto,
                 bot_decision=self._bot_decision,
-                analysis_observation=analysis_observation,
+                opponent_hand=opponent_hand,
+                revision=from_revision,
+                decision=decision,
                 committed_at=trace_store.utc_now_iso(),
                 analysis_shown=(
                     actor == "hero"
@@ -2428,7 +2393,7 @@ class GameSession:
                 self._close_policies()
 
     def _observe_step(
-        self, env_before: managym.Env, decision: ReplayDecision | None
+        self, env_before: managym.Env, decision: dict[str, Any] | None
     ) -> None:
         """Conformance can capture the engine before a validated command steps."""
 
@@ -2663,8 +2628,9 @@ class GameSession:
             for viewer, projector in enumerate(self.presentation)
         ]
         positions = self.env.take_presentation_positions()
+        assert self.trace is not None
         for viewer, events in enumerate(viewer_events):
-            self.canonical_presentation[viewer].extend(events)
+            self.trace.presentation_tracks[str(viewer)].extend(events)
 
         live_events = viewer_events[self.human_seat]
         self.presentation_events.extend(live_events)
@@ -2673,25 +2639,19 @@ class GameSession:
             self.presentation_events = self.presentation_events[
                 -MAX_PRESENTATION_EVENTS:
             ]
-        if live_events and self.trace is not None and self.trace.events:
-            trace_boards: list[WireStepBoard] = []
-            if step_boards and self.obs is not None:
-                post_viewer = (
-                    self.human_seat
-                    if self.obs.game_over
-                    else int(self.obs.agent.player_index)
-                )
-                post_board = person_board(
-                    decision_surface_view(self.env, post_viewer),
-                    self.human_seat,
-                    winner=self.env.winner_index() if self.obs.game_over else None,
-                )
-                trace_boards = wire_boards(step_boards, post_board)
-            index = len(self.trace.events) - 1
-            self.trace.events[index] = replace(
-                self.trace.events[index],
-                presentation=deepcopy(live_events),
-                boards=trace_boards,
+        if step_boards and self.trace.events and self.obs is not None:
+            post_viewer = (
+                self.human_seat
+                if self.obs.game_over
+                else int(self.obs.agent.player_index)
+            )
+            post_board = person_board(
+                decision_surface_view(self.env, post_viewer),
+                self.human_seat,
+                winner=self.env.winner_index() if self.obs.game_over else None,
+            )
+            self.trace.events[-1] = replace(
+                self.trace.events[-1], boards=wire_boards(step_boards, post_board)
             )
         return viewer_events
 
@@ -2743,16 +2703,7 @@ class GameSession:
             viewer=self.human_seat,
         )
         frame = ExperienceFrame.model_validate(self.published_prompt.frame)
-        address = DecisionAddressV2.from_frame(
-            replay_id=f"replay.{self.match_id}",
-            match_id=self.match_id,
-            ordinal=len(self.canonical_decisions),
-            viewer=self.human_seat,
-            frame=frame,
-            presentation_cursor=len(self.canonical_presentation[self.human_seat]),
-        )
         self._pending_decision = PendingDecision(
-            address=address,
             frame=frame,
             root=self.env.clone_env(),
         )
@@ -3091,7 +3042,6 @@ class GameSession:
         if not finished and not config_changed and written == self._persisted:
             return
 
-        canonical = self._canonical_replay_snapshot()
         retained = replace(
             self.trace,
             final_observation=decision_surface_view(self.env, self.human_seat),
@@ -3100,8 +3050,6 @@ class GameSession:
             else None,
             winner=self.env.winner_index() if self.obs.game_over else None,
             end_reason=end_reason if finished else self.trace.end_reason,
-            # Only a finished trace is kept; a live save encodes the replay incrementally.
-            canonical_replay=canonical.model_dump(mode="json") if finished else None,
         )
         if finished:
             self.trace = retained
@@ -3110,13 +3058,14 @@ class GameSession:
             "rules_binary_sha256": RULES_BINARY_SHA256,
             "experience_source_sha256": PLAY_SOURCE_SHA256,
         }
+        record = retained.to_record()
         self.attempt_store.save(
             self.match_id,
             self.revision,
             world,
-            retained.to_record(),
+            record,
             trace_json=retained.to_json(
-                self._encoded_events, self._canonical_replay_json(canonical)
+                self._encoded_events, self._encoded_presentation, record
             ),
             finished=finished,
             players=self.record_players,
@@ -3135,79 +3084,8 @@ class GameSession:
                 save_game_numbers(
                     self.attempt_store,
                     self.match_id,
-                    RetainedAttempt(retained.to_record(), json.dumps(world)),
+                    RetainedAttempt(record, json.dumps(world)),
                 )
-
-    def canonical_replay(self) -> CanonicalReplayV1:
-        """Project the canonical decisions committed so far.
-
-        The same replay and row identities are persisted when the game ends;
-        no unplayed prompt is assigned an address.
-        """
-        return self._canonical_replay_snapshot().model_copy(deep=True)
-
-    def _canonical_replay_snapshot(self) -> CanonicalReplayV1:
-        """Internal snapshot of append-only records; callers never mutate rows.
-
-        Persistence serializes this directly. Public consumers receive a deep
-        copy so they cannot change retained frames, offers or Command bindings.
-        """
-        return CanonicalReplayV1(
-            version=CANONICAL_REPLAY_VERSION,
-            replay_id=f"replay.{self.match_id}",
-            match_id=self.match_id,
-            content_hash=self.content_hash,
-            asset_manifest_hash=self.asset_manifest_hash,
-            decisions=list(self.canonical_decisions),
-            presentation_tracks=[
-                ViewerPresentationTrack(
-                    viewer=viewer,
-                    head=len(events),
-                    events=list(events),
-                )
-                for viewer, events in sorted(self.canonical_presentation.items())
-            ],
-        )
-
-    def _canonical_replay_json(self, canonical: CanonicalReplayV1) -> str:
-        """`json.dumps(canonical.model_dump(mode="json"))`, encoding only new rows.
-
-        Decisions and presentation events are append-only, so each is encoded
-        once. Decision rows are the snapshot's own objects; a track's events
-        are validated from `canonical_presentation`'s dicts, so they are
-        encoded from those dicts through the same model.
-        """
-        head = canonical.model_dump(
-            mode="json", exclude={"decisions", "presentation_tracks"}
-        )
-        tracks = [
-            splice(
-                {"viewer": viewer, "head": len(events)},
-                {
-                    "events": encode_list(
-                        events,
-                        self._encoded_presentation.setdefault(viewer, []),
-                        lambda event: json.dumps(
-                            PresentationEvent.model_validate(event).model_dump(
-                                mode="json"
-                            )
-                        ),
-                    )
-                },
-            )
-            for viewer, events in sorted(self.canonical_presentation.items())
-        ]
-        return splice(
-            head,
-            {
-                "decisions": encode_list(
-                    canonical.decisions,
-                    self._encoded_decisions,
-                    lambda row: json.dumps(row.model_dump(mode="json")),
-                ),
-                "presentation_tracks": "[" + ", ".join(tracks) + "]",
-            },
-        )
 
     def _observe_policies(self) -> None:
         if self.env is not None and self.obs is not None:
@@ -4143,20 +4021,6 @@ def get_game_numbers(trace_id: str) -> dict[str, Any]:
     return {"numbers": save_game_numbers(store, trace_id, attempt)}
 
 
-def _load_trace_replay(trace_id: str) -> CanonicalReplayV1:
-    try:
-        return load_canonical_replay(trace_store.load_trace(trace_id))
-    except ValueError as exc:
-        if isinstance(exc, CanonicalReplayUnavailableError):
-            raise HTTPException(
-                status_code=409,
-                detail="canonical_replay_unavailable",
-            ) from exc
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="decision_not_found") from exc
-
-
 def _live_game_for_trace(trace_id: str) -> LiveGame:
     """Find and touch the game held in memory."""
     _cleanup_expired_games()
@@ -4244,8 +4108,7 @@ def get_recording_index(
         and producer.game.watch_policies is not None
     )
     opponent = payload["config"].get("opponent") or {}
-    # Seat 2's configured checkpoint identity and provenance, as the full trace
-    # read redacts them: the checkpoint path stays private.
+    # Give Replay the configured checkpoint's public provenance.
     provenance = payload["config"].get("opponent_checkpoint")
     if isinstance(provenance, dict):
         provenance = {k: v for k, v in provenance.items() if k != "checkpoint"}
@@ -4495,43 +4358,6 @@ def see_line(trace_id: str, analysis_id: str, request: LineRequest) -> dict[str,
     return line.model_dump(mode="json")
 
 
-@app.get("/api/traces/{trace_id}/decisions")
-async def get_trace_decisions(trace_id: str) -> dict[str, Any]:
-    replay = _load_trace_replay(trace_id)
-    payload = trace_store.load_trace(trace_id)
-    viewer = trace_store.human_seat_at(payload)
-    if bool(payload["config"].get("watch_players")):
-        return projection_with_addresses(project_replay(replay, viewer))
-    return play_decisions_with_addresses(replay, viewer)
-
-
-@app.get("/api/traces/{trace_id}")
-async def get_trace(trace_id: str, reveal_hidden: bool = False) -> dict[str, Any]:
-    try:
-        payload = trace_store.load_trace(trace_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-
-    payload = trace_store.prepare_trace_payload(payload, reveal_hidden=reveal_hidden)
-    payload["id"] = trace_id
-    payload.update(
-        AttemptStore(trace_store.TRACES_DIR / "play.sqlite").metadata(trace_id)
-    )
-    return payload
-
-
-@app.post("/api/watch")
-def create_bot_watch(payload: dict[str, Any]) -> dict[str, Any]:
-    from .watch import WatchRequest, create_watch
-
-    try:
-        return create_watch(WatchRequest.model_validate(payload))
-    except ValueError as exc:
-        raise HTTPException(400, str(exc)) from exc
-
-
 @app.post("/api/watch/setups/{handle}")
 def start_watch_setup(handle: str, payload: dict[str, Any]) -> dict[str, Any]:
     from .watch import WatchRequest, start_setup
@@ -4573,24 +4399,6 @@ def watch_work(trace_id: str) -> dict[str, Any]:
     from .watch import live_watch
 
     return {"work": live_watch(trace_id).game.work.payload()}
-
-
-@app.get("/api/watch/{trace_id}/decisions/{ordinal}")
-def inspect_bot_watch(
-    trace_id: str,
-    ordinal: int,
-    reveal: bool = False,
-) -> dict[str, Any]:
-    from .watch import inspect_watch
-
-    if ordinal < -1:
-        raise HTTPException(400, "invalid_ordinal")
-    try:
-        return inspect_watch(trace_id, ordinal, reveal)
-    except FileNotFoundError as exc:
-        raise HTTPException(404, "watch_not_found") from exc
-    except ValueError as exc:
-        raise HTTPException(400, "watch_record_invalid") from exc
 
 
 @app.post("/api/watch/import")

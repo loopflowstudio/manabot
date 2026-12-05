@@ -1,6 +1,5 @@
 import type { SearchConfig, PendingSearch } from './search';
-import type { AddressedReplayDecision } from './replay-index';
-import type { Observation, PresentationEvent, PresentationLabels, RecordedPlayer, StepBoardPatch, TraceConfig } from './types';
+import type { ExperienceFrame, Observation, PresentationEvent, PresentationLabels, RecordedPlayer, StepBoardPatch, TraceConfig } from './types';
 
 export interface BotDecision {
   action: number;
@@ -89,10 +88,17 @@ export interface RecordingIndex {
   /** Full person-seat presentation track for recorded Play review (omitted for Watch). */
   history?: PresentationEvent[];
 }
+export interface RecordedDecision {
+  viewer: number;
+  revision: number;
+  offer_id: number;
+  frame: ExperienceFrame;
+}
+
 export interface RecordedPosition extends Position {
   description: string | null;
   observation: Observation;
-  decision: AddressedReplayDecision | null;
+  decision: RecordedDecision | null;
   outputs: BotDecision | null;
   viewer: number;
   revealed: boolean;

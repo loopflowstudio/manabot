@@ -15,10 +15,10 @@ from managym.academy.watch import (
     WatchCreated,
     WatchRequest,
     create_watch,
-    inspect_watch,
     step_watch,
 )
 from managym.experience_projection import serialize_observation
+from tests.academy.recordings import choice_at, recording_index
 
 
 @pytest.fixture
@@ -45,7 +45,7 @@ def test_watch_opening_choice_for_second_seat_preserves_acting_view(
         assert recovery["frame"]["prompt"] is None
         assert recovery["frame"]["offers"] == []
         step_watch(result["id"], 1)
-        row = inspect_watch(result["id"], 1)
+        row = choice_at(result["id"], 1)
         assert row["decision"]["viewer"] == 1
         assert row["observation"]["agent"]["player_index"] == 1
         assert row["observation"]["opponent"]["hand"] == []
@@ -60,58 +60,47 @@ def test_watch_steps_are_exact_and_actor_safe(watch: WatchCreated) -> None:
     for revision in range(20):
         result = step_watch(trace_id, revision)
         assert result["revision"] == revision + 1
-        row = inspect_watch(trace_id, revision, reveal=False)
+        row = choice_at(trace_id, revision, reveal=False)
         actors.add(row["decision"]["viewer"])
-        assert row["count"] == revision + 1
+        assert row["key"] == f"choice:{revision}"
         assert row["observation"]["opponent"]["hand"] == []
         assert not row["revealed"]
-        history = row["presentation"]
-        assert len(history) <= 256
-        assert all(
-            event["seq"] < row["decision"]["presentation_cursor"] for event in history
-        )
+        history = row["history"]
+        assert len(history) <= 100
+        assert all(event["seq"] < row["cursor"] for event in history)
         game = server._live_game_for_trace(trace_id).game
-        track = next(
-            track
-            for track in game.canonical_replay().presentation_tracks
-            if track.viewer == row["decision"]["viewer"]
-        )
-        cursor = row["decision"]["presentation_cursor"]
-        assert history == [
-            event.model_dump(mode="json")
-            for event in track.events[max(0, cursor - 256) : cursor]
-        ]
+        track = game.trace.presentation_tracks[str(row["decision"]["viewer"])]
+        assert history == track[max(0, row["cursor"] - 100) : row["cursor"]]
         outputs = row["outputs"]
         assert sum(outputs["probabilities"]) == pytest.approx(1)
         assert outputs["probabilities"][outputs["action"]] > 0
-        assert row == inspect_watch(trace_id, revision, reveal=False)
-        spectator = inspect_watch(trace_id, revision, reveal=True)
+        assert row == choice_at(trace_id, revision, reveal=False)
+        spectator = choice_at(trace_id, revision, reveal=True)
         assert spectator["revealed"]
         assert spectator["decision"] == row["decision"]
         assert spectator["outputs"] == row["outputs"]
-        assert spectator["presentation"] == row["presentation"]
-        assert (
-            spectator["observation"]
-            == server._live_game_for_trace(trace_id)
-            .game.trace.events[revision]
-            .analysis_observation
+        assert spectator["history"] == row["history"]
+        assert spectator["observation"]["opponent"]["hand"] == (
+            game.trace.events[revision].opponent_hand
         )
         if revision == 0:
             assert spectator["observation"]["agent"]["hand"]
             assert spectator["observation"]["opponent"]["hand"]
             assert (
-                client.get(f"/api/watch/{trace_id}/decisions/0?reveal=true").json()
+                client.get(
+                    f"/api/traces/{trace_id}/positions/choice:0?reveal=true"
+                ).json()
                 == spectator
             )
     assert actors == {0, 1}
-    address = row["decision"]["address"]
+    address = row["key"]
     assert client.get(f"/api/traces/{trace_id}/positions/{address}").status_code == 200
     response = client.post(
         f"/api/watch/{trace_id}/step",
         json={"revision": 0},
     )
     assert response.status_code == 409
-    assert len(server._live_game_for_trace(trace_id).game.canonical_decisions) == 20
+    assert len(server._live_game_for_trace(trace_id).game.trace.events) == 20
     metadata = server._live_game_for_trace(trace_id).game.attempt_store.metadata(
         trace_id
     )
@@ -202,9 +191,9 @@ def test_watch_shows_both_hands_at_every_position(watch: WatchCreated) -> None:
     # The other hand is stored for the spectator view and never exported.
     stored = game.attempt_store.load(trace_id)
     assert stored["final_opponent_hand"] == live_hands()[1]
-    exported = client.get(url).text
+    exported = client.get(f"{url}/positions/latest").text
     assert "final_opponent_hand" not in exported
-    assert "analysis_observation" not in exported
+    assert '"opponent_hand"' not in exported
 
     # A record written before the final hand was stored draws the acting view
     # at its last position.
@@ -260,7 +249,7 @@ def test_arena_import_keeps_source_and_rejects_tampering(
     assert source.get("failure") is None
     canonical = import_game(source["record"])
     assert canonical["finished"] and canonical["count"] == len(source["decisions"])
-    assert inspect_watch(canonical["id"], 0)["source_kind"] == "evaluation"
+    assert recording_index(canonical["id"])["source_kind"] == "evaluation"
     # The historical Command envelope remains a reader contract of its own.
     from manabot.infra.identity import canonical_sha256
 
@@ -272,10 +261,10 @@ def test_arena_import_keeps_source_and_rejects_tampering(
     assert source == original
     assert result["finished"]
     assert result["count"] == len(source["decisions"])
-    inspected = inspect_watch(result["id"], 0)
+    inspected = choice_at(result["id"], 0)
     assert inspected["decision"]["frame"]["projection"]["opponent"]["hand"] == []
     assert not inspected["outputs"]["probabilities"]
-    revealed = inspect_watch(result["id"], 0, reveal=True)
+    revealed = choice_at(result["id"], 0, reveal=True)
     assert revealed["revealed"]
     assert revealed["observation"]["opponent"]["hand"]
     # Saved acting-seat inspection outlives the controllers.
@@ -285,9 +274,9 @@ def test_arena_import_keeps_source_and_rejects_tampering(
         for index, decision in enumerate(source["decisions"])
         if decision["actor"] == 1
     )
-    saved = inspect_watch(result["id"], second_seat)
+    saved = choice_at(result["id"], second_seat)
     response = TestClient(server.app).get(
-        f"/api/traces/{result['id']}/positions/{saved['decision']['address']}"
+        f"/api/traces/{result['id']}/positions/{saved['key']}"
     )
     assert response.status_code == 200
     assert response.json()["viewer"] == 1
@@ -369,9 +358,10 @@ def test_training_watch_players_keep_their_declared_identity(
     result = create_watch(WatchRequest(players=[kind, kind], seed=42))
     try:
         assert step_watch(result["id"], 0)["revision"] == 1
-        row = inspect_watch(result["id"], 0)
-        assert row["players"] == [kind, kind]
-        assert [player["name"] for player in row["identities"]] == [
+        row = choice_at(result["id"], 0)
+        assert [
+            player["name"] for player in recording_index(result["id"])["players"]
+        ] == [
             kind.title(),
             kind.title(),
         ]
@@ -407,16 +397,16 @@ def test_checkpoint_watch_records_exact_seats_and_policy_outputs(
         seen: set[int] = set()
         for revision in range(24):
             step_watch(created["id"], revision)
-            row = inspect_watch(created["id"], revision)
+            row = choice_at(created["id"], revision)
             seat = row["decision"]["viewer"]
             seen.add(seat)
-            assert row["players"] == selected
+            identities = recording_index(created["id"])["players"]
             if players[seat] == "checkpoint":
-                assert row["identities"][seat]["version"] == digest
-                assert row["identities"][seat]["inference"]["sha256"] == digest
+                assert identities[seat]["version"] == digest
+                assert identities[seat]["inference"]["sha256"] == digest
                 assert row["outputs"]["value"] is not None
                 assert sum(row["outputs"]["probabilities"]) == pytest.approx(1)
-            assert inspect_watch(created["id"], revision)["outputs"] == row["outputs"]
+            assert choice_at(created["id"], revision)["outputs"] == row["outputs"]
         assert seen == {0, 1}
     finally:
         server.end_game(created["id"], "test")
@@ -477,7 +467,11 @@ def test_unified_watch_reads_are_bounded_and_do_not_produce(
     assert len(choice["history_labels"]) == len(choice["history"])
     # The index names each position as its read does: a score needs no reads.
     summary = index["positions"][0]
-    assert summary["label"] == choice["decision"]["offer"]["label"]
+    assert summary["label"] == next(
+        offer["label"]
+        for offer in choice["decision"]["frame"]["offers"]
+        if offer["id"] == choice["decision"]["offer_id"]
+    )
     assert summary["revision"] == choice["decision"]["revision"]
     assert summary["value"] == (choice["outputs"] or {}).get("value")
     after = client.get(f"{url}/positions/after:0").json()
@@ -492,7 +486,7 @@ def test_unified_watch_reads_are_bounded_and_do_not_produce(
     latest = client.get(f"{url}/positions/latest?reveal=true").json()
     assert latest["revealed"] and latest["observation"]["opponent"]["hand"]
     assert client.get(f"{url}/positions/absent").status_code == 404
-    assert len(game.canonical_decisions) == 2
+    assert len(game.trace.events) == 2
     server.end_game(trace_id, "expired")
     interrupted = client.get(f"{url}/recording").json()
     assert interrupted["status"] == "stopped"

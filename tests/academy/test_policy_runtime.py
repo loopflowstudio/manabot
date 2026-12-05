@@ -11,7 +11,7 @@ import pytest
 import managym
 from managym.academy import server
 from managym.academy.opponent import opponent_catalog, set_policy_registry
-from managym.academy.watch import WatchRequest, create_watch, inspect_watch, step_watch
+from managym.academy.watch import WatchRequest, create_watch, step_watch
 from managym.policy import (
     JSONValue,
     PolicyDecision,
@@ -20,6 +20,7 @@ from managym.policy import (
     PolicySpec,
     PolicyView,
 )
+from tests.academy.recordings import choice_at, recording_index
 from tests.academy.socket_messages import settled_message
 
 
@@ -86,7 +87,7 @@ def test_independent_policies_watch_both_seats_and_cleanup(
     )
     for revision in range(8):
         step_watch(created["id"], revision)
-        row = inspect_watch(created["id"], revision)
+        row = choice_at(created["id"], revision)
         assert row["outputs"]["probabilities"] == []
         assert row["outputs"]["value"] is None
         assert row["observation"]["opponent"]["hand"] == []
@@ -123,11 +124,8 @@ def test_independent_policies_watch_both_seats_and_cleanup(
     assert all(factory.sessions[0].closed for factory in (first, second))
     # Replay needs neither registry nor a reconstructed policy.
     set_policy_registry(PolicyRegistry(providers={}))
-    from managym.academy.replay_index import load_canonical_replay
-    from managym.academy.trace import load_trace
-
-    replay = load_canonical_replay(load_trace(created["id"]))
-    assert len(replay.decisions) == 9
+    positions = recording_index(created["id"])["positions"]
+    assert sum(position["kind"] == "choice" for position in positions) == 9
 
 
 @pytest.mark.parametrize("card_frames", [False, True])
@@ -161,7 +159,7 @@ def test_scene_checkpoint_watch_scores_the_complete_native_offer_set(
     created = create_watch(WatchRequest(players=[f"policy:{key}", "random"], seed=609))
     for revision in range(12):
         step_watch(created["id"], revision)
-        row = inspect_watch(created["id"], revision)
+        row = choice_at(created["id"], revision)
         probabilities = row["outputs"]["probabilities"]
         if row["decision"]["viewer"] == 0 and len(probabilities) > 1:
             assert sum(probabilities) == pytest.approx(1)
@@ -401,10 +399,11 @@ def test_completed_independent_game_replays_without_a_provider(
     assert all(session.closed for session in factory.sessions)
     server.end_game(created["id"], "test")
     set_policy_registry(PolicyRegistry(providers={}))
-    retained = inspect_watch(created["id"], 0)
-    assert retained["finished"]
+    retained = choice_at(created["id"], 0)
+    index = recording_index(created["id"])
+    assert index["status"] == "completed"
     assert retained["outputs"]["probabilities"] == []
-    assert retained["identities"][0]["inference"]["runtime"]["id"] == key
+    assert index["players"][0]["inference"]["runtime"]["id"] == key
 
 
 def test_provider_presentation_alias_and_additive_discovery(
@@ -581,8 +580,7 @@ def test_registered_aliases_distinguish_catalog_and_watch_identities(
         WatchRequest(players=[f"policy:{key}" for key in keys], seed=42)
     )
     step_watch(created["id"], 0)
-    recorded = inspect_watch(created["id"], 0)
-    assert {p["name"] for p in recorded["identities"]} == {
+    assert {p["name"] for p in recording_index(created["id"])["players"]} == {
         "Independent · uniform",
         "Independent · action-only",
     }

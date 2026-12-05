@@ -19,7 +19,8 @@ from managym.academy.deck_pools import (
 )
 from managym.academy.game_setup import continuation_config, setup_draft, shown_setup
 from managym.academy.launch import AcademyLaunchError, serve
-from managym.academy.watch import WatchRequest, create_watch, inspect_watch, step_watch
+from managym.academy.watch import WatchRequest, create_watch, step_watch
+from tests.academy.recordings import recording_index
 from tests.academy.socket_messages import settled_message
 
 
@@ -213,8 +214,7 @@ def test_deck_pool_samples_fresh_matchups_and_rematch_vs_deal_new_decks(
             )
         )
         step_watch(created["id"], 0)
-        row = inspect_watch(created["id"], 0)
-        recorded_decks = [p["deck"] for p in row["identities"]]
+        recorded_decks = [p["deck"] for p in recording_index(created["id"])["players"]]
         assert len(set(recorded_decks)) == 2
         assert set(recorded_decks) <= {d.name for d in decks}
         server.end_game(created["id"], "test")

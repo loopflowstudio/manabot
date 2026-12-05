@@ -2,9 +2,9 @@
 
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import managym
-from managym.academy.replay_index import ReplayDecision
 from managym.academy.server import DecisionContext, GameSession
 
 
@@ -29,10 +29,10 @@ class ConformanceGameSession(GameSession):
         self.checkpoints: dict[int, managym.Env] = {}
 
     def _observe_step(
-        self, env_before: managym.Env, decision: ReplayDecision | None
+        self, env_before: managym.Env, decision: dict[str, Any] | None
     ) -> None:
         if decision is not None:
-            self.checkpoints[decision.ordinal] = env_before.clone_env()
+            self.checkpoints[len(self.checkpoints)] = env_before.clone_env()
 
     def release(self) -> None:
         try:

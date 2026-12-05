@@ -338,9 +338,9 @@ def test_swap_sides_end_to_end_with_auto_mana_analysis_and_review(
     # Recording includes client decisions from BOTH seats.
     recording = Recording(original_match_id, attempt.trace, attempt)
     choice_viewers = {
-        pos.decision.viewer
+        recording.metadata(pos)["actor"]
         for pos in recording.positions
-        if pos.kind == "choice" and pos.decision is not None
+        if pos.kind == "choice"
     }
     assert choice_viewers == {0, 1}
     # Reading every position succeeds (including reveal=True for both hands).
@@ -405,7 +405,10 @@ def test_swap_sides_end_to_end_with_auto_mana_analysis_and_review(
         )
         assert response.status_code == 200
         decision = response.json()["decision"]
-        assert decision["source"] == "client"
+        assert (
+            attempt.trace["events"][choice["event"]]["decision"]["source"] == "client"
+        )
+        assert set(decision) == {"viewer", "revision", "offer_id", "frame"}
         viewers.add(decision["viewer"])
     assert viewers == {0, 1}
 
@@ -745,17 +748,6 @@ def test_closed_decklists_swap_redacts_current_bot_seat_consistently(
     assert game.human_seat == 1
 
     client = TestClient(server.app)
-
-    # While hidden info is not revealed, both /api/traces/{id} and /recording redact
-    # the current bot seat (seat 0 / starting hero_* role) and keep the current human seat visible.
-    trace_res = client.get(f"/api/traces/{match_id}")
-    assert trace_res.status_code == 200
-    trace_cfg = trace_res.json()["config"]
-    assert trace_cfg["hero_deck"] == {}
-    assert trace_cfg["hero_sideboard"] == {}
-    assert trace_cfg["hero_deck_name"] == "closed"
-    assert trace_cfg["villain_deck"] == OTHER_BOLT
-    assert trace_cfg["villain_deck_name"] != "closed"
 
     rec_res = client.get(f"/api/traces/{match_id}/recording")
     assert rec_res.status_code == 200

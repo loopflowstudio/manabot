@@ -142,6 +142,43 @@ def decode_cursor(cursor: str | None) -> tuple[str, str] | None:
         raise ValueError("Invalid history cursor.") from exc
 
 
+# compatibility: remove in 0.4.0 (legacy canonical replay records)
+def _upgrade_trace(trace: dict[str, Any]) -> None:
+    replay = trace.pop("canonical_replay", None)
+    if replay is None:
+        return
+    events = trace["events"]
+    choices = [event for event in events if not event.get("auto")]
+    if len(choices) != len(replay["decisions"]):
+        raise ValueError("recording decisions and transitions differ")
+    trace["frame_identity"] = {
+        key: replay[key] for key in ("match_id", "content_hash", "asset_manifest_hash")
+    }
+    trace["presentation_tracks"] = {
+        str(track["viewer"]): track["events"] for track in replay["presentation_tracks"]
+    }
+    for event in events:
+        if presentation := event.pop("presentation", None):
+            event["revision"] = presentation[0]["from_revision"]
+        if spectator := event.pop("analysis_observation", None):
+            event["opponent_hand"] = spectator["opponent"]["hand"]
+    if choices and (pack := replay["decisions"][0]["frame"].get("asset_pack")):
+        trace["frame_identity"]["asset_pack"] = pack
+    for event, row in zip(choices, replay["decisions"], strict=True):
+        frame = dict(row["frame"])
+        for key in (*trace["frame_identity"], "projection", "revision"):
+            frame.pop(key, None)
+        event["revision"] = row["revision"]
+        event["decision"] = {
+            "source": row["source"],
+            "presentation_cursor": row["presentation_cursor"],
+            "command": row["command"],
+            "frame": frame,
+        }
+        if "native_command" in row:
+            event["decision"]["native_command"] = row["native_command"]
+
+
 class AttemptStore:
     def __init__(self, path: Path) -> None:
         self.path = path
@@ -417,6 +454,7 @@ class AttemptStore:
         if row is None:
             return None
         trace = json.loads(row["trace_json"])
+        _upgrade_trace(trace)
         # A row closed without its trace being rewritten (a legacy restart, a
         # record that stopped replaying) reads with the row's ending.
         if trace["end_reason"] == "active" and row["ending_reason"]:

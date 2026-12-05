@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 import pytest
 
 from managym.academy import server, trace
+from managym.academy.append_json import encode_value
 from managym.academy.attempts import AttemptStore, RecordedPlayer
 from tests.academy.socket_messages import settled_message
 
@@ -63,16 +64,13 @@ def test_an_unfinished_game_reads_without_credentials_and_survives_restart(
         (p["player_id"], p["name"]) for p in listed["players"] if p["kind"] == "human"
     ] == [("human:local", "You")]
     assert not {"mine", "replay_available", "feedback", "play_session_id"} & set(listed)
-    assert client.get(f"/api/traces/{attempt}/decisions").status_code == 200
     index = client.get(f"/api/traces/{attempt}/recording").json()
     assert index["status"] == "active" and index["resumable"]
     assert "can_feedback" not in index
-    payload = client.get(f"/api/traces/{attempt}?reveal_hidden=true").json()
-    assert "seed" not in payload["config"]
-    assert "villain_checkpoint" not in payload["config"]
-    assert "canonical_replay" not in payload
-    assert payload["final_observation"]["opponent"]["hand"] == []
-    assert payload["resumable"] and "can_feedback" not in payload
+    assert not {"seed", "config", "events"} & index.keys()
+    payload = client.get(f"/api/traces/{attempt}/positions/latest").json()
+    assert payload["observation"]["opponent"]["hand"] == []
+    assert not payload["can_reveal"]
     assert client.post(
         f"/api/traces/{attempt}/feedback", json={"request_id": "n", "note": "x"}
     ).status_code in {404, 405}
@@ -85,19 +83,23 @@ def test_an_unfinished_game_reads_without_credentials_and_survives_restart(
     saved = rows(tmp_path)[0]
     assert saved["status"] == "active"
     assert saved["winner"] is None and saved["ended_at"] is None
-    assert json.loads(saved["trace_json"])["canonical_replay"]
+    assert json.loads(saved["trace_json"])["presentation_tracks"]
     # A game dropped from memory is still in progress, not interrupted.
     game.release()
     index = client.get(f"/api/traces/{attempt}/recording").json()
     assert index["status"] == "active"
 
 
-def test_retired_advice_and_retry_routes_are_absent() -> None:
+def test_retired_advice_retry_and_recording_routes_are_absent() -> None:
     client = TestClient(server.app)
     decisions = "/api/traces/game/decisions/choice"
     assert client.get("/api/advice").status_code == 404
     assert client.post("/api/advice", json={}).status_code == 404
     assert client.get(decisions).status_code == 404
+    assert client.get("/api/traces/game/decisions").status_code == 404
+    assert client.get("/api/traces/game").status_code == 404
+    assert client.get("/api/watch/game/decisions/0").status_code == 404
+    assert client.post("/api/watch", json={}).status_code == 404
     assert client.post(f"{decisions}/retry", json={}).status_code == 404
     for operation in ("reveal", "preview", "return"):
         assert (
@@ -407,9 +409,15 @@ def test_live_saves_keep_the_whole_trace_as_one_encoding_would(tmp_path):
         stored = json.loads(rows(tmp_path)[0]["trace_json"])
         events = json.loads(json.dumps(game.trace.to_record()["events"]))
         assert stored["events"] == events
-        replay = game._canonical_replay_snapshot().model_dump(mode="json")
-        assert stored["canonical_replay"] == json.loads(json.dumps(replay))
-    assert any(event["presentation"] for event in stored["events"])
+        assert stored["presentation_tracks"] == game.trace.presentation_tracks
+        assert "canonical_replay" not in stored
+        assert all("presentation" not in event for event in stored["events"])
+        assert all(
+            "projection" not in event["decision"]["frame"]
+            for event in stored["events"]
+            if "decision" in event
+        )
+    assert any(stored["presentation_tracks"].values())
     assert len(stored["events"]) >= 12
     assert rows(tmp_path)[0]["num_events"] == len(stored["events"])
 
@@ -423,10 +431,18 @@ def test_trace_encoding_follows_appended_and_replaced_events():
         config, [first], {}, None, "active", "2026-11-18T00:00:00+00:00"
     )
     encoded: list[tuple[trace.TraceEvent, str]] = []
-    assert record.to_json(encoded) == json.dumps(record.to_record())
+    tracks = {"0": [], "1": []}
+    assert record.to_json(encoded, tracks, record.to_record()) == encode_value(
+        record.to_record()
+    )
     second = trace.TraceEvent("villain", {"turn": 1}, [], 1, "Cast", 0.0)
     record.events.append(second)
-    record.events[0] = replace(first, presentation=[{"seq": 0}])
-    assert record.to_json(encoded) == json.dumps(record.to_record())
+    record.events[0] = replace(first, action_description="Pass priority")
+    record.presentation_tracks["0"].append({"seq": 0})
+    assert record.to_json(encoded, tracks, record.to_record()) == encode_value(
+        record.to_record()
+    )
     record.events.pop()
-    assert record.to_json(encoded) == json.dumps(record.to_record())
+    assert record.to_json(encoded, tracks, record.to_record()) == encode_value(
+        record.to_record()
+    )
