@@ -47,9 +47,11 @@ At u1 each exact-quota seed completed four games. The bootstrap fractions were 9
 
 - 2026-12-05 UTC — Released equal-time scoring once one arm finishes and the other has delivered every scheduled save through its first checkpoint at or past that clock. At that point the nearest checkpoint and the 15% tolerance have the same result as at run end. Equal-update scoring still uses both u800 policies.
 
+- 2026-12-05 UTC — Etude queued both u800 policies against native-v4 on `mini-r2`: `tla_batch_closure/evals-9ee65aacf224` at `4514c85dfd12` for seed 40901 and `tla_batch_closure/evals-c71703a2937e` at `ee265926b8b5` for seed 40902. Each schedules 160 TLA and 160 FDN deals.
+
 ## Completed runs
 
-Run IDs below have the prefix `tla_batch_closure/`. Each u100 evaluation used Torch/MPS float32 on owned `mini-r2`. Each set contributed 32 complete four-game deals with zero draws or missing legs.
+Run IDs below have the prefix `tla_batch_closure/`. Each u100 evaluation used Torch/MPS float32 on owned `mini-r2`. Each set contributed 32 complete four-game deals with zero draws or missing legs. The six published u100 score files under `experiments/data/mtg691/evaluations/` retain one row per game with its deal, score and execution receipt. [Data manifest](../data.manifest.json)
 
 | Run ID | Revision | Outcome | Launcher cost |
 | --- | --- | --- | ---: |
