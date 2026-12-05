@@ -1750,86 +1750,77 @@ Effect::GrantPlay {
 A cost modification is one `CostModification` value covering what it applies
 to (`subject`), whose cast or activation it affects (`who`), an optional
 target requirement (`target`), an optional `condition`, and the `change` to
-apply. Static abilities carry it in
-`StaticAbility::CostModification(Arc<CostModification>)`; an activated
+apply. Use `.into()` to put a modifier in a card's `statics` list. An activated
 ability's own "this ability costs less" text lives in
 `ActivatedAbilityDefinition::cost_modifications`.
 [Cost modification types](../managym/state/src/cost_modification.rs)
+
+Thalia, the Survivor adds `{1}` to noncreature spells cast by opponents.
+
+```rust
+CostModification::increase(
+    CostSubject::spells(CardPredicate::noncreature()),
+    ManaCost::parse("{1}"),
+)
+.who(Actor::Opponent)
+.into()
+```
 
 Training Grounds reduces the cost of activated abilities of creatures you
 control by `{2}`, without reducing the mana in that cost below one mana
 (`{2}{U}` becomes `{U}`; `{2}` becomes `{1}`).
 
 ```rust
-StaticAbility::CostModification(Arc::new(CostModification {
-    subject: CostSubject::Activated {
-        source: CardPredicate::creature(),
-        equip: false,
-    },
-    who: Actor::You,
-    target: None,
-    condition: None,
-    change: CostChange::Reduce {
-        amount: ManaAmount::Generic(EffectValue::Fixed(2)),
-        minimum_mana: 1,
-    },
-}))
+CostModification::reduce_with_floor(CostSubject::activated(CardPredicate::creature()), 2, 1)
+    .into()
 ```
 
-Warrior's Blades carries a target-dependent reduction on its equip ability:
-`Equip {3}` costs `{1}` less for each `+1/+1` counter on the targeted
-creature (`{1}` targeting a creature with two `+1/+1` counters; `{0}` with
-three or more).
+Warrior's Blades has `Equip {3}` and costs `{1}` less to equip for each
+`+1/+1` counter on the targeted creature. It costs `{1}` with two counters
+and `{0}` with three or more.
 
 ```rust
 ActivatedAbilityDefinition {
-    cost_modifications: vec![CostModification {
-        subject: CostSubject::This,
-        who: Actor::You,
-        target: Some(CostTarget::Matching {
+    cost_modifications: vec![
+        CostModification::reduce(CostSubject::This, 1).if_targets(CostTarget::Matching {
             predicate: CardPredicate::creature(),
             per_counter: Some(CounterKind::PlusOnePlusOne),
         }),
-        condition: None,
-        change: CostChange::Reduce {
-            amount: ManaAmount::Generic(EffectValue::Fixed(1)),
-            minimum_mana: 0,
-        },
-    }],
+    ],
     ..ActivatedAbilityDefinition::equip(ManaCost::parse("{3}"))
 }
 ```
 
-- **Subjects and zones.** `CostSubject::This` names the object carrying the
-  modifier: on a static it functions in casting zones (CR 113.6f, "this spell
-  costs less", with `StaticAbility::costs_less(amount)` as the shorthand for
-  unconditional generic reductions); on
-  `ActivatedAbilityDefinition::cost_modifications` it modifies that ability
-  itself, using `EffectValue` for per-permanent counts (`Objects`) or source
-  power (`Property`). `CostSubject::Spells { predicate, origin }` and
-  `CostSubject::Activated { source, equip }` function on the battlefield,
-  binding the static's controller as `Actor::You`. `CastOrigin::OutsideHand`
+- **Subjects and zones.** `CostSubject::This` names the spell or ability
+  carrying the text. A static on the spell functions in casting zones
+  (CR 113.6f). Use `StaticAbility::costs_less(amount)` for an unconditional
+  generic reduction. In an activated ability's `cost_modifications` list,
+  `This` modifies that ability itself. Use `EffectValue` for per-permanent
+  counts (`Objects`) or source power (`Property`).
+  `CostSubject::spells(predicate)`,
+  `CostSubject::activated(source)` and `CostSubject::equip()` function on the
+  battlefield. The actor defaults to `Actor::You`, bound to the static's
+  controller. Set a different actor with `.who(actor)`. `CastOrigin::OutsideHand`
   restricts a spell modifier to casts from zones other than hand (Bilbo,
-  Thief in the Night); `equip: true` restricts an activated modifier to equip
-  abilities.
-- **Changes.** `CostChange::Increase` and `CostChange::Reduce` take a
-  `ManaAmount`: `Generic(EffectValue)` adjusts generic mana (negative values
-  clamp to 0), while `Mana(ManaCost)` adjusts colored and generic pips, with
-  excess colored reduction spilling over to generic mana (CR 118.7c).
-  `minimum_mana` caps only what that single reduction removes, never raising
-  an already cheaper cost. `CostChange::Alternative(ManaCost)` offers the
-  payer a replacement cost on matching equip abilities (CR 118.9): Kíli the
-  Resourceful pairs `Alternative(ManaCost::default())` with a condition on
-  `TurnCount::EquipActivations` for a `{0}` first equip.
-  `CostChange::Loyalty(i32)` adjusts loyalty-ability costs (CR 606.5, Carth
-  the Lion).
-- **Targets.** Setting `target` makes the modifier target-dependent:
+  Thief in the Night).
+- **Changes.** `CostModification::increase` and `reduce` accept a number or
+  `EffectValue` for generic mana and a `ManaCost` for colored and generic
+  pips. Negative values clamp to 0. Excess colored reduction spills over to
+  generic mana (CR 118.7c). Use `reduce_with_floor` to cap what that single
+  reduction removes. A cost already at or below the floor stays as is.
+  `CostModification::alternative` offers the payer a replacement cost on
+  matching equip abilities (CR 118.9). Kíli the Resourceful passes
+  `CostSubject::equip()` and `ManaCost::default()` for a `{0}` alternative.
+  Its `.when(condition)` checks for an enduring story and zero
+  `TurnCount::EquipActivations`. `CostModification::loyalty` adjusts
+  loyalty-ability costs (CR 606.5, Carth the Lion).
+- **Targets.** Use `.if_targets(target)` for a target-dependent reduction.
   `CostTarget::This` matches abilities targeting the static's own permanent
-  (Dwarven Mauler's `{2}` equip discount); `CostTarget::Matching { predicate,
+  (Dwarven Mauler's `{2}` equip discount). `CostTarget::Matching { predicate,
   per_counter }` matches a chosen target of the spell or ability, scaling by
   that counter kind when present. Before targets are announced, cost previews
   report that a choice is required and castability checks affordability
-  against legal targets; once targets lock, the reduction applies to the
+  against legal targets. Once targets lock, the reduction applies to the
   chosen target.
 - **Pricing order (CR 601.2f / 602.2b).** Castability, target filtering,
   payment preview, characteristic finalization and payment all read one fold:

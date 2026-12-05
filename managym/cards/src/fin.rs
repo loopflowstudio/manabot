@@ -1,6 +1,6 @@
 //! Final Fantasy.
 use managym_state::ability::{CompareOp, PlayerQuantity};
-use managym_state::cost_modification::{CastOrigin, CostModification, CostSubject};
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::payment::How;
 use managym_state::{
     ability::{
@@ -367,16 +367,14 @@ fn the_fire_crystal() -> CardDefinition {
             types: CardTypes::new([CardType::Artifact]),
             supertypes: vec!["Legendary".into()],
             statics: vec![
-                StaticAbility::CostModification(std::sync::Arc::new(CostModification::reduce(
-                    CostSubject::Spells {
-                        predicate: CardPredicate {
-                            colors_any: vec![Color::Red],
-                            ..Default::default()
-                        },
-                        origin: CastOrigin::Any,
-                    },
+                CostModification::reduce(
+                    CostSubject::spells(CardPredicate {
+                        colors_any: vec![Color::Red],
+                        ..Default::default()
+                    }),
                     1,
-                ))),
+                )
+                .into(),
                 StaticAbility::KeywordGrant(StaticKeywordGrant {
                     scope: StaticScope::YouControl(CardPredicate::creature()),
                     condition: None,

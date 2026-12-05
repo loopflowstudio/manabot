@@ -2841,8 +2841,7 @@ mod cache_tests {
     #[test]
     fn activation_discount_reads_the_grantors_chosen_subtype() {
         use crate::state::{
-            ability::Actor,
-            cost_modification::{CostChange, CostModification, CostSubject, ManaAmount},
+            cost_modification::{CostModification, CostSubject},
             mana::ManaCost,
             predicate::SourceRelation,
         };
@@ -2871,24 +2870,16 @@ mod cache_tests {
         let other_object = game.live_permanent(other).object;
         game.state.permanents[grantor].as_mut().unwrap().chosen =
             Some(Arc::new(EntryChoice::CreatureType("Wizard".into())));
-        game.state[grantor_object]
-            .statics
-            .push(StaticAbility::CostModification(std::sync::Arc::new(
-                CostModification {
-                    subject: CostSubject::Activated {
-                        source: CardPredicate::creature()
-                            .with_source(SourceRelation::ChosenSubtype),
-                        equip: false,
-                    },
-                    who: Actor::You,
-                    target: None,
-                    condition: None,
-                    change: CostChange::Reduce {
-                        amount: ManaAmount::Generic(1.into()),
-                        minimum_mana: 1,
-                    },
-                },
-            )));
+        game.state[grantor_object].statics.push(
+            CostModification::reduce_with_floor(
+                CostSubject::activated(
+                    CardPredicate::creature().with_source(SourceRelation::ChosenSubtype),
+                ),
+                1,
+                1,
+            )
+            .into(),
+        );
         game.state[wizard_object].subtypes.push("Wizard".into());
         for object in [wizard_object, other_object] {
             game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {

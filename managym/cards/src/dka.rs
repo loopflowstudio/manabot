@@ -5,11 +5,9 @@ use managym_state::ability::{
     TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
-    CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics, StaticAbility,
+    CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
 };
-use managym_state::cost_modification::{
-    CastOrigin, CostChange, CostModification, CostSubject, ManaAmount,
-};
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::mana::{Color, ManaCost};
 use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
@@ -236,18 +234,12 @@ fn thalia_guardian_of_thraben() -> CardDefinition {
             power: Some(2),
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::FirstStrike]),
-            statics: vec![StaticAbility::CostModification(std::sync::Arc::new(
-                CostModification {
-                    subject: CostSubject::Spells {
-                        predicate: CardPredicate::noncreature(),
-                        origin: CastOrigin::Any,
-                    },
-                    who: Actor::AnyPlayer,
-                    target: None,
-                    condition: None,
-                    change: CostChange::Increase(ManaAmount::Mana(ManaCost::parse("{1}"))),
-                },
-            ))],
+            statics: vec![CostModification::increase(
+                CostSubject::spells(CardPredicate::noncreature()),
+                ManaCost::parse("{1}"),
+            )
+            .who(Actor::AnyPlayer)
+            .into()],
             text_box: "First strike\nNoncreature spells cost {1} more to cast.".into(),
             ..Default::default()
         },

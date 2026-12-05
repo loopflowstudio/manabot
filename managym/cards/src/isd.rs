@@ -10,7 +10,7 @@ use managym_state::card::{
     CardTypes, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, Restriction,
     SacrificeCost, StaticAbility, StaticRestriction, StaticScope,
 };
-use managym_state::cost_modification::{CastOrigin, CostModification, CostSubject};
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::effect::{EffectDuration, Modification};
 use managym_state::mana::{Color, ManaCost};
 use managym_state::permanent::CounterKind;
@@ -332,13 +332,7 @@ fn heartless_summoning() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             types: CardTypes::new([CardType::Enchantment]),
             statics: vec![
-                StaticAbility::CostModification(std::sync::Arc::new(CostModification::reduce(
-                    CostSubject::Spells {
-                        predicate: CardPredicate::creature(),
-                        origin: CastOrigin::Any,
-                    },
-                    2,
-                ))),
+                CostModification::reduce(CostSubject::spells(CardPredicate::creature()), 2).into(),
                 StaticAbility::continuous(
                     StaticScope::YouControl(CardPredicate::creature()),
                     None,

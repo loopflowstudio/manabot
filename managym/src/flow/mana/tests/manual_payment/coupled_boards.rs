@@ -1,7 +1,7 @@
 //! Constructed boards where one payment step changes the next step's rules.
 
 use super::{counter_replacement_mana_setup, only_card_in_main, payment_game, step_action};
-use crate::state::cost_modification::{CostChange, CostModification, CostSubject, ManaAmount};
+use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::{
     agent::action::Action,
     flow::{
@@ -457,26 +457,17 @@ fn check_counter_discount(tap_source: bool, life_cost: u32) {
     let kind = CounterKind::PlusOnePlusOne;
     game.state.change_counters(source, kind, 1);
     game.state[discount_object].activated_abilities.clear();
-    game.state[discount_object]
-        .statics
-        .push(StaticAbility::CostModification(std::sync::Arc::new(
-            CostModification {
-                subject: CostSubject::Activated {
-                    source: CardPredicate {
-                        with_counter: Some(CounterKind::PlusOnePlusOne),
-                        ..CardPredicate::creature()
-                    },
-                    equip: false,
-                },
-                who: Actor::You,
-                target: None,
-                condition: None,
-                change: CostChange::Reduce {
-                    amount: ManaAmount::Generic(1.into()),
-                    minimum_mana: 1,
-                },
-            },
-        )));
+    game.state[discount_object].statics.push(
+        CostModification::reduce_with_floor(
+            CostSubject::activated(CardPredicate {
+                with_counter: Some(CounterKind::PlusOnePlusOne),
+                ..CardPredicate::creature()
+            }),
+            1,
+            1,
+        )
+        .into(),
+    );
     game.state[source_object].activated_abilities = vec![
         ActivatedAbilityDefinition {
             mana_cost: ManaCost::parse("1R"),

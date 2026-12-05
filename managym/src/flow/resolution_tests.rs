@@ -1,7 +1,7 @@
 //! Bounded CR 608.2b witnesses. Synthetic programs isolate resolution semantics;
 //! they do not assert these combinations are reachable in an admitted deck.
 
-use crate::state::cost_modification::{CastOrigin, CostModification, CostSubject};
+use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::state::permission::{PlayCost, PlayDuration, PlayFace, PlayKeyword, PlayTerms};
 
 use std::collections::BTreeMap;
@@ -8479,7 +8479,7 @@ fn effect_value_prices_the_great_henge_by_greatest_creature_power() {
 #[test]
 fn effect_value_prices_own_and_granted_discounts_with_their_sources() {
     use crate::flow::game::CastChoices;
-    use crate::state::{ability::Condition, card::StaticAbility, mana::ManaCost};
+    use crate::state::{ability::Condition, mana::ManaCost};
 
     let player = PlayerId(0);
     let (mut game, _, _) = fixture(player);
@@ -8495,28 +8495,23 @@ fn effect_value_prices_own_and_granted_discounts_with_their_sources() {
         .find(|object| game.state[*object].name == "Lightning Bolt")
         .unwrap();
     game.state[spell].mana_cost = Some(ManaCost::parse("{2}{R}"));
-    game.state[spell].statics = vec![StaticAbility::CostModification(std::sync::Arc::new(
-        CostModification {
-            condition: Some(Condition::at_least(source_value.clone(), 3)),
-            ..CostModification::reduce(CostSubject::This, source_value.clone())
-        },
-    ))];
+    game.state[spell].statics =
+        vec![
+            CostModification::reduce(CostSubject::This, source_value.clone())
+                .when(Condition::at_least(source_value.clone(), 3))
+                .into(),
+        ];
     let ogre = game
         .scenario_force_battlefield(player, "Gray Ogre", true)
         .unwrap();
     let ogre = game.permanent_object(ogre).unwrap();
-    game.state[ogre].statics = vec![StaticAbility::CostModification(std::sync::Arc::new(
-        CostModification {
-            condition: Some(Condition::at_least(source_value.clone(), 3)),
-            ..CostModification::reduce(
-                CostSubject::Spells {
-                    predicate: CardPredicate::creature(),
-                    origin: CastOrigin::Any,
-                },
-                source_value.minus(2),
-            )
-        },
-    ))];
+    let condition = Condition::at_least(source_value.clone(), 3);
+    game.state[ogre].statics = vec![CostModification::reduce(
+        CostSubject::spells(CardPredicate::creature()),
+        source_value.minus(2),
+    )
+    .when(condition)
+    .into()];
 
     let cost = game
         .effective_spell_cost(player, spell, CastChoices::default(), None)

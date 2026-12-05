@@ -12,7 +12,7 @@
 //! an otherwise equal baseline.
 //! Viewer-safety tests check hidden cards change neither.
 
-use managym::state::cost_modification::{CastOrigin, CostModification, CostSubject};
+use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::permission::{PlayDuration, PlayScope, PlayTerms, StaticPlay};
 
 use crate::support::game::move_card;
@@ -2426,13 +2426,11 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::CantAttackOrBlockUnlessYouControlAnother(creature()),
         StaticAbility::BlockRestriction(BlockRestriction::CantBlock(creature())),
         StaticAbility::BlockRestriction(BlockRestriction::CantBeBlockedBy(creature())),
-        StaticAbility::CostModification(std::sync::Arc::new(CostModification::reduce(
-            CostSubject::Spells {
-                predicate: CardPredicate::default(),
-                origin: CastOrigin::Any,
-            },
+        CostModification::reduce(
+            CostSubject::spells(CardPredicate::default()),
             EffectValue::Fixed(1),
-        ))),
+        )
+        .into(),
         StaticAbility::HexproofFrom(managym::state::card::SourceQuality::Color(Color::Black)),
         StaticAbility::Protection(managym::state::card::SourceQuality::Everything),
         StaticAbility::controller_has(Modification::Hexproof),

@@ -1,7 +1,5 @@
 //! Reality Fracture.
-use managym_state::cost_modification::{
-    CastOrigin, CostChange, CostModification, CostSubject, CostTarget, ManaAmount,
-};
+use managym_state::cost_modification::{CostModification, CostSubject, CostTarget};
 use std::sync::Arc;
 
 use super::enters_prepared;
@@ -2711,19 +2709,16 @@ fn wrath_of_the_bloodmane() -> CardDefinition {
             name: "Wrath of the Bloodmane".into(),
             mana_cost: Some(ManaCost::parse("{2}{R}")),
             types: CardTypes::new([CardType::Instant]),
-            statics: vec![StaticAbility::CostModification(std::sync::Arc::new(
-                CostModification {
-                    condition: Some(Condition::at_least(
-                        ObjectSelector::each_you_control(CardPredicate {
-                            supertype: Some("Legendary".into()),
-                            ..CardPredicate::creature()
-                        })
-                        .count(),
-                        1,
-                    )),
-                    ..CostModification::reduce(CostSubject::This, 1)
-                },
-            ))],
+            statics: vec![CostModification::reduce(CostSubject::This, 1)
+                .when(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate {
+                        supertype: Some("Legendary".into()),
+                        ..CardPredicate::creature()
+                    })
+                    .count(),
+                    1,
+                ))
+                .into()],
             spell_effects: vec![Effect::deal_damage(
                 4,
                 ObjectSelector::Target(TargetSpec::permanent(
@@ -3622,13 +3617,11 @@ fn warriors_blades() -> CardDefinition {
                 }],
             )],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                cost_modifications: vec![CostModification {
-                    target: Some(CostTarget::Matching {
+                cost_modifications: vec![CostModification::reduce(CostSubject::This, 1)
+                    .if_targets(CostTarget::Matching {
                         predicate: CardPredicate::creature(),
                         per_counter: Some(CounterKind::PlusOnePlusOne),
-                    }),
-                    ..CostModification::reduce(CostSubject::This, 1)
-                }],
+                    })],
                 ..ActivatedAbilityDefinition::equip(ManaCost::parse("{3}"))
             }],
             text_box: text_box.into(),
@@ -3791,18 +3784,12 @@ fn thalia_the_survivor() -> CardDefinition {
             power: Some(3),
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Lifelink]),
-            statics: vec![StaticAbility::CostModification(std::sync::Arc::new(
-                CostModification {
-                    subject: CostSubject::Spells {
-                        predicate: CardPredicate::noncreature(),
-                        origin: CastOrigin::Any,
-                    },
-                    who: Actor::Opponent,
-                    target: None,
-                    condition: None,
-                    change: CostChange::Increase(ManaAmount::Mana(ManaCost::parse("{1}"))),
-                },
-            ))],
+            statics: vec![CostModification::increase(
+                CostSubject::spells(CardPredicate::noncreature()),
+                ManaCost::parse("{1}"),
+            )
+            .who(Actor::Opponent)
+            .into()],
             text_box: "Lifelink\nNoncreature spells your opponents cast cost {1} more to cast."
                 .into(),
             ..Default::default()
@@ -3824,15 +3811,11 @@ fn geist_of_saint_thalia() -> CardDefinition {
             power: Some(1),
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Flying]),
-            statics: vec![StaticAbility::CostModification(std::sync::Arc::new(
-                CostModification::reduce(
-                    CostSubject::Spells {
-                        predicate: CardPredicate::noncreature(),
-                        origin: CastOrigin::Any,
-                    },
-                    1,
-                ),
-            ))],
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate::noncreature()),
+                1,
+            )
+            .into()],
             text_box: "Flying\nNoncreature spells you cast cost {1} less to cast.".into(),
             ..Default::default()
         },
@@ -4118,7 +4101,10 @@ fn tam_the_possibility() -> CardDefinition {
             power: Some(2),
             toughness: Some(4),
             text_box: "Planeswalker spells you cast cost {1} less to cast.\n{W}{U}{B}{R}{G}, {T}: Proliferate X times, where X is the number of planeswalker types among planeswalkers you control. (To proliferate, choose any number of permanents and/or players, then give each another counter of each kind already there.)".into(),
-            statics: vec![StaticAbility::CostModification(std::sync::Arc::new(CostModification::reduce(CostSubject::Spells { predicate: CardPredicate::card_type(CardType::Planeswalker), origin: CastOrigin::Any }, 1)))],
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate::card_type(CardType::Planeswalker)),
+                1,
+            ).into()],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{W}{U}{B}{R}{G}"),
                 costs: vec![PaymentCost::source(How::Tapped)],
@@ -5205,12 +5191,9 @@ fn traxos_academy_guardian() -> CardDefinition {
             text_box: text_box.into(),
             keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance]),
             abilities: vec![Ability::prowess()],
-            statics: vec![StaticAbility::CostModification(std::sync::Arc::new(
-                CostModification {
-                    condition: Some(Condition::CastThisTurn(CardPredicate::noncreature())),
-                    ..CostModification::reduce(CostSubject::This, 2)
-                },
-            ))],
+            statics: vec![CostModification::reduce(CostSubject::This, 2)
+                .when(Condition::CastThisTurn(CardPredicate::noncreature()))
+                .into()],
             ..Default::default()
         },
         ..Default::default()

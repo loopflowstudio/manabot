@@ -1,6 +1,6 @@
 //! Audit which game bindings authored values and conditions can read.
 
-use managym::state::cost_modification::{CostChange, CostModification, CostSubject, ManaAmount};
+use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::{
     ability::{
         Ability, Actor, Aggregate, Condition, Effect, EffectValue, EntryCounters, ObjectProperty,
@@ -313,16 +313,13 @@ fn cost_reduction_and_resolution_both_bind_the_source() {
         1,
     ));
     let definition = PrintedCharacteristics {
-        statics: vec![StaticAbility::CostModification(std::sync::Arc::new(
-            CostModification {
-                condition: Some(condition.clone()),
-                ..CostModification::reduce(
-                    CostSubject::This,
-                    ObjectSelector::each_you_control(CardPredicate::namesake())
-                        .property(ObjectProperty::Power, Aggregate::Max),
-                )
-            },
-        ))],
+        statics: vec![CostModification::reduce(
+            CostSubject::This,
+            ObjectSelector::each_you_control(CardPredicate::namesake())
+                .property(ObjectProperty::Power, Aggregate::Max),
+        )
+        .when(condition.clone())
+        .into()],
         spell_effects: vec![Effect::If {
             condition,
             then: Vec::new(),
@@ -364,21 +361,12 @@ fn only_zone_selections_store_the_predicate_without_its_source() {
 #[test]
 fn cost_reduction_can_read_its_source_but_retained_cda_cannot() {
     let mut definition = PrintedCharacteristics {
-        statics: vec![StaticAbility::CostModification(std::sync::Arc::new(
-            CostModification {
-                subject: CostSubject::Activated {
-                    source: CardPredicate::namesake(),
-                    equip: false,
-                },
-                who: Actor::You,
-                target: None,
-                condition: None,
-                change: CostChange::Reduce {
-                    amount: ManaAmount::Generic(1.into()),
-                    minimum_mana: 1,
-                },
-            },
-        ))],
+        statics: vec![CostModification::reduce_with_floor(
+            CostSubject::activated(CardPredicate::namesake()),
+            1,
+            1,
+        )
+        .into()],
         ..Default::default()
     };
     assert!(misplaced_source_relations(&definition).is_empty());
@@ -816,25 +804,51 @@ fn every_authored_cost_modification_is_priced() {
 }
 
 #[test]
+fn cost_modification_builder_preserves_serialized_defaults_and_restrictions() {
+    use managym::state::cost_modification::CostTarget;
+    use serde_json::{json, to_value};
+
+    let modifier = CostModification::reduce(CostSubject::This, 1);
+    let change = json!({"Reduce": {"amount": {"Generic": {"Fixed": 1}}}});
+    assert_eq!(
+        to_value(&modifier).unwrap(),
+        json!({"subject": "This", "change": change}),
+    );
+
+    let static_ability = StaticAbility::from(
+        modifier
+            .who(Actor::Opponent)
+            .when(Condition::YourTurn)
+            .if_targets(CostTarget::This),
+    );
+    assert_eq!(
+        to_value(static_ability).unwrap(),
+        json!({
+            "CostModification": {
+                "subject": "This",
+                "who": "Opponent",
+                "target": "This",
+                "condition": "YourTurn",
+                "change": change,
+            },
+        }),
+    );
+}
+
+#[test]
 fn rejects_cost_modification_at_the_wrong_pricing_stage() {
     use managym::state::{card::ActivatedAbilityDefinition, cost_modification::CostTarget};
 
-    let mut modifier = CostModification::reduce(CostSubject::This, 1);
-    modifier.target = Some(CostTarget::Matching {
-        predicate: CardPredicate::creature(),
-        per_counter: None,
-    });
-    modifier.change = CostChange::Increase(ManaAmount::Generic(1.into()));
     let definition = PrintedCharacteristics {
-        statics: vec![StaticAbility::CostModification(std::sync::Arc::new(
-            modifier,
-        ))],
+        statics: vec![CostModification::increase(CostSubject::This, 1)
+            .if_targets(CostTarget::Matching {
+                predicate: CardPredicate::creature(),
+                per_counter: None,
+            })
+            .into()],
         activated_abilities: vec![ActivatedAbilityDefinition {
             cost_modifications: vec![CostModification::reduce(
-                CostSubject::Activated {
-                    source: CardPredicate::default(),
-                    equip: false,
-                },
+                CostSubject::activated(CardPredicate::default()),
                 1,
             )],
             ..Default::default()

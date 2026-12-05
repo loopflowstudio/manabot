@@ -1988,10 +1988,7 @@ impl StaticAbility {
     }
 
     pub fn costs_less(amount: impl Into<EffectValue>) -> Self {
-        Self::CostModification(Arc::new(CostModification::reduce(
-            CostSubject::This,
-            amount,
-        )))
+        CostModification::reduce(CostSubject::This, amount.into()).into()
     }
 
     pub fn protects_from(&self, matches: impl Fn(SourceQuality) -> bool) -> bool {

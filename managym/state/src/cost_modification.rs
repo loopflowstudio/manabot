@@ -1,7 +1,10 @@
 //! Modifiers applied when announcing a spell or an activated ability.
 
+use std::sync::Arc;
+
 use crate::{
     ability::{Actor, Condition, EffectValue},
+    card::StaticAbility,
     mana::ManaCost,
     permanent::CounterKind,
     predicate::CardPredicate,
@@ -20,17 +23,66 @@ pub struct CostModification {
 }
 
 impl CostModification {
-    pub fn reduce(subject: CostSubject, amount: impl Into<EffectValue>) -> Self {
+    fn new(subject: CostSubject, change: CostChange) -> Self {
         Self {
             subject,
             who: Actor::You,
             target: None,
             condition: None,
-            change: CostChange::Reduce {
-                amount: ManaAmount::Generic(amount.into()),
-                minimum_mana: 0,
-            },
+            change,
         }
+    }
+
+    pub fn increase(subject: CostSubject, amount: impl Into<ManaAmount>) -> Self {
+        Self::new(subject, CostChange::Increase(amount.into()))
+    }
+
+    pub fn reduce(subject: CostSubject, amount: impl Into<ManaAmount>) -> Self {
+        Self::reduce_with_floor(subject, amount, 0)
+    }
+
+    /// The floor limits what this reduction can remove from the cost.
+    pub fn reduce_with_floor(
+        subject: CostSubject,
+        amount: impl Into<ManaAmount>,
+        minimum_mana: u8,
+    ) -> Self {
+        Self::new(
+            subject,
+            CostChange::Reduce {
+                amount: amount.into(),
+                minimum_mana,
+            },
+        )
+    }
+
+    pub fn alternative(subject: CostSubject, cost: ManaCost) -> Self {
+        Self::new(subject, CostChange::Alternative(cost))
+    }
+
+    pub fn loyalty(subject: CostSubject, adjustment: i32) -> Self {
+        Self::new(subject, CostChange::Loyalty(adjustment))
+    }
+
+    pub fn who(mut self, who: Actor) -> Self {
+        self.who = who;
+        self
+    }
+
+    pub fn when(mut self, condition: Condition) -> Self {
+        self.condition = Some(condition);
+        self
+    }
+
+    pub fn if_targets(mut self, target: CostTarget) -> Self {
+        self.target = Some(target);
+        self
+    }
+}
+
+impl From<CostModification> for StaticAbility {
+    fn from(modifier: CostModification) -> Self {
+        Self::CostModification(Arc::new(modifier))
     }
 }
 
@@ -46,6 +98,29 @@ pub enum CostSubject {
         source: CardPredicate,
         equip: bool,
     },
+}
+
+impl CostSubject {
+    pub fn spells(predicate: CardPredicate) -> Self {
+        Self::Spells {
+            predicate,
+            origin: CastOrigin::Any,
+        }
+    }
+
+    pub fn activated(source: CardPredicate) -> Self {
+        Self::Activated {
+            source,
+            equip: false,
+        }
+    }
+
+    pub fn equip() -> Self {
+        Self::Activated {
+            source: CardPredicate::default(),
+            equip: true,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
@@ -73,6 +148,24 @@ pub enum CostTarget {
 pub enum ManaAmount {
     Generic(EffectValue),
     Mana(ManaCost),
+}
+
+impl From<i32> for ManaAmount {
+    fn from(amount: i32) -> Self {
+        Self::Generic(amount.into())
+    }
+}
+
+impl From<EffectValue> for ManaAmount {
+    fn from(amount: EffectValue) -> Self {
+        Self::Generic(amount)
+    }
+}
+
+impl From<ManaCost> for ManaAmount {
+    fn from(amount: ManaCost) -> Self {
+        Self::Mana(amount)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]

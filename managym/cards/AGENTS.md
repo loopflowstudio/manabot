@@ -217,18 +217,17 @@ use `Modification::MaxHandSize(MaxHandSize::{Set, Adjust, Unlimited})`, authored
 on permanents via `StaticAbility::ControllerHas` and on effects via continuous
 player records rather than separate static or modification variants.
 
-Cost modifications share `CostModification`
-(`managym/state/src/cost_modification.rs`): statics use
-`StaticAbility::CostModification(Arc<CostModification>)` (with
-`StaticAbility::costs_less(amount)` as shorthand for an unconditional self
-generic reduction), and an activated ability's own "this ability costs less"
-modifiers live in `ActivatedAbilityDefinition::cost_modifications` with
-`CostSubject::This`. Compose `CostSubject` (`This`, `Spells { predicate,
-origin }`, `Activated { source, equip }`), `who`, optional `CostTarget`
-(`This` or `Matching { predicate, per_counter }`), optional `Condition`, and
-`CostChange` (`Increase`, `Reduce { amount, minimum_mana }`, `Alternative`,
-`Loyalty`) rather than adding static variants or ability rider fields. Gate
-first-equip alternatives with `TurnCount::EquipActivations` in `condition`.
+Build cost modifiers with `CostModification::{increase, reduce,
+reduce_with_floor, alternative, loyalty}`
+(`managym/state/src/cost_modification.rs`). Use `CostSubject::spells(predicate)`,
+`activated(source)` or `equip()` for battlefield statics. Set restrictions
+with `.who(actor)`, `.when(condition)` and `.if_targets(target)`.
+Add a modifier to `statics` with `.into()`. An activated ability's own
+"this ability costs less" modifier uses `CostSubject::This` in
+`ActivatedAbilityDefinition::cost_modifications`. Use
+`StaticAbility::costs_less(amount)` for an unconditional generic reduction
+on a spell itself. Gate first-equip alternatives with a `.when(condition)`
+that reads `TurnCount::EquipActivations`.
 Keep CR 601.2h mana spending (`StaticAbility::SpendAnyManaToCast`,
 `PlayTerms.spending`), CR 508.1d attack taxes (`StaticAbility::AttackTax`),
 granted payment keywords (`StaticAbility::SpellsHave`) and

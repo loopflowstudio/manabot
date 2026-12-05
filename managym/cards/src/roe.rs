@@ -1,4 +1,4 @@
-use managym_state::cost_modification::{CostChange, CostModification, CostSubject, ManaAmount};
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::{
     ability::{
         Ability, Actor, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
@@ -70,24 +70,12 @@ fn training_grounds() -> CardDefinition {
             name: "Training Grounds".into(),
             mana_cost: Some(ManaCost::parse("{U}")),
             types: CardTypes::new([CardType::Enchantment]),
-            statics: vec![StaticAbility::CostModification(std::sync::Arc::new(
-                CostModification {
-                    subject: CostSubject::Activated {
-                        source: CardPredicate {
-                            card_type: Some(CardType::Creature),
-                            ..Default::default()
-                        },
-                        equip: false,
-                    },
-                    who: Actor::You,
-                    target: None,
-                    condition: None,
-                    change: CostChange::Reduce {
-                        amount: ManaAmount::Generic(2.into()),
-                        minimum_mana: 1,
-                    },
-                },
-            ))],
+            statics: vec![CostModification::reduce_with_floor(
+                CostSubject::activated(CardPredicate::creature()),
+                2,
+                1,
+            )
+            .into()],
             text_box: text_box.into(),
             ..Default::default()
         },

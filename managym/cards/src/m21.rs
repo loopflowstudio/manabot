@@ -182,16 +182,15 @@ fn sanguine_indulgence() -> CardDefinition {
             name: "Sanguine Indulgence".into(),
             mana_cost: Some(ManaCost::parse("{3}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
-            statics: vec![StaticAbility::CostModification(std::sync::Arc::new(
-                CostModification {
-                    condition: Some(Condition::this_turn_at_least(
+            statics: vec![
+                CostModification::reduce(CostSubject::This, EffectValue::Fixed(3))
+                    .when(Condition::this_turn_at_least(
                         PlayerSelector::You,
                         TurnCount::LifeGained,
                         3,
-                    )),
-                    ..CostModification::reduce(CostSubject::This, EffectValue::Fixed(3))
-                },
-            ))],
+                    ))
+                    .into(),
+            ],
             spell_effects: vec![Effect::return_to_hand(ObjectSelector::Targets(
                 spec.clone(),
             ))],

@@ -1,8 +1,6 @@
 //! Current TLA cards.
 //! Each card is one function returning its engine `CardDefinition`.
-use managym_state::cost_modification::{
-    CastOrigin, CostChange, CostModification, CostSubject, CostTarget, ManaAmount,
-};
+use managym_state::cost_modification::{CostModification, CostSubject, CostTarget};
 use std::sync::Arc;
 
 use managym_state::ability::Modes;
@@ -1140,21 +1138,11 @@ fn avatar_aang() -> CardDefinition {
             power: Some(6),
             toughness: Some(6),
             keywords: Keywords::of(&[Keyword::Flying]),
-            statics: vec![StaticAbility::CostModification(std::sync::Arc::new(
-                CostModification {
-                    subject: CostSubject::Spells {
-                        predicate: CardPredicate::default(),
-                        origin: CastOrigin::Any,
-                    },
-                    who: Actor::You,
-                    target: None,
-                    condition: None,
-                    change: CostChange::Reduce {
-                        amount: ManaAmount::Mana(ManaCost::parse("{W}{U}{B}{R}{G}")),
-                        minimum_mana: 0,
-                    },
-                },
-            ))],
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate::default()),
+                ManaCost::parse("{W}{U}{B}{R}{G}"),
+            )
+            .into()],
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::AnyPlayer),
@@ -4554,18 +4542,12 @@ fn gran_gran() -> CardDefinition {
             subtypes: vec!["Human".into(), "Peasant".into(), "Ally".into()],
             power: Some(1),
             toughness: Some(2),
-            statics: vec![StaticAbility::CostModification(std::sync::Arc::new(
-                CostModification {
-                    condition: Some(Condition::at_least(lessons_in_your_graveyard(), 3)),
-                    ..CostModification::reduce(
-                        CostSubject::Spells {
-                            predicate: CardPredicate::noncreature(),
-                            origin: CastOrigin::Any,
-                        },
-                        EffectValue::Fixed(1),
-                    )
-                },
-            ))],
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate::noncreature()),
+                EffectValue::Fixed(1),
+            )
+            .when(Condition::at_least(lessons_in_your_graveyard(), 3))
+            .into()],
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::BecomesTapped {
@@ -6531,19 +6513,12 @@ fn momo_friendly_flier() -> CardDefinition {
                     card_type: Some(CardType::Creature),
                     ..Default::default()
                 };
-                StaticAbility::CostModification(std::sync::Arc::new(CostModification {
-                    condition: Some(Condition::AllOf(vec![
+                CostModification::reduce(CostSubject::spells(predicate.clone()), 1)
+                    .when(Condition::AllOf(vec![
                         Condition::YourTurn,
-                        Condition::Not(Box::new(Condition::CastThisTurn(predicate.clone()))),
-                    ])),
-                    ..CostModification::reduce(
-                        CostSubject::Spells {
-                            predicate,
-                            origin: CastOrigin::Any,
-                        },
-                        EffectValue::Fixed(1),
-                    )
-                }))
+                        Condition::Not(Box::new(Condition::CastThisTurn(predicate))),
+                    ]))
+                    .into()
             }],
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
@@ -8820,17 +8795,16 @@ fn swampsnare_trap() -> CardDefinition {
             spell_effects: vec![Effect::enchant(TargetSpec::creature())],
             targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             statics: vec![
-                StaticAbility::CostModification(std::sync::Arc::new(CostModification {
-                    target: Some(CostTarget::Matching {
+                CostModification::reduce(CostSubject::This, 1)
+                    .if_targets(CostTarget::Matching {
                         predicate: CardPredicate {
                             keyword: Some(Keyword::Flying),
                             card_type: Some(CardType::Creature),
                             ..Default::default()
                         },
                         per_counter: None,
-                    }),
-                    ..CostModification::reduce(CostSubject::This, 1)
-                })),
+                    })
+                    .into(),
                 StaticAbility::continuous(
                     StaticScope::Attached,
                     None,
@@ -10309,18 +10283,14 @@ fn uncle_iroh() -> CardDefinition {
             subtypes: vec!["Human".into(), "Noble".into(), "Ally".into()],
             power: Some(4),
             toughness: Some(2),
-            statics: vec![StaticAbility::CostModification(std::sync::Arc::new(
-                CostModification::reduce(
-                    CostSubject::Spells {
-                        predicate: CardPredicate {
-                            subtype: Some("Lesson".into()),
-                            ..Default::default()
-                        },
-                        origin: CastOrigin::Any,
-                    },
-                    EffectValue::Fixed(1),
-                ),
-            ))],
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate {
+                    subtype: Some("Lesson".into()),
+                    ..Default::default()
+                }),
+                EffectValue::Fixed(1),
+            )
+            .into()],
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),

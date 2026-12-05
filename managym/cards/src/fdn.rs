@@ -1,5 +1,5 @@
 //! Foundations cards, expressed in the engine's shared rules vocabulary.
-use managym_state::cost_modification::{CastOrigin, CostModification, CostSubject, CostTarget};
+use managym_state::cost_modification::{CostModification, CostSubject, CostTarget};
 use std::sync::Arc;
 
 use managym_cards_shared::threshold;
@@ -812,19 +812,16 @@ fn luminous_rebuke() -> CardDefinition {
                 TargetSpec::creature(),
             ))],
             targeting: vec![TargetRequirement::one(TargetSpec::creature())],
-            statics: vec![StaticAbility::CostModification(std::sync::Arc::new(
-                CostModification {
-                    target: Some(CostTarget::Matching {
-                        predicate: CardPredicate {
-                            tapped: true,
-                            card_type: Some(CardType::Creature),
-                            ..Default::default()
-                        },
-                        per_counter: None,
-                    }),
-                    ..CostModification::reduce(CostSubject::This, 3)
-                },
-            ))],
+            statics: vec![CostModification::reduce(CostSubject::This, 3)
+                .if_targets(CostTarget::Matching {
+                    predicate: CardPredicate {
+                        tapped: true,
+                        card_type: Some(CardType::Creature),
+                        ..Default::default()
+                    },
+                    per_counter: None,
+                })
+                .into()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -1909,15 +1906,9 @@ fn archmage_of_runes() -> CardDefinition {
             subtypes: vec!["Giant".into(), "Wizard".into()],
             power: Some(3),
             toughness: Some(6),
-            statics: vec![StaticAbility::CostModification(std::sync::Arc::new(
-                CostModification::reduce(
-                    CostSubject::Spells {
-                        predicate: instant_or_sorcery(),
-                        origin: CastOrigin::Any,
-                    },
-                    1,
-                ),
-            ))],
+            statics: vec![
+                CostModification::reduce(CostSubject::spells(instant_or_sorcery()), 1).into(),
+            ],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::casts(Actor::You, instant_or_sorcery()),
                 intervening_if: None,
@@ -4904,15 +4895,12 @@ fn arcane_epiphany() -> CardDefinition {
             name: "Arcane Epiphany".into(),
             mana_cost: Some(ManaCost::parse("{3}{U}{U}")),
             types: CardTypes::new([CardType::Instant]),
-            statics: vec![StaticAbility::CostModification(std::sync::Arc::new(
-                CostModification {
-                    condition: Some(Condition::at_least(
-                        ObjectSelector::each_you_control(CardPredicate::subtype("Wizard")).count(),
-                        1,
-                    )),
-                    ..CostModification::reduce(CostSubject::This, 1)
-                },
-            ))],
+            statics: vec![CostModification::reduce(CostSubject::This, 1)
+                .when(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate::subtype("Wizard")).count(),
+                    1,
+                ))
+                .into()],
             spell_effects: vec![Effect::draw_cards(3.into())],
             text_box: text_box.into(),
             ..Default::default()
