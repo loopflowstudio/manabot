@@ -48974,6 +48974,14 @@
    "sha256": "e9245de9112e6518957de066fbe971713adc1d79b9d2f362d883541c744a15e5",
    "bytes": 115031026
   },
+  "experiments/data/mtg691/complete-games-40902/complete-games@40902-0000.jsonl": {
+   "sha256": "2cdaf17b0f3154cb275e6e63fef97231748e41e95bdf319ca9e826658f7887a1",
+   "bytes": 49549
+  },
+  "experiments/data/mtg691/complete-games-40902/diagnostics-0000.jsonl": {
+   "sha256": "ac80bc0f1b95969c2c189cfe525018e4b311822e63d130163e99b2739b71539e",
+   "bytes": 254809
+  },
   "experiments/data/mtg691/evaluations/closure-fdn-early-native-v4-complete-games-40902-u100.csv.gz": {
    "sha256": "83457df1a04ff3fa715f8e32cdfe7824877a2fc9dd178ff6b809f565aa7efc55",
    "bytes": 2954

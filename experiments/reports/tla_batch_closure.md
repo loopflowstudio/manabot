@@ -69,6 +69,8 @@ Exact-quota seed 40901 recorded zero rejected, skipped or nonfinite steps in all
 
 Seed 40902 had three failed games. Two reached the permanent limit and one reached the stack limit. Those games had contributed 826 learner rows, with 142 discarded. Both replay methods reproduced the retained error and frame in all three. The published metrics and reproductions are under `experiments/data/mtg691/exact-quota-40902/`. [Data manifest](../data.manifest.json)
 
+The first 152,612 completed games in the 40902 complete-games control were accompanied by ten games that exceeded the 96-permanent limit. The control discarded all 2,414 learner rows from those ten games. Both positional replay and replay of the 2,414 translated Commands reproduced each error at its recorded frame. The game seeds, action prefixes and Commands are in `experiments/data/mtg691/complete-games-40902/`. [Data manifest](../data.manifest.json) · [Permanent capacity](loopflow://manabot/task/MTG-548)
+
 The scored u100 policies and both exact-quota u800 policies are also published under the corresponding arm and seed in `experiments/data/mtg691/`. [Data manifest](../data.manifest.json)
 
 ### Opening updates
