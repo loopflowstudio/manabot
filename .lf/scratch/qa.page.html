@@ -49,11 +49,11 @@ pyo3_runtime.PanicException: runtime program tokens outside the policy vocabular
 
 <h2>Outcome</h2>
 <ul>
-<li><b>Works now:</b> the reported crash, LKI after exploit and after destruction, the Scene read during random play, and self-play training on copy-heavy decks. The branch had no failures in any run; base failed in each of the reported shapes.</li>
+<li>The branch passed the directed copy cases, the seeded v11 and Scene runs, and the six-update self-play run.</li>
 <li><b>Not reached here:</b>
   <ul>
     <li>The <code>fra-vow@40903</code> and <code>curriculum-s2-vow@40902</code> checkpoints are not on this machine. The pinned pilot stands in for them.</li>
-    <li>A duration <code>BecomeCopy</code> of a token, and copies of face-down or renamed creatures, are not reachable from these decks. Only the Rust tests on the branch cover them.</li>
+    <li>The Rust regressions cover a duration <code>BecomeCopy</code> of a token and a copy of a face-down creature. The renamed-creature case was covered by the serialization audit.</li>
     <li>I did not play the Academy browser table. Its live decisions go through the same Scene read that the sweep checked.</li>
   </ul>
 </li>
