@@ -20,3 +20,14 @@ Headless kickoff choices (reversible, recorded for review):
 
 4. **Elemental sweep probe fact (`MTG-359`):**
    - A probe of 80 Elemental heuristic + 30% random games (`14,809` observations across all 10 `elemental-world-v2` decks) recorded `bad_space_focus=0, bad_action_focus=0` on `main` (most Elemental `ChooseMode` lines since `2ae692ac787` either focus a live card/permanent or empty focus), while code inspection confirmed `decision.rs:2300-2304`, `observation.rs:2844-2939`, and entry-choice arms still emit unmatched `PublicId`s whenever a sacrificed token / departed manifest / hidden card / token entrant is focused. Pass 1 fixes all of those sites, locks them down with directed sacrificed-Food and departed-source witnesses, and adds the Elemental sweep regression guard.
+
+Plan review (concept-review, before code):
+
+5. **Focus has two meanings after this change; the single-meaning version needs a policy-input decision.**
+   - With the fallback, focus reads "the source while the chooser sees it, otherwise the resolving ability's stack row". Scene keeps these apart: a source reference plus a separate `AnswerLabel::Ability` edge to the resolving ability on every such prompt (`scene/execution.rs:26`). v11 would match Scene by listing the ability row beside the source on every resolving decision.
+   - That changes focus, observation digests and what frozen checkpoints read for every mid-resolution decision, against `managym/AGENTS.md` ("a resolution payment's focus is the permanent's `object_id`"). It needs a person's approval as a pilot break, so this Task takes the compatible subset. Reversible: focus contents are not a schema.
+   - Assumption taken: keep the fallback-only form.
+
+6. **Corrections to choices 1 and 2 above.**
+   - Choice 1: the fallback reads `FrameCompletion::Ability` only. A resolving spell is its own visible frame source, so the `FrameCompletion::Spell` arm had no reachable case. The viewer is always `decision_controller(decision.player())`; `suspended_decision_action_space` has no other viewer to offer.
+   - Choice 2: `target_mana_value` stays as it is (a departed target is rejected before its mana value is read). `object_mana_value` becomes total and the cascade arm, which already hand-writes the same LKI chain, collapses onto it. The pre-batch `copiable` capture needs a named effect that ends a copy mid-batch before the PR claims a CR 603.10a behavior fix.

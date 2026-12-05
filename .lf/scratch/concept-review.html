@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-240 concept review: the built change</title>
+<title>MTG-631 concept review: the plan</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,105 +848,134 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-240 concept review: the built change</h1>
+<h1>MTG-631 concept review: the plan</h1>
 
-<p>Area: how one permanent's printed, copied and granted static abilities and its keyword counters are ordered in layer 6, in <code>managym/src/flow/layers.rs</code>, for one engine whose every observation path reads the same <code>Characteristics</code>. Reviewed at <code data-no-check>dd28471853</code> against base <code data-no-check>0ceae02f9d</code>.</p>
+<p>Area: what a mid-resolution decision points at (<code>ActionSpace.focus</code>, <code>ActionOption.focus</code>) and what the engine remembers about an object that has left its zone (<code>ObjectLki</code>, <code>SpellLki</code>, retained base), for one engine whose v11 observation, Scene projection and native heuristic all read the chooser's seat. Reviewed at <code data-no-check>793e935cbc</code>: a plan, no production code yet.</p>
 
-<p><strong>Result: the new type matches the rule, and one of its five call sites feeds it the wrong object timestamp. Iterate once to fix that site, pin it with a test, and correct one table cell in <code>docs/engine.md</code>.</strong> No public API, wire format, policy input or catalog token moves.</p>
+<p><strong>Result: the plan's authorities are the right ones. Five conceptual fixes are applied to <code>plan.md</code>; one question about what focus means is recorded for a person and does not block the build.</strong></p>
 
-<h2>Domain vs code concepts</h2>
-
-<table>
-<tr><th>Rules concept</th><th>Code concept</th><th>State</th></tr>
-<tr><td><strong>Timestamp of a static ability's effect</strong> (CR 613.7a, first sentence): the later of the object's timestamp and the timestamp of the effect that created the ability.</td><td><code>EffectTimestamp::new(object, acquired).effective</code></td><td><strong>Matches</strong> for printed statics, copied statics, records, counters and emblems. <strong>Mismatch for granted statics</strong>: the <code>object</code> argument is the host seed's <em>effective</em> timestamp, which already folds in a live copy effect that did not create the granted ability.</td></tr>
-<tr><td><strong>Relative order kept across a renewal</strong> (CR 613.7a, second sentence)</td><td><code>EffectTimestamp.acquired</code>, second in the derived <code>Ord</code>, ahead of <code>NodeKey</code></td><td><strong>Matches.</strong> Storage slot no longer decides order between a host's printed statics and its grants.</td></tr>
-<tr><td><strong>Timestamp of a counter</strong> (CR 613.7c)</td><td><code>Permanent.keyword_counter_timestamps</code>, else <code>Permanent.id</code></td><td><strong>Matches</strong> in the engine. v11 cannot rank an entry counter on a renewed attachment; no catalog card reaches it (deferred).</td></tr>
-<tr><td><strong>When an object acquired an ability</strong> (CR 607.5)</td><td><code>GrantKey.timestamp</code> on triggers, <code>EffectTimestamp.acquired</code> on statics</td><td><strong>Matches.</strong> Same fact, same word, both private to <code>layers.rs</code>.</td></tr>
-</table>
-
-<h2>Review targets from the plan review</h2>
+<h2>Domain concepts and code concepts</h2>
 
 <table>
-<tr><th>Target</th><th>State</th><th>Evidence</th></tr>
-<tr><td>Second sort key named <code>acquired</code></td><td>Met</td><td><code>EffectTimestamp { effective, acquired }</code></td></tr>
-<tr><td>Copied-static renewal is a named defect with a test that fails on the base</td><td>Met, with a changed witness</td><td>Copy Artifact rewrites the definition and passed on the base; <code>cr_613_7e_a_live_copy_renews_the_copied_hammers_statics_on_attach</code> uses an end-of-turn <code>Effect::BecomeCopy</code> record instead.</td></tr>
-<tr><td>Entry keyword counter stays one token</td><td>Met</td><td><code>.unwrap_or(p.id)</code> plus <code>cr_613_7c_entry_keyword_counter_keeps_its_timestamp_on_attach</code></td></tr>
-<tr><td>Each defect's test seen red first</td><td>Met as recorded</td><td><code>plan.md</code> pass 1 and <code>questions.md</code> "Implementation probes". Not re-run on the base in this review.</td></tr>
-<tr><td>Older-grantor tie stated and asserted</td><td>Met</td><td><code>cr_613_7a_hammer_renewal_preserves_older_and_newer_granted_statics</code>; <code>docs/engine.md</code> table</td></tr>
-<tr><td>Same keywords on every projection</td><td>Met</td><td><code>tests/verify/test_shared_effect_transport.py</code>, Hammer / Rune / Charm with trivial skipping on</td></tr>
+<tr><th>Domain</th><th>Code today</th><th>Fit</th></tr>
+<tr><td>An ability on the stack exists apart from its source (CR 113.7a)</td><td>A resolving ability stays in <code>state.stack_objects</code> under <code>FrameCompletion::Ability(id)</code> until its last step</td><td>Matches. This is why a departed source needs no synthetic row.</td></tr>
+<tr><td>What a seat can see of an object</td><td><code>VisibleObjects::reference</code>, already used for <code>ContinuationFrame.source</code></td><td>Matches. Focus is the one projection that skipped it and called <code>observed_object_id</code> unchecked.</td></tr>
+<tr><td>Who is looking at a focus</td><td>Only the chooser: <code>expose_actions</code> is <code>space.player == Some(viewer)</code></td><td>The plan's helper took a free <code>viewer</code> at a site that has none. Fixed in the plan.</td></tr>
+<tr><td>Which ability is resolving</td><td>Scene scans <code>resolution_continuation()</code> for <code>FrameCompletion::Ability</code>; the plan added a second scan</td><td>Split. One reader now, shared. Fixed in the plan.</td></tr>
+<tr><td>A departed object's mana value (CR 608.2h, 712.8e)</td><td><code>BattlefieldFacts.mana_value</code>, <code>SpellLki.mana_value</code>, printed base. Cascade chains them by hand; <code>object_mana_value</code> panics on a stale id</td><td>Split. <code>object_mana_value</code> becomes total and cascade collapses onto it. Fixed in the plan.</td></tr>
+<tr><td>How things were before a simultaneous event (CR 603.10a)</td><td><code>ObjectLki</code> is built before the batch with <code>copiable: None</code>, then patched while the batch commits</td><td>One record built in two steps. The plan's single construction is right; its behavior claim still needs a named card.</td></tr>
+<tr><td>A departed graveyard target</td><td><code>GameState::object</code> returns <code>Err(Stale)</code>; every projection handles it</td><td>Matches. A regression test is the whole job.</td></tr>
 </table>
 
 <h2>Biggest mismatch and recommendation</h2>
 
-<p><code>EffectTimestamp::new</code> takes "the object's timestamp" and "when it acquired the ability". Four call sites pass exactly that. The grant site passes the host seed's <code>effective</code>, which for a host under a live copy effect is <code>max(Permanent.timestamp, copy timestamp)</code>. The copy effect created the copied abilities; it did not create the granted one, and it did not give the object a new timestamp.</p>
+<p>Two producers build focus, and neither says whose eyes it is for. The space focus is built with no viewer at all:</p>
 
-<div class="lf-codeblock" data-path="managym/src/flow/layers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/layers.rs:3788-3800</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -3774,7 +3791,10 @@ impl&lt;I: LayerInput&gt; Eval&lt;&#39;_, &#39;_, I&gt; {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3774" data-line="3791"><td class="lf-ln lf-ln-old">3774</td><td class="lf-ln lf-ln-new">3791</td><td class="lf-sign"> </td><td>                    let entry = StaticEntry {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3775" data-line="3792"><td class="lf-ln lf-ln-old">3775</td><td class="lf-ln lf-ln-new">3792</td><td class="lf-sign"> </td><td>                        origin,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3776" data-line="3793"><td class="lf-ln lf-ln-old">3776</td><td class="lf-ln lf-ln-new">3793</td><td class="lf-sign"> </td><td>                        key,</td></tr>
-<tr class="lf-add lf-code-row" data-line="3794"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3794</td><td class="lf-sign">+</td><td>                        timestamp: EffectTimestamp::new(</td></tr>
-<tr class="lf-add lf-code-row" data-line="3795"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3795</td><td class="lf-sign">+</td><td>                            self.seeds[id.0].as_ref().unwrap().timestamp.effective,</td></tr>
-<tr class="lf-add lf-code-row" data-line="3796"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3796</td><td class="lf-sign">+</td><td>                            ctx.timestamp,</td></tr>
-<tr class="lf-add lf-code-row" data-line="3797"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3797</td><td class="lf-sign">+</td><td>                        ),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3778" data-line="3798"><td class="lf-ln lf-ln-old">3778</td><td class="lf-ln lf-ln-new">3798</td><td class="lf-sign"> </td><td>                        ability: (**ability).clone(),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3779" data-line="3799"><td class="lf-ln lf-ln-old">3779</td><td class="lf-ln lf-ln-new">3799</td><td class="lf-sign"> </td><td>                    };</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3780" data-line="3800"><td class="lf-ln lf-ln-old">3780</td><td class="lf-ln lf-ln-new">3800</td><td class="lf-sign"> </td><td>                    if let Some(granted) = granted {</td></tr>
+<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/decision.rs:2297-2304</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="2297"><td class="lf-ln lf-ln-single">2297</td><td>    pub(crate) fn suspended_decision_action_space(&amp;self) -&gt; Option&lt;ActionSpace&gt; {</td></tr>
+<tr class="lf-code-row" data-line="2298"><td class="lf-ln lf-ln-single">2298</td><td>        let _payments = self.payment_scan();</td></tr>
+<tr class="lf-code-row" data-line="2299"><td class="lf-ln lf-ln-single">2299</td><td>        let suspended = self.state.suspended_decision.as_ref()?;</td></tr>
+<tr class="lf-code-row" data-line="2300"><td class="lf-ln lf-ln-single">2300</td><td>        let source_focus = suspended</td></tr>
+<tr class="lf-code-row" data-line="2301"><td class="lf-ln lf-ln-single">2301</td><td>            .frame</td></tr>
+<tr class="lf-code-row" data-line="2302"><td class="lf-ln lf-ln-single">2302</td><td>            .source()</td></tr>
+<tr class="lf-code-row" data-line="2303"><td class="lf-ln lf-ln-single">2303</td><td>            .map(|object_id| vec![self.observed_object_id(object_id)])</td></tr>
+<tr class="lf-code-row" data-line="2304"><td class="lf-ln lf-ln-single">2304</td><td>            .unwrap_or_default();</td></tr>
+</tbody></table></div></div>
+
+<p>while one arm of the per-option focus, a few hundred lines away in another file, already does it properly:</p>
+
+<div class="lf-codeblock" data-path="managym/src/agent/observation.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/observation.rs:2783-2797</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="2783"><td class="lf-ln lf-ln-single">2783</td><td>                ) {</td></tr>
+<tr class="lf-code-row" data-line="2784"><td class="lf-ln lf-ln-single">2784</td><td>                    (</td></tr>
+<tr class="lf-code-row" data-line="2785"><td class="lf-ln lf-ln-single">2785</td><td>                        Action::ChooseMode { mode, .. },</td></tr>
+<tr class="lf-code-row" data-line="2786"><td class="lf-ln lf-ln-single">2786</td><td>                        Some(Decision::OrderReplacement { candidates, .. }),</td></tr>
+<tr class="lf-code-row" data-line="2787"><td class="lf-ln lf-ln-single">2787</td><td>                    ) =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="2788"><td class="lf-ln lf-ln-single">2788</td><td>                        let viewer = game.decision_controller(action.player());</td></tr>
+<tr class="lf-code-row" data-line="2789"><td class="lf-ln lf-ln-single">2789</td><td>                        return candidates</td></tr>
+<tr class="lf-code-row" data-line="2790"><td class="lf-ln lf-ln-single">2790</td><td>                            .get(*mode)</td></tr>
+<tr class="lf-code-row" data-line="2791"><td class="lf-ln lf-ln-single">2791</td><td>                            .and_then(|candidate| {</td></tr>
+<tr class="lf-code-row" data-line="2792"><td class="lf-ln lf-ln-single">2792</td><td>                                game.visible_reference(candidate.source(), viewer).object</td></tr>
+<tr class="lf-code-row" data-line="2793"><td class="lf-ln lf-ln-single">2793</td><td>                            })</td></tr>
+<tr class="lf-code-row" data-line="2794"><td class="lf-ln lf-ln-single">2794</td><td>                            .map(|id| PublicId(id as u32))</td></tr>
+<tr class="lf-code-row" data-line="2795"><td class="lf-ln lf-ln-single">2795</td><td>                            .into_iter()</td></tr>
+<tr class="lf-code-row" data-line="2796"><td class="lf-ln lf-ln-single">2796</td><td>                            .collect();</td></tr>
+<tr class="lf-code-row" data-line="2797"><td class="lf-ln lf-ln-single">2797</td><td>                    }</td></tr>
+</tbody></table></div></div>
+
+<p>The plan's first draft added <code>decision_source_focus(source, viewer)</code> and <code>resolving_stack_focus()</code>. The first leaves the seat for each caller to guess. The second repeats a scan Scene already owns:</p>
+
+<div class="lf-codeblock" data-path="managym/src/scene/execution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/scene/execution.rs:25-39</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="25"><td class="lf-ln lf-ln-single">25</td><td>    /// A cast or replacement can own the prompt while the ability resolves.</td></tr>
+<tr class="lf-code-row" data-line="26"><td class="lf-ln lf-ln-single">26</td><td>    pub(super) fn link_resolving_ability(&amp;mut self, holder: usize) {</td></tr>
+<tr class="lf-code-row" data-line="27"><td class="lf-ln lf-ln-single">27</td><td>        for part in self.game.resolution_continuation() {</td></tr>
+<tr class="lf-code-row" data-line="28"><td class="lf-ln lf-ln-single">28</td><td>            let ResolutionRef::Frame(EffectFrame {</td></tr>
+<tr class="lf-code-row" data-line="29"><td class="lf-ln lf-ln-single">29</td><td>                completion: FrameCompletion::Ability(id),</td></tr>
+<tr class="lf-code-row" data-line="30"><td class="lf-ln lf-ln-single">30</td><td>                ..</td></tr>
+<tr class="lf-code-row" data-line="31"><td class="lf-ln lf-ln-single">31</td><td>            }) = part</td></tr>
+<tr class="lf-code-row" data-line="32"><td class="lf-ln lf-ln-single">32</td><td>            else {</td></tr>
+<tr class="lf-code-row" data-line="33"><td class="lf-ln lf-ln-single">33</td><td>                continue;</td></tr>
+<tr class="lf-code-row" data-line="34"><td class="lf-ln lf-ln-single">34</td><td>            };</td></tr>
+<tr class="lf-code-row" data-line="35"><td class="lf-ln lf-ln-single">35</td><td>            if let Some(&amp;ability) = self.targets.get(&amp;Target::StackAbility(*id)) {</td></tr>
+<tr class="lf-code-row" data-line="36"><td class="lf-ln lf-ln-single">36</td><td>                self.edge(holder, ability, answer(AnswerLabel::Ability));</td></tr>
+<tr class="lf-code-row" data-line="37"><td class="lf-ln lf-ln-single">37</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="38"><td class="lf-ln lf-ln-single">38</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="39"><td class="lf-ln lf-ln-single">39</td><td>    }</td></tr>
 </tbody></table></div></div>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><strong>Now</strong></p>
-<pre>EffectTimestamp::new(
-    self.seeds[id.0].as_ref().unwrap().timestamp.effective,
-    ctx.timestamp,
-)</pre>
-<p>A granted static's timestamp jumps forward when its host becomes a copy. The base had this half right: <code>ctx.timestamp.max(permanent.timestamp)</code>.</p>
+<p><strong>Plan as written</strong></p>
+<pre>visible_focus_id(object, viewer)
+resolving_stack_focus()        // Ability or Spell, second scan
+decision_source_focus(source, viewer)</pre>
+<p>Caller supplies the viewer. Scene and v11 each find the resolving ability their own way. A <code>FrameCompletion::Spell</code> arm with no case that reaches it.</p>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><strong>Proposed, not built</strong></p>
-<pre>EffectTimestamp::new(
-    self.input.permanent(id).timestamp,
-    ctx.timestamp,
-)</pre>
-<p>Every call site passes the object's own timestamp. The <code>unwrap()</code> on the seed goes away with it.</p>
+<p><strong>Plan now (proposed, not built)</strong></p>
+<pre>Game::resolving_abilities()    // Scene and focus both read it
+visible_focus_id(object, chooser)
+decision_source_focus(source, player)
+  // chooser = decision_controller(player), derived inside</pre>
+<p>The seat is derived once, the way the <code>OrderReplacement</code> arm does. One reader of "which ability is resolving". No Spell arm: a resolving spell is its own visible source.</p>
 
   </div>
 </div>
 
 
-<p><strong>Witness.</strong> Hammer equips a creature, Rune of Flight enchants the Hammer (T2), an end-of-turn <code>LoseKeywords(Flying)</code> resolves on the creature (T3), then an end-of-turn <code>BecomeCopy</code> makes the Hammer a copy of an Equipment with no flying removal (T4). The Rune's grant belongs at T2, so the creature has no flying until cleanup. The code puts the grant at T4, after the removal, and the creature flies. A copy of another Hammer does not show it: the copied removal lands at T4 too and hides the difference.</p>
+<p>The same shape shows up on the last-known-information side. The cascade arm already writes the chain the plan wanted to add inside <code>object_mana_value</code>:</p>
 
-<p><strong>Reach.</strong> Hall of Echoes is the one catalog card that makes a live copy record, and it is a land that becomes a creature, so any lord-style <code>GrantStatic</code> reaches it. Seeing a wrong keyword also needs a third order-sensitive effect between the grant and the copy, which is narrow. The reason to fix it now is that this diff introduced it, the fix is one argument, and the published table states the wrong rule.</p>
-
-<p><strong>Probe.</strong> I swapped the argument locally, ran <code>cargo test --test rules_tests cr_613</code> (53 passed), and reverted. Nothing in the suite pins either choice, so the fix needs the witness above as its test.</p>
-
-<div class="lf-codeblock" data-path="docs/engine.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">docs/engine.md:1917</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1917"><td class="lf-ln lf-ln-single">1917</td><td>| Granted static ability (`Modification::GrantStatic`) | Later of the granting effect&#39;s timestamp and the host permanent&#39;s effective timestamp | Granting effect&#39;s timestamp, preserving printed-vs-granted and multi-grant order across host re-attachments. If a grantor is older than its host so their effective timestamps tie from entry, the older-acquired grant applies before the host&#39;s printed statics and keeps that order across renewals |</td></tr>
+<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:4364-4374</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="4364"><td class="lf-ln lf-ln-single">4364</td><td>                // CR 702.85a / CR 608.2h: if the spell with cascade left the stack</td></tr>
+<tr class="lf-code-row" data-line="4365"><td class="lf-ln lf-ln-single">4365</td><td>                // before the trigger resolves, use its last known mana value there.</td></tr>
+<tr class="lf-code-row" data-line="4366"><td class="lf-ln lf-ln-single">4366</td><td>                let source_value = i32::from(frame.source().map_or(0, |object_id| {</td></tr>
+<tr class="lf-code-row" data-line="4367"><td class="lf-ln lf-ln-single">4367</td><td>                    self.spell_info(object_id)</td></tr>
+<tr class="lf-code-row" data-line="4368"><td class="lf-ln lf-ln-single">4368</td><td>                        .map(|spell| spell.mana_value)</td></tr>
+<tr class="lf-code-row" data-line="4369"><td class="lf-ln lf-ln-single">4369</td><td>                        .or_else(|| {</td></tr>
+<tr class="lf-code-row" data-line="4370"><td class="lf-ln lf-ln-single">4370</td><td>                            self.object_lki(object_id)</td></tr>
+<tr class="lf-code-row" data-line="4371"><td class="lf-ln lf-ln-single">4371</td><td>                                .map(|lki| lki.battlefield.mana_value)</td></tr>
+<tr class="lf-code-row" data-line="4372"><td class="lf-ln lf-ln-single">4372</td><td>                        })</td></tr>
+<tr class="lf-code-row" data-line="4373"><td class="lf-ln lf-ln-single">4373</td><td>                        .unwrap_or_else(|| self.object_mana_value(object_id))</td></tr>
+<tr class="lf-code-row" data-line="4374"><td class="lf-ln lf-ln-single">4374</td><td>                }));</td></tr>
 </tbody></table></div></div>
 
-<h2>Shared mechanism: <code>EffectTimestamp</code></h2>
-
-<p>One private type holds both halves of CR 613.7a, and the derived ordering is the rule. Applying an effect still hands only <code>effective</code> to <code>NodeContext</code> and <code>GrantKey</code>, so nothing downstream learned a second timestamp. <code>NodeKey</code> is unchanged, which keeps <code>coverage_static_source</code> and the inline key allocation as they were.</p>
-
-<p>Reference engines, carried from the plan review: Phase clamps the same way and breaks ties by <code>(timestamp, controller, source_id)</code>, the storage dependence this Task removes. Forge reads the host card's layer timestamp for every static on it, so it has no second key either. XMage was not checked. Neither engine has precedent for the older-grantor tie; the choice here is recorded in <code>questions.md</code> item 8 and flips with one comparison.</p>
+<p>Once <code>object_mana_value</code> answers for a live, entering or departed id, these eight lines become one call.</p>
 
 <h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Granted statics take a copy effect&#39;s timestamp from their host</span>
+    <span class="lf-decision-title">1. Focus takes its viewer from the decision, not from the caller</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> One argument at the <code>GrantStatic</code> site, one directed Rust test using the witness above, and the "Granted static ability" row in <code>docs/engine.md</code> changed from "the host permanent's effective timestamp" to the host permanent's timestamp. Recorded under <code>## Review targets</code> in <code>plan.md</code>.</p>
+<p><em>This work. Applied to <code>plan.md</code>.</em> <code>suspended_decision_action_space</code> runs before <code>publish_action_space</code> resolves the chooser, so a <code>viewer</code> parameter there can only be filled by convention. Both producers use <code>decision_controller(decision.player())</code>. Pass 1 adds a witness where the opponent controls the decision, so the hidden-zone check is judged from the controller's seat.</p>
 </div>
-  <div data-choice="f1" data-label="1. Granted statics take a copy effect&#39;s timestamp from their host">
+  <div data-choice="f1" data-label="1. Focus takes its viewer from the decision, not from the caller">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -956,13 +985,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. v11 cannot rank an entry keyword counter after its attachment renews</span>
-    <span class="lf-decision-rec">Recommended: Defer</span>
+    <span class="lf-decision-title">2. One reader of the resolving ability, shared with Scene</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Separate outcome, small; note.</em> The engine reads <code>Permanent.id</code>; v11 sees only the renewed timestamp and explicit entries. No catalog card enters as an attachment with a keyword counter. The first one should record the counter's timestamp when <code>Game::attach</code> renews the permanent's.</p>
+<p><em>This work. Applied.</em> <code>Game::resolving_abilities()</code> sits beside <code>resolution_continuation()</code>; <code>link_resolving_ability</code> moves onto it. The <code>FrameCompletion::Spell</code> arm is dropped until a directed test shows a resolving-spell decision whose source is not visible.</p>
 </div>
-  <div data-choice="f2" data-label="2. v11 cannot rank an entry keyword counter after its attachment renews">
+  <div data-choice="f2" data-label="2. One reader of the resolving ability, shared with Scene">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -972,13 +1001,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. Face-up, face-down and transform renewals are not modelled</span>
-    <span class="lf-decision-rec">Recommended: Defer</span>
+    <span class="lf-decision-title">3. Replacement-order options keep their own source, with no ability fallback</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Separate outcome, small.</em> <code>Game::attach</code> is the only writer of <code>Permanent.timestamp</code>; CR 613.7f/g name three more. The diff neither adds to nor edits that mechanism, and <code>docs/engine.md</code> states the limit.</p>
+<p><em>This work. Applied.</em> The plan's test list read as if each <code>OrderReplacement</code> option should fall back to the stack row. The options differ only by replacement source; a shared fallback gives every option the same row and tells the policy nothing. The space focus takes the fallback; an option whose source is gone stays empty.</p>
 </div>
-  <div data-choice="f3" data-label="3. Face-up, face-down and transform renewals are not modelled">
+  <div data-choice="f3" data-label="3. Replacement-order options keep their own source, with no ability fallback">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -988,13 +1017,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">4. The observation&#39;s copy timestamp falls back to the renewable timestamp</span>
-    <span class="lf-decision-rec">Recommended: Defer</span>
+    <span class="lf-decision-title">4. object_mana_value becomes total; target_mana_value stays</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Note.</em> <code>CopyData</code> in <code>managym/src/agent/observation.rs</code> reports <code>copy_timestamp.unwrap_or(permanent.timestamp)</code> where layers now reads <code>unwrap_or(p.id)</code> for the same "when did it get these abilities" fact. The diff does not touch it and changing it moves an observed value, so it waits for a Task that owns that field.</p>
+<p><em>This work. Applied.</em> Three states of one id (live, entering, departed), the shape <code>observed_source_definition</code> already has. The cascade arm collapses onto it. The planned <code>target_mana_value</code> change is dropped: its callers read live candidates or run after <code>target_is_legal</code> has rejected the departed target, so no card reaches the new branch. The live branch stays first and untouched, since layers and statics call it per object.</p>
 </div>
-  <div data-choice="f4" data-label="4. The observation&#39;s copy timestamp falls back to the renewable timestamp">
+  <div data-choice="f4" data-label="4. object_mana_value becomes total; target_mana_value stays">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1002,10 +1031,80 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </div>
 
 
-<h2>Open questions</h2>
-<p>None that block. Nothing is irreversible: the change is private to <code>layers.rs</code> plus tests and docs. Unrestricted Rust suites, the release build and Engine Budget remain for CI.</p>
+<div class="lf-decision" data-decision-id="f5">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">5. The pre-batch copy capture needs a card before it is called a rules fix</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>This work. Applied as a condition on witness (c).</em> Building <code>ObjectLki</code> once is the better construction either way:</p>
+<div class="lf-codeblock" data-path="managym/src/flow/zones.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/zones.rs:1657-1667</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1657"><td class="lf-ln lf-ln-single">1657</td><td>    pub(super) fn retire_permanent(&amp;mut self, mut lki: ObjectLki) -&gt; Option&lt;ObjectId&gt; {</td></tr>
+<tr class="lf-code-row" data-line="1658"><td class="lf-ln lf-ln-single">1658</td><td>        let meld_partner = self.state.zones.separate_melded_card(lki.object);</td></tr>
+<tr class="lf-code-row" data-line="1659"><td class="lf-ln lf-ln-single">1659</td><td>        lki.meld_partner = meld_partner;</td></tr>
+<tr class="lf-code-row" data-line="1660"><td class="lf-ln lf-ln-single">1660</td><td>        lki.copiable =</td></tr>
+<tr class="lf-code-row" data-line="1661"><td class="lf-ln lf-ln-single">1661</td><td>            default_content_pack().retain_copiable_values(&amp;self.copiable_object(lki.object));</td></tr>
+<tr class="lf-code-row" data-line="1662"><td class="lf-ln lf-ln-single">1662</td><td>        self.state.object_to_permanent[lki.object.slot()] = None;</td></tr>
+<tr class="lf-code-row" data-line="1663"><td class="lf-ln lf-ln-single">1663</td><td>        self.state.permanents[lki.permanent] = None;</td></tr>
+<tr class="lf-code-row" data-line="1664"><td class="lf-ln lf-ln-single">1664</td><td>        self.record_object_lki(lki);</td></tr>
+<tr class="lf-code-row" data-line="1665"><td class="lf-ln lf-ln-single">1665</td><td>        meld_partner</td></tr>
+<tr class="lf-code-row" data-line="1666"><td class="lf-ln lf-ln-single">1666</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="1667"><td class="lf-ln lf-ln-single">1667</td><td></td></tr>
+</tbody></table></div></div>
+<p>The plan also claims the mid-batch read can see a copy effect that an earlier batch member ended. No card or <code>Effect::BecomeCopy</code> duration is named. The witness must name one and fail on the base; otherwise the PR describes a tidy, not a CR 603.10a fix.</p>
+</div>
+  <div data-choice="f5" data-label="5. The pre-batch copy capture needs a card before it is called a rules fix">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="f6">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">6. Focus now means two things</span>
+    <span class="lf-decision-rec">Recommended: File Task</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>Separate outcome; challenged constraint, for a person.</em> After this change focus is "the source while the chooser sees it, otherwise the resolving ability". Scene keeps the two apart, with an ability edge on every such prompt. v11 could match by listing the ability row beside the source on every resolving decision. That moves focus and digests for every mid-resolution decision and contradicts the <code>managym/AGENTS.md</code> rule that a resolution payment focuses the permanent's <code>object_id</code>, so it is a pilot break to approve, not a plan edit. Cost: one small engine PR plus a recorded digest and checkpoint-compatibility call. The Task proceeds on the compatible subset (<code>questions.md</code> 5).</p>
+</div>
+  <div data-choice="f6" data-label="6. Focus now means two things">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="f7">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">7. Two ids for one row</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>Note.</em> <code>VisibleReference.object</code> gives a permanent's <code>id</code>; <code>observed_object_id</code> gives its <code>object_id</code>. Both index the same row in <code>object_coordinates</code>, and the two arms of one <code>match</code> in <code>action_focus</code> use one each. Unifying them is the same digest question as finding 6. The sweep test now asserts every emitted focus resolves to a row, which is the property that matters.</p>
+</div>
+  <div data-choice="f7" data-label="7. Two ids for one row">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<h2>Checks added to the plan</h2>
+
+<ul>
+<li>Engine Budget: a departed-source focus is part of the action space the state digest covers. Pass 3 compares <code>bench_search</code> and <code>bench_steps</code> digests and records a moved one with its reason.</li>
+<li>Shared mechanisms: Pass 2 records how pre-batch copiable LKI and departed mana value compare with Phase, Forge and XMage. This review did not read those engines; the built review checks the note against them.</li>
+</ul>
+
+<h2>Not reviewed</h2>
+
+<p>No history is added to policy input, so the two-decision walk does not apply. The MTG-387 slice adds no concept.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-240"},"directory":"/Users/jack/src/manabot.mtg-240-apply-keyword-grants","base":"0ceae02f9dfd257fbf1172bfbbb8853ce7c01e18","head":"dd28471853","path":".lf/scratch/concept-review.html","build_id":"430e2f831743f5da","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-631"},"directory":"/Users/jack/src/manabot.mtg-631-keep-pending-abilities","base":"61d16faed1d18ea9906946845a5e95fabdb2da05","head":"793e935cbc","path":".lf/scratch/concept-review.html","build_id":"b639f9727fcf5f61","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
