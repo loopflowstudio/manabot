@@ -522,6 +522,22 @@ test now uses the same controller-rule constructor as the cards.
   byte for byte by SHA-256,
   `a34f5dd558966b5c809f1b8032a7220af3af5240ec57eaaea6b816089a0674dc`.
 
+## Publication review
+
+Synced against `0bd39f924b`. Added the Python experience enum member
+for `cant_attack`, so Academy can parse the attack restriction emitted
+by the engine. Regenerated five live Academy fixtures against the
+synced CPython 3.13 extension. Every recorded command, choice and
+decision revision agreed with the prior fixtures.
+
+Both targeted debug Rust runs passed (133 and 51 tests), including the
+HOB suite, shared target rules, protocol schemas and copy projections.
+All 245 selected Python tests passed, including Academy replay, protocol
+parity, the pinned pilot, vocabulary, text and input scales. Academy
+passed the frontend type check, 26 board unit tests and all eight browser
+choice-navigation tests. The public API snapshot matched.
+The full debug suite and Engine Budget run on the PR.
+
 ## Review targets
 
 All met per the second concept review (`35e17c50d6`, at `02d1c64202`): one `together: Option<TargetsTogether>` with one checker (`Game::targets_hold_together`); trigger doubling through `matches_static_scope` with the `OtherYouControl` test; Gollum ETB fizzle test. That review also ran `tests/model/test_pinned_pilot.py` on the post-`93a53cb30a` extension: no drift. No further concept fixes on this Task. Remaining checks go to CI: Engine Budget and the full debug suite. Open for ship-review: finding 3 below (file the named-cost Task now or wait).
