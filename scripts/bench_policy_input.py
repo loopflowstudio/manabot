@@ -12,6 +12,7 @@ from manabot.env.match import Match
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig
 from manabot.policy.admission import admit
+from manabot.policy.inference import InferenceLayout
 import managym
 
 
@@ -66,7 +67,7 @@ def main() -> None:
     config = model("w160l8").model_copy(
         update={"focus_film": True, "stream_norm": True}
     )
-    agent = ActorCritic(space, config, bucketed_shapes=True).eval()
+    agent = ActorCritic(space, config).eval()
     spec = agent._admission_spec()
 
     print(f"{args.rows} TLA rows, CPU, bucketed, w160l8")
@@ -74,7 +75,8 @@ def main() -> None:
         lambda: admit(batch, spec, bucketed=True), args.rounds, 1
     )
     print(f"Admission with bucket selection {admission_ms:.2f} ms")
-    with PolicyInference(agent) as scope:
+    bucketed = InferenceLayout(True, "used_columns", "padded")
+    with PolicyInference(agent, layout=bucketed) as scope:
         for workers in (1, 2, 4):
             elapsed = milliseconds(lambda: scope.prepare(batch), args.rounds, workers)
             print(f"workers={workers}, {elapsed:.2f} ms per round")

@@ -18,7 +18,7 @@ from manabot.backends.torch.policy import ActorCritic
 from manabot.infra.config import MatchConfig, ModelConfig, ObservationConfig
 from manabot.policy.prepare import Prepared
 from manabot.training.learning import DampedPolicyLearning
-from manabot.training.loops.self_play import CLOCKS, SelfPlay
+from manabot.training.loops.self_play import CLOCKS, SelfPlay, collection_layout
 import managym
 from tests.fixtures.training_records import recording
 
@@ -61,7 +61,6 @@ def make_capture(
         ),
         streams=2,
         transitions=4,
-        bucketed_shapes=True,
         learning=DampedPolicyLearning(
             gradient="damped_policy",
             min_advantage=0,
@@ -160,7 +159,9 @@ def test_same_row_parity_detects_a_changed_critic(
 
 
 def assert_recorded_losses(out: Path) -> None:
-    agent, _ = load_checkpoint(str(out / "initial.pt"), bucketed_shapes=True)
+    config = SelfPlay.model_validate_json((out / "settings.json").read_text())
+    layout = collection_layout(config)
+    agent, _ = load_checkpoint(str(out / "initial.pt"))
     device = torch.device("cpu")
     learner = Learner(agent.train(), device, precision="float32", minibatch_rows=2)
     rows = 0
@@ -174,7 +175,10 @@ def assert_recorded_losses(out: Path) -> None:
         assert targets.value_targets.shape == expected
         assert len(targets.actions) <= 2
         evidence = evaluate_learner(
-            learner, on_device(agent.prepare(obs), device), targets, settings
+            learner,
+            on_device(agent.prepare(obs, layout=layout), device),
+            targets,
+            settings,
         )
         np.testing.assert_allclose(
             evidence.loss, recorded["loss"], atol=1e-5, rtol=1e-4

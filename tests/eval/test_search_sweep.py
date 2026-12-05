@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 import pytest
@@ -21,8 +22,11 @@ from experiments.search_sweep import (
     seatings,
     training_jobs,
 )
-from manabot.backends.inference import EvalTarget, PolicyEvaluator, load_evaluator
+from manabot.backends.torch import placement
+from manabot.backends.torch.policy import ActorCritic
+from manabot.infra.profiler import ForwardMetrics, Profiler
 from manabot.policy.checkpoint import PolicyCheckpoint
+from manabot.policy.inference import HostForward, InferenceLayout
 from manabot.sim import policy_provider
 from manabot.sim.registration import EvalPrecision
 from managym.search import regularized_update
@@ -180,28 +184,40 @@ def test_cuda_benchmark_binds_compaction_in_the_policy_and_evaluator(
 ) -> None:
     checkpoint = tmp_path / "search.safetensors"
     write_search_checkpoint(checkpoint)
-    options: list[tuple[object, object]] = []
+    load_forward = placement.load_forward
 
     def load_on_cpu(
-        path: Path | PolicyCheckpoint, precision: EvalPrecision, **kwargs: object
-    ) -> PolicyEvaluator:
-        options.append((kwargs["bucketed_shapes"], kwargs["live_tokens"]))
-        return load_evaluator(path, precision, device="cpu")
+        path: Path | PolicyCheckpoint,
+        precision: EvalPrecision,
+        device_name: Literal["cpu", "cuda", "mps"],
+        *,
+        compiled: bool,
+        profiler: Profiler,
+        metrics: ForwardMetrics | None,
+    ) -> tuple[ActorCritic, HostForward]:
+        assert device_name == "cuda"
+        assert compiled
+        return load_forward(path, precision, "cpu", profiler=profiler, metrics=metrics)
 
-    def select_cuda(*, checkpoints: tuple[Path, ...]) -> EvalTarget:
+    def select_cuda(*, checkpoints: tuple[Path, ...]) -> Literal["cuda"]:
         assert checkpoints == (checkpoint,)
         return "cuda"
 
     monkeypatch.setattr(policy_provider, "baseline_device", select_cuda)
-    monkeypatch.setattr(policy_provider, "load_evaluator", load_on_cpu)
+    monkeypatch.setattr(placement, "load_forward", load_on_cpu)
     with open_session(checkpoint) as (compact, compact_session):
         assert compact.runner == compact_session.runner_identity
-        assert compact.runner.endswith(":cuda:float32:compact")
-    with open_session(checkpoint, bucketed_shapes=False, live_tokens=False) as (
+        assert compact.runner == policy_provider.runner_identity(
+            "cuda",
+            "float32",
+            InferenceLayout.fastest("cuda", attention_on=True, rows=1),
+        )
+    with open_session(checkpoint, layout=InferenceLayout.PADDED) as (
         padded,
         padded_session,
     ):
         assert padded.runner == padded_session.runner_identity
-        assert padded.runner.endswith(":cuda:float32")
+        assert padded.runner == policy_provider.runner_identity(
+            "cuda", "float32", InferenceLayout.PADDED
+        )
     assert padded.id != compact.id
-    assert options == [(True, True), (False, False)]

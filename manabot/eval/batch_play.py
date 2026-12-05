@@ -30,6 +30,7 @@ from manabot.eval.vector import (
     ForwardTiming,
     play_pairings,
 )
+from manabot.infra.profiler import ForwardMetrics
 from manabot.infra.provenance import process_fingerprints
 
 type MatchConfig = BaseModel | Mapping[str, JsonValue]
@@ -62,6 +63,12 @@ def resolve_pairings[C: MatchConfig](
 
 
 @dataclass(frozen=True)
+class InferenceTiming:
+    phases: dict[str, float]
+    counters: ForwardMetrics
+
+
+@dataclass(frozen=True)
 class BatchReport:
     matches: int
     seconds: float
@@ -70,6 +77,7 @@ class BatchReport:
     forward_seconds: float
     forward_rows: tuple[int, ...]
     process_peak_rss_bytes: int
+    inference: tuple[InferenceTiming, ...] = ()
 
 
 def peak_rss_bytes() -> int:
@@ -91,6 +99,7 @@ def combine_reports(reports: Sequence[BatchReport]) -> BatchReport:
             if reports
             else peak_rss_bytes()
         ),
+        inference=tuple(sample for report in reports for sample in report.inference),
     )
 
 
@@ -128,6 +137,10 @@ def play_resolved[C: MatchConfig](
     """Play a resolved wave whose match keys have been checked."""
     started = perf_counter()
     load_start = policies.load_seconds
+    if policies.profiler is not None:
+        policies.profiler.reset()
+    if policies.metrics is not None:
+        policies.metrics.reset()
 
     timing = ForwardTiming()
     with closing(
@@ -147,6 +160,13 @@ def play_resolved[C: MatchConfig](
 
     seconds = perf_counter() - started
     load_seconds = policies.load_seconds - load_start
+    inference = ()
+    if policies.profiler is not None and policies.metrics is not None:
+        inference = (
+            InferenceTiming(
+                policies.profiler.flame_seconds(), replace(policies.metrics)
+            ),
+        )
     return BatchReport(
         matches=len(batch),
         seconds=seconds,
@@ -155,6 +175,7 @@ def play_resolved[C: MatchConfig](
         forward_seconds=timing.seconds,
         forward_rows=tuple(timing.rows),
         process_peak_rss_bytes=peak_rss_bytes(),
+        inference=inference,
     )
 
 

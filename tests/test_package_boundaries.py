@@ -369,6 +369,42 @@ def test_backends_never_import_each_other() -> None:
     assert violations == []
 
 
+def test_checkpoint_evaluation_and_collection_own_backend_forwards() -> None:
+    """Keep the backend dispatch behind checkpoint loading and live collection."""
+    allowed = {
+        "forward_inference": {
+            "backends/torch/collection.py": "CollectionScope.",
+            "backends/torch/placement.py": "load_forward.",
+        },
+        "host_forward": {"backends/inference.py": "load_evaluator."},
+        "load_forward": {
+            "backends/inference.py": ("load_evaluator.", "load_scene_evaluator.")
+        },
+    }
+    package = REPO_ROOT / "manabot"
+    violations: list[str] = []
+
+    def visit(path: str, node: ast.AST, scope: str = "") -> None:
+        if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            scope += node.name + "."
+        if isinstance(node, ast.Call):
+            name = (
+                node.func.attr
+                if isinstance(node.func, ast.Attribute)
+                else node.func.id
+                if isinstance(node.func, ast.Name)
+                else None
+            )
+            if name in allowed and not scope.startswith(allowed[name].get(path, ())):
+                violations.append(f"{path}:{node.lineno}: {name}")
+        for child in ast.iter_child_nodes(node):
+            visit(path, child, scope)
+
+    for path in package.rglob("*.py"):
+        visit(path.relative_to(package).as_posix(), ast.parse(path.read_text()))
+    assert violations == []
+
+
 def test_only_the_mlx_backend_imports_mlx() -> None:
     # MLX is an optional Apple Silicon extra: the PyTorch path, training and
     # every other module import neither it nor its backend, eagerly or lazily.
@@ -537,7 +573,7 @@ _BACKEND_ROOTS = frozenset(
 # Only these actual CLI/child entry-point scopes choose a backend in mixed modules.
 _BACKEND_ENTRYPOINTS = {
     "manabot/belief/demo.py": {"main"},
-    "manabot/recipes/baseline.py": {"evaluate"},
+    "manabot/recipes/baseline.py": {"evaluate", "train"},
     "manabot/recipes/elemental.py": {"train"},
     "manabot/recipes/local.py": {"train"},
     "manabot/recipes/tla_trophy.py": {"train_settings"},

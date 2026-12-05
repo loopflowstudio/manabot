@@ -771,3 +771,10 @@ resolving ability. Baseline adoption remains a ship-review decision.
   Left moving `Arc<CopiableSpell>` onto triggers with `MTG-625`.
 - Questions 1–4 remain open for confirmation or reversal on
   `.lf/scratch/ship-review.page.html`.
+
+## MTG-693 sync
+
+Keep the shared evaluator, CUDA layout defaults and collection layout records
+as Torch-only training lands. Use the Metal forward through the same evaluator
+and retain the Torch capture checks at the recorded layout. The earlier MLX
+training parity measurements remain pinned to their producing revisions.

@@ -29,7 +29,6 @@ class BaselineConfig(SelfPlayRecipe):
     updates: int = Field(default=BASELINE_STEPS, ge=1)
     device: Literal["cpu", "mps", "cuda"] = "cuda"
     learning_seats: Literal["one", "both"] = "both"
-    padded_shapes: bool = False
 
 
 def settings(config: BaselineConfig) -> SelfPlay:
@@ -60,8 +59,6 @@ def settings(config: BaselineConfig) -> SelfPlay:
             iteration_schedule=IterationSchedule(steps=config.updates),
         ),
         device=config.device,
-        bucketed_shapes=config.device == "cuda" and not config.padded_shapes,
-        live_tokens=config.device == "cuda" and not config.padded_shapes,
         checkpoint_every=max(1, config.updates // 2),
     )
 
@@ -71,7 +68,10 @@ def report() -> Report:
 
 
 def train(config: BaselineConfig) -> None:
+    from manabot.backends.torch.runtime import admit_execution
+
     inputs = settings(config)
+    admit_execution(inputs.device)
     with track(clocks=CLOCKS, config=config) as run:
         self_play(inputs, run, updates=config.updates)
 

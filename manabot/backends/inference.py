@@ -2,34 +2,39 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from contextlib import nullcontext
-from dataclasses import dataclass
 import os
 from pathlib import Path
 import platform
-from typing import Literal, Protocol, cast
-
-import numpy as np
+from typing import TYPE_CHECKING, Literal, cast
 
 from manabot.backends import resolve
-from manabot.env.observation import ObservationSpace
 from manabot.infra.config import (
     BF16_MIN_HIDDEN_DIM,
     ModelConfig,
     cuda_bf16_model_supported,
 )
-from manabot.infra.profiler import ForwardProfiler
-from manabot.policy.checkpoint import NotAContainer, PolicyCheckpoint, read_metadata
-from manabot.policy.prepare import Prepared
-from manabot.policy.spans import PolicyObservation
+from manabot.infra.profiler import ForwardMetrics, Profiler
+from manabot.policy.checkpoint import NotAContainer, read_container, read_metadata
+from manabot.policy.inference import (
+    EvalTarget as EvalTarget,
+    InferenceExecution,
+    InferenceLayout,
+    PolicyEvaluator,
+    PolicyRows,
+    V11Policy,
+    checkpoint_projection,
+)
 from manabot.scene.checkpoint import scene_family
+from manabot.scene.rows import SceneRows
 from manabot.sim.registration import EvalPrecision, etude_compute_class
 
-EvalTarget = Literal["cuda", "mlx", "mps", "cpu"]
+if TYPE_CHECKING:
+    import numpy as np
+
+    from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.policy.prepare import Prepared
+
 EVAL_DEVICES: tuple[EvalTarget, ...] = ("cuda", "mlx", "mps", "cpu")
-Logits = Callable[[Prepared[np.ndarray]], np.ndarray]
-Evaluation = Callable[[Prepared[np.ndarray]], tuple[np.ndarray, np.ndarray]]
 
 
 # Declared here so checkpoint admission works without either framework.
@@ -204,18 +209,15 @@ def clear_backend_cache(device: EvalTarget) -> None:
         placement.clear_cache(device)
 
 
-def _mlx_checkpoint_unavailable_reason(path: Path | PolicyCheckpoint) -> str | None:
+def _mlx_checkpoint_unavailable_reason(path: Path) -> str | None:
     """Check MLX support using the model config without importing a framework."""
-    if isinstance(path, PolicyCheckpoint):
-        config = path.model
-    else:
-        try:
-            record = read_metadata(path)
-        except NotAContainer:
-            return "MLX requires a portable policy checkpoint"
-        if scene_family(record):
-            return "Scene checkpoints require Torch and cannot use MLX"
-        config = ModelConfig.from_checkpoint(record["hypers"]["agent_hypers"])
+    try:
+        record = read_metadata(path)
+    except NotAContainer:
+        return "MLX requires a portable policy checkpoint"
+    if scene_family(record):
+        return "Scene checkpoints require Torch and cannot use MLX"
+    config = ModelConfig.from_checkpoint(record["hypers"]["agent_hypers"])
     for name, field in ModelConfig.model_fields.items():
         if name not in MLX_MODEL_FIELDS and getattr(config, name) != field.get_default(
             call_default_factory=True
@@ -231,79 +233,103 @@ def _mlx_unavailable_reason(checkpoints: tuple[Path, ...]) -> str | None:
     return None
 
 
-class EvaluationPolicy(Protocol):
-    observation_space: ObservationSpace
-    value_semantic: Literal["signed_outcome", "win_logit"] | None
-
-    @property
-    def config(self) -> ModelConfig: ...
-
-    def prepare(
-        self, obs: PolicyObservation, *, inference: bool = False
-    ) -> Prepared[np.ndarray]: ...
-
-    def clear_cache(self) -> None: ...
-
-
-@dataclass(frozen=True)
-class PolicyEvaluator:
-    """An admitted policy and its precision-specific host forward."""
-
-    policy: EvaluationPolicy
-    logits: Logits
-    evaluate_batch: Evaluation
-    profiler: ForwardProfiler | None = None
-
-    def __call__(self, batch: Prepared[np.ndarray]) -> np.ndarray:
-        return np.where(batch.legal, self.logits(batch), -np.inf)
-
-    def forward(self, batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
-        profiler = self.profiler
-        with profiler.track("forward") if profiler else nullcontext():
-            scores, values = self.evaluate_batch(batch)
-            with profiler.track("mask") if profiler else nullcontext():
-                logits = np.where(batch.legal, scores, -np.inf)
-        if not np.isfinite(values).all():
-            raise ValueError("Policy returned a nonfinite value estimate.")
-        if self.policy.value_semantic == "signed_outcome":
-            # A regressed scalar may overshoot its signed outcome targets.
-            values = values.clip(-1, 1)
-        return logits, values
-
-
 def load_evaluator(
-    path: Path | PolicyCheckpoint,
-    precision: EvalPrecision,
+    path: Path,
+    precision: EvalPrecision | None,
     *,
     device: EvalTarget,
-    profiler: ForwardProfiler | None = None,
-    bucketed_shapes: bool = False,
-    live_tokens: bool = False,
-    compile_forward: bool = False,
-) -> PolicyEvaluator:
-    """Return masked host logits and critic values in one precision-aware forward."""
-    validate_eval_precision(device, precision)
+    layout: InferenceLayout | None = None,
+    compiled: bool = True,
+    profiler: Profiler | None = None,
+    metrics: ForwardMetrics | None = None,
+) -> PolicyEvaluator[V11Policy]:
+    """Place an admitted policy and bind the execution choices for its lifetime.
+
+    `compiled` runs the Torch forward through `torch.compile` and the shared
+    compile cache, the same path as CUDA training. It applies on CUDA only;
+    the execution records whether it took effect.
+    """
+    if precision is not None:
+        validate_eval_precision(device, precision)
+    if device == "mlx" and (reason := _mlx_checkpoint_unavailable_reason(path)):
+        raise ValueError(reason)
+    if precision is None:
+        checkpoint = (
+            read_container(path)
+            if device == "mlx"
+            else resolve("torch").read_policy(str(path))
+        )
+        precision = resolve_eval_precision(device, checkpoint.model)
+    else:
+        checkpoint = path
+    profiler = profiler if profiler is not None else Profiler(enabled=False)
+    compiled = compiled and device == "cuda"
+
     if device == "mlx":
-        if reason := _mlx_checkpoint_unavailable_reason(path):
-            raise ValueError(reason)
         backend = resolve(
             "mlx", precision="bfloat16" if precision == "bf16" else "float32"
         )
-        mlx_policy, _ = backend.load_policy(path)
-        model: EvaluationPolicy = mlx_policy
-        logits = mlx_policy.evaluate_logits
-        forward = mlx_policy.evaluate
+        model, _ = backend.load_policy(checkpoint)
+        run = model.host_forward(profiler)
     else:
         from manabot.backends.torch import placement
 
-        model, logits, forward = placement.load_forward(
-            path,
+        model, run = placement.load_forward(
+            checkpoint,
             precision,
             device,
+            compiled=compiled,
             profiler=profiler,
-            bucketed_shapes=bucketed_shapes,
-            live_tokens=live_tokens,
-            compile_forward=compile_forward,
+            metrics=metrics,
         )
 
-    return PolicyEvaluator(model, logits, forward, profiler)
+    if layout is None:
+        # Evaluators bind the one-row entry; no measurement yet favors
+        # bucketed rows for batched evaluation off CUDA.
+        layout = InferenceLayout.fastest(device, model.config.attention_on, rows=1)
+    execution = InferenceExecution(
+        "mlx" if device == "mlx" else "torch", device, precision, layout, compiled
+    )
+    project = checkpoint_projection(model._admission_spec(), layout=layout)
+    return PolicyEvaluator(
+        model,
+        execution,
+        project,
+        run,
+        profiler,
+        metrics,
+        model.config.belief_count_buckets == 0
+        and model.value_semantic == "signed_outcome",
+    )
+
+
+def load_scene_evaluator(
+    path: Path,
+    precision: EvalPrecision,
+    *,
+    device: Literal["cpu", "cuda", "mps"],
+    profiler: Profiler | None,
+    metrics: ForwardMetrics | None,
+) -> PolicyEvaluator[ScenePolicy]:
+    from manabot.backends.torch import placement
+
+    validate_eval_precision(device, precision)
+    profiler = profiler if profiler is not None else Profiler(enabled=False)
+    model, run = placement.load_forward(
+        path, precision, device, scene=True, profiler=profiler, metrics=metrics
+    )
+
+    def project(rows: PolicyRows) -> Prepared[np.ndarray]:
+        if not isinstance(rows, SceneRows):
+            raise TypeError("Scene checkpoint requires Scene rows")
+        return model.prepare(rows, inference=True)
+
+    return PolicyEvaluator(
+        model,
+        InferenceExecution("torch", device, precision, None),
+        project,
+        run,
+        profiler,
+        metrics,
+        supports_search=False,
+    )

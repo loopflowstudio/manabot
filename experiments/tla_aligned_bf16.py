@@ -494,13 +494,15 @@ def bench_learner(config: Config, out: Path, resolved: SelfPlay) -> Iterator[Non
         )
         if config.record_sdpa_receipt:
             assert isinstance(learner.agent, ActorCritic)
+            layout = loop.collection_layout(resolved)
+            assert layout is not None
             _attach_sdpa_receipt(
                 learner.agent,
                 out=out,
                 config=config,
                 resolved_precision=resolved.precision,
-                live_tokens=resolved.live_tokens,
-                bucketed_shapes=resolved.bucketed_shapes,
+                live_tokens=layout.attention == "live_tokens",
+                bucketed_shapes=layout.bucketed_shapes,
                 target_call=2 if config.compile_forward and config.updates > 1 else 1,
             )
         return learner

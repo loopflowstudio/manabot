@@ -8,8 +8,9 @@ from time import monotonic
 from etude.errors import RetryRequested
 import numpy as np
 
-from manabot.eval.agents import ForwardError, SearchSeat, checked_logits, prepare_batch
-from manabot.policy.admission import Spec
+from manabot.eval.agents import ForwardError, ResidentPolicy, checked_logits
+from manabot.policy.game_input import require_search_space
+from manabot.sim.search.local_update_receipt import LocalSearchConfig
 import managym
 from managym.decision import DecisionFrame
 from managym.search import (
@@ -24,8 +25,8 @@ from managym.search import (
 
 @dataclass(frozen=True)
 class SearchRequest:
-    seat: SearchSeat
-    spec: Spec
+    config: LocalSearchConfig
+    policy: ResidentPolicy
     checkpoint_key: str
     prior: FloatArray
     actions: list[int]
@@ -34,7 +35,7 @@ class SearchRequest:
 
     @property
     def deadline(self) -> float:
-        return self.started + self.seat.config.decision_seconds
+        return self.started + self.config.decision_seconds
 
 
 def check_deadline(deadline: float) -> None:
@@ -52,7 +53,7 @@ def prepare_search(request: SearchRequest, snapshot: managym.GameSnapshot) -> Ro
     engine = snapshot.restore()
     frame = DecisionFrame.from_json(engine.semantic_decision_frame_json())
     viewer = frame.actor
-    count = request.seat.config.allocated_worlds(len(request.actions), request.seed)
+    count = request.config.allocated_worlds(len(request.actions), request.seed)
     samples = list(
         islice(
             physical_search_worlds(
@@ -76,14 +77,15 @@ def search_actions(
 ) -> list[int | TimeoutError]:
     """Evaluate each ply once for the group and apply each seat's own update."""
     first = requests[0]
-    spec = first.spec
+    policy = first.policy
+    space = require_search_space(policy.inputs.space)
     deadline = max(request.deadline for request in requests)
 
     def evaluate(batch: managym.ObservationBatch) -> tuple[np.ndarray, np.ndarray]:
         try:
-            prepared = prepare_batch(batch, spec)
+            prepared = policy.prepare(batch)
             started = monotonic()
-            logits, values = first.seat.policy.evaluate(prepared)
+            logits, values = policy.active.forward(prepared)
             logits = checked_logits(logits, prepared)
         except RetryRequested:
             raise
@@ -99,9 +101,9 @@ def search_actions(
     results = rollout_values(
         roots,
         evaluate,
-        spec.space.layout,
-        depth=first.seat.config.depth,
-        action_overflow=spec.space.config.action_overflow,
+        space.layout,
+        depth=first.config.depth,
+        action_overflow=space.config.action_overflow,
         check=lambda: check_deadline(deadline),
     )
     chosen: list[int | TimeoutError] = []
@@ -111,7 +113,7 @@ def search_actions(
         except TimeoutError as error:
             chosen.append(error)
             continue
-        config = request.seat.config
+        config = request.config
         values = np.full_like(request.prior, np.nan)
         values[request.actions] = result.pooled
         reference = np.full_like(request.prior, 1 / len(request.prior))
