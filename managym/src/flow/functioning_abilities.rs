@@ -340,7 +340,6 @@ impl Game {
             && self.object_ability_functions(object, FunctionZones::Default)
     }
 
-    #[cfg(any(debug_assertions, test))]
     pub(super) fn static_ability_functions(
         &self,
         object: ObjectId,
