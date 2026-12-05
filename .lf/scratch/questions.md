@@ -709,3 +709,15 @@ The sync to `879aee0a37` keeps the MTG-746 plan, review pages and tour on
 the active scratch paths. The MTG-683 versions remain in that main
 revision. Keep both additions to the engine QA guide and append the
 MTG-746 decisions to the incoming notes.
+
+- Headless ship-review (pass 1): PR #764 advances to delivery with all 27 CI
+  and release-package checks green on `12e1790ebf` (paired Engine Budget run
+  `47467305810`: +1.10% step throughput, −0.30% search total, −0.14% worst
+  reply, 0 digest changes; no baseline update needed). Kept settled defaults
+  (producer fix in `object_row`, catalog-invariant test dropped). Filed two
+  follow-up Tasks locally in the `engine` wave: `abfe44` (serialize runtime
+  `back_face` from `faces.back.0` instead of by name; sync via
+  `lf task sync abfe44`) and `6a28f7` (CR 707.8a vs 707.2 rules check for token
+  copies of overriding double-faced copies; sync via `lf task sync 6a28f7`).
+- Questions 1–3 remain open for confirmation or reversal on
+  `.lf/scratch/ship-review.page.html`.

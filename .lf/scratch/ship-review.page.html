@@ -1,373 +1,292 @@
-<h1>MTG-683 ship review: keep resolving abilities on the stack until their final step (CR 608.2)</h1>
+<h1>MTG-746 ship review: omit hidden back faces from double-faced copy records</h1>
 
 <p><strong>Headless review note.</strong> No one was available at <code>ship-review</code>, so this page is the
-post-hoc record and <a href="https://github.com/loopflowstudio/manabot/pull/761">PR #761</a> is advancing to delivery.
-Standing in for you, this pass adopted the Engine Budget baseline from paired CI run
-<a href="https://github.com/loopflowstudio/manabot/actions/runs/47462060668">47462060668</a>
-(<code>a4cecfce85</code>, recorded in <code>46e8146261</code>), kept the settled headless defaults (v11
-<code>"finish ability"</code> token, Academy receipt re-recording including decision memory, unchanged hash version
-42, and cloning resolving abilities), and filed two untracked follow-up Tasks locally:
-<code>c37618</code> (<code>academy</code> wave: History/stack-rail wording during open choices) and
-<code>85e835</code> (<code>engine</code> wave: borrowing <code>StackObject</code> in
-<code>resolve_top_of_stack</code>). Both Tasks await Linear sync (<code>lf task sync c37618</code>,
-<code>lf task sync 85e835</code>). Questions 1–4 below remain yours to confirm or reverse.</p>
+post-hoc record and <a href="https://github.com/loopflowstudio/manabot/pull/764">PR #764</a> is advancing to delivery.
+Standing in for you, this pass verified the paired Engine Budget CI run
+<a href="https://github.com/loopflowstudio/manabot/actions/runs/47467305810/job/145507231618">47467305810</a>
+(<code>12e1790ebf</code>: zero digest changes, +1.10% step throughput, −0.30% search total, −0.14% worst reply; no
+baseline update needed), kept the settled defaults (fix the producer in <code>object_row</code> rather than widening
+the vocabulary, and keep the catalog-invariant test dropped), and filed two untracked follow-up Tasks locally in the
+<code>engine</code> wave: <code data-no-check>abfe44</code> (serialize runtime <code>back_face</code> from
+<code>faces.back.0</code> instead of by name) and <code data-no-check>6a28f7</code> (CR 707.8a vs 707.2 rules check
+for token copies of an overriding double-faced copy). Both Tasks await Linear sync
+(<code>lf task sync abfe44</code>, <code>lf task sync 6a28f7</code>). Questions 1–3 below remain yours to confirm or
+reverse.</p>
 
 <h2>1. What was built</h2>
 
-<p>Activated and triggered abilities now stay on the stack (<em>stack residency</em>, CR 608.2m/n) through every
-instruction and mid-resolution pause (<em>suspended resolution</em>, such as scry, choosing a card/target/mode,
-choosing what a Clone enters as, or casting a spell during resolution under CR 608.2g) until their final step,
-matching how spells already behave. Because the stack itself now identifies a resolving triggered ability, the
-side-channel workaround <code>GameState::resolving_state_trigger</code> from PR #724 is gone, and printed or
-granted <em>state triggers</em> (abilities that trigger whenever a game condition holds and cannot repeat while an
-occurrence is waiting or on the stack, CR 603.8) read <code>stack_objects</code> directly.</p>
+<p>Self-play training runs (<code>fra-vow</code>, <code>curriculum-s2-vow</code>, and any matchup using double-faced
+clones), v11 <code>policy.prepare(batch)</code>, debug Rust builds (<code>TokenWriter::into_rules_tokens</code>),
+and <em>Scene</em> projections (the graph-based policy observation encoder in <code>managym/src/scene/</code>) no
+longer crash or panic when a transforming or modal double-faced card—such as <strong>Mirrorhall Mimic</strong>,
+<strong>Glasspool Mimic</strong>, or <strong>Delver of Secrets</strong>—copies a single-faced creature, another
+double-faced card, a token, a face-down manifest, or a renamed creature and then leaves the battlefield to
+<em>LKI</em> (last known information, CR 608.2h—the snapshot of an object's characteristics as it last existed),
+enters a pending token-copy batch, or carries a temporary <code>Modification::Copy</code>.</p>
+
+<p>Previously, when a copy effect covered both physical faces of a double-faced permanent
+(<em><code>copy_overrides_faces</code></em>), <code>ContentPack::object_row</code> populated
+<code>ObjectDefinition.back_face</code> with the copied target's name (<code>card.name.clone()</code>). That broke
+the catalog fast path (<code>catalog_copiable_row</code>) and forced <code>TokenWriter::serialize_str</code> to
+resolve <code>back_face</code> as a <em><code>DefinitionRef</code></em> (a policy program token pointing to a catalog
+card, back face, token, or emblem row by <code>CardDefId</code>). Because the <em>v11 catalog vocabulary</em> only
+admits the 179 <code>DefinitionRef</code>s that appear in printed card programs, copying any of the ~1,756 other
+single-faced creatures emitted an unregistered token and stopped training; copying a token, manifest, or renamed
+creature failed the name lookup and panicked even in release builds.</p>
 
 <p><strong>What you will see differently:</strong></p>
 <ul>
-  <li><strong>Academy play &amp; replay:</strong> When a triggered or activated ability opens a mid-resolution
-  prompt (for example, Veteran Motorist's <em>Scry 2</em> or Mazemind Tome's <em>Scry 1</em>), the resolving ability
-  stays visible at the top of the stack rail through live play, browser reload, and History Replay, and leaves only
-  after the choice finishes.</li>
-  <li><strong>Rules interactions:</strong> A spell cast during an ability's resolution (CR 608.2g) can now target the
-  resolving ability beneath it. Countering an ability (CR 701.6b), fizzling on illegal targets (CR 608.2b), failing
-  an intervening "if" (CR 603.4), and ending the turn (CR 725.1b) all remove the right entries. When a countered or
-  departed spell is still referenced by a trigger (such as Ward or Teach by Example), its copyable characteristics
-  are kept as <em>LKI</em> (last known information, CR 608.2h) only until the last trigger naming it leaves the
-  stack—without keeping original mana receipts that used to split equal lands in later payments.</li>
-  <li><strong>Observations, Scene, decision memory, and snapshots:</strong> At choices during ability resolution,
-  <code>Observation.stack_objects</code>, <code>Observation.continuation</code>, v11 encoded
-  <code>stack</code>/<code>relations</code>/<code>facts</code> tensors, Scene graphs,
-  <code>DecisionRecord.response</code>, and exact <code>GameSnapshot</code> metadata/digests all reflect the
-  resolving ability. Outside suspended ability resolution, observations and the pinned v11 pilot are unchanged.</li>
+  <li><strong>Training and self-play:</strong> Existing v11 checkpoints (including <code>fra-vow@40903</code>,
+  <code>curriculum-s2-vow@40902</code>, and the pinned pilot) resume directly on the fixed engine with zero vocabulary
+  changes, zero embedding changes, and zero checkpoint rebinding.</li>
+  <li><strong>Policy encoding:</strong> When a double-faced clone copies a single-faced card, registered token, or
+  back face, v11 now hits <code>catalog_copiable_row</code> and emits one compact <code>copy definition</code>
+  reference plus <code>copy overrides faces: true</code> instead of dumping an inline full <code>CardDefinition</code>.
+  Scene admits temporary token copies on double-faced permanents without raising <code>SceneReadError</code>.</li>
 </ul>
 
-<p><strong>How to try it:</strong>
-<code>./scripts/play</code> (import a deck with Veteran Motorist or Mazemind Tome, let its ETB or scry ability
-resolve, and inspect the stack rail while the Scry prompt is open).</p>
+<p><strong>How to try it:</strong> <code>uv run python -m pytest tests/model/test_copy_override_vocabulary.py</code></p>
 
-<p><strong>Real QA output</strong> (debug build at <code>2794fb3d0c</code>, 8 seeded games of Mazemind Tome + Veteran
-Motorist vs. Gray Ogres through the Python API and Academy browser table):</p>
+<p><strong>Real QA output</strong> (debug builds of branch <code>dfc860fd68</code> vs. original base
+<code>31a2adc5c3</code>, where <code>TokenWriter::into_rules_tokens</code> panics natively on any token outside the
+v11 catalog vocabulary):</p>
 
-<pre>274 suspended ability choices   (237 Scry, 37 PayOrNot)
-stack at the choice: 1 ability ×227, 2 ×31, 3 ×11, 4 ×4, 5 ×1
-  TriggeredAbility alone ×114 (Veteran Motorist — When this enters the battlefield: Scry 2)
-  ActivatedAbility alone ×113 (Scry 1)
-actor stack == opponent stack           True
-snapshot().metadata().stack_len == rows True  (all 274)
-exact restore digest == live, before and after the same choice   True (all 274)
-choices that ended a resolution: 166; resolving ability gone at the next priority in every one</pre>
+<pre>== Forced reproducer: Mirrorhall Mimic copies Stitched Assistant and exploits itself
+base:   FAIL  'Stitched Assistant': PanicException: runtime program tokens outside the policy vocabulary: (7, 0x0000060e)
+branch: OK    'Stitched Assistant': steps=['PriorityCastSpell', 'ChooseTarget', 'SelectCard'] now=Scry
+              mimic_card=[('Mirrorhall Mimic', 'Graveyard')]
 
-<img src="qa/motorist-scry2.png" alt="Academy Scry 2 arrange panel with Veteran Motorist's trigger visible on the stack" width="900">
+== Seeded random games (copy-heavy decks: Mirrorhall Mimic, Glasspool Mimic, Skull Skaab, Stitched Assistant, Delver, Cecil, Gray Ogre)
+300 games (seeds 1000–1299), v11 prepare:          base 68 panics (64× 0x0000060e, 4× 0x0000018a)  -&gt;  branch 0 failures (67,689 decisions; 96 copy-override frames)
+150 games (seeds 2000–2149), v11 prepare + Scene:  base 33 panics                                  -&gt;  branch 0 failures (34,546 decisions; 43 copy-override frames)
 
-<img src="qa/tome-stack.png" alt="Academy stack rail showing six stacked Mazemind Tome abilities during a Scry 1 choice" width="900">
+== Local self-play via etude train (6 CPU updates, 4 streams, 64 transitions)
+base:   exit=1  PanicException: runtime program tokens outside the policy vocabulary: (7, 0x0000060e)
+branch: outcome {"state":"finished"}; policies 00000000/3/6 written; 24 games</pre>
 
 <h2>2. How it works</h2>
 
-<p><strong>1. Keep the top ability on the stack and remove it on completion or early exit.</strong>
-<code>resolve_top_of_stack</code> now clones any top <code>StackObject</code> (matching spells) instead of popping
-abilities up front. Fizzles, false intervening-if checks, and ability counters all exit through one helper,
-<code>remove_stack_ability</code>; <code>EndTheTurn</code> keeps <code>exile_stack</code> and clears all retained
-spell copy data in one sweep.</p>
+<p><strong>1. Omit <code>back_face</code> when a copy covers both faces, and resolve physical faces once.</strong>
+<code>ContentPack::object_row_with_faces</code> now sets <code>back_face</code> only when
+<code>!faces.back_up &amp;&amp; !object.copy_overrides_faces()</code>. <code>ContentPack::copiable_values</code>
+computes <code>transforming_faces(object)</code> once and reuses it for both <code>definition</code> and
+<code>faces</code>, and <code>catalog_faces</code> borrows <code>&amp;Arc&lt;PrintedCharacteristics&gt;</code> instead
+of cloning up front.</p>
 
-<lf-diff path="managym/src/flow/resolution.rs" lines="1074-1102">
-  <lf-note line="1077">Clones spells and abilities identically so the entry stays on <code>stack_objects</code> until its final step.</lf-note>
-  <lf-note line="1091">CR 608.2b fizzle removes the ability through the single exit verb before emitting the fizzle event.</lf-note>
+<lf-diff path="managym/src/cards/content_pack.rs">
+  <lf-note line="627">Borrows <code>copiable_face()</code> so single-faced cards avoid an <code>Arc</code> clone when <code>back_face_row</code> returns <code>None</code>.</lf-note>
+  <lf-note line="664">The core fix: a copy covering both physical faces hides the back face instead of emitting <code>card.name.clone()</code>.</lf-note>
+  <lf-note line="670">Resolves physical faces once per copy snapshot and shares them with <code>object_row_with_faces</code>.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/src/flow/resolution.rs" lines="1130-1162">
-  <lf-note line="1136">CR 725.1b clears every retained <code>copiable</code> entry after waiting and stacked triggers cease to exist.</lf-note>
+<lf-component name="before-after">
+<slot name="before">
+<p><strong>Before (Mirrorhall Mimic copying Stitched Assistant, front face up):</strong></p>
+<pre>object_row.back_face  = Some("Stitched Assistant")
+catalog_copiable_row  = None                          // None != Some("Stitched Assistant")
+effect_execution      = inline CardDefinition dump
+                        + DefinitionRef(Stitched Assistant)  // unregistered -&gt; crash
+copy overrides faces  = true</pre>
+<p>With a token (<code>token.zombie</code>), face-down manifest (<code>""</code>), or renamed creature,
+<code>pack.definition_id(name)</code> returned <code>None</code> and panicked in release builds.</p>
+</slot>
+<slot name="after">
+<p><strong>After:</strong></p>
+<pre>object_row.back_face  = None
+catalog_copiable_row  = Some(Stitched Assistant)
+effect_execution      = "copy definition" -&gt; Stitched Assistant
+                        + "copy overrides faces": true
+                        + "copy exceptions": [...]</pre>
+<p>Registered tokens match by catalog id. Manifests and front-face-up DFC targets serialize inline with no
+<code>back_face</code> field and zero unregistered <code>DefinitionRef</code> tokens.</p>
+</slot>
+</lf-component>
+
+<p><strong>2. Unchanged runtime consumers immediately take the clean path.</strong> Both
+<code>effect_execution::copiable_values</code> and <code>TokenWriter::serialize_str</code> remain untouched; with
+<code>values.definition.back_face == None</code> on overriding copies, <code>catalog_copiable_row</code> succeeds for
+single-faced cards, tokens, and back faces, and inline fallbacks never feed a copied target name through
+<code>CARD_NAME_FIELDS</code>.</p>
+
+<lf-file path="managym/src/agent/effect_execution.rs" lines="1137-1173"></lf-file>
+
+<lf-file path="managym/src/cards/tokens.rs" lines="511-535"></lf-file>
+
+<p><strong>3. Regression coverage across all three consumers (v11 Rust, Scene Rust, v11 Python).</strong>
+The Rust table exercises 3 hosts (Mirrorhall Mimic, Glasspool Mimic, Delver of Secrets under an end-of-turn copy) ×
+5 targets (Stitched Assistant, <code>token.zombie</code>, face-down manifest, Cecil front, Cecil back) through both
+pending token-copy batches and departed LKI frames, alongside two positive controls (uncopied Cecil and a transforming
+token copy of Cecil keeping <code>Some("Cecil, Redeemed Paladin")</code>). Separate tests cover Scene projecting
+Delver under a temporary Zombie copy and Python <code>ActorCritic.prepare</code> at the Scry decision after
+Mirrorhall Mimic exploits itself.</p>
+
+<lf-diff path="managym/src/agent/effect_execution.rs" lines="2533-2626">
+  <lf-note line="2570">Positive controls: uncopied Cecil and a CR 707.8a transforming token copy still keep <code>Some("Cecil, Redeemed Paladin")</code>.</lf-note>
+  <lf-note line="2612">Asserts <code>back_face == None</code>, exact <code>catalog_copiable_row</code> hit/miss, and zero missing program tokens on both pending and departed frames.</lf-note>
 </lf-diff>
 
-<p><strong>2. Final-step removal via <code>FrameCompletion::Ability(PublicId)</code> and shared continuation walk.</strong>
-Activated and triggered root frames set <code>completion: FrameCompletion::Ability(id)</code>. When the frame's
-last instruction finishes (after <code>settle_event_boundary()</code> has seen the ability still on the stack),
-<code>run_payment_frame</code> removes that exact ID and restarts priority. <code>Game::resolution_continuation</code>
-unifies the outermost-first walk across v11, Scene, and hidden-card sampling, including callers saved during a
-CR 608.2g nested spell cast.</p>
+<lf-diff path="managym/src/scene/tests.rs" lines="37-85"></lf-diff>
 
-<lf-diff path="managym/src/flow/decision.rs" lines="101-118"></lf-diff>
-
-<lf-diff path="managym/src/flow/decision.rs" lines="1482-1497"></lf-diff>
-
-<lf-diff path="managym/src/flow/decision.rs" lines="2040-2051">
-  <lf-note line="2044">Removes by <code>PublicId</code> from the top (<code>rposition</code>), so a CR 608.2g spell cast above the ability stays on the stack.</lf-note>
-</lf-diff>
-
-<p><strong>3. Single ability exit and bounded spell copy lifetime.</strong>
-While a spell leaves the stack, <code>move_object_with_context</code> captures <code>SpellLki.copiable</code>
-(stripping mana receipts via <code>spent.without_mana()</code>) only if <code>trigger_names_spell</code> is true.
-When the last waiting or stacked trigger referring to that spell leaves via <code>remove_stack_ability</code>, the
-same predicate releases <code>copiable</code>—preventing expired copy records from keeping lands or targets
-distinguished in the interchangeable-object <em>reference census</em> (<code>interchangeable.rs</code>, which merges
-equivalent untapped lands during payment).</p>
-
-<lf-diff path="managym/src/flow/zones.rs" lines="915-937">
-  <lf-note line="930">Uses the same <code>trigger_names_spell</code> predicate for capture and release.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/zones.rs" lines="1286-1300">
-  <lf-note line="1293"><code>spent.without_mana()</code> keeps copied-spell choices without preserving original land-payment provenance; full mana spent remains in <code>SpellLki.spent</code>.</lf-note>
-</lf-diff>
-
-<p><strong>4. CR 603.8 state triggers without <code>resolving_state_trigger</code>.</strong>
-Because the resolving triggered ability remains in <code>stack_objects</code> until its final step,
-<code>state_trigger_waiting</code> checks only <code>unplaced_triggers()</code> and
-<code>stacked_triggers()</code>—removing the side field from <code>GameState</code>, <code>setup.rs</code>,
-<code>stabilization.rs</code>, <code>interchangeable.rs</code>, and <code>state/hash.rs</code>.</p>
-
-<lf-diff path="managym/src/flow/triggers.rs" lines="428-455"></lf-diff>
-
-<lf-diff path="managym/src/flow/triggers.rs" lines="2448-2466"></lf-diff>
-
-<p><strong>5. Policy, Scene, and decision-memory readers.</strong>
-v11 <code>effect_execution</code> emits <code>return: "finish ability"</code> plus a stack target reference on the
-root resolution frame (beside <code>"finish spell"</code>), and Scene links the prompt holder to the resolving
-ability's stack node with <code>AnswerLabel::Ability</code>. Decision memory already walked <code>stack_objects</code>
-unchanged, so committed choices during ability resolution now record the resolving ability's source in
-<code>DecisionRecord.response</code> just as they already did for resolving spells.</p>
-
-<lf-diff path="managym/src/agent/effect_execution.rs" lines="798-812"></lf-diff>
-
-<lf-diff path="managym/src/scene/execution.rs" lines="24-40"></lf-diff>
-
-<lf-file path="managym/src/agent/decision_memory.rs" lines="1076-1090"></lf-file>
+<lf-diff path="tests/model/test_copy_override_vocabulary.py"></lf-diff>
 
 <h2>3. Key data structures and APIs</h2>
 
-<ul>
-  <li><strong><code>FrameCompletion::Ability(PublicId)</code></strong> (<code>managym/src/flow/decision.rs</code>):
-  Root completion variant for resolving activated and triggered abilities. Adds 0 bytes to
-  <code>size_of::&lt;FrameCompletion&gt;()</code>. <code>FrameCompletion::Priority</code> remains for standalone root
-  frames not backed by a stack entry.</li>
-  <li><strong><code>GameState</code> inline footprint</strong> (<code>managym/src/flow/game.rs</code>):
-  Deleting <code>resolving_state_trigger: Option&lt;Box&lt;TriggeredAbilityOnStack&gt;&gt;</code> shrinks
-  <code>GameState</code> by 8 bytes (<code>3,536 → 3,528 B</code>, well under the 4,096 B ceiling).</li>
-  <li><strong><code>SpellLki.copiable: Option&lt;Arc&lt;CopiableSpell&gt;&gt;</code></strong>
-  (<code>managym/state/src/stack_object.rs</code>): Holds a departed spell's copiable face and choices (with
-  <code>spent.without_mana()</code>) only while <code>GameState::trigger_names_spell</code> is true; released by
-  <code>remove_stack_ability</code> and <code>exile_stack</code>. Original mana spent stays in
-  <code>SpellLki.spent</code>.</li>
-  <li><strong>v11 &amp; Scene token contracts:</strong> Adds one hashed execution string, <code>"finish ability"</code>
-  (<code>managym/src/agent/effect_execution.rs</code>, <code>managym/src/cards/token_renames.rs</code>), and one Scene
-  answer edge label, <code>AnswerLabel::Ability</code> (<code>managym/src/scene/words.rs</code>). No public Python
-  API or column layout changes; <code>scripts/public_api.py check</code> and <code>test_pinned_pilot.py</code>
-  both pass without re-recording the pilot.</li>
-  <li><strong>Canonical hash contract</strong> (<code>managym/src/state/hash.rs</code>):
-  <code>MATCH_STATE_HASH_VERSION</code> stays at <code>42</code>; removing an omitted-when-<code>None</code> field
-  leaves every non-suspended state hash byte-identical. Only suspended ability-resolution checkpoints change.</li>
-  <li><strong>Conformance &amp; performance receipts:</strong>
-    <ul>
-      <li><code>conformance/semantic-kernel-w17-v6/evidence-hob-2-play-permissions-ability-resolution.json</code>:
-      11 of 14 trace digests move at suspended ability choices; all 2,810 commands, outcomes, and terminal hashes match
-      <code>main</code>.</li>
-      <li><code>conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-hob-2-play-permissions.json</code> and
-      <code>conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-hob-2-play-permissions.json</code>:
-      All 174 Commands, offers, events, viewer 1 digests, and terminal rules witness
-      (<code data-no-check>da49eebd…26b9f</code>) match <code>main</code>. Differs at 4 suspended choices (revisions 53, 66,
-      71, 90), 2 program inventory rows (Water Tribe Rallier at 66, Compassionate Healer at 71), and 4 decision-memory
-      records (23, 27, 32, 39) naming the resolving ability, which shifts viewer 0's live digests from revision 53 to
-      terminal.</li>
-      <li><code>managym/perf/baseline.json</code>: Updated in <code>46e8146261</code> from CI run
-      <a href="https://github.com/loopflowstudio/manabot/actions/runs/47462060668">47462060668</a>
-      (<code>a4cecfce85</code>).</li>
-    </ul>
-  </li>
-</ul>
+<p>No published Python API, wire schema, observation buffer layout, <code>content_digest</code>,
+<code>record_token_keys</code>, or <code>token_embedding</code> shape changed. The internal Rust types governing
+runtime copy serialization are:</p>
 
-<h2>4. Engine performance diagnosis</h2>
+<lf-file path="managym/state/src/game_object.rs" lines="302-315"></lf-file>
 
-<p>CI <a href="https://github.com/loopflowstudio/manabot/actions/runs/47462060668/job/145489803302">Engine Budget
-run 47462060668</a> compared candidate <code>a4cecfce85</code> (byte-for-byte identical engine to PR HEAD; later
-commits touch only tests, baseline, and scratch notes) against the committed Dec 3 reference
-<code>7b6a7834c</code> on <code>ubuntu-24.04</code> (AMD EPYC 9V45, 4 vCPU, C/R/R/C median):</p>
+<lf-file path="managym/state/src/game_object.rs" lines="1065-1068"></lf-file>
 
 <table>
   <thead>
-    <tr>
-      <th>Metric</th>
-      <th>Ref <code>7b6a7834c</code></th>
-      <th>Main <code>31a2adc5c</code> (run 47459917320)</th>
-      <th>MTG-683 <code>a4cecfce85</code> (run 47462060668)</th>
-      <th>vs. Ref (10% budget)</th>
-      <th>Est. MTG-683 vs. Main</th>
-    </tr>
+    <tr><th>Type / Method</th><th>Location</th><th>Contract</th></tr>
   </thead>
   <tbody>
     <tr>
-      <td><code>bench_steps</code> throughput</td>
-      <td>35,609.4/s</td>
-      <td>-5.00% (30,619.8 → 29,087.4/s)</td>
-      <td>33,423.9/s</td>
-      <td><strong>-6.14%</strong> (ok)</td>
-      <td>~-1.1%</td>
+      <td><code>ContentPack::object_row</code> / <code>object_row_with_faces</code></td>
+      <td><code>managym/src/cards/content_pack.rs:649-667</code></td>
+      <td>Produces a runtime <code>ObjectDefinition</code>. Emits <code>back_face: Some(faces.back.1.name)</code> only when <code>!faces.back_up &amp;&amp; !object.copy_overrides_faces()</code>; otherwise <code>None</code>.</td>
     </tr>
     <tr>
-      <td><code>bench_search</code> total</td>
-      <td>60.171 s</td>
-      <td>+4.38% (69.537 → 72.581 s)</td>
-      <td>64.086 s</td>
-      <td><strong>+6.51%</strong> (ok)</td>
-      <td>~+2.1%</td>
+      <td><code>ContentPack::copiable_values</code></td>
+      <td><code>managym/src/cards/content_pack.rs:669-678</code></td>
+      <td>Snapshots an object's <code>CopiableValues</code> using one <code>transforming_faces</code> lookup shared between <code>definition</code> and <code>faces</code>.</td>
     </tr>
     <tr>
-      <td><code>bench_search</code> worst reply</td>
-      <td>1.524 s</td>
-      <td>+4.66% (1.694 → 1.773 s)</td>
-      <td>1.562 s</td>
-      <td><strong>+2.48%</strong> (ok)</td>
-      <td>-2.2%</td>
+      <td><code>ContentPack::catalog_copiable_row</code></td>
+      <td><code>managym/src/cards/content_pack.rs:682-707</code></td>
+      <td>Matches <code>CopiableValues</code> to a catalog <code>CardDefId</code> when <code>back_face</code> and exception-applied printed characteristics match (compact fast path for v11).</td>
     </tr>
     <tr>
-      <td><code>bench_steps</code> count / digest</td>
-      <td>117,146 / <code>14376018159429316568</code></td>
-      <td>unchanged</td>
-      <td>117,147 / <code>1676816197134017414</code></td>
-      <td>moved (+1 step)</td>
-      <td>moved (+1 step)</td>
+      <td><code>TokenWriter::serialize_str</code></td>
+      <td><code>managym/src/cards/tokens.rs:511-535</code></td>
+      <td>Maps <code>CARD_NAME_FIELDS</code> (including <code>back_face</code>) to <code>TokenKind::DefinitionRef</code> via <code>pack.definition_id</code> and fails fast with <code>ContentError</code> if absent.</td>
     </tr>
   </tbody>
 </table>
 
-<p><strong>Separating inherited <code>main</code> overhead from MTG-683 and trajectory shifts:</strong></p>
+<h2>4. Trade-offs, engine performance, and invariants going forward</h2>
+
+<h3>Engine Budget diagnosis</h3>
+
+<p>Paired CI run <a href="https://github.com/loopflowstudio/manabot/actions/runs/47467305810/job/145507231618">47467305810</a>
+compared candidate <code>12e1790ebf</code> against reference <code>a4cecfce85</code> rebuilt on the same runner
+(<code>GitHub-hosted ubuntu-24.04, AMD EPYC 9V74 80-Core Processor (4 vCPU), release</code>, 10% tolerance):</p>
+
+<table>
+  <thead>
+    <tr><th>Metric</th><th>Reference (<code>a4cecfce85</code>)</th><th>Candidate (<code>12e1790ebf</code>)</th><th>Delta</th><th>Result</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Steps throughput (512 games, 117,147 steps)</td><td>23,284.1 /s</td><td>23,540.9 /s</td><td>+1.10% (faster)</td><td>ok</td></tr>
+    <tr><td>Search total (3 seeds)</td><td>90.557 s</td><td>90.288 s</td><td>−0.30% (faster)</td><td>ok</td></tr>
+    <tr><td>Search worst reply</td><td>2.197 s</td><td>2.194 s</td><td>−0.14% (faster)</td><td>ok</td></tr>
+    <tr><td><code>bench_steps</code> digest</td><td><code>1676816197134017414</code></td><td><code>1676816197134017414</code></td><td>unchanged</td><td>ok</td></tr>
+    <tr><td><code>bench_search</code> seeds 1 / 2 / 3 digests</td><td>567219… / 182230… / 948102…</td><td>567219… / 182230… / 948102…</td><td>0 of 3 changed</td><td>ok</td></tr>
+  </tbody>
+</table>
+
+<p><strong>Hot-path and allocation impact:</strong> Strictly less work on every path touched.
+<code>ContentPack::copiable_values</code> eliminates a duplicate <code>transforming_faces</code> lookup and
+<code>TransformingFaces</code> clone; <code>catalog_faces</code> borrows <code>&amp;Arc&lt;PrintedCharacteristics&gt;</code>
+instead of cloning before checking <code>back_face_row</code>; and overriding DFC copies skip both
+<code>card.name.clone()</code> and the fallback inline <code>CardDefinition</code> serialization for single-faced,
+token, and back-face targets. Because the curated benchmark decks (UR Lessons vs. GW Allies) contain no double-faced
+copy hosts, all benchmark digests are byte-identical and <code>managym/perf/baseline.json</code> stays unchanged.</p>
+
+<h3>Exhaustive runtime <code>DefinitionRef</code> audit</h3>
+
+<p>Probing <code>catalog_tokens(default_content_pack())</code> showed 1,935 catalog rows and 179 printed
+<code>DefinitionRef</code>s, with zero <code>BackFace</code>, <code>Token</code>, <code>Emblem</code>, or
+<code>MeldResult</code> rows absent from <code>catalog_tokens()</code> (the brief's note about 4 FRA land back faces
+was stale on base; <code>managym/cards/src/fra.rs</code> defines no <code>back_face</code> rows). All seven
+<code>DefinitionRef</code>-emitting fields in <code>TokenWriter::serialize_str</code> (<code>back_face</code>,
+<code>token_name</code>, <code>emblem_key</code>, <code>partner</code>, <code>fronts</code>, <code>result</code>,
+<code>named</code>) and every runtime token writer were audited; <code>object_row</code>'s <code>back_face</code>
+branch was the sole defect.</p>
+
+<h3>Settled defaults and alternatives passed over</h3>
+
 <ul>
-  <li><strong>Most of the -6.14% / +6.51% delta was already on <code>main</code>.</strong> Because
-  <code>baseline.json</code> still pointed to Dec 3's <code>7b6a7834c</code>, <code>main</code> at our base commit
-  <code>31a2adc5c3</code> (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47459917320">run
-  47459917320</a>, after play permissions <code>bb1a42a139</code> and HOB 2 <code>196824659b</code>) already ran at
-  -5.00% steps/s and +4.38% search total against <code>7b6a7834c</code>. MTG-683's incremental cost on top of
-  <code>main</code> is ~-1.1% steps/s and ~+2.1% search total, matching Pass 5's same-host M4 Max paired run
-  against <code>8936514ea</code> (+0.18% steps/s <code>48,677 → 48,767</code>, +1.99% search total
-  <code>40.870 → 41.685 s</code>, +3.6% worst reply <code>0.993 → 1.029 s</code>, peak RSS 35.9 MiB).</li>
-  <li><strong>Per-seed / per-sim breakdown in run 47462060668:</strong>
-    <ul>
-      <li><em>Seed 1</em> (digest <code>10922039126271956452 → 5672197869059552103</code>): <code>8,640 → 8,640</code>
-      simulations with <strong>0/40</strong> action-count changes; total <code>28.052 → 29.539 s</code> (+5.30%),
-      <code>3.247 → 3.419 ms/sim</code> (+5.30%), worst <code>1.524 → 1.562 s</code> (+2.48%). Pure per-sim cost
-      (mostly inherited from <code>main</code>, plus ~+0.9% from cloning abilities in
-      <code>resolve_top_of_stack</code> and <code>remove_stack_ability</code>).</li>
-      <li><em>Seed 2</em> (digest <code>8584956419611041454 → 18223045793411486107</code>): identical prefix
-      decisions <code>[0..30)</code> are +6.88% (<code>14.084 → 15.053 s</code>). Decisions 30, 31, 35, 36, and 38
-      shift action counts after expired <code>SpellLki.copiable</code> stops splitting interchangeable lands/targets;
-      total simulations <em>drop</em> -1.74% (<code>7,360 → 7,232</code>), while total time rises +7.65%
-      (<code>16.749 → 18.030 s</code>, <code>2.276 → 2.493 ms/sim</code>, +9.55%).</li>
-      <li><em>Seed 3</em> (digest <code>2451713630975542384 → 9481023092729342986</code>): identical prefix
-      decisions <code>[0..33)</code> are +4.27% (<code>13.412 → 13.984 s</code>). Decisions 33, 38, and 39 diverge
-      (decision 39 widens 2 → 4 actions, <code>0.204 → 0.616 s</code>); simulations drop -0.94%
-      (<code>6,784 → 6,720</code>), total +7.47% (<code>15.369 → 16.517 s</code>, <code>2.265 → 2.458 ms/sim</code>,
-      +8.49%).</li>
-    </ul>
-  </li>
-  <li><strong>100% digest attribution:</strong> Pass 5's <code>dead-copy</code> control (base + ignoring expired
-  <code>SpellLki.copiable</code> in the payment census) reproduced all 512 step games (117,147 steps, digest
-  <code>1676816197134017414</code>) and all three search digests. Dropping dead mana receipts alone explains step
-  seed 30 and search seed 1; search seeds 2–3 also depend on nonland targets held in expired copy records.</li>
-  <li><strong>Hot-path &amp; allocation changes:</strong> <code>GameState</code> shrinks 8 bytes; non-suspended
-  <code>bench_footprint exact</code> clones show zero extra allocations or bytes; suspended ability clones
-  (Mazemind Tome scry) add +2 allocations / +1,416 bytes per clone because the ability stays on
-  <code>stack_objects</code>. Pass 1 tested an abilities-only borrow in <code>resolve_top_of_stack</code> and saw
-  worst-reply regress on M4 Max (<code>1.265 → 1.458 s</code>), so the clone was kept and full-variant borrowing was
-  filed separately as <code>85e835</code>.</li>
+  <li><strong>Fix the producer rather than widening <code>record_vocabulary.rs</code>:</strong> Registering all 1,935
+  <code>CardDefId</code>s would add ~1,756 unused embedding rows, break existing checkpoints
+  (<code>fra-vow@40903</code>, <code>curriculum-s2-vow@40902</code>, pinned pilot), still panic on token/manifest/renamed
+  targets absent from <code>cards_by_name</code>, and collide with MTG-736 (PR #763).</li>
+  <li><strong>Emit <code>back_face: None</code> rather than <code>faces.back.1.name</code>:</strong> Under an overriding
+  copy the card's printed back face (e.g., <em>Ghastly Mimicry</em>) is covered, not exposed, and emitting it would
+  still defeat <code>catalog_copiable_row</code> on every single-faced target.</li>
+  <li><strong>Keep <code>TokenWriter::serialize_str</code> fail-fast:</strong> Coercing unknown card names to
+  <code>Text</code> or <code>Null</code> would hide real catalog errors instead of fixing broken producers.</li>
+  <li><strong>Keep the catalog-invariant test dropped:</strong> Concept review and headless realign dropped the
+  plan's extra <code>Token</code>/<code>Emblem</code>/<code>MeldResult</code>/<code>BackFace</code> subset test because
+  it would not have caught this runtime defect, fails whenever a token is registered before its creator card, and
+  MTG-736 (#763) already owns exhaustive runtime program vocabulary enforcement.</li>
 </ul>
 
-<h2>5. Trade-offs and invariants going forward</h2>
+<h3>Behavior changed on purpose &amp; invariants going forward</h3>
 
 <ul>
-  <li><strong>Settled defaults kept on this branch:</strong>
-    <ul>
-      <li><em><code>"finish ability"</code> token + Scene edge:</em> Names which stack row owns the root resolution
-      frame when a CR 608.2g spell sits above it or two triggers share a source, matching <code>"finish spell"</code>.
-      Cost: one hashed name in <code>effect_execution</code>; pinned v11 pilot stayed green without re-recording.</li>
-      <li><em>No hash version bump:</em> Kept <code>MATCH_STATE_HASH_VERSION = 42</code> and clarified
-      <code>state/hash.rs</code>'s comment because removing an <code>Option</code> omitted when <code>None</code> leaves
-      all non-suspended hashes byte-identical.</li>
-      <li><em>Clone resolving abilities:</em> Matches spells and avoids premature spell-path churn; an
-      abilities-only borrow regressed worst-reply in Pass 1.</li>
-      <li><em>Copy lifetime via <code>trigger_names_spell</code> + mana-free <code>SpellLki.copiable</code>:</em>
-      Avoids reshaping <code>TriggeredAbilityOnStack</code> ahead of MTG-625 while keeping Ward + Teach by Example
-      and equal-Forest payment collapsing accurate.</li>
-      <li><em>Adopted Academy receipts &amp; Engine Budget baseline:</em> Decision memory recording the resolving
-      ability matches spells and gives truthful history; adopting <code>a4cecfce85</code> in <code>46e8146261</code>
-      unblocks CI with all timings inside 10% and every digest change attributed.</li>
-    </ul>
-  </li>
-  <li><strong>Invariants going forward:</strong>
-    <ul>
-      <li><code>GameState::stack_objects</code> is the sole authority for resolving spells and abilities; every ability
-      exit except <code>exile_stack</code> goes through <code>remove_stack_ability</code>.</li>
-      <li><code>GameState::trigger_names_spell</code> is the sole capture and release predicate for
-      <code>SpellLki.copiable</code> until MTG-625 moves copy data onto triggers.</li>
-      <li>Every stack reader (v11, Scene, decision memory, Academy, snapshots) observes the resolving ability during
-      suspended choices.</li>
-    </ul>
-  </li>
-  <li><strong>Security surface:</strong> None touched (rules engine, observation encoders, conformance receipts, and
-  tests only; no auth, credentials, outbound telemetry, untrusted input, or deployment changes).</li>
+  <li><strong>Intentional change:</strong> The v11 token stream and non-card canonical state hash change only for a
+  double-faced permanent under an overriding copy effect. Uncopied transforming permanents and CR 707.8a transforming
+  token copies keep <code>back_face: Some(faces.back.1.name)</code> on their front face.</li>
+  <li><strong>Coordination boundary:</strong> <code>managym/src/agent/record_vocabulary.rs</code> and
+  <code>tests/model/test_effect_vocabulary.py</code> were deliberately left untouched so PR #764 merges cleanly beside
+  MTG-736 (#763).</li>
+  <li><strong>Security and privacy:</strong> No auth, credentials, telemetry, untrusted input, or viewer-privacy changes
+  (<code>transforming_faces</code> already returns <code>None</code> for face-down objects). <code>lf security-review</code>
+  is not needed.</li>
 </ul>
 
-<h2>6. Findings left outside this PR</h2>
+<h2>5. Findings left outside this PR</h2>
 
-<lf-component name="decision" id="f1" title="1. Academy History says 'resolved' and stack rail says 'resolves next' while a mid-resolution choice is open" recommendation="File Task">
-  <p><strong>Filed locally as <code>c37618</code> (<code>academy</code> wave; sync with
-  <code>lf task sync c37618</code>).</strong> During Veteran Motorist's Scry 2 and Mazemind Tome's Scry 1, History
-  already displays past-tense <em>"Veteran Motorist's trigger resolved"</em> (emitted by
-  <code>presentation_resolving</code> when resolution starts) directly above <em>"On the stack · 1 — … resolves
-  next"</em>. Spells already had this contradiction; CR 608.2 ability stack residency exposes it on every pausing
-  ability. Changing it alters History presentation and rail copy across spells and abilities, so it belongs in its
-  own Academy Task.</p>
+<lf-component name="decision" id="f1" title="1. Serialize runtime back_face from faces.back.0 instead of by name (filed locally as abfe44)" recommendation="File Task">
+<p><code>CopiableValues.definition.back_face</code> is derived from <code>faces</code> and
+<code>copy_overrides_faces</code> already present in <code>CopiableValues</code>, and <code>TokenWriter</code> immediately
+looks that name string back up via <code>pack.definition_id(name)</code> to recover the <code>CardDefId</code> that
+<code>faces.back.0</code> already holds. Serializing from <code>faces.back.0</code> removes the name round-trip,
+eliminates the latent hazard if two back faces ever share a printed name, and lets <code>catalog_copiable_row</code>
+match a Mimic copying another front-face-up DFC (such as Cecil, Dark Knight) instead of dumping an inline definition.</p>
+<p><strong>Why outside PR #764:</strong> It moves the token stream and non-card state digests for transforming tokens,
+requiring an Engine Budget baseline adoption and pinned-pilot verification. Filed locally in the <code>engine</code>
+wave as <code data-no-check>abfe44</code> (pending <code>lf task sync abfe44</code>); fold into or coordinate with a
+change that already moves those digests if convenient.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Borrow instead of cloning StackObject across all three variants in resolve_top_of_stack" recommendation="File Task">
-  <p><strong>Filed locally as <code>85e835</code> (<code>engine</code> wave, run with
-  <code>--graph engine-performance</code>; sync with <code>lf task sync 85e835</code>).</strong>
-  <code>resolve_top_of_stack</code> clones spells and abilities so they stay on <code>stack_objects</code> during
-  resolution. Pass 1's abilities-only borrow regressed worst-reply on M4 Max (1.265 → 1.458 s), so removing the clone
-  needs a dedicated before/after measurement across spells and abilities together.</p>
+<lf-component name="decision" id="f2" title="2. Token copy of an overriding double-faced copy (CR 707.8a vs 707.2) (filed locally as 6a28f7)" recommendation="File Task">
+<p>In <code>managym/state/src/game_object.rs</code> (<code>Object::from_copiable_values</code>, lines 823–847),
+creating a token copy of Mirrorhall Mimic while it is copying Stitched Assistant retains the Mimic's physical
+<code>faces</code> and sets <code>backing = Some(faces.front)</code> alongside <code>copy_overrides_faces</code>.
+Whether CR 707.8a and CR 707.2 instead require a plain single-faced Stitched Assistant token (with no Mimic/Ghastly
+Mimicry faces behind it) is a separate rules outcome; PR #764 only asserts that the current shape encodes without
+crashing.</p>
+<p><strong>Why outside PR #764:</strong> Rules behavior change outside this serialization hotfix. Filed locally in the
+<code>engine</code> wave as <code data-no-check>6a28f7</code> (pending <code>lf task sync 6a28f7</code>).</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Move Arc&lt;CopiableSpell&gt; onto TriggeredAbilityOnStack / PendingTrigger" recommendation="Drop">
-  <p><strong>Already tracked in <code>MTG-625</code>'s brief (no duplicate Task filed).</strong> Carrying copy data on
-  the trigger makes its lifetime match the trigger by construction—deleting <code>SpellLki.copiable</code>, the
-  capture/release scans, and the speculative edge case where a targeted/modal trigger discarded in
-  <code>flush_triggers</code> never passes <code>remove_stack_ability</code>.</p>
+<lf-component name="decision" id="f3" title="3. Catalog-invariant test (BackFace/Token/Emblem/MeldResult subset of printed DefinitionRefs)" recommendation="Drop">
+<p>Dropped during plan-stage concept review and headless realign. It was not in the brief, would not have caught
+MTG-746 (which emitted a front-face <code>DefinitionKind::Card</code> name), breaks when a token is registered before
+the card that creates it, and overlaps with MTG-736 (#763)'s exhaustive vocabulary checks. Kept dropped.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Minor deferred cleanups (62 unit-test sites, narrow capture, spell_lki growth, semantic labels, third reader)" recommendation="Drop">
-  <p>Dropped cleanly: converting the 62 standalone <code>EffectFrame::new</code> sites in
-  <code>resolution_tests.rs</code> is churn without behavior; narrowing copy capture to copy-capable triggers still
-  needs release and saves only one <code>Arc</code> during ward resolution; <code>spell_lki</code> growth has no
-  footprint evidence pointing at it; <code>ScryKeep</code>/<code>ScryBottom</code> raw semantic labels predate this
-  change (Academy renders readable copy); and v11/Scene already share <code>Game::resolution_continuation()</code>
-  (add a dedicated <code>Game</code> query only if a third resolving-ability reader appears).</p>
-</lf-component>
+<h2>6. Questions</h2>
 
-<h2>7. Questions</h2>
-
-<div data-choice="q1" data-label="1. Engine Budget baseline adoption (46e8146261)">
-  <p>1. Keep the adopted Engine Budget baseline (<code>managym/perf/baseline.json</code> at <code>a4cecfce85</code>,
-  CI run 47462060668: -6.14% steps/s and +6.51% search total vs. Dec 3's <code>7b6a7834c</code>, of which -5.00% /
-  +4.38% came from <code>main</code> before MTG-683)?</p>
-  <button data-value="a">1a. Keep adopted baseline (taken headless)</button>
-  <button data-value="b">1b. Revert baseline and optimize before merging (~-1.1% steps / ~+2.1% search delta)</button>
+<div data-choice="q1" data-label="1. Back face serialized by id (Task abfe44)">
+  <p><strong>1. Back face serialized by <code>faces.back.0</code> instead of name:</strong></p>
+  <button data-value="1a">1a — Keep Task abfe44 and sync to Linear (removes name lookup and lets DFC-copying-DFC hit catalog_copiable_row; costs one future digest/baseline update)</button>
+  <button data-value="1b">1b — Drop Task abfe44 (keep name-based lookup; zero future digest churn unless two back faces ever share a name)</button>
 </div>
 
-<div data-choice="q2" data-label="2. Decision memory &amp; Academy receipts">
-  <p>2. Keep the re-recorded Academy authority and parity receipts where <code>DecisionRecord.response</code> records
-  the resolving ability (matching spells; shifts viewer 0's live digest from revision 53 to terminal)?</p>
-  <button data-value="a">2a. Keep three-part re-recording (taken headless)</button>
-  <button data-value="b">2b. Filter resolving abilities/spells out of DecisionRecord.response</button>
+<div data-choice="q2" data-label="2. Token copy of an overriding double-faced copy (Task 6a28f7)">
+  <p><strong>2. Token copy of Mirrorhall Mimic-as-Stitched-Assistant (CR 707.8a vs 707.2):</strong></p>
+  <button data-value="2a">2a — Keep Task 6a28f7 and sync to Linear (audit CR 707.8a/707.2 so token copies of overriding DFC copies drop the Mimic's uncopied physical faces if rules require)</button>
+  <button data-value="2b">2b — Close Task 6a28f7 (accept retaining the Mimic's faces behind copy_overrides_faces on such tokens)</button>
 </div>
 
-<div data-choice="q3" data-label="3. v11 finish-ability token">
-  <p>3. Keep the new v11 hashed execution name <code>"finish ability"</code> + stack target reference (matching
-  <code>"finish spell"</code>; pinned v11 pilot stayed green)?</p>
-  <button data-value="a">3a. Keep "finish ability" and Scene Ability link (taken headless)</button>
-  <button data-value="b">3b. Omit the completion token so resolving abilities emit no return fact</button>
-</div>
-
-<div data-choice="q4" data-label="4. Follow-up Tasks filed headless">
-  <p>4. Keep both follow-up Tasks filed locally (<code>c37618</code> for Academy History/stack-rail wording and
-  <code>85e835</code> for measuring <code>resolve_top_of_stack</code> borrowing)?</p>
-  <button data-value="a">4a. Keep both and sync to Linear (taken headless)</button>
-  <button data-value="b">4b. Keep c37618 only, drop 85e835</button>
-  <button data-value="c">4c. Drop both</button>
+<div data-choice="q3" data-label="3. Catalog-invariant test for BackFace/Token/Emblem/MeldResult">
+  <p><strong>3. Catalog-invariant test dropped in plan review:</strong></p>
+  <button data-value="3a">3a — Keep dropped (current default; relies on debug TokenWriter guards and MTG-736, avoids breaking token-first card authoring)</button>
+  <button data-value="3b">3b — Restore in a follow-up PR (adds an upfront test failure if a card batch registers an unreferenced token/emblem/back face)</button>
 </div>
