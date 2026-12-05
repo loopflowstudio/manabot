@@ -1,6 +1,6 @@
 # MTG-691 batch closure screen
 
-The finding design is in [the report](../../experiments/reports/tla_batch_closure.md). The next Graph step runs the four declared learners from the design commit under the shared $25 limit. Pair GPU class and occupancy by seed. Score both clocks and both sets on owned `mini-r2`; complete all evaluations before publication. The standing recipe decision is pending those results.
+The finding design is in [the report](../../experiments/reports/tla_batch_closure.md). Etude admitted the four learners at `089437cc159e` under the shared $25 limit. Both exact-quota learners reached u800. The 40902 control passed its matched-time checkpoint and remains in training. Colab left the 40901 control with an unconfirmed create and no CU rate. Its cancellation is recorded. Reconcile that allocation in Etude before resuming the same control ID. [Rental safeguards](loopflow://etude/task/1921b4) Pair GPU class and occupancy by seed. Score both clocks and both sets on owned `mini-r2`; complete all evaluations before publication. The standing recipe decision is pending those results.
 
 ---
 

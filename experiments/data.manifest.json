@@ -48990,6 +48990,10 @@
    "sha256": "7d4e2830d1b0baf6ecce908238955c59d0602767a2801fa5fe7c85c68c94aac8",
    "bytes": 12083
   },
+  "experiments/data/mtg691/evaluations/closure-fdn-native-v4-exact-quota-40902-u800.csv.gz": {
+   "sha256": "cd293345f4e1adc3f9475ce91ccd48fad86adf40105de502676d5ca4068c1fb9",
+   "bytes": 12085
+  },
   "experiments/data/mtg691/evaluations/closure-tla-early-native-v4-complete-games-40902-u100.csv.gz": {
    "sha256": "b5f87704978b7352c4b9b5f8e73a9e06bbd2436437cce7a1c1d43a53b2126804",
    "bytes": 2940
@@ -49005,6 +49009,10 @@
   "experiments/data/mtg691/evaluations/closure-tla-native-v4-exact-quota-40901-u800.csv.gz": {
    "sha256": "8225d7f905cc761bd204f26bfd4330e9478b01e1821f1e92e193b2c25e2b418a",
    "bytes": 12071
+  },
+  "experiments/data/mtg691/evaluations/closure-tla-native-v4-exact-quota-40902-u800.csv.gz": {
+   "sha256": "7599a5731622afd2525c2847749b67706c2d9f624d6f1f548de2d000e51259ad",
+   "bytes": 12082
   },
   "experiments/data/mtg691/evaluations/failures/evals-9ee65aacf224/fdn-102/candidate__opponent.54101.2.jsonl": {
    "sha256": "0487c3b36346bbe8346cba8a905359801023cb12f48507c8f3083cba55c38b2f",
