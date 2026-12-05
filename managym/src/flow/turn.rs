@@ -312,19 +312,14 @@ impl Bending {
     pub const ALL: [Bending; 4] = [Bending::Water, Bending::Earth, Bending::Fire, Bending::Air];
 }
 
-/// Each object in a hit names its exact battlefield appearance (CR 400.7).
+/// Damage one permanent dealt another this turn. Each names its exact
+/// battlefield appearance (CR 400.7). Combat damage to players is
+/// [`TurnState::combat_hit_sources`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 struct DamagePair(
     #[serde(serialize_with = "crate::state::game_object::exact")] ObjectId,
-    DamageRecipient,
+    #[serde(serialize_with = "crate::state::game_object::exact")] ObjectId,
 );
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
-#[serde(untagged)]
-enum DamageRecipient {
-    Permanent(#[serde(serialize_with = "crate::state::game_object::exact")] ObjectId),
-    CombatPlayer(PlayerId),
-}
 
 /// Sorted by source then recipient, so each source's hits form one slice.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
@@ -332,34 +327,14 @@ pub struct DamageHistory(Vec<DamagePair>);
 
 impl DamageHistory {
     pub fn record(&mut self, source: ObjectId, recipient: ObjectId) {
-        self.insert(DamagePair(source, DamageRecipient::Permanent(recipient)));
-    }
-
-    pub fn record_combat_player(&mut self, source: ObjectId, player: PlayerId) {
-        self.insert(DamagePair(source, DamageRecipient::CombatPlayer(player)));
-    }
-
-    pub fn combat_players(&self, source: ObjectId) -> impl Iterator<Item = PlayerId> + '_ {
-        let first = DamagePair(source, DamageRecipient::CombatPlayer(PlayerId(0)));
-        let start = self.0.partition_point(|pair| *pair < first);
-        self.0[start..].iter().map_while(move |pair| match pair {
-            DamagePair(object, DamageRecipient::CombatPlayer(player)) if *object == source => {
-                Some(*player)
-            }
-            _ => None,
-        })
-    }
-
-    fn insert(&mut self, pair: DamagePair) {
+        let pair = DamagePair(source, recipient);
         if let Err(index) = self.0.binary_search(&pair) {
             self.0.insert(index, pair);
         }
     }
 
     pub fn contains(&self, source: ObjectId, recipient: ObjectId) -> bool {
-        self.0
-            .binary_search(&DamagePair(source, DamageRecipient::Permanent(recipient)))
-            .is_ok()
+        self.0.binary_search(&DamagePair(source, recipient)).is_ok()
     }
 
     pub fn recipients(&self, source: ObjectId) -> impl Iterator<Item = ObjectId> + '_ {
@@ -367,25 +342,19 @@ impl DamageHistory {
         self.0[start..]
             .iter()
             .take_while(move |pair| pair.0 == source)
-            .filter_map(|pair| match pair.1 {
-                DamageRecipient::Permanent(object) => Some(object),
-                DamageRecipient::CombatPlayer(_) => None,
-            })
+            .map(|pair| pair.1)
     }
 
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
-    /// Visit every `ObjectId` (source or permanent recipient) recorded in this
-    /// turn's damage history.
+    /// Visit every `ObjectId` (source or recipient) recorded in this turn's
+    /// damage history.
     pub(crate) fn visit_objects(&self, mut visit: impl FnMut(ObjectId)) {
         for DamagePair(source, recipient) in &self.0 {
             visit(*source);
-            match recipient {
-                DamageRecipient::Permanent(object) => visit(*object),
-                DamageRecipient::CombatPlayer(_) => {}
-            }
+            visit(*recipient);
         }
     }
 }
@@ -583,6 +552,21 @@ impl TurnState {
     /// Own turns begun, including the current turn, with both seats at zero during opening.
     pub fn own_turn_round(&self, seat: usize) -> u32 {
         self.turns_completed[seat] + u32::from(self.turn_number > 0 && self.active_player.0 == seat)
+    }
+
+    /// Players this exact source appearance dealt combat damage to this
+    /// turn, in seat order. A later appearance of the same card is a new
+    /// object with no hits (CR 400.7).
+    pub fn combat_players(&self, source: ObjectId) -> Vec<PlayerId> {
+        let mut players: Vec<PlayerId> = self
+            .combat_hit_sources
+            .iter()
+            .filter(|hit| hit.source.object == source)
+            .map(|hit| hit.player)
+            .collect();
+        players.sort_unstable();
+        players.dedup();
+        players
     }
 
     pub(super) fn casts_mut(&mut self) -> &mut TurnCasts {

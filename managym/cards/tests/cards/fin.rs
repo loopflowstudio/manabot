@@ -1673,10 +1673,25 @@ fn blitzball_taps_for_any_color_and_draws_only_after_a_legendary_combat_hit() {
         assert_eq!(sources, [(freya_key as f32 + 1., 1.)]);
     }
 
+    let combat_hits = |s: &Scenario, id: PermanentId| {
+        Observation::for_player(s.game(), PlayerId(0))
+            .agent_permanents
+            .into_iter()
+            .find(|row| row.id == permanent(s, id).id.0 as i32)
+            .map(|row| row.combat_damage_to_players)
+            .unwrap()
+    };
+    assert_eq!(combat_hits(&s, freya), [1]);
+
     // Freya's damage-time characteristics still count after she leaves
     // (CR 608.2h): the record is what dealt the damage, not what exists now.
+    // Her return is a new object that has dealt no combat damage (CR 400.7).
     let freya_object = permanent(&s, freya).object;
-    move_card(&mut s, freya_object, ZoneType::Graveyard);
+    let in_graveyard = move_card(&mut s, freya_object, ZoneType::Graveyard);
+    let returned = move_card(&mut s, in_graveyard, ZoneType::Battlefield);
+    let returned = permanent_of(&s, returned).unwrap();
+    assert_ne!(returned, freya);
+    assert!(combat_hits(&s, returned).is_empty());
     assert!(offers_ability(&mut s, ball, 1));
     let hand_before = hand(&s, 0).len();
     let ball_object = permanent(&s, ball).object;

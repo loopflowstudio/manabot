@@ -1954,16 +1954,13 @@ impl Observation {
             dealt_damage_this_turn: permanent.damage_history.taken_this_turn(),
             attacked_this_turn: game.state.turn.attack_count(permanent.object) > 0,
             entered_this_turn: permanent.entered_this_turn(game.state.turn.turn_number),
-            combat_damage_to_players: if game.state.turn.damage_pairs.is_empty() {
-                Vec::new()
-            } else {
-                game.state
-                    .turn
-                    .damage_pairs
-                    .combat_players(permanent.object)
-                    .map(|p| p.0)
-                    .collect()
-            },
+            combat_damage_to_players: game
+                .state
+                .turn
+                .combat_players(permanent.object)
+                .into_iter()
+                .map(|p| p.0)
+                .collect(),
             damaged_permanents: if game.state.turn.damage_pairs.is_empty() {
                 Vec::new()
             } else {
@@ -2163,8 +2160,8 @@ impl Observation {
                 StackObject::ActivatedAbility(a) => game
                     .state
                     .turn
-                    .damage_pairs
                     .combat_players(a.source_object())
+                    .into_iter()
                     .map(|p| p.0)
                     .collect(),
                 _ => Vec::new(),

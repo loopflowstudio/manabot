@@ -146,10 +146,14 @@ impl Game {
                         recipient: player,
                         amount,
                     });
-                    self.state
-                        .damage_history_mut()
-                        .record_combat_player(source, player);
-                    if let Some(source) = self.snapshot_current_permanent(source) {
+                    // Combat damage comes only from creatures on the
+                    // battlefield (CR 510.1), so the source has a snapshot.
+                    let snapshot = self.snapshot_current_permanent(source);
+                    debug_assert!(
+                        snapshot.is_some(),
+                        "combat source {source:?} off battlefield"
+                    );
+                    if let Some(source) = snapshot {
                         self.state
                             .record_combat_hit_source(super::turn::CombatHitSource {
                                 player,

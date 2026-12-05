@@ -4688,10 +4688,9 @@ impl Game {
                 [chosen, None]
             }
             Scope::DamagedBySourceInCombat => {
-                let mut hit = source
-                    .into_iter()
-                    .flat_map(|source| self.state.turn.damage_pairs.combat_players(source));
-                [hit.next(), hit.next()]
+                let hit =
+                    source.map_or_else(Vec::new, |source| self.state.turn.combat_players(source));
+                [hit.first().copied(), hit.get(1).copied()]
             }
         };
         seats
