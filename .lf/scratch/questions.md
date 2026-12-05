@@ -8,7 +8,7 @@ Headless kickoff choices (reversible, recorded for ship-review):
 
 2. **A `Comparison` records its whole deal set; only `comparison_jobs` cuts it into tournaments.**
    - An `equal-time` endpoint is one `(candidate, pin, range(ENDPOINT_DEALS))` comparison, used directly by `endpoint_results`. Etude's projection cuts it at `DEALS` into the running base tournament and the `-endpoint` top-up so finished runs extend running tournaments without redefining them (`test_terminal_time_pairs_extend_the_running_tournaments`). The heuristic last save follows the same rule: one comparison on `range(ENDPOINT_DEALS)`, cut by the projection.
-   - Assumption: `preset.updates` is on the preset's checkpoint grid, true of `SMALL`, `MEDIUM`, `LARGE` and the bracket preset. A preset off its grid would have its last save join the heuristic base tournament too, where today it plays only the top-up deals.
+   - The preset's final save joins the base heuristic tournament only when it is on the progress grid. On an off-grid final save the plan records just the top-up range, preserving the old schedule without assuming every preset is on-grid. Verified exact job equality for an off-grid fixture.
    - Alternative passed over: recording tournament slices (two entries per endpoint) and merging them back in `endpoint_results`.
 
 3. **Build `EndpointResult` `Match` objects directly via `Match(players=(checkpoint_player(candidate.ref), opponent), config=as_config(held_out_deal(index)), index=0)` in natural deal order (`0..ENDPOINT_DEALS - 1`).**
@@ -23,3 +23,6 @@ Headless kickoff choices (reversible, recorded for ship-review):
 5. **Scheduled comparisons and endpoint rows are two types in two orders.** (Concept review.)
    - `Comparison` is always playable; `Endpoint` is the per-(seed, control) row that names one or gives `missing`. Comparisons follow `state.lines` (the held-checkpoint order `EvalJob` equality includes); endpoints follow `training.seeds`.
    - Alternative passed over: one `PlannedComparison` with nullable `candidate`/`opponent`, an `endpoint` flag meaning three different things across families, and a `deals=range(0)` placeholder for missing rows.
+
+6. **Resolve the heuristic's recorded provenance only when projecting Etude jobs.**
+   - The plan originally called for a `Code` opponent, but `trophy_heuristic` calls Etude's source versioning, which hashes files and reads git. Use the literal `"heuristic"` for that single opponent in the pure plan. The scheduler materializes the existing `Code`; endpoints only point to comparisons with frozen checkpoint players.
