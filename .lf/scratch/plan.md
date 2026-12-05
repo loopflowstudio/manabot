@@ -247,25 +247,35 @@ no priority window); note, not a fix.
 
 Pass 1 complete in `b0c7e0d4a4`, `cada5b3173`, and `30f769402a` from `6affb96689`. Passed 28 focused Rust tests including all 14 seeded conformance cases (66.43 s with build), 8 fuzz cases with 1,006 commands (1.70 s), 7 clone-allocation and search-state checks (46.57 s with build), and the directed Lion-Turtle test (9.21 s with build). The heavy fixture now records 536 events. Check authored terminal hashes in Pass 2 even when command counts hold. The full Rust suite goes to CI.
 
-### Pass 2: Extension rebuild, Scene/Academy/conformance consumers, docs, and release check
+Pass 2 consumer changes are in `0ae3c72723` from `59b03b0a15`. The release
+extension passed the Scene regression, both documented combat probes, and 61
+focused Python tests in 83.32 s. The Scene regression fails before the rule
+change. The verified Academy openings reach the same decisions and offers
+after pruning 40 skipped passes across five live files. The authored replay
+passes all 174 Commands and 1,050 viewer checks across three surfaces. The
+public API check, Rust formatting and scoped Ruff check passed. The diff
+verifier passed 349 Rust and 242 Python tests in 150.627 s.
+Clippy 0.1.98 with warnings denied stops on seven lints in `managym/state`,
+whose sources match the synced base. Six flag large enum variants and one
+flags the existing `Condition::not` method.
 
-- Build and atomically install the updated `managym` extension (`release` build
-  so `size_of` ceilings and release benchmarks are checked too).
-- Update `managym/academy/server.py` comment, add the Scene `step_after_passes`
-  test in `tests/model/test_scene_board.py`, and run Academy, env, model, and
-  public API test suites.
-- If live Academy opening fixtures (`*-opening-v1.json`) or authored-match /
-  parity / public-commitment receipts drift from removed empty-combat passes,
-  prune the removed empty-combat passes, refresh with
-  `scripts/refresh_academy_fixtures.py`, regenerate conformance receipts with
-  their official writers, verify every parity check, and record the summary in
-  `conformance/README.md`.
-- Verify the `docs/engine.md#empty-combat-steps` Python example against the rebuilt
-  extension and confirm `docs/engine.md`, `managym/README.md`, and
-  `docs/academy.md` match the shipped behavior.
-- Run local release `bench_steps` / `bench_search` comparison and verify
-  `cargo fmt --all -- --check`, `cargo clippy --all-targets --all-features -- -D warnings`,
-  and `scripts/public_api.py check`.
+The paired release benchmark used the synced base `23f3098b02`, whose digests
+matched the committed Engine Budget reference, and candidate `0ae3c72723`.
+Across 512 games, steps fell from 117,147 to 115,897 and throughput went from
+48,857 to 50,709 steps/s. Search fell from 49.109 to 42.001 s total and from
+1.156 to 0.985 s at the slowest reply. All four workload digests changed.
+These are shared-host timings. The CI artifact supplies the new baseline at
+ship review. Raw samples are in `.cache/mtg-660/engine-budget/`.
+
+Inline sizes matched the release base and the candidate's debug and release
+builds (`Game` 4,376, `GameState` 3,560, `TrackedState` 3,600, `Object` 40 and
+`Permanent` 168 bytes). Both candidate profiles compiled with the inline size
+ceilings. The full Rust workspace and Academy browser suites go to CI.
+
+The historical public-commitment verifier stops at the authority SHA check
+before it executes the engine. Its expected SHA starts `39ec3796`, while the
+authority bytes on both the task base and candidate hash to `48f7a851`. See
+`.lf/scratch/questions.md` for this check's disposition.
 
 ## Review targets
 

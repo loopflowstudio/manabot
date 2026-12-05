@@ -1,7 +1,9 @@
-at: 30f769402a25b7d96fa053a3d724958f356d7624
+at: 0ae3c72723e74b057e72360821437b8123b6fdb5
 first:
   - path: docs/engine.md
     why: Empty combat behavior and the executable example
+  - path: docs/academy.md
+    why: Priority windows in Full Control and with stops
   - path: managym/src/flow/combat.rs
     why: How combat remembers a removed attacker
   - path: managym/src/state/hash.rs
@@ -12,8 +14,14 @@ first:
     why: Empty combat, phasing, entering attacking, and additional combat
   - path: managym/src/agent/public_facts/tests.rs
     why: Public facts in both priority modes
+  - path: tests/model/test_scene_board.py
+    why: Scene predicts the step reached after passing
+  - path: managym/academy/fixtures/
+    why: Live openings omit passes through skipped steps
   - path: conformance/README.md
-    why: What changed across all fourteen seeded games
+    why: Changes in seeded games and authored replay
+  - path: conformance/authored_match_parity.py
+    why: Current authority and replay evidence bindings
   - path: managym/src/match_fixtures.rs
     why: Event count for the current clone fixture
   - path: managym/cards/tests/cards/tla.rs
@@ -21,3 +29,7 @@ first:
 hide:
   - path: conformance/semantic-kernel-w17-v6/evidence-skip-empty-combat.json
     why: Regenerated digests summarized in the conformance README
+  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-skip-empty-combat.json
+    why: Generated authority ledger with the original Commands
+  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-skip-empty-combat.json
+    why: Generated checkpoints for the three authored replay surfaces
