@@ -507,3 +507,12 @@ repeated before abandoned local records were recovered (Etude Task a3689f).
 Share the saved-caller walk between v11, Scene and hidden-card sampling.
 Keep trigger-owned spell copy data in MTG-625 as planned. This pass moves
 the departing spell’s choices into its existing last-known record.
+
+## QA (2026-12-04)
+
+- Academy History writes "<source>'s trigger resolved" when an ability starts
+  resolving (`presentation_resolving`), so a paused ability now reads as
+  resolved while it is still listed on the stack as "resolves next". Spells
+  already did this. Left unchanged because it alters History presentation;
+  ship-review decides whether to file it (wording "resolving", or emit the line
+  at the final step).
