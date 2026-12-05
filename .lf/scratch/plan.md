@@ -163,6 +163,46 @@ Covers the densest, gnarliest rules-interaction cards in the older catalog:
 
 - Pass 13 batch done in `895f71aae1` (started at `26cbbd0281`): both PerfPatch files (32 rows). 7 tested (new `cr_613_humility_removes_keywords_and_power_until_it_leaves`, `cr_305_7_blood_moon_replaces_a_nonbasic_lands_abilities_until_it_leaves` with injected Humility/Blood Moon witnesses on Serra Angel and Tranquil Cove, `prtr::militant_replacement_stops_when_it_leaves` for Rest in Peace; Urborg, gain-land, Authority and Doubling Season rows reuse existing tests); 25 out of scope (Forge caches, collections, UI views, card-text composition). Census 75 → 43. Scoped verifier passed in 21s (338 rules tests incl. ledger guards, affected card roots; log `.cache/mtg-758-pass-13-verify.log`). Probe `.cache/mtg-758-probe/add_forge_perf.py`.
 - Pass 14 batch done in `b989d19ff1` (started at `0d32e06bf6`): the last 43 Forge rows. 11 tested (new `cr_704_5a_player_loses_below_zero_life`, `cr_704_3_life_below_zero_mid_resolution_is_not_checked`, `cr_704_5b_drawing_past_the_library_draws_what_remains_then_loses`, `cr_510_2_lifelink_gain_and_combat_damage_are_checked_together`, `cr_725_1d_ending_the_turn_during_cleanup_starts_a_new_cleanup`, `cr_601_3_cost_reduction_alone_grants_no_permission_but_rides_on_one`; zero-life, empty-library and Omniscience rows reuse tests), 21 needs (`cast-during-library-search`/`panglacial-wurm`, `storm`, `goad`, `attacker-count-limits`, `beam-me-up`, `poison-counters`, `madness`, `concession`, unauthored win/lose cards), 11 out of scope (5 multiplayer, 6 Forge internals: cancelled casts, mana refunds, keyword property strings, digital perpetual). Census 43 → 0: whole-file rows 281 tested, 59 needs, 51 out of scope. Scoped verifier passed in 20s (344 rules tests incl. both ledger guards; log `.cache/mtg-758-pass-14-verify.log`). Probe `.cache/mtg-758-probe/add_forge_last.py`.
-- Next: run the Final acceptance check above (full `verify_plan.py run --base origin/main`, `card_tests.py`, `--run-ignored only` for MTG-763/764/766/767/768 witnesses) and write the hit-rate & divergence report here.
+- Pass 15 final acceptance done at `8fa5f00669` (merge base `9e8e89dcc3` = origin/main). See **Final report** below. Pass 4 is complete; all passes are built.
 - Port/triage all remaining rules scenarios across the 15 Forge files (`PerfPatchRulesTest` 24, `PerfPatchFollowUpRulesTest` 8, `ComprehensiveRulesSection104` 12, `EndTurnCleanupPriorityTest` 5 new, `CastDuringResolutionPriorityTest` 4 new, `CombatExplainerTest` 4 new, `GrantedCastTest` 4 new, `BeamMeUpTest` 5, `CopyOrderOnStackTest` 2, `ManaRefundServiceTest` 2, `SimultaneousEntryTriggerTest` 1 new, `ReplacementHandlerTest` 1, `CancelledCastDuringResolutionTest` 1, `TurnBasedActionCastPriorityTest` 1, `UntapStepCastTest` 1 new). Pure Forge internal cache-implementation assertions (if any have no Magic rules content) get `out-of-scope` rows with reason `upstream engine internals`.
 - Run the full Final acceptance check (`rules_tests`, `scripts/card_tests.py`, `scripts/verify_plan.py run`, `cargo fmt --check`, `scripts/external_census.py`, `--run-ignored only` for every filed `MTG-` witness) and write the final hit-rate & divergence report in `.lf/scratch/plan.md` for PR delivery.
+
+## Final report (pass 15, at `8fa5f00669`)
+
+**Acceptance checks — all pass:**
+
+- `rules_tests` (nextest, `--test-threads 2`): 344 passed, 2 skipped, including `external_scenarios_ledger_is_valid` and `cr_examples_ledger`.
+- `scripts/card_tests.py`: exit 0 (ownership/selection valid).
+- `verify_plan.py run --base origin/main`: passed in 80.3s. 3 + 344 + 1,660 card + 40 engine Rust tests and 237 pytest tests, zero failures. Log `.cache/mtg-758-final-verify.log`.
+- `cargo fmt --check`: clean.
+- `external_census.py`: exit 0, **0 missing rows**. Log `.cache/mtg-758-final-census.log`.
+- `--run-ignored only` on the 5 witnesses: all 5 fail exactly as stated.
+  - MTG-763: `sos::prepared_designation_remakes_the_current_inset_when_phasing_in`, `(1, ["Craft with Pride"])` vs `(0, ["Twofold Intent"])`
+  - MTG-764: `sos::copying_a_prepare_spell_preserves_its_rules_identity`, `[true, false]` vs `[true, true]`
+  - MTG-766: `hob::wizards_staff_doubles_dies_damage_when_destroyed_with_its_wearer`, `[4]` vs `[4, 4]`
+  - MTG-767: `tla::the_mechanist_replaces_the_creature_type_of_a_thopter`, still has the Thopter subtype
+  - MTG-768: `zen::valakut_resolves_after_the_entering_mountain_leaves`, life 20 vs 17
+  - All five are `coverage` Tasks, currently unstarted.
+
+**Hit rate:**
+
+- Whole-file scope is 92 upstream files with 391 tests (XMage 301, Forge 90), every one with a ledger row: 281 tested (71.9%), 59 needs, 51 out of scope. Among in-scope rows, 281 / 340 = 82.6% are tested.
+- 71 / 1,838 non-basic catalog cards (3.9%) have a dedicated XMage file. Topic card-subject methods add to this, giving the kickoff's 135 / 1,838 (7.3%) unique cards. The census section above explains why the rate is low: recent sets have few upstream tests, Forge has no per-card suite, and inset-name collisions are filtered.
+
+**Ledger** (`external_scenarios.jsonl`): 529 rows, up from #771's 92.
+
+| Engine | Tested | Needs | Out of scope |
+|---|---:|---:|---:|
+| XMage | 332 | 55 | 19 |
+| Forge | 37 | 28 | 34 |
+| Phase | 21 | 3 | 0 |
+
+- Out-of-scope reasons are `multiplayer` or `upstream engine internals` only.
+- The diff against origin/main is 33 commits, 50 files, +6,488 / −343.
+
+**Divergences:**
+
+- Five engine bugs, each filed as its own root-cause Task with an ignored, faithful witness: MTG-763, 764, 766, 767 and 768.
+- Two places where the CR and rulings win over upstream expectations: Altered Ego `copyXCreature` follows CR 107.3m (6 counters, where XMage gives 3), and Muldrotha's artifact-or-creature choice is made at casting, per Wizards rulings, where XMage defers it.
+- Every other upstream scenario agreed with managym, or is recorded as `needs` for an unauthored mechanic or card. Recurring slugs include `morph`, `split-cards`/`fuse`/`splice`, `storm`, `goad`, `madness`, `poison-counters`, `bestow` and `mutate`.
+- Delivery size: the diff passes the ~5k-line ceiling, mostly from test lines and ledger rows. Ship-review decides whether to split it (questions.md).
