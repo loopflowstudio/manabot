@@ -693,6 +693,77 @@ fn named_subtypes(value: &Value, key: Option<&str>, found: &mut Vec<String>) {
 
 /// CR 205.3: the shared subtype table classifies every subtype the catalog
 /// names, so no rule infers a creature type from an unlisted name.
+/// JSON pointers of `BlockRestriction`s anywhere in `value` (printed statics,
+/// granted abilities, effect programs) whose attacker predicate is empty.
+fn empty_block_restrictions(value: &Value, path: &str, empty: &Value, found: &mut Vec<String>) {
+    match value {
+        Value::Object(map) => {
+            for (key, child) in map {
+                let path = format!("{path}/{key}");
+                if key == "BlockRestriction" {
+                    if let Value::Object(restriction) = child {
+                        for (kind, predicate) in restriction {
+                            if predicate == empty {
+                                found.push(format!("{path}/{kind}"));
+                            }
+                        }
+                    }
+                }
+                empty_block_restrictions(child, &path, empty, found);
+            }
+        }
+        Value::Array(items) => {
+            for (index, child) in items.iter().enumerate() {
+                empty_block_restrictions(child, &format!("{path}/{index}"), empty, found);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// An empty attacker predicate makes "can't block [predicate]" read as an
+/// unconditional "can't block", which only `Restriction::CantBlock` reports
+/// to eligibility and Academy.
+#[test]
+fn every_block_restriction_has_a_nonempty_predicate() {
+    let empty = serde_json::to_value(CardPredicate::default()).expect("predicates serialize");
+    let mut found = Vec::new();
+    let mut scanned = 0;
+    let mut check = |definition: &PrintedCharacteristics| {
+        let value = serde_json::to_value(definition).expect("definitions serialize");
+        let before = found.len();
+        empty_block_restrictions(&value, "", &empty, &mut found);
+        for path in &mut found[before..] {
+            *path = format!("{}: {path}", definition.name);
+        }
+        scanned += definition
+            .statics
+            .iter()
+            .filter(|ability| matches!(ability, StaticAbility::BlockRestriction(_)))
+            .count();
+    };
+    authored_definitions().for_each(&mut check);
+    for meld in (managym_card_sets().meld_results)() {
+        check(&meld.printed);
+    }
+    assert!(
+        scanned >= 3,
+        "the scan reaches the catalog's block restrictions"
+    );
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+#[test]
+fn rejects_an_empty_block_restriction_predicate() {
+    let empty = serde_json::to_value(CardPredicate::default()).expect("predicates serialize");
+    let value = serde_json::json!({
+        "statics": [{"BlockRestriction": {"CantBlock": empty.clone()}}]
+    });
+    let mut found = Vec::new();
+    empty_block_restrictions(&value, "", &empty, &mut found);
+    assert_eq!(found, ["/statics/0/BlockRestriction/CantBlock"]);
+}
+
 #[test]
 fn every_authored_subtype_has_a_category() {
     let mut found = Vec::new();

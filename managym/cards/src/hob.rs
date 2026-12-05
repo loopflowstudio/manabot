@@ -6248,11 +6248,10 @@ fn gollum_the_abandoned() -> CardDefinition {
         (2, 2),
         PrintedCharacteristics {
             supertypes: vec!["Legendary".into()],
-            statics: vec![StaticAbility::Restriction(StaticRestriction {
-                scope: StaticScope::This,
-                kind: Restriction::CantBlock,
-                unless: None,
-            })],
+            statics: vec![StaticAbility::restriction(
+                StaticScope::This,
+                Restriction::CantBlock,
+            )],
             abilities: vec![Ability::enters(vec![
                 Effect::TargetClause {
                     requirement: TargetRequirement::up_to(1, theirs.clone()),
