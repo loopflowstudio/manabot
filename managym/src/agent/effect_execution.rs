@@ -2429,13 +2429,15 @@ mod tests {
 
     use super::*;
     use crate::{
+        agent::record_vocabulary::missing_program_tokens,
         cards::{
             content_pack::DefinitionKind,
             tokens::{name_value, TokenKind},
         },
-        flow::decision::SuspendedResolution,
+        flow::{decision::SuspendedResolution, zones::TransformCause},
         state::{
             ability::{Ability, Aggregate, ObjectProperty, ObjectSelector},
+            effect::EffectDuration,
             game_object::PublicId,
             permanent::CounterKind,
             player::PlayerConfig,
@@ -2532,6 +2534,127 @@ mod tests {
         let lki = game.object_lki(object).expect("departed permanent");
         assert!(lki.copiable.is_some());
         projected_frame(game, |out| out.lki(lki, None))
+    }
+
+    #[test]
+    fn double_faced_copy_rows_only_name_an_exposed_back_face() {
+        let pack = default_content_pack();
+        let player = PlayerId(0);
+        let hosts = [
+            ("Mirrorhall Mimic", None),
+            ("Glasspool Mimic", None),
+            ("Delver of Secrets", Some(EffectDuration::EndOfTurn)),
+        ];
+        let mut game = mountain_game_with(
+            554,
+            &[
+                hosts[0].0,
+                hosts[1].0,
+                hosts[2].0,
+                "Stitched Assistant",
+                "Cecil, Dark Knight",
+            ],
+        );
+        game.keep_opening_hands();
+        let assistant = game
+            .scenario_force_battlefield(player, "Stitched Assistant", true)
+            .unwrap();
+        let zombie = game.create_token("token.zombie", player).unwrap();
+        let front = game
+            .scenario_force_battlefield(player, "Cecil, Dark Knight", true)
+            .unwrap();
+        let back = game
+            .scenario_force_battlefield(player, "Cecil, Dark Knight", true)
+            .unwrap();
+        game.transform_permanent(back, TransformCause::Instruction);
+        let [assistant, zombie, front, back] =
+            [assistant, zombie, front, back].map(|id| game.permanent_object(id).unwrap());
+        let top = game.state.zones.top(ZoneType::Library, player).unwrap();
+        let manifest = game.manifest(top, player);
+
+        let cecil = &game.state[front];
+        let token = crate::state::game_object::Object::token_with_copiable_values(
+            PublicId(0),
+            player,
+            &pack.copiable_values(cecil),
+            &[],
+        );
+        for control in [cecil, &token] {
+            assert_eq!(
+                pack.object_row(control).back_face.as_deref(),
+                Some("Cecil, Redeemed Paladin")
+            );
+        }
+
+        for (target, catalog) in [
+            (assistant, pack.definition_id("Stitched Assistant")),
+            (zombie, pack.token_id("token.zombie")),
+            (manifest, None),
+            (front, None),
+            (back, pack.definition_id("Cecil, Redeemed Paladin")),
+        ] {
+            for (host, duration) in hosts {
+                let mut game = game.clone();
+                let permanent = game.scenario_force_battlefield(player, host, true).unwrap();
+                let object = game.permanent_object(permanent).unwrap();
+                let mut frame = EffectFrame::new(
+                    player,
+                    vec![Effect::BecomeCopy {
+                        what: ObjectSelector::This,
+                        of: ObjectSelector::Selected,
+                        exceptions: vec![],
+                        retain_ability: false,
+                        duration,
+                    }],
+                );
+                frame.bind_source(Some(object), Some(object));
+                frame.selected.push(target);
+                game.run_frame(frame);
+
+                let values = if duration.is_some() {
+                    game.state.effects.copy_on(object).unwrap().0.clone()
+                } else {
+                    pack.copiable_values(&game.state[object])
+                };
+                let case = format!("{host} copying {:?}", game.state[target].name);
+                assert!(values.copy_overrides_faces, "{case}");
+                assert_eq!(values.definition.back_face, None, "{case}");
+                assert_eq!(pack.catalog_copiable_row(&values), catalog, "{case}");
+
+                let pending = projected_frame(&game, |out| out.copiable_values(&values, &[], None));
+                assert!(
+                    missing_program_tokens(&pending.effect_execution).is_empty(),
+                    "{case}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn last_known_double_faced_copies_admit_their_program_tokens() {
+        let player = PlayerId(0);
+        let mut game = mountain_game_with(554, &["Mirrorhall Mimic", "Stitched Assistant"]);
+        let assistant = game
+            .scenario_force_battlefield(player, "Stitched Assistant", true)
+            .unwrap();
+        let zombie = game.create_token("token.zombie", player).unwrap();
+        for target in [assistant, zombie] {
+            let pack = default_content_pack();
+            let target = game.permanent_object(target).unwrap();
+            let host = game
+                .scenario_force_battlefield(player, "Mirrorhall Mimic", true)
+                .unwrap();
+            let object = game.permanent_object(host).unwrap();
+            let faces = pack.transforming_faces(&game.state[object]);
+            let values = pack.copiable_values(&game.state[target]);
+            game.state[object].become_copy_of_values(values, faces, &[]);
+
+            let frame = departing_copy_frame(&mut game, object);
+            assert!(frame
+                .effect_execution
+                .contains(&label("copy overrides faces")));
+            assert!(missing_program_tokens(&frame.effect_execution).is_empty());
+        }
     }
 
     #[test]

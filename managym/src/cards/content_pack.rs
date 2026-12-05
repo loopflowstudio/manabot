@@ -645,7 +645,8 @@ impl ContentPack {
     }
 
     /// `card`'s current copiable values in the row shape, with its token
-    /// status and, on a transforming object's front face, its back face.
+    /// status and, on a transforming object's front face, its back-face name
+    /// unless a copy covers both faces.
     /// Records of a copy (pending creations, canonical state) serialize this;
     /// the token a copy creates takes only `printed`.
     pub fn object_row(&self, card: &Object) -> ObjectDefinition {
@@ -655,16 +656,11 @@ impl ContentPack {
             scryfall_id: None,
             printed: card.copiable_definition(),
             kind: card.kind(),
-            back_face: self
-                .transforming_faces(card)
+            back_face: (!card.copy_overrides_faces())
+                .then(|| self.transforming_faces(card))
+                .flatten()
                 .filter(|faces| !faces.back_up)
-                .map(|faces| {
-                    if card.copy_overrides_faces() {
-                        card.name.clone()
-                    } else {
-                        faces.back.1.name.clone()
-                    }
-                }),
+                .map(|faces| faces.back.1.name.clone()),
         }
     }
 
