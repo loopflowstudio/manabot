@@ -699,10 +699,12 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             max_hours=8,
             max_usd=Decimal(15),
             max_attempts=1,
-            # One slot of a packed machine; both arms share this limit.
-            environment=tuple(
-                Variable(name=name, value="1")
-                for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS")
+            # One slot of a packed machine; both arms share this limit. Eager
+            # CUDA forwards avoid the compiled bucketed-batch guard failure (c59c67).
+            environment=(
+                Variable(name="OMP_NUM_THREADS", value="1"),
+                Variable(name="MKL_NUM_THREADS", value="1"),
+                Variable(name="MANABOT_TORCH_COMPILE", value="0"),
             ),
         )
     ]
