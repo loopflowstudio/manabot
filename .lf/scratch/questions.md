@@ -988,3 +988,12 @@ events renumbered by catalog definition ID.
 Keep the saved Replay browser proof and use its position counter to wait for
 each seek. The failed run reached the following human decision while capturing
 the bot's search table. Both themes pass with each seek awaited.
+
+## MTG-754 realign after concept review (headless)
+
+Adopted every recommended answer from `concept-review.page.html` before any
+code: (1) drop the `mechanic` field, group by rule section; (2) ignored tests
+are the record of failures; (3) `MTG-<n>` only, sync before committing an
+ignore; (4) 60–85 counts tested rows. Also: tests filed in `cr_NNN_*.rs`,
+one shared guard helper, pins only in the README, passes in catalog order.
+All reversible; listed under "Design choices made for review" in the plan.
