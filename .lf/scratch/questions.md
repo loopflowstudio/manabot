@@ -29,3 +29,9 @@ Headless kickoff choices (reversible, recorded for ship-review):
 ## Sync with main
 
 Keep the four conflicting scratch files scoped to MTG-240. The MTG-228 versions remain in main at `0ceae02f9d`. Its Earthbend regressions and shared QA notes merge unchanged.
+
+## Implementation probes
+
+- Battlefield permanent rows are append-only. The card regression starts with a normal cast of Rune of Flight, then permutes the Rune and Hammer rows and the reverse object index without changing their timestamps or attachments. The fixture fails on the base at the flying assertion after re-equip.
+- Copy Artifact and copies with no duration change the object definition directly, so the Copy Artifact probe passed on the base. A fixture spell with an end-of-turn `Effect::BecomeCopy` makes a live layer-1 record and fails the same flying assertion on the base. Keep the copied-static repair for that case and leave the copy record's own timestamp unchanged.
+- Keep both sort keys in a single private `EffectTimestamp`. Applying an effect still passes only its effective timestamp to `NodeContext` and `GrantKey`.

@@ -39,6 +39,181 @@ fn flying() -> Modification {
     Modification::AddKeywords(Keywords::of(&[Keyword::Flying]))
 }
 
+#[test]
+fn cr_613_7a_hammer_renewal_preserves_older_and_newer_granted_statics() {
+    use crate::support::play::{activate, settle, spend_colorless};
+    use managym::state::{card::StaticScope, game_object::Target, predicate::CardPredicate};
+
+    let mut s = five_color_setup(&["Colossus Hammer", "Gray Ogre", "Runeclaw Bear"]);
+    let grant = |s: &mut Scenario, modification| {
+        let source = s.force_permanent_on_battlefield(0, "Mountain");
+        let object = card_of(s, source);
+        s.game_mut().state[object].statics = vec![continuous(
+            StaticScope::All(CardPredicate {
+                named: Some("Colossus Hammer".into()),
+                ..Default::default()
+            }),
+            vec![Modification::GrantStatic(Box::new(continuous(
+                StaticScope::Attached,
+                vec![modification],
+            )))],
+        )];
+        source
+    };
+    grant(
+        &mut s,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+    );
+    let remove_reach = grant(
+        &mut s,
+        Modification::LoseKeywords(Keywords::of(&[Keyword::Reach])),
+    );
+    let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    let equip = |s: &mut Scenario, target| {
+        s.set_player_mana_pool(0, "8");
+        activate(s, hammer, 0);
+        assert!(s.choose_target(Target::Permanent(target)));
+        spend_colorless(s);
+        settle(s);
+        s.game().characteristics(target).keywords
+    };
+
+    assert_eq!(
+        equip(&mut s, ogre),
+        Keywords::default(),
+        "older flying grant precedes the Hammer's removal"
+    );
+    let add_reach = grant(
+        &mut s,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Reach])),
+    );
+    assert!(s.game().characteristics(ogre).keywords.has(Keyword::Reach));
+    // Model renewal of the grantor in its existing slot. The two reach
+    // effects now sort in reverse slot order when the Hammer moves them together.
+    assert!(remove_reach.0 < add_reach.0);
+    let renewed = s.game_mut().state.id_gen.next_id();
+    s.game_mut().state.permanents[remove_reach]
+        .as_mut()
+        .unwrap()
+        .timestamp = renewed;
+    assert_eq!(s.game().characteristics(ogre).keywords, Keywords::default());
+    assert_eq!(equip(&mut s, bear), Keywords::default());
+}
+
+#[test]
+fn cr_613_7c_entry_keyword_counter_keeps_its_timestamp_on_attach() {
+    use crate::support::play::{activate, settle, spend_colorless};
+    use managym::state::{game_object::Target, permanent::CounterKind};
+
+    let mut s = five_color_setup(&["Colossus Hammer", "Gray Ogre"]);
+    let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    // Entry counters have no separate placement timestamp.
+    s.game_mut().state.permanents[hammer]
+        .as_mut()
+        .unwrap()
+        .counters
+        .change(CounterKind::Trample, 1);
+    let trample = |s: &Scenario| {
+        s.game()
+            .characteristics(hammer)
+            .keywords
+            .has(Keyword::Trample)
+    };
+    assert!(trample(&s));
+    indefinitely(
+        &mut s,
+        hammer,
+        Modification::LoseKeywords(Keywords::of(&[Keyword::Trample])),
+    );
+    assert!(!trample(&s));
+
+    s.set_player_mana_pool(0, "8");
+    activate(&mut s, hammer, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (12, 12));
+    assert!(!trample(&s));
+}
+
+#[test]
+fn cr_613_7e_a_live_copy_renews_the_copied_hammers_statics_on_attach() {
+    use crate::support::play::{activate, cast_card, resolve_top, settle, spend_colorless};
+    use managym::agent::{
+        observation::Observation,
+        observation_encoder::{FactKind, ObservationEncoderConfig},
+        observation_layout::{fact, permanent},
+        observation_rows::InputRows,
+    };
+    use managym::state::{
+        ability::{Effect, Scope},
+        card::CardType,
+        effect::CopyException,
+        game_object::Target,
+        predicate::CardPredicate,
+    };
+
+    let mut s = five_color_setup(&["Colossus Hammer", "Gray Ogre", "Day of Judgment"]);
+    let copy = s.force_permanent_on_battlefield(0, "Mountain");
+    s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let spell = move_to_hand(&mut s, "Day of Judgment");
+    s.game_mut().state[spell].spell_effects = vec![Effect::BecomeCopy {
+        what: ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::card_type(CardType::Land)),
+        of: ObjectSelector::each(
+            Scope::BATTLEFIELD,
+            CardPredicate::card_type(CardType::Artifact),
+        ),
+        exceptions: vec![CopyException::AddTypes(vec![CardType::Enchantment])],
+        retain_ability: false,
+        duration: Some(EffectDuration::EndOfTurn),
+    }];
+    cast_card(&mut s, spell);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let copy_object = s.game().permanent_object(copy).unwrap();
+    let (_, acquired) = s.game().state.effects.copy_on(copy_object).unwrap();
+
+    indefinitely(&mut s, ogre, flying());
+    assert!(s.game().characteristics(ogre).keywords.has(Keyword::Flying));
+    s.set_player_mana_pool(0, "8");
+    activate(&mut s, copy, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let view = s.game().characteristics(ogre);
+    assert_eq!(view.pt(), (12, 12));
+    assert!(!view.keywords.has(Keyword::Flying));
+
+    let obs = Observation::for_player(s.game(), PlayerId(0));
+    let id = s.game().state.permanents[copy].as_ref().unwrap().id.0 as i32;
+    let (slot, copy) = obs
+        .agent_permanents
+        .iter()
+        .enumerate()
+        .find(|(_, p)| p.id == id)
+        .unwrap();
+    assert!(copy.timestamp() > acquired.0 as i32);
+    assert_eq!(
+        copy.copy.as_ref().unwrap().exceptions[0].timestamp,
+        acquired.0 as i32,
+        "attachment renews the permanent, not its layer-1 copy record"
+    );
+    let rows = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
+    let fact = rows
+        .rows("facts")
+        .into_iter()
+        .find(|row| row[fact::KIND] == FactKind::Copy as u8 as f32)
+        .unwrap();
+    assert_eq!(
+        fact[fact::TIMESTAMP],
+        rows.row("agent_permanents", slot)[permanent::TIMESTAMP]
+    );
+}
+
 fn indefinitely(s: &mut Scenario, id: PermanentId, modification: Modification) {
     let affected = s.game().affected_permanent(id).unwrap();
     s.game_mut().apply_continuous(
@@ -371,6 +546,150 @@ fn shared_effects_keep_intervening_grants_and_different_expiries() {
     s.advance_to_active_step(1, StepKind::Upkeep);
     assert_eq!(project(s.game()).len(), 2);
     assert!(s.game().characteristics(ogre).keywords.has(Keyword::Flying));
+}
+
+#[test]
+fn cr_613_7_hexproof_grant_does_not_restore_the_lost_source_restriction() {
+    use managym::state::card::StaticAbility;
+
+    let mut s = five_color_setup(&["Knight of Malice"]);
+    let knight = s.force_permanent_on_battlefield(0, "Knight of Malice");
+    let from_white = |s: &Scenario| {
+        s.game()
+            .characteristics(knight)
+            .static_abilities
+            .iter()
+            .any(|ability| matches!(ability, StaticAbility::HexproofFrom(_)))
+    };
+    let keywords = Keywords::of(&[Keyword::Hexproof]);
+    let has_hexproof = |s: &Scenario| {
+        s.game()
+            .characteristics(knight)
+            .keywords
+            .has(Keyword::Hexproof)
+    };
+    assert!(from_white(&s));
+    indefinitely(&mut s, knight, Modification::LoseKeywords(keywords));
+    assert!(!from_white(&s));
+    assert!(!has_hexproof(&s));
+    indefinitely(&mut s, knight, Modification::AddKeywords(keywords));
+    assert!(has_hexproof(&s));
+    assert!(!from_white(&s));
+    until_end_of_turn(&mut s, knight, Modification::LoseKeywords(keywords));
+    assert!(!has_hexproof(&s));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(has_hexproof(&s));
+    assert!(!from_white(&s));
+}
+
+#[test]
+fn cr_613_7_keyword_loss_expires_without_hiding_the_intervening_grant() {
+    use managym::agent::{
+        observation::Observation, observation_encoder::ObservationEncoderConfig,
+        observation_layout::observation_layout, observation_rows::InputRows,
+    };
+
+    let remove_flying = Modification::LoseKeywords(Keywords::of(&[Keyword::Flying]));
+    let layout = observation_layout(false);
+    for name in ["Gray Ogre", "Serra Angel"] {
+        let mut s = five_color_setup(&[name]);
+        let subject = s.force_permanent_on_battlefield(0, name);
+        let id = s.game().state.permanents[subject].as_ref().unwrap().id.0;
+        assert_eq!(
+            s.game()
+                .characteristics(subject)
+                .keywords
+                .has(Keyword::Flying),
+            name == "Serra Angel"
+        );
+        indefinitely(&mut s, subject, remove_flying.clone());
+        indefinitely(&mut s, subject, flying());
+        let grant = s.game().effects_on(subject).last().unwrap().timestamp;
+        assert!(s
+            .game()
+            .characteristics(subject)
+            .keywords
+            .has(Keyword::Flying));
+        until_end_of_turn(&mut s, subject, remove_flying.clone());
+
+        for expected_flying in [false, true] {
+            let game = s.game();
+            let records: Vec<_> = game.effects_on(subject).collect();
+            assert_eq!(records.len(), if expected_flying { 2 } else { 3 });
+            assert_eq!(records[0].modification, remove_flying);
+            assert_eq!(records[1].modification, flying());
+            assert_eq!(records[1].timestamp, grant);
+            if !expected_flying {
+                assert_eq!(records[2].modification, remove_flying);
+                assert_eq!(records[2].duration, EffectDuration::EndOfTurn);
+            }
+            assert!(records
+                .windows(2)
+                .all(|pair| pair[0].timestamp < pair[1].timestamp));
+            assert_eq!(
+                game.characteristics(subject).keywords.has(Keyword::Flying),
+                expected_flying,
+                "{name}"
+            );
+
+            for viewer in [PlayerId(0), PlayerId(1)] {
+                let obs = Observation::for_player(game, viewer);
+                let round_trip: Observation = serde_json::from_str(&obs.to_json()).unwrap();
+                assert_eq!(round_trip.to_json(), obs.to_json());
+                for obs in [&obs, &round_trip] {
+                    let (table, permanents) = if viewer == PlayerId(0) {
+                        ("agent_permanents", &obs.agent_permanents)
+                    } else {
+                        ("opponent_permanents", &obs.opponent_permanents)
+                    };
+                    let (slot, permanent) = permanents
+                        .iter()
+                        .enumerate()
+                        .find(|(_, permanent)| permanent.id == id as i32)
+                        .unwrap();
+                    assert_eq!(
+                        permanent.characteristics.keywords.0.has(Keyword::Flying),
+                        expected_flying
+                    );
+                    let shared = obs.shared_effects.as_ref().unwrap();
+                    assert_eq!(shared.len(), records.len());
+                    for (row, effect) in shared.iter().zip(&records) {
+                        assert_eq!(row.effect.timestamp, effect.timestamp.0 as i32);
+                        assert_eq!(row.members.len(), 1);
+                    }
+                    let rows = InputRows::read(obs, &ObservationEncoderConfig::default()).unwrap();
+                    let column = |table: &str, name: &str| {
+                        layout[table]
+                            .columns
+                            .iter()
+                            .position(|col| col.name == name)
+                            .unwrap()
+                    };
+                    assert_eq!(
+                        rows.row(table, slot)[column(table, "flying")],
+                        f32::from(u8::from(expected_flying))
+                    );
+                    let effects = rows.rows("effects");
+                    assert_eq!(effects.len(), records.len());
+                    let timestamp = column("effects", "timestamp");
+                    assert!(effects
+                        .windows(2)
+                        .all(|pair| pair[0][timestamp] < pair[1][timestamp]));
+                }
+                let details = game.permanent_details(viewer);
+                let grant_timestamp = details[&id]
+                    .keyword_grants
+                    .as_ref()
+                    .and_then(|grants| grants.get("flying"))
+                    .and_then(|grant| grant.effect_timestamp);
+                assert_eq!(grant_timestamp, expected_flying.then_some(grant.0));
+            }
+
+            if !expected_flying {
+                s.advance_to_active_step(1, StepKind::Upkeep);
+            }
+        }
+    }
 }
 
 /// Equal payloads bound to different exact sources have different futures.

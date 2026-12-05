@@ -1912,7 +1912,7 @@ Hammer's removal (CR 613.7a), regardless of internal permanent slot order.
 
 | Layer 6 source | Effective timestamp | Tie-break order when effective timestamps match |
 | --- | --- | --- |
-| Resolved continuous effect (`AddKeywords`, `LoseKeywords`, `LoseAllAbilities`, `LoseNonManaAbilities`) | Resolution timestamp | Creation order (distinct per record) |
+| Resolved continuous effect (`AddKeywords`, `LoseKeywords`, `LoseAllAbilities`, `LoseNonManaAbilities`) | Resolution timestamp | Record order within the same resolution |
 | Printed or copied static ability | Later of the copy effect's timestamp (if copied) and `Permanent.timestamp` (entry `Permanent.id`, renewed on attach per CR 613.7e) | When the object acquired the ability (the copy effect's timestamp or `Permanent.id`), then definition order on that source |
 | Granted static ability (`Modification::GrantStatic`) | Later of the granting effect's timestamp and the host permanent's effective timestamp | Granting effect's timestamp, preserving printed-vs-granted and multi-grant order across host re-attachments. If a grantor is older than its host so their effective timestamps tie from entry, the older-acquired grant applies before the host's printed statics and keeps that order across renewals |
 | Keyword counter | Timestamp recorded in `Permanent.keyword_counter_timestamps` when placed or renewed (CR 613.7c), or `Permanent.id` when the permanent entered with the counter | Counter kind (distinct per permanent) |
