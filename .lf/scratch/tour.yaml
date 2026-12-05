@@ -1,36 +1,44 @@
-at: caa00be8929ea0753a353a4b523a37a98260bdbf
+at: 88867e656e5ba57557d5493423a029bdbbbfec25
 first:
   - path: docs/observation-and-model.md
-    why: What chooser focus and stale target clauses show
+    why: What viewers see when a source or target leaves
   - path: docs/engine.md
-    why: What exact appearances retain across zone changes
+    why: What each departed appearance retains
   - path: managym/src/agent/continuation.rs
-    why: Verify source visibility before choosing focus
+    why: Check exact source visibility before choosing focus
   - path: managym/src/flow/decision.rs
-    why: Build suspended choices using the eventual chooser
+    why: Give suspended choices the eventual chooser's view
   - path: managym/src/agent/observation.rs
-    why: Project the same focus for individual offers
+    why: Project focus for each individual offer
   - path: managym/src/scene/execution.rs
-    why: Share stack links with Scene
-  - path: managym/src/flow/identity.rs
-    why: Snapshot copiable values alongside battlefield facts
+    why: Link prompts to the same resolving abilities
   - path: managym/src/flow/proposed_event.rs
-    why: Capture every departure before committing the batch
+    why: Capture simultaneous departures before any member moves
+  - path: managym/src/flow/identity.rs
+    why: Retain copiable values with battlefield facts
   - path: managym/src/flow/resolution.rs
     why: Read mana value from the exact appearance
   - path: managym/src/agent/observation_encoder.rs
-    why: Exercise Food, player control, and unplaced entrants
+    why: Check Food, controlled players, and unplaced entrants
   - path: managym/src/flow/resolution_tests.rs
-    why: Prove copy exceptions and mana values survive departure
+    why: Exercise departed copies, transformed tokens, and announced X
   - path: managym/cards/tests/cards/tla.rs
-    why: Observe both Rioter activations until one fizzles
+    why: Keep Rioter observable until its second activation fizzles
   - path: managym/src/scene/tests.rs
     why: Bind the departed graveyard target anonymously
+  - path: tests/model/test_scene_permanent_choices.py
+    why: Keep distinct Scene bindings for unplaced copies
+  - path: tests/semantic/test_text_observation.py
+    why: Pin the restored delayed-ability focus
   - path: .lf/scratch/qa.page.html
-    why: Compare seeded decisions against the merge base
+    why: Read the seeded comparison and Rioter walkthrough
+  - path: conformance/README.md
+    why: Explain the single moved checkpoint
+  - path: conformance/semantic-kernel-w17-v6/evidence-pending-ability-focus.json
+    why: Keep the new trace beside the previous receipt
 hide:
   - path: .lf/scratch/concept-review.html
-    why: Compiled copy of the review page
+    why: Compiled copy of the concept-review page
   - path: .lf/scratch/qa.html
     why: Compiled copy of the QA page
   - path: .lf/scratch/ship-review.html
