@@ -326,7 +326,9 @@ impl GameSnapshot {
     ) -> bool {
         self.skip_trivial == skip_trivial
             && (options.external_choosers
-                || options.enable_decision_memory.unwrap_or(self.memory_enabled)
+                || options
+                    .enable_decision_memory
+                    .unwrap_or(self.memory_enabled)
                     == (memory || include_own))
             && self.include_own == include_own
     }
