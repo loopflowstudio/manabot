@@ -557,6 +557,16 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   steps (6/6 seeds in MTG-616). The Scryfall fixture refresh and online check
   scripts contact Scryfall; compare pool names against
   `managym/tests/fixtures/scryfall_cards.json` (a name-keyed object) offline instead.
+- Activated-ability source targeting (`TargetRequirement.another`, CR 115):
+  pair a card without "another" (Diaochan, Artful Beauty) with one that has it
+  (Goblin Smuggler). Use `scenario_clear_hand` and `scenario_force_battlefield`
+  at the hero's first-main priority. Alone, Diaochan offers its activation and
+  destroys itself; the single-target choices are skipped as trivial. Smuggler
+  offers no activation. Next to Gray Ogres, read target names from
+  `decision_offer_subjects_json(seat)` (`object.label`); offer labels are a
+  bare `ChooseTarget`. Diaochan lists itself for both choosers, and Smuggler
+  never does. In MTG-296 five such boards ran in
+  about 1 s on a debug wheel.
 - State triggers (CR 603.8, Emperor Crocodile, Mazemind Tome, Olivia's granted
   trigger): the real-play transient is **Stroke of Midnight** on your own Gray
   Ogre beside a lone Crocodile (destroy, then a Human token in one

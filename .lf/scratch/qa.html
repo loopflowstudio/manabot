@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-768 QA: Valakut counts five other Mountains</title>
+<title>MTG-296 QA: activated abilities targeting their own source</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,48 +848,74 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-768 QA: Valakut counts five other Mountains</h1>
+<h1>MTG-296 QA: activated abilities targeting their own source</h1>
+<p>The branch changes only docs and tests, so QA drove the engine that ships on it: a debug wheel built from this checkout (<code>maturin build</code> into <code>.runs/wheels</code>, installed into <code>.runs/venv</code>). It played constructed boards and random games through <code>managym.Env</code>. Nothing was mocked.</p>
 
-<p>Valakut was driven through real <code>managym.Env</code> games: forced boards, played lands and Goblin Firebomb responses, with the branch's installed extension and a release build of the merge base as the control (<code>PYTHONPATH</code> pointed at <code>.runs/qa-768/base-site</code>). Nothing was mocked. No fixes were needed; the only edit is a recipe in <code>.lf/qa/engine.md</code>.</p>
-
-<h2>1. The fixed case, through real play</h2>
-<p>The hero has Valakut and N other Mountains, then plays a Mountain. Valakut's trigger targets the opponent. In the response cases the hero activates Goblin Firebomb ({7}, sacrifice: destroy target permanent) while the trigger is on the stack.</p>
-<table>
-<tr><th>Board</th><th>Firebomb destroys</th><th>Base: opponent life</th><th>Branch: opponent life</th><th>Rules</th></tr>
-<tr><td>4 others</td><td>none</td><td>20 (no trigger)</td><td>20 (no trigger)</td><td>✓</td></tr>
-<tr><td>5 others</td><td>none</td><td>17</td><td>17</td><td>✓</td></tr>
-<tr><td>6 others</td><td>none</td><td>17</td><td>17</td><td>✓</td></tr>
-<tr><td><b>5 others</b></td><td><b>the entering Mountain</b></td><td><b>20</b></td><td><b>17</b></td><td><b>fixed: five others remain</b></td></tr>
-<tr><td>5 others</td><td>another Mountain</td><td>20</td><td>20 (no "you may" prompt)</td><td>✓ four others remain</td></tr>
-<tr><td>6 others</td><td>the entering Mountain</td><td>17</td><td>17</td><td>✓</td></tr>
-<tr><td>6 others</td><td>another Mountain</td><td>17</td><td>17</td><td>✓</td></tr>
-</table>
-<p>On base, Firebomb's target list was <code>[Valakut, Mountain, Firebomb]</code>: all six Mountains folded into one choice, so a player could not even pick the entering one. The branch offers <code>[Valakut, Mountain, Firebomb, entering Mountain]</code>. This is the response-target unfolding that the plan's deferred findings said the card tests do not cover. Real play now covers it.</p>
-
-<h2>2. What a player reads</h2>
-<pre>Valakut, the Molten Pinnacle — When a Mountain permanent you control enters the battlefield,
-if the number of other Mountain permanents you control is at least 5: Choose 1–1 target any target
-for this clause: You may pay {0}. If paid: Deal 3 damage to target any target. Otherwise: Do nothing
-— event: Mountain (object 89)</pre>
-<p>The stack text states the new condition and names the entering Mountain. Base read "When another Mountain … if you control 6 or more Mountain permanents". The "Choose 1–1 target any target" and "pay {0}" phrasing comes from the shared renderer and was there before this change.</p>
-
-<h2>3. Random games</h2>
+<h2>What works</h2>
 <ul>
-<li><b>Crash hunt (debug build, <code>debug_assert!</code> live):</b> 500 seeded random games, deck 22 Mountain / 4 Valakut / 6 Firebomb / 8 Lightning Bolt. All finished with 3,304 Valakut triggers seen, no errors, 38 s.</li>
-<li><b>Trigger census:</b> across 200 games per engine, no Valakut trigger ever reached the stack with fewer than six Mountains on either engine.</li>
-<li><b>Paired with base (300 seeds, same actions, trigger wording normalized):</b> 163 games identical to the end. In 134 the first difference is an unfold: the branch lists the entering Mountain as its own target (98) or mana-tap choice (36). In 3, base auto-paid a cost that the branch asks about, for the same reason. No game split on a rules outcome before an unfold.</li>
+<li><b>Diaochan alone</b> (no "another"): the activation is offered. Each player's only legal target is Diaochan, so both choices are skipped as trivial, and Diaochan destroys herself. The plan's sole-creature case holds.</li>
+<li><b>Diaochan beside two Gray Ogres</b>: both choosers are offered Diaochan, the hero's Ogre and the villain's Ogre. When the hero picks its Ogre and the opponent picks Diaochan, both die. When both pick Diaochan, Diaochan alone dies (CR 115.3: the same object targeted twice).</li>
+<li><b>Goblin Smuggler alone</b> (<code>another: true</code>): priority shows only Pass.</li>
+<li><b>Smuggler beside Ogres</b>: target offers list only the two Ogres and never Smuggler. The chosen Ogre gets <code>cant_be_blocked_this_turn</code>.</li>
+<li><b>60 biased random games</b> (Diaochan ×10, Smuggler ×14, Ogre ×14, Mountain ×22 on each side): all 60 finished with no engine errors. 5,068 target choices offered Diaochan, and 1,334 random picks named her. The run took 30 s on the debug wheel.</li>
+<li>Acceptance tests from the plan: <code>ptk::diaochan_*</code> (2) and <code>activated_ability_source_targeting_*</code> (3) pass.</li>
 </ul>
 
-<h2>4. Fixtures</h2>
-<p><code>scripts/refresh_academy_fixtures.py</code> (which also rebuilt the extension as a release build) left all five opening fixtures' digests unchanged. The only churn was the random <code>match_id</code> / <code>frame_hash</code> in <code>choice-navigation-opening-v1.json</code>, which the academy QA guide already says to restore. The file was restored. <code>tests/academy/test_choice_navigation.py</code> and <code>test_learn_setup.py</code> pass.</p>
+<h2>Transcript (constructed boards)</h2>
+<p>Names are from the hero's viewpoint: "own Diaochan" in the villain's line is still the hero's Diaochan.</p>
+<pre>### Diaochan, Artful Beauty: hero extra [], villain extra []
+before: hero creatures ['Diaochan, Artful Beauty']; villain []
+priority offers 2; activations 1
+no ChooseTarget shown (single legal target each: skipped as trivial)
+stack after targeting: []
+after resolution: hero creatures []; villain []
 
-<h2>Worth knowing (not broken)</h2>
-<ol>
-<li><b>More decisions while a Valakut trigger is pending.</b> Unfolding the entering Mountain also splits mana-tap choices ("tap the entering Mountain" versus "tap another"). That choice never changes Valakut's count, since tapped Mountains still count. In paired random play it turned 3 of 300 auto-paid costs into explicit decisions. Roiling Canopy already works the same way. This is the general interchangeability rule, not something this card adds.</li>
-<li><b>Not reached:</b> the Academy browser table. Valakut is in no Academy demo deck, and the change touches no Academy code.</li>
-</ol>
+### Diaochan, Artful Beauty: hero extra ['Gray Ogre'], villain extra ['Gray Ogre']
+before: hero creatures ['Diaochan, Artful Beauty', 'Gray Ogre']; villain ['Gray Ogre']
+priority offers 2; activations 1
+hero offered [['own Diaochan, Artful Beauty'], ['own Gray Ogre'], ['opp Gray Ogre']] -> picks ['own Gray Ogre']
+villain offered [['own Diaochan, Artful Beauty'], ['own Gray Ogre'], ['opp Gray Ogre']] -> picks ['own Diaochan, Artful Beauty']
+stack after targeting: []
+after resolution: hero creatures []; villain ['Gray Ogre']
+
+### Diaochan, Artful Beauty: hero extra ['Gray Ogre'], villain extra ['Gray Ogre']
+before: hero creatures ['Diaochan, Artful Beauty', 'Gray Ogre']; villain ['Gray Ogre']
+priority offers 2; activations 1
+hero offered [['own Diaochan, Artful Beauty'], ['own Gray Ogre'], ['opp Gray Ogre']] -> picks ['own Diaochan, Artful Beauty']
+villain offered [['own Diaochan, Artful Beauty'], ['own Gray Ogre'], ['opp Gray Ogre']] -> picks ['own Diaochan, Artful Beauty']
+stack after targeting: []
+after resolution: hero creatures ['Gray Ogre']; villain ['Gray Ogre']
+
+### Goblin Smuggler: hero extra [], villain extra []
+before: hero creatures ['Goblin Smuggler']; villain []
+priority offers 1; activations 0
+can't be blocked this turn: []
+
+### Goblin Smuggler: hero extra ['Gray Ogre'], villain extra ['Gray Ogre']
+before: hero creatures ['Goblin Smuggler', 'Gray Ogre']; villain ['Gray Ogre']
+priority offers 2; activations 1
+hero offered [['own Gray Ogre'], ['opp Gray Ogre']] -> picks ['own Gray Ogre']
+stack after targeting: []
+after resolution: hero creatures ['Goblin Smuggler', 'Gray Ogre']; villain ['Gray Ogre']
+can't be blocked this turn: ['own Gray Ogre']</pre>
+
+<h2>Rough edges seen (not fixed, outside this scope)</h2>
+<ul>
+<li>The semantic frame labels every target offer with a bare <code>ChooseTarget</code>. A person can tell the targets apart only through <code>decision_offer_subjects_json</code>, where the labels read "Diaochan, Artful Beauty" and "Gray Ogre". This was already documented and does not come from this branch.</li>
+<li><code>Env.scenario_force_battlefield</code> returns an internal permanent slot (<code>0</code>), not the observation id (<code>122</code>) that target <code>focus</code> uses. <code>__init__.pyi</code> types it only as <code>int</code>, so a QA script that maps focus ids through the return value matches nothing. The engine QA guide already says to read ids from <code>agent_permanents</code>. The binding is a pre-existing scenario harness, so it was left alone.</li>
+<li>The deferred finding in the plan still applies: generic ability text omits "another". Legality is correct.</li>
+</ul>
+
+<h2>Not reached</h2>
+<ul>
+<li>The Academy browser table was not checked. The branch has no UI or runtime change, and the offers it would render are the ones checked above.</li>
+<li>The other eleven cards with <code>another: true</code> were covered by the catalog audit and engine tests, not by live boards.</li>
+</ul>
+
+<h2>Recorded</h2>
+<p>A reusable recipe for this check was added to <code>.lf/qa/engine.md</code> under "Activated-ability source targeting". The scripts are in <code>.lf/scratch/source_targeting.py</code> and <code>.lf/scratch/random_games.py</code>.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-768"},"directory":"/Users/jack/src/manabot.mtg-768-count-valakut-s","base":"24015d7cc967b1fe5d25d52d46b671a59e805af7","head":"71b4c0e74d","path":".lf/scratch/qa.html","build_id":"eb546dd6782ce26f","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-296"},"directory":"/Users/jack/src/manabot.mtg-296-activated-abilities-may","base":"6819b1f63e276aabde23dd344063ed66fa6ecc45","head":"3cf9a77026","path":".lf/scratch/qa.html","build_id":"1eabfb06f212fd30","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

@@ -1950,8 +1950,30 @@ later if review wants the filler methods recorded as needs.
 - Refreshed `.lf/scratch/tour.yaml` at `85bc791c2c`, compiled
   `.lf/scratch/ship-review.html`, and advanced to delivery; Question 1
   (confirming `TriggerSubject::you_control`) remains open on the page.
+
+## MTG-296 concept review 1 (plan)
+
+- Assumed the ability-text gap ("another" missing from the generic `TargetClause` sentence) stays out of MTG-296 and goes to `ship-review` as a deferred finding, since rewording moves recorded offer labels. Reversible: fold it in if a person wants the text fixed with the rule.
+- Assumed a failing sole-creature Diaochan test means an engine fix in this Task (CR 115.3), not a narrower test.
+
+## MTG-296 ship-review (headless)
+
+- Built `.lf/scratch/ship-review.page.html` and compiled `.lf/scratch/ship-review.html`; updated `.lf/scratch/tour.yaml` to `ef9fad122e`.
+- Filed deferred finding `f1` (generic `TargetClause` description in `managym/src/agent/ability_description.rs` omitting `"another"`) as Task `0b8f4b` in wave `engine` (saved locally, pending Linear sync due to credential read error on `mini-heart`). Dropped `f2` (`target_is_source` stack/player fallback — CR 115.5 covers stack self-targeting, no catalog card reaches it) and `f3` (pre-existing QA harness rough edges already documented in `.lf/qa/engine.md`).
+- Zero production engine/state/catalog bytes changed (`ptk.rs` and `target_authority_tests.rs` are `#[cfg(test)]`), so zero hot-path, allocation, or digest impact. Base `main` (`6819b1f63e`, run `47521577125`, job `145678943126`) passed `Engine Budget` against `142f2748d6` with 4/4 identical digests (`29,926.8 -> 28,937.2/s` steps, `72.729 -> 75.673 s` search total, `1.723 -> 1.770 s` worst reply). PR #784 (`ef9fad122e`, run `47524504970`) has 7 checks passed and 0 failing, with `Rust Tests`, `Engine Budget`, and remaining jobs still in progress (deferred to CI). Advancing to deliver.
+
+## MTG-296 sync with main
+
+- Kept the active MTG-296 plan, review pages and tour at their existing paths. The MTG-768 versions remain in main history, and this shared log retains both Tasks’ decision notes.
+
 ## MTG-711 publish review
 
 Use `origin/main` as the base. Restore unrelated QA and ship-review pages and
 keep the shared decision history from main. FIN's own build decisions are in
 `../../scratch/questions.md`.
+
+## MTG-711 sync with main at `4668922a96`
+
+Keep the active FIN plan pointer, review page pairs, and tour at their existing
+paths. Keep main's MTG-296 QA, targeting tests, documentation, and decision
+notes. MTG-296's plan, review pages, and tour remain in main history.
