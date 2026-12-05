@@ -324,22 +324,25 @@ def test_report_uses_sealed_seatings_and_complete_replayed_deals(
     monkeypatch.setattr(study, "DEAL_INDICES", (0, 1))
     experiment = study.EXPERIMENT
     first, second = study.SEEDS
-    for seed, scene_seconds in ((first, 199), (second, 183)):
-        for family, seconds in (("scene", scene_seconds), ("v11", 200)):
-            summary = run(family, [(400, seconds)], seed=seed)
+    for seed, scene_points in (
+        (first, [(400, 199), (500, 210)]),
+        (second, [(400, 182), (500, 183)]),
+    ):
+        for family, points in (("scene", scene_points), ("v11", [(400, 200)])):
+            name = f"{family}@{seed}"
             with recording(
                 experiment=experiment,
-                run=summary.name,
+                run=name,
                 job=family,
                 seed=seed,
-                config=study.recipe(family, 400),
+                config=study.recipe(family, points[-1][0]),
                 clocks=("updates", "training_seconds"),
                 directory=tmp_path,
                 strict=True,
             ) as active:
-                milestone = summary.checkpoints.at("updates", 400).last
-                assert milestone is not None
-                active.checkpoint(milestone.artifact, milestone.at)
+                for update, seconds in points:
+                    milestone = checkpoint(name, update, seconds)
+                    active.checkpoint(milestone.artifact, milestone.at)
 
     state = state_of(read_all(tmp_path, experiment), experiment, retained=())
     [job] = study.eval_jobs(state)
@@ -405,36 +408,41 @@ def test_report_uses_sealed_seatings_and_complete_replayed_deals(
         )
     assert (latest.run, latest.score) == ("later-delivery", 0)
 
-    scene_run = f"scene@{first}"
+    sealed = study.report(source=tmp_path)
+    scene_run = f"scene@{second}"
     with recording(
         experiment=experiment,
         run=scene_run,
         job="scene",
-        seed=first,
-        config=study.recipe("scene", 400),
+        seed=second,
+        config=study.recipe("scene", 500),
         clocks=("updates", "training_seconds"),
         directory=tmp_path,
         strict=True,
         resume=True,
     ) as active:
-        newer = checkpoint(scene_run, 405, 200)
+        newer = checkpoint(scene_run, 505, 199)
         active.checkpoint(newer.artifact, newer.at)
     updated = state_of(read_all(tmp_path, experiment), experiment, retained=())
     new_time_partner = next(
         point.candidate
         for point in study.comparison_schedule(updated)
-        if point.seed == first and point.panel == "time" and point.update == 400
+        if point.seed == second and point.panel == "time" and point.update == 400
     )
-    assert new_time_partner is not None and new_time_partner.at["updates"] == 405
+    assert new_time_partner is not None and new_time_partner.at["updates"] == 505
 
     view = study.report(source=tmp_path)
+    assert (
+        view.split("\n\n#### Scene vs v11", 1)[0]
+        == sealed.split("\n\n#### Scene vs v11", 1)[0]
+    )
     assert (
         f"| {first} | Equal time | u400 | u400 | 75.0% (50.0%–100.0%) | 6/0/2 | 8/8/8 |"
         in view
     )
     assert f"| {first} | Equal updates | u400 | u400 | 75.0% (50.0%–100.0%) |" in view
     assert f"| {first} | scene u400 | v11 u400 | 12.5% (0.0%–25.0%) |" in view
-    assert "u405" not in view
+    assert "u505" not in view
     assert f"| {second} | u400 | u400 at 200.00 s," in view
     assert "| Missing | 183.00 s | No Scene raw milestone in the 5% window |" in view
     assert f"| {second} | Equal time | Missing | u400 | — | — | 0/0/0 |" in view

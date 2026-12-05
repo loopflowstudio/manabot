@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import argparse
 from collections import defaultdict
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from math import isfinite
@@ -159,14 +159,21 @@ def active_seconds(checkpoint: CheckpointRecord | CheckpointRef) -> float | None
     )
 
 
-def raw_checkpoints(run: TrainingRunSummary | None) -> tuple[CheckpointRecord, ...]:
+def raw_checkpoints(
+    run: TrainingRunSummary | None, *, through_update: int | None = None
+) -> tuple[CheckpointRecord, ...]:
     if run is None:
         return ()
-    return tuple(
-        point
-        for point in run.checkpoints
-        if point.name.endswith("-raw.safetensors") and point.at.get("updates", 0) > 0
-    )
+    points = []
+    for point in run.checkpoints:
+        update = point.at.get("updates", 0)
+        if not point.name.endswith("-raw.safetensors") or update <= 0:
+            continue
+        if through_update is None or update <= through_update:
+            points.append(point)
+        if through_update is not None and update >= through_update:
+            break
+    return tuple(points)
 
 
 @dataclass(frozen=True)
@@ -249,17 +256,23 @@ def time_comparison(
     return Comparison(seed, "time", update, partner, anchor, reason, last)
 
 
-def comparison_schedule(state: ExperimentState) -> Iterator[Comparison]:
+def comparison_schedule(
+    state: ExperimentState, *, final_updates: Mapping[Family, int] | None = None
+) -> Iterator[Comparison]:
+    """Use the available history or stop at the sealed run's final raw updates."""
     heuristic = trophy_heuristic("native-v4")
     for seed in SEEDS:
         scene_run = frontier.one_run(state, "scene", seed=seed)
-        scene = raw_checkpoints(scene_run)
+        v11_run = frontier.one_run(state, "v11", seed=seed)
+        scene = raw_checkpoints(
+            scene_run, through_update=final_updates["scene"] if final_updates else None
+        )
+        v11 = raw_checkpoints(
+            v11_run, through_update=final_updates["v11"] if final_updates else None
+        )
         by_update = {
             family: {frontier.checkpoint_update(point): point for point in points}
-            for family, points in (
-                ("scene", scene),
-                ("v11", raw_checkpoints(frontier.one_run(state, "v11", seed=seed))),
-            )
+            for family, points in (("scene", scene), ("v11", v11))
         }
         anchors = [
             time_comparison(
@@ -267,7 +280,8 @@ def comparison_schedule(state: ExperimentState) -> Iterator[Comparison]:
                 update,
                 by_update["v11"].get(update),
                 scene,
-                ended=scene_run is not None and scene_run.ended,
+                ended=final_updates is not None
+                or (scene_run is not None and scene_run.ended),
             )
             for update in ANCHORS
         ]
@@ -544,7 +558,10 @@ def report(*, source: Path | str | None = None) -> Report | str:
         )
         games = read_deal_games(db, storage, deliveries)
 
-    return strength_tables(comparison_schedule(state), seatings, games)
+    comparisons = comparison_schedule(
+        state, final_updates={"scene": SCENE_CEILING, "v11": ENDPOINT}
+    )
+    return strength_tables(comparisons, seatings, games)
 
 
 def strength_tables(
