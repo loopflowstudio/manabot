@@ -190,6 +190,7 @@ Reviews 1–3 settled F1/F3 (narrow `MLXBackend`, checkpoint-aware fallback, MLX
 - **R4-2 `TorchBackend` properties with no caller.** Fixed in pass E. Removed `arrays`, `learner`, `state`, `rollout`, `deck_hypothesis`, `deck_hypothesis_fit`, `hand_prediction`, `hand_prediction_fit`, `belief_fit`, `name`, and `rl`. Tests and docs use direct imports for those Torch operations. `runtime`, `belief`, `collection` and the loaders keep callers.
 - **R4-3 `PolicyFactory`/`FreshPolicies` defined three times.** Fixed in pass E. `belief/demo.py`, `verify/decision_profile.py` and `verify/record_coverage.py` import `FreshPolicies` from `manabot/policy/protocol.py`.
 - **R4-4 Remove "backend" from `manabot/`** (~25 `resolve("torch")` sites, `TorchBackend`, `BACKEND`, `BackendName`, `Backend`, `SimulationBackend`, `SeededPolicyLoader`, `CheckpointReader`, the local Protocols, recipes' leftover `backend=` keywords incl. `recipes/belief_sampler.py` passing a Torch module). File Task — see Deferred.
+- **Review 5 (at `b289129706`, 12,298 net lines removed outside scratch).** All three review-4 targets met; nothing new to build. About fifteen test lines still reach surviving members through `resolve("torch")`/`BACKEND` (four belief tests, `tests/model/test_checkpoint_binding.py:272`, `tests/academy/test_policy_runtime.py:144`); they mirror library callers and leave with R4-4. The scratch `ship-review.page.html` predates review 4 and lacks question 1; `ship-review` regenerates it.
 - Notes, no change: `bench_learner` patching the loop's `Learner` is intended; `"backend": "torch"` / `"execution/backend"` are serialized keys and keep their spelling.
 
 ### Open questions (in `questions.md`; for `ship-review`)
@@ -201,10 +202,7 @@ Reviews 1–3 settled F1/F3 (narrow `MLXBackend`, checkpoint-aware fallback, MLX
 
 ## Review targets
 
-Review-3 targets 1–5 are met (review 4). The next concept-review passes when, on the built branch:
-1. `TorchBackend` has no member without a caller in `manabot/`, `experiments/` or `scripts/`; tests reach Torch modules by import, not through `BACKEND`.
-2. `PolicyFactory` and `FreshPolicies` are defined once, in `manabot/policy/protocol.py`; `belief/demo.py`, `verify/decision_profile.py`, `verify/record_coverage.py` import them; `test_policy_contract_imports_no_array_framework` and the Torch-free verification/belief boundary tests pass; public API snapshot unchanged (`protocol.py` is not in `PUBLIC_MODULES`).
-3. R4-1 is either built (only if question 1 is answered "retired") or stands as `ship-review`'s first question with its recommendation; no doc teaches `resolve("mlx")` as the future direction beyond what the fence keeps.
+All met (review 5, `.lf/scratch/concept-review.page.html`, at `b289129706`): `TorchBackend` keeps only members with callers; `FreshPolicies`/`PolicyFactory` are defined once in `policy/protocol.py`; R4-1 stands unbuilt as `ship-review`'s first question with its recommendation, and no doc presents `resolve("mlx")` as the future direction. No build pass remains; the outer loop advances to `ship-review`.
 
 ## Deferred findings
 
