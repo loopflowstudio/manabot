@@ -13,14 +13,15 @@ use managym::{
     state::{
         ability::{Actor, Aggregate, EffectValue, ObjectProperty, ObjectSelector},
         card::{Keyword, Keywords},
-        effect::{Affected, EffectDuration, MaxHandSize, Modification},
+        effect::{Affected, CopyException, EffectDuration, MaxHandSize, Modification},
         game_object::{PermanentId, PlayerId},
         zone::ZoneType,
     },
 };
 
 use crate::support::game::*;
-use crate::support::inspect::{card_of, permanent_of, zone_of};
+use crate::support::inspect::{card_of, keywords, permanent, permanent_of, zone_of};
+use crate::support::play::equip_hammer;
 use managym::state::game_object::ObjectKind;
 
 /// Player 0's Gray Ogre (no printed keywords) in player 0's main phase.
@@ -39,10 +40,44 @@ fn flying() -> Modification {
     Modification::AddKeywords(Keywords::of(&[Keyword::Flying]))
 }
 
+fn copy_until_end_of_turn(
+    s: &mut Scenario,
+    subject: &str,
+    original: &str,
+    exceptions: Vec<CopyException<EffectValue>>,
+) {
+    use crate::support::play::{cast_card, resolve_top, spend_colorless};
+    use managym::state::{
+        ability::{Effect, Scope},
+        predicate::CardPredicate,
+    };
+
+    let named = |name: &str| {
+        ObjectSelector::each(
+            Scope::BATTLEFIELD,
+            CardPredicate {
+                named: Some(name.into()),
+                ..Default::default()
+            },
+        )
+    };
+    let spell = move_to_hand(s, "Day of Judgment");
+    s.game_mut().state[spell].spell_effects = vec![Effect::BecomeCopy {
+        what: named(subject),
+        of: named(original),
+        exceptions,
+        retain_ability: false,
+        duration: Some(EffectDuration::EndOfTurn),
+    }];
+    s.set_player_mana_pool(0, "2WW");
+    cast_card(s, spell);
+    spend_colorless(s);
+    resolve_top(s);
+}
+
 #[test]
 fn cr_613_7a_hammer_renewal_preserves_older_and_newer_granted_statics() {
-    use crate::support::play::{activate, settle, spend_colorless};
-    use managym::state::{card::StaticScope, game_object::Target, predicate::CardPredicate};
+    use managym::state::{card::StaticScope, predicate::CardPredicate};
 
     let mut s = five_color_setup(&["Colossus Hammer", "Gray Ogre", "Runeclaw Bear"]);
     let grant = |s: &mut Scenario, modification| {
@@ -71,17 +106,9 @@ fn cr_613_7a_hammer_renewal_preserves_older_and_newer_granted_statics() {
     let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
-    let equip = |s: &mut Scenario, target| {
-        s.set_player_mana_pool(0, "8");
-        activate(s, hammer, 0);
-        assert!(s.choose_target(Target::Permanent(target)));
-        spend_colorless(s);
-        settle(s);
-        s.game().characteristics(target).keywords
-    };
-
+    equip_hammer(&mut s, hammer, ogre);
     assert_eq!(
-        equip(&mut s, ogre),
+        keywords(&s, ogre),
         Keywords::default(),
         "older flying grant precedes the Hammer's removal"
     );
@@ -89,7 +116,7 @@ fn cr_613_7a_hammer_renewal_preserves_older_and_newer_granted_statics() {
         &mut s,
         Modification::AddKeywords(Keywords::of(&[Keyword::Reach])),
     );
-    assert!(s.game().characteristics(ogre).keywords.has(Keyword::Reach));
+    assert!(keywords(&s, ogre).has(Keyword::Reach));
     // Model renewal of the grantor in its existing slot. The two reach
     // effects now sort in reverse slot order when the Hammer moves them together.
     assert!(remove_reach.0 < add_reach.0);
@@ -98,18 +125,15 @@ fn cr_613_7a_hammer_renewal_preserves_older_and_newer_granted_statics() {
         .as_mut()
         .unwrap()
         .timestamp = renewed;
-    assert_eq!(s.game().characteristics(ogre).keywords, Keywords::default());
-    assert_eq!(equip(&mut s, bear), Keywords::default());
+    assert_eq!(keywords(&s, ogre), Keywords::default());
+    equip_hammer(&mut s, hammer, bear);
+    assert_eq!(keywords(&s, bear), Keywords::default());
 }
 
 #[test]
 fn cr_613_7a_granted_static_keeps_its_timestamp_when_host_becomes_a_copy() {
-    use crate::support::play::{
-        activate, cast, cast_card, choose_mode, resolve_top, settle, spend_colorless,
-    };
-    use managym::state::{
-        ability::Effect, ability::Scope, game_object::Target, predicate::CardPredicate,
-    };
+    use crate::support::play::{cast, choose_mode, settle, spend_colorless};
+    use managym::state::game_object::Target;
 
     let mut s = five_color_setup(&[
         "Colossus Hammer",
@@ -123,18 +147,14 @@ fn cr_613_7a_granted_static_keeps_its_timestamp_when_host_becomes_a_copy() {
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     s.force_permanent_on_battlefield(0, "Goldvein Pick");
 
-    s.set_player_mana_pool(0, "8");
-    activate(&mut s, hammer, 0);
-    assert!(s.choose_target(Target::Permanent(ogre)));
-    spend_colorless(&mut s);
-    settle(&mut s);
+    equip_hammer(&mut s, hammer, ogre);
 
     s.set_player_mana_pool(0, "1U");
     cast(&mut s, "Rune of Flight");
     assert!(s.choose_target(Target::Permanent(hammer)));
     spend_colorless(&mut s);
     settle(&mut s);
-    let has_flying = |s: &Scenario| s.game().characteristics(ogre).keywords.has(Keyword::Flying);
+    let has_flying = |s: &Scenario| keywords(s, ogre).has(Keyword::Flying);
     assert!(has_flying(&s));
 
     s.set_player_mana_pool(0, "G");
@@ -144,27 +164,7 @@ fn cr_613_7a_granted_static_keeps_its_timestamp_when_host_becomes_a_copy() {
     settle(&mut s);
     assert!(!has_flying(&s));
 
-    let named = |name: &str| {
-        ObjectSelector::each(
-            Scope::BATTLEFIELD,
-            CardPredicate {
-                named: Some(name.into()),
-                ..Default::default()
-            },
-        )
-    };
-    let spell = move_to_hand(&mut s, "Day of Judgment");
-    s.game_mut().state[spell].spell_effects = vec![Effect::BecomeCopy {
-        what: named("Colossus Hammer"),
-        of: named("Goldvein Pick"),
-        exceptions: vec![],
-        retain_ability: false,
-        duration: Some(EffectDuration::EndOfTurn),
-    }];
-    s.set_player_mana_pool(0, "2WW");
-    cast_card(&mut s, spell);
-    spend_colorless(&mut s);
-    resolve_top(&mut s);
+    copy_until_end_of_turn(&mut s, "Colossus Hammer", "Goldvein Pick", vec![]);
     assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
     assert!(
         !has_flying(&s),
@@ -178,8 +178,7 @@ fn cr_613_7a_granted_static_keeps_its_timestamp_when_host_becomes_a_copy() {
 
 #[test]
 fn cr_613_7c_entry_keyword_counter_keeps_its_timestamp_on_attach() {
-    use crate::support::play::{activate, settle, spend_colorless};
-    use managym::state::{game_object::Target, permanent::CounterKind};
+    use managym::state::permanent::CounterKind;
 
     let mut s = five_color_setup(&["Colossus Hammer", "Gray Ogre"]);
     let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
@@ -190,12 +189,7 @@ fn cr_613_7c_entry_keyword_counter_keeps_its_timestamp_on_attach() {
         .unwrap()
         .counters
         .change(CounterKind::Trample, 1);
-    let trample = |s: &Scenario| {
-        s.game()
-            .characteristics(hammer)
-            .keywords
-            .has(Keyword::Trample)
-    };
+    let trample = |s: &Scenario| keywords(s, hammer).has(Keyword::Trample);
     assert!(trample(&s));
     indefinitely(
         &mut s,
@@ -204,66 +198,43 @@ fn cr_613_7c_entry_keyword_counter_keeps_its_timestamp_on_attach() {
     );
     assert!(!trample(&s));
 
-    s.set_player_mana_pool(0, "8");
-    activate(&mut s, hammer, 0);
-    assert!(s.choose_target(Target::Permanent(ogre)));
-    spend_colorless(&mut s);
-    settle(&mut s);
+    equip_hammer(&mut s, hammer, ogre);
     assert_eq!(s.game().characteristics(ogre).pt(), (12, 12));
     assert!(!trample(&s));
 }
 
 #[test]
 fn cr_613_7e_a_live_copy_renews_the_copied_hammers_statics_on_attach() {
-    use crate::support::play::{activate, cast_card, resolve_top, settle, spend_colorless};
     use managym::agent::{
         observation::Observation,
         observation_encoder::{FactKind, ObservationEncoderConfig},
         observation_layout::{fact, permanent},
         observation_rows::InputRows,
     };
-    use managym::state::{
-        ability::{Effect, Scope},
-        card::CardType,
-        effect::CopyException,
-        game_object::Target,
-        predicate::CardPredicate,
-    };
+    use managym::state::card::CardType;
 
     let mut s = five_color_setup(&["Colossus Hammer", "Gray Ogre", "Day of Judgment"]);
     let copy = s.force_permanent_on_battlefield(0, "Mountain");
     s.force_permanent_on_battlefield(0, "Colossus Hammer");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let spell = move_to_hand(&mut s, "Day of Judgment");
-    s.game_mut().state[spell].spell_effects = vec![Effect::BecomeCopy {
-        what: ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::card_type(CardType::Land)),
-        of: ObjectSelector::each(
-            Scope::BATTLEFIELD,
-            CardPredicate::card_type(CardType::Artifact),
-        ),
-        exceptions: vec![CopyException::AddTypes(vec![CardType::Enchantment])],
-        retain_ability: false,
-        duration: Some(EffectDuration::EndOfTurn),
-    }];
-    cast_card(&mut s, spell);
-    spend_colorless(&mut s);
-    resolve_top(&mut s);
+    copy_until_end_of_turn(
+        &mut s,
+        "Mountain",
+        "Colossus Hammer",
+        vec![CopyException::AddTypes(vec![CardType::Enchantment])],
+    );
     let copy_object = s.game().permanent_object(copy).unwrap();
     let (_, acquired) = s.game().state.effects.copy_on(copy_object).unwrap();
 
     indefinitely(&mut s, ogre, flying());
-    assert!(s.game().characteristics(ogre).keywords.has(Keyword::Flying));
-    s.set_player_mana_pool(0, "8");
-    activate(&mut s, copy, 0);
-    assert!(s.choose_target(Target::Permanent(ogre)));
-    spend_colorless(&mut s);
-    settle(&mut s);
+    assert!(keywords(&s, ogre).has(Keyword::Flying));
+    equip_hammer(&mut s, copy, ogre);
     let view = s.game().characteristics(ogre);
     assert_eq!(view.pt(), (12, 12));
     assert!(!view.keywords.has(Keyword::Flying));
 
     let obs = Observation::for_player(s.game(), PlayerId(0));
-    let id = s.game().state.permanents[copy].as_ref().unwrap().id.0 as i32;
+    let id = permanent(&s, copy).id.0 as i32;
     let (slot, copy) = obs
         .agent_permanents
         .iter()
@@ -635,21 +606,16 @@ fn cr_613_7_hexproof_grant_does_not_restore_the_lost_source_restriction() {
             .iter()
             .any(|ability| matches!(ability, StaticAbility::HexproofFrom(_)))
     };
-    let keywords = Keywords::of(&[Keyword::Hexproof]);
-    let has_hexproof = |s: &Scenario| {
-        s.game()
-            .characteristics(knight)
-            .keywords
-            .has(Keyword::Hexproof)
-    };
+    let hexproof = Keywords::of(&[Keyword::Hexproof]);
+    let has_hexproof = |s: &Scenario| keywords(s, knight).has(Keyword::Hexproof);
     assert!(from_white(&s));
-    indefinitely(&mut s, knight, Modification::LoseKeywords(keywords));
+    indefinitely(&mut s, knight, Modification::LoseKeywords(hexproof));
     assert!(!from_white(&s));
     assert!(!has_hexproof(&s));
-    indefinitely(&mut s, knight, Modification::AddKeywords(keywords));
+    indefinitely(&mut s, knight, Modification::AddKeywords(hexproof));
     assert!(has_hexproof(&s));
     assert!(!from_white(&s));
-    until_end_of_turn(&mut s, knight, Modification::LoseKeywords(keywords));
+    until_end_of_turn(&mut s, knight, Modification::LoseKeywords(hexproof));
     assert!(!has_hexproof(&s));
     s.advance_to_active_step(1, StepKind::Upkeep);
     assert!(has_hexproof(&s));
@@ -659,34 +625,28 @@ fn cr_613_7_hexproof_grant_does_not_restore_the_lost_source_restriction() {
 #[test]
 fn cr_613_7_keyword_loss_expires_without_hiding_the_intervening_grant() {
     use managym::agent::{
-        observation::Observation, observation_encoder::ObservationEncoderConfig,
-        observation_layout::observation_layout, observation_rows::InputRows,
+        observation::Observation,
+        observation_encoder::ObservationEncoderConfig,
+        observation_layout::{effect, permanent},
+        observation_rows::InputRows,
     };
 
     let remove_flying = Modification::LoseKeywords(Keywords::of(&[Keyword::Flying]));
-    let layout = observation_layout(false);
     for name in ["Gray Ogre", "Serra Angel"] {
         let mut s = five_color_setup(&[name]);
         let subject = s.force_permanent_on_battlefield(0, name);
-        let id = s.game().state.permanents[subject].as_ref().unwrap().id.0;
+        let id = permanent(&s, subject).id.0;
         assert_eq!(
-            s.game()
-                .characteristics(subject)
-                .keywords
-                .has(Keyword::Flying),
+            keywords(&s, subject).has(Keyword::Flying),
             name == "Serra Angel"
         );
         indefinitely(&mut s, subject, remove_flying.clone());
         indefinitely(&mut s, subject, flying());
         let grant = s.game().effects_on(subject).last().unwrap().timestamp;
-        assert!(s
-            .game()
-            .characteristics(subject)
-            .keywords
-            .has(Keyword::Flying));
+        assert!(keywords(&s, subject).has(Keyword::Flying));
         until_end_of_turn(&mut s, subject, remove_flying.clone());
 
-        for expected_flying in [false, true] {
+        let check = |s: &Scenario, expected_flying: bool| {
             let game = s.game();
             let records: Vec<_> = game.effects_on(subject).collect();
             assert_eq!(records.len(), if expected_flying { 2 } else { 3 });
@@ -732,23 +692,15 @@ fn cr_613_7_keyword_loss_expires_without_hiding_the_intervening_grant() {
                         assert_eq!(row.members.len(), 1);
                     }
                     let rows = InputRows::read(obs, &ObservationEncoderConfig::default()).unwrap();
-                    let column = |table: &str, name: &str| {
-                        layout[table]
-                            .columns
-                            .iter()
-                            .position(|col| col.name == name)
-                            .unwrap()
-                    };
                     assert_eq!(
-                        rows.row(table, slot)[column(table, "flying")],
+                        rows.row(table, slot)[permanent::FLYING],
                         f32::from(u8::from(expected_flying))
                     );
                     let effects = rows.rows("effects");
                     assert_eq!(effects.len(), records.len());
-                    let timestamp = column("effects", "timestamp");
                     assert!(effects
                         .windows(2)
-                        .all(|pair| pair[0][timestamp] < pair[1][timestamp]));
+                        .all(|pair| pair[0][effect::TIMESTAMP] < pair[1][effect::TIMESTAMP]));
                 }
                 let details = game.permanent_details(viewer);
                 let grant_timestamp = details[&id]
@@ -758,11 +710,10 @@ fn cr_613_7_keyword_loss_expires_without_hiding_the_intervening_grant() {
                     .and_then(|grant| grant.effect_timestamp);
                 assert_eq!(grant_timestamp, expected_flying.then_some(grant.0));
             }
-
-            if !expected_flying {
-                s.advance_to_active_step(1, StepKind::Upkeep);
-            }
-        }
+        };
+        check(&s, false);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        check(&s, true);
     }
 }
 

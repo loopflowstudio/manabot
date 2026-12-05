@@ -68,3 +68,17 @@ Keep the four conflicting scratch files scoped to MTG-240. The MTG-228 versions 
   conformance binaries, vector tests, and four Python files. The full `run`
   would exceed the narrow implement scope, so no pass receipt was written.
   Leave those checks, the release build, and Engine Budget to CI.
+
+## Compression
+
+- Definition-derived statics on one permanent share the source seed's timestamp.
+  Granted statics, counters, emblems and resolved records keep their timestamps
+  on their dynamic nodes. No ordering or cache key changed.
+- Both temporary-copy tests resolve the same fixture spell, selecting the
+  subject and original by name. Both Rune slot orders still use the real
+  Hammer equip activation.
+- `cargo check -p managym-cards` passed. One debug nextest build with
+  `CARGO_BUILD_JOBS=2` passed 11 tests with the filter
+  `test(cr_613_7) | test(scene_shows_intervening_flying_grant) | test(cr_613_keyword_predicate_dependency)`.
+  The three affected Python projection tests passed on the rebuilt dev
+  extension in 1.51 s.

@@ -443,8 +443,8 @@ fn scene_shows_intervening_flying_grant_when_the_later_removal_expires() {
         .iter()
         .position(|&k| k == Keyword::Flying)
         .unwrap();
-    for (expected_keywords, expected_records) in [(Keywords::default(), 3), (flying, 2)] {
-        let scene = project(&game).unwrap().admit().unwrap();
+    let check = |game: &Game, expected_keywords: Keywords, expected_records| {
+        let scene = project(game).unwrap().admit().unwrap();
         let affects = links(&scene, variant("Edge::Affects"));
         assert_eq!(affects.len(), expected_records);
         let object = affects[0].1;
@@ -469,10 +469,10 @@ fn scene_shows_intervening_flying_grant_when_the_later_removal_expires() {
             .unwrap(),
         );
         assert!(node.programs.contains(&characteristics));
-        if expected_records == 3 {
-            game.end_turn_effects();
-        }
-    }
+    };
+    check(&game, Keywords::default(), 3);
+    game.end_turn_effects();
+    check(&game, flying, 2);
 }
 
 pub(crate) fn check_trigger_causes(scene: &Scene, event_depths: &[i32]) {

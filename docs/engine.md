@@ -1883,52 +1883,35 @@ clamps the final finite result at zero.
 
 ### Layer 6 keyword timestamps
 
-`Game::characteristics` evaluates every Layer 6 keyword grant, keyword removal,
-and ability loss in dependency (CR 613.8) and timestamp (CR 613.7) order.
-Resolved continuous-effect records stay uncoalesced in `EffectRecords`, so an
-expiring removal reveals earlier grants without losing their order.
+`Game::characteristics` applies Layer 6 keyword grants, removals and ability
+loss in dependency order (CR 613.8), then timestamp order (CR 613.7).
+`EffectRecords` retains each resolved effect with its timestamp and duration.
+Observations, v11 rows, Scene, text, permanent details and the experience
+projection all read the resulting keywords.
 
-```rust
-// 1. Colossus Hammer equips a creature (T1):
-//    StaticAbility -> Modification::LoseKeywords(Keywords::of(&[Keyword::Flying]))
-// 2. Rune of Flight enchants Colossus Hammer (T2):
-//    Modification::GrantStatic("Equipped creature has flying")
-// 3. Emerald Charm mode 3 resolves on the creature (T3):
-//    Effect::ApplyContinuous {
-//        modification: Modification::LoseKeywords(Keywords::of(&[Keyword::Flying])),
-//        duration: EffectDuration::EndOfTurn,
-//        ..
-//    }
-```
-
-In this sequence, the creature does not have flying during the turn: the
-Hammer removes flying at T1, the Rune's granted static restores it at T2, and
-Emerald Charm removes it at T3. At cleanup, Emerald Charm's end-of-turn record
-expires while the earlier effects remain, so the creature regains flying.
-Re-attaching the enchanted Hammer to a second creature renews the Hammer's
-timestamp (CR 613.7e), advancing both the Hammer's printed ability and the
-Rune's granted ability together while keeping the Rune's grant after the
-Hammer's removal (CR 613.7a), regardless of internal permanent slot order.
-
-| Layer 6 source | Effective timestamp | Tie-break order when effective timestamps match |
+| Source | Effective timestamp | Order on a tie |
 | --- | --- | --- |
-| Resolved continuous effect (`AddKeywords`, `LoseKeywords`, `LoseAllAbilities`, `LoseNonManaAbilities`) | Resolution timestamp | Record order within the same resolution |
-| Printed or copied static ability | Later of the copy effect's timestamp (if copied) and `Permanent.timestamp` (entry `Permanent.id`, renewed on attach per CR 613.7e) | When the object acquired the ability (the copy effect's timestamp or `Permanent.id`), then definition order on that source |
-| Granted static ability (`Modification::GrantStatic`) | Later of the granting effect's timestamp and the host's own `Permanent.timestamp`, excluding any copy effect on the host | Granting effect's timestamp, preserving printed-vs-granted and multi-grant order across host re-attachments. If a grantor is older than its host so their effective timestamps tie from entry, the older-acquired grant applies before the host's printed statics and keeps that order across renewals |
-| Keyword counter | Timestamp recorded in `Permanent.keyword_counter_timestamps` when placed or renewed (CR 613.7c), or `Permanent.id` when the permanent entered with the counter | Counter kind (distinct per permanent) |
+| Resolved effect | Resolution | Record order within the resolution |
+| Printed or copied static ability | Later of the permanent's timestamp and acquisition | Acquisition (entry or copy), then definition order |
+| Granted static ability | Later of the host permanent's own timestamp and the granting effect's timestamp | Granting effect's timestamp |
+| Keyword counter | Most recent placement (CR 613.7c), or `Permanent.id` for an entry counter | Counter kind |
 
-All viewers and projections—`Game::characteristics`, `Observation` and
-`ObservationJson` (`PermanentData.keywords`), v11 policy input, Scene,
-`permanent_details`, text observations, and `experience_projection`—read the
-same layered effective keywords while retaining active continuous-effect
-records uncoalesced with their timestamps.
+Colossus Hammer removes flying from its equipped creature. A Rune of Flight
+that later enchants the Hammer grants it an ability that restores flying.
+Emerald Charm can remove flying again until end of turn. At cleanup, only
+the Charm's record expires, so the creature flies again.
 
-Two limits apply today: `Game::attach` is the only writer of
-`Permanent.timestamp` (CR 613.7f/g renewals such as turning face up/down or
-transforming are not modeled), and after an attachment renews its timestamp,
-an entry keyword counter still evaluates at `Permanent.id` while v11 timestamp
-ranking reads the renewed permanent timestamp and explicit
-`keyword_counter_timestamps` entries.
+Reattaching the Hammer renews its timestamp. Its printed removal and the
+Rune's grant now share an effective timestamp and keep their acquisition
+order (CR 613.7a/e). A grant from a source older than its host likewise
+stays ahead of the host's printed abilities. If the host becomes a copy,
+the copy timestamp applies only to the abilities acquired by copying.
+
+`Game::attach` currently handles timestamp renewal. Face changes and
+transforms (CR 613.7f/g) still need equivalent support. After an
+attachment moves, an entry keyword counter still uses its entry timestamp.
+v11 ranks the renewed permanent timestamp and explicit counter placements,
+so it can omit that entry timestamp from its ranks.
 
 ### Activated abilities in Scene
 

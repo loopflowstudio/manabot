@@ -1,6 +1,7 @@
 """Shared-effect capacity and parity across native observation surfaces."""
 
 from collections import Counter
+from collections.abc import Iterator
 import json
 
 import numpy as np
@@ -27,11 +28,13 @@ from tests.fixtures.representation import (
     source_effect_root,
 )
 
-EFFECTS = managym.observation_layout()["effects"]["columns"]
 
-
-def _effect(name: str) -> int:
-    return EFFECTS[name]["index"]
+def _permanent_rows(
+    obs: managym.Observation,
+) -> Iterator[tuple[int, int, managym.Permanent]]:
+    for side, permanents in enumerate((obs.agent_permanents, obs.opponent_permanents)):
+        for slot, permanent in enumerate(permanents):
+            yield side, slot, permanent
 
 
 def _permanent_index(config: ObservationConfig, side: int, slot: int) -> int:
@@ -122,18 +125,19 @@ def test_source_dependent_shared_transport_has_exact_public_join() -> None:
         )
         assert record.source is not None and record.source.incarnation is not None
         encoded = observation_arrays(space, obs)
-        row = encoded["effects"][encoded["effects"][:, _effect("valid")] == 1][0]
-        assert row[_effect("duration")] == 3
+        row = encoded["effects"][
+            encoded["effects"][:, column("effects", "valid")] == 1
+        ][0]
+        assert row[column("effects", "duration")] == 3
         # The source join is the one-based index of the source's permanent row.
-        (side, slot), *_ = [
+        side, slot = next(
             (side, slot)
-            for side, permanents in enumerate(
-                (obs.agent_permanents, obs.opponent_permanents)
-            )
-            for slot, permanent in enumerate(permanents)
+            for side, slot, permanent in _permanent_rows(obs)
             if permanent.id == record.source.object_id
-        ]
-        assert row[_effect("source")] == _permanent_index(config, side, slot) + 1
+        )
+        assert (
+            row[column("effects", "source")] == _permanent_index(config, side, slot) + 1
+        )
 
 
 def _history(env: managym.Env, viewer: int) -> np.ndarray:
@@ -149,8 +153,8 @@ def _effect_durations(env: managym.Env, viewer: int) -> set[float]:
     headers = observation_arrays(
         ObservationSpace(), env.observation_for_player(viewer)
     )["effects"]
-    valid = headers[:, _effect("valid")] == 1
-    return set(headers[valid, _effect("duration")].tolist())
+    valid = headers[:, column("effects", "valid")] == 1
+    return set(headers[valid, column("effects", "duration")].tolist())
 
 
 def test_effect_older_than_history_window_survives_only_in_current_state() -> None:
@@ -228,101 +232,99 @@ def _keyword_order_root() -> managym.Env:
     return env
 
 
+def _assert_drake_projection(
+    obs: managym.Observation, space: ObservationSpace, flying: bool
+) -> None:
+    ((side, slot, drake),) = [
+        (side, slot, permanent)
+        for side, slot, permanent in _permanent_rows(obs)
+        if permanent.characteristics.name == "Wind Drake"
+    ]
+    assert drake.characteristics.keywords.flying is flying
+    side_name = ("agent", "opponent")[side]
+    projected = next(
+        p
+        for p in serialize_observation(obs)[side_name]["battlefield"]
+        if p["id"] == drake.id
+    )
+    assert ("flying" in projected.get("keywords", [])) is flying
+
+    encoded = observation_arrays(space, obs)
+    table = f"{side_name}_permanents"
+    assert encoded[table][slot, column(table, "flying")] == int(flying)
+    headers = encoded["effects"]
+    live = headers[headers[:, column("effects", "valid")] == 1]
+    assert obs.shared_effects is not None
+    assert len(obs.shared_effects) == len(live) == int(not flying)
+    if flying:
+        assert "effects" not in projected
+        assert not encoded["effect_details"].any()
+        assert not encoded["effect_members"].any()
+        return
+
+    (record,) = obs.shared_effects
+    (member,) = record.members
+    assert member.target.object_id == drake.id
+    (effect,) = projected["effects"]
+    assert record.effect.modification == effect["modification"] == "LoseKeywords"
+    assert record.effect.keywords == effect["keywords"] == ["flying"]
+    assert record.effect.duration == effect["duration"] == "EndOfTurn"
+    assert effect["timestamp"] == record.effect.timestamp
+
+    (header,) = live
+    assert record_word(header, column("effects", "modification_high")) == (
+        managym.catalog_token_value("Modification::LoseKeywords") & 0xFFFFFFFF
+    )
+    assert header[column("effects", "duration")] == 1
+    assert (
+        header[column("effects", "detail_count")]
+        == header[column("effects", "member_count")]
+        == 1
+    )
+    detail = encoded["effect_details"][int(header[column("effects", "detail_offset")])]
+    assert detail[column("effect_details", "kind")] == 1  # Keyword
+    assert record_word(detail, column("effect_details", "value_high")) == (
+        managym.catalog_token_value("flying") & 0xFFFFFFFF
+    )
+    target = encoded["effect_members"][int(header[column("effects", "member_offset")])]
+    assert target[column("effect_members", "object")] == (
+        _permanent_index(space.config, side, slot) + 1
+    )
+
+
+def _assert_drake_text(env: managym.Env, flying: bool) -> None:
+    decision = capture_text_decision(env)
+    lines = decision.text.splitlines()
+    assert len(decision.actions) > 1  # The native skipper kept a live choice.
+    (drake_line,) = [
+        line
+        for line in lines
+        if line.partition(": owner ")[0].partition(" [")[0].endswith("(Wind Drake)")
+        and "; unlisted effective keywords false" in line
+    ]
+    assert ("; effective keywords flying" in drake_line) is flying
+    effect_lines = [line for line in lines if line.startswith("Effect ")]
+    if not flying:
+        (effect_line,) = effect_lines
+        assert "until end of turn: loses flying" in effect_line
+        drake_label = drake_line.partition(" [")[0]
+        assert effect_line.endswith(f"; affects {drake_label} (record 1).")
+    else:
+        assert not effect_lines
+
+
 def test_flying_loss_and_cleanup_agree_across_projections() -> None:
     env = _keyword_order_root()
-    config = ObservationConfig()
-    space = ObservationSpace(config)
-    for charm_active in (True, False):
-        flying = not charm_active
-        if not charm_active:
-            advance_to_next_turn(env)
+    space = ObservationSpace()
+
+    def check(*, flying: bool) -> None:
         for viewer in (0, 1):
-            obs = env.observation_for_player(viewer)
-            ((side, slot, drake),) = [
-                (side, slot, permanent)
-                for side, permanents in enumerate(
-                    (obs.agent_permanents, obs.opponent_permanents)
-                )
-                for slot, permanent in enumerate(permanents)
-                if permanent.characteristics.name == "Wind Drake"
-            ]
-            assert drake.characteristics.keywords.flying is flying
-            side_name = ("agent", "opponent")[side]
-            projected = next(
-                p
-                for p in serialize_observation(obs)[side_name]["battlefield"]
-                if p["id"] == drake.id
-            )
-            assert ("flying" in projected.get("keywords", [])) is flying
+            _assert_drake_projection(env.observation_for_player(viewer), space, flying)
+        _assert_drake_text(env, flying)
 
-            encoded = observation_arrays(space, obs)
-            table = f"{side_name}_permanents"
-            assert encoded[table][slot, column(table, "flying")] == int(flying)
-            headers = encoded["effects"]
-            live = headers[headers[:, _effect("valid")] == 1]
-            assert obs.shared_effects is not None
-            assert len(obs.shared_effects) == len(live) == int(charm_active)
-            if charm_active:
-                (record,) = obs.shared_effects
-                (member,) = record.members
-                assert member.target.object_id == drake.id
-                assert record.effect.modification == "LoseKeywords"
-                assert record.effect.keywords == ["flying"]
-                assert record.effect.duration == "EndOfTurn"
-                (effect,) = projected["effects"]
-                assert effect["modification"] == "LoseKeywords"
-                assert effect["keywords"] == ["flying"]
-                assert effect["duration"] == "EndOfTurn"
-                assert effect["timestamp"] == record.effect.timestamp
-
-                (header,) = live
-                assert record_word(header, _effect("modification_high")) == (
-                    managym.catalog_token_value("Modification::LoseKeywords")
-                    & 0xFFFFFFFF
-                )
-                assert header[_effect("duration")] == 1
-                assert (
-                    header[_effect("detail_count")]
-                    == header[_effect("member_count")]
-                    == 1
-                )
-                detail = encoded["effect_details"][
-                    int(header[_effect("detail_offset")])
-                ]
-                assert detail[column("effect_details", "kind")] == 1  # Keyword
-                assert record_word(detail, column("effect_details", "value_high")) == (
-                    managym.catalog_token_value("flying") & 0xFFFFFFFF
-                )
-                target = encoded["effect_members"][
-                    int(header[_effect("member_offset")])
-                ]
-                assert target[column("effect_members", "object")] == (
-                    _permanent_index(config, side, slot) + 1
-                )
-            else:
-                assert "effects" not in projected
-                assert not encoded["effect_details"].any()
-                assert not encoded["effect_members"].any()
-
-        decision = capture_text_decision(env)
-        assert len(decision.actions) > 1  # The native skipper kept a live choice.
-        (drake_line,) = [
-            line
-            for line in decision.text.splitlines()
-            if line.partition(": owner ")[0].partition(" [")[0].endswith("(Wind Drake)")
-            and "; unlisted effective keywords false" in line
-        ]
-        assert ("; effective keywords flying" in drake_line) is flying
-        effect_lines = [
-            line for line in decision.text.splitlines() if line.startswith("Effect ")
-        ]
-        if charm_active:
-            (effect_line,) = effect_lines
-            assert "until end of turn: loses flying" in effect_line
-            drake_label = drake_line.partition(" [")[0]
-            assert effect_line.endswith(f"; affects {drake_label} (record 1).")
-        else:
-            assert not effect_lines
+    check(flying=False)
+    advance_to_next_turn(env)
+    check(flying=True)
 
 
 def test_historical_projection_cannot_invent_shared_provenance() -> None:

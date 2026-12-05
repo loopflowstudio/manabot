@@ -223,7 +223,6 @@ impl EffectTimestamp {
 struct StaticEntry {
     origin: AbilityOrigin,
     key: NodeKey,
-    timestamp: EffectTimestamp,
     ability: StaticAbility,
 }
 // Derived fields written by `finish_object`: tracked per object so
@@ -710,10 +709,8 @@ struct Eval<'b, 's, I> {
 /// Definition-derived static node owned inline by a [`SourceSeed`].
 #[derive(Clone)]
 struct SeedNode {
-    origin: AbilityOrigin,
     source: NodeSource,
     key: NodeKey,
-    timestamp: EffectTimestamp,
     plan: SourcePlan,
 }
 
@@ -1340,8 +1337,9 @@ impl EvalNode {
             Self::Seed {
                 slot, node_index, ..
             } => {
-                let s = seed_node(seeds, *slot, *node_index);
-                (!s.plan.cda, s.timestamp, s.key.as_slice())
+                let seed = seeds[*slot as usize].as_ref().unwrap();
+                let node = &seed.nodes[*node_index as usize];
+                (!node.plan.cda, seed.timestamp, node.key.as_slice())
             }
             Self::Dynamic(d) => (!self.cda(seeds), d.timestamp, d.key.as_slice()),
         }
@@ -1876,7 +1874,6 @@ pub(super) fn evaluate_board<T>(
                 let entry = StaticEntry {
                     origin: AbilityOrigin::Object(source),
                     key: NodeKey::from_3(usize::MAX, index, source.slot()),
-                    timestamp: EffectTimestamp::new(emblem_id, emblem_id),
                     ability: ability.clone(),
                 };
                 if let Some(node) = build_dynamic_node(
@@ -1884,6 +1881,7 @@ pub(super) fn evaluate_board<T>(
                     &game.state[source],
                     None,
                     &entry,
+                    EffectTimestamp::new(emblem_id, emblem_id),
                 ) {
                     reads.merge(node.reads().state);
                     active_layers |= node.layers();
@@ -2113,7 +2111,6 @@ fn build_seed(
             Some(StaticEntry {
                 origin: AbilityOrigin::Own,
                 key: NodeKey::from_2(id.0, i),
-                timestamp,
                 ability: ability.with_entry_choice(permanent.chosen.as_deref())?,
             })
         })
@@ -2163,7 +2160,12 @@ fn build_seed(
     let nodes: Vec<SeedNode> = statics
         .iter()
         .filter_map(|entry| {
-            build_seed_node(node_source, source, permanent.chosen.as_deref(), entry)
+            let plan = build_source_plan(node_source, source, permanent.chosen.as_deref(), entry)?;
+            Some(SeedNode {
+                source: node_source,
+                key: entry.key.clone(),
+                plan,
+            })
         })
         .collect();
     let mut nodes_layers = 0u16;
@@ -3318,16 +3320,17 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             EvalNode::Seed {
                 slot, node_index, ..
             } => {
-                let s = seed_node(self.seeds, *slot, *node_index);
+                let seed = self.seeds[*slot as usize].as_ref().unwrap();
+                let node = &seed.nodes[*node_index as usize];
                 (
                     NodeContext {
-                        origin: s.origin,
-                        source: s.source,
-                        key: &s.key,
-                        timestamp: s.timestamp.effective,
+                        origin: AbilityOrigin::Own,
+                        source: node.source,
+                        key: &node.key,
+                        timestamp: seed.timestamp.effective,
                         is_static: true,
                     },
-                    NodeParts::Plan(&s.plan.parts),
+                    NodeParts::Plan(&node.plan.parts),
                 )
             }
             EvalNode::Dynamic(d) => {
@@ -3791,22 +3794,19 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     let entry = StaticEntry {
                         origin,
                         key,
-                        timestamp: EffectTimestamp::new(
-                            self.input.permanent(id).timestamp,
-                            ctx.timestamp,
-                        ),
                         ability: (**ability).clone(),
                     };
                     if let Some(granted) = granted {
                         if self.input.entry(id).is_some()
                             || self.input.game().permanent_abilities_function(id)
                         {
-                            let source = NodeSource::permanent(self.input.permanent(id).object, id);
+                            let host = self.input.permanent(id);
                             if let Some(granted_node) = build_dynamic_node(
-                                source,
+                                NodeSource::permanent(host.object, id),
                                 self.input.record(id),
-                                self.input.permanent(id).chosen.as_deref(),
+                                host.chosen.as_deref(),
                                 &entry,
+                                EffectTimestamp::new(host.timestamp, ctx.timestamp),
                             ) {
                                 granted.push(granted_node);
                             }
@@ -4024,34 +4024,19 @@ fn build_source_plan(
     Some(plan.summarize())
 }
 
-fn build_seed_node(
-    source: NodeSource,
-    object: &Object,
-    chosen: Option<&EntryChoice>,
-    entry: &StaticEntry,
-) -> Option<SeedNode> {
-    let plan = build_source_plan(source, object, chosen, entry)?;
-    Some(SeedNode {
-        origin: entry.origin,
-        source,
-        key: entry.key.clone(),
-        timestamp: entry.timestamp,
-        plan,
-    })
-}
-
 fn build_dynamic_node(
     source: NodeSource,
     object: &Object,
     chosen: Option<&EntryChoice>,
     entry: &StaticEntry,
+    timestamp: EffectTimestamp,
 ) -> Option<DynamicNode> {
     let plan = build_source_plan(source, object, chosen, entry)?;
     Some(DynamicNode {
         origin: entry.origin,
         source,
         key: entry.key.clone(),
-        timestamp: entry.timestamp,
+        timestamp,
         kind: DynamicNodeKind::Granted {
             plan: Box::new(plan),
             targets: None,
