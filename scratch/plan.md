@@ -283,6 +283,7 @@ rollout samples.
 - **Storied reconciliation** — `09bbf83285` cut retired instructions by 0.091% for games and 0.185% for search. All 51 HOB checkpoint captures matched.
 - **Ward and mana provenance** — `75884cd375` groups Forests while Teach by Example waits and distinguishes the paying Forest through Smaug’s resolution.
 - **Bolg sacrifice candidates** — `4c3a0186b9` reused the layer board for the ordered scan, saving 1.81% across sizes 4 / 8 / 16 with all 28 outcomes and payment witnesses preserved.
+- **Bolg upfront payment** — `1a659e8388` defers the source scan until a fork needs sources, saving a further 12.73% across the three sizes.
 
 Expected peak RSS for these local release benchmarks is under 64 MiB per process.
 After each slice, run the directed rules checks in debug with cache
@@ -702,7 +703,42 @@ reservation and witness rules. On `bolgs-company-goblin-payment`, require
 zero source visits in the measured interval and fewer release instructions
 with all 28 outcomes and witnesses intact. Recheck nonzero fees, nested
 payments, reserved objects, the six HOB recipes and both default examples.
-The size of the possible saving remains unmeasured.
+Pass 4 measured the saving below.
+
+### Bolg upfront payment
+
+Pass 4 compared `1a659e8388` against the saved release control at
+`4c3a0186b9`, whose engine, content and examples match the pass start
+`c0c4ea73e6`. The fork now tries to pay an activation fee from its pool
+once the tap and sacrifice choices are complete. Both paths that need a
+source model apply the same caller reservations and payment permissions.
+
+| Goblin offers | Source visits before → after | Release instructions before → after | Reduction |
+|---:|---:|---:|---:|
+| 4 | 44 → 0 | 736,637,965 → 660,766,716 | 10.30% |
+| 8 | 152 → 0 | 1,165,619,594 → 1,023,261,062 | 12.21% |
+| 16 | 560 → 0 | 2,524,293,228 → 2,219,331,547 | 12.08% |
+
+LLDB counted visits from each selected Goblin to its upfront funding call
+within one offer enumeration. Both interval endpoints fired once per Goblin.
+The locked release `bench_states bolgs-company-goblin-payment --sizes 4,8,16`
+retired 3,577,666,673 instructions versus 4,099,740,003 in the control.
+Every sacrifice index yielded the same ordered offers, successor state and
+payment witness. All 402 deterministic work rows and 51 checkpoint captures
+across the six HOB recipes matched. The combined recipe digest was
+`a261cb34d04acaad853df3248e37ebdef96ab753ef99c72cc99c49a158279537`.
+
+Thirteen directed debug tests passed in 50.55 s including compilation.
+They cover the final zero-mana sacrifice, nonzero fees, nested payments,
+reserved and stale objects, Bolg, Smaug, ward and both cache oracles.
+The debug HOB benchmark checkpoint test passed in 36.91 s including compilation.
+
+The default release examples matched the control and synced main on all four
+budget digests, 117,147 game steps, 120 search action counts, three full score
+digests, simulation totals and zero cap hits. The 512 games retired
+37,206,647,256 instructions (−0.009% versus the pass control, +1.02% versus
+synced main). Three-seed search retired 671,776,017,970 instructions
+(−0.027% versus the pass control, +1.46% versus synced main).
 
 ---
 

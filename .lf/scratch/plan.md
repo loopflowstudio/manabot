@@ -1,4 +1,4 @@
-MTG-705 — `4c3a0186b9` finished the [profile-backed HOB slices](../../scratch/plan.md#profile-backed-optimization-slices). Bolg's board used 1.81% fewer instructions across the three sizes and preserved all 28 sacrifice outcomes and payment witnesses.
+MTG-705 — `1a659e8388` finished the [Bolg upfront payment pass](../../scratch/plan.md#bolg-upfront-payment). Source visits after the last sacrifice fell to zero, saving another 12.73% of instructions on the three Bolg boards and preserving all 28 outcomes and witnesses.
 
 # Prevent unregistered DefinitionRef tokens from copy_overrides_faces and runtime object_row serialization (MTG-746)
 

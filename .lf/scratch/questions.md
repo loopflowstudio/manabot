@@ -914,3 +914,8 @@ Frame and linked-ability sacrifice predicates keep their linked exile context.
 For MTG-705 decision pass 3, use the latest synced main parent for the
 whole-branch comparison and the saved uninstrumented candidate run. The
 review head differs from that measured candidate only in scratch notes.
+
+For MTG-705 decision pass 4, reuse the release measurements from
+`4c3a0186b9` as the control. Its engine, content and benchmark sources
+match the pass-start commit `c0c4ea73e6`. Measure the candidate with
+the same build features, recipes and offer-index driver.
