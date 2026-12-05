@@ -1,4 +1,5 @@
 //! Morningtide.
+use managym_state::cost_modification::{CastOrigin, CostModification, CostSubject};
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, CompareOp, Condition, Effect, ObjectProperty, ObjectSelector,
@@ -6,7 +7,7 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics, SourceQuality, SpellCostReduction, StaticAbility,
+        PrintedCharacteristics, SourceQuality, StaticAbility,
     },
     effect::Modification,
     mana::{Color, ManaCost},
@@ -78,14 +79,18 @@ fn ballyrush_banneret() -> CardDefinition {
             subtypes: vec!["Kithkin".into(), "Soldier".into()],
             power: Some(2),
             toughness: Some(1),
-            statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                predicate: CardPredicate {
-                    subtypes_any: vec!["Kithkin".into(), "Soldier".into()],
-                    ..Default::default()
-                },
-                condition: Condition::Always,
-                generic: 1.into(),
-            })],
+            statics: vec![StaticAbility::CostModification(std::sync::Arc::new(
+                CostModification::reduce(
+                    CostSubject::Spells {
+                        predicate: CardPredicate {
+                            subtypes_any: vec!["Kithkin".into(), "Soldier".into()],
+                            ..Default::default()
+                        },
+                        origin: CastOrigin::Any,
+                    },
+                    1,
+                ),
+            ))],
             text_box: "Kithkin spells and Soldier spells you cast cost {1} less to cast.".into(),
             ..Default::default()
         },

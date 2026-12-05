@@ -129,11 +129,10 @@ fn ghalta_primal_hunger() -> CardDefinition {
             power: Some(12),
             toughness: Some(12),
             keywords: Keywords::of(&[Keyword::Trample]),
-            statics: vec![StaticAbility::CostsLess {
-                amount: ObjectSelector::each_you_control(CardPredicate::creature())
+            statics: vec![StaticAbility::costs_less(
+                ObjectSelector::each_you_control(CardPredicate::creature())
                     .property(ObjectProperty::Power, Aggregate::Sum),
-                condition: None,
-            }],
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },

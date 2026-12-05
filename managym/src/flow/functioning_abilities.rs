@@ -113,9 +113,15 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         StaticAbility::BeginOnBattlefield | StaticAbility::Foretell(_) => {
             FunctionZones::InZone(ZoneType::Hand)
         }
-        StaticAbility::CostsLess { .. }
-        | StaticAbility::CostsLessIfTargets(_)
-        | StaticAbility::FlashIf(_)
+        StaticAbility::CostModification(modifier)
+            if matches!(
+                modifier.subject,
+                crate::state::cost_modification::CostSubject::This
+            ) =>
+        {
+            FunctionZones::Casting
+        }
+        StaticAbility::FlashIf(_)
         | StaticAbility::Prohibit {
             what: crate::state::card::ProhibitedAction::CastSource,
             ..
@@ -132,20 +138,17 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::PlayersCantGainLife
         | StaticAbility::CantAttackOrBlockUnlessYouControlAnother(_)
         | StaticAbility::BlockRestriction(_)
-        | StaticAbility::SpellsCostLess(_)
-        | StaticAbility::SpellsCostMore { .. }
+        | StaticAbility::CostModification(_)
         | StaticAbility::Prohibit { .. }
         | StaticAbility::SkipStep(_)
         | StaticAbility::OpponentsCastOnlyFromHand
         | StaticAbility::AdditionalLandPlayEachPlayer
         | StaticAbility::CantLoseAndOpponentsCantWin
-        | StaticAbility::ActivatedAbilitiesCostLess { .. }
         | StaticAbility::Ward(_)
         | StaticAbility::Vanishing(_)
         | StaticAbility::RevealLibraryTop
         | StaticAbility::OpponentsRevealHands
         | StaticAbility::CantCast { .. }
-        | StaticAbility::LoyaltyAbilitiesCostAdditional(_)
         | StaticAbility::LookAtLibraryTop
         | StaticAbility::SpendAnyManaToCast(_)
         | StaticAbility::AttachedHas(_)
@@ -154,8 +157,6 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::Restriction(_)
         | StaticAbility::TypeGrant(_)
         | StaticAbility::ReuseExhaustOnceEachTurn
-        | StaticAbility::EquipTargetingThisCostsLess(_)
-        | StaticAbility::FirstEquipZeroCost { .. }
         | StaticAbility::CombatRule { .. }
         | StaticAbility::AttackTax { .. }
         | StaticAbility::SuppressEntersTriggers(_)
@@ -163,8 +164,6 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::SetsLandType(_)
         | StaticAbility::TriggersAdditionalTime(_)
         | StaticAbility::TriggeredGrant(_)
-        | StaticAbility::SpellsCostLessMana(_)
-        | StaticAbility::SpellsFromOutsideHandCostLess(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
         | StaticAbility::SpellsHave { .. }
         | StaticAbility::HasChosenCreatureType

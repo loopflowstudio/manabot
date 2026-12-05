@@ -1,4 +1,5 @@
 //! Innistrad: Crimson Vow.
+use managym_state::cost_modification::{CastOrigin, CostModification, CostSubject};
 use std::sync::Arc;
 
 use managym_cards_shared::slow_land;
@@ -20,8 +21,8 @@ use managym_state::{
         DamageSource, DamageTransform, EntersUnder, EntryChoiceKind, EntryCopyScope, EntryScope,
         GraveyardMover, InheritedAbilitySource, InsetSpell, Keyword, Keywords, ManaAbility,
         PrintedCharacteristics, Redirect, ReplacementEffect, Restriction, SacrificeCost,
-        SourceQuality, SpellCostReduction, StaticAbility, StaticContinuous, StaticKeywordGrant,
-        StaticRestriction, StaticScope,
+        SourceQuality, StaticAbility, StaticContinuous, StaticKeywordGrant, StaticRestriction,
+        StaticScope,
     },
     effect::{CopyException, EffectDuration, MaxHandSize, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaExpiry, ManaRestriction, ManaSpending},
@@ -754,10 +755,7 @@ fn wolfkin_outcast() -> CardDefinition {
         "vow.wolfkin_outcast",
         "7a743426-6333-4ca6-9207-163b325ba435",
         PrintedCharacteristics {
-            statics: vec![StaticAbility::CostsLess {
-                amount: EffectValue::Fixed(2),
-                condition: Some(you_control_at_least(1, wolf_or_werewolf())),
-            }],
+            statics: vec![StaticAbility::CostModification(std::sync::Arc::new(CostModification { condition: Some(you_control_at_least(1, wolf_or_werewolf())), ..CostModification::reduce(CostSubject::This, EffectValue::Fixed(2)) }))],
             ..day_face(
                 "Wolfkin Outcast",
                 "{5}{G}",
@@ -2406,10 +2404,12 @@ fn chill_of_the_grave() -> CardDefinition {
             name: "Chill of the Grave".into(),
             mana_cost: Some(ManaCost::parse("{2}{U}")),
             types: CardTypes::new([CardType::Instant]),
-            statics: vec![StaticAbility::CostsLess {
-                amount: 1.into(),
-                condition: Some(you_control_at_least(1, CardPredicate::subtype("Zombie"))),
-            }],
+            statics: vec![StaticAbility::CostModification(std::sync::Arc::new(
+                CostModification {
+                    condition: Some(you_control_at_least(1, CardPredicate::subtype("Zombie"))),
+                    ..CostModification::reduce(CostSubject::This, 1)
+                },
+            ))],
             spell_effects: vec![
                 Effect::tap(target.clone()),
                 Effect::ApplyContinuous {
@@ -4024,7 +4024,10 @@ fn voldaren_estate() -> CardDefinition {
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{5}"),
                     costs: vec![PaymentCost::source(How::Tapped)],
-                    cost_reduction_per: Some(vampire()),
+                    cost_modifications: vec![CostModification::reduce(
+                        CostSubject::This,
+                        ObjectSelector::each_you_control(vampire()).count(),
+                    )],
                     effects: vec![Effect::create_tokens(BLOOD, 1)],
                     ..Default::default()
                 },
@@ -6421,9 +6424,11 @@ fn fear_of_death() -> CardDefinition {
 
 fn geistlight_snare() -> CardDefinition {
     let text_box = "This spell costs {1} less to cast if you control a Spirit. It also costs {1} less to cast if you control an enchantment.\nCounter target spell unless its controller pays {3}.";
-    let costs_one_less = |predicate| StaticAbility::CostsLess {
-        amount: 1.into(),
-        condition: Some(you_control_at_least(1, predicate)),
+    let costs_one_less = |predicate| {
+        StaticAbility::CostModification(std::sync::Arc::new(CostModification {
+            condition: Some(you_control_at_least(1, predicate)),
+            ..CostModification::reduce(CostSubject::This, 1)
+        }))
     };
     CardDefinition {
         key: "vow.geistlight_snare",
@@ -7300,11 +7305,7 @@ fn cemetery_prowler() -> CardDefinition {
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Vigilance]),
             abilities: vec![enters_or_attacks(vec![exile_from_a_graveyard(None, Vec::new())])],
-            statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                predicate: CardPredicate::default(),
-                condition: Condition::Always,
-                generic: EffectValue::SharedCardTypesWithExiledWithSource,
-            })],
+            statics: vec![StaticAbility::CostModification(std::sync::Arc::new(CostModification::reduce(CostSubject::Spells { predicate: CardPredicate::default(), origin: CastOrigin::Any }, EffectValue::SharedCardTypesWithExiledWithSource)))],
             ..creature(
                 "Cemetery Prowler",
                 "{1}{G}{G}",

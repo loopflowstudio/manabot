@@ -1,4 +1,5 @@
 use crate::ability::Modes;
+use crate::cost_modification::{CostModification, CostSubject};
 use std::{borrow::Cow, collections::BTreeSet, fmt, sync::Arc};
 
 use super::{
@@ -493,15 +494,6 @@ pub struct StaticLandType {
 pub struct StaticTriggeredGrant {
     pub scope: StaticScope,
     pub ability: Box<Ability>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub struct TargetCostReduction {
-    pub predicate: CardPredicate,
-    pub generic: u8,
-    /// Multiply the reduction by the number of these counters on the target.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub per_counter: Option<CounterKind>,
 }
 
 /// A static rule-changing restriction: "[scope] can't attack or block",
@@ -1431,8 +1423,8 @@ pub struct ActivatedAbilityDefinition {
     /// order `Game::cost_components` pays them in.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub costs: Vec<PaymentCost>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub target_cost_reduction: Option<TargetCostReduction>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cost_modifications: Vec<CostModification>,
     /// Omitted for battlefield abilities so existing definition digests hold.
     #[serde(skip_serializing_if = "is_battlefield")]
     pub zone: ActivationZone,
@@ -1444,11 +1436,6 @@ pub struct ActivatedAbilityDefinition {
     /// attach their source are not.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub equip: bool,
-    /// "Costs {1} less to activate for each [predicate] you control."
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cost_reduction_per: Option<CardPredicate>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub reduce_by_source_power: bool,
     pub mana_cost: ManaCost,
     /// Waterbend cost (CR-style alternative payment): the generic part of
     /// `mana_cost` may be paid by tapping untapped artifacts/creatures the
@@ -1536,28 +1523,6 @@ impl ActivationRestrictions {
     /// or "activate only once").
     pub fn once_per_object(&self) -> bool {
         self.once_only || self.exhaust || self.power_up
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub struct SpellCostReduction {
-    pub predicate: CardPredicate,
-    pub condition: Condition,
-    /// Generic mana less, read as the spell's cost is determined: a fixed
-    /// amount, or one relative to the reducing permanent ("{X} less, where X
-    /// is equipped creature's power"). A fixed amount serializes as its
-    /// number, as before amounts could vary.
-    #[serde(serialize_with = "fixed_as_number")]
-    pub generic: EffectValue,
-}
-
-fn fixed_as_number<S: serde::Serializer>(
-    value: &EffectValue,
-    serializer: S,
-) -> Result<S::Ok, S::Error> {
-    match value {
-        EffectValue::Fixed(amount) => serializer.serialize_i32(*amount),
-        value => serde::Serialize::serialize(value, serializer),
     }
 }
 
@@ -1791,15 +1756,8 @@ pub enum StaticAbility {
     CantAttackOrBlockUnlessYouControlAnother(CardPredicate),
     /// A blocking restriction on this creature (CR 509.1b).
     BlockRestriction(BlockRestriction),
-    /// "[predicate] spells you cast cost {generic} less" while its condition
-    /// holds.
-    SpellsCostLess(SpellCostReduction),
-    /// CR 601.2f: apply increases before reductions, including to free casts.
-    SpellsCostMore {
-        who: crate::ability::Actor,
-        predicate: CardPredicate,
-        mana: ManaCost,
-    },
+    /// An increase, reduction or alternative applied during announcement.
+    CostModification(Arc<CostModification>),
     Prohibit {
         who: crate::ability::Actor,
         what: ProhibitedAction,
@@ -1809,14 +1767,6 @@ pub enum StaticAbility {
     /// counter it does nothing to it; it may still be targeted, and still
     /// leaves the stack when all its targets are illegal (CR 608.2b).
     CantBeCountered,
-    /// "This spell costs {amount} less to cast [if condition]" (CR 601.2f):
-    /// generic mana only, floor 0, read as total cost is determined, before
-    /// targets would change it.
-    CostsLess {
-        amount: EffectValue,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        condition: Option<Condition>,
-    },
     /// "If [condition], you may cast this spell as though it had flash";
     /// functions from hand (see `Game::has_instant_timing`).
     FlashIf(Condition),
@@ -1841,14 +1791,6 @@ pub enum StaticAbility {
     /// (CR 305.2): one more land play per such permanent, for every player.
     AdditionalLandPlayEachPlayer,
     CantLoseAndOpponentsCantWin,
-    /// "Activated abilities of [predicate] you control cost {generic} less to
-    /// activate. This effect can't reduce the mana in that cost to less than
-    /// one mana" (Training Grounds); applies to the generic part, mana
-    /// abilities included.
-    ActivatedAbilitiesCostLess {
-        predicate: CardPredicate,
-        generic: u8,
-    },
     /// Ward (CR 702.21): registration expands it into its "becomes the
     /// target" trigger, "counter it unless that player pays [cost]".
     Ward(PaymentCost),
@@ -1867,17 +1809,12 @@ pub enum StaticAbility {
         who: crate::ability::Actor,
         spells: CardPredicate,
     },
-    /// Add this signed number to the cost of each loyalty ability you activate (CR 606.5).
-    LoyaltyAbilitiesCostAdditional(i32),
     SpendAnyManaToCast(CardPredicate),
     /// "Equipped creature has \"...\"": an activated ability the creature
     /// this is attached to has, listed after its own in printed order.
     AttachedHas(ActivatedAbilityDefinition),
     /// Characteristics this Aura sets on the creature it enchants.
     AttachedSetsCharacteristics(SetCharacteristics),
-    /// "This spell costs {N} less to cast if it targets a [predicate]"
-    /// (Swampsnare Trap), read once targets are chosen (CR 601.2f).
-    CostsLessIfTargets(TargetCostReduction),
     /// A keyword grant this card projects while on the battlefield.
     KeywordGrant(StaticKeywordGrant),
     /// An attack, block or untap restriction this card projects while on the
@@ -1904,17 +1841,6 @@ pub enum StaticAbility {
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
     },
-    /// "Equip abilities you activate that target this creature cost {N} less
-    /// to activate" (CR 601.2f, 602.2b): read once the equip target is
-    /// chosen; it reduces only generic mana.
-    EquipTargetingThisCostsLess(u8),
-    /// "[As long as condition,] you may pay {0} rather than pay the equip
-    /// cost of the first equip ability you activate each turn" (CR 118.9):
-    /// the alternative replaces the whole cost, mana and other parts alike.
-    FirstEquipZeroCost {
-        #[serde(skip_serializing_if = "Option::is_none")]
-        condition: Option<Condition>,
-    },
     /// Matching objects entering the battlefield don't cause abilities to trigger (CR 603.6a).
     SuppressEntersTriggers(CardPredicate),
     /// "[predicate] permanents enter tapped" when they enter under the
@@ -1937,11 +1863,6 @@ pub enum StaticAbility {
     /// A triggered ability this card grants while on the battlefield
     /// ("Other Allies you control have prowess").
     TriggeredGrant(StaticTriggeredGrant),
-    /// "Spells you cast cost [mana] less to cast" (CR 118.7c): each colored
-    /// symbol reduces that color, or generic mana when the cost has none of
-    /// it ("This can reduce generic costs").
-    SpellsCostLessMana(ManaCost),
-    SpellsFromOutsideHandCostLess(u8),
     /// "Untap this during each other player's untap step" (CR 502.3): it
     /// untaps in its controller's opponents' untap steps as well as theirs.
     UntapsDuringOtherUntapSteps,
@@ -2067,10 +1988,10 @@ impl StaticAbility {
     }
 
     pub fn costs_less(amount: impl Into<EffectValue>) -> Self {
-        Self::CostsLess {
-            amount: amount.into(),
-            condition: None,
-        }
+        Self::CostModification(Arc::new(CostModification::reduce(
+            CostSubject::This,
+            amount,
+        )))
     }
 
     pub fn protects_from(&self, matches: impl Fn(SourceQuality) -> bool) -> bool {
@@ -2888,13 +2809,6 @@ impl PrintedCharacteristics {
     pub fn attached_grants(&self) -> impl Iterator<Item = &ActivatedAbilityDefinition> {
         self.statics.iter().filter_map(|ability| match ability {
             StaticAbility::AttachedHas(granted) => Some(granted),
-            _ => None,
-        })
-    }
-
-    pub fn cost_reduction_if_targets(&self) -> Option<&TargetCostReduction> {
-        self.statics.iter().find_map(|ability| match ability {
-            StaticAbility::CostsLessIfTargets(reduction) => Some(reduction),
             _ => None,
         })
     }

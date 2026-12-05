@@ -1,5 +1,8 @@
+use managym_state::cost_modification::{CostChange, CostModification, CostSubject};
 use managym_state::{
-    ability::{Ability, Effect, LibraryEnd, ObjectSelector, TriggerCondition, TriggerSubject},
+    ability::{
+        Ability, Actor, Effect, LibraryEnd, ObjectSelector, TriggerCondition, TriggerSubject,
+    },
     card::{CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics},
     mana::ManaCost,
     predicate::CardPredicate,
@@ -82,7 +85,18 @@ fn carth_the_lion() -> CardDefinition {
             subtypes: vec!["Human".into(), "Warrior".into()],
             power: Some(3),
             toughness: Some(5),
-            statics: vec![StaticAbility::LoyaltyAbilitiesCostAdditional(1)],
+            statics: vec![StaticAbility::CostModification(std::sync::Arc::new(
+                CostModification {
+                    subject: CostSubject::Activated {
+                        source: planeswalker.clone(),
+                        equip: false,
+                    },
+                    who: Actor::You,
+                    target: None,
+                    condition: None,
+                    change: CostChange::Loyalty(1),
+                },
+            ))],
             abilities: [
                 TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,

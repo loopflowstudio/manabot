@@ -1,6 +1,7 @@
 //! Constructed positions for manual mana activations, their callers and their costs.
 mod coupled_boards;
 
+use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::state::{ability::PaymentCost, payment::How};
 use crate::{
     agent::action::{Action, AgentError},
@@ -459,7 +460,10 @@ fn mana_upfront_dynamic_output_reads_the_board_after_the_fee() {
     };
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("1G"),
-        cost_reduction_per: Some(powerful.clone()),
+        cost_modifications: vec![CostModification::reduce(
+            CostSubject::This,
+            ObjectSelector::each_you_control(powerful.clone()).count(),
+        )],
         costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::If {
             condition: Condition::at_least(ObjectSelector::each_you_control(powerful).count(), 1),

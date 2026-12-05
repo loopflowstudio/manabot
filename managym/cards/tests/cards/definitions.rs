@@ -1,5 +1,6 @@
 //! Audit which game bindings authored values and conditions can read.
 
+use managym::state::cost_modification::{CostChange, CostModification, CostSubject, ManaAmount};
 use managym::state::{
     ability::{
         Ability, Actor, Aggregate, Condition, Effect, EffectValue, EntryCounters, ObjectProperty,
@@ -83,9 +84,16 @@ fn walk_values(
                     | ("ControllerHas" | "CastSpellsAsThoughFlash", "condition") => Needs::SOURCE,
                     (
                         _,
-                        "active_if" | "CostsLess" | "SpellsCostLess" | "TypeGrant" | "SetsLandType",
+                        "active_if" | "CostModification" | "cost_modifications" | "TypeGrant"
+                        | "SetsLandType",
                     ) => Needs::SOURCE,
-                    ("SpellsCostLess", "generic") => Needs::SOURCE.union(Needs::CAST_SPELL),
+                    ("CostModification", "change")
+                        if fields.get("subject").is_some_and(|subject| {
+                            subject == "This" || subject.get("Spells").is_some()
+                        }) =>
+                    {
+                        Needs::SOURCE.union(Needs::CAST_SPELL)
+                    }
                     (_, "EntersWithCounters" | "EntersTappedUnless") => Needs::RESOLUTION,
                     (_, "ModifyDamage" | "CantBeBlockedIf") | ("CombatRule", "condition") => {
                         Needs::SOURCE
@@ -124,6 +132,9 @@ fn walk_values(
                             .map(|condition| condition.needs()),
                         "",
                     ),
+                    "Generic" if parent == "amount" || parent == "Increase" => {
+                        (value_needs(field), "")
+                    }
                     "amount" | "count" | "power" | "toughness" | "generic" | "division"
                     | "look" | "max" | "max_mana_value" | "exact_mana_value" | "x" | "up_to"
                     | "LibraryTop" | "Below" | "TotalAtMost" | "Add" => (value_needs(field), ""),
@@ -302,11 +313,16 @@ fn cost_reduction_and_resolution_both_bind_the_source() {
         1,
     ));
     let definition = PrintedCharacteristics {
-        statics: vec![StaticAbility::CostsLess {
-            amount: ObjectSelector::each_you_control(CardPredicate::namesake())
-                .property(ObjectProperty::Power, Aggregate::Max),
-            condition: Some(condition.clone()),
-        }],
+        statics: vec![StaticAbility::CostModification(std::sync::Arc::new(
+            CostModification {
+                condition: Some(condition.clone()),
+                ..CostModification::reduce(
+                    CostSubject::This,
+                    ObjectSelector::each_you_control(CardPredicate::namesake())
+                        .property(ObjectProperty::Power, Aggregate::Max),
+                )
+            },
+        ))],
         spell_effects: vec![Effect::If {
             condition,
             then: Vec::new(),
@@ -348,10 +364,21 @@ fn only_zone_selections_store_the_predicate_without_its_source() {
 #[test]
 fn cost_reduction_can_read_its_source_but_retained_cda_cannot() {
     let mut definition = PrintedCharacteristics {
-        statics: vec![StaticAbility::ActivatedAbilitiesCostLess {
-            predicate: CardPredicate::namesake(),
-            generic: 1,
-        }],
+        statics: vec![StaticAbility::CostModification(std::sync::Arc::new(
+            CostModification {
+                subject: CostSubject::Activated {
+                    source: CardPredicate::namesake(),
+                    equip: false,
+                },
+                who: Actor::You,
+                target: None,
+                condition: None,
+                change: CostChange::Reduce {
+                    amount: ManaAmount::Generic(1.into()),
+                    minimum_mana: 1,
+                },
+            },
+        ))],
         ..Default::default()
     };
     assert!(misplaced_source_relations(&definition).is_empty());
@@ -708,4 +735,117 @@ fn every_authored_subtype_has_a_category() {
         .filter(|name| subtype_category(name).is_none())
         .collect();
     assert!(missing.is_empty(), "unclassified subtypes: {missing:?}");
+}
+
+/// Inspect nested grants, alternate faces and dynamically installed programs
+/// through the same serialized tree as the binding audit.
+fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<String> {
+    fn supported(modifier: &Value, own_ability: bool) -> bool {
+        let subject = &modifier["subject"];
+        let own = subject == "This";
+        let spells = subject.get("Spells").is_some();
+        let activated = subject.get("Activated");
+        let equip = activated.is_some_and(|subject| subject["equip"] == true);
+        let target = modifier.get("target");
+        let matching = target.is_some_and(|target| target.get("Matching").is_some());
+        let change = &modifier["change"];
+
+        if (own && modifier.get("who").is_some()) || (own_ability && !own) {
+            return false;
+        }
+        if let Some(reduce) = change.get("Reduce") {
+            let generic = reduce["amount"].get("Generic").is_some();
+            let floor = reduce.get("minimum_mana").is_some();
+            return match (own, spells, activated.is_some(), target) {
+                (true, _, _, None) | (false, false, true, None) => generic || !floor,
+                (false, true, _, None) => !floor,
+                (true, _, _, Some(_)) => matching && generic && (own_ability || !floor),
+                (false, false, true, Some(target)) => equip && target == "This" && generic,
+                _ => false,
+            };
+        }
+        target.is_none()
+            && !own_ability
+            && ((change.get("Increase").is_some() && (own || spells))
+                || (change.get("Loyalty").is_some() && activated.is_some() && !equip)
+                || (equip
+                    && change.get("Alternative").is_some_and(|mana| {
+                        // The catalog uses one distinct alternative, a complete waiver.
+                        mana["mana_value"] == 0 && mana.get("x").is_none()
+                    })))
+    }
+
+    fn visit(value: &Value, path: &str, invalid: &mut Vec<String>) {
+        if let Some(fields) = value.as_object() {
+            for (key, child) in fields {
+                let child_path = format!("{path}/{key}");
+                if key == "CostModification" && !supported(child, false) {
+                    invalid.push(child_path.clone());
+                }
+                if key == "cost_modifications" {
+                    for (index, modifier) in child.as_array().unwrap().iter().enumerate() {
+                        if !supported(modifier, true) {
+                            invalid.push(format!("{child_path}/{index}"));
+                        }
+                    }
+                }
+                visit(child, &child_path, invalid);
+            }
+        } else if let Some(items) = value.as_array() {
+            for (index, child) in items.iter().enumerate() {
+                visit(child, &format!("{path}/{index}"), invalid);
+            }
+        }
+    }
+
+    let mut invalid = Vec::new();
+    visit(&serde_json::to_value(definition).unwrap(), "", &mut invalid);
+    invalid
+}
+
+#[test]
+fn every_authored_cost_modification_is_priced() {
+    let check = |definition: &PrintedCharacteristics| {
+        let invalid = unsupported_cost_modifications(definition);
+        assert!(invalid.is_empty(), "{}: {invalid:?}", definition.name);
+    };
+    authored_definitions().for_each(check);
+    for meld in (managym_card_sets().meld_results)() {
+        check(&meld.printed);
+    }
+}
+
+#[test]
+fn rejects_cost_modification_at_the_wrong_pricing_stage() {
+    use managym::state::{card::ActivatedAbilityDefinition, cost_modification::CostTarget};
+
+    let mut modifier = CostModification::reduce(CostSubject::This, 1);
+    modifier.target = Some(CostTarget::Matching {
+        predicate: CardPredicate::creature(),
+        per_counter: None,
+    });
+    modifier.change = CostChange::Increase(ManaAmount::Generic(1.into()));
+    let definition = PrintedCharacteristics {
+        statics: vec![StaticAbility::CostModification(std::sync::Arc::new(
+            modifier,
+        ))],
+        activated_abilities: vec![ActivatedAbilityDefinition {
+            cost_modifications: vec![CostModification::reduce(
+                CostSubject::Activated {
+                    source: CardPredicate::default(),
+                    equip: false,
+                },
+                1,
+            )],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert_eq!(
+        unsupported_cost_modifications(&definition),
+        [
+            "/activated_abilities/0/cost_modifications/0",
+            "/statics/0/CostModification"
+        ]
+    );
 }

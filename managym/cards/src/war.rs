@@ -1,5 +1,6 @@
 //! War of the Spark.
 use managym_state::ability::PaymentCost;
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::payment::How;
 use managym_state::{
     ability::{
@@ -201,17 +202,14 @@ fn bolt_bend() -> CardDefinition {
             name: "Bolt Bend".into(),
             mana_cost: Some(ManaCost::parse("{3}{R}")),
             types: CardTypes::new([CardType::Instant]),
-            statics: vec![StaticAbility::CostsLess {
-                amount: 3.into(),
-                condition: Some(Condition::at_least(
+            statics: vec![StaticAbility::CostModification(std::sync::Arc::new(CostModification { condition: Some(Condition::at_least(
                     ObjectSelector::each_you_control(CardPredicate {
                         min_power: Some(4),
                         ..CardPredicate::creature()
                     })
                     .count(),
                     1,
-                )),
-            }],
+                )), ..CostModification::reduce(CostSubject::This, 3) }))],
             spell_effects: vec![Effect::ChangeTarget { may_keep: false, target: TargetSpec::spell_or_ability_with_single_target() }],
             text_box: "This spell costs {3} less to cast if you control a creature with power 4 or greater.\nChange the target of target spell or ability with a single target.".into(),
             ..Default::default()

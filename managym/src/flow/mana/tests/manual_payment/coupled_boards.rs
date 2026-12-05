@@ -1,6 +1,7 @@
 //! Constructed boards where one payment step changes the next step's rules.
 
 use super::{counter_replacement_mana_setup, only_card_in_main, payment_game, step_action};
+use crate::state::cost_modification::{CostChange, CostModification, CostSubject, ManaAmount};
 use crate::{
     agent::action::Action,
     flow::{
@@ -458,13 +459,24 @@ fn check_counter_discount(tap_source: bool, life_cost: u32) {
     game.state[discount_object].activated_abilities.clear();
     game.state[discount_object]
         .statics
-        .push(StaticAbility::ActivatedAbilitiesCostLess {
-            predicate: CardPredicate {
-                with_counter: Some(CounterKind::PlusOnePlusOne),
-                ..CardPredicate::creature()
+        .push(StaticAbility::CostModification(std::sync::Arc::new(
+            CostModification {
+                subject: CostSubject::Activated {
+                    source: CardPredicate {
+                        with_counter: Some(CounterKind::PlusOnePlusOne),
+                        ..CardPredicate::creature()
+                    },
+                    equip: false,
+                },
+                who: Actor::You,
+                target: None,
+                condition: None,
+                change: CostChange::Reduce {
+                    amount: ManaAmount::Generic(1.into()),
+                    minimum_mana: 1,
+                },
             },
-            generic: 1,
-        });
+        )));
     game.state[source_object].activated_abilities = vec![
         ActivatedAbilityDefinition {
             mana_cost: ManaCost::parse("1R"),
@@ -513,7 +525,13 @@ fn per_permanent_fee_discount_uses_each_asking_source() {
         let object = game.live_permanent(id).object;
         game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
             mana_cost: ManaCost::parse("3"),
-            cost_reduction_per: Some(CardPredicate::excluding(CardPredicate::namesake())),
+            cost_modifications: vec![CostModification::reduce(
+                CostSubject::This,
+                ObjectSelector::each_you_control(CardPredicate::excluding(
+                    CardPredicate::namesake(),
+                ))
+                .count(),
+            )],
             effects: vec![Effect::add_mana(Mana::parse("G"))],
             ..Default::default()
         }];
@@ -540,11 +558,15 @@ fn coupled_per_permanent_fee_discount_reads_tapped_lands() {
             once_only: true,
             ..Default::default()
         },
-        cost_reduction_per: Some(CardPredicate {
-            named: Some("Forest".into()),
-            tapped: true,
-            ..Default::default()
-        }),
+        cost_modifications: vec![CostModification::reduce(
+            CostSubject::This,
+            ObjectSelector::each_you_control(CardPredicate {
+                named: Some("Forest".into()),
+                tapped: true,
+                ..Default::default()
+            })
+            .count(),
+        )],
         effects: vec![Effect::add_mana(Mana::parse("GG"))],
         ..Default::default()
     }];

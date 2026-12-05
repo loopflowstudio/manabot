@@ -1,7 +1,13 @@
 use crate::{cast_prepared_insets, support::game::Scenario};
+use managym::state::cost_modification::{
+    CastOrigin, CostChange, CostModification, CostSubject, ManaAmount,
+};
 use managym::state::permission::LeaveStack;
 
-use managym::state::ability::PaymentCost;
+use managym::state::{
+    ability::{Actor, PaymentCost},
+    predicate::CardPredicate,
+};
 
 #[test]
 fn prepared_insets_cast_from_exile() {
@@ -4102,8 +4108,21 @@ fn karn_announces_each_hybrid_symbol_before_paying() {
         );
         if reduction {
             let source = s.game().permanent_object(geist).unwrap();
-            s.game_mut().state[source].statics =
-                vec![StaticAbility::SpellsCostLessMana(ManaCost::parse("{1}"))];
+            s.game_mut().state[source].statics = vec![StaticAbility::CostModification(
+                std::sync::Arc::new(CostModification {
+                    subject: CostSubject::Spells {
+                        predicate: CardPredicate::default(),
+                        origin: CastOrigin::Any,
+                    },
+                    who: Actor::You,
+                    target: None,
+                    condition: None,
+                    change: CostChange::Reduce {
+                        amount: ManaAmount::Mana(ManaCost::parse("{1}")),
+                        minimum_mana: 0,
+                    },
+                }),
+            )];
         }
         s.set_player_mana_pool(0, pool);
         cast_card(&mut s, karn);
@@ -4493,8 +4512,21 @@ fn twinned_vision_flashback_hybrid_is_announced_before_colored_reduction() {
 
     let reducer = s.force_permanent_on_battlefield(0, "Geist of Saint Thalia");
     let reducer = s.game().permanent_object(reducer).unwrap();
-    s.game_mut().state[reducer].statics =
-        vec![StaticAbility::SpellsCostLessMana(ManaCost::parse("{U}"))];
+    s.game_mut().state[reducer].statics = vec![StaticAbility::CostModification(
+        std::sync::Arc::new(CostModification {
+            subject: CostSubject::Spells {
+                predicate: CardPredicate::default(),
+                origin: CastOrigin::Any,
+            },
+            who: Actor::You,
+            target: None,
+            condition: None,
+            change: CostChange::Reduce {
+                amount: ManaAmount::Mana(ManaCost::parse("{U}")),
+                minimum_mana: 0,
+            },
+        }),
+    )];
     assert!(castable(&mut s, vision));
     cast_card(&mut s, vision);
     select_card(&mut s, discard);

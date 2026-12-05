@@ -6,7 +6,7 @@ use crate::state::ability::EffectValue;
 #[cfg(test)]
 use crate::state::permission::{PlayDuration, PlayTerms};
 
-use super::cast_permission::StaticPlaySource;
+use super::{cast_permission::StaticPlaySource, cost_modification::CostModifierSource};
 use crate::{
     flow::{
         combat::AttackTarget,
@@ -30,6 +30,7 @@ use crate::{
             PrintedCharacteristics, Restriction, SpellProfile, StaticAbility, StaticRestriction,
             StaticScope,
         },
+        cost_modification::{CostChange, CostSubject},
         effect::Modification,
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::Color,
@@ -210,8 +211,10 @@ impl Characteristics {
     pub(super) fn has_dynamic_activations(&self) -> bool {
         self.activated_abilities.iter().any(|ability| {
             ability.restrictions.power_up
-                || ability.reduce_by_source_power
-                || ability.cost_reduction_per.is_some()
+                || ability
+                    .cost_modifications
+                    .iter()
+                    .any(|modifier| modifier.target.is_none())
                 || ability.has_dynamic_mana_output()
         })
     }
@@ -419,21 +422,24 @@ pub(super) struct PlayerPlayRules {
     pub library_top: LibraryTopAccess,
     reveals_opponents_hands: bool,
     pub cast_prohibitions: Vec<CastProhibition>,
-    pub loyalty_adjustment: i32,
     pub cast_only_from_hand: bool,
-    has_activated_cost_reduction: bool,
     reuse_exhaust: bool,
     station_rules: Vec<(CardPredicate, ObjectId)>,
     pub play_permissions: Vec<StaticPlaySource>,
-    /// This player controls a creature whose equip abilities cost less to
-    /// target it (Dwarven Mauler): equip activations price each target.
-    pub equip_target_reduction: bool,
-    /// Sources letting this player pay {0} rather than the cost of their
-    /// first equip ability each turn (Kíli), with each source's condition.
-    pub first_equip_zero: Vec<(ObjectId, Option<Condition>)>,
+    pub spell_cost_modifiers: Vec<CostModifierSource>,
+    pub activation_cost_modifiers: Vec<CostModifierSource>,
     /// "Cast [predicate] spells as though they had flash" from each source,
     /// with the condition that source asks as the spell is announced.
     pub flash_spells: Vec<FlashPermission>,
+}
+
+impl PlayerPlayRules {
+    fn has_activation_price_modifiers(&self) -> bool {
+        self.activation_cost_modifiers.iter().any(|source| {
+            source.modifier.target.is_none()
+                && matches!(source.modifier.change, CostChange::Reduce { .. })
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -516,10 +522,9 @@ pub(super) struct StaticKinds {
     pub(super) entry_trigger_suppression: bool,
     /// Forbids casting spells and activating nonmana abilities (CR 101.2).
     pub(super) nonmana_lock: bool,
-    /// Makes spells cost more (CR 601.2f).
-    pub(super) spell_cost_increase: bool,
     /// Grants keywords to its controller's spells.
     pub(super) spell_keyword_grant: bool,
+    pub(super) spell_spending: bool,
 }
 
 impl StaticKinds {
@@ -528,11 +533,11 @@ impl StaticKinds {
             StaticAbility::CombatRule { .. } => self.combat_rules = true,
             StaticAbility::AttackTax { .. } => self.attack_tax = true,
             StaticAbility::SuppressEntersTriggers(_) => self.entry_trigger_suppression = true,
+            StaticAbility::SpendAnyManaToCast(_) => self.spell_spending = true,
             StaticAbility::Prohibit {
                 what: crate::state::card::ProhibitedAction::CastOrActivateNonmana,
                 ..
             } => self.nonmana_lock = true,
-            StaticAbility::SpellsCostMore { .. } => self.spell_cost_increase = true,
             StaticAbility::KeywordGrant(grant)
                 if matches!(grant.scope, StaticScope::SpellsYouControl(_)) =>
             {
@@ -636,12 +641,12 @@ impl LayerBoard {
             || self
                 .play_rules
                 .iter()
-                .any(|rules| rules.has_activated_cost_reduction)
+                .any(|rules| rules.has_activation_price_modifiers())
     }
 
     #[inline]
     fn needs_finalization_for(&self, player: PlayerId) -> bool {
-        self.dynamic_activations || self.play_rules[player.0].has_activated_cost_reduction
+        self.dynamic_activations || self.play_rules[player.0].has_activation_price_modifiers()
     }
 }
 
@@ -707,7 +712,7 @@ impl DerivedCache {
                 && self
                     .board
                     .as_ref()
-                    .is_some_and(|board| board.dynamic_activations))
+                    .is_some_and(|board| board.needs_finalization()))
         {
             self.characteristics.clear();
         }
@@ -857,8 +862,23 @@ impl Game {
                             }
                         }
                     }
-                    StaticAbility::LoyaltyAbilitiesCostAdditional(delta) => {
-                        permissions.loyalty_adjustment += delta;
+                    StaticAbility::CostModification(modifier) => {
+                        for (seat, rules) in play_rules.iter_mut().enumerate() {
+                            if modifier.who.includes(controller, PlayerId(seat)) {
+                                let modifiers = match modifier.subject {
+                                    CostSubject::Spells { .. } => &mut rules.spell_cost_modifiers,
+                                    CostSubject::Activated { .. } => {
+                                        &mut rules.activation_cost_modifiers
+                                    }
+                                    CostSubject::This => continue,
+                                };
+                                modifiers.push(CostModifierSource {
+                                    object: object_id,
+                                    controller,
+                                    modifier: Arc::clone(modifier),
+                                });
+                            }
+                        }
                     }
                     StaticAbility::OpponentsCastOnlyFromHand => {
                         play_rules[1 - controller.0].cast_only_from_hand = true
@@ -872,12 +892,6 @@ impl Game {
                         condition: condition.clone(),
                     }),
                     StaticAbility::ReuseExhaustOnceEachTurn => permissions.reuse_exhaust = true,
-                    StaticAbility::EquipTargetingThisCostsLess(_) => {
-                        permissions.equip_target_reduction = true
-                    }
-                    StaticAbility::FirstEquipZeroCost { condition } => permissions
-                        .first_equip_zero
-                        .push((object_id, condition.clone())),
                     StaticAbility::CombatRule {
                         scope: StaticScope::YouControl(affected),
                         rule: CombatRule::StationWithToughnessWhenGreater,
@@ -885,9 +899,6 @@ impl Game {
                     } => permissions
                         .station_rules
                         .push((affected.clone(), object_id)),
-                    StaticAbility::ActivatedAbilitiesCostLess { .. } => {
-                        permissions.has_activated_cost_reduction = true;
-                    }
                     _ => {}
                 }
             };
@@ -1479,86 +1490,36 @@ impl Game {
         let Some(permanent) = self.state.permanents.get(id.0).and_then(Option::as_ref) else {
             return view;
         };
-        let reduction = self.activated_cost_reduction(id, permanent.controller, &view);
-        // Preserve the shared allocation when finalization would write nothing.
-        if reduction == 0 && !view.has_dynamic_activations() {
+        let price_modifiers = self.with_layer_board(|board| {
+            let rules = &board.play_rules[permanent.controller.0];
+            rules.has_activation_price_modifiers()
+        });
+        if !price_modifiers && !view.has_dynamic_activations() {
             return view;
         }
 
-        let power = view.power.clamp(0, u8::MAX.into()) as u8;
-        for ability in &mut Arc::make_mut(&mut view).details_mut().activated_abilities {
-            if ability.has_dynamic_mana_output() {
+        for index in 0..view.activated_abilities.len() {
+            let ability = &view.activated_abilities[index];
+            let cost = self.price_activation_cost(id, &view, ability, price_modifiers);
+            let output = if ability.has_dynamic_mana_output() {
                 let mut frame = EffectFrame::new(permanent.controller, Vec::new());
                 frame.bind_source(Some(permanent.object), Some(permanent.object));
-                if let Some(output) = self.current_mana_output(
-                    &ability.effects[0],
-                    &frame,
-                    permanent.chosen.as_deref(),
-                ) {
+                self.current_mana_output(&ability.effects[0], &frame, permanent.chosen.as_deref())
+            } else {
+                None
+            };
+            if cost != ability.mana_cost || output.is_some() {
+                let ability =
+                    &mut Arc::make_mut(&mut view).details_mut().activated_abilities[index];
+                ability.mana_cost = cost;
+                if let Some(output) = output {
                     ability.effects[0] = output;
                 }
             }
-            if ability.restrictions.power_up
-                && permanent.entered_this_turn(self.state.turn.turn_number)
-            {
-                if let Some(cost) = &self.state[permanent.object].mana_cost {
-                    ability.mana_cost = ability.mana_cost.reduced_by(cost);
-                }
-            }
-            if ability.reduce_by_source_power {
-                ability.mana_cost = ability.mana_cost.reduced_generic(power);
-            }
-            self.price_activation(
-                permanent.controller,
-                &mut ability.mana_cost,
-                ability.cost_reduction_per.as_ref(),
-                permanent.object,
-            );
-            let floor = ability.mana_cost.mana_value.saturating_sub(1);
-            ability.mana_cost = ability.mana_cost.reduced_generic(reduction.min(floor));
         }
         view
     }
 
-    /// Generic mana the controller's "activated abilities of [predicate] you
-    /// control cost less" statics take off each activation of `id`.
-    fn activated_cost_reduction(
-        &self,
-        id: PermanentId,
-        controller: PlayerId,
-        view: &Characteristics,
-    ) -> u8 {
-        self.with_layer_board(|board| {
-            if !board.play_rules[controller.0].has_activated_cost_reduction {
-                return 0;
-            }
-            let mut total = 0u8;
-            let mut apply = |object, ability: &StaticAbility| {
-                if let StaticAbility::ActivatedAbilitiesCostLess { predicate, generic } = ability {
-                    let source =
-                        self.object_predicate_source(Asker::Source(object), predicate, |id| {
-                            Some(board.view(id))
-                        });
-                    if matches_view(self, id, predicate, view, source) {
-                        total = total.saturating_add(*generic);
-                    }
-                }
-            };
-            for source_id in board.static_sources.battlefield_ids(Some(controller)) {
-                if let Some(source_view) = board.get(source_id) {
-                    for ability in &source_view.static_abilities {
-                        apply(self.live_permanent(source_id).object, ability);
-                    }
-                }
-            }
-            for (_, object) in board.static_sources.command_objects(Some(controller)) {
-                for ability in self.functioning_object_statics(object) {
-                    apply(object, ability);
-                }
-            }
-            total
-        })
-    }
     pub(super) fn layer_state_condition(
         &self,
         condition: &Condition,
@@ -1788,27 +1749,6 @@ impl Game {
                 source,
             )
         }
-    }
-
-    /// Whether `player` may pay {0} rather than the cost of `ability`: it is
-    /// an equip ability, they have activated no equip ability this turn,
-    /// and a source whose condition holds grants the alternative (CR 118.9).
-    pub(crate) fn equip_cost_waivable(
-        &self,
-        player: PlayerId,
-        ability: &ActivatedAbilityDefinition,
-    ) -> bool {
-        if !ability.equip || self.state.turn.history[player.0].equip_abilities_activated > 0 {
-            return false;
-        }
-        self.layer_board().play_rules[player.0]
-            .first_equip_zero
-            .iter()
-            .any(|(source, condition)| {
-                condition.as_ref().is_none_or(|condition| {
-                    self.condition_holds(condition, player, None, Some(*source), None)
-                })
-            })
     }
 
     pub(super) fn exhaust_reuse_available(&self, player: PlayerId) -> bool {
@@ -2900,7 +2840,12 @@ mod cache_tests {
 
     #[test]
     fn activation_discount_reads_the_grantors_chosen_subtype() {
-        use crate::state::{mana::ManaCost, predicate::SourceRelation};
+        use crate::state::{
+            ability::Actor,
+            cost_modification::{CostChange, CostModification, CostSubject, ManaAmount},
+            mana::ManaCost,
+            predicate::SourceRelation,
+        };
 
         let player = PlayerId(0);
         let mut game = Game::new(
@@ -2928,10 +2873,22 @@ mod cache_tests {
             Some(Arc::new(EntryChoice::CreatureType("Wizard".into())));
         game.state[grantor_object]
             .statics
-            .push(StaticAbility::ActivatedAbilitiesCostLess {
-                predicate: CardPredicate::creature().with_source(SourceRelation::ChosenSubtype),
-                generic: 1,
-            });
+            .push(StaticAbility::CostModification(std::sync::Arc::new(
+                CostModification {
+                    subject: CostSubject::Activated {
+                        source: CardPredicate::creature()
+                            .with_source(SourceRelation::ChosenSubtype),
+                        equip: false,
+                    },
+                    who: Actor::You,
+                    target: None,
+                    condition: None,
+                    change: CostChange::Reduce {
+                        amount: ManaAmount::Generic(1.into()),
+                        minimum_mana: 1,
+                    },
+                },
+            )));
         game.state[wizard_object].subtypes.push("Wizard".into());
         for object in [wizard_object, other_object] {
             game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {

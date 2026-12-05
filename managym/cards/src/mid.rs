@@ -278,13 +278,10 @@ fn search_party_captain() -> CardDefinition {
             subtypes: vec!["Human".into(), "Soldier".into()],
             power: Some(2),
             toughness: Some(2),
-            statics: vec![StaticAbility::CostsLess {
-                amount: EffectValue::player(
-                    PlayerSelector::You,
-                    PlayerQuantity::CreaturesAttackedThisTurn,
-                ),
-                condition: None,
-            }],
+            statics: vec![StaticAbility::costs_less(EffectValue::player(
+                PlayerSelector::You,
+                PlayerQuantity::CreaturesAttackedThisTurn,
+            ))],
             abilities: vec![Ability::enters(vec![Effect::draw_cards(1.into())])],
             text_box: text_box.into(),
             ..Default::default()

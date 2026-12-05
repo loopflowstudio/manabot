@@ -199,7 +199,6 @@ impl Game {
             Action::CastSpell { object, .. } | Action::SelectCard { object, .. }
                 if let Some(cast) = offered_cast =>
             {
-                let card = cast.spell(&self.state[*object]);
                 if self.cast_needs_x_announcement(*object, cast) {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
@@ -243,7 +242,7 @@ impl Game {
                     return Ok(PaymentPreview::needs_additional_cost());
                 }
                 helped = keyword_help(&owed);
-                if card.cost_reduction_if_targets().is_some() {
+                if self.spell_priced_by_targets(*object, cast) {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
                         "Choose targets before previewing this target-dependent cost.",
@@ -264,7 +263,8 @@ impl Game {
                         && targeting.clause_slots(targeting.requirement_index).count() + 1
                             >= requirements[targeting.requirement_index]
                                 .max_for(i32::from(targeting.cast.x), targeting.cast.kicked);
-                    if card.cost_reduction_if_targets().is_some() && !completes {
+                    if self.spell_priced_by_targets(targeting.object, targeting.cast) && !completes
+                    {
                         return Ok(PaymentPreview::message(PaymentPreviewState::NeedsChoice,
                             "Choose the remaining targets before previewing this target-dependent cost."));
                     }
