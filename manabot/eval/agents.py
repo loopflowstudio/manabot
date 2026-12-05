@@ -31,7 +31,7 @@ from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.infra.profiler import ForwardMetrics, Profiler
 from manabot.infra.provenance import arena_source_sha256, runtime_fingerprints
 from manabot.model.world import validate_setup_binding
-from manabot.policy.checkpoint import read_container, read_metadata
+from manabot.policy.checkpoint import UnsupportedPolicy, read_container, read_metadata
 from manabot.policy.game_input import PolicySpace, v11_decision_rows
 from manabot.policy.inference import (
     Evaluator,
@@ -67,6 +67,7 @@ class CheckpointInputs:
     writer_revision: str | None
     stored_programs: int
     parameter_count: int
+    check_rows: Callable[[PolicyRows], None] | None = None
 
     def admit(self, match: MatchConfig, *, allow_deck_repetition: bool) -> None:
         validate_setup_binding(
@@ -109,6 +110,14 @@ def read_checkpoint_inputs(ref: CheckpointRef) -> CheckpointInputs:
 type CheckpointReader = Callable[[CheckpointRef], CheckpointInputs]
 type LoadPolicy = Callable[[CheckpointRef, EvalPrecision], Evaluator]
 type PolicyKey = tuple[str, EvalPrecision]
+
+
+class UnadmittedPolicyRows(UnsupportedPolicy):
+    """A subset of a forward's decisions is incompatible with its policy input."""
+
+    def __init__(self, rows: tuple[int, ...], message: str) -> None:
+        self.rows = rows
+        super().__init__(message)
 
 
 class ForwardError(RuntimeError):
@@ -154,6 +163,8 @@ class ResidentPolicy:
         return self.active.execution
 
     def prepare(self, batch: PolicyRows) -> Prepared[np.ndarray]:
+        if self.inputs.check_rows is not None:
+            self.inputs.check_rows(batch)
         return self.active.prepare(batch)
 
 
@@ -172,10 +183,12 @@ class PolicyCache:
         *,
         profiler: Profiler | None = None,
         metrics: ForwardMetrics | None = None,
+        read: CheckpointReader | None = None,
     ) -> None:
         if capacity < 1:
             raise ValueError("policy cache capacity must be at least 1")
         self._load = load
+        self._read = read
         self._capacity = capacity
         self._on_evict = on_evict
         self.profiler = profiler
@@ -218,7 +231,7 @@ class PolicyCache:
 
         started = perf_counter()
         try:
-            inputs = read_checkpoint_inputs(ref)
+            inputs = (self._read or read_checkpoint_inputs)(ref)
             self._inputs[path] = VerifiedCheckpoint(inputs, identity)
             self._inputs.move_to_end(path)
             if len(self._inputs) > self._input_capacity:

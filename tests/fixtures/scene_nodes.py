@@ -182,7 +182,7 @@ def hand_counts(env: managym.Env, scene: _Scene) -> dict[str | None, float]:
 
 def columns(scene: _Scene, index: int) -> dict[str, int]:
     node = scene.nodes[index]
-    schema = dict(scene.columns())[node.kind]
+    schema = dict(scene.columns(scene.card_frames))[node.kind]
     return dict(zip((field[0] for field in schema), node.values, strict=True))
 
 

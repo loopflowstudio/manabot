@@ -178,6 +178,7 @@ def play_deals[C: MatchConfig](
     spec_for: SpecFor[C],
     *,
     policies: PolicyCache | None = None,
+    policies_for: Callable[[EvalTarget], PolicyCache] = resident_policies,
     slots: int = VECTOR_SLOTS,
     replay_workers: int = REPLAY_WORKERS,
 ) -> BatchReport:
@@ -211,7 +212,7 @@ def play_deals[C: MatchConfig](
             play_resolved(
                 group,
                 emit,
-                policies=resident_policies(target),
+                policies=policies_for(target),
                 slots=slots,
                 replay_workers=replay_workers,
                 execution=execution,

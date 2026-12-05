@@ -89,12 +89,12 @@ def fixture_checkpoint(
 
 
 def fixture_scene_checkpoint(
-    directory: Path, observation: ObservationConfig
+    directory: Path, observation: ObservationConfig, *, card_frames: bool = False
 ) -> CheckpointRef:
     path = directory / "scene.safetensors"
-    space = SceneSpace.from_config(observation)
+    space = SceneSpace.from_config(observation, card_frames=card_frames)
     save_scene_policy(
-        ScenePolicy(16, 2, depth=1, space=space),
+        ScenePolicy(16, 2, depth=1, space=space, card_frames=card_frames),
         space,
         path,
         player_configs=None,
@@ -111,9 +111,11 @@ def fixture_scene_checkpoint(
     )
 
 
-@pytest.mark.parametrize("family", ["scene", "v11"])
+@pytest.mark.parametrize(
+    "card_frames", [False, True, None], ids=["scene-20", "scene-47", "v11"]
+)
 def test_frontier_registers_its_checkpoint_layout(
-    tmp_path: Path, cpu_threads: None, family: Literal["scene", "v11"]
+    tmp_path: Path, cpu_threads: None, card_frames: bool | None
 ) -> None:
     fresh = tla_frontier.settings(tla_frontier.FrontierConfig(size="w64")).observation
     assert fresh.policy_input_version == 11
@@ -121,15 +123,21 @@ def test_frontier_registers_its_checkpoint_layout(
     matchup = tla_frontier.deck_matchup(
         tla_frontier.corpus(), protocol, protocol.pairs[0]
     )
-    ref = (
-        fixture_scene_checkpoint(tmp_path, fresh)
-        if family == "scene"
-        else fixture_checkpoint(tmp_path, 19, ObservationSpace(fresh))
-    )
+    if card_frames is None:
+        ref = fixture_checkpoint(tmp_path, 19, ObservationSpace(fresh))
+    else:
+        ref = fixture_scene_checkpoint(tmp_path, fresh, card_frames=card_frames)
     player = checkpoint_player(ref)
     read = agents.policy_cache("cpu").read
-    _, path = tla_frontier._registration(player, "candidate", matchup, fresh, read=read)
+    registered, path = tla_frontier._registration(
+        player, "candidate", matchup, fresh, read=read
+    )
     assert path == player.checkpoint.path
+    assert registered.checkpoint_sha256 == ref.artifact.sha256
+    if card_frames is not None:
+        assert read(player.checkpoint).space == SceneSpace.from_config(
+            fresh, card_frames=card_frames
+        )
     with pytest.raises(ValueError, match="observation differs"):
         tla_frontier._registration(
             player,
