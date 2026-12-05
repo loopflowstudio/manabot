@@ -1,53 +1,53 @@
-at: 54c63805a8763026c668c009db41a970f8b990e4
+at: 46e8146261a33afa03a10b4046ceeee27104a8ba
 first:
-  - path: docs/training-loop.md
-    why: Torch training entry points and update contracts
-  - path: manabot/backends/mlx.md
-    why: Metal quickstart, fallback, and supported checkpoints
-  - path: manabot/policy/protocol.py
-    why: Framework-free contracts for loading and seeding policies
-  - path: manabot/backends/inference.py
-    why: Device selection from checkpoint headers and evaluator construction
-  - path: manabot/backends/mlx/checkpoint.py
-    why: Bind portable weights and prepare them on Metal
-  - path: manabot/backends/mlx/policy.py
-    why: Cached catalog, action scoring, and critic values
-  - path: manabot/backends/torch/checkpoint.py
-    why: Torch checkpoint admission and resolver interface
-  - path: manabot/training/loops/self_play.py
-    why: Learner construction, collection, updates, and policy publication
-  - path: manabot/training/updates/targets.py
-    why: Frozen targets and ranked actor rows
-  - path: manabot/training/updates/bootstrap.py
-    why: Chunked critic predictions on the learner device
-  - path: manabot/training/updates/damped_policy.py
-    why: Teacher targets, forward, loss, and logical optimizer step
-  - path: manabot/training/updates/ppo.py
-    why: PPO control using the same selection and readback
-  - path: manabot/training/state/continuation.py
-    why: Sampling domains and cross-device recovery
-  - path: manabot/training/state/learner_checkpoint.py
-    why: Portable state for resumes and warm forks
-  - path: manabot/backends/torch/capture.py
-    why: Record and replay inputs for compiled CUDA checks
-  - path: experiments/eval_throughput.py
-    why: Checkpoint-aware device selection and clean CLI error handling
-  - path: experiments/tla_aligned_bf16.py
-    why: Per-arm learner settings and SDPA receipts
-  - path: manabot/policy/prepare.py
-    why: Host layouts and native buffer contract
-  - path: managym/src/policy_input/projection/attention.rs
-    why: Column selection and CUDA live-token coordinates
-  - path: managym/src/python/policy_input_bindings.rs
-    why: Ownership of native buffers exposed to Python
-  - path: tests/model/test_mlx_backend.py
-    why: Metal logits and values agree with Torch
-  - path: tests/training/test_learner_readback.py
-    why: Chunked updates, teacher selection, and failure evidence
-  - path: tests/training/test_torch_continuation.py
-    why: Cross-device recovery and refusal of retired saves
-  - path: tests/test_package_boundaries.py
-    why: Framework import boundaries for training and evaluation
-  - path: .lf/scratch/plan.md
-    why: Acceptance results and open review decisions
-hide: []
+  - path: docs/engine.md
+    why: Stack residency through choices, nested casts, and copy lifetime
+  - path: docs/observation-and-model.md
+    why: Stack references in v11, Scene, and decision memory
+  - path: conformance/README.md
+    why: Which replay checkpoints, inventory rows, and digests changed
+  - path: managym/src/flow/decision.rs
+    why: FrameCompletion::Ability and the shared resolution continuation walk
+  - path: managym/src/flow/resolution.rs
+    why: Resolving abilities on the stack and ending the turn
+  - path: managym/src/flow/zones.rs
+    why: Single remove_stack_ability exit and departing spell copy lifecycle
+  - path: managym/src/flow/triggers.rs
+    why: Shared trigger iterators and CR 603.8 guard without side field
+  - path: managym/src/flow/game.rs
+    why: Removal of GameState::resolving_state_trigger
+  - path: managym/state/src/stack_object.rs
+    why: SpellLki.copiable retention contract
+  - path: managym/src/flow/interchangeable.rs
+    why: Census update for removed side field and Ability completion
+  - path: managym/src/state/hash.rs
+    why: Version comment clarification and removed side field
+  - path: managym/src/flow/selection_sampling.rs
+    why: Rebinding remembered cards across hidden worlds and nested casts
+  - path: managym/src/agent/effect_execution.rs
+    why: v11 finish-ability token and stack target reference
+  - path: managym/src/cards/token_renames.rs
+    why: Registering finish ability beside finish spell
+  - path: managym/src/scene/execution.rs
+    why: Scene link from choice holder to resolving ability
+  - path: managym/src/agent/env/snapshot/resolving_ability_tests.rs
+    why: Exact restore, nested targeting, v11, Scene, and decision memory
+  - path: managym/tests/rules/cr_608_resolution.rs
+    why: State checks, counters, fizzles, and turn ending during resolution
+  - path: managym/cards/tests/cards/stx.rs
+    why: Ward, Teach by Example copies, Sundial, and equal Forest payments
+  - path: managym/cards/tests/cards/vow.rs
+    why: Granted Olivia state trigger waiting through resolution
+  - path: tests/model/test_scene_retarget.py
+    why: Scene copy-target view with resolving trigger on the stack
+  - path: managym/perf/baseline.json
+    why: Adopted Engine Budget reference from CI run 47462060668
+hide:
+  - path: conformance/semantic-kernel-w17-v6/evidence-hob-2-play-permissions-ability-resolution.json
+    why: Regenerated 14-case semantic digest receipt (summarized in conformance/README.md)
+  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-hob-2-play-permissions.json
+    why: Regenerated Academy authority receipt (deltas listed in conformance/README.md)
+  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-hob-2-play-permissions.json
+    why: Regenerated Academy live-vs-headless parity receipt
+  - path: .lf/scratch/qa/
+    why: Binary Academy QA screenshots embedded in qa.html

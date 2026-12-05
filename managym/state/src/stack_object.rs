@@ -75,6 +75,7 @@ pub struct CopiableSpell {
 /// spells are spells too (CR 707.10); one cast without paying mana spent none.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct SpellLki {
+    /// Retained while a waiting or stacked trigger names this spell.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub copiable: Option<std::sync::Arc<CopiableSpell>>,
     #[serde(serialize_with = "super::game_object::exact")]

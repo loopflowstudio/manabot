@@ -1073,6 +1073,7 @@ pub(crate) fn project_with_offer_limit(
     view.turn = view.node(NodeData::Turn(turn), None, Vec::new());
     view.decision(space.kind, actions)?;
     let holder = view.holder.unwrap_or(view.turn);
+    view.link_resolving_ability(holder);
     let span = if let Some(span) = view.ask_span.take() {
         span
     } else {

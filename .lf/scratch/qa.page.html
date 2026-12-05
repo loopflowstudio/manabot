@@ -1,52 +1,56 @@
-<h1>MTG-733 QA: Torch-only training, Metal-only-for-evaluation</h1>
-<p>Used the branch at <code>fb9e099ef1</code> as a training author, a Mac evaluator and a returning user with saves from before the change. Every run was on the M4 Max with the debug-built engine already in the checkout, <code>ETUDE_HOME</code> under <code>.runs/qa733/</code>, and small fixtures (two streams, w64 or w160).</p>
+<h1>MTG-683 QA: resolving abilities stay on the stack</h1>
+<p>QA ran a debug build of <code>2794fb3d0c</code> (the wheel unzipped under <code>.runs/qa683/site</code>, leaving the checkout's extension alone). It played real games through the <code>managym</code> API, encoded every decision as v11 policy input, then played, reloaded and replayed games in the Academy browser table. No code changed. The QA notes for Academy and the engine gained the steps this run had to work out.</p>
+
+<h2>1. Real games through Python (debug build)</h2>
+<p>Eight seeded games: 8 Mazemind Tome, 8 Veteran Motorist and 24 basics against Gray Ogres. Seat 0 prefers Tome activations, casts and land drops by offer label. At every non-priority decision with an ability on the stack, the driver compared both viewers, the snapshot metadata and an exact restore, then made the same choice in the live game and the restored copy.</p>
+<pre>274 suspended ability choices   (237 Scry, 37 PayOrNot)
+stack at the choice: 1 ability ×227, 2 ×31, 3 ×11, 4 ×4, 5 ×1
+  TriggeredAbility alone ×114 (Veteran Motorist — When this enters the battlefield: Scry 2)
+  ActivatedAbility alone ×113 (Scry 1)
+actor stack == opponent stack           True
+snapshot().metadata().stack_len == rows True  (all 274)
+exact restore digest == live, before and after the same choice   True (all 274)
+choices that ended a resolution: 166; resolving ability gone at the next priority in every one</pre>
+<p>Seven of those 166 removed nothing. They are <code>PayOrNot</code> payments for a <em>new</em> Tome activation, not a resolution. Two of them put a second "4 or more page counters" trigger beside a waiting one. The sources differed (permanents 93 and 96, then 111 and 114), so CR 603.8 holds:</p>
+<pre>seed 2 step 76 PayOrNot  [trigger 113 (src 93), Scry 112 (src 93)]
+  -&gt; [trigger 115 (src 96), Draw 114 (src 96), trigger 113 (src 93), Scry 112 (src 93)]</pre>
+<p>All 2,011 decisions in those games, including the 237 scry choices with the resolving ability on the stack, encoded through <code>encode_observation_batch</code> with the debug build's token guards live. None panicked, so the new <code>"finish ability"</code> name is registered.</p>
+
+<h2>2. Academy: a triggered ability during its Scry 2</h2>
+<p>Ran the Academy API on the debug wheel and Vite from <code>academy/ui</code>. Imported <code>20 Mazemind Tome / 10 Veteran Motorist / 15 Mountain / 15 Plains</code> against <code>60 Forest</code>, picked Passive with automatic payment, and drove the table with Playwright. When Veteran Motorist entered, the Scry 2 arrange panel opened with the trigger still listed under "On the stack · 1":</p>
+<img src="qa/motorist-scry2.png" alt="Scry 2 arrange panel with Veteran Motorist's trigger on the stack" width="900">
+
+<h2>3. Academy: five stacked activations</h2>
+<p>With several Tomes, the driver activated in response repeatedly. At each Scry 1 the stack shows every waiting ability, and each choice removes exactly one:</p>
+<pre>Keep Veteran Motorist on top | STACK “Scry 1” · resolves next || “Scry 1” || “Scry 1” || “Scry 1” || “Mazemind Tome — … Exile this. If you do: You gain 4 life” || “Scry 1”
+Keep Veteran Motorist on top | STACK “Scry 1” · resolves next || “Scry 1” || “Scry 1” || “Mazemind Tome — …” || “Scry 1”
+Keep Veteran Motorist on top | STACK “Scry 1” · resolves next || “Scry 1” || “Mazemind Tome — …” || “Scry 1”
+Keep Veteran Motorist on top | STACK “Scry 1” · resolves next || “Mazemind Tome — …” || “Scry 1”
+Keep Veteran Motorist on top | STACK “Scry 1” · resolves next</pre>
+<img src="qa/tome-stack.png" alt="Six stack entries during a Scry 1 choice" width="900">
+<p>No page errors or console errors were seen in any browser run.</p>
+
+<h2>4. Academy: reload, second tab, replay</h2>
+<ul>
+<li><strong>Reload mid-scry:</strong> the same <code>/?game=</code> URL came back with “Scry 1” still on the stack and the same two offers. Picking one continued the game: more activations and scries followed.</li>
+<li><strong>Second tab:</strong> opening the game elsewhere showed the same stack. The first tab then read "This game is now open in another tab" and stopped taking clicks, which is the designed hand-off. (It first looked like a stall in my driver.)</li>
+<li><strong>Returning user:</strong> History → Replay of a saved game, stepping with Next decision, shows “Scry 1” on the stack at the recorded scry choice:</li>
+</ul>
+<img src="qa/replay-scry.png" alt="Replay at a recorded scry with the ability on the stack" width="900">
 
 <h2>What works now</h2>
-<ol>
-<li><b>Fresh local training on CPU.</b> <code>uv run etude train manabot/recipes/local.py --experiment qa733-cpu</code> finished in 14.6 s with raw, EMA and learner policies for updates 0–2 and a portable save (<code>learner.safetensors</code>, <code>sampling.safetensors</code>, <code>continuation.json</code>).</li>
-<li><b>MPS training.</b> <code>--config '{"device":"mps"}' --until updates=1</code> took 17.5 s.</li>
-<li><b>CPU save continued on MPS.</b> Copied the CPU run's <code>out/</code> into a new experiment and trained it on MPS to update 3 in 11.7 s. <code>run/sampling_reseeded</code> = 1.0 at update 3, the first resumed update.</li>
-<li><b>Changing device on resume</b> refuses: <pre>etude: run_identity_conflict: device was 'mps', is 'cpu'; use --resume --until CLOCK=TARGET to train this run further; choose --experiment NAME for a changed config</pre></li>
-<li><b>Retired MLX training config</b> is rejected before a run exists:
-<pre>$ etude train manabot/recipes/local.py --experiment qa733-mlxcfg --config '{"backend":"mlx","device":"mps"}'
-etude: unknown config fields: backend</pre> No track folder was created.</li>
-<li><b>Returning user with an MLX-trained save.</b> To simulate one, I copied the CPU run and rewrote <code>learner.safetensors</code>'s header to <code>sampling_domain: "mlx"</code>. Resuming it refused before training:
-<pre>etude: learner.safetensors: MLX training was removed. Start a new run warm-started from the run's published policy checkpoint.</pre> Policies still stop at <code>00000002-*</code>.</li>
-<li><b>Fast Mac evaluation picks Metal by itself.</b> <code>experiments.eval_throughput --random-width 160 --deals 2</code> with no device flag chose <code>device: mlx</code> and <code>precision: bf16</code>. It played 8 games in 6.5 s end to end at 7,015 games/h and 0.93 GB peak RSS, and every replay passed with zero mismatches.</li>
-<li><b>Metal agrees with Torch.</b> I ran the same two deals with float32 on <code>--device mlx</code>, <code>mps</code> and <code>cpu</code>, then compared each game's actions and end by (deal seed, leg):
-<pre>mlx-f32 vs mps-f32: 8 games in A, 8 in B, identical actions+end: 8
-cpu-f32 vs mps-f32: 8 games in A, 8 in B, identical actions+end: 8
-mlx-f32 vs cpu-f32: 8 games in A, 8 in B, identical actions+end: 8
-auto-vector (bf16) vs mlx-f32: 8 games in A, 8 in B, identical actions+end: 8</pre>
-Throughput: MLX 4,045, MPS 3,403, CPU 2,591 games/h (float32, w160, 2 deals).</li>
-<li><b>Managed evaluation.</b> <code>--runner managed</code> took Etude's Metal lane, giving MLX bf16 with two workers. It played 8 games in 16.9 s, identical to the vector run.</li>
-<li><b>bf16 on CPU</b> is an argument error (<code>precision bf16 requires CUDA, MLX, or MPS</code>) and leaves no output directory.</li>
-<li><b>Scene checkpoints keep off Metal.</b> I trained one Scene update on CPU (28 s). An explicit <code>--device mlx</code> refuses with <code>Scene checkpoints require Torch and cannot use MLX</code>. Automatic selection falls back without error:
-<pre>scene auto: mps
-scene metal lane: mps
-v11 auto: mlx
-mixed (v11 + scene): mps</pre></li>
-<li><b>Local CPU evaluation.</b> <code>manabot.eval.local --checkpoint … --opponent heuristic</code> completed 1/1 deal and 4/4 games in 14.6 s. The retired <code>--backend mlx</code> is an argument error (<code>unrecognized arguments: --backend mlx</code>).</li>
-<li><b>Academy.</b> <code>managym academy --policy qa733.json opponents</code> lists the new policy as <code>ready</code>. I drove Watch's server backend directly with <code>create_watch</code>/<code>step_watch</code> in-process, the calls the UI makes. The trained policy against the heuristic finished in 45 steps (1.5 s). The hosted default against the trained policy finished in 130 steps (9.2 s). Academy chose <code>mlx</code> for the checkpoint.</li>
-<li><b>Search on Metal.</b> <code>experiments.search_sweep demo</code> on the hosted w64 ran the probe (16 worlds, 0.12 s) and refined (128 worlds, 0.50 s) stages. It read the critic through MLX <code>evaluate</code> (<code>evaluator: …mlx/0.32.4:mlx:float32</code>).</li>
-</ol>
-
-<h2>Fixed</h2>
-<p>A Scene checkpoint given to the v11-only throughput CLI with automatic device selection (the default) crashed with a traceback (<code>UnsupportedPolicy: this reader requires v11, got 'scene'</code>). With <code>--device mlx</code>, the same checkpoint already got a clean argument error. main crashes the same way. I fixed it here because this branch made the CLI's device selection read the checkpoint. It is now an argument error and leaves no output directory:</p>
-<pre>eval_throughput.py: error: --checkpoint .runs/qa733/scene/policies/00000001-raw.safetensors: this reader requires v11, got 'scene'</pre>
-<lf-diff path="experiments/eval_throughput.py"></lf-diff>
-<p>A regression test passes an unreadable file. It fails without the fix and passes with it.</p>
-<lf-diff path="tests/eval/test_eval_throughput.py"></lf-diff>
-
-<h2>QA notes corrected</h2>
-<p><code>.lf/qa/training.md</code> still described MLX training: <code>"backend":"mlx"</code> recipes, the <code>manabot.backends.parity</code> CLI, Torch↔MLX switched continuations, <code>adam_steps_aligned</code>, MLX peak VRAM, <code>manabot.eval.local --backend mlx</code> and the deleted <code>test_mlx_workflow.py</code>. These passages now describe Torch-only training and the refusals people will meet. <code>.lf/qa/evaluation.md</code> gains the Metal trace-parity, Scene-fallback and headless-Watch recipes, and the credit-probe note now uses <code>--device mps</code> in place of the removed <code>--backend mlx</code>.</p>
+<p>Activated and triggered abilities that pause for a choice stay on the stack for both viewers, in snapshot metadata, through exact restore, in v11 encoding, in Academy's live table, after reload and in Replay. Each leaves at its own final step, including when several are stacked.</p>
 
 <h2>Not reached</h2>
 <ul>
-<li><b>The Academy browser UI.</b> This checkout has no <code>academy/ui</code> build or <code>node_modules</code>, and the branch changes no UI code. I drove the same server calls in-process instead.</li>
-<li><b>CUDA.</b> I did not reach the CUDA training, <code>live_tokens</code> preparation without the removed compact buffers, or the compiled-versus-eager <code>v3-parity-rerun</code>. All three need a rented GPU or CI.</li>
-<li><b>A save actually written by the old MLX learner.</b> I simulated it by rewriting the header. The refusal fires on <code>sampling_domain</code> before any other field is read.</li>
+<li>CR 608.2g casts during an ability's resolution, Emperor Crocodile/Olivia state triggers and countered abilities. No natural deck reached them, so the directed Rust tests from Pass 2 remain their evidence.</li>
+<li>The Academy fixture refresh. <code>MATCH_STATE_HASH_VERSION</code> is 42 on both main and this branch. Pass 6 already re-recorded the Academy receipts.</li>
+<li>Release benches. The host load average was 150–170, and the Engine Budget adoption is scheduled for the PR's CI run.</li>
 </ul>
 
-<h2>Still wrong</h2>
-<p>Nothing found that this change caused.</p>
+<h2>Still wrong, worst first</h2>
+<ol>
+<li><strong>History says an ability "resolved" before its choice is made.</strong> During Veteran Motorist's Scry 2, History reads "Veteran Motorist's trigger resolved" directly above "On the stack · 1 — Veteran Motorist … resolves next". <code>presentation_resolving</code> writes the line when resolution <em>begins</em>, which spells already did. Abilities now stay on the stack, so the same contradiction appears for every pausing ability. Fixing it would mean changing the wording ("resolving") or moving the line to the final step. That changes what History shows, so it is not done here.</li>
+<li><strong>"resolves next" on the object that is already resolving.</strong> The rail tags the top entry "resolves next" even while its own choice is open. Spells had the same tag.</li>
+<li>The semantic offer labels at a scry are <code>ScryKeep</code> / <code>ScryBottom</code>. Academy shows readable text, but any other consumer of <code>semantic_decision_frame_json</code> sees raw names. This predates the change.</li>
+</ol>

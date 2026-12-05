@@ -1,37 +1,37 @@
 {
   "tolerance": 0.1,
   "reference": {
-    "commit": "7b6a7834c4a741d8491ea35b3fe59f70e4d826f6",
-    "date": "2026-12-03",
-    "run": "https://github.com/loopflowstudio/manabot/actions/runs/47193018428",
+    "commit": "a4cecfce8515d6cd74a6acca23131915c48062b3",
+    "date": "2026-12-05",
+    "run": "https://github.com/loopflowstudio/manabot/actions/runs/47462060668",
     "runner": "GitHub-hosted ubuntu-24.04, AMD EPYC 9V45 96-Core Processor (4 vCPU), release",
-    "reason": "Use the landed VOW training engine after its repeated search cost against the FRA reference, keeping the exact workload digests and 10% tolerance"
+    "reason": "expired spell copy records no longer distinguish their payments and targets"
   },
   "bench_search": {
-    "worst_s": 1.4843858535,
-    "total_s": 59.151,
+    "worst_s": 1.5622855455,
+    "total_s": 64.086,
     "seeds": {
       "1": {
-        "worst_s": 1.4843858535,
-        "total_s": 27.793306838,
-        "digest": 10922039126271956452
+        "worst_s": 1.5622855455,
+        "total_s": 29.538866624,
+        "digest": 5672197869059552103
       },
       "2": {
-        "worst_s": 0.8881416555,
-        "total_s": 16.4870117775,
-        "digest": 8584956419611041454
+        "worst_s": 0.9722921975000001,
+        "total_s": 18.029771542,
+        "digest": 18223045793411486107
       },
       "3": {
-        "worst_s": 0.9579396825,
-        "total_s": 14.871051988999998,
-        "digest": 2451713630975542384
+        "worst_s": 1.0424875545,
+        "total_s": 16.517261989,
+        "digest": 9481023092729342986
       }
     }
   },
   "bench_steps": {
-    "steps_per_s": 35909.9771363985,
-    "steps": 117146,
+    "steps_per_s": 33423.85174550332,
+    "steps": 117147,
     "games": 512,
-    "digest": 14376018159429316568
+    "digest": 1676816197134017414
   }
 }
