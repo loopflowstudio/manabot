@@ -1621,10 +1621,23 @@ fn per_cost_bound_needs_both_usable_units_and_matching_colors() {
         )
     };
     // The modal source contributes both colors to the bound, but only one unit.
+    assert!(coverable("U", 1));
     assert!(!coverable("UR", 1));
     // The second source supplies the total. Only the third supplies black.
     assert!(!coverable("1B", 2));
     assert!(coverable("1B", 3));
+
+    // The last source alone covers {1}. The witness still taps the first
+    // source and chooses its first mode.
+    assert_eq!(
+        model.plan(Mana::default(), vec![pay("1")], SourcePolicy::All),
+        Some(vec![
+            PaymentStep::Activate(PermanentId(0), 0),
+            PaymentStep::Spend,
+            PaymentStep::Output(0),
+            PaymentStep::Spend,
+        ])
+    );
 }
 
 #[test]

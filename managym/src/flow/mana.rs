@@ -2537,7 +2537,9 @@ impl PaymentModel<'_> {
                 supply.allows(class)
             });
         let convoke_pips = taps.convoke_pips(cost);
-        for (index, source) in self.sources.iter().enumerate() {
+        // Witnesses reserve early sources first. Count from the other end
+        // when estimating the remaining supply.
+        for (index, source) in self.sources.iter().enumerate().rev() {
             if !state.resources.present[index] {
                 continue;
             }
