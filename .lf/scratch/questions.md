@@ -1699,3 +1699,30 @@ Keep the cost-modification plan, concept review and tour at the active
 scratch paths. Main at `60c5947856` retains the Academy review artifacts.
 Keep both Tasks' decision notes and use the Academy parity check to verify
 the combined catalog through the updated recording path.
+
+## MTG-757 pass 4
+
+- Started at `6567b16ae9acac20e6d79b5a7048303b5bff351a`. The builder
+  migration is `7265352839746a5a33c947b7a1649f1cb609b76c`.
+- Use a whole-word search for the retired API. `git grep -n -w costs_less --
+  managym docs` finds no matches. The substring occurs in nine existing
+  scenario names. Keep those names so the coverage records can still name
+  their witnesses.
+- `cargo check --locked -p managym-cards` passed in 11.43 seconds.
+  Workspace formatting and `git diff --check` passed.
+- `uv run --no-sync python scripts/verify_plan.py run --base 6567b16ae9`
+  passed in 1263.227 seconds, including builds. The receipt is
+  `.cache/verify-plan.json`. All 2,415 card tests, 333 rules tests, 40
+  vector tests, three catalog conformance checks and 240 Python tests
+  passed. The rules include all six `cr_601_2f` tests, and the card run
+  includes the serialized defaults, pricing guard and value-slot fixture.
+- `frozen_case_inventory_covers_the_complete_manifest_and_evidence`
+  matched the installed catalog digest to the frozen receipt. The test
+  ran in 0.05 seconds, or 333.57 seconds including the build.
+- The release benchmark was skipped for this authoring-only pass. Pass 3
+  recorded `bench_steps` digest `3012881727928954212`. Ship-review still
+  owns the reduction-order choice in the plan.
+- The standalone debug workspace build started after the verifier ended
+  with its session, so it has no recorded result. The verifier's own
+  debug builds of the workspace, card crate and extension passed; CI
+  repeats the workspace build.

@@ -246,22 +246,9 @@ negatives, Training Grounds order pinned, one fold, and the builder API
 `CostModification { .. }` literal or hand-written `Arc` remains outside the
 type's file.
 
-Pass 4 (review 3 finding 1, Fix here) must make true:
-
-8. **One spelling for "this spell costs less".** `StaticAbility::costs_less`
-   (`managym/state/src/card.rs:1990`, a one-line wrapper over
-   `CostModification::reduce(CostSubject::This, ..).into()`) is deleted. Its
-   catalog callers (`dmu`, `eld`×2, `fdn`, `fra`×2, `hob`×2, `isd`, `mid`,
-   `rix`, `rna`, `tla`×2) and `cards/tests/cards/definitions.rs` use
-   `CostModification::reduce(CostSubject::This, amount).into()`.
-   `managym/cards/AGENTS.md` and `docs/engine.md` (`#cost-modifications`)
-   drop the "use `costs_less` when unconditional" sentence and show the one
-   form. `grep -rn costs_less managym docs` finds nothing.
-9. **Nothing serialized moves.** Same values: no token recording, hash
-   version, receipt or bench digest changes. Checks: `cargo test --locked -p
-   managym-cards --test catalog cost_modification`, the `definitions` guard,
-   the six `cr_601_2f` rules tests, and `cargo build --locked` of the
-   workspace (debug); skip the release bench since values are identical.
+Pass 4 (`7265352839`) unified spell self-reduction authoring, including all
+14 printings, the definition fixture and both guides, with identical
+serialized values (targets 8–9, [verification](questions.md#mtg-757-pass-4)).
 
 ## Deferred findings
 

@@ -1,9 +1,11 @@
-at: 8375641f64fb9796105b363ea153f841403c5f1c
+at: 7265352839746a5a33c947b7a1649f1cb609b76c
 first:
   - path: docs/engine.md
     why: Card authoring examples and pricing order
   - path: managym/state/src/cost_modification.rs
     why: Composable rules data and card authoring builders
+  - path: managym/cards/src/eld.rs
+    why: The Great Henge and Embercleave author their discounts
   - path: managym/cards/src/fra.rs
     why: Spell increases and an equip ability's own reduction
   - path: managym/cards/src/hob.rs
