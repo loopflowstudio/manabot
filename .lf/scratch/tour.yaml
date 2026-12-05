@@ -1,17 +1,23 @@
-at: 2c5847b63f4cac48a6dd50ab130d10479b40bcc4
+at: a6b186e867d1fde2eacac342f639f390bca5f007
 first:
-  - path: manabot/eval/tla_control.py
-    why: One comparison plan feeds scheduling and endpoint readout
-  - path: tests/eval/test_tla_endpoints.py
-    why: Same match keys, separate boundaries, retained deliveries
-  - path: tests/eval/test_tla_control.py
-    why: Reject mixed checkpoint roles in both projections
-  - path: .lf/qa/experiments.md
-    why: Reuse an isolated smoke store for trial QA
+  - path: managym/src/flow/sba.rs
+    why: Bind simultaneous deaths, then expire deathtouch history
+  - path: managym/src/flow/game.rs
+    why: Track damage and expire its check-scoped record
+  - path: managym/state/src/permanent.rs
+    why: Marked damage and deathtouch history have different lifetimes
+  - path: managym/src/flow/statics.rs
+    why: Remove the superseded lethal damage helper
+  - path: managym/tests/rules/cr_704_sba.rs
+    why: Exercise repeated hits, simultaneous deaths, and legend choices
+  - path: managym/tests/rules/cr_608_resolution.rs
+    why: Retire the ignored probe replaced by the active regression
+  - path: managym/cards/tests/cards/observability.rs
+    why: Document why deathtouch history stays transient
+  - path: .lf/scratch/qa.page.html
+    why: Compare the directed game and paired observations
 hide:
   - path: .lf/scratch/concept-review.html
     why: Compiled copy of the concept review page
   - path: .lf/scratch/qa.html
-    why: Compiled copy of the trial QA page
-  - path: .lf/scratch/ship-review.html
-    why: Compiled copy of the ship review page
+    why: Compiled copy of the QA page
