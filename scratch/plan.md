@@ -925,6 +925,42 @@ At `700d57af3c`, the diff verifier passed against `d1535f1436` in
 235 Python tests). This closes FIN engine tuning. MTG-783 owns the
 remaining payment search growth as the board doubles.
 
+### Performance review, pass 6 — advance to compress
+
+Pass 5 asked whether a witness could stop counting mana sources once both
+payment bounds covered the debt. At size 16, the standard Blitzball
+postcombat search examined 21,796 sources across its bound checks, down
+from 540,258. The full recipe retired 17.0% fewer instructions in both
+launch orders. The review compared all 279 FIN work rows and their recipe
+digests against the synced start (`d1535f1436`). Each layout also matched
+all 420 ordered transitions and three trace digests byte for byte. The
+directed debug checks covered gross and net mana coming from different
+sources and the exact supply published by priority capture.
+
+The review also compared the branch base (`7779223640`) with slice 16
+(`2aaaee4031`). Review head `dc47c0e2ec` has the same engine and content as
+slice 16. Both curated drivers used the default locked release build on the
+same M4 Max. Host contention makes elapsed times unsuitable for this pair.
+
+| Workload | Retired instructions, branch base → candidate | Change | Matching behavior |
+|---|---:|---:|---|
+| `bench_steps` | 35,432,399,656 → 35,939,817,983 | +1.43% | 512 games, 115,897 steps, zero capped, digest `3012881727928954212` |
+| `bench_search` | 656,967,084,792 → 661,937,270,746 | +0.76% | All 120 action counts, all three score digests, 8,448 / 7,168 / 6,656 simulations, zero cap hits |
+
+The gain is specific to Blitzball. Against the synced pass start, slice 16
+moved curated instructions by −0.02% in steps and +0.03% in search.
+Separate one-second CPU samples again put `populate_permanents` first
+among engine functions in steps (16 leaf samples), and `evaluate_board`
+and `priority_action_space` first in search (36 and 33). These results
+give no new FIN-specific optimization target. The branch comparison and
+profiles are in `.cache/mtg711-perf/review-dc47c0e2ec/`.
+
+Doubling the board from 8 to 16 now costs 2.19× the full-recipe
+instructions, down from 2.39×. The standard postcombat search still expands
+6,457 → 15,620 states for seven offers and 28 simulations at each size.
+MTG-783 owns that remaining growth in `managym/src/flow/mana.rs`, with
+`managym/examples/bench_states/fin.rs` providing the reproduction.
+
 ## Review targets
 
 Concept review 2 (`b634fec473`) met all Slice 8 targets and aligned all five shared mechanisms; Slice 9 fixed the step-start cost (CI `Engine Budget` passed, digests identical). Ship-review 1 (`6808b78c77`) iterated only for three CI regressions, now repaired in Slice 10 (`4f39a9b073`):

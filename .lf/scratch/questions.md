@@ -246,3 +246,10 @@ Use both its unmodified build and the retained `3c701bb8c4` binary as
 controls. Count from the end as the per-cost scan does, while the witness
 continues to try the first legal source in its usual order. Run the existing
 M4 Max fixtures sequentially, with expected benchmark peak RSS below 64 MiB.
+
+### MTG-711 performance review, pass 6
+
+Use the synced pass start (`d1535f1436`) to isolate slice 16 and the
+branch base (`7779223640`) to measure the full FIN change on curated play
+and search. Run the release fixtures one at a time on the M4 Max. Prior
+measurements put expected peak RSS below 64 MiB per benchmark.
