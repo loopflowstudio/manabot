@@ -1,4 +1,4 @@
-at: a6b186e867d1fde2eacac342f639f390bca5f007
+at: 822ef18371190cc64fd35eba98fee723fac74dfa
 first:
   - path: managym/src/flow/sba.rs
     why: Bind simultaneous deaths, then expire deathtouch history
@@ -21,3 +21,5 @@ hide:
     why: Compiled copy of the concept review page
   - path: .lf/scratch/qa.html
     why: Compiled copy of the QA page
+  - path: .lf/scratch/ship-review.html
+    why: Compiled copy of the ship review page
