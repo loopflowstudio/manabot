@@ -23,6 +23,44 @@ its own checkout; nothing here duplicates it.
   (offline `E0` before live multi-format RL co-training in Slice 6); keep
   `DeckBeliefTraining` and RL training loops untouched in this PR.
 
+## Review targets
+
+The implementation steer in `.lf/prompts/20261205-153051-hA1BBE-steer.md`
+supersedes earlier defaults and the pre-run draft protocol where they conflict.
+
+- **Pass 2:** Require an explicit member index whenever there is more than
+  one member, including every Torch scoring, sampling, recording and
+  archetype entry point. Assert zero target copy total after ingestion in
+  every zero-shot arm. Apply member dropout (`0.2`, matched across learned
+  arms) only during training. A dropped member uses the same semantic-only
+  path as a truly unseen member, with no ID residuals (including on shared
+  basics) or empirical counts affecting predictions. Keep stored counts and
+  other members unchanged.
+- **Pass 3:** Keep land in the 13-column profile but drop it from the macro
+  auxiliary loss. Center the seven non-land targets on source-train means,
+  scale by reference standard deviations, and return diagnostic predictions
+  to the original units. Keep B1/B2 objectives aligned. Add `aux-only` (plain
+  linear statistics readout without codes or feedback), scoring with feedback
+  disabled, and a residual-only fit (`stats_weight=0`). Test initialization
+  loss scale and gradient isolation.
+- **Passes 3–4:** Report basic/nonbasic ordered NLL and first-draw CE, using
+  the same reveal shuffles and sampled orders. The IWAE loss decomposes into
+  the expected basic and nonbasic losses under likelihood-weighted orders
+  plus the KL of those weights to equal order weights. Report that correction
+  separately so the contributions sum to the aggregate. Report
+  within-guild B2 minus color, revealed-only partial-deck R² versus a prefix
+  summary shrunk toward source means, marginal usage and per-row sharpness
+  entropy, and set-NMI beside a k-means benchmark on true summaries. Use four
+  seeds and show per-seed paired deltas. Save and evaluate step 2000 on source
+  validation and, for TLA tuning, a fixed ~900-pool subset of unused TLA train
+  pools. Reserve the 873 TLA held-out pools for final scoring only.
+- **Pass 4:** Keep `format` in every rotation fold. Use fixed `format`, `b1`,
+  `b2` and target-native, with no repeated `flat`. Update the pre-run report
+  and docs before frozen-corpus scoring. Keep cost caps and the no-launch
+  boundary. The smoke does not certify the runtime of the expanded experiment.
+- **Post-E0 only:** Stats-bilinear card logits, a color-by-macro contingency
+  target, booster rarity priors, and token dropout.
+
 ## Probe Findings (Verified 2026-12-05)
 
 1. **Four-set union format & catalog:** `Limited.of_boosters(["fdn", "vow", "fra", "tla"])`
@@ -55,6 +93,19 @@ its own checkout; nothing here duplicates it.
      `seen_total_copies: ()`, `format_to_trunk = None`, `archetype_head = None`,
      and omitting empty `members` / `None` `archetypes` from serialized metadata
      and `identity` headers, consuming zero extra RNG draws in `__init__`.
+   - **Reproducible post-sync anchor for Pass 2:** The original probe did not retain
+     its deck rows. Before changing the Torch model, built the checkout's engine
+     at `b2c13c8be4` and repeated this seeded constructor with one Torch thread.
+     Use the exact count fixture from
+     `test_checkpoint_round_trip_and_key_rebinding_for_inserted_card`: an int32
+     `[3, 8]` array with columns 0 and 1 set to 4, without the test's later
+     parameter overrides. Query an int32 `[1, 8]` zero reveal with capacities
+     all 4. Identity
+     `b91fec8c98db0455fc6de12bce870d4f826164827213e92bcf258aacfc62500d`;
+     probabilities `[0.30835548, 0.36963880, 0.05303968, 0.05402451,
+     0.05339321, 0.05426004, 0.05355512, 0.05373323]`. A default save → load →
+     save produced identical bytes (SHA-256
+     `1c7bc07c1d9d890a60a5f1aacbcb75d338b3f9ce0d413af409829720eef7f37f`).
 
 ## Outcome & Demo
 
@@ -111,8 +162,9 @@ its own checkout; nothing here duplicates it.
    - `ArchetypeSettings(StrictModel)`:
      `color: bool = False` (a 5-way color-profile simplex),
      `prototypes: int = Field(default=0, ge=0)` (learned prototypes; they
-     explain the stats columns color does not: all 13 when `color=False`, the
-     8 macro columns when `color=True`); validator requires `color or prototypes >= 2`.
+     explain supervised stats columns color does not: pips plus seven non-land
+     macro columns when `color=False`, the seven non-land macro columns when
+     `color=True`); validator requires `color or prototypes >= 2`.
      The three arms are `(False, 16)` (B1), `(True, 0)` (color only) and
      `(True, 8)` (B2), with no `kind` discriminator and no `M = 1` special value.
      Below, `K` and `M` both mean `prototypes`.
@@ -164,13 +216,13 @@ its own checkout; nothing here duplicates it.
        - Registers derived `deck_stats_table [C, 13]` (in `_DERIVED_BUFFERS`).
        - **B1 (`prototypes`, `K`):** `arch_proj: Linear(hidden_dim, K)`,
          `arch_to_trunk: Linear(K, hidden_dim)` (zero-init weight & bias),
-         `stats_head: Linear(K, 13)` reading `weights = softmax(arch_proj(h))`
+         `stats_head: Linear(K, 12)` reading `weights = softmax(arch_proj(h))`
          directly (non-zero gradient from step 0, exact zero-init trunk residual).
        - **B2 (`color_macro`, `M`):** `color_proj: Linear(hidden_dim, 5)`,
          `color_to_trunk: Linear(5, hidden_dim)` (zero-init); when `prototypes > 0`,
          `macro_proj: Linear(hidden_dim, M)`,
          `macro_to_trunk: Linear(M, hidden_dim)` (zero-init), and
-         `macro_stats_head: Linear(M, 8)` reading ONLY `m = softmax(macro_proj(h))`
+         `macro_stats_head: Linear(M, 7)` reading ONLY `m = softmax(macro_proj(h))`
          (exact zero gradient between color loss and macro head). With `prototypes == 0`,
          macro residual and macro losses are omitted (pure color-only).
    - `card_tables(drop_mask=None)` returns a named dataclass `CardTables`
@@ -184,8 +236,9 @@ its own checkout; nothing here duplicates it.
        (no `id_in` residual, so valid for unseen sets).
    - Shared `forward_trunk(revealed, sampled, remaining, *, gameplay_vec, tables, member)`
      used by both `forward_logits` and `infer_archetype`, returning `(h, arch_out)`.
-   - Keyword-only `member` parameter (default `None` → member `0`; raises
-     `ValueError` if out of `[0, F)` or non-zero on single-format model) on
+   - Keyword-only `member` parameter (`None` → member `0` only with at most one
+     member; required otherwise; raises `ValueError` if out of `[0, F)` or
+     non-zero on single-format model) on
      `forward_logits`, `next_card`, `sample`, `order_bound_losses`, `record_decks`.
    - `infer_archetype(model, known, remaining, *, member=None) -> ArchetypeLabels`:
      the archetype read from a *partial* deck (`known` revealed counts,
@@ -220,8 +273,8 @@ its own checkout; nothing here duplicates it.
        `full_deck = revealed + sampled + unseen` via `deck_stats_table`:
        - `color_loss = kl_div(log_p_color, target_pips)` (batchmean; skipped on
          zero-pip rows via mask).
-       - `macro_loss = mean(((pred_macro - target_macro) / MACRO_SCALES) ** 2)`
-         (both B1 and B2 optimize the exact same auxiliary objective and scale).
+       - `macro_loss` is MSE on the seven source-train-centered, standardized
+         non-land macro targets (same objective for B1 and B2).
        - `balance_loss = log(P) + sum(mean_p * log(mean_p))` for `P > 1`
          (`K` in B1, `M` in B2).
    - `create_deck_hypothesis_trainer` gains keyword-only `members=()`,
@@ -252,7 +305,7 @@ its own checkout; nothing here duplicates it.
        `Full-Corpus EM (64)` (fitted on target set train split), and
        `target-native` `OpponentDeckHypothesizer` (trained on target set train
        split alone).
-   - Training settings per arm (matched across all arms): 2 seeds (`0, 1`),
+   - Training settings per arm (matched across all arms): 4 seeds (`0, 1, 2, 3`),
      `steps=4000`, `batch_size=128`, `prefixes_per_row=2`, `trajectory_fraction=0.0`,
      `balance_members=True`, `CosineAnnealingLR(lr=1e-3 → 1e-4)`, `card_dropout=0.15`.
    - Scoring: IWAE nats/draw (`perms=8`, `seed=0`) at `K ∈ {0, 4, 8, 12, 16, 20, 28}`
@@ -269,9 +322,9 @@ its own checkout; nothing here duplicates it.
      `OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1`, 1-slot tuck-in on a packed
      8-slot G4; verified locally via `training_jobs()` inspection + `--smoke`
      without launching remote jobs in this PR): `e0-tla` runs the 5 arms +
-     `tla-native` (2 seeds) in one `TrainingJob` (`max_hours=2.0`,
+     `tla-native` and review controls (4 seeds) in one `TrainingJob` (`max_hours=2.0`,
      `max_usd=Decimal("1.50")`); `e0-rotate` runs the 3 remaining held-out sets
-     (`fdn`, `vow`, `fra`) for `flat` + top 2 arms + native (2 seeds) in one
+     (`fdn`, `vow`, `fra`) for `format` + `b1` + `b2` + native (4 seeds) in one
      `TrainingJob` (`max_hours=2.5`, `max_usd=Decimal("1.50")`). Avoids 28×
      `managym` build overhead and stays comfortably under USD 3.00 total.
    - Etude `report()`: overview panel shows `deck_belief/loss` and held-out
@@ -312,20 +365,9 @@ its own checkout; nothing here duplicates it.
 
 ## Passes (Riskiest First)
 
-### Pass 1 — `flat` End-to-End & Offline `E0` Harness (`DeckStats` + `paired_bootstrap_delta` + `--smoke`)
-- Add `manabot/belief/deck_stats.py` (`DeckStats`, `deck_stats`, `summarize`,
-  `MACRO_SCALES`) and register it in `tests/test_package_boundaries.py`.
-- Add `paired_bootstrap_delta` to `manabot/belief/deck_eval.py`.
-- Add `member: int = 0` to `GameTrajectory`, `SampledDeckBatch` + `member_masks`
-  / `balance_members` to `DeckHypothesisBuffer`, and optional `game_members`
-  persistence in `save_buffer_npz`/`load_buffer_npz`.
-- Build `experiments/cross_set_deck_belief.py` starting with the `flat` arm,
-  references (`Uniform`, `EM (64)`, `native`), and `--smoke`.
-- **Gate:** `uv run --extra artifacts python -m experiments.cross_set_deck_belief --smoke`
-  prints `flat` + references (read `flat` against `Uniform` at `K = 0` on the
-  held-out set: the pooled-prior handicap shows there, and the full-run number
-  goes in the report's limits); existing `tests/belief/test_deck_hypothesis.py`
-  passes unchanged.
+### Pass 1 — Complete in `4aa280ba7e`
+
+Paired `flat`, Uniform, EM and native scoring runs locally with member-balanced replay and Torch-free deck summaries. At TLA K=0 on 16 synthetic held-out pools, `flat` scores 6.800 vs Uniform 5.849 (+0.950, paired 95% CI +0.932 to +0.969). See the post-sync parity anchor for Pass 2.
 
 ### Pass 2 — Member Axis on `OpponentDeckHypothesizer` & Parity Gate
 - Add `MemberFormat`, `member_format`, `ArchetypeSettings` (schema), and
@@ -338,8 +380,8 @@ its own checkout; nothing here duplicates it.
   `-inf * 0` masking.
 - Wire the `format` arm into `experiments/cross_set_deck_belief.py`.
 - **Gate (`tests/belief/test_cross_set_decks.py`):**
-  1. Single-format model reproduces the exact pinned `main` `identity` digest
-     (`8880d7b1...`) and `next_card` logits, and round-trips checkpoint bytes.
+  1. Single-format model reproduces the post-sync parity anchor above using
+     the same native catalog, and round-trips checkpoint bytes.
   2. Multi-member model assigns exactly `0` probability outside `member_mask[f]`;
      unseen member logits are finite and bit-identical when perturbing `id_in`,
      `id_out`, `id_bias`, `copy_id` on cards outside that member; checkpoint
@@ -386,16 +428,13 @@ Edited in place before code:
 - `experiments/reports/cross_set_deck_belief.md` (committed pre-run `E0` opening paragraph with question, measures, expectation, confounds, and USD 3.00 cost cap, plus arm/corpus tables and local/Etude commands).
 - `experiments/README.md` (added `cross_set_deck_belief` table row and usage note).
 
-### Design question surfaced while writing docs
-- **`member=None` on multi-member models:** Writing the `infer_archetype` and `OpponentDeckHypothesizer` examples exposed that defaulting `member=None → 0` when `len(members) > 1` lets a caller omit `member` and silently score/sample a `tla` deck under member `0` (`fdn`)'s prior and card mask. Should `member=None` raise `ValueError` on multi-member models (`len(members) > 1`), and should `member` accept a member name (`str`, e.g. `"tla"`) in addition to an integer index? Currently keeping `plan.md`'s settled `int | None = None` (`None → 0`) unless revised in Pass 2.
-
 ## Post-Merge Execution & Curriculum Ladder (Intent Only)
 
 - **Immediate post-merge (`E0` execution):** Once this PR merges and `mini-heart`
   is back online on Tailscale, queue `e0-tla` directly onto `--rent colab-g4-s8`
   (green-lit by H100 scheduler `session_fbc7465573144668badf89cd5aa442f9`),
-  inspect the `TLA` table (iterating B2 with `prototypes=12–16` or higher `card_dropout`
-  if it trails B1), run `e0-rotate`, publish raw scores via
+  use the fixed TLA train dev slice for any B2 tuning, inspect the final TLA
+  held-out table, run `e0-rotate`, publish raw scores via
   `manabot.data publish`, and fill in `experiments/reports/cross_set_deck_belief.md`
   and `experiments/ledger.tsv`.
 

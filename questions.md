@@ -104,3 +104,24 @@ Left open:
 
 - Kept the MTG-787 plan, questions, and review pages in this checkout as
   ignored local files. The merge adopts main's removal of tracked scratch notes.
+
+## Implement pass 1
+
+- Smoke uses 48 synthetic train decks and 16 held-out decks per set, one fit
+  seed, two order permutations, and eight EM iterations. It checks the scoring
+  path, not the frozen-corpus effect size. Full mode uses four seeds and eight
+  permutations.
+- Reuse the trajectory buffer for offline draws by giving each row identical
+  seat decks and no roots. Record each deck's empirical counts only once to
+  keep smoothing strength independent of the two-seat buffer representation.
+- Advance the cosine scheduler immediately after each optimizer step, rather
+  than changing the rate between blocks.
+- The later implementation steer settles the earlier `member=None` question.
+  Require an integer for multi-member models. Follow the review targets in
+  `plan.md` for macro supervision, causal controls and holdout protection.
+- Pass start `b2c13c8be4325ab2fc3990676d0b68b29a20773a`. Commit
+  `4aa280ba7e` passed `verify_plan.py run --base` at that start (294 tests,
+  103.631 s including native rebuild). Focused belief and import checks passed
+  (14 tests, 37.41 s), public API check passed (2.46 s wall), and the rebuilt
+  CPU smoke took 10.27 s wall with 661 MB maximum RSS. No frozen corpora
+  scored and no remote jobs launched.
