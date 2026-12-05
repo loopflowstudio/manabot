@@ -299,6 +299,7 @@ def test_vector_benchmark_records_resident_forward_phases(
             "backend": "torch",
             "device": "cpu",
             "precision": "float32",
+            "compiled": False,
             "layout": {
                 "bucketed_shapes": False,
                 "attention": "used_columns",
