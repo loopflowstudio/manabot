@@ -220,7 +220,7 @@ None of these change the update; call them when you want the numbers.
 | `behavior_log_ratio(logs, behavior_logs, actions)` | `manabot.training.updates.health` | A `BehaviorLogRatio` record comparing pre-step learner and stored behavior log-probabilities on the host (`abs_max`, `abs_p99`, `abs_mean` over legal actions and `selected_abs_max` over sampled actions, in nats), masking padding before subtracting. Both damped-policy and PPO updates record it on the first trained logical minibatch before `learner.step` when collection used `learner.agent`. |
 | `OptimizerHealth(health, iteration, profiler=None)` | `manabot.training.updates.health` | The player's `StepRecorder`. Pass as `learner.step(loss, max_grad_norm, recorder=observer)` (or to `gradient_step`) to count completed and rejected steps. `Learner` supplies global and per-module pre-clip gradient norms and pre-step parameter norms (with each object-attention layer split into `attention_0`…`attention_<n-1>`), critic-readout and optional `value_token` gradient norms, tensor counts and parameter displacement on the first step of iteration 1 and every 25th iteration. With a profiler, backward and the optimizer step are timed. |
 | `clip_fraction(log_ratio, clip)` | `manabot.backends.torch.rl` | The fraction of rows whose likelihood ratio left `1 ± clip`, the record's `clip_fraction`. |
-| `selection_diagnostics(advantages, residuals, selected, ends, action_types)` | `manabot.training.updates.selection` | Advantage and residual quantiles by action type and distance to the game's end ([reading a run](learning.md#reading-a-run)). Every argument is `[T,E]` host rows (NumPy, or CPU tensors): `ends` is `batch.dones` and `action_types` is `batch.selected_action_types(ACTION_TYPE_DIM)` (`manabot.env.observation`). |
+| `selection_diagnostics(advantages, residuals, selected, boundaries, action_types)` | `manabot.training.updates.selection` | Advantage and residual quantiles by action type and distance to the game's end ([reading a run](learning.md#reading-a-run)). `boundaries` is a `TrajectoryBoundaries` (`manabot.policy.returns`), typically `targets.boundaries` from `compute_batch_targets` or `trajectory_boundaries(batch)` (`manabot.training.rollout.collection`). The other arguments are `[T,E]` host rows (NumPy, or CPU tensors); `action_types` is `batch.selected_action_types(ACTION_TYPE_DIM)` (`manabot.env.observation`). |
 | `combat_probe(policy, batch, *, limit=256, execution_rows=None)` | `manabot.training.combat_probe` | Attack and block declare/decline log-odds (`gap`) and board-edit `shift` metrics on evenly spaced two-offer decisions from `batch`, through `policy.prepare` and `policy.evaluate` ([combat probe](experiment-metrics.md#combat-probe)). |
 
 ## Standard methods, kept local
@@ -235,7 +235,7 @@ choose the reduction, mask and weight.
 
 | Piece | Module | What it is |
 | --- | --- | --- |
-| `transition_gae(rewards, values, ends, next_value, gamma, lam)` | `manabot.backends.torch.rl` | GAE (Schulman et al. 2016): advantages and lambda returns `[T,E]`. Each column is one agent's trajectory; an end cuts bootstrap and trace. `next_value` `[E]` is read only where a column's last row is not an end. Our updates call it once per lambda (policy and value). |
+| `transition_gae(rewards, values, ends, next_value, gamma, lam)` | `manabot.backends.torch.rl` | GAE (Schulman et al. 2016): advantages and lambda returns `[T,E]`. Each column is one agent's trajectory; an end cuts bootstrap and trace. `next_value` `[E]` is read only where a column's last row is not an end. Wraps `manabot.policy.returns.transition_gae` via `TrajectoryBoundaries.of_columns(ends)`; the maintained updates call the host estimator directly once per lambda (policy and value) with `targets.boundaries`. |
 | `standardized_advantages(advantages, over=None)` | `manabot.backends.torch.rl` | Every row shifted and scaled by the mean and population std of the rows `over` selects (all rows when omitted); the std is clamped at 1e-8. Our PPO update takes the statistics over the rows it trains on. |
 | `categorical_lambda_returns(probabilities, rewards, ends, bootstrap, trace_lambda)` | `manabot.backends.torch.rl` | Undiscounted loss/draw/win lambda-return targets `[T,E,3]`; a terminal row is the one-hot outcome (`rewards` -1, 0 or 1, nonzero only at an end). `bootstrap` `[E,3]` is the outcome distribution past each column's last row (read only where it is not an end). |
 | `expected_outcome(probabilities)` | `manabot.backends.torch.rl` | The signed expected outcome, P(win) − P(loss), of loss/draw/win mixtures `[...,3]`. |
@@ -457,7 +457,10 @@ with bank.begin_batch() as plan:
 ```
 
 Import `compute_batch_targets` from `manabot.training.updates.targets`. PPO
-also accepts `targets=`. For action-value spread, supply `action_values=` to
+also accepts `targets=`. `targets.boundaries` carries the resolved
+`TrajectoryBoundaries` (`manabot.policy.returns`) for `selection_diagnostics`
+and `bootstrapped_tail_fraction`; complete-game batches with no cuts skip the
+bootstrap critic forward pass. For action-value spread, supply `action_values=` to
 the target computation in `batch.action_data.slots` order. Ordinary self-play
 collects no per-action values. Use a custom scorer there to override
 `action_value_spread`. Built-in `wdl_entropy` requires a categorical WDL

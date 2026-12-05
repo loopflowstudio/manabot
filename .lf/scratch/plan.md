@@ -70,7 +70,13 @@ The next concept review checks these first:
 `compute_batch_targets` → `BatchTargets.boundaries`, host estimators direct, bootstrap skip; `selection.py`, `ppo.py`, `damped_policy.py`, `replace_root_targets`; `credit_assignment_probe.py` + `scripts/credit_assignment_probe.py`. Shows: all existing training, snapshot, two-seat, exact-quota, memory-execution and probe tests pass with no layout branch left.
 
 ### Pass 3 — Parity and bounded update tests, docs, diff
-`tests/training/test_trajectory_boundaries.py`: validation; rectangular vs `.as_trajectories()` invariance; decision-aligned targets, selected rows, `selection_groups`, tail fraction, `value_scale`, credit clocks, RNG draw order, minibatches and one bounded optimizer update for complete games, one- and two-seat exact quota and snapshot cuts (sibling roots), scalar (PPO + damped) and categorical WDL (damped); complete-game bootstrap skip; `bootstrap_rows=2` chunking kept. Update `manabot/policy/README.md`. Run the acceptance command.
+`tests/training/test_trajectory_boundaries.py`: validation; rectangular vs `.as_trajectories()` invariance; decision-aligned targets, selected rows, `selection_groups`, tail fraction, `value_scale`, credit clocks, RNG draw order, minibatches and one bounded optimizer update for complete games, one- and two-seat exact quota and snapshot cuts (sibling roots), scalar (PPO + damped) and categorical WDL (damped); complete-game bootstrap skip; `bootstrap_rows=2` chunking kept. Verify the docs written up front stay accurate against the final signatures and examples. Run the acceptance command.
+
+## Docs
+
+Updated before implementation (read before Pass 1–3 and keep in sync):
+- `manabot/policy/README.md`
+- `docs/training-loop.md`
 
 ## Demo and acceptance check
 

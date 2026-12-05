@@ -119,11 +119,56 @@ restore the full action width.
   refuses files that are not containers (`NotAContainer`); `read_metadata`
   reads only the header. `UnsupportedPolicy` is what a backend raises for a
   configuration it does not implement.
-- `returns.py` holds the returns and advantage-selection recursions over host
-  NumPy rows (`transition_gae`, `selection_mask`, `quantile`,
-  `terminal_distances`). Update diagnostics read them and Torch's
-  `transition_gae` wraps them; Torch's device-side selection matches them bit
-  for bit.
+- `returns.py` holds `TrajectoryBoundaries`, the return estimators
+  (`transition_gae`, `categorical_lambda_returns`) and advantage-selection
+  helpers (`selection_mask`, `quantile`) over host NumPy `[T, E]` rows.
+
+  ```python
+  import numpy as np
+  from manabot.policy.returns import TrajectoryBoundaries, transition_gae
+
+  # One packed column: a two-row win followed by a one-row horizon cut.
+  boundaries = TrajectoryBoundaries(
+      terminals=np.array([[False], [True], [False]]),
+      bootstrap_indexes=np.array([[-1], [-1], [0]]),
+  )
+  rewards = np.array([[0.0], [1.0], [0.0]], np.float32)
+  values = np.array([[0.125], [0.5], [0.25]], np.float32)
+  next_value = np.array([0.5], np.float32)
+
+  advantages, returns = transition_gae(
+      rewards, values, boundaries, next_value, gamma=1.0, lam=0.5
+  )
+  # advantages: [[0.625], [0.5], [0.25]], returns: [[0.75], [1.0], [0.5]]
+  # boundaries.terminal_distances(): [[1], [0], [-1]]
+  # boundaries.bootstrapped_tail_fraction: 0.5
+  ```
+
+  `TrajectoryBoundaries(terminals, bootstrap_indexes)` is the single boundary
+  representation for scalar GAE, categorical WDL returns, terminal-distance
+  diagnostics and offline credit probes. `terminals` is nonempty 2D bool;
+  `bootstrap_indexes` is a same-shaped signed integer array indexing frozen
+  bootstrap rows (`next_value` / `bootstrap`) at cuts and `-1` elsewhere.
+  Construction validates that no row is both terminal and cut and that every
+  column's final row is one or the other, then derives `cuts`, `last` and
+  `last_step`. `terminal_distances()` returns transitions to an observed
+  terminal (`0` on terminals, `-1` on cut trajectories), `reverse_waves()`
+  yields `(steps, columns)` from trajectory endpoints backward, and
+  `bootstrapped_tail_fraction` is `cuts / (cuts + terminals)`. Both estimators
+  accept an optional `counter` array from `credit_clock.clock_counter` for
+  non-decision trace decay.
+
+  Use `trajectory_boundaries(batch)` (`manabot.training.rollout.collection`)
+  to resolve a `RolloutBatch` once in its original `[T, E]` row order across
+  rectangular and packed `TrajectorySpan` layouts; `compute_batch_targets`
+  stores it on `BatchTargets.boundaries` and skips the bootstrap critic
+  forward pass when `not boundaries.cuts.any()`. For standalone column-wise
+  trajectories, `TrajectoryBoundaries.of_columns(terminals)` maps each open
+  column's final row to cut `e`. `categorical_lambda_returns` assigns the
+  exact bootstrap distribution at every cut row. Torch's `rl.transition_gae`
+  and `rl.categorical_lambda_returns` wrap these estimators via `of_columns`;
+  Torch's device-side advantage selection matches `quantile` and `selection_mask`
+  bit for bit.
 - `protocol.py` defines host policy inference, checkpoint readers and loaders,
   and backend contracts (`Backend`, `BackendPolicy`, `PolicyLoader`,
   `CheckpointReader`, `SimulationBackend`, `SeededPolicyLoader`). Values are `[B]`.
