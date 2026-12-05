@@ -32,7 +32,7 @@ recorded them, with no active verifier script):
 
 The active `fin-1-core` receipts bind the first Final Fantasy cohort and the
 turn-history fields it reads, on top of the `valakut-other-mountains` catalog.
-All 14 semantic cases retain their 2,810 commands and outcomes. The authored
+All 14 semantic cases retain their command counts (2,810 total) and outcomes. The authored
 Academy match retains its 174 Commands and winner, and live, headless and
 persisted replay agree across 1,050 viewer comparisons. Definition IDs move
 with the name-ordered catalog.
