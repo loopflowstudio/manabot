@@ -252,11 +252,15 @@ jobs:
           if-no-files-found: ignore
 
       - name: Run bounded ability coverage on Journey into Nyx cards
-        run: >-
-          cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance --
-          coverage --sets jou --seed 24301 --max-commands 128 --case-timeout-ms 30000
-          --report target/semantic-conformance/ability-coverage.json
-          --failure-dir target/semantic-conformance/coverage-failures
+        run: |
+          report=target/semantic-conformance/ability-coverage.json
+          cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
+            coverage --sets jou --seed 24301 --max-commands 128 --case-timeout-ms 30000 \
+            --report "$report" --failure-dir target/semantic-conformance/coverage-failures
+          jq -r '
+            [.cards[].abilities[].status | select(IN("resolved", "stacked_never_resolved", "never_reached"))] as $rated
+            | "resolved \($rated | map(select(. == "resolved")) | length)/\($rated | length) resolution-rated abilities"
+          ' "$report"
 
       - name: Preserve ability coverage report and replay seeds
         if: always()
