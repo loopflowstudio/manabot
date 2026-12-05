@@ -142,15 +142,10 @@ Explicitly excluded:
 
 ## Passes
 
-### Pass 1 — `TriggerProgram`, `TriggerRuleBody`, modal cards, and token vocabulary (highest risk first)
-1. Add `TriggerProgram` and `TriggerRuleBody` to `managym/state/src/ability.rs`; remove `Effect::TriggerModes` and `Effect::contains_trigger_modes`; update `Ability::Triggered`, `Effect::CreateDelayedTrigger`, `Effect::WhenYouDo`, `TriggerRule`, `DelayedEffects`, and the carriers' `inline: Option<Box<InlineTrigger>>` (with `TriggerEvent`, so every producer states its event in this pass).
-2. Convert all modal cards (~26 cards + `Cemetery Desecrator`), delayed/reflexive producers, and `Ability::Triggered` definitions across `managym/cards/src/` and test fixtures; add concise constructors (`Ability::triggered`, `Ability::triggered_if`, `Ability::modal`) where helpful.
-3. Project trigger programs with `TriggerRuleBody` in `ProgramProjection::of_trigger`, `DelayedEffects`, `ContinuationFrame`, and `Scene` (`scene/instructions.rs`, `scene/choices.rs`, `scene/mod.rs`, `scene/delayed.rs`).
-4. Update `record_vocabulary.rs`, `token_renames.rs`, `observability.rs`, `definitions.rs`, and `cr_603_triggers.rs`.
-5. Build the extension and verify `test_checkpoint_binding.py` (champion vocabulary) and `test_pinned_pilot.py` (expected to pass with no re-record; if probabilities move, diff the token streams against `origin/main`, fix any non-modal or condition-free difference, and re-record only for a remaining modal or intervening-if difference, quoting that diff as the reason).
+### Pass 1 — Built in `d008559b56` and `7c1f53f029`: `TriggerProgram` and `TriggerRuleBody` own modal placement and projected rules. Event kinds now travel inline. Pass 2 adds donor, slot, count and cast identity.
 
 ### Pass 2 — Trigger identity, event provenance, and reader audit
-1. Add `inherited_from` to `EffectiveTrigger`, `PendingTrigger`, and `TriggeredAbilityOnStack`; replace `OnceEachTurnKey` with `AbilityKey` in both per-turn maps; delete `granted_event` and `ObjectLki::granted_trigger`.
+1. Add `inherited_from` to `EffectiveTrigger`, `PendingTrigger`, and `TriggeredAbilityOnStack`; replace `OnceEachTurnKey` with `AbilityKey` in both per-turn maps. Pass 1 removed `granted_event` and `ObjectLki::granted_trigger` once the inline rule carried its event.
 2. Fix `check_triggers_for_event` to pass `grant.ability_index`, populate `inherited_from` in `Operation::Inherit` and `with_grant`, convert `cast_triggers` (`YouCastThis`) to printed `PendingTrigger`s, and check each producer's `TriggerEvent` (condition, delayed, reflexive).
 3. Update all audited readers: `ability_description.rs` (neutral wording on `Reflexive`, `"delayed ability"` on `Delayed`, condition wording on `Condition`), `continuation.rs` (`inherited_from` on pending + stacked frames, `trigger_damage` reading `TriggerRule::condition()`), `resolution.rs` (`EffectFrame` identity, `copiable_ability`, `catalog_join_misses` for inherited/modal triggers), `turn.rs`/`decision.rs`/`payment.rs`/`observation.rs`/`hash.rs`/`interchangeable.rs` (`AbilityKey`, including `MayOnceEachTurn`).
 4. Add directed regression tests:

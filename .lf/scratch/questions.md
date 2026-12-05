@@ -35,3 +35,29 @@ Headless kickoff choices (reversible, recorded for ship-review):
 
 **Open, for ship-review:** if the pinned v11 pilot still moves, is a re-record covered by the brief's "account for hashed token names, and run the pinned v11 pilot"? Assumed yes when the reason quotes a modal or intervening-if token diff; any other diff is a bug to fix, not record.
 
+
+## Implementation pass 1
+
+- Keep the canonical `inline_effects` wire key and its printed-trigger
+  `null` even though the Rust field is now `inline`. This preserves printed
+  trigger snapshot bytes. Inline occurrences now encode the carried event and
+  rule body under that existing key.
+- Carry explicit event kinds now, including the cast condition on the
+  temporary inline cast path. Pass 2 switches `YouCastThis` to its printed
+  slot and audits donor and count readers.
+- Pass start `df885a257c3685a77d980975d23512aa4acd3722`. Directed
+  nextest selection across CR 603, catalog, observability, FDN, VOW and TLA
+  passed 36 tests (5.58 seconds including the warm build). The Face Yourself
+  witness separately verifies that waiting and stacked frames carry the
+  intervening condition and the suspended frame carries only the effects.
+- Comparing the checkout's pre-pass extension with the rebuilt dev extension
+  found identical rules and program token spans for all 1,990 non-modal
+  catalog definitions. Exactly the 26 modal definitions changed. The
+  checkpoint binding and pinned v11 pilot files passed 22 tests in 22.64
+  seconds, with no re-record or weight changes.
+- `uv run --no-sync python scripts/verify_plan.py run --base df885a257c3685a77d980975d23512aa4acd3722`
+  passed on code commit `7c1f53f029` in 94.118 seconds. Receipt
+  `.cache/verify-plan.json` records 3,085 Rust tests (including all selected
+  card targets, conformance, state hashing and the bench state fixtures) and
+  eight passing Python files (297 tests). Engine Budget and the frozen
+  semantic replay checks remain in Pass 4.
