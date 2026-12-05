@@ -328,6 +328,15 @@ impl ZoneManager {
         })
     }
 
+    /// Number of slots marked as present, independent of the ordered zone lists.
+    pub fn placed_count(&self) -> usize {
+        self.slots
+            .states
+            .iter()
+            .filter(|slot| slot.zone.is_some())
+            .count()
+    }
+
     /// The zone holding this exact appearance; `None` once it has moved.
     #[inline]
     pub fn zone_of(&self, object: ObjectId) -> Option<ZoneType> {

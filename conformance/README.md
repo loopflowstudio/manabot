@@ -6,11 +6,16 @@ Current-world (w17) corpora with executable consumers:
   traces must match the per-case `trace_sha256` in
   `evidence-library-reveal-shuffle-boundaries.json`.
   Property and Phase-matrix checks run alongside them
-  (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
+  (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing and
+  [ability coverage fuzzing](../managym/README.md#ability-coverage-fuzzing)).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
-  inspect it with `cargo run --manifest-path managym/Cargo.toml --bin
-  semantic_conformance -- replay <file>`, and re-record an accepted change with
+  inspect a drifted case or any `fuzz`/`coverage` `FailureReceipt` with
+  `cargo run --manifest-path managym/Cargo.toml --bin semantic_conformance -- replay <file>`,
+  and re-record an accepted change with
   `... -- record --root <staged-corpus>` using a copy of the manifest and Phase matrix.
+  A timeout receipt replays its recorded actions under the watchdog's
+  process CPU budget on Unix or wall budget elsewhere. Coverage's partial
+  report names the stopped card and lists untouched front-face keys in `not_run`.
 - `authored-match-w17-v2/` — the authored-match authority receipt
   (`conformance.authored_match_receipt`, `scripts/generate_authored_match_receipt.py`).
   Its declared policy uniformly chooses strategic offers and explicitly uses

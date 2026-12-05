@@ -520,7 +520,7 @@ PR revision cancels its obsolete run; main and manual runs do not cancel.
 | Integration | `manabot-integration.yml` (one runner per matrix group; Perf report proof and training smoke in `evaluation`) |
 | Academy Integration | `academy-integration.yml` (two matrix groups: world bindings, Elemental admission, replay contracts, drift gates, play, recovery, game records and card art) |
 | Protocol v1 Conformance | Rust, Python and TypeScript experience protocol; Academy drift gates; launcher contracts |
-| Semantic Kernel Conformance | bounded valid-action fuzzing only, over `semantic-kernel-w17-v6` |
+| Semantic Kernel Conformance | bounded valid-action fuzzing over `semantic-kernel-w17-v6` and ability coverage fuzzing over cataloged Journey into Nyx (`jou`) cards. The log gives the resolution rate, and the coverage gate fails on execution failures. |
 | Academy UI | `npm test`, `npm run check`, `npm run test:e2e:release`, Academy drift gates |
 | Clean-machine Play | `./scripts/verify-clean-machine` |
 | Engine Budget | `engine-budget.yml` (release `bench_search` and `bench_steps`, candidate against the reference commit of `managym/perf/baseline.json` on one runner) |
@@ -533,9 +533,13 @@ including when a test fails.
 Semantic-kernel conformance is recorded as manifest seeds plus a per-case
 `trace_sha256` in `evidence.json` ([conformance](../conformance/README.md)). A
 drifted case is written to `target/semantic-conformance/<corpus>/`, which Rust
-Tests uploads on failure; fuzz failures keep exact seeds under
-`target/semantic-conformance/failures/`. Rust Tests runs whenever the fuzzing
-job does.
+Tests uploads on failure; fuzz failures keep exact receipts under
+`target/semantic-conformance/failures/`, and
+[ability coverage fuzzing](../managym/README.md#ability-coverage-fuzzing) writes
+its report to `target/semantic-conformance/ability-coverage.json` and failure
+receipts under `target/semantic-conformance/coverage-failures/`. The conformance
+job uploads both as `semantic-conformance-ability-coverage`, including the
+report on a successful run. Rust Tests runs whenever the conformance job does.
 
 **Job time.** Pull-request jobs have an 8-minute budget on the ordinary
 Ubuntu runner, measured from job start to job end, so installation and

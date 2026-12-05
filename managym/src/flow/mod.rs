@@ -1,3 +1,4 @@
+pub(crate) mod ability_coverage;
 pub mod action;
 mod block_requirements;
 pub mod card_capture;

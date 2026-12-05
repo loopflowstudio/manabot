@@ -905,30 +905,31 @@ impl Game {
         );
         let id = self.state.id_gen_mut().next_id();
         let source_definition_id = self.state[object].definition_id;
-        self.state
-            .stack_objects_mut()
-            .push(StackObject::Spell(SpellOnStack {
-                id,
-                object,
-                controller,
-                cast_from,
-                from_prepared: cast.from_prepared,
-                profile: cast.profile,
-                leave_stack: cast.leave_stack,
-                source_definition_id,
-                targets,
-                target_shares: Vec::new(),
-                target_req_indices,
-                target_divisions: Vec::new(),
-                kicked: cast.kicked,
-                x: cast.x,
-                chosen_modes: Vec::new(),
-                spent: Default::default(),
-            }));
+        self.push_to_stack(StackObject::Spell(SpellOnStack {
+            id,
+            object,
+            controller,
+            cast_from,
+            from_prepared: cast.from_prepared,
+            profile: cast.profile,
+            leave_stack: cast.leave_stack,
+            source_definition_id,
+            targets,
+            target_shares: Vec::new(),
+            target_req_indices,
+            target_divisions: Vec::new(),
+            kicked: cast.kicked,
+            x: cast.x,
+            chosen_modes: Vec::new(),
+            spent: Default::default(),
+        }));
         object
     }
 
     pub(crate) fn push_to_stack(&mut self, stack_object: StackObject) {
+        if self.ability_coverage.is_some() {
+            self.coverage_stack(&stack_object);
+        }
         self.state.stack_objects_mut().push(stack_object);
     }
 
