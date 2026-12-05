@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-631 concept review: after compress and the CI repair</title>
+<title>MTG-712 card review: FIN 2 structured choices</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,142 +848,134 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-631 concept review: after compress and the CI repair</h1>
+<h1>MTG-712 card review: FIN 2 structured choices</h1>
 
-<p>Area: what a mid-resolution decision points at (<code>ActionSpace.focus</code>, <code>ActionOption.focus</code>) and what the engine remembers about an object that has left its zone (<code>ObjectLki</code>, <code>SpellLki</code>, retained base), for one engine whose v11 observation, Scene projection, decision memory and native heuristic all read the published chooser's seat. Reviewed at <code data-no-check>7c935a14e6</code> against <code>origin/main</code>. The previous review covered <code data-no-check>9ae9e3a6d2</code>; since then compress reshaped the focus readers and Pass 4 repaired four CI failures.</p>
+<p>Area: seven shared rules mechanisms (library-pool <code>SelectCards</code> visibility, <code>UntilYourNextEndStep</code> play grants, coin flips, per-chooser <code>EachPlayerChooses</code> bounds, dynamic <code>CounterUnlessPays</code> tax, multi-permanent <code>RemoveCounters</code> + <code>frame.moved</code> bindings, and <code>dealt_damage_this_turn</code> / <code>AttachedTo</code>) plus 48 Final Fantasy cards and 3 tokens, serving one native engine whose v11 policy input, Scene projection, native heuristic, replay/fork search and Academy browser UI all read the same rules state. Reviewed at <code>b7915d990a</code> against checkout base <code>6c5e6527ea</code>.</p>
 
-<p><strong>Result: advance. Compress closed the remaining ownership split: the chooser's <code>VisibleObjects</code> is now the one thing focus is read through. Pass 4 changed tests and one receipt, no engine code. Nothing found blocks the outcome. The plan has no open review targets.</strong></p>
+<p><strong>Result: iterate.</strong> Six of seven shared mechanisms and all 48 card definitions align with Comprehensive Rules and the three reference engines, and all cross-consumer checks run at HEAD pass. One rule is unfinished across reachable consumers: Slice 1's <code>LibraryLook</code> visibility stopped at <code>observation.rs</code>, leaving v11 <code>effect_execution</code>, Scene <code>choices</code> and Academy <code>decision_context</code> pattern-matching <code>SelectionDomain::LibraryTop</code> alone (showing a factually false privacy prompt on Memories Returning pick 1 and dropping inspected-pool bindings on Choco stage 2 and Memories Returning pick 3). One heuristic check is also incomplete: <code>counter_tax_x</code> for Swallowed by Leviathan is never exercised against a board.</p>
 
-<h2>What the work since the last review set out to do, and what happened</h2>
-
-<table>
-<tr><th>Intent</th><th>Result</th><th>Evidence</th></tr>
-<tr><td>Compress: one chooser view across all focus reads</td><td>Done</td><td><code>Game::visible_focus_id</code> and <code>Game::decision_source_focus</code> are gone from <code>flow/identity.rs</code>. <code>VisibleObjects::focus_id</code> and <code>source_focus</code> replace them, and <code>Observation::action_focus</code> takes the view instead of deriving a chooser per arm.</td></tr>
-<tr><td>Compress: name the announcement's subject once</td><td>Done</td><td><code>PendingChoice::focus_object</code> replaces an 85-line inline match. Same arms, same results.</td></tr>
-<tr><td>Pass 4: repair four CI failures without engine edits</td><td>Done locally</td><td>Clone token and Voice of All tests now assert empty focus for an unplaced token entrant. <code>elemental-163</code> has a new named receipt; only the checkpoint after command 76 moved (Eyetwitch 11 to its Learn trigger 146). Both Retarget orders focus Teach by Example's delayed trigger.</td></tr>
-<tr><td>Ship-review: decide the four deferred findings</td><td>Done</td><td>Findings 1, 3, 4 dropped. Finding 2 and <code>questions.md</code> 5 filed together as MTG-789.</td></tr>
-</table>
-
-<p>Re-run here at HEAD: the plan's demo command. Ten engine tests and the Rioter card test pass in debug. Still missing: full CI on PR #799 at this head (all jobs pending when read), including the release Engine Budget comparison. The Pass 4 verifier receipt (462 Rust, 369 Python tests) is recorded in <code>questions.md</code> 15 and was not repeated.</p>
-
-<h2>Domain concepts and code concepts</h2>
+<h2>Domain concepts vs code concepts</h2>
 
 <table>
-<tr><th>Domain</th><th>Code at HEAD</th><th>Fit</th></tr>
-<tr><td>What the chooser can see</td><td><code>VisibleObjects</code> for the published chooser; <code>focus_id</code> asks <code>reference</code> before naming an id</td><td>Matches, and now has a single owner. Every caller passes the chooser's view: <code>Observation::new</code> (<code>agent_player</code> is <code>space.player</code>), <code>for_player</code> (actions exposed only to <code>space.player</code>), offer subjects (returns early for any other viewer), decision memory and exposure capture.</td></tr>
-<tr><td>An ability on the stack exists apart from its source (CR 113.7a)</td><td><code>source_focus</code> falls back to <code>resolving_abilities().next_back()</code></td><td>Matches, with the known loose edge: the row is the enclosing resolution, not always the asking frame's own ability. Dropped at ship-review; no card reaches it.</td></tr>
-<tr><td>What an announcement step is about</td><td><code>PendingChoice::focus_object</code></td><td>Matches. It lives in <code>agent/observation.rs</code> as an <code>impl</code> on a <code>flow</code> type; that is where its only caller is, and it reads nothing private.</td></tr>
-<tr><td>How a permanent was before a simultaneous event (CR 603.10a)</td><td><code>snapshot_departing_permanent</code></td><td>Unchanged since the last review. Matches.</td></tr>
-<tr><td>A departed object's mana value (CR 608.2h, 712.8e, 202.3e)</td><td><code>object_mana_value</code></td><td>Compress reordered the departed branch to read LKI first; same answers, witnesses pass.</td></tr>
-<tr><td>A departed graveyard target (CR 608.2b)</td><td>Unchanged runtime; card and Scene witnesses</td><td>Matches.</td></tr>
-<tr><td>A frozen conformance receipt</td><td><code>evidence-pending-ability-focus.json</code> beside the untouched <code>evidence-fin-1-core-prepared-phase-in.json</code></td><td>Matches the repository rule: old evidence keeps its bytes, the active consumer points at a new named receipt, and the README says exactly which checkpoint moved.</td></tr>
+<tr><th>Domain (CR)</th><th>Code at HEAD</th><th>Fit</th></tr>
+<tr><td>Library-pool look: private to chooser vs revealed to all (CR 401.2, 701.20a)</td><td><code>Decision::SelectCards</code> splits this across <code>from: Some(LibraryTop)</code> and <code>look: Option&lt;LibraryLook&gt;</code>; only <code>library_inspection</code>, <code>publicly_revealed</code> and <code>observation.rs</code> read both</td><td><strong>Mismatch (this work).</strong> <code>effect_execution.rs</code>, <code>scene/choices.rs</code> and <code>decision_context.rs</code> still match <code>LibraryTop</code> alone.</td></tr>
+<tr><td>Play permission until your next end step (CR 500.4, 513.1)</td><td><code>PlayDuration::UntilYourNextEndStep</code> expired in <code>tick.rs::on_step_start(End)</code> before <code>StepStarted</code>; <code>until_your_next_end_step</code> wired across v11, Scene (<code>PlayGrantTerms</code>), JSON, schema, Python, LLM text and Academy</td><td>Matches. Pre-mutation check avoids advancing state revisions on ordinary end steps; Y'shtola Rhul extra end step covered.</td></tr>
+<tr><td>Coin flip win/lose outcome (CR 705.1–705.2)</td><td><code>Effect::FlipCoin</code> + <code>Condition::WonFlip</code> composed via <code>Effect::If</code>, centralized in <code>Game::flip_coin</code> using rules RNG, emitting <code>GameEvent::CoinFlipped</code></td><td>Matches (cleaner than planned branching variant). <code>CoinFlipped</code> has no Academy presentation kind (deferred open question).</td></tr>
+<tr><td>Per-chooser simultaneous sacrifice bounds (CR 101.4, 701.21a)</td><td><code>Effect::EachPlayerChooses.per_chooser</code> keeps <code>EffectValue</code> bounds on <code>SelectionWalk</code> and evaluates per chooser via <code>effect_value_for</code> before one simultaneous batch</td><td>Matches behavior; minor conceptual tension around <code>per_chooser</code> overloading <code>Actor::You</code> (deferred).</td></tr>
+<tr><td>Resolution-time counter tax (CR 608.2h, 118.5)</td><td><code>Effect::CounterUnlessPays.x: Option&lt;Box&lt;EffectValue&gt;&gt;</code> read after <code>Surveil 2</code>; heuristic adds <code>counter_tax_x</code></td><td>Engine matches; heuristic's <code>counter_tax_x</code> board read is untested (this work).</td></tr>
+<tr><td>Multi-permanent counter removal &amp; "this way" result bindings (CR 122.1, 608.2c, 701.24d)</td><td><code>RemoveCounters { chosen: Some(kind) }</code> iterates all selected permanents and totals into <code>frame.counters_removed</code> (<code>CountersRemovedThisWay</code>); <code>GainControl</code> and <code>EventBinding::Shuffle</code> unify onto <code>frame.moved</code></td><td>Matches for all current callers. <code>chosen</code> overloads fixed kind vs modal continuation if a future card removes &gt;1 of one kind (deferred).</td></tr>
+<tr><td>Damaged-this-turn predicate &amp; attached-to selector (CR 120.3, 301.5)</td><td><code>CardPredicate.dealt_damage_this_turn</code> reads live <code>damage_history</code> and LKI, marks layer <code>history</code> and advances <code>revisions.history</code> on first damage; <code>ObjectSelector::AttachedTo</code> reads <code>Game::attachments</code></td><td>Matches. <code>Condition::TargetDealtDamageThisTurn</code> (<code>tla.sold_out</code>) is now a duplicate kept to avoid a TLA pilot break (deferred).</td></tr>
 </table>
 
 <h2>Biggest mismatch and recommendation</h2>
 
-<p>The owner is right now. The view that knows what the chooser sees also answers "which row does this decision point at":</p>
-
-<div class="lf-codeblock" data-path="managym/src/agent/continuation.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/continuation.rs:441-455</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="441"><td class="lf-ln lf-ln-single">441</td><td>    /// Use the observed object ID (including a face-down alias) for a visible focus row.</td></tr>
-<tr class="lf-code-row" data-line="442"><td class="lf-ln lf-ln-single">442</td><td>    pub(crate) fn focus_id(&amp;self, object: ObjectId) -&gt; Option&lt;PublicId&gt; {</td></tr>
-<tr class="lf-code-row" data-line="443"><td class="lf-ln lf-ln-single">443</td><td>        self.reference(object)</td></tr>
-<tr class="lf-code-row" data-line="444"><td class="lf-ln lf-ln-single">444</td><td>            .object</td></tr>
-<tr class="lf-code-row" data-line="445"><td class="lf-ln lf-ln-single">445</td><td>            .map(|_| self.game.observed_object_id(object))</td></tr>
-<tr class="lf-code-row" data-line="446"><td class="lf-ln lf-ln-single">446</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="447"><td class="lf-ln lf-ln-single">447</td><td></td></tr>
-<tr class="lf-code-row" data-line="448"><td class="lf-ln lf-ln-single">448</td><td>    /// A resolving ability keeps its stack row after its source leaves view (CR 113.7a).</td></tr>
-<tr class="lf-code-row" data-line="449"><td class="lf-ln lf-ln-single">449</td><td>    pub(crate) fn source_focus(&amp;self, source: Option&lt;ObjectId&gt;) -&gt; Vec&lt;PublicId&gt; {</td></tr>
-<tr class="lf-code-row" data-line="450"><td class="lf-ln lf-ln-single">450</td><td>        source</td></tr>
-<tr class="lf-code-row" data-line="451"><td class="lf-ln lf-ln-single">451</td><td>            .and_then(|object| {</td></tr>
-<tr class="lf-code-row" data-line="452"><td class="lf-ln lf-ln-single">452</td><td>                self.focus_id(object)</td></tr>
-<tr class="lf-code-row" data-line="453"><td class="lf-ln lf-ln-single">453</td><td>                    .or_else(|| self.game.resolving_abilities().next_back())</td></tr>
-<tr class="lf-code-row" data-line="454"><td class="lf-ln lf-ln-single">454</td><td>            })</td></tr>
-<tr class="lf-code-row" data-line="455"><td class="lf-ln lf-ln-single">455</td><td>            .into_iter()</td></tr>
-</tbody></table></div></div>
-
-<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/decision.rs:2312-2318</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -2299,11 +2312,9 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2299" data-line="2312"><td class="lf-ln lf-ln-old">2299</td><td class="lf-ln lf-ln-new">2312</td><td class="lf-sign"> </td><td>    pub(crate) fn suspended_decision_action_space(&amp;self) -&gt; Option&lt;ActionSpace&gt; {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2300" data-line="2313"><td class="lf-ln lf-ln-old">2300</td><td class="lf-ln lf-ln-new">2313</td><td class="lf-sign"> </td><td>        let _payments = self.payment_scan();</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2301" data-line="2314"><td class="lf-ln lf-ln-old">2301</td><td class="lf-ln lf-ln-new">2314</td><td class="lf-sign"> </td><td>        let suspended = self.state.suspended_decision.as_ref()?;</td></tr>
-<tr class="lf-add lf-code-row" data-line="2315"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2315</td><td class="lf-sign">+</td><td>        let visible = self.visible_objects(self.decision_controller(suspended.decision.player()));</td></tr>
-<tr class="lf-add lf-code-row" data-line="2316"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2316</td><td class="lf-sign">+</td><td>        let source_focus = || visible.source_focus(suspended.frame.source());</td></tr>
-<tr class="lf-add lf-code-row" data-line="2317"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2317</td><td class="lf-sign">+</td><td>        let entry_focus = |object| visible.focus_id(object).into_iter().collect();</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2307" data-line="2318"><td class="lf-ln lf-ln-old">2307</td><td class="lf-ln lf-ln-new">2318</td><td class="lf-sign"> </td><td>        let space = match &amp;suspended.decision {</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -2314,7 +2325,7 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2314" data-line="2325"><td class="lf-ln lf-ln-old">2314</td><td class="lf-ln lf-ln-new">2325</td><td class="lf-sign"> </td><td>                        mode,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2315" data-line="2326"><td class="lf-ln lf-ln-old">2315</td><td class="lf-ln lf-ln-new">2326</td><td class="lf-sign"> </td><td>                    })</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2316" data-line="2327"><td class="lf-ln lf-ln-old">2316</td><td class="lf-ln lf-ln-new">2327</td><td class="lf-sign"> </td><td>                    .collect(),</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="2317"><td class="lf-ln lf-ln-old">2317</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                focus: source_focus,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2318" data-line="2329"><td class="lf-ln lf-ln-old">2318</td><td class="lf-ln lf-ln-new">2329</td><td class="lf-sign"> </td><td>            },</td></tr>
-</tbody></table></div></div>
-
-<p>The one mismatch left is the one already filed. Inside <code>action_focus</code>, two arms still name a visible row by the id <code>reference</code> returns, while every other arm uses <code>focus_id</code>.</p>
+<p><code>Decision::SelectCards</code> represents one domain concept ("this selection inspects a library pool, either privately or publicly revealed") across two fields so existing <code>LibraryTop</code> decision hashes stay fixed. Because no single helper on <code>Decision</code> answers that question, three consumers kept matching <code>from: Some(SelectionDomain::LibraryTop(_))</code> directly.</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
-
-<p><strong>At HEAD</strong></p>
-<pre>ChooseTrigger, OrderReplacement option:
-  visible.reference(source).object   // permanent id
-entry choices, source focus:
-  visible.focus_id(object)           // observed object id</pre>
-<p>Both ids index one v11 row, so encoded focus is right. Raw <code>Observation</code> carries whichever the arm picked.</p>
+    
+<p><strong>At HEAD (split across consumers)</strong></p>
+<pre>decision.rs:         matches LibraryTop OR look: Some(_)
+effect_execution.rs: matches LibraryTop only      -- misses Choco stage 2 &amp; Memories pick 3
+scene/choices.rs:    matches LibraryTop only      -- misses Choco stage 2 &amp; Memories pick 3
+decision_context.rs: matches LibraryTop first     -- tells Memories pick 1 "Only you have seen them"
+                                                     and drops Choco stage 2 to generic select_cards</pre>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
+    
+<p><strong>Recommended (one authority on <code>Decision</code>)</strong></p>
+<pre>Decision::library_look(&amp;self) -&gt; Option&lt;LibraryLook&gt;:
+  look.or_else(|| matches!(from, Some(LibraryTop(_))).then_some(Private))
 
-<p><strong>Proposed in MTG-789, not built</strong></p>
-<pre>every arm:
-  visible.focus_id(object)</pre>
-<p>Moves raw focus ids on trigger-order and replacement-order options, so it needs the same pilot-break approval as naming the ability row on every resolving decision. One recording for both.</p>
+effect_execution.rs: if decision.library_look().is_some() { out.object_ids("inspected", pool); }
+scene/choices.rs:    if decision.library_look().is_some() { self.inspected_cards(node, pool)?; }
+decision_context.rs: LibraryLook::Revealed =&gt; public revealed-pool prompt
+                     LibraryLook::Private  =&gt; "private_inspection"</pre>
+<p>Keeps <code>look: None</code> on <code>LibraryTop</code> private looks so existing digests and the pinned pilot do not move.</p>
 
   </div>
 </div>
 
 
-<div class="lf-codeblock" data-path="managym/src/agent/observation.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/observation.rs:2751-2760</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="2751"><td class="lf-ln lf-ln-single">2751</td><td>        match action {</td></tr>
-<tr class="lf-code-row" data-line="2752"><td class="lf-ln lf-ln-single">2752</td><td>            Action::ChooseTrigger { trigger_id, .. } =&gt; game</td></tr>
-<tr class="lf-code-row" data-line="2753"><td class="lf-ln lf-ln-single">2753</td><td>                .state</td></tr>
-<tr class="lf-code-row" data-line="2754"><td class="lf-ln lf-ln-single">2754</td><td>                .trigger_placement</td></tr>
-<tr class="lf-code-row" data-line="2755"><td class="lf-ln lf-ln-single">2755</td><td>                .as_ref()</td></tr>
-<tr class="lf-code-row" data-line="2756"><td class="lf-ln lf-ln-single">2756</td><td>                .and_then(|p| p.remaining.iter().find(|t| t.id == *trigger_id))</td></tr>
-<tr class="lf-code-row" data-line="2757"><td class="lf-ln lf-ln-single">2757</td><td>                .and_then(|t| t.source_ref())</td></tr>
-<tr class="lf-code-row" data-line="2758"><td class="lf-ln lf-ln-single">2758</td><td>                .and_then(|object| visible.reference(object).object)</td></tr>
-<tr class="lf-code-row" data-line="2759"><td class="lf-ln lf-ln-single">2759</td><td>                .map(|id| vec![PublicId(id as u32)])</td></tr>
-<tr class="lf-code-row" data-line="2760"><td class="lf-ln lf-ln-single">2760</td><td>                .unwrap_or_default(),</td></tr>
+<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/decision.rs:1377-1388</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1350,6 +1377,12 @@ impl Decision {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1350" data-line="1377"><td class="lf-ln lf-ln-old">1350</td><td class="lf-ln lf-ln-new">1377</td><td class="lf-sign"> </td><td>                pool,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1351" data-line="1378"><td class="lf-ln lf-ln-old">1351</td><td class="lf-ln lf-ln-new">1378</td><td class="lf-sign"> </td><td>                from: Some(SelectionDomain::LibraryTop(_)),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1352" data-line="1379"><td class="lf-ln lf-ln-old">1352</td><td class="lf-ln lf-ln-new">1379</td><td class="lf-sign"> </td><td>                ..</td></tr>
+<tr class="lf-add lf-code-row" data-line="1380"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1380</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1381"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1381</td><td class="lf-sign">+</td><td>            | Self::SelectCards {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1382"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1382</td><td class="lf-sign">+</td><td>                player,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1383"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1383</td><td class="lf-sign">+</td><td>                pool,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1384"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1384</td><td class="lf-sign">+</td><td>                look: Some(_),</td></tr>
+<tr class="lf-add lf-code-row" data-line="1385"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1385</td><td class="lf-sign">+</td><td>                ..</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1353" data-line="1386"><td class="lf-ln lf-ln-old">1353</td><td class="lf-ln lf-ln-new">1386</td><td class="lf-sign"> </td><td>            } =&gt; Some((*player, pool)),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1354" data-line="1387"><td class="lf-ln lf-ln-old">1354</td><td class="lf-ln lf-ln-new">1387</td><td class="lf-sign"> </td><td>            Self::OrderLibrary {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1355" data-line="1388"><td class="lf-ln lf-ln-old">1355</td><td class="lf-ln lf-ln-new">1388</td><td class="lf-sign"> </td><td>                player, object_ids, ..</td></tr>
 </tbody></table></div></div>
 
-<h2>Shared mechanisms</h2>
+<div class="lf-codeblock" data-path="managym/src/agent/effect_execution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/effect_execution.rs:1993-2006</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1993"><td class="lf-ln lf-ln-single">1993</td><td>        Decision::SelectCards {</td></tr>
+<tr class="lf-code-row" data-line="1994"><td class="lf-ln lf-ln-single">1994</td><td>            pool,</td></tr>
+<tr class="lf-code-row" data-line="1995"><td class="lf-ln lf-ln-single">1995</td><td>            from,</td></tr>
+<tr class="lf-code-row" data-line="1996"><td class="lf-ln lf-ln-single">1996</td><td>            selected,</td></tr>
+<tr class="lf-code-row" data-line="1997"><td class="lf-ln lf-ln-single">1997</td><td>            min,</td></tr>
+<tr class="lf-code-row" data-line="1998"><td class="lf-ln lf-ln-single">1998</td><td>            max,</td></tr>
+<tr class="lf-code-row" data-line="1999"><td class="lf-ln lf-ln-single">1999</td><td>            walk,</td></tr>
+<tr class="lf-code-row" data-line="2000"><td class="lf-ln lf-ln-single">2000</td><td>            ..</td></tr>
+<tr class="lf-code-row" data-line="2001"><td class="lf-ln lf-ln-single">2001</td><td>        } =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="2002"><td class="lf-ln lf-ln-single">2002</td><td>            if matches!(from, Some(SelectionDomain::LibraryTop(_))) {</td></tr>
+<tr class="lf-code-row" data-line="2003"><td class="lf-ln lf-ln-single">2003</td><td>                out.object_ids(&quot;inspected&quot;, pool);</td></tr>
+<tr class="lf-code-row" data-line="2004"><td class="lf-ln lf-ln-single">2004</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="2005"><td class="lf-ln lf-ln-single">2005</td><td>            if let Some(walk) = walk {</td></tr>
+<tr class="lf-code-row" data-line="2006"><td class="lf-ln lf-ln-single">2006</td><td>                out.objects(&quot;chosen by earlier players&quot;, &amp;walk.chosen);</td></tr>
+</tbody></table></div></div>
 
-<p>No rules mechanism was added or reshaped since the last review. The copiable-facts and mana-value notes in <code>plan.md</code> were checked against Phase, Forge and XMage then and still describe the code. Focus fallback is an observation rule with no precedent in those engines to compare.</p>
+<div class="lf-codeblock" data-path="managym/src/scene/choices.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/scene/choices.rs:1225-1232</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1225"><td class="lf-ln lf-ln-single">1225</td><td>                    let node = self.resolving_choice(&amp;suspended.frame, &amp;suspended.decision)?;</td></tr>
+<tr class="lf-code-row" data-line="1226"><td class="lf-ln lf-ln-single">1226</td><td>                    // Looking at the library&#39;s top shows those cards in</td></tr>
+<tr class="lf-code-row" data-line="1227"><td class="lf-ln lf-ln-single">1227</td><td>                    // order; a search shows the whole library as its owner&#39;s.</td></tr>
+<tr class="lf-code-row" data-line="1228"><td class="lf-ln lf-ln-single">1228</td><td>                    if matches!(from, Some(SelectionDomain::LibraryTop(_))) {</td></tr>
+<tr class="lf-code-row" data-line="1229"><td class="lf-ln lf-ln-single">1229</td><td>                        self.inspected_cards(node, pool)?;</td></tr>
+<tr class="lf-code-row" data-line="1230"><td class="lf-ln lf-ln-single">1230</td><td>                    }</td></tr>
+<tr class="lf-code-row" data-line="1231"><td class="lf-ln lf-ln-single">1231</td><td>                    let whole_zone = from.as_ref().and_then(SelectionDomain::whole_zone);</td></tr>
+<tr class="lf-code-row" data-line="1232"><td class="lf-ln lf-ln-single">1232</td><td>                    let is_search =</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="managym/src/decision_context.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/decision_context.rs:752-757</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="752"><td class="lf-ln lf-ln-single">752</td><td>                Decision::Discard { .. } =&gt; (&quot;discard&quot;, &quot;Choose a card to discard, or decline when offered.&quot;),</td></tr>
+<tr class="lf-code-row" data-line="753"><td class="lf-ln lf-ln-single">753</td><td>                Decision::SelectCards { from: Some(crate::flow::decision::SelectionDomain::LibraryTop(_)), .. } =&gt; (&quot;private_inspection&quot;, &quot;Choose from the library cards you looked at, or decline. Only you have seen them; a later instruction says whether a chosen card is revealed.&quot;),</td></tr>
+<tr class="lf-code-row" data-line="754"><td class="lf-ln lf-ln-single">754</td><td>                Decision::SelectCards { walk: Some(_), .. } =&gt; (&quot;each_player_chooses&quot;, &quot;Choose from the eligible objects for yourself. Each player chooses in turn, then the resolving effect acts on every player&#39;s choices together.&quot;),</td></tr>
+<tr class="lf-code-row" data-line="755"><td class="lf-ln lf-ln-single">755</td><td>                Decision::SelectCards { origin: crate::flow::decision::SelectionOrigin::Library, .. } =&gt; (&quot;private_search&quot;, &quot;Inspect the permitted library candidates. Choose a card, then finish searching when offered.&quot;),</td></tr>
+<tr class="lf-code-row" data-line="756"><td class="lf-ln lf-ln-single">756</td><td>                Decision::SelectCards { .. } =&gt; (&quot;select_cards&quot;, &quot;Choose from the eligible cards, then finish selection when offered.&quot;),</td></tr>
+<tr class="lf-code-row" data-line="757"><td class="lf-ln lf-ln-single">757</td><td>                Decision::LegendRule { .. } =&gt; (&quot;legend_rule&quot;, &quot;Choose which legendary permanent to keep.&quot;),</td></tr>
+</tbody></table></div></div>
+
+<h2>Shared mechanisms and three-engine verification</h2>
+
+<ul>
+<li><strong>Library-pool visibility &amp; Delivery Moogle:</strong> Matches Phase (<code>search_library.rs</code> CR 701.23b), Forge (<code>memories_returning.txt</code>, <code>choco_seeker_of_paradise.txt</code>, <code>ChangeZoneEffect.java</code> <code>OriginAlternative</code>) and XMage (<code>MemoriesReturningEffect</code>, <code>ChocoSeekerOfParadise</code>, <code>SearchLibraryGraveyardPutInHandEffect</code>). Directed tests verify 5-card alternation, 2-card flashback, 5 single <code>CardRevealed</code> events, mid-resolution fork, Choco privacy and Delivery Moogle graveyard vs library/fallback — except <code>choco_private_look_survives_only_the_choosers_sampled_worlds</code> stops at stage 1 without checking stage 2 (<code>look: Some(Private)</code>).</li>
+<li><strong><code>UntilYourNextEndStep</code>:</strong> Matches Phase (<code>prune_end_step_casting_permissions</code>), Forge (<code>PhaseHandler.java</code> <code>END_OF_TURN</code>) and XMage (<code>UntilNextEndStepTest</code> 8 timing windows, ledgered). Directed tests cover own main, own end step, opponent's turn and Y'shtola Rhul's extra end step.</li>
+<li><strong>Coin flips:</strong> Matches Phase (<code>flip_coin.rs</code>), Forge (<code>FlipCoinEffect.java</code>) and XMage (<code>FlipCoinTest</code>, ledgered). Deterministic replay verified over 16 seeds with both win and loss outcomes.</li>
+<li><strong>Per-chooser <code>EachPlayerChooses</code>:</strong> Matches Phase (<code>sacrifice.rs</code>), Forge (<code>zodiark_umbral_god.txt</code>) and XMage (<code>ZodiarkUmbralGodEffect</code>). Directed tests verify APNAP order, simultaneous sacrifice, God exclusion and 1-creature no-op.</li>
+<li><strong>Dynamic <code>CounterUnlessPays.x</code>:</strong> Matches Phase (<code>counter.rs</code>), Forge (<code>swallowed_by_leviathan.txt</code>) and XMage (<code>SwallowedByLeviathan.java</code>). Directed test verifies surveil-before-tax for {2}, {1}, {0} and top order; heuristic board test missing (Finding 2).</li>
+<li><strong>Multi-permanent <code>RemoveCounters</code> &amp; <code>frame.moved</code> unification:</strong> Matches Phase (<code>counters.rs</code>, <code>gain_control.rs</code>, <code>shuffle.rs</code>), Forge and XMage (<code>GarnetPrincessOfAlexandriaTest</code> 0/1/2 ledgered, <code>StiltzkinMoogleMerchant</code>, <code>Elixir</code>). Elixir's replacement-diverted subcase has no catalog trigger and is documented in <code>questions.md</code>.</li>
+<li><strong><code>dealt_damage_this_turn</code> &amp; <code>AttachedTo</code>:</strong> Matches Phase (<code>filter.rs</code>), Forge and XMage (<code>HoodedAssassinTest</code> ledgered, <code>LightOfJudgment</code>). Directed tests verify modal availability, hexproof Equipment destruction before SBA, Aura exclusion, decline and fizzle.</li>
+</ul>
 
 <h2>Findings and open questions</h2>
 
-<div class="lf-decision" data-decision-id="d1">
+<div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. An unplaced token entrant has empty focus</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
+    <span class="lf-decision-title">1. LibraryLook unapplied in effect_execution, Scene and decision_context (+ Choco stage-2 determinize gap)</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Note; open question Q1 on the ship-review page.</em> Pass 4 made two tests assert this instead of an id that had no row. Falling back to the creating ability's stack row would be new behavior and would move more receipts. It belongs with MTG-789's decision about what focus means on a resolving decision, not here.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/decision.rs:2852-2861</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="2852"><td class="lf-ln lf-ln-single">2852</td><td>                    Decision::ChooseEntryValue { question, .. }</td></tr>
-<tr class="lf-code-row" data-line="2853"><td class="lf-ln lf-ln-single">2853</td><td>                    | Decision::NameCard {</td></tr>
-<tr class="lf-code-row" data-line="2854"><td class="lf-ln lf-ln-single">2854</td><td>                        after: AfterNaming::Entry { question },</td></tr>
-<tr class="lf-code-row" data-line="2855"><td class="lf-ln lf-ln-single">2855</td><td>                        ..</td></tr>
-<tr class="lf-code-row" data-line="2856"><td class="lf-ln lf-ln-single">2856</td><td>                    } =&gt; question</td></tr>
-<tr class="lf-code-row" data-line="2857"><td class="lf-ln lf-ln-single">2857</td><td>                        .object</td></tr>
-<tr class="lf-code-row" data-line="2858"><td class="lf-ln lf-ln-single">2858</td><td>                        .map(entry_focus)</td></tr>
-<tr class="lf-code-row" data-line="2859"><td class="lf-ln lf-ln-single">2859</td><td>                        .unwrap_or_else(source_focus),</td></tr>
-<tr class="lf-code-row" data-line="2860"><td class="lf-ln lf-ln-single">2860</td><td>                    _ =&gt; source_focus(),</td></tr>
-<tr class="lf-code-row" data-line="2861"><td class="lf-ln lf-ln-single">2861</td><td>                },</td></tr>
-</tbody></table></div></div>
+<p><em>This work (review target).</em> Route <code>effect_execution.rs:2002</code>, <code>scene/choices.rs:1228</code> and <code>decision_context.rs:753</code> through one <code>Decision::library_look()</code> authority so Choco stage 2 and Memories Returning pick 3 project inspected pools, Memories Returning pick 1 stops reporting <code>"Only you have seen them"</code>, and <code>choco_private_look_survives_only_the_choosers_sampled_worlds</code> also tests stage 2 after the hand pick.</p>
 </div>
-  <div data-choice="d1" data-label="1. An unplaced token entrant has empty focus">
+  <div data-choice="f1" data-label="1. LibraryLook unapplied in effect_execution, Scene and decision_context (+ Choco stage-2 determinize gap)">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -991,15 +983,46 @@ entry choices, source focus:
 </div>
 
 
-<div class="lf-decision" data-decision-id="d2">
+<div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. Two ids for one visible row in action_focus</span>
+    <span class="lf-decision-title">2. Heuristic counter_tax_x board evaluation is untested for Swallowed by Leviathan</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>This work (review target).</em> <code>heuristic_counter_tax_reads_the_announced_x</code> passes a literal <code>3</code> to <code>counter_tax(3)</code> and never calls <code>EffectContext::counter_tax_x</code> against an observation's graveyard count. Add a board-level heuristic test varying the agent's graveyard count (e.g. 0 vs 3 cards against 2 opponent mana) to prove the heuristic reads the same tax the engine charges.</p>
+<div class="lf-codeblock" data-path="managym/src/agent/heuristic/tests.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/heuristic/tests.rs:614-623</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -611,6 +611,15 @@ fn heuristic_counter_tax_reads_the_announced_x() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="614"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">614</td><td class="lf-sign">+</td><td>    // Swallowed by Leviathan reads its {X} from the graveyard as it resolves.</td></tr>
+<tr class="lf-add lf-code-row" data-line="615"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">615</td><td class="lf-sign">+</td><td>    let leviathan = profile(definition(&quot;Swallowed by Leviathan&quot;), 0).unwrap();</td></tr>
+<tr class="lf-add lf-code-row" data-line="616"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">616</td><td class="lf-sign">+</td><td>    assert!(leviathan.spell.counter_tax_x.is_some());</td></tr>
+<tr class="lf-add lf-code-row" data-line="617"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">617</td><td class="lf-sign">+</td><td>    assert_eq!(leviathan.spell.counter_tax(3), Some(3));</td></tr>
+<tr class="lf-add lf-code-row" data-line="618"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">618</td><td class="lf-sign">+</td><td>    assert!(profile(definition(&quot;Syncopate&quot;), 0)</td></tr>
+<tr class="lf-add lf-code-row" data-line="619"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">619</td><td class="lf-sign">+</td><td>        .unwrap()</td></tr>
+<tr class="lf-add lf-code-row" data-line="620"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">620</td><td class="lf-sign">+</td><td>        .spell</td></tr>
+<tr class="lf-add lf-code-row" data-line="621"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">621</td><td class="lf-sign">+</td><td>        .counter_tax_x</td></tr>
+<tr class="lf-add lf-code-row" data-line="622"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">622</td><td class="lf-sign">+</td><td>        .is_none());</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="614" data-line="623"><td class="lf-ln lf-ln-old">614</td><td class="lf-ln lf-ln-new">623</td><td class="lf-sign"> </td><td>}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="615" data-line="624"><td class="lf-ln lf-ln-old">615</td><td class="lf-ln lf-ln-new">624</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="616" data-line="625"><td class="lf-ln lf-ln-old">616</td><td class="lf-ln lf-ln-new">625</td><td class="lf-sign"> </td><td>fn priority_offers(obs: &amp;mut Observation, spells: &amp;[i32]) {</td></tr>
+</tbody></table></div></div>
+</div>
+  <div data-choice="f2" data-label="2. Heuristic counter_tax_x board evaluation is untested for Swallowed by Leviathan">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="f3">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">3. Condition::TargetDealtDamageThisTurn duplicates CardPredicate.dealt_damage_this_turn</span>
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Separate outcome; already filed as MTG-789 (engine wave).</em> Shown above. Cost: a few lines plus one digest recording.</p>
+<p><em>Separate outcome (cost: 1 card + token rename + pinned-pilot break).</em> <code>tla.sold_out</code> is the only remaining user of <code>Condition::TargetDealtDamageThisTurn</code>, which now duplicates <code>Condition::TargetMatches(CardPredicate { dealt_damage_this_turn: true, .. })</code>. Deferred because <code>tla.sold_out</code> is in the TLA pinned pilot decks, so retiring the variant requires an approved pilot break.</p>
 </div>
-  <div data-choice="d2" data-label="2. Two ids for one visible row in action_focus">
+  <div data-choice="f3" data-label="3. Condition::TargetDealtDamageThisTurn duplicates CardPredicate.dealt_damage_this_turn">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1007,15 +1030,73 @@ entry choices, source focus:
 </div>
 
 
-<div class="lf-decision" data-decision-id="d3">
+<div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. Chooser identity is derived twice</span>
+    <span class="lf-decision-title">4. GameEvent::CoinFlipped has no Academy presentation line</span>
+    <span class="lf-decision-rec">Recommended: File Task</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>Separate outcome / open question (cost: protocol schema + Python + Academy UI).</em> <code>presentation_lines.rs:493</code> omits <code>CoinFlipped</code> beside <code>Proliferated</code>. The Gold Saucer's win is still visible through the created Treasure, while a loss shows only the tapped land. Decide in ship-review whether Academy should narrate coin flips with a new presentation kind.</p>
+</div>
+  <div data-choice="f4" data-label="4. GameEvent::CoinFlipped has no Academy presentation line">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="f5">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">5. Effect::EachPlayerChooses.per_chooser overloads Actor::You</span>
+    <span class="lf-decision-rec">Recommended: File Task</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>Separate outcome (cost: small enum/value reshape).</em> All 10 other <code>EachPlayerChooses</code> callers use controller-independent bounds (<code>Fixed</code> or <code>ChosenNumber</code>); <code>per_chooser: true</code> exists only so Zodiark can reuse <code>Actor::You</code> for the chooser, forcing <code>("you" meaning the chooser)</code> in <code>ability_description.rs:2738</code>. Defer until a second per-chooser expression justifies <code>Actor::Chooser</code>.</p>
+</div>
+  <div data-choice="f5" data-label="5. Effect::EachPlayerChooses.per_chooser overloads Actor::You">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="f6">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">6. Effect::RemoveCounters.chosen overloads fixed counter kind vs modal continuation</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Note.</em> <code>suspended_decision_action_space</code> builds its view from <code>decision_controller(decision.player())</code> before the space is published; every later reader uses <code>space.player</code>. They agree by construction and the player-control witness checks both seats. Passing the view in would thread a parameter through <code>action_space()</code> for no caller that needs it.</p>
+<p><em>Note (separate outcome only when a card removes &gt;1 of a fixed kind).</em> In <code>resolution.rs:2393-2445</code>, <code>chosen: Some(kind)</code> removes 1 counter from each permanent and decrements <code>remaining</code>, then falls through to <code>CounterKind::ALL</code> modal choice on 1 permanent or stops at 1 removal on multiple permanents. Safe for every current caller (all use <code>count: 1</code>).</p>
+<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:2399-2422</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="2399"><td class="lf-ln lf-ln-single">2399</td><td>                let permanents = self.selected_permanents(from, frame);</td></tr>
+<tr class="lf-code-row" data-line="2400"><td class="lf-ln lf-ln-single">2400</td><td>                let mut remaining = self.effect_value(count, frame);</td></tr>
+<tr class="lf-code-row" data-line="2401"><td class="lf-ln lf-ln-single">2401</td><td>                if let Some(kind) = *chosen {</td></tr>
+<tr class="lf-code-row" data-line="2402"><td class="lf-ln lf-ln-single">2402</td><td>                    for &amp;id in &amp;permanents {</td></tr>
+<tr class="lf-code-row" data-line="2403"><td class="lf-ln lf-ln-single">2403</td><td>                        let present = |game: &amp;Self| {</td></tr>
+<tr class="lf-code-row" data-line="2404"><td class="lf-ln lf-ln-single">2404</td><td>                            game.state.permanents[id]</td></tr>
+<tr class="lf-code-row" data-line="2405"><td class="lf-ln lf-ln-single">2405</td><td>                                .as_ref()</td></tr>
+<tr class="lf-code-row" data-line="2406"><td class="lf-ln lf-ln-single">2406</td><td>                                .map_or(0, |permanent| permanent.counter_count(kind))</td></tr>
+<tr class="lf-code-row" data-line="2407"><td class="lf-ln lf-ln-single">2407</td><td>                        };</td></tr>
+<tr class="lf-code-row" data-line="2408"><td class="lf-ln lf-ln-single">2408</td><td>                        let before = present(self);</td></tr>
+<tr class="lf-code-row" data-line="2409"><td class="lf-ln lf-ln-single">2409</td><td>                        if before &gt; 0 {</td></tr>
+<tr class="lf-code-row" data-line="2410"><td class="lf-ln lf-ln-single">2410</td><td>                            self.change_counters(id, kind, -1);</td></tr>
+<tr class="lf-code-row" data-line="2411"><td class="lf-ln lf-ln-single">2411</td><td>                            frame.counters_removed += before - present(self);</td></tr>
+<tr class="lf-code-row" data-line="2412"><td class="lf-ln lf-ln-single">2412</td><td>                        }</td></tr>
+<tr class="lf-code-row" data-line="2413"><td class="lf-ln lf-ln-single">2413</td><td>                    }</td></tr>
+<tr class="lf-code-row" data-line="2414"><td class="lf-ln lf-ln-single">2414</td><td>                    remaining -= 1;</td></tr>
+<tr class="lf-code-row" data-line="2415"><td class="lf-ln lf-ln-single">2415</td><td>                }</td></tr>
+<tr class="lf-code-row" data-line="2416"><td class="lf-ln lf-ln-single">2416</td><td>                // Choosing among kinds continues on one permanent only.</td></tr>
+<tr class="lf-code-row" data-line="2417"><td class="lf-ln lf-ln-single">2417</td><td>                let [permanent_id] = permanents[..] else {</td></tr>
+<tr class="lf-code-row" data-line="2418"><td class="lf-ln lf-ln-single">2418</td><td>                    return None;</td></tr>
+<tr class="lf-code-row" data-line="2419"><td class="lf-ln lf-ln-single">2419</td><td>                };</td></tr>
+<tr class="lf-code-row" data-line="2420"><td class="lf-ln lf-ln-single">2420</td><td>                let permanent = self.state.permanents[permanent_id].as_ref()?;</td></tr>
+<tr class="lf-code-row" data-line="2421"><td class="lf-ln lf-ln-single">2421</td><td>                let mut modes: Vec&lt;Vec&lt;Effect&gt;&gt; = CounterKind::ALL</td></tr>
+<tr class="lf-code-row" data-line="2422"><td class="lf-ln lf-ln-single">2422</td><td>                    .into_iter()</td></tr>
+</tbody></table></div></div>
 </div>
-  <div data-choice="d3" data-label="3. Chooser identity is derived twice">
+  <div data-choice="f6" data-label="6. Effect::RemoveCounters.chosen overloads fixed counter kind vs modal continuation">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1023,11 +1104,43 @@ entry choices, source focus:
 </div>
 
 
-<h2>Not reviewed</h2>
+<div class="lf-decision" data-decision-id="f7">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">7. Gilgamesh reflexive trigger offers a no-op Equipment choice with zero Samurais</span>
+    <span class="lf-decision-rec">Recommended: File Task</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>Separate outcome / polish note (cost: 5 lines in <code>fin.rs</code>).</em> If Gilgamesh leaves before its reflexive trigger resolves and you control no Samurai, <code>SelectCards(Remembered, equipment, 0..=1)</code> still asks for an Equipment before <code>Attach</code> does nothing. Guarding with <code>If(Samurai &gt;= 1, ...)</code> (as planned in <code>scratch/plan.md</code>) removes the dead choice.</p>
+</div>
+  <div data-choice="f7" data-label="7. Gilgamesh reflexive trigger offers a no-op Equipment choice with zero Samurais">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
 
-<p>No history is added to policy input. No Command, token kind, decision shape, layout width, hash contract or public API changed; <code>managym/__init__.pyi</code>, <code>tests/public_api.json</code> and the protocol schemas are untouched in the diff.</p>
+
+<div class="lf-decision" data-decision-id="f8">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">8. Deferred protocol, audit and speculative notes</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>Separate outcomes / notes outside this diff:</em> (a) <code>CastPermissionData</code> duration booleans (<code>until_your_next_end_step</code> beside <code>this_turn</code>/<code>through_next_turn</code>) stay additive on the patch line; enum reshape is its own breaking API/schema Task. (b) Auditing pre-existing modal cards for repeated implicit <code>Target(spec)</code> collapse (fixed for Clash of the Eikons in Slice 9) is a separate catalog audit. (c) <code>ObjectSelector::AttachedTo</code> in <code>LayerValueEnv</code>/<code>ReadSet</code> and <code>EffectFrame.won_flip</code> in <code>project_frame</code> have no card that reaches them yet.</p>
+</div>
+  <div data-choice="f8" data-label="8. Deferred protocol, audit and speculative notes">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<h2>Cross-consumer checks</h2>
+
+<p>Handoff checks recorded in <code>scratch/plan.md</code> on <code>2e15812cb0</code> remain fresh (only <code>scratch/plan.md</code> and <code>.lf/scratch/questions.md</code> changed in <code>b7915d990a</code>). Re-verified at <code>b7915d990a</code>: <code>scripts/public_api.py check</code>, <code>scripts/card_tests.py</code>, Rust <code>experience_protocol_tests</code>, <code>managym-engine --lib scene::</code> and <code>heuristic::</code>, and Python <code>test_pinned_pilot.py</code>, <code>test_experience_protocol.py</code> and <code>test_learn_setup.py</code> all pass. <code>academy/ui</code> <code>npm run check</code> / <code>npm test</code> could not run locally (<code>svelte-kit</code> unavailable without <code>node_modules</code> in this worktree) and awaits CI's Academy UI job. Stress shapes 1–4 are well-scoped and linear in <code>N</code>; building and measuring them in <code>bench_states/fin.rs</code> belongs to <code>card-perf</code>.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-631"},"directory":"/Users/jack/src/manabot.mtg-631-keep-pending-abilities","base":"7ecaa35f17803116d69549362cfd89f30cc8e8db","head":"7c935a14e6","path":".lf/scratch/concept-review.html","build_id":"48ee5ef71be2c573","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-712"},"directory":"/Users/jack/src/manabot.mtg-712-fin-2-structured","base":"6c5e6527ea9d5dd54e9b4e2ca736b04b2fb01a1f","head":"b7915d990a","path":".lf/scratch/concept-review.html","build_id":"62c618d67c06413c","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
