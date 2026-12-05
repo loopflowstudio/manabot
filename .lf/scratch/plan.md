@@ -97,7 +97,7 @@ the remaining front-face keys in `not_run`.
 
 **Pass 6 complete** in `cb4ca534a7` and `38b64238d4`. Step budget is process CPU on unix; replay of a timeout receipt says `reproduced` or `no longer times out`; stopped reports carry `not_run`; every count must land on a printed row (caught rules-supplied replacements on first use). [Full-catalog union](coverage-baseline.md#pass-6-full-catalog-seed-24301-128-commands-30-s-cpu-step-budget): 1,842 cases, 1,421 of 2,327 rated resolved (61.07%, identical to Pass 5), 903 never_reached, 3 stacked_never_resolved; Krenko's CPU timeout (replays `reproduced timeout at step 123 (30031.39 ms CPU)`) is the only failure, restated with numbers in [MTG-765](loopflow://manabot/task/MTG-765).
 
-**Pass 7 complete** (this commit). Report schema 2 names the per-kind rankings `never_reached_by_kind` and `stacked_never_resolved_by_kind`; a stopped coverage run prints the `coverage:` line (`CoverageSummary` implements `Display`, shared with the CLI) before the failure. Watchdog subprocess test asserts the line; the integration helper asserts the new keys. `coverage --sets jou`: 4/6 rated resolved, 0 failures.
+**Pass 7 complete** in `3804400871`. Report schema 2 names the per-kind rankings `never_reached_by_kind` and `stacked_never_resolved_by_kind`; a stopped coverage run prints the `coverage:` line (`CoverageSummary` implements `Display`, shared with the CLI) before the failure. Watchdog subprocess test asserts the line; the integration helper asserts the new keys. `coverage --sets jou`: 4/6 rated resolved, 0 failures. `verify_plan.py run --base HEAD` passed in 596 s.
 
 ## Review targets
 
