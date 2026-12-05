@@ -870,3 +870,39 @@ runs. It includes the runtime vocabulary sync. Compare HOB work rows and
 checkpoint captures with the preceding Storied pass. A resolving trigger
 keeps its stack entry until completion, so its rule supplies the same
 mana-source read during a suspended choice.
+
+## MTG-746
+
+- The constructed Zombie has a registered token ID, so the copy writer can use its catalog row. The Scene regression uses the same kind of copy in a duration effect and exercises the inline serializer.
+- Headless realign dropped the plan's catalog-invariant test (Token/Emblem/MeldResult/BackFace rows ⊂ printed DefinitionRefs), following concept-review finding 2. It was not in the brief and would not have caught this defect. Ship-review can restore it as a guard for future card batches.
+- Open rules question, out of scope: should a token copy of Mirrorhall Mimic-as-Stitched-Assistant keep the Mimic's physical faces as backing? Listed under the plan's deferred findings.
+- The Python fixture has one creature to copy and one to exploit. Select the unique action of each kind and verify the Mimic reaches the graveyard with its copy in the Scry continuation.
+
+The sync to `879aee0a37` keeps the MTG-746 plan, review pages and tour on
+the active scratch paths. The MTG-683 versions remain in that main
+revision. Keep both additions to the engine QA guide and append the
+MTG-746 decisions to the incoming notes.
+
+- Headless ship-review (pass 1): PR #764 advances to delivery with all 27 CI
+  and release-package checks green on `12e1790ebf` (paired Engine Budget run
+  `47467305810`: +1.10% step throughput, −0.30% search total, −0.14% worst
+  reply, 0 digest changes; no baseline update needed). Kept settled defaults
+  (producer fix in `object_row`, catalog-invariant test dropped). Filed two
+  follow-up Tasks locally in the `engine` wave: `abfe44` (serialize runtime
+  `back_face` from `faces.back.0` instead of by name; sync via
+  `lf task sync abfe44`) and `6a28f7` (CR 707.8a vs 707.2 rules check for token
+  copies of overriding double-faced copies; sync via `lf task sync 6a28f7`).
+- Questions 1–3 remain open for confirmation or reversal on
+  `.lf/scratch/ship-review.page.html`.
+
+The sync to `23f3098b02` keeps the MTG-746 plan, review pages and
+tour on the active scratch paths. That main revision retains the
+MTG-736 versions. The combined notes retain both Tasks' decisions
+and the MTG-693 sync decision.
+
+## MTG-705 sync with double-faced copy records
+
+Keep the HOB 3 concept review at the shared path. Keep the MTG-746 plan
+with the HOB 3 handoff linking to `scratch/plan.md`, and retain both Tasks'
+decisions here. The MTG-746 concept review remains in main commit
+`0bd39f924b`.
