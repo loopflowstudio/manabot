@@ -555,7 +555,7 @@ fn value_slots_report_unavailable_bindings_and_unknown_slots_at_their_json_point
         [
             "/spell_effects/0/GainLife/amount",
             "/spell_effects/1/Move/with_counter/1",
-            "/statics/0/CostsLess/amount",
+            "/statics/0/CostModification/change/Reduce/amount/Generic",
             "/statics/1/Continuous/modifications/0/ModifyPt/toughness",
         ],
     );

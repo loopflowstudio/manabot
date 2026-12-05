@@ -1365,6 +1365,10 @@ sequences.
   games and 115,897 actions. The workload took 13.55 seconds and the
   command took 271.48 seconds including the build. Engine Budget CI
   compares timings on the same runner.
+- The first pass-scoped verifier run found a pre-existing catalog assertion
+  for the retired `CostsLess` value pointer. The other 2,415 card tests
+  passed. The corrected value-slot diagnostic passed in 6.40 seconds
+  including the rebuild.
 
 ## MTG-757 sync with MTG-754
 
