@@ -1297,8 +1297,9 @@ fn voltaic_visionary() -> CardDefinition {
             )
         },
         back_face: Some(Box::new(PrintedCharacteristics {
-            statics: vec![StaticAbility::BlockRestriction(
-                BlockRestriction::CantBlock(CardPredicate::default()),
+            statics: vec![StaticAbility::restriction(
+                StaticScope::This,
+                Restriction::CantBlock,
             )],
             ..back_face(
                 "Volt-Charged Berserker",
@@ -2620,8 +2621,9 @@ fn falkenrath_forebear() -> CardDefinition {
             power: Some(3),
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Flying]),
-            statics: vec![StaticAbility::BlockRestriction(
-                BlockRestriction::CantBlock(CardPredicate::default()),
+            statics: vec![StaticAbility::restriction(
+                StaticScope::This,
+                Restriction::CantBlock,
             )],
             abilities: vec![blood_on_combat_damage_to_player()],
             activated_abilities: vec![ActivatedAbilityDefinition {
@@ -3545,8 +3547,9 @@ fn blood_hypnotist() -> CardDefinition {
             subtypes: vec!["Vampire".into()],
             power: Some(3),
             toughness: Some(3),
-            statics: vec![StaticAbility::BlockRestriction(
-                BlockRestriction::CantBlock(CardPredicate::default()),
+            statics: vec![StaticAbility::restriction(
+                StaticScope::This,
+                Restriction::CantBlock,
             )],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::OnceEachTurn {

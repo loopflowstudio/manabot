@@ -26,7 +26,8 @@ recorded them, with no active verifier script):
   historical Academy public-commitment parity receipts.
 
 The active `unified-cost-modifications` receipts bind the catalog after spell
-and activation costs moved to `CostModification`. Match-state hash version 42
+and activation costs moved to `CostModification`, on top of the
+`cant-block-static` catalog. Match-state hash version 42
 includes the catalog digest, so the catalog change moves the recorded state
 and trace hashes. The 14 semantic cases retain their 2,810 commands and
 outcomes. The authored Academy match retains all 174 Commands, offers,
@@ -34,6 +35,13 @@ viewer presentation events and its winner. Viewer 0's live observation
 digests change from revision 111 onward, where decision memory captures the
 new cost program on Allies at Last. The parity receipt covers 1,050 viewer
 comparisons across live, headless and persisted replay.
+
+The `cant-block-static` receipts bind the catalog after three Crimson
+Vow creatures that can't block moved to the shared static restriction. All 14
+semantic cases retain their command counts (2,810 total) and outcomes; only
+trace, state and content digests moved. The authored Academy match retains its
+174 Commands, offers, presentation events and winner, and live, headless and
+persisted replay agree across 1,050 viewer comparisons.
 
 The `hob-3-4-skip-empty-combat` receipts cover both Hobbit batches and
 CR 508.8. All 14 semantic cases retain their command counts (2,810 total)

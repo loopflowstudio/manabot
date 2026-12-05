@@ -278,3 +278,23 @@ fn void_winnower_keeps_only_even_mana_value_opposing_creatures_from_blocking() {
         }
     }
 }
+
+/// A creature that can't block, under an opposing Void Winnower and a "can't
+/// block this turn" effect, shows its own restriction once beside Void
+/// Winnower's.
+#[test]
+fn void_winnower_beside_a_creature_that_cant_block_reports_each_source_once() {
+    use crate::support::{
+        cards::cant_block_sources,
+        game::{five_color_setup, until_end_of_turn},
+    };
+    use managym::state::effect::Modification;
+    let mut s = five_color_setup(&["Void Winnower", "Vampire Interloper"]);
+    s.force_permanent_on_battlefield(0, "Void Winnower");
+    // Mana value 2: Void Winnower keeps it from blocking too.
+    let interloper = s.force_permanent_on_battlefield(1, "Vampire Interloper");
+    until_end_of_turn(&mut s, interloper, Modification::CantBlock);
+    let mut sources = cant_block_sources(&s, interloper);
+    sources.sort();
+    assert_eq!(sources, [None, Some("Void Winnower".to_owned())]);
+}

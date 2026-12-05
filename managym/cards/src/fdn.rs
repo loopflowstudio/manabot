@@ -4280,11 +4280,10 @@ fn vampire_soulcaller() -> CardDefinition {
             power: Some(3),
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Flying]),
-            statics: vec![StaticAbility::Restriction(StaticRestriction {
-                kind: Restriction::CantBlock,
-                scope: StaticScope::This,
-                unless: None,
-            })],
+            statics: vec![StaticAbility::restriction(
+                StaticScope::This,
+                Restriction::CantBlock,
+            )],
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
                 vec![Effect::return_to_hand(ObjectSelector::Target(

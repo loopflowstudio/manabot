@@ -706,6 +706,60 @@ fn named_subtypes(value: &Value, key: Option<&str>, found: &mut Vec<String>) {
     }
 }
 
+/// Each `BlockRestriction` anywhere in `value` (printed statics, granted
+/// abilities, effect programs) as its JSON pointer and attacker predicate.
+fn block_restrictions<'a>(value: &'a Value, path: &str, found: &mut Vec<(String, &'a Value)>) {
+    match value {
+        Value::Object(map) => {
+            for (key, child) in map {
+                let path = format!("{path}/{key}");
+                if let ("BlockRestriction", Value::Object(restriction)) = (key.as_str(), child) {
+                    for (kind, predicate) in restriction {
+                        found.push((format!("{path}/{kind}"), predicate));
+                    }
+                }
+                block_restrictions(child, &path, found);
+            }
+        }
+        Value::Array(items) => {
+            for (index, child) in items.iter().enumerate() {
+                block_restrictions(child, &format!("{path}/{index}"), found);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// An empty attacker predicate makes "can't block [predicate]" read as an
+/// unconditional "can't block", which only `Restriction::CantBlock` reports
+/// to eligibility and Academy.
+#[test]
+fn every_block_restriction_has_a_nonempty_predicate() {
+    let empty = serde_json::to_value(CardPredicate::default()).expect("predicates serialize");
+    let mut empties = Vec::new();
+    let mut scanned = 0;
+    let mut check = |definition: &PrintedCharacteristics| {
+        let value = serde_json::to_value(definition).expect("definitions serialize");
+        let mut found = Vec::new();
+        block_restrictions(&value, "", &mut found);
+        scanned += found.len();
+        for (path, predicate) in found {
+            if *predicate == empty {
+                empties.push(format!("{}: {path}", definition.name));
+            }
+        }
+    };
+    authored_definitions().for_each(&mut check);
+    for meld in (managym_card_sets().meld_results)() {
+        check(&meld.printed);
+    }
+    assert!(
+        scanned >= 3,
+        "the scan reaches the catalog's block restrictions"
+    );
+    assert!(empties.is_empty(), "{}", empties.join("\n"));
+}
+
 /// CR 205.3: the shared subtype table classifies every subtype the catalog
 /// names, so no rule infers a creature type from an unlisted name.
 #[test]

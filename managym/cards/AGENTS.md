@@ -235,6 +235,16 @@ granted payment keywords (`StaticAbility::SpellsHave`) and
 `definitions` test rejects subject/target/change combinations the CR 601.2f
 pricing fold does not evaluate.
 
+Unconditional static "can't block" abilities use
+`StaticAbility::restriction(scope, Restriction::CantBlock)` (or
+`StaticRestriction` when `unless` is set); duration-limited "can't block" uses
+`Effect::ApplyContinuous` (`Effect::until_end_of_turn(..., Modification::CantBlock)`);
+attacker- or blocker-filtered restrictions use
+`StaticAbility::BlockRestriction(BlockRestriction::CantBlock(predicate))` or
+`BlockRestriction::CantBeBlockedBy(predicate)` with a nonempty `CardPredicate`
+(enforced by `every_block_restriction_has_a_nonempty_predicate` in
+`managym/cards/tests/cards/definitions.rs`).
+
 Fixed mana abilities on a card are additive: multiple fixed productions
 produce all listed colors together. A land that produces one chosen color uses
 one activated modal mana ability, not multiple fixed mana abilities. Verify each
