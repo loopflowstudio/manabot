@@ -48,6 +48,7 @@ Before scoring, a one-world width-64 check on the seed-42 turn-three fixture gav
 | Width-64 screening | `627908dfb3caa7f6355f2e9c8c589c7e6d024413` | `jace_vs_manabot_search/evals-8ec0a7341d0e` | owned mini-r2, MLX fp32 | 17 pairings × 4 deals × 4 games scheduled after timing |
 | Width-64 mirror-backup retry | `72fad6a4786c1387a2d39e421d19e0802ce1186d` | `jace_vs_manabot_search/evals-e865289d38c8` | owned mini-r2, MLX fp32 | Only mirror-backup versus no-probe, seed 40931; cancelled before start |
 | Width-64 mirror-backup retry | `d6fd661dcaf6a30d7c9ef1bce58df65067d29c04` | `jace_vs_manabot_search/evals-e1a8eaa717ce` | owned mini-r2, MLX fp32 | Mirror-backup versus no-probe, seeds 40930 and 40931 |
+| Width-64 calibration against loose flat | `e10ef1ea37d512d228298e5a56ace6e7fc543e66` | `jace_vs_manabot_search/evals-7a3e01cc60e2` | owned mini-r2, MLX fp32 | Raw vs raw on deals 28–31; loose and S2 at 1, 2, 4, 8, 16 worlds timed |
 
 2026-12-05 05:55 UTC — Etude admitted the timing run under the stored USD 20 experiment limit. The launcher reported it queued for mini-r2. Both checkpoint objects were present in R2 at their declared sizes before submission.
 
