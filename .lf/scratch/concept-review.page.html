@@ -1,41 +1,43 @@
-<h1>MTG-731 concept review (built): one boundary record, with three leftovers from the old shape</h1>
+<h1>MTG-731 concept review (built, after cleanup): the concepts line up; two choices wait for a person</h1>
 
 <p><strong>Area taken.</strong> How the learner knows where each seat's trajectory finishes and what it finishes
 with: from a collected <code>RolloutBatch</code> through bootstrap prediction, GAE, loss/draw/win returns, credit
 clocks, terminal-distance diagnostics, snapshot sibling credit and the offline credit probe. Reviewed as built at
-<code>01a444199a</code> against its base <code>9482494c0c</code>. The use it serves: one person adding a credit
+<code>ecb1b3e6cc</code> against its base <code>879aee0a37</code>. The use it serves: one person adding a credit
 clock, return estimator or trajectory diagnostic to the Torch learner, and one person writing their own loop from
 <code>docs/training-loop.md</code>.</p>
 
-<p><strong>Verdict.</strong> The concept is right and the code now matches it. A contributor meets one type,
-<code>TrajectoryBoundaries</code>, one way to get it from a batch, and estimators with one calling convention. All
-five review targets hold. Three small things still carry the old shape; each fix removes lines. One choice (sibling
-credit) still needs a person because it touches the Task's stated direction.</p>
+<p><strong>Verdict.</strong> All four review targets hold. Pass 4 (<code>084ed8652b</code>) removed the three
+leftovers the last review named and added no concept. A contributor meets one type,
+<code>TrajectoryBoundaries</code>, one reader, <code>trajectory_boundaries(batch)</code>, and estimators with one
+calling convention. Nothing new is asked of this Task. What remains is one mismatch that needs a person (sibling
+credit reads one trajectory from two records), one rounding choice, and one deferred Task.</p>
 
 <h2>Review targets</h2>
 
 <table>
 <thead><tr><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
 <tbody>
-<tr><td>1. No <code>boundaries</code> in <code>admission.py</code> or <code>bootstrap.py</code>;
-<code>BatchTargets.boundaries</code> exists, computed once</td><td><strong>Yes</strong></td>
-<td>The grep is empty. <code>compute_batch_targets</code> calls <code>trajectory_boundaries(batch)</code> once and
-both updates read <code>targets.boundaries</code>.</td></tr>
-<tr><td>2. Two stored inputs, three derived; nothing named <code>ends</code> or <code>boundaries</code> inside the
-type; one batch reader</td><td><strong>Yes</strong></td>
-<td><code>terminals</code> and <code>bootstrap_indexes</code> in, <code>cuts</code>, <code>last</code>,
-<code>last_step</code> derived and frozen. <code>trajectory_boundaries(batch)</code> is the only reader. The word
-<code>boundaries</code> still names a mask one function away (finding 2).</td></tr>
-<tr><td>3. No <code>… | TrajectoryBoundaries</code> union; Torch wrappers match the doc</td><td><strong>Yes</strong></td>
-<td>No union in <code>manabot/</code>. <code>rl.transition_gae(rewards, values, ends, next_value, gamma, lam)</code>
-and <code>rl.categorical_lambda_returns(probabilities, rewards, ends, bootstrap, trace_lambda)</code> match
-<code>docs/training-loop.md</code> and <code>minimal.py</code>.</td></tr>
-<tr><td>4. Packed categorical targets bit-identical; row oracle starts cut tails from <code>p</code></td>
-<td><strong>Yes</strong></td>
-<td><code>_row_by_row_outcomes</code> uses <code>bootstrap</code> directly on the last row. Bit-identity for packed
-layouts is the plan's recorded paired comparison; I did not rerun it.</td></tr>
-<tr><td>5. <code>scripts/public_api.py check</code> passes, snapshot unchanged</td><td><strong>Yes</strong></td>
-<td>Ran it: "public API matches tests/public_api.json".</td></tr>
+<tr><td>1. <code>bootstrap_predictions</code> has no empty-<code>next_done</code> branch and no
+<code>value_kind</code> width lookup; the learning rule owns the empty width</td><td><strong>Yes</strong></td>
+<td><code>bootstrap.py</code> is the chunk loop only. <code>compute_batch_targets</code> derives
+<code>width</code> from the learning rule, calls the function only when <code>boundaries.cuts.any()</code>, and
+otherwise builds <code>torch.empty((0, width))</code>. Its one production caller and the one test caller
+(<code>test_memory_execution_rows.py</code>) both pass cut batches.</td></tr>
+<tr><td>2. In <code>returns.py</code> and <code>credit_assignment_probe.py</code>, <code>boundaries</code> names only
+a <code>TrajectoryBoundaries</code></td><td><strong>Yes</strong></td>
+<td>Every <code>boundaries</code> in both files is the record. <code>counter_decay(lam, counter, last, dtype)</code>,
+the local <code>terminals</code> in <code>categorical_lambda_returns</code>, and
+<code>round_positions(readings, last)</code> name the mask they receive.</td></tr>
+<tr><td>3. <code>docs/training-loop.md</code> describes <code>rl.transition_gae</code> by <code>ends</code>
+only</td><td><strong>Yes</strong></td>
+<td>The row ends at "read only where a column's last row is not an end". No <code>of_columns</code> anywhere under
+<code>docs/</code>.</td></tr>
+<tr><td>4. Earlier targets: no admission/bootstrap boundaries, no unions, packed targets bit-identical, public API
+snapshot unchanged</td><td><strong>Yes</strong></td>
+<td>Both greps are empty. <code>tests/public_api.json</code> has no diff against the base and
+<code>scripts/public_api.py check</code> prints "public API matches". Bit-identity is the plan's recorded pass 3
+paired comparison; pass 4 renamed parameters and deleted an unreachable branch, so I did not rerun it.</td></tr>
 </tbody>
 </table>
 
@@ -56,48 +58,52 @@ layouts is the plan's recorded paired comparison; I did not rerun it.</td></tr>
 </tr>
 <tr>
   <td>Calling a return estimator</td>
-  <td>Host estimators take <code>boundaries</code>; the documented Torch wrappers take <code>ends</code> and build
-  <code>of_columns(ends)</code></td>
+  <td>Host estimators take <code>boundaries</code>; the documented Torch wrappers take <code>ends</code></td>
   <td><strong>Yes</strong></td>
 </tr>
 <tr>
   <td>A cut row's loss/draw/win target is the frozen prediction</td>
   <td><code>targets[boundaries.cuts] = …</code> for every layout</td>
-  <td><strong>Yes</strong></td>
+  <td><strong>Yes</strong> (question 2 is whether to keep the rounding change)</td>
 </tr>
 <tr>
   <td>"No cuts, so no critic forward on frozen observations"</td>
-  <td>Decided in <code>compute_batch_targets</code> from <code>boundaries.cuts</code>, and again in
-  <code>bootstrap_predictions</code> from <code>len(next_done)</code> with its own width lookup</td>
-  <td><strong>No.</strong> One decision, two owners; the second is unreachable (finding 1)</td>
+  <td>Decided once, in <code>compute_batch_targets</code>, which also owns the empty width</td>
+  <td><strong>Yes</strong> (was no)</td>
 </tr>
 <tr>
   <td>"Terminal", "cut", "last row", and the record holding them</td>
-  <td><code>boundaries</code> is the record everywhere except <code>counter_decay(…, boundaries: np.ndarray, …)</code>,
-  where it is the <code>last</code> mask</td>
-  <td><strong>No.</strong> One name for two ideas, in the file that defines the type (finding 2)</td>
+  <td><code>terminals</code>, <code>cuts</code>, <code>last</code>; <code>boundaries</code> is always the record</td>
+  <td><strong>Yes</strong> (was no)</td>
+</tr>
+<tr>
+  <td>Trajectory diagnostics in a hand-written loop</td>
+  <td><code>selection_diagnostics(…, boundaries, …)</code>; the doc gives both ways to get one:
+  <code>targets.boundaries</code> or <code>trajectory_boundaries(batch)</code></td>
+  <td><strong>Yes</strong> (note 1)</td>
 </tr>
 <tr>
   <td>Snapshot siblings share a root; each sibling's path finishes somewhere</td>
   <td><code>TrajectorySpan</code> for start, seat and snapshot ID; <code>boundaries</code> for the endpoint and cut
   index of the same span</td>
-  <td><strong>No.</strong> One loop, two sources (finding 3, needs a person)</td>
+  <td><strong>No.</strong> One loop, two sources (finding 1, needs a person)</td>
 </tr>
 <tr>
   <td>Reading a batch's cuts from outside the learner</td>
   <td>Published <code>RolloutBatch.bootstrap_indexes()</code> / <code>segment_ends()</code> return <code>None</code>
   without explicit spans</td>
-  <td><strong>No</strong>, and not this work (finding 5)</td>
+  <td><strong>No</strong>, and not this work (finding 2)</td>
 </tr>
 </tbody>
 </table>
 
 <h2>The biggest mismatch: sibling credit reads one trajectory from two records</h2>
 
-<p><code>replace_root_targets</code> walks root spans. Each span already says where it stops and which frozen
-observation it cuts to, and <code>validate_rollout_metadata</code> guarantees that agrees with <code>dones</code>.
-The branch adds a <code>boundaries</code> parameter and looks the same two facts up through the dense arrays, with a
-hard-coded column <code>0</code>.</p>
+<p>Unchanged since the last review, and held open on purpose: the plan keeps the built split because the Task
+direction names sibling credit as a consumer of the single representation. <code>replace_root_targets</code> walks
+root spans. Each span already says where it stops and which frozen observation it cuts to, and
+<code>validate_rollout_metadata</code> guarantees that agrees with <code>dones</code>. The branch looks the same two
+facts up through the dense arrays, with a hard-coded column <code>0</code>.</p>
 
 <lf-diff path="manabot/training/updates/targets.py" lines="113-146"></lf-diff>
 
@@ -128,81 +134,58 @@ the one representation for per-row rules: both estimators, distances, diagnostic
 <p><strong>Tested.</strong> Normal path: a snapshot batch with two sibling roots, one terminal and one cut. Both
 versions read the same end row and the same <code>next_obs</code> index, because span validation rejects a span
 whose last row disagrees with <code>dones</code> or whose index is out of range. Likely failure: someone mutates a
-span (the fixture at <code>test_snapshot_rollouts.py</code> mutates <code>seat</code>); validation catches it before
+span (the fixture in <code>test_snapshot_rollouts.py</code> mutates <code>seat</code>); validation catches it before
 either version runs. Counterexample that would favor the built version: a sibling rule over a batch with no spans.
 None exists; <code>grouped_roots</code> raises without them.</p>
 
-<p><strong>Collision to flag.</strong> The Task direction lists snapshot sibling credit among the consumers of the
-single representation. Reverting it is smaller and reads from one source, and it steps back from that clause. The
-stakes are low either way: the two versions compute identical targets. This is question 1.</p>
+<p><strong>Collision to flag.</strong> Restoring the span reads is smaller and reads from one source, and it steps
+back from a clause of the Task's stated direction. The two versions compute identical targets, so nothing is lost
+by shipping the built form and deciding afterwards. This is question 1.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Delete the second empty-bootstrap path" recommendation="Fix here">
-<lf-file path="manabot/training/updates/bootstrap.py" lines="23-27"></lf-file>
-<p><code>compute_batch_targets</code> is the only production caller and now calls this function only when
-<code>boundaries.cuts.any()</code>. A cut needs a frozen observation, so <code>next_done</code> is never empty here.
-The branch is the critic-config lookup that pass 2 found failing on the skipped path and routed around. Delete the
-three lines; the width has one owner, the learning rule. The other caller,
-<code>test_memory_execution_rows.py</code>, passes cut batches.</p>
+<lf-component name="decision" id="f1" title="1. Sibling credit: read the span, or keep the split" recommendation="Fix here">
+<p>Recommended: restore the span reads and drop the <code>boundaries</code> parameter; remove "snapshot sibling
+returns" from the list in <code>manabot/policy/README.md</code> and "sibling credit" from
+<code>manabot/model/training.md</code>. Passed over: keeping the split (what is built; harmless, about ten lines
+larger, two sources) and moving sibling credit wholly onto boundaries (needs a seat and snapshot check that does not
+come from spans, for no caller). It needs a person because it narrows the Task's direction; headless passes have
+kept the fence. Reversible after shipping: no published name or stored format is involved.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Call the mask `last` where it is passed as a mask" recommendation="Fix here">
-<lf-file path="manabot/policy/returns.py" lines="98-110"></lf-file>
-<p><code>counter_decay</code> takes the <code>last</code> mask under the name <code>boundaries</code>, forty lines
-below the class of that name, and both estimators call it with <code>boundaries.last</code>. Rename the parameter to
-<code>last</code>. Same for the local <code>ends = boundaries.terminals</code> in
-<code>categorical_lambda_returns</code> (use <code>terminals</code>) and the <code>ends</code> parameter of
-<code>round_positions</code> in the probe, which receives <code>boundaries.last</code>. Review target 2 asked for
-this inside the type; a contributor adding a credit clock reads <code>counter_decay</code> first.</p>
-</lf-component>
-
-<lf-component name="decision" id="f3" title="3. Sibling credit: read the span, or keep the split" recommendation="Fix here">
-<p>As above. Recommended: restore the span reads and drop the <code>boundaries</code> parameter; remove "snapshot
-sibling returns" from the list in <code>manabot/policy/README.md</code> and "sibling credit" from
-<code>manabot/model/training.md</code>. Passed over: keeping the split (what is built; harmless, larger, two
-sources) and moving sibling credit wholly onto boundaries (needs a seat and snapshot check that does not come from
-spans, for no caller). Needs a person because it narrows the Task's stated direction.</p>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="4. The loop-author table should not name the internal type" recommendation="Fix here">
-<lf-file path="docs/training-loop.md" lines="238-238"></lf-file>
-<p>Someone writing their own loop passes <code>ends</code> and never constructs a boundary record.
-<code>manabot.policy.returns</code> is not a published module, so the row should not send them to
-<code>TrajectoryBoundaries.of_columns</code>. Keep "an end cuts bootstrap and trace; <code>next_value</code> is read
-only where a column's last row is not an end" and drop the two sentences about the wrapper and the maintained
-updates. <code>manabot/policy/README.md</code> already says both for contributors.</p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="5. Published bootstrap_indexes() and segment_ends() still leak the layout" recommendation="File Task">
+<lf-component name="decision" id="f2" title="2. Published bootstrap_indexes() and segment_ends() still leak the layout" recommendation="File Task">
 <lf-file path="manabot/training/rollout/collection.py" lines="546-560"></lf-file>
-<p>Unchanged from the plan review and already in the plan's deferred list. Both return <code>None</code> for a batch
-without explicit spans. After this branch <code>segment_ends()</code> has no caller in the repository and
-<code>bootstrap_indexes()</code> has one, the new reader. Separate outcome for the <code>0.4.0</code> cut: publish
-one batch-level reader and deprecate the two methods. It waits because it adds a published name, which needs a
-public API recording a person has not approved for this Task.</p>
+<p>Unchanged and already in the plan's deferred list. Both return <code>None</code> for a batch without explicit
+spans. After this branch <code>segment_ends()</code> has no caller in the repository and
+<code>bootstrap_indexes()</code> has one, <code>trajectory_boundaries</code>. Separate outcome for the
+<code>0.4.0</code> cut: publish one batch-level reader and deprecate the two methods. It waits because it adds a
+published name, which needs a public API recording a person has not approved for this Task.</p>
 </lf-component>
 
 <h2>Notes</h2>
-<ul>
-<li><code>TrajectoryBoundaries.of_columns</code> repeats the shape and dtype test from <code>__post_init__</code>
-so that bad input reaches the constructor's error instead of an <code>IndexError</code>. Three lines; not worth
-restructuring.</li>
+<ol>
+<li><code>selection_diagnostics</code> used to take <code>batch.dones</code>; a hand-written loop now passes a
+<code>TrajectoryBoundaries</code>. That is the one calling convention the work set out to reach, and it fixes a
+quiet error: <code>dones</code> alone measured distance across a cut as if the game continued. The doc row names
+both sources. <code>selection</code>, <code>targets</code> and <code>returns</code> are all unpublished, so no
+contract moved. When finding 2's Task publishes the batch reader, this row should point to it.</li>
+<li><code>compute_batch_targets</code> still checks <code>raw.shape[-1] != width</code> after building the empty
+tensor with that width. On the no-cut path the check is trivially true; on the cut path it is the real guard. One
+line, one place; leave it.</li>
 <li><code>BatchTargets.boundaries</code> is derived from <code>BatchTargets.batch</code> and stored. A hand-built
-<code>BatchTargets</code> could pair the wrong two; only <code>compute_batch_targets</code> constructs one, and
-<code>check</code> ties targets to their batch by identity. Speculative.</li>
+<code>BatchTargets</code> could pair the wrong two; only <code>compute_batch_targets</code> constructs one.
+Speculative.</li>
 <li><code>reverse_waves</code> sorts on each of up to four estimator calls per update, about 50,000 integers on the
 host. The plan drops caching it; still right.</li>
-<li>Hot path: targets are now computed on host arrays without the host → device → host round trip, and a
-complete-game update skips the critic forward on the reset observation. No new allocation scales with anything but
+<li>Hot path: targets are computed on host arrays without the host → device → host round trip, and a complete-game
+update skips the critic forward on the reset observation. No new allocation scales with anything but
 <code>[T,E]</code>.</li>
-<li>The production diff under <code>manabot/</code> (Python only) is 195 added, 199 removed. Findings 1 and 3
-remove roughly ten more.</li>
-</ul>
+<li>The production Python diff under <code>manabot/</code> is 207 added, 216 removed.</li>
+</ol>
 
 <h2>Questions</h2>
 <ol>
-<li>Sibling credit (finding 3): (a) read spans again, as recommended (b) keep the built split (c) move it whole onto
+<li>Sibling credit (finding 1): (a) read spans again, as recommended (b) keep the built split (c) move it whole onto
 boundaries.</li>
 <li>Exact <code>p</code> at every categorical cut moved rectangular WDL targets by at most <code>2.98e-8</code> in
 the paired run while packed targets matched exactly. (a) accept, as built (b) restore the interpolated form for
