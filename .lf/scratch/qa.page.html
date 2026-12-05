@@ -1,50 +1,38 @@
-<h1>MTG-227 QA: deathtouch expires at the state-based check</h1>
-<p><strong>Result:</strong> Gray Ogre survives the loss of indestructible in the directed game. Both seats' observations match across the 1,400 sampled games. Both engines are release wheels: the branch at <code>eae4bdd7d9</code> and its merge base <code>64e7b6478a</code>. Each was loaded from <code>.runs/qa-227/*-site</code> through <code>managym.Env</code>.</p>
+<h1>MTG-228 QA: earthbend returns the land's new incarnation</h1>
 
-<h2>1. Directed game: the protection leaves after a deathtouch hit</h2>
-<p>Seat 0 has Fynn, the Fangbearer, plus Bite Down, Bite Down and Disenchant in hand. Seat 1 has The Walls of Ba Sing Se and a Gray Ogre, which the Walls make indestructible. The game uses real casts, targets and mana payments. Only the setup is forced, through the <code>scenario_*</code> helpers. Script: <code>.runs/qa-227/directed.py</code>.</p>
-<lf-component name="before-after">
-<div slot="before"><h4>Base 64e7b6478a: bug reproduced</h4><pre>[start] p1 battlefield=[('The Walls of Ba Sing Se', 30, 0, False), ('Gray Ogre', 2, 0, True)] p1 graveyard=[]
-  PayOrNot -&gt; ['Forest']
-  PayOrNot -&gt; ['Forest']
-[after Bite Down #1] p1 battlefield=[('The Walls of Ba Sing Se', 30, 0, False), ('Gray Ogre', 2, 1, True)] p1 graveyard=[]
-  PayOrNot -&gt; ['Forest']
-[after Disenchant on Walls] p1 battlefield=[] p1 graveyard=['The Walls of Ba Sing Se', 'Gray Ogre']
-no action for cast Bite Down: [('ActionEnum.DeclareAttacker', ['Fynn, the Fangbearer']), ('ActionEnum.DeclareAttacker', ['Fynn, the Fangbearer'])]</pre><p>The Ogre dies the moment Disenchant removes the Walls. The earlier deathtouch hit was already checked, so this death is wrong.</p></div>
-<div slot="after"><h4>Branch eae4bdd7d9: fixed</h4><pre>[start] p1 battlefield=[('The Walls of Ba Sing Se', 30, 0, False), ('Gray Ogre', 2, 0, True)] p1 graveyard=[]
-  PayOrNot -&gt; ['Forest']
-  PayOrNot -&gt; ['Forest']
-[after Bite Down #1] p1 battlefield=[('The Walls of Ba Sing Se', 30, 0, False), ('Gray Ogre', 2, 1, True)] p1 graveyard=[]
-  PayOrNot -&gt; ['Forest']
-[after Disenchant on Walls] p1 battlefield=[('Gray Ogre', 2, 1, False)] p1 graveyard=['The Walls of Ba Sing Se']
-[spell resolved through skipped priority, before combat] p1 battlefield=[] p1 graveyard=['The Walls of Ba Sing Se', 'Gray Ogre']
-[after Bite Down #2] p1 battlefield=[] p1 graveyard=['The Walls of Ba Sing Se', 'Gray Ogre']</pre><p>The Ogre survives losing indestructible with 1 damage. The second hit reaches its toughness of 2, so this sequence does not distinguish fresh deathtouch from lethal marked damage. The Zetalpa rules test does: both hits together are below 8 toughness.</p></div>
-</lf-component>
-<p>Control without the Walls on the branch: the first Bite Down kills the Ogre as usual.</p>
-<pre>[start] p1 battlefield=[('Gray Ogre', 2, 0, False)] p1 graveyard=[]
-  PayOrNot -&gt; ['Forest']
-  PayOrNot -&gt; ['Forest']
-  decision DeclareAttacker 0 [('DeclareAttacker', ['Fynn, the Fangbearer']), ('DeclareAttacker', ['Fynn, the Fangbearer'])]
-  decision Priority 1 [('PriorityPlayLand', [None]), ('PriorityPassPriority', [])]
-  decision Priority 1 [('PriorityPlayLand', [None]), ('PriorityPassPriority', [])]
-[after Bite Down #1] p1 battlefield=[] p1 graveyard=['Gray Ogre']</pre>
+<p>The engine diff corrects a rule citation (CR 701.66a) and adds six rules regressions without changing runtime behavior. QA drove the release extension through <code>managym.Env</code> with earthbend decks. The tracked cards returned as fresh permanents after dying, and the Rioter cases confirmed they stayed exiled after a second move.</p>
 
-<h2>2. Paired random games: observations match</h2>
-<p>The same seeds and random actions ran on both engines (<code>.runs/qa-227/paired.py</code>). Each decision hashed both seats' <code>toJSON()</code>.</p>
+<h2>What was run</h2>
 <table>
-<tr><th>Games</th><th>Hash</th><th>Differ</th><th>Errors</th></tr>
-<tr><td>1,000 deathtouch deck (Typhoid Rats, Nighthawk, Fynn, Bite Down…) vs indestructible deck (Bark-Knuckle Boxer, Make a Stand, Valorous Stance, Heroic Intervention…)</td><td>toJSON</td><td>0</td><td>0</td></tr>
-<tr><td>400 authored (elemental-world-v2, ur-lessons-vs-gw-allies)</td><td>toJSON</td><td>0</td><td>0</td></tr>
-<tr><td>Same 1,000 deathtouch games</td><td>toJSON + state_digest</td><td>79</td><td>0</td></tr>
+<tr><th>Scenario</th><th>How</th><th>Result</th></tr>
+<tr><td>Focused rules tests</td><td><code>cargo nextest … -E 'test(earthbend)'</code></td><td>7/7 pass in 0.17 s</td></tr>
+<tr><td>Random play, seeds 0–199</td><td>Forest earthbend deck vs Mountain/Forest earthbend + Rocky Rebuke deck; random policy; each animated land followed by <code>object_id</code></td><td>502 departures; 311 returned in the same step, 191 one or more steps later; 0 unreturned; 0 came back animated or with counters</td></tr>
+<tr><td>Random play, seeds 1000–1599</td><td>same</td><td>1,487 departures; 929 returned in the same step and 558 later; 0 unreturned</td></tr>
+<tr><td>Second move (CR 400.7)</td><td>Both seats Boiling Rock Rioter + Allies; the policy exiles the dead land from the graveyard whenever a <em>Return this card to the battlefield tapped</em> trigger is on the stack</td><td>18 lands exiled from graveyards in 10 games; all 18 still in exile at game end; none returned</td></tr>
+<tr><td>Re-earthbending a returned land</td><td>seen naturally (game 1: Forest card 40 earthbent, died, returned as permanent 143, earthbent again, died, returned as permanent 167)</td><td>Each incarnation gets its own watcher and returns once</td></tr>
 </table>
-<p>The digest includes the per-permanent deathtouch record. In the three divergent games inspected (seeds 20068, 20119 and 20207), the first difference was at an indestructible creature holding damage: Fateshaper Aspirant 2/5 and Bark-Knuckle Boxer, twice. No observation diverged in this sample.</p>
 
-<h2>Not checked</h2>
+<h2>Transcript: the second move</h2>
+<pre>Stack (top to bottom):
+S1: triggered ability [D6]; controller You; Forest — delayed ability:
+    Return this card to the battlefield tapped — event: Forest
+A0 — Target C7 (Badgermole Cub).
+A1 — Target C6 (Forest).        ← Rioter exiles the dead Forest from the graveyard
+</pre>
+<p>The return trigger then resolves and does nothing. It can find only the graveyard appearance, which no longer exists.</p>
+
+<h2>Tracker artifacts (not engine bugs)</h2>
 <ul>
-<li>Academy UI: this is an engine-only change with no new observation field, so there was no browser walk. The play matches across 1,400 paired games.</li>
-<li>The Rust regression tests were not rerun here. The plan records the seven selected tests as passing after compression at this HEAD.</li>
-<li>Only 3 of the 79 digest differences were inspected directly.</li>
+<li><strong>Returned untapped.</strong> I saw five such returns (1 + 4) in the second tracker's runs. In each, one <code>env.step</code> spanned two turns because <code>skip_trivial</code> skips forced decisions. The land returned tapped and then untapped in its controller's untap step (game 10: Mountain fought in turn 11, next decision was turn 12, seat 1 active).</li>
+<li><strong>"Never returned" Mountain (game 14).</strong> Matching by registry key paired the arrival with a different pending Mountain. Tracking by <code>Permanent.object_id</code> = <code>Card.id</code> removed it.</li>
+</ul>
+
+<h2>Not reached</h2>
+<ul>
+<li>Exile <em>from the battlefield</em> never happened in random play (these decks have no exile removal). Banisher Priest covers it in the rules tests. Scavenging Ooze covers exile <em>from the graveyard</em> before the return resolves.</li>
+<li>Academy was not opened. The change has no UI surface beyond what the text observation already shows (waiting delayed triggers with <em>watching P2 (Forest)</em>).</li>
+<li>Borrowed-land controller (CR 701.66a) is still the deferred finding from the plan; untouched.</li>
 </ul>
 
 <h2>Recorded</h2>
-<p>The directed-game and digest-versus-toJSON pairing recipe is now in <code>.lf/qa/engine.md</code> under "Damage-history SBAs".</p>
+<p><code>.lf/qa/engine.md</code> gained a recipe for delayed triggers that watch one object. It covers the decks, tracking by <code>object_id</code>, the multi-turn step trap and the Rioter second move. Scripts live in ignored <code>.runs/qa228/</code>.</p>

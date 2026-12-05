@@ -259,3 +259,9 @@ measurements put expected peak RSS below 64 MiB per benchmark.
 Use the latest MTG-711 compress commit (`c7007c9600`) as the review boundary.
 Keep the slice 16 search order and bounds. MTG-783 owns further performance
 work. Use a dev extension for the required Python handoff checks.
+
+### MTG-711 publication sync
+
+Keep the FIN plan, decisions, review pages and tour in the shared scratch
+slots. Main's MTG-228 versions remain at `0ceae02f9d`; retain its code and
+shared QA changes, along with the incoming prepare-spell identity fix.

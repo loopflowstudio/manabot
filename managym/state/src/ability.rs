@@ -415,8 +415,8 @@ pub enum TriggerCondition {
         condition: Box<TriggerCondition>,
     },
     /// The inner cast trigger only for a prepared spell: one cast from a
-    /// prepared copy ("whenever you cast a prepared spell"). Copies of that
-    /// spell are not prepared spells.
+    /// prepared copy ("whenever you cast a prepared spell"). Stack copies
+    /// retain prepare-spell identity but do not fire cast triggers.
     Prepared {
         condition: Box<TriggerCondition>,
     },

@@ -857,7 +857,7 @@ pub struct StackEntryView {
     /// The announced value of X, when one was announced above zero.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub x: Option<u32>,
-    /// A spell cast from a prepared copy; its stack copies are not.
+    /// A prepare spell, including copies of a prepare spell.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub from_prepared: bool,
     /// A spell cast with flashback, exiled as it leaves the stack.

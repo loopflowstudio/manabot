@@ -3784,7 +3784,7 @@
           "type": "boolean"
         },
         "from_prepared": {
-          "description": "A spell cast from a prepared copy; its stack copies are not.",
+          "description": "A prepare spell, including copies of a prepare spell.",
           "type": "boolean"
         },
         "id": {

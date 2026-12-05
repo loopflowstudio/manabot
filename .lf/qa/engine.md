@@ -735,6 +735,15 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   seeded random games of those cards (Hill Giant vs Wall of Tears/Llanowar
   Elves, Tetsuko vs Elves) plus the authored setups, hashing `obs.toJSON()`
   against the merge-base extension, reach blockers in ~10% of decisions.
+- Prepare spells and their copies in a real game: hero 30 Mountain / 15 Fork /
+  15 Goblin Glasswright vs 40 Mountain, `Env(seed=3)`. Name offers from
+  `action.focus` through card, permanent and `stack_object_id` names
+  (`action.description` is `None`), and default to the pass offer. Hold Craft with Pride
+  until five Mountains are in play, so a Fork can answer the copy after the first Fork
+  resolves (with less mana, forced passes resolve it unseen). Write
+  `env.snapshot().to_replay_json()` there to show the stack in
+  `managym academy replay` (via `.venv/bin/python -c 'import managym.cli…'`
+  when the console script is absent).
 - Prepared designations and phasing (`Modification::Prepared`, `phase_in`,
   `remove_prepared_copy`): both seats play 24 basics (6/5/4/5/4), 4 Teferi's
   Protection and 4 each of Goblin Glasswright, Spellbook Seeker, Studious
@@ -747,3 +756,12 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   decision: the text agent's closed tables (`effect_phrase`, delayed-event
   codes) reject a new record name or code. On a debug wheel, 300 games (about
   550 prepared phase-ins) took about six minutes with text capture.
+- Delayed triggers that watch one object (earthbend's return, CR 400.7,
+  603.7c): use the public `Permanent.object_id` and `Card.id` to correlate a
+  visible physical card across zones. Check `Permanent.id` separately for a
+  fresh battlefield appearance. A land that dies or is exiled returns tapped
+  and unanimated only if it stays where the trigger expects it. With
+  `skip_trivial`, one `env.step` can include the next untap step, so compare
+  `turn.turn_number` before treating an untapped land as a bad return. For the
+  second move, use Boiling Rock Rioter to exile the dead land in response to
+  the return trigger. The land stays in exile.
