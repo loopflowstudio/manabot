@@ -30,13 +30,21 @@ recorded them, with no active verifier script):
 - `public-commitment-parity-w17-v1/` and `public-commitment-parity-w17-v2/` —
   historical Academy public-commitment parity receipts.
 
-The active `fin-1-core` receipts bind the catalog with the first Final
-Fantasy cohort and the turn-history fields it reads, on top of the
-`library-reveal-shuffle-boundaries` engine. All 14 semantic cases retain their
-command counts (2,810 total) and outcomes; only trace, state and content
-digests moved. The authored Academy match retains its 174 Commands and winner,
-and live, headless and persisted replay agree across 1,050 viewer comparisons;
-definition ids shifted with the name-ordered catalog.
+The active `fin-1-core` receipts bind the first Final Fantasy cohort and the
+turn-history fields it reads, on top of the `valakut-other-mountains` catalog.
+All 14 semantic cases retain their 2,810 commands and outcomes. The authored
+Academy match retains its 174 Commands and winner, and live, headless and
+persisted replay agree across 1,050 viewer comparisons. Definition IDs move
+with the name-ordered catalog.
+
+The `valakut-other-mountains` receipts bind the catalog after Valakut,
+the Molten Pinnacle counts five Mountains other than the entering one
+(CR 603.4), on top of the `library-reveal-shuffle-boundaries`
+engine. Only the catalog digest and the state and trace hashes that
+include it moved. The 14 semantic cases retain their 2,810 commands and
+outcomes. The authored Academy match retains its 174 Commands, offers,
+presentation events and winner, and live, headless and persisted replay
+agree across 1,050 viewer comparisons.
 
 The `library-reveal-shuffle-boundaries` receipts bind the engine after
 library cards revealed during a resolving instruction became new objects when
