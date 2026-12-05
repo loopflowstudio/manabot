@@ -595,15 +595,14 @@ cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance
   --failure-dir target/semantic-conformance/coverage-failures
 ```
 
-```text
-coverage: 1482 definitions, 2641 abilities (1890 resolved, 94 stacked_never_resolved, 512 never_reached; 145 replacements: 98 applied, 47 never_applied), 0 failures
-report: target/semantic-conformance/ability-coverage.json
-```
-
 Scope selection takes either `--sets all|<csv>` (for example `--sets tla,fdn`)
 or `--cards <csv>` using comma-separated catalog keys (for example
 `--cards tla.water_tribe_rallier,lea.lightning_bolt`), never both. Unknown set
-codes or card keys fail before any game starts.
+codes or card keys fail before any game starts. Each selected front-face card
+gets a seeded game. Both seats keep their opening hands. The harness moves a
+copy of the selected card to its owner's hand and puts one basic land of each
+color onto that player's battlefield from the same deck. Back faces and meld
+results can gain coverage through play.
 
 The JSON report at `--report` is deterministic apart from `elapsed_ms`. It
 lists every non-fixture `Card`, `BackFace` and `MeldResult` row in scope, with
@@ -620,16 +619,16 @@ derived status:
 - **`applied` / `never_applied`** — replacement and prevention effects, which
   never use the stack.
 
-Static abilities and keywords are listed without counts. When a static ability
-grants an ability to another object, activations and triggers of that granted
-ability count against the grantor's static ability. The report also ranks
-`never_reached` and `stacked_never_resolved` by ability kind with sample cards.
+Keywords and ordinary statics are listed. A static replacement can be
+`applied` or `never_applied`. A static that grants an ability receives the
+counts observed on that granted ability. The report ranks `never_reached` and
+`stacked_never_resolved` by ability kind with sample cards.
 
 Every distinct failure writes one `FailureReceipt` JSON under `--failure-dir`
 (deduplicated by error string, keeping the shortest action tape). Each receipt
-records the game `start` (decks, any `GameStateEdit`s, and whether edits were
-used so triage can separate turn-1 reachable positions from edited starts),
-seeds, action tape up to the failing step, last checkpoint and error string. If
+records the decks and `GameStateEdit`s in `start`, along with the seeds,
+action tape up to the failing step, last checkpoint and error string. An
+empty `start.edits` identifies an ordinary turn-one start. If
 a step makes no progress for `--case-timeout-ms` (default `5000`), the watchdog
 writes the hang receipt with the stuck action on the tape and exits non-zero
 immediately. Otherwise `coverage` writes the report and all receipts, then

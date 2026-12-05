@@ -3111,7 +3111,28 @@ impl Game {
     /// Automatic and player-chosen replacements consume their identity together
     /// with the transformation, so neither path can offer it a second time.
     fn apply_replacement(&mut self, pending: &mut PendingEvent, candidate: &ReplacementCandidate) {
-        pending.applied.push(candidate.identity);
+        use super::ability_coverage::{AbilityKey, AbilityKind};
+        let identity = candidate.identity;
+        if self.ability_coverage.is_some() && identity.effect.is_none() {
+            let face = identity
+                .copy_definition
+                .or_else(|| self.coverage_face(identity.source));
+            if let Some(face) = face {
+                let kind = if identity.static_ability {
+                    AbilityKind::Static
+                } else {
+                    AbilityKind::Replacement
+                };
+                self.ability_coverage
+                    .as_mut()
+                    .unwrap()
+                    .counts
+                    .entry(AbilityKey(face, kind, identity.definition_index))
+                    .or_default()
+                    .applied += 1;
+            }
+        }
+        pending.applied.push(identity);
         if let ReplacementEffect::EntersAsCopy {
             on: EntryCopyScope::OtherYouControl(_),
             exceptions,

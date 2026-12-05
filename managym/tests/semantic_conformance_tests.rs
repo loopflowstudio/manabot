@@ -190,3 +190,76 @@ fn compiled_elemental_tapes_preserve_seeded_replay_and_exact_clone_isolation() {
         verify_properties(&spec).expect("compiled Elemental replay and clone contracts");
     }
 }
+
+#[test]
+fn coverage_cli_reports_printed_spells_and_is_seeded() {
+    use std::{fs, process::Command};
+
+    let root = std::env::temp_dir().join(format!("semantic-coverage-{}", std::process::id()));
+    fs::create_dir_all(&root).unwrap();
+    let path = root.join("coverage.json");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_semantic_conformance"));
+    command.args([
+        "coverage",
+        "--cards",
+        "lea.lightning_bolt",
+        "--seed",
+        "24301",
+        "--max-commands",
+        "48",
+        "--report",
+    ]);
+    command
+        .arg(&path)
+        .arg("--failure-dir")
+        .arg(root.join("failures"));
+    let mut run = || {
+        let status = command.output().unwrap();
+        assert!(
+            status.status.success(),
+            "{}",
+            String::from_utf8_lossy(&status.stderr)
+        );
+        let mut report: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        report.as_object_mut().unwrap().remove("elapsed_ms");
+        report
+    };
+    let first = run();
+    let second = run();
+    fs::remove_dir_all(&root).unwrap();
+    assert_eq!(first, second);
+    assert_eq!(first["cases"], 1);
+    assert_eq!(first["cards"][0]["definition"], "lea.lightning_bolt");
+    let spell = &first["cards"][0]["abilities"][0];
+    assert_eq!(spell["kind"], "spell");
+    assert_eq!(spell["status"], "resolved");
+    assert_eq!(spell["counts"]["stacked"], 1);
+    assert_eq!(spell["counts"]["resolved"], 1);
+}
+
+#[test]
+fn coverage_cli_rejects_an_unknown_set_before_writing_a_report() {
+    use std::process::Command;
+
+    let path = std::env::temp_dir().join(format!("unknown-set-{}.json", std::process::id()));
+    let output = Command::new(env!("CARGO_BIN_EXE_semantic_conformance"))
+        .args([
+            "coverage",
+            "--sets",
+            "lea,unknown",
+            "--seed",
+            "24301",
+            "--max-commands",
+            "1",
+            "--report",
+        ])
+        .arg(&path)
+        .arg("--failure-dir")
+        .arg(path.with_extension("failures"))
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("unknown set"));
+    assert!(!path.exists());
+}

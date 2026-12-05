@@ -995,3 +995,14 @@ events renumbered by catalog definition ID.
 Keep the saved Replay browser proof and use its position counter to wait for
 each seek. The failed run reached the following human decision while capturing
 the bot's search table. Both themes pass with each seek awaited.
+
+## MTG-605 first sweep
+
+Use one admitted 60-card deck per seat with the selected card replacing
+one Plains. Keep both opening hands, move the card to the hand and move
+one of each basic land onto that same seat's battlefield. Back faces and
+meld results enter only through play in this pass. Record the actual deck
+lists and edits so replay is independent of future generator changes.
+
+Exercise injected failures through unit tests beside the shared case runner.
+The integration tests exercise the unmodified CLI against catalog cards.

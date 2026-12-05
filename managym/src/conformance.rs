@@ -15,7 +15,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
-    panic::{catch_unwind, AssertUnwindSafe},
     path::{Path, PathBuf},
 };
 
@@ -29,9 +28,17 @@ use crate::{
         content_pack::default_content_pack,
         setups::{authored_setup, AuthoredSetup},
     },
-    flow::{game::Game, search::mix_seed},
+    flow::game::Game,
     state::player::PlayerConfig,
 };
+
+mod bounded;
+mod coverage;
+mod invariants;
+
+use bounded::replay_failure_receipt;
+pub use bounded::{fuzz, FailureReceipt, Start, DEFAULT_CASE_TIMEOUT_MS};
+pub use coverage::{coverage, CoverageScope, CoverageSummary};
 
 pub const CONTRACT_ID: &str = "manabot.semantic-kernel-conformance.v1";
 pub const SCHEMA_VERSION: u32 = 2;
@@ -229,23 +236,6 @@ pub struct Evidence {
     pub phase_mismatches: Vec<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FailureReceipt {
-    pub schema_version: u32,
-    pub contract_id: String,
-    pub content_digest: String,
-    pub reference: String,
-    pub optimized: String,
-    pub orientation: Orientation,
-    pub game_seed: u64,
-    pub choice_seed: u64,
-    pub max_commands: usize,
-    pub failing_step: usize,
-    pub action_tape: Vec<Value>,
-    pub last_matching_checkpoint: Option<Checkpoint>,
-    pub error: String,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(untagged)]
 enum ReplayReceipt {
@@ -274,7 +264,10 @@ struct ConformancePair {
 
 impl ConformancePair {
     fn new(orientation: Orientation, game_seed: u64) -> Result<Self, String> {
-        let configs = player_configs(orientation)?;
+        Self::from_configs(player_configs(orientation)?, game_seed)
+    }
+
+    fn from_configs(configs: Vec<PlayerConfig>, game_seed: u64) -> Result<Self, String> {
         let mut reference = Game::new(configs.clone(), game_seed, false);
         let optimized = Game::new(configs, game_seed, true);
         normalize_reference(&mut reference)?;
@@ -427,16 +420,11 @@ fn validate_spec(spec: &CaseSpec) -> Result<(), String> {
     Ok(())
 }
 
-fn generate_case_internal(
-    spec: &CaseSpec,
-    action_tape: &mut Vec<Value>,
-    last_matching_checkpoint: &mut Option<Checkpoint>,
-) -> Result<ReplayCase, String> {
+pub fn generate_case(spec: &CaseSpec) -> Result<ReplayCase, String> {
     validate_spec(spec)?;
     let setup = spec.orientation.setup()?;
     let mut pair = ConformancePair::new(spec.orientation, spec.game_seed)?;
     let initial_checkpoint = pair.checkpoint()?;
-    *last_matching_checkpoint = Some(initial_checkpoint.clone());
     let mut rng = ChaCha8Rng::seed_from_u64(spec.choice_seed);
     let mut commands = Vec::new();
 
@@ -453,9 +441,7 @@ fn generate_case_internal(
         let diagnostic_index = rng.gen_range(0..action_count);
         let (prompt_kind, action_type, action) =
             selected_action(&pair.optimized, diagnostic_index)?;
-        action_tape.push(action.clone());
         let checkpoint = pair.apply_semantic_action(&action)?;
-        *last_matching_checkpoint = Some(checkpoint.clone());
         commands.push(ReplayCommand {
             diagnostic_index,
             prompt_kind,
@@ -488,10 +474,6 @@ fn generate_case_internal(
         outcome,
         final_checkpoint,
     })
-}
-
-pub fn generate_case(spec: &CaseSpec) -> Result<ReplayCase, String> {
-    generate_case_internal(spec, &mut Vec::new(), &mut None)
 }
 
 pub fn replay_case(case: &ReplayCase) -> Result<(), String> {
@@ -829,163 +811,6 @@ fn panic_message(payload: Box<dyn std::any::Any + Send>) -> String {
     } else {
         "non-string panic payload".to_string()
     }
-}
-
-fn failure_path(directory: &Path, case_index: usize, receipt: &FailureReceipt) -> PathBuf {
-    directory.join(format!(
-        "case-{case_index:04}-game-{}-choice-{}.json",
-        receipt.game_seed, receipt.choice_seed
-    ))
-}
-
-fn persist_fuzz_failure(
-    failure_directory: &Path,
-    case_index: usize,
-    spec: &CaseSpec,
-    action_tape: Vec<Value>,
-    last_matching_checkpoint: Option<Checkpoint>,
-    message: String,
-) -> Result<String, String> {
-    let receipt = FailureReceipt {
-        schema_version: SCHEMA_VERSION,
-        contract_id: CONTRACT_ID.to_string(),
-        content_digest: default_content_pack().content_digest(),
-        reference: REFERENCE_ID.to_string(),
-        optimized: OPTIMIZED_ID.to_string(),
-        orientation: spec.orientation,
-        game_seed: spec.game_seed,
-        choice_seed: spec.choice_seed,
-        max_commands: spec.max_commands,
-        failing_step: action_tape.len().saturating_sub(1),
-        action_tape,
-        last_matching_checkpoint,
-        error: message.clone(),
-    };
-    let path = failure_path(failure_directory, case_index, &receipt);
-    atomic_write_json(&path, &receipt).map_err(|write_error| {
-        format!(
-            "fuzz case failed: {message}; additionally could not persist {}: {write_error}",
-            path.display()
-        )
-    })?;
-    Ok(format!(
-        "fuzz case {case_index} failed: {message}; replay {}",
-        path.display()
-    ))
-}
-
-pub fn fuzz(
-    seed: u64,
-    cases: usize,
-    max_commands: usize,
-    failure_directory: &Path,
-) -> Result<FuzzSummary, String> {
-    if cases == 0 || max_commands == 0 || max_commands > 2_000 {
-        return Err(
-            "fuzz cases and max_commands must be within bounded nonzero limits".to_string(),
-        );
-    }
-    let mut total_commands = 0;
-    for case_index in 0..cases {
-        let orientation = match case_index % 6 {
-            0 => Orientation::UrLessonsVsGwAllies,
-            1 => Orientation::GwAlliesVsUrLessons,
-            2 => Orientation::ElementalLeftVsRight,
-            3 => Orientation::ElementalRightVsLeft,
-            4 => Orientation::SacrificeLeftVsRight,
-            _ => Orientation::SacrificeRightVsLeft,
-        };
-        let spec = CaseSpec {
-            id: format!("fuzz-{case_index:04}"),
-            orientation,
-            game_seed: mix_seed(seed, case_index as u64 * 2),
-            choice_seed: mix_seed(seed, case_index as u64 * 2 + 1),
-            max_commands,
-        };
-        let mut action_tape = Vec::new();
-        let mut last_matching_checkpoint = None;
-        let result = catch_unwind(AssertUnwindSafe(|| {
-            generate_case_internal(&spec, &mut action_tape, &mut last_matching_checkpoint)
-        }));
-        match result {
-            Ok(Ok(case)) => total_commands += case.commands.len(),
-            Ok(Err(message)) => {
-                return Err(persist_fuzz_failure(
-                    failure_directory,
-                    case_index,
-                    &spec,
-                    action_tape,
-                    last_matching_checkpoint,
-                    message,
-                )?);
-            }
-            Err(payload) => {
-                return Err(persist_fuzz_failure(
-                    failure_directory,
-                    case_index,
-                    &spec,
-                    action_tape,
-                    last_matching_checkpoint,
-                    format!("panic: {}", panic_message(payload)),
-                )?);
-            }
-        }
-    }
-    Ok(FuzzSummary {
-        cases,
-        commands: total_commands,
-    })
-}
-
-fn replay_failure_receipt(path: &Path, receipt: &FailureReceipt) -> Result<String, String> {
-    if receipt.schema_version != SCHEMA_VERSION || receipt.contract_id != CONTRACT_ID {
-        return Err("unsupported failure receipt contract".to_string());
-    }
-    if receipt.content_digest != default_content_pack().content_digest()
-        || receipt.reference != REFERENCE_ID
-        || receipt.optimized != OPTIMIZED_ID
-    {
-        return Err("failure receipt content or executor identity drift".to_string());
-    }
-    let spec = CaseSpec {
-        id: "failure-replay".to_string(),
-        orientation: receipt.orientation,
-        game_seed: receipt.game_seed,
-        choice_seed: receipt.choice_seed,
-        max_commands: receipt.max_commands,
-    };
-    let mut action_tape = Vec::new();
-    let mut last_matching_checkpoint = None;
-    let result = catch_unwind(AssertUnwindSafe(|| {
-        generate_case_internal(&spec, &mut action_tape, &mut last_matching_checkpoint)
-    }));
-    let observed_error = match result {
-        Ok(Ok(_)) => {
-            return Err(format!(
-                "{} no longer reproduces: {}",
-                path.display(),
-                receipt.error
-            ));
-        }
-        Ok(Err(message)) => message,
-        Err(payload) => format!("panic: {}", panic_message(payload)),
-    };
-    let failing_step = action_tape.len().saturating_sub(1);
-    if action_tape != receipt.action_tape
-        || last_matching_checkpoint != receipt.last_matching_checkpoint
-        || failing_step != receipt.failing_step
-        || observed_error != receipt.error
-    {
-        return Err(format!(
-            "{} failure reproduction drifted\nexpected_step={}\nactual_step={failing_step}\nexpected_error={}\nactual_error={observed_error}",
-            path.display(),
-            receipt.failing_step,
-            receipt.error
-        ));
-    }
-    Ok(format!(
-        "reproduced fuzz failure at step {failing_step}: {observed_error}"
-    ))
 }
 
 pub fn replay_receipt(path: &Path) -> Result<String, String> {

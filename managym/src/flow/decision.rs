@@ -743,6 +743,8 @@ pub struct PendingManaBonus {
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub source: ObjectId,
     pub output: crate::state::card::TriggeredManaOutput,
+    #[serde(skip)]
+    pub(crate) printed_index: Option<usize>,
 }
 
 /// The zone a card selection draws from and the predicate its candidates
@@ -2905,6 +2907,17 @@ impl Game {
         }
         .map(|source| self.mana_origin(source));
         self.state.mana_pool_mut(player).add(mana, origin);
+        if let Some(sink) = &mut self.ability_coverage {
+            let key = match production {
+                ManaProduction::Output { source, .. } => {
+                    source.and_then(|object| sink.mana_output.remove(&object))
+                }
+                ManaProduction::Bonus { .. } => sink.mana_bonus.take(),
+            };
+            if let Some(key) = key {
+                sink.mana(key);
+            }
+        }
         // The output is produced: its triggered mana abilities
         // trigger now (CR 106.12a) and resolve at once (CR 605.4a).
         let next = match production {
