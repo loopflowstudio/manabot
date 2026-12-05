@@ -524,7 +524,7 @@ In a fresh size-16 checkpoint profile, 32 of 54 search samples were in
 `PaymentModel::witness` or its callees. Nine were in `cost_coverable`,
 which scans every remaining source to compute an optimistic supply bound.
 
-**Next pass.** In `managym/src/flow/mana.rs`, probe ending
+**Slice 13 target.** In `managym/src/flow/mana.rs`, probe ending
 `PaymentModel::cost_coverable` as soon as the accumulated usable total and
 color upper bounds cover the current cost. Additional sources can only
 increase those bounds. The ordinary search must still construct the first
@@ -535,6 +535,42 @@ same outputs, all six witness digests and ordered transitions. Check the
 curated pair for the cost of checking the bound earlier on smaller boards.
 Raw review outputs and CPU samples are in
 `.cache/mtg711-perf/review-46cf5dde77/`.
+
+### Slice 13 — stop the per-cost source scan once both bounds cover the cost
+
+Slice commit `5f2e7f6d0d`. Pass start `d8cd13abf2` has the engine sources
+of `ac7d593615`. A prefix
+of the sources can already supply enough usable units and cover the current
+pips in the optimistic pool. Later sources can only increase those bounds.
+The witness search still has every source and mode in its original order.
+
+On the M4 Max, each full release `bench_states` process ran the Blitzball
+recipe at one size with `--locked --features benchmark` and default workspace
+members. The scan measurements come from a separate postcombat trace of
+seven root offers in four worlds. That driver counted each source slot
+visited and timed the bound calls. The release timings used no scan clocks.
+
+| Size | Full recipe instructions, base → candidate | Change | Postcombat bound calls | Source slots, base → candidate | Time in bound, base → candidate |
+|---:|---:|---:|---:|---:|---:|
+| 4 | 587,721,633 → 584,941,657 | −0.47% | 3,877 | 38,759 → 27,790 | 0.354 → 0.272 ms |
+| 8 | 949,950,895 → 913,226,256 | −3.87% | 6,411 | 115,610 → 68,817 | 0.979 → 0.589 ms |
+| 16 | 2,471,811,660 → 2,286,372,042 | −7.50% | 15,507 | 527,764 → 303,255 | 3.992 → 2.280 ms |
+
+The table uses the second pair, run candidate first at each size. The first
+pair gave −1.31%, −3.84% and −7.41%. The size-4 process totals varied more
+between pairs than the saving within either pair. Both versions matched
+slice 12 on all 54 rows, including work counters, all six search witness
+digests and the three full recipe digests. All 420 traced transitions matched
+byte for byte. The scan costs less per call. Postcombat witness calls still
+grow from 7,021 to 16,557 between sizes 8 and 16.
+
+Default uninstrumented release `bench_steps` retired 35,710,525,508 →
+35,715,125,100 instructions (+0.01%) with identical digest, 115,897 steps
+and 512 uncapped games. `bench_search` retired 658,034,533,703 →
+657,715,915,493 (−0.05%) with identical action counts at all 120 decisions,
+score digests, simulation totals and zero cap hits. Peak RSS stayed below
+48 MiB in all full-recipe and curated runs. Raw results, the trace comparison
+and the separate scan instrumentation are in `.cache/mtg711-perf/slice13/`.
 
 ## Review targets
 

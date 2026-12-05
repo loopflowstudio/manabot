@@ -179,3 +179,11 @@ whole-branch comparison and `35ad17d1b7` for the free-tap comparison. The
 measured candidate `ac7d593615` and review head `46cf5dde77` have identical
 engine sources. Use the existing size-16 checkpoint driver to sample the
 postcombat search separately from setup (expected peak RSS below 64 MiB).
+
+## MTG-711 source scan comparison
+
+Use the slice 12 release binaries for the comparison with `ac7d593615`.
+Pass start `d8cd13abf2` changes only review notes since that engine revision.
+Run the full Blitzball recipe and the curated workloads serially on the M4
+Max (expected peak RSS below 64 MiB). Count source visits and time the scan
+in a separate postcombat trace so the clocks stay outside the release comparison.

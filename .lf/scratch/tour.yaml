@@ -1,11 +1,11 @@
-at: ac7d5936156c2ef20097a5eed5adb0c3e65ecd78
+at: 5f2e7f6d0dad85f0adc35bbb8fa1425f8cad5f78
 first:
   - path: scratch/plan.md
-    why: FIN outcomes and free tap instruction counts
+    why: FIN outcomes, scan measurements and witness parity
   - path: managym/src/flow/mana.rs
-    why: Free taps preserve the first executable payment witness
+    why: Stop the optimistic scan before constructing the witness
   - path: managym/src/flow/mana/tests.rs
-    why: Compare complete witnesses with ordinary activation search
+    why: Usable totals, required colors and complete witnesses
   - path: managym/cards/src/fin.rs
     why: The FIN cohort, grouped by what the cards do
   - path: managym/cards/src/ogw.rs
