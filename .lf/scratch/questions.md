@@ -481,3 +481,8 @@ main's new ledger rows, preserving the existing row order.
 - Conditional player rules (`ControllerHas.condition`) and flash permissions are asked live at read time rather than evaluated while building the LayerBoard, matching "runtime conditions are evaluated by consumers". Reversible if a hot path shows up in Engine Budget.
 - `TriggersAdditionalTime` takes a bare `StaticScope` (no condition) until a card needs one.
 - Restriction `unless` conditions now get the source object (needed for "two or more other Wolves"); The Lion-Turtle's sourceless condition reads the same.
+
+## Slice 6 choices
+
+- The Notary Hobbits' "if they're not a token" is `Condition::SourceMatches(nontoken)` as an intervening if; the token copies' own entries create nothing.
+- `verify_plan.py` ran on the default merge base (31a2adc5c3) rather than `196824659b`, which would include main's merged Scene changes.

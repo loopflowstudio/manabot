@@ -262,37 +262,9 @@ Ordered **riskiest primitive first**, sized for ~30–50 minutes of implementati
 - Doubling a departed creature's dies trigger reads the Equipment's attachment, which persists until SBAs; if the Staff leaves simultaneously with the creature (a wrath), its doubling is not counted (CR 603.10a look-back of the static is not modeled).
 - Advice and recorded-decisions schema checks are Python-side; deferred to CI with pinned-pilot drift, `verify_plan.py`, `public_api.py check` and Engine Budget.
 
-### Slice 6 — Direct composition batch (16 cards), synergies & final handoff checks
+### Slice 6 — done in `cebd0072c3`, `a1c992552f` (16 direct-composition cards, 32 Scryfall rows, Academy digests)
 
-- **Cards (16):** `An Unexpected Party // At the Door`, `Beorn's Hospitality`, `Down in the Valley`, `Dwarven Mattock`, `Enchanted River's Grasp`, `Galion, Elvenking's Butler`, `Gollum the Abandoned`, `Great Ugly-Looking Goblin // Clap! Snap!`, `Gundabad Opportunist`, `Iron Hills Stalwart`, `Mirkwood Pathmaker`, `Moment of Glory`, `Plunder the Trollshaws`, `Snowslope Hunter`, `The Notary Hobbits`, `Tidings of War`.
-- **Catalog, fixtures & coverage hygiene:**
-  - Append all 32 new HOB cards to `managym/tests/fixtures/scryfall_cards.json` (text append, preserving duplicate-name rows).
-  - Remove all 32 admitted & verified Oracle IDs from `.lf/wave/coverage/review.jsonl`.
-  - Rebuild and atomically install `_managym.*.so` (CPython 3.13) and refresh Academy fixtures with `uv run --extra dev python scripts/refresh_academy_fixtures.py`.
-- **Obsolete symbols deleted:** None (pure card additions + `review.jsonl` row removals).
-- **Surfaces touched:** `managym/cards/src/hob.rs`, `managym/cards/tests/cards/hob.rs`, `managym/tests/fixtures/scryfall_cards.json`, `.lf/wave/coverage/review.jsonl`, Academy fixture digests.
-- **Verification & Card-batch handoff checks ([docs/development.md](../../docs/development.md#card-batch-handoff-checks)):**
-  - Card test roots & exhaustive observability witness:
-    ```sh
-    (cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test hob --test catalog --test observability)
-    (cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --test-threads 2 -p managym-cards --test observability -E 'test(observability::every_effect_variant_reaches_the_learning_tokens)')
-    ```
-  - Required handoff checks (record tested commit and results in this plan):
-    ```sh
-    (cd managym && cargo test --test conformance_tests)
-    (cd managym && cargo test -p managym-cards --test catalog scryfall::)
-    (cd managym && cargo test -p managym-engine --lib state_edit)
-    ```
-  - Rebuild and atomically install native extension, then run from repo root:
-    ```sh
-    uv run --no-project python scripts/card_tests.py
-    uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q
-    uv run --extra dev pytest tests/model/test_input_scales.py -q
-    uv run --extra dev pytest tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_record_coverage.py -q
-    uv run --extra dev pytest tests/model/test_pinned_pilot.py tests/model/test_checkpoint_binding.py -q
-    uv run python scripts/cards/coverage.py report --set hob --missing
-    ```
-    (Verify HOB missing drops from 82 to 50 — the 48 MTG-705 cards + any unremoved HOB 2 rows — and 0 missing for all 32 MTG-707 cards.)
+Helpers `lands_you_control_pt`, `if_cast_from_graveyard`, `hob_flashback_spell`; 11 directed hob tests (Hospitality dies as 0/0 under River's Grasp). Handoff checks on `a1c992552f`, all passing: hob/catalog/observability roots, effect-variant witness, `conformance_tests`, `catalog scryfall::`, `state_edit`, release cp313 extension rebuilt, `card_tests.py`, text_observation labels, input_scales, effect_vocabulary/admission/record_coverage, pinned_pilot (zero drift) + checkpoint_binding, `public_api.py check`, `coverage.py report --set hob --missing` = 48 (all MTG-705), Academy fixtures refreshed, `verify_plan.py run` (merge base 31a2adc5c3, whole Task diff) verified in 332 s. Open: Gollum ETB whole-ability fizzle when its only target leaves is untested; Engine Budget and full debug suite go to CI.
 
 ---
 
