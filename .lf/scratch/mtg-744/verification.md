@@ -13,18 +13,42 @@ matched for the two native decisions (post-cast and opening).
 | Logits | `a10e0def7ae531ff8e67c20877b285f80f38840d211faf1cd506e195df618a8e` |
 | Values | `6fe46bfa4102afe885353136e69f15e90c7c1cbaa8773a1963670df508b79598` |
 
-Run from the repository root with the checkout's installed engine:
+This historical receipt used the native Scene ABI from `5f44ebdc48`.
+Reproduce it with that revision's engine and the probe from `f8acd8e1aa`.
+The frame-aware native ABI carries additional tables.
+
+## Frame-aware checkpoint
+
+The `31a2adc5c3` writer and synced `0e0055e996` reader matched every CPU
+logit and value bit with Torch 2.15.0 on the M4 Max. The reader consumed the
+native table bytes saved by the writer. Both models were trained for one Adam
+step with active messages in both directions.
+
+| Bytes | Frames off SHA-256 | Frames on SHA-256 |
+| --- | --- | --- |
+| Checkpoint | `64ae58e776130077e55423a50949e737546134748dccfde4703cf09433e83e24` | `fda7303fb11f108cd18cb7271b0fbe0a26d368460aa87e3c789be1d0c2a4802b` |
+| Native rows | `0f84401e988dd4024b9688dfde78bcd63a4df01bfa73aaabe6ff6569f53c4ee0` | `905870c25590c9e519a50bdb3f6cffc477befff2ba6e432f813f459d09950d75` |
+| Logits | `98e3571ad19ffacaceec6057d2bc14b0467d250af18f63496f3acbe4608dfd95` | `45c5b6d9281b15f7c461dc7a9b525bf5df4f918f80cea2c38e9911595d66f73d` |
+| Values | `1cdb7f01ed42489c008e31f16958bd2a088b29a1352476ecd26b30aec472cffb` | `269269fb6a910e01eb9cafe303a26883fe781e61b828406723aa1cc4d0972f16` |
+
+Run from the repository root with the synced native engine installed:
 
 ```sh
 set -e
 fixture_root=$(mktemp -d)
 trap 'rm -r -- "$fixture_root"' EXIT
 mkdir "$fixture_root/base"
-git archive 5f44ebdc4834886f0618a8a5c3abe1e1e563fdea manabot | tar -x -C "$fixture_root/base"
+git archive 31a2adc5c3 manabot | tar -x -C "$fixture_root/base"
 probe=.lf/scratch/mtg-744/scene_checkpoint_parity.py
-PYTHONPATH="$fixture_root/base:$PWD" uv run --no-sync python "$probe" capture "$fixture_root/fixture"
-PYTHONPATH="$PWD" uv run --no-sync python "$probe" compare "$fixture_root/fixture"
+for layout in off on; do
+    set --
+    if [ "$layout" = on ]; then set -- --card-frames; fi
+    PYTHONPATH="$fixture_root/base:$PWD" uv run --no-sync python "$probe" capture "$fixture_root/$layout" "$@"
+    PYTHONPATH="$PWD" uv run --no-sync python "$probe" compare "$fixture_root/$layout" "$@"
+done
 ```
+
+## Pass 1 checks
 
 Direct embedding-bag pooling matched CPU forward scores on the overlapping
 spans fixture. Its backward changed 15 of 352 entries by up to
@@ -45,5 +69,5 @@ vector replay. The package-boundary run's sole failure was a missing FastAPI
 dependency. That check passed after the locked development extras were added.
 `uv run --no-sync python scripts/public_api.py check` passed.
 
-CUDA parity, operation attribution and paired timing are pending. This pass
-used USD 0.00 in GPU rentals.
+This pass used USD 0.00 in GPU rentals. See [Blackwell evidence](blackwell.md)
+for the matched-weight CUDA comparison.
