@@ -25,7 +25,7 @@ use crate::{
     flow::{
         decision::{
             pile_members, Decision, DecisionBranch, EffectFrame, FrameCompletion, ResolutionRef,
-            RetainedDeparture, SpendCompletion,
+            RetainedDeparture, SelectionDomain, SpendCompletion,
         },
         event::GameEvent,
         game::{ActivationSource, CastChoices, DivisionParent, Game, PendingChoice},
@@ -132,6 +132,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "ability",
     "activation source",
     "accepted instructions",
+    "amassed",
     "can proliferate",
     "cards drawn this way",
     "chosen resolution value",
@@ -194,6 +195,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "damaged",
     "damaged player",
     "discard from hand",
+    "draw",
     "discards remaining",
     "effect execution",
     "end batch",
@@ -891,9 +893,9 @@ impl<'a> Projection<'a> {
                         ..*cast
                     },
                 );
-                if let Some(crate::flow::cast_permission::PlayRoute::GraveyardType {
+                if let Some(crate::flow::cast_permission::PlayRoute::Static {
                     source,
-                    kind,
+                    kind: Some(kind),
                     ..
                 }) = cast.route
                 {
@@ -1285,6 +1287,10 @@ impl<'a> Projection<'a> {
                     self.field("life change", &(player, delta));
                     self.note(|| format!("Player {} life change {delta}", player.0));
                 }
+                ProposedEvent::Draw { player, draw_step } => {
+                    self.field("draw", &(player, draw_step));
+                    self.summary(|| format!("Pending: player {} draws a card.", player.0));
+                }
                 ProposedEvent::CounterChange {
                     provenance,
                     target,
@@ -1444,13 +1450,15 @@ impl<'a> Projection<'a> {
                 actor,
                 grantee,
                 source,
-                grant,
+                until,
+                terms,
             } => {
                 let rules = EventBinding::ExileLinked {
                     actor: *actor,
                     grantee: *grantee,
                     source: None,
-                    grant: grant.clone(),
+                    until: *until,
+                    terms: terms.clone(),
                 };
                 self.field("bind result", &rules);
                 if let Some(source) = source {
@@ -1862,6 +1870,9 @@ fn project_frame(out: &mut Projection<'_>, effect: &EffectFrame, following: &[Re
     out.objects("this way", &effect.this_way);
     out.objects("damaged", &effect.damaged);
     out.objects("created", &effect.created);
+    if let Some(army) = effect.amassed {
+        out.objects("amassed", &[army]);
+    }
     if let Some(source) = &effect.selected_from {
         out.field("selection domain", source);
     }
@@ -1971,14 +1982,14 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
         }
         Decision::SelectCards {
             pool,
-            inspected,
+            from,
             selected,
             min,
             max,
             walk,
             ..
         } => {
-            if *inspected {
+            if matches!(from, Some(SelectionDomain::LibraryTop(_))) {
                 out.object_ids("inspected", pool);
             }
             if let Some(walk) = walk {
@@ -2118,21 +2129,6 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
             // offer aliases. Keep the existing policy field and reference order.
             out.object_id_fields("ordered copy recipients", &recipients[..*next]);
             out.object_ids("remaining copy recipients", &recipients[*next..]);
-        }
-        Decision::LookAndSelect {
-            random_order,
-            reveal,
-            to_battlefield,
-            looked,
-            predicate,
-            selected,
-            min_select,
-            max_select,
-            ..
-        } => {
-            out.object_ids("inspected", looked);
-            out.field("selection", &(predicate, selected, min_select, max_select));
-            out.field("placement", &(random_order, reveal, to_battlefield));
         }
         Decision::Payment(progress) | Decision::Behold(progress) => {
             out.field("remaining payment", &progress.owed);
@@ -2324,14 +2320,15 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
             zone,
             predicate,
             up_to,
-            grant,
+            until,
+            terms,
             grantee,
             source,
             ..
         } => {
             out.field(
                 "linked exile",
-                &(owner, zone, predicate, up_to, grant, grantee),
+                &(owner, zone, predicate, up_to, until, terms, grantee),
             );
             if let Some(source) = source {
                 out.object("linked source", *source);
@@ -2361,7 +2358,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
                     out.field("cast predicate", &offer.predicate);
                 }
             }
-            if offer.exile_instead_of_graveyard {
+            if offer.leave_stack == crate::state::permission::LeaveStack::ExileInsteadOfGraveyard {
                 out.field("exile instants and sorceries", &true);
             }
             for limit in [offer.below, offer.budget].into_iter().flatten() {
@@ -2926,6 +2923,7 @@ mod tests {
                 source_transforms: 0,
                 targets: Vec::new(),
                 target_req_indices: Vec::new(),
+                target_divisions: Vec::new(),
                 context: None,
                 player: None,
                 kicked: false,

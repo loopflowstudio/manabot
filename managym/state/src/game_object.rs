@@ -8,7 +8,7 @@ use std::{collections::BTreeMap, num::NonZeroU32, sync::Arc};
 
 use super::zone::ZoneType;
 use super::{
-    ability::{Effect, TargetSpec},
+    ability::{Effect, ObjectSelector, TargetSpec},
     card::{CardDefId, PrintedCharacteristics, SpellProfile},
     mana::ManaCost,
 };
@@ -1240,7 +1240,10 @@ impl PrintedCharacteristics {
             return None;
         }
         self.spell_effects.iter().find_map(|effect| match effect {
-            Effect::AttachSourceTo { what } => what.target_spec(),
+            Effect::Attach {
+                attachment: ObjectSelector::This,
+                what,
+            } => what.target_spec(),
             _ => None,
         })
     }

@@ -20,12 +20,14 @@ use crate::{
     experience::PresentationRule,
     flow::game::Game,
     state::{
-        card::{CardDefId, Keyword, Keywords, PrintedCharacteristics},
-        effect::{Affected, ContinuousEffect, EffectDuration, Modification},
+        card::{CardDefId, Keyword, Keywords, PrintedCharacteristics, StaticAbility},
+        effect::{Affected, ContinuousEffect, EffectDuration, MaxHandSize, Modification},
         game_object::{ObjectId, PermanentId, PlayerId},
         mana::Color,
     },
 };
+
+use super::turn::StepKind;
 
 impl Game {
     /// Record a continuous effect with a new timestamp. Every object in a set
@@ -42,7 +44,7 @@ impl Game {
     }
 
     /// [`Game::apply_continuous`], naming the exact source object a
-    /// `WhileYouControlSource` duration follows.
+    /// source-bound duration follows.
     pub(crate) fn record_continuous(
         &mut self,
         source: Option<ObjectId>,
@@ -60,6 +62,13 @@ impl Game {
                     .and_then(|id| self.state.permanents[id].as_ref())
                     .is_some_and(|permanent| permanent.controller == controller)
             }) else {
+                return;
+            };
+            Some(source)
+        } else if duration == EffectDuration::WhileSourceOnBattlefield {
+            let Some(source) =
+                source_object.filter(|source| self.lookup_current_permanent(*source).is_ok())
+            else {
                 return;
             };
             Some(source)
@@ -252,34 +261,61 @@ impl Game {
             .any(|effect| effect.modification == Modification::KeepUnspentMana(color))
     }
 
-    /// Whether an effect removed `player`'s maximum hand size.
+    /// Whether a resolved effect grants `player` an unlimited hand size.
     pub fn has_no_maximum_hand_size_effect(&self, player: PlayerId) -> bool {
         self.player_effects(player)
-            .any(|effect| effect.modification == Modification::NoMaximumHandSize)
+            .any(|effect| effect.modification == Modification::MaxHandSize(MaxHandSize::Unlimited))
     }
 
     /// `player`'s maximum hand size (CR 402.2): seven, changed by every
-    /// effect that changes it and never below zero, or `None` when an effect
-    /// or static ability says they have none.
+    /// effect that changes it in timestamp order (CR 613.11), never below
+    /// zero, or `None` while the latest setting says they have none. A
+    /// later "is N" replaces an earlier "no maximum", and a change applies
+    /// only while there is a maximum to change.
     pub fn maximum_hand_size(&self, player: PlayerId) -> Option<usize> {
-        if self.has_no_maximum_hand_size_effect(player)
-            || self.has_functioning_static(Some(player), |_, ability| {
-                matches!(
-                    ability,
-                    crate::state::card::StaticAbility::NoMaximumHandSize
-                )
-            })
-        {
-            return None;
-        }
-        let delta: i32 = self
-            .player_effects(player)
-            .filter_map(|effect| match effect.modification {
-                Modification::ModifyMaxHandSize(delta) => Some(delta),
-                _ => None,
-            })
-            .sum();
-        Some((7 + delta).max(0) as usize)
+        let mut changes = Vec::new();
+        self.for_each_functioning_static(Some(player), |source, ability| {
+            let StaticAbility::ControllerHas(modification) = ability else {
+                return;
+            };
+            let Modification::MaxHandSize(change) = **modification else {
+                return;
+            };
+            let timestamp = source
+                .permanent
+                .and_then(|id| self.state.permanents[id].as_ref())
+                .map_or_else(
+                    || self.state[source.object].id,
+                    |permanent| permanent.timestamp,
+                );
+            changes.push((timestamp, change));
+        });
+        changes.extend(self.player_effects(player).filter_map(|effect| {
+            let Modification::MaxHandSize(change) = effect.modification else {
+                return None;
+            };
+            Some((effect.timestamp, change))
+        }));
+        changes.sort_by_key(|&(timestamp, _)| timestamp);
+        let maximum = changes
+            .into_iter()
+            .fold(Some(7_i64), |maximum, (_, change)| match change {
+                MaxHandSize::Set(size) => Some(i64::from(size)),
+                MaxHandSize::Adjust(delta) => maximum.map(|size| size + i64::from(delta)),
+                MaxHandSize::Unlimited => None,
+            });
+        maximum.map(|size| size.max(0) as usize)
+    }
+
+    /// Whether `player` skips `step` of their turns ("Skip your draw step",
+    /// CR 614.10).
+    pub(crate) fn skips_step(&self, player: PlayerId, step: StepKind) -> bool {
+        let Some(step) = super::triggers::turn_step(step) else {
+            return false;
+        };
+        self.has_functioning_static(Some(player), |_, ability| {
+            *ability == crate::state::card::StaticAbility::SkipStep(step)
+        })
     }
 
     /// Whether damage can be prevented: no effect says it can't (CR 615.12).
@@ -480,12 +516,16 @@ impl Game {
     }
 
     /// CR 400.7: the object that left is a new object; effects on it end,
-    /// as do effects lasting while their controller controls it.
+    /// as do effects lasting while it remains on the battlefield or while
+    /// their controller controls it.
     pub(crate) fn end_effects_on(&mut self, object: ObjectId) {
         self.end_effects(|effect| {
             effect.affects_object(object)
-                || (effect.duration == EffectDuration::WhileYouControlSource
-                    && effect.source_object == Some(object))
+                || (matches!(
+                    effect.duration,
+                    EffectDuration::WhileYouControlSource
+                        | EffectDuration::WhileSourceOnBattlefield
+                ) && effect.source_object == Some(object))
         });
     }
 

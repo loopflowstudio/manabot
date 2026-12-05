@@ -11,8 +11,9 @@ from contextlib import contextmanager
 
 import torch
 
-from manabot.backends.torch.learner import Learner, apply_matmul_precision
+from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.precision import apply_matmul_precision
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.observation import FACT_KINDS, ObservationSpace
 from manabot.infra.config import ModelConfig
@@ -94,6 +95,18 @@ def create_scene_policy(space: SceneSpace, config: SceneConfig) -> ScenePolicy:
         card_frames=config.card_frames,
         space=space,
     )
+
+
+def prepare_teacher(
+    agent: ActorCritic,
+    device: str,
+    *,
+    compile_forward: bool = True,
+) -> ActorCritic:
+    """Place a frozen kickstarting teacher on `device` and opt into CUDA compilation."""
+    teacher = agent.to(device).eval()
+    teacher._compile_forward = compile_forward and torch.device(device).type == "cuda"
+    return teacher
 
 
 @contextmanager

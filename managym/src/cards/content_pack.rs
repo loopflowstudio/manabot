@@ -27,7 +27,7 @@ use crate::state::{
     ability::{Ability, PaymentCost},
     card::{
         CardDefId, CardDefinition, CardSets, CastOption, EmblemDefinition, MeldResultDefinition,
-        ObjectDefinition, PrintedCharacteristics, SpellProfile, TokenDefinition,
+        ObjectDefinition, PrintedCharacteristics, SpellProfile, StaticAbility, TokenDefinition,
     },
     game_object::{
         CopiableValues, Object, ObjectKind, ObjectLki, PlayerId, PublicId, TransformingFaces,
@@ -394,10 +394,15 @@ impl ContentPack {
         self.names.take();
         self.digest.take();
         self.public_definitions.take();
-        if let Some(ward_cost) = definition.ward().cloned() {
+        let keyword_triggers: Vec<Ability> = definition
+            .statics
+            .iter()
+            .flat_map(StaticAbility::keyword_triggers)
+            .collect();
+        if !keyword_triggers.is_empty() {
             Arc::make_mut(&mut definition.printed)
                 .abilities
-                .push(Ability::ward(ward_cost));
+                .extend(keyword_triggers);
         }
         let definition_id = CardDefId(
             self.rows

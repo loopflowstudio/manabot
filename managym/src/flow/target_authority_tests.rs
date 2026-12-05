@@ -1382,6 +1382,7 @@ fn retained_departure_spell_delayed_and_child_reflexive_keep_one_source() {
         }]),
         frequency: DelayedFrequency::Once,
         expiry: DelayedExpiry::Never,
+        x: 0,
     };
     game.move_object(bolt, ZoneType::Graveyard);
     game.fire_delayed_trigger(&delayed, None, None);

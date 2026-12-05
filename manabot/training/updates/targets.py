@@ -11,6 +11,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from manabot.env.observation import ACTION_TYPE_DIM
+from manabot.policy.credit_clock import clock_counter
 from manabot.training.learning import DampedPolicyLearning, Learning
 from manabot.training.rollout.collection import RolloutBatch, TrajectorySpan
 from manabot.training.rollout.signals import BatchSignals
@@ -171,10 +173,36 @@ def compute_batch_targets(
     rl, device = backend.rl, learner.device
     to_device, to_host = backend.arrays.from_numpy, backend.arrays.to_numpy
     batch = admitted.batch
+    policy_counter = value_counter = selection_counter = None
+    strata = None
+    selection_lambda = None
     if isinstance(learning, Learning):
         gamma, fraction = learning.gamma, learning.retained_fraction
     else:
         gamma, fraction = 1.0, 1 - learning.advantage_quantile
+        clocks = {
+            learning.policy_lambda_clock,
+            learning.value_lambda_clock,
+            learning.selection_lambda_clock,
+        }
+        action_types = None
+        if learning.filter_stratify == "action_type" or "non-pass" in clocks:
+            action_types = batch.selected_action_types(ACTION_TYPE_DIM)
+        if learning.filter_stratify == "action_type":
+            strata = action_types
+        counters = {
+            clock: clock_counter(clock, batch.clock_readings, action_types)
+            for clock in clocks
+            if clock is not None
+        }
+        policy_counter = counters[learning.policy_lambda_clock]
+        value_counter = counters[learning.value_lambda_clock]
+        if learning.selection_lambda_clock is not None and (
+            learning.selection_lambda_clock != learning.policy_lambda_clock
+            or learning.selection_lambda != learning.policy_lambda
+        ):
+            selection_counter = counters[learning.selection_lambda_clock]
+            selection_lambda = learning.selection_lambda
     cuts = batch.bootstrap_indexes()
     with backend.learner.no_grad():
         rewards = to_device(batch.rewards, device)
@@ -192,6 +220,12 @@ def compute_batch_targets(
         )
         if raw.shape[-1] != (3 if categorical else 1):
             raise ValueError("bootstrap critic width differs from the learning rule")
+
+        def gae(lam: float, counter: np.ndarray | None) -> tuple[Array, Array]:
+            return rl.transition_gae(
+                rewards, values, ends, next_value, gamma, lam, cuts, counter
+            )
+
         if categorical:
             outcomes = batch.outcome_probabilities
             if outcomes is None:
@@ -205,6 +239,7 @@ def compute_batch_targets(
                     "saved value differs from collection outcome probabilities"
                 )
             bootstrap = rl.outcome_probabilities(raw)
+            next_value = rl.expected_outcome(bootstrap)
             value_targets = rl.categorical_lambda_returns(
                 to_device(outcomes, device),
                 rewards,
@@ -212,16 +247,15 @@ def compute_batch_targets(
                 bootstrap,
                 learning.value_lambda,
                 cuts,
+                counter=value_counter,
             )
-            next_value = rl.expected_outcome(bootstrap)
         else:
             bootstrap = next_value = raw.squeeze(-1)
-            _, value_targets = rl.transition_gae(
-                rewards, values, ends, next_value, gamma, learning.value_lambda, cuts
-            )
-        advantages, _ = rl.transition_gae(
-            rewards, values, ends, next_value, gamma, learning.policy_lambda, cuts
-        )
+            _, value_targets = gae(learning.value_lambda, counter=value_counter)
+        advantages, _ = gae(learning.policy_lambda, counter=policy_counter)
+        selection_advantages = None
+        if selection_lambda is not None:
+            selection_advantages, _ = gae(selection_lambda, counter=selection_counter)
         groups = grouped_roots(batch)
         if groups:
             host_advantages = to_host(advantages).copy()
@@ -236,7 +270,17 @@ def compute_batch_targets(
             )
             advantages = to_device(host_advantages, device)
             value_targets = to_device(host_targets, device)
+            if selection_advantages is not None:
+                # Both traces rank grouped roots by the same leave-one-out return.
+                roots = [span.start for group in groups for span in group]
+                host_selection = to_host(selection_advantages).copy()
+                host_selection[roots] = host_advantages[roots]
+                selection_advantages = to_device(host_selection, device)
         rl.require_finite("nonfinite_advantages", advantages=advantages)
+        if selection_advantages is not None:
+            rl.require_finite(
+                "nonfinite_selection_advantages", advantages=selection_advantages
+            )
         rl.require_finite("nonfinite_value_targets", targets=value_targets)
         expected = rl.expected_outcome(value_targets) if categorical else value_targets
         residuals = expected - values
@@ -251,12 +295,13 @@ def compute_batch_targets(
         retained, sources = select_sources(
             backend,
             device,
-            advantages,
+            advantages if selection_advantages is None else selection_advantages,
             eligible,
             batch.episode_source,
             learning.filter_kind,
             fraction,
             learning.min_advantage,
+            action_types=strata,
         )
         selected = np.zeros(batch.actions.shape, bool)
         selected.flat[retained] = True

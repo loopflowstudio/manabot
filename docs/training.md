@@ -1595,7 +1595,8 @@ for warm-Adam forks.
 [Checkpoint binding rules](observation-and-model.md#what-a-checkpoint-is-bound-to)
 
 Before installing the learner tensors from a rolling save, resume validates
-model settings, learning settings (`Counts.learning`), saved column readings,
+model settings, learning settings (`Counts.learning`, read through the learning
+schema so older saves receive defaults for omitted fields), saved column readings,
 observation settings (compared semantically through
 `ObservationConfig.from_checkpoint` so older saves that omitted default
 observation fields still match), precision, EMA presence, lookup-buffer

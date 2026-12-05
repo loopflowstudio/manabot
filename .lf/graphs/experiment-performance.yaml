@@ -6,6 +6,6 @@
             - experiment-implement               # one measured improvement; updates scratch/plan.md and decides: next slice or review
         - experiment-performance-review          # decides: another bottleneck, or done
     - compress
-    - pr-publish
+    - review-and-publish
     - interactive: ship-review
 - graph: deliver

@@ -26,7 +26,7 @@ use crate::{
 ///
 /// Increment this before changing field inclusion, field order, ordering rules,
 /// serialization, digest algorithm, or the meaning of an encoded identity.
-pub const MATCH_STATE_HASH_VERSION: u32 = 41;
+pub const MATCH_STATE_HASH_VERSION: u32 = 42;
 
 /// A versioned BLAKE3 digest of canonical mutable match state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -124,6 +124,8 @@ struct CanonicalTurn<'a> {
     step_initialized: bool,
     turn_based_actions_complete: bool,
     cleanup_priority: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    active_drew_this_step: bool,
 }
 
 impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
@@ -161,6 +163,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             step_initialized: turn.step_initialized,
             turn_based_actions_complete: turn.turn_based_actions_complete,
             cleanup_priority: turn.cleanup_priority,
+            active_drew_this_step: turn.active_drew_this_step,
         }
     }
 }

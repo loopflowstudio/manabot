@@ -1,12 +1,16 @@
 //! Current TLA cards.
 //! Each card is one function returning its engine `CardDefinition`.
+use std::sync::Arc;
+
 use managym_state::ability::Modes;
 use managym_state::ability::{CastFrom, CastManaValue, CastWindow, TurnCount};
+use managym_state::mana::ManaSpending;
+use managym_state::permission::{PlayCost, PlayDuration, PlayScope, PlayTerms, StaticPlay};
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, AttackSize, Condition, DelayedEvent, DelayedExpiry,
-        DelayedFrequency, Effect, EffectValue, Except, KeywordAction, LinkedChooser, LinkedExile,
-        LinkedGrant, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow, PlayerQuantity,
+        DelayedFrequency, Effect, EffectValue, Except, KeywordAction, LibraryEnd, LinkedChooser,
+        LinkedExile, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity,
         PlayerSelector, Scope, SpellTargetFilter, TargetRequirement, TargetSpec, TriggerCondition,
         TriggerSubject, TurnStep, Whose,
     },
@@ -19,7 +23,7 @@ use managym_state::{
         StaticScope, StaticTriggeredGrant, StaticTypeGrant, TargetCostReduction,
         TriggeredManaAbility, TriggeredManaOutput,
     },
-    effect::{CopyException, EffectDuration, Modification},
+    effect::{CopyException, EffectDuration, MaxHandSize, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
     payment::How,
     permanent::CounterKind,
@@ -333,20 +337,18 @@ fn aang_at_the_crossroads() -> CardDefinition {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::LookAndSelect {
-                        max_mana_value: None,
-                        random_order: true,
-                        reveal: false,
-                        to_battlefield: true,
-                        look: EffectValue::Fixed(5),
-                        min_select: 0,
-                        max_select: 1,
-                        predicate: CardPredicate {
+                    effects: vec![Effect::look_at_top(
+                        5,
+                        CardPredicate {
                             card_type: Some(CardType::Creature),
                             max_mana_value: Some(4),
                             ..Default::default()
                         },
-                    }],
+                        0,
+                        1,
+                        Effect::put_onto_battlefield(ObjectSelector::Selected, false),
+                        LibraryEnd::BottomRandom,
+                    )],
                 },
                 Ability::Triggered {
                     intervening_if: None,
@@ -354,6 +356,7 @@ fn aang_at_the_crossroads() -> CardDefinition {
                         subject: TriggerSubject::another_you_control(CardPredicate::creature()),
                     },
                     effects: vec![Effect::CreateDelayedTrigger {
+                        x: None,
                         remember: None,
                         event: DelayedEvent::Upkeep,
                         frequency: DelayedFrequency::Once,
@@ -691,16 +694,14 @@ fn accumulate_wisdom() -> CardDefinition {
             spell_effects: vec![Effect::If {
                 condition: Condition::at_least(lessons_in_your_graveyard(), 3),
                 then: vec![Effect::PutTopCardsInHand { count: 3 }],
-                otherwise: vec![Effect::LookAndSelect {
-                    max_mana_value: None,
-                    to_battlefield: false,
-                    random_order: false,
-                    reveal: false,
-                    look: EffectValue::Fixed(3),
-                    min_select: 1,
-                    max_select: 1,
-                    predicate: CardPredicate::default(),
-                }],
+                otherwise: vec![Effect::look_at_top(
+                    3,
+                    CardPredicate::default(),
+                    1,
+                    1,
+                    Effect::put_in_hand_unrevealed(ObjectSelector::Selected),
+                    LibraryEnd::Bottom,
+                )],
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -1394,7 +1395,13 @@ fn azula_cunning_usurper() -> CardDefinition {
                                 ..Default::default()
                             },
                             up_to: false,
-                            grant: LinkedGrant::FlashAnyMana,
+                            until: PlayDuration::WhileControllingSource,
+                            terms: Box::new(PlayTerms {
+                                own_turn_only: true,
+                                flash: true,
+                                spending: Some(ManaSpending::AnyType),
+                                ..PlayTerms::default()
+                            }),
                             target: TargetSpec::opponent(),
                         },
                         Effect::ExileLinked {
@@ -1402,7 +1409,13 @@ fn azula_cunning_usurper() -> CardDefinition {
                             zone: ZoneType::Graveyard,
                             predicate: CardPredicate::nonland(),
                             up_to: false,
-                            grant: LinkedGrant::FlashAnyMana,
+                            until: PlayDuration::WhileControllingSource,
+                            terms: Box::new(PlayTerms {
+                                own_turn_only: true,
+                                flash: true,
+                                spending: Some(ManaSpending::AnyType),
+                                ..PlayTerms::default()
+                            }),
                             target: TargetSpec::opponent(),
                         },
                     ],
@@ -3490,6 +3503,7 @@ fn fatal_fissure() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             spell_effects: vec![Effect::CreateDelayedTrigger {
+                x: None,
                 remember: Some(ObjectSelector::Target(TargetSpec::creature())),
                 event: DelayedEvent::Dies,
                 frequency: DelayedFrequency::Once,
@@ -3888,6 +3902,7 @@ fn fire_navy_trebuchet() -> CardDefinition {
                         base_pt: None,
                     },
                     Effect::CreateDelayedTrigger {
+                        x: None,
                         remember: Some(ObjectSelector::CreatedThisWay),
                         event: DelayedEvent::EndStep { your_turn: false },
                         frequency: DelayedFrequency::Once,
@@ -4317,6 +4332,7 @@ fn foggy_swamp_visions() -> CardDefinition {
                     Effect::exile(ObjectSelector::Target(creature_card())),
                     Effect::create_token_copies(ObjectSelector::Target(creature_card()), 1),
                     Effect::CreateDelayedTrigger {
+                        x: None,
                         remember: Some(ObjectSelector::CreatedThisWay),
                         event: DelayedEvent::EndStep { your_turn: true },
                         frequency: DelayedFrequency::Once,
@@ -4612,16 +4628,14 @@ fn guru_pathik() -> CardDefinition {
                         subject: TriggerSubject::This,
                     },
                     intervening_if: None,
-                    effects: vec![Effect::LookAndSelect {
-                        max_mana_value: None,
-                        to_battlefield: false,
-                        random_order: true,
-                        reveal: true,
-                        look: EffectValue::Fixed(5),
-                        min_select: 0,
-                        max_select: 1,
-                        predicate: lesson_saga_or_shrine.clone(),
-                    }],
+                    effects: vec![Effect::look_at_top(
+                        5,
+                        lesson_saga_or_shrine.clone(),
+                        0,
+                        1,
+                        Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
+                        LibraryEnd::BottomRandom,
+                    )],
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::casts(Actor::You, lesson_saga_or_shrine),
@@ -4660,13 +4674,16 @@ fn hakoda_selfless_commander() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Vigilance]),
             statics: vec![
                 StaticAbility::LookAtLibraryTop,
-                StaticAbility::CastFromLibraryTop {
-                    predicate: CardPredicate {
-                        subtype: Some("Ally".into()),
-                        ..Default::default()
+                StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
+                    PlayScope::LibraryTop { owner: Actor::You },
+                    PlayTerms {
+                        predicate: CardPredicate {
+                            subtype: Some("Ally".into()),
+                            ..Default::default()
+                        },
+                        ..PlayTerms::default()
                     },
-                    once_each_turn: false,
-                },
+                ))),
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Sacrificed)],
@@ -4731,7 +4748,12 @@ fn hama_the_bloodbender() -> CardDefinition {
                             ..Default::default()
                         },
                         up_to: true,
-                        grant: LinkedGrant::WaterbendManaValue,
+                        until: PlayDuration::WhileControllingSource,
+                        terms: Box::new(PlayTerms {
+                            own_turn_only: true,
+                            cost: PlayCost::WaterbendManaValue,
+                            ..PlayTerms::default()
+                        }),
                         target: TargetSpec::opponent(),
                     },
                 ],
@@ -5197,7 +5219,33 @@ fn iroh_grand_lotus() -> CardDefinition {
             subtypes: vec!["Human".into(), "Noble".into(), "Ally".into()],
             power: Some(5),
             toughness: Some(5),
-            statics: vec![StaticAbility::GraveyardSpellsHaveFlashback],
+            statics: vec![
+                StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
+                    PlayScope::Zone {
+                        zone: ZoneType::Graveyard,
+                        owner: Actor::You,
+                    },
+                    PlayTerms {
+                        predicate: CardPredicate::subtype("Lesson"),
+                        own_turn_only: true,
+                        ..PlayTerms::flashback(PlayCost::Mana(ManaCost::parse("{1}")))
+                    },
+                ))),
+                StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
+                    PlayScope::Zone {
+                        zone: ZoneType::Graveyard,
+                        owner: Actor::You,
+                    },
+                    PlayTerms {
+                        predicate: CardPredicate {
+                            none_of: vec![CardPredicate::subtype("Lesson")],
+                            ..CardPredicate::instant_or_sorcery()
+                        },
+                        own_turn_only: true,
+                        ..PlayTerms::flashback(PlayCost::OwnManaCost)
+                    },
+                ))),
+            ],
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
@@ -5332,6 +5380,7 @@ fn itll_quench_ya() -> CardDefinition {
             subtypes: vec!["Lesson".into()],
             spell_effects: vec![Effect::CounterUnlessPays {
                 cost: PaymentCost::Mana(ManaCost::parse("{2}")),
+                exile: false,
             }],
             targeting: vec![TargetRequirement::one(TargetSpec::spell())],
             text_box: text_box.into(),
@@ -5842,9 +5891,7 @@ fn kyoshi_battle_fan() -> CardDefinition {
                         CardPredicate::creature(),
                         1,
                         EffectValue::Fixed(1),
-                        vec![Effect::AttachSourceTo {
-                            what: ObjectSelector::Selected,
-                        }],
+                        vec![Effect::attach(ObjectSelector::Selected)],
                         vec![],
                     ),
                 ],
@@ -6279,19 +6326,17 @@ fn master_piandao() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::LookAndSelect {
-                    max_mana_value: None,
-                    to_battlefield: false,
-                    random_order: true,
-                    reveal: true,
-                    look: EffectValue::Fixed(4),
-                    min_select: 0,
-                    max_select: 1,
-                    predicate: CardPredicate {
+                effects: vec![Effect::look_at_top(
+                    4,
+                    CardPredicate {
                         subtypes_any: vec!["Ally".into(), "Equipment".into(), "Lesson".into()],
                         ..Default::default()
                     },
-                }],
+                    0,
+                    1,
+                    Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
+                    LibraryEnd::BottomRandom,
+                )],
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -7837,6 +7882,7 @@ fn ruinous_waterbending() -> CardDefinition {
                 Effect::If {
                     condition: Condition::Kicked,
                     then: vec![Effect::CreateDelayedTrigger {
+                        x: None,
                         remember: None,
                         event: DelayedEvent::CreatureDies,
                         frequency: DelayedFrequency::EachMatch,
@@ -8089,20 +8135,17 @@ fn seismic_sense() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{G}")),
             types: CardTypes::new([CardType::Sorcery]),
             subtypes: vec!["Lesson".into()],
-            spell_effects: vec![Effect::LookAndSelect {
-                max_mana_value: None,
-                to_battlefield: false,
-                random_order: true,
-                reveal: true,
-                look: ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))
-                    .count(),
-                min_select: 0,
-                max_select: 1,
-                predicate: CardPredicate {
+            spell_effects: vec![Effect::look_at_top(
+                ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land)).count(),
+                CardPredicate {
                     card_types_any: vec![CardType::Creature, CardType::Land],
                     ..Default::default()
                 },
-            }],
+                0,
+                1,
+                Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
+                LibraryEnd::BottomRandom,
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -8598,7 +8641,10 @@ fn spirit_water_revival() -> CardDefinition {
                     then: vec![
                         Effect::ShuffleGraveyardIntoLibrary,
                         Effect::draw_cards(EffectValue::Fixed(7)),
-                        Effect::indefinitely(ObjectSelector::You, Modification::NoMaximumHandSize),
+                        Effect::indefinitely(
+                            ObjectSelector::You,
+                            Modification::MaxHandSize(MaxHandSize::Unlimited),
+                        ),
                     ],
                     otherwise: vec![Effect::draw_cards(EffectValue::Fixed(2))],
                 },
@@ -9259,7 +9305,7 @@ fn the_legend_of_roku() -> CardDefinition {
             abilities: vec![
                 Ability::chapter(
                     1,
-                    Effect::exile_top_to_play(3, PlayWindow::ThroughYourNextTurn),
+                    Effect::exile_top_to_play(3, PlayDuration::ThroughYourNextTurn),
                 ),
                 Ability::chapter(2, vec![one_mana_of_any_color(None)]),
                 Ability::chapter(3, Effect::exile_and_return_transformed(None, None)),
@@ -10137,9 +10183,7 @@ fn twin_blades() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 effects: vec![
-                    Effect::AttachSourceTo {
-                        what: ObjectSelector::Target(TargetSpec::creature_you_control()),
-                    },
+                    Effect::attach(ObjectSelector::Target(TargetSpec::creature_you_control())),
                     Effect::until_end_of_turn(
                         ObjectSelector::Target(TargetSpec::creature_you_control()),
                         Modification::AddKeywords(Keywords::of(&[Keyword::DoubleStrike])),
@@ -10696,20 +10740,18 @@ fn water_tribe_rallier() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{5}"),
                 waterbend: true,
-                effects: vec![Effect::LookAndSelect {
-                    max_mana_value: None,
-                    to_battlefield: false,
-                    random_order: true,
-                    reveal: true,
-                    look: EffectValue::Fixed(4),
-                    min_select: 0,
-                    max_select: 1,
-                    predicate: CardPredicate {
+                effects: vec![Effect::look_at_top(
+                    4,
+                    CardPredicate {
                         card_type: Some(CardType::Creature),
                         max_power: Some(3),
                         ..Default::default()
                     },
-                }],
+                    0,
+                    1,
+                    Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
+                    LibraryEnd::BottomRandom,
+                )],
                 ..Default::default()
             }],
             text_box: text_box.into(),
@@ -11277,7 +11319,7 @@ fn zuko_exiled_prince() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}"),
-                effects: Effect::exile_top_to_play(1, PlayWindow::ThisTurn),
+                effects: Effect::exile_top_to_play(1, PlayDuration::ThisTurn),
                 ..Default::default()
             }],
             text_box: text_box.into(),

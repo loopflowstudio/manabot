@@ -272,26 +272,26 @@ def test_non_asking_bumi_trigger_reaches_counter_or_pass_under_a_second_spell(
     assert len(changed) == 1
     text_slot = int(changed.item())
     assert left.text_node[text_slot] == right.text_node[text_slot] == lower
-    logits, value = policy(left)
-    other_logits, other_value = policy(right)
-    assert not torch.isclose(
-        logits[0] - logits[-1], other_logits[0] - other_logits[-1], atol=1e-8, rtol=0
-    )
-    assert not torch.isclose(value, other_value, atol=1e-8, rtol=0)
-    # Differentiate through this occurrence's node before shared attention.
-    gradients: list[Tensor] = []
+    # Both heads must respond to the trigger's text direction. Measure the
+    # derivative before attention so fp32 subtraction of two scores cannot
+    # erase the signal.
+    inputs: list[Tensor] = []
 
     def capture(module: torch.nn.Module, args: tuple[Tensor, ...]) -> None:
-        args[0].register_hook(gradients.append)
+        inputs.append(args[0])
 
     with policy.blocks[0].register_forward_pre_hook(capture):
+        with torch.no_grad():
+            policy(left)
         scores, predicted = policy(right)
-        torch.autograd.grad(
-            scores[0] - scores[-1], policy.words.weight, retain_graph=True
+    before, after = inputs
+    text_change = (after[lower].detach() - before[lower]).double()
+    counter_minus_pass = scores[0] - scores[-1]
+    for head in (counter_minus_pass, predicted):
+        (gradient,) = torch.autograd.grad(
+            head, after, retain_graph=head is counter_minus_pass
         )
-        torch.autograd.grad(predicted, policy.words.weight)
-    assert len(gradients) == 2
-    assert all(g[lower].norm().item() > 0 for g in gradients)
+        assert gradient[lower].double().dot(text_change).abs().item() > 0
 
     # Give both occurrences identical text; the two full evaluations now agree.
     controls = []

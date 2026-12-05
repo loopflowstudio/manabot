@@ -194,8 +194,9 @@ Failures raise `AcademyLaunchError` with a `code`. See
 [Launch from Python](https://github.com/loopflowstudio/manabot/blob/main/docs/academy.md#launch-from-python).
 
 Use `managym.format.Limited()` with `pools=` / `pool=` for a known pool.
-`Limited.of_boosters(["tla"])` includes the TLE Source Material cards, and
-`Limited.of_boosters(["fdn"])` includes the Foundations Special Guests (SPG).
+`Limited.of_boosters(["fra"])` includes all 285 main-set cards and 10 Special
+Guests. Likewise, pass `["fdn"]` for Foundations and its Special Guests, or
+`["tla"]` for Avatar and its TLE Source Material cards.
 Use `Limited(cards)` with a verified card list for sets without a booster
 index. `Constructed.of_sets(["tla"])` uses supported TLA printings with
 Constructed copy and sideboard limits.
@@ -1125,13 +1126,18 @@ filters evaluate `CardPredicate` through `object_matches_predicate` with an
 rules operation. Printed-only matching belongs to structural definition
 checks and private layer stages. [Predicates](../docs/engine.md#predicates)
 
-`LookAndSelect` names
-whether the remainder is random; chosen order suspends on native
-`OrderLibrary`, placing cards first-to-draw first through ordinary SelectCard
-Commands. Bottom ordering exposes the remaining inspected cards; Surveil uses
-the same owner to order kept cards on top, retaining the chosen prefix privately
-until ordering finishes. Top ordering has obligation code 27 (mode is the
-committed prefix length); code 23 retains its bottom-order meaning.
+“Look at the top N cards” uses `SelectCards` from `LibraryTop`. Its effects
+move `Selected` and `Unselected` cards to their printed destinations.
+`Effect::look_at_top` covers cards such as Cartographer’s Survey that put
+the remainder back in the library. Scattered Thoughts puts it in the graveyard.
+
+When several cards go to the top or bottom of the same library in a chosen
+order, `OrderLibrary` asks the owner for the first card to draw, then the next.
+`BottomRandom` shuffles the cards onto the bottom. Bottom ordering exposes the
+remaining inspected cards to the chooser. Surveil uses the same decision for
+cards kept on top and keeps the chosen prefix private. The obligation codes
+are 27 for top order and 23 for bottom order. For top order, the mode gives
+the committed prefix length.
 
 `EffectFrame::completion` owns the return destination: the interrupted scope,
 a retained caller decision, a completed-operation event, root spell cleanup,

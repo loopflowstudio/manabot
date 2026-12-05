@@ -77,9 +77,9 @@ fn embercleave() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::AttachSourceTo {
-                    what: ObjectSelector::Target(TargetSpec::creature_you_control()),
-                }],
+                effects: vec![Effect::attach(ObjectSelector::Target(
+                    TargetSpec::creature_you_control(),
+                ))],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{3}"))],
             text_box: text_box.into(),

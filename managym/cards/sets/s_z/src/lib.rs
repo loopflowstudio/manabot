@@ -40,6 +40,8 @@ mod vis;
 mod voc;
 #[path = "../../../src/war.rs"]
 mod war;
+#[path = "../../../src/who.rs"]
+mod who;
 #[path = "../../../src/woe.rs"]
 mod woe;
 #[path = "../../../src/wth.rs"]
@@ -78,6 +80,7 @@ pub fn cards() -> Vec<CardDefinition> {
         vis::cards(),
         voc::cards(),
         war::cards(),
+        who::cards(),
         woe::cards(),
         wth::cards(),
         wwk::cards(),

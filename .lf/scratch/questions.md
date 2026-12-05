@@ -18,3 +18,4 @@
 - **Scoring process count.** Taken: one scoring process with two replay threads (the demonstrated receipt). Alternative passed over: four processes, which needs a bounded receipt at that concurrency.
 - **Grid admission proof.** Pin both finished smoke checkpoint digests after the CUDA parity and packed-cost review. A completed smoke alone cannot release the grid before the common endpoint is chosen.
 - **Packed endpoint.** Use the benchmark's eight-to-two slot ratio and 15 minutes of setup and partial-packing allowance. The projection exceeded USD 15 at 400 updates, so all arms use 300 updates. The first GRU timing run stays in the record alongside the fresh ten-update recheck after the precision fix.
+- **MTG-698 sync.** Keep the Scene plan, concept review, questions, and tour at their working paths. The incoming notes remain at `49f6a6a694`. Apply the cuDNN TF32 switch for BF16 in the shared Torch precision module.

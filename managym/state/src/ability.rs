@@ -1,9 +1,10 @@
+use crate::permission::{LeaveStack, PlayDuration, PlayTerms};
 use std::{borrow::Cow, sync::LazyLock};
 
 use super::card::{CardType, Keyword, Keywords};
 use super::effect::{CopyException, EffectDuration, Modification};
 use super::game_object::{ObjectId, PermanentId, PlayerId, PublicId};
-use super::mana::{Color, Mana, ManaCost, ManaSpending};
+use super::mana::{Color, Mana, ManaCost};
 use super::payment::{How, Toward};
 use super::permanent::CounterKind;
 use super::predicate::CardPredicate;
@@ -64,8 +65,37 @@ impl Ability {
                 by: Actor::Opponent,
                 spell: None,
             },
-            effects: vec![Effect::CounterUnlessPays { cost }],
+            effects: vec![Effect::CounterUnlessPays { cost, exile: false }],
         }
+    }
+
+    /// Vanishing's two triggered abilities (CR 702.63a): "At the beginning of
+    /// your upkeep, if this permanent has a time counter on it, remove a time
+    /// counter from it" and "When the last time counter is removed from this
+    /// permanent, sacrifice it." Its entry counters are an entry replacement.
+    pub fn vanishing() -> [Self; 2] {
+        [
+            Self::Triggered {
+                intervening_if: Some(Condition::at_least(
+                    ObjectSelector::This
+                        .property(ObjectProperty::Counters(CounterKind::Time), Aggregate::Sum),
+                    1,
+                )),
+                condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                effects: vec![Effect::remove_counter(
+                    ObjectSelector::This,
+                    CounterKind::Time,
+                )],
+            },
+            Self::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::LastCounterRemoved {
+                    subject: TriggerSubject::This,
+                    kind: CounterKind::Time,
+                },
+                effects: vec![Effect::sacrifice_this()],
+            },
+        ]
     }
 
     /// Prowess (CR 702.108) is the same triggered ability on a card, token or grant.
@@ -418,6 +448,12 @@ pub enum TriggerCondition {
         kind: CounterKind,
         nth: u8,
     },
+    /// "When the last [kind] counter is removed from [subject]": a removal
+    /// that leaves none of a kind that had some (CR 702.63a).
+    LastCounterRemoved {
+        subject: TriggerSubject,
+        kind: CounterKind,
+    },
     /// "Whenever [who] puts one or more [kind] counters on a [on]
     /// permanent": once per permanent an instruction that player controls
     /// puts them on. The trigger's X is how many were put ("that much").
@@ -499,8 +535,16 @@ pub enum TriggerCondition {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         except_from: Option<ZoneType>,
     },
-    /// One or more physical cards leave the controller’s graveyard in one event.
-    CardsLeaveYourGraveyard,
+    /// "Whenever a [predicate] card leaves [whose] graveyard" (`Per::Object`)
+    /// or "whenever one or more [predicate] cards leave [whose] graveyard"
+    /// (`Per::Batch`), looking back to the cards as they were there (CR
+    /// 603.10a). Tokens are not cards.
+    LeavesGraveyard {
+        whose: Actor,
+        #[serde(default, skip_serializing_if = "CardPredicate::is_default")]
+        predicate: CardPredicate,
+        per: Per,
+    },
     /// Whenever this source deals damage to any recipient.
     SourceDealsDamage,
     /// "When this creature deals combat damage" (CR 510.2) to any recipient,
@@ -1121,6 +1165,10 @@ pub enum TurnCount {
     /// +1/+1 counters the player put on creatures (CR 122.6), including
     /// counters a creature entered with.
     PlusOneCountersPutOnCreatures,
+    /// Damage dealt to the player, combat and noncombat (CR 120.3). Damage
+    /// dealt while their life total can't change counts (CR 119.7);
+    /// prevented damage and life loss without damage do not.
+    DamageTaken,
 }
 
 /// The turn whose completed events a condition reads.
@@ -1272,6 +1320,9 @@ pub enum PlayerSelector {
     /// The player the source Aura enchants, as it is or last existed
     /// ("enchanted player", CR 303.4, 702.5d).
     EnchantedPlayer,
+    /// The owner of the resolving ability's source, as it is or last existed
+    /// ("Gandalf's owner", CR 108.3).
+    SourceOwner,
 }
 
 impl PlayerSelector {
@@ -1293,7 +1344,8 @@ impl PlayerSelector {
             | Self::TargetOwner
             | Self::Accepting
             | Self::Owner
-            | Self::EnchantedPlayer => None,
+            | Self::EnchantedPlayer
+            | Self::SourceOwner => None,
         }
     }
 }
@@ -1706,7 +1758,8 @@ pub enum PaymentCost {
     Sacrifice(crate::card::SacrificeCost),
     RemoveCounters {
         from: ObjectSelector,
-        kind: CounterKind,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        kind: Option<CounterKind>,
         count: u16,
     },
     Exile {
@@ -1755,6 +1808,17 @@ pub enum PaymentCost {
 }
 
 impl PaymentCost {
+    /// This cost with each mana {X} at `x`, the value announced for X
+    /// (CR 107.3a): "unless its controller pays {X}" owes that much generic.
+    pub fn with_x(&self, x: u8) -> Self {
+        match self {
+            Self::Mana(cost) if cost.x > 0 => Self::Mana(cost.with_x(x)),
+            Self::All(parts) => Self::All(parts.iter().map(|part| part.with_x(x)).collect()),
+            Self::AnyOf(parts) => Self::AnyOf(parts.iter().map(|part| part.with_x(x)).collect()),
+            other => other.clone(),
+        }
+    }
+
     /// Pay by doing `how` to the ability's own source.
     pub const fn source(how: How) -> Self {
         Self::Object {
@@ -1813,7 +1877,7 @@ impl PaymentCost {
     pub const fn remove_counters(kind: CounterKind, count: u16) -> Self {
         Self::RemoveCounters {
             from: ObjectSelector::This,
-            kind,
+            kind: Some(kind),
             count,
         }
     }
@@ -1909,11 +1973,15 @@ impl serde::Serialize for EntryCounters {
     }
 }
 
-/// Which end of a library receives a moved or ordered card.
+/// Where in a library a moved or ordered card goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum LibraryEnd {
     Top,
     Bottom,
+    /// "Nth from the top": `n - 1` cards stay above it, or it goes on the
+    /// bottom of a library with fewer cards (CR 401.5). Counts from 1, so
+    /// `FromTop(2)` is "second from the top".
+    FromTop(u8),
     /// "On the bottom of your library in a random order": nobody chooses or
     /// learns the order (CR 401.4).
     BottomRandom,
@@ -1963,6 +2031,9 @@ pub enum ObjectSelector {
     Attached,
     /// The token this resolution created last ("that token").
     CreatedThisWay,
+    /// The Army the scope's latest `Effect::Amass` chose ("the amassed
+    /// Army", CR 701.47c), as it still exists; nothing if none was chosen.
+    Amassed,
     /// The exact permanent that granted the resolving ability ("return
     /// Trusty Boomerang"); nothing once it has left the battlefield.
     Grantor,
@@ -2102,7 +2173,11 @@ pub enum Except {
 }
 
 impl ObjectSelector {
-    fn is_this(&self) -> bool {
+    pub fn this() -> Self {
+        ObjectSelector::This
+    }
+
+    pub fn is_this(&self) -> bool {
         matches!(self, Self::This)
     }
 
@@ -2215,6 +2290,7 @@ impl ObjectSelector {
             | Self::Triggering
             | Self::Attached
             | Self::CreatedThisWay
+            | Self::Amassed
             | Self::Remembered
             | Self::LibraryExceptBottom
             | Self::ExiledWithSource
@@ -2261,20 +2337,6 @@ pub enum LinkedExile {
 pub enum LinkedChooser {
     Controller,
     TargetPlayer,
-}
-
-/// How the effect's controller may cast a card it exiled, during their turn
-/// and while they control its source.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub enum LinkedGrant {
-    /// "by waterbending {X} rather than paying its mana cost, where X is its
-    /// mana value" (Hama, the Bloodbender).
-    WaterbendManaValue,
-    /// "as though they had flash. Mana of any type can be spent" (Azula,
-    /// Cunning Usurper).
-    FlashAnyMana,
-    /// Use any mana while the linked source’s current controller meets the condition.
-    AnyMana { condition: Box<Condition> },
 }
 
 /// The next interval actually taken by a controlled player (CR 720).
@@ -2330,10 +2392,8 @@ pub struct CastWindow {
     /// "Without paying its mana cost" (CR 118.9); otherwise the caster pays.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub free: bool,
-    /// "If an instant or sorcery spell cast this way would be put into your
-    /// graveyard, exile it instead."
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub exile_instead_of_graveyard: bool,
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub leave_stack: LeaveStack,
     /// Instructions that run when the window closes with nothing cast
     /// ("If you don't [cast it], ...").
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -2349,7 +2409,7 @@ impl CastWindow {
             mana_value: None,
             any_number: false,
             free: false,
-            exile_instead_of_graveyard: false,
+            leave_stack: LeaveStack::Normal,
             if_none_cast: Vec::new(),
         }
     }
@@ -2770,26 +2830,14 @@ pub enum Effect {
     /// their hands.
     OpponentsCastOnlyFromHand,
     /// Grant the resolving player permission to cast — or with `play_lands`,
-    /// play — each card `what` names for `until`. `flashback` exiles the
+    /// play — each card `what` names for `until`. `LeaveStack::Exile` exiles the
     /// spell when it leaves the stack (CR 702.34); `spending` relaxes the
     /// mana it takes (CR 609.4b); `condition` must hold for the player
     /// to use it (Flameshape).
     GrantPlay {
         what: ObjectSelector,
-        until: PlayWindow,
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
-        play_lands: bool,
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
-        flashback: bool,
-        /// How freely mana may be spent to cast it (CR 609.4b).
-        #[serde(skip_serializing_if = "Option::is_none")]
-        spending: Option<ManaSpending>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        condition: Option<Condition>,
-        /// "You may cast [predicate] spells from among them": only a spell
-        /// matching it may be cast this way (CR 601.3), read per face.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        spells: Option<CardPredicate>,
+        until: PlayDuration,
+        terms: Box<PlayTerms>,
     },
     /// "You may look at that card for as long as it remains exiled": the
     /// resolving player may look at each face-down exiled card `what` names
@@ -2810,7 +2858,8 @@ pub enum Effect {
         zone: ZoneType,
         predicate: CardPredicate,
         up_to: bool,
-        grant: LinkedGrant,
+        until: PlayDuration,
+        terms: Box<PlayTerms>,
         target: TargetSpec,
     },
     /// "You may cast ..." while this instruction resolves (CR 608.2g): the
@@ -2820,8 +2869,8 @@ pub enum Effect {
     /// Shuffle your graveyard into your library.
     ShuffleGraveyardIntoLibrary,
     /// The target's owner chooses where in their library it goes: second
-    /// from the top or the bottom (modes of [`Effect::PlaceTargetInLibrary`]),
-    /// or with `top`, the top or the bottom.
+    /// from the top or the bottom, or with `top`, the top or the bottom.
+    /// Each mode is an [`Effect::Move`] to the chosen [`LibraryEnd`].
     OwnerPutsIntoLibrary {
         target: TargetSpec,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -2861,11 +2910,6 @@ pub enum Effect {
         predicate: CardPredicate,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         optional: bool,
-    },
-    /// Put the primary target into its owner's library, second from the top
-    /// or on the bottom.
-    PlaceTargetInLibrary {
-        second_from_top: bool,
     },
     /// "You may [effects]. Do this only once each turn." Offered only while
     /// the exact source has not taken this ability's option this turn; only
@@ -2969,9 +3013,27 @@ pub enum Effect {
         #[serde(skip_serializing_if = "Option::is_none", default)]
         base_pt: Option<Box<(EffectValue, EffectValue)>>,
     },
-    /// Attach the source Equipment to the target creature (CR 701.3). A
-    /// resolving Aura spell instead enters attached to it (CR 303.4f).
-    AttachSourceTo {
+    /// "Amass [subtype] N" (CR 701.47): if the resolving player controls no
+    /// Army creature, they create the `token` Army first; they then choose an
+    /// Army creature they control, put N +1/+1 counters on it, and it becomes
+    /// a [subtype] in addition to its other types. N is read once, as the
+    /// instruction begins. The chosen Army is the scope's
+    /// `ObjectSelector::Amassed`, nothing if no Army exists.
+    Amass {
+        subtype: String,
+        #[serde(rename = "token_name")]
+        token: String,
+        count: EffectValue,
+    },
+    /// Attach `attachment` (the source unless stated) to the object `what`
+    /// names (CR 701.3). A resolving Aura spell attaching itself instead
+    /// enters attached to it (CR 303.4f).
+    Attach {
+        #[serde(
+            default = "ObjectSelector::this",
+            skip_serializing_if = "ObjectSelector::is_this"
+        )]
+        attachment: ObjectSelector,
         what: ObjectSelector,
     },
     /// "Distribute `count` [kind] counters among any number of tapped
@@ -3001,6 +3063,10 @@ pub enum Effect {
         /// Its exact objects become `ObjectSelector::Remembered` there.
         #[serde(skip_serializing_if = "Option::is_none")]
         remember: Option<ObjectSelector>,
+        /// A value read now that the delayed ability uses as its X ("for
+        /// each creature returned to your hand this way", CR 603.7c).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        x: Option<Box<EffectValue>>,
         effects: Vec<Effect>,
     },
     /// Resolving player gains `amount` life, read as the instruction
@@ -3040,28 +3106,6 @@ pub enum Effect {
     },
     /// Choose any subset of permanents and players with counters (CR 701.34).
     Proliferate,
-    /// "Look at the top `look` cards of your library. Put up to
-    /// `max_select` cards matching [predicate] from among them into your
-    /// hand and the rest on the bottom of your library."
-    /// `min_select` > 0 makes the selection mandatory when possible.
-    LookAndSelect {
-        /// Otherwise the owner chooses the order (CR 401.4).
-        random_order: bool,
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
-        reveal: bool,
-        /// Selected cards go onto the battlefield instead of into the hand.
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
-        to_battlefield: bool,
-        look: EffectValue,
-        min_select: usize,
-        max_select: usize,
-        predicate: CardPredicate,
-        /// Read as the instruction resolves: selectable cards have at most
-        /// this mana value ("with mana value less than or equal to the
-        /// number of lands you control").
-        #[serde(skip_serializing_if = "Option::is_none")]
-        max_mana_value: Option<Box<EffectValue>>,
-    },
     /// Reveal the top card and bind it as a card revealed this way.
     RevealLibraryTop,
     /// Put the top `count` cards of the controller's library into their
@@ -3100,8 +3144,13 @@ pub enum Effect {
     /// use it.
     /// Reports no target spec of its own — targeting is declared on the
     /// card (`PrintedCharacteristics::targeting`) when a choice is required.
+    /// An {X} in `cost` is the value announced for X (CR 107.3a).
     CounterUnlessPays {
         cost: PaymentCost,
+        /// "If that spell is countered this way, exile it instead of
+        /// putting it into its owner's graveyard." (Syncopate)
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        exile: bool,
     },
     /// Allies at Last: all chosen targets except the last each deal damage
     /// equal to their power to the last target. Targeting is declared on
@@ -3184,17 +3233,6 @@ pub enum Effect {
     },
 }
 
-/// How long a player may play cards an effect exiled.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
-pub enum PlayWindow {
-    /// "this turn".
-    ThisTurn,
-    /// "until the end of your next turn".
-    ThroughYourNextTurn,
-    /// "for as long as they remain exiled".
-    WhileExiled,
-}
-
 /// The event a delayed triggered ability created by
 /// [`Effect::CreateDelayedTrigger`] waits for (CR 603.7).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -3244,6 +3282,13 @@ impl Modification<EffectValue> {
 /// The target spec of [`Scope::TargetPlayerControls`].
 static TARGET_PLAYER: LazyLock<TargetSpec> = LazyLock::new(TargetSpec::player);
 
+/// Which kind of ability on the stack a target names (CR 113.3b-c).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum StackAbilityKind {
+    Activated,
+    Triggered,
+}
+
 /// The admissible players, objects and stack abilities of one targeting clause.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -3260,6 +3305,9 @@ pub struct TargetSpec {
     /// Include activated and triggered abilities on the stack.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub abilities: bool,
+    /// Restrict the abilities in this clause to one kind.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ability_kind: Option<StackAbilityKind>,
     /// Require a stack object with exactly one target.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub single_target: bool,
@@ -3396,6 +3444,13 @@ impl TargetSpec {
         }
     }
 
+    pub fn ability_matching(kind: StackAbilityKind) -> Self {
+        Self {
+            ability_kind: Some(kind),
+            ..Self::ability()
+        }
+    }
+
     pub fn spell_or_ability() -> Self {
         Self {
             abilities: true,
@@ -3524,9 +3579,16 @@ impl TargetSpec {
             .map(|branch| &branch.predicate)
     }
 
-    pub fn admits_ability(&self, you: PlayerId, controller: PlayerId, targets: usize) -> bool {
+    pub fn admits_ability(
+        &self,
+        you: PlayerId,
+        controller: PlayerId,
+        kind: StackAbilityKind,
+        targets: usize,
+    ) -> bool {
         self.branches().any(|branch| {
             branch.targets_abilities()
+                && branch.ability_kind.is_none_or(|required| required == kind)
                 && branch.matches_stack_target_count(targets)
                 && branch.whose.controlled_by.includes(you, controller)
         })
@@ -3699,6 +3761,7 @@ impl ObjectSelector {
             | Self::Remembered
             | Self::LibraryExceptBottom
             | Self::CreatedThisWay
+            | Self::Amassed
             | Self::Grantor
             | Self::Moved
             | Self::CardsThisWay
@@ -3932,8 +3995,7 @@ impl Effect {
             | Self::DrainLife { amount }
             | Self::AddMana { amount, .. }
             | Self::CreateToken { count: amount, .. }
-            | Self::AddOneColorManaValue { amount, .. }
-            | Self::LookAndSelect { look: amount, .. } => Some(amount),
+            | Self::AddOneColorManaValue { amount, .. } => Some(amount),
             _ => None,
         }
     }
@@ -4031,6 +4093,7 @@ impl Effect {
                 second: on,
             } => f(from).or_else(|| f(on)),
             Effect::BecomeCopy { what, of, .. } => f(what).or_else(|| f(of)),
+            Effect::Attach { attachment, what } => f(attachment).or_else(|| f(what)),
             Effect::DealDamage { what, by, .. } => f(what).or_else(|| by.as_ref().and_then(f)),
             Effect::CopySpell { what, targets, .. } => f(what).or_else(|| match targets {
                 CopyTargets::Each(selector) | CopyTargets::Set(selector) => f(selector),
@@ -4065,7 +4128,6 @@ impl Effect {
             | Effect::GainControl { what: selector, .. }
             | Effect::ControlPlayer { what: selector, .. }
             | Effect::Counter { what: selector, .. }
-            | Effect::AttachSourceTo { what: selector }
             | Effect::Earthbend { what: selector, .. }
             | Effect::Discard { what: selector, .. }
             | Effect::Reveal { what: selector }
@@ -4275,9 +4337,9 @@ impl Effect {
             | Effect::WhenYouDo { .. }
             | Effect::TriggerModes(_)
             | Effect::ShuffleGraveyardIntoLibrary
-            | Effect::PlaceTargetInLibrary { .. }
             | Effect::CreateEmblem { .. }
             | Effect::CreateToken { .. }
+            | Effect::Amass { .. }
             | Effect::ExileMeldPair { .. }
             | Effect::MeldExiled { .. }
             | Effect::TransformSource
@@ -4306,7 +4368,6 @@ impl Effect {
             | Effect::SeparatePiles { .. }
             | Effect::Surveil { .. }
             | Effect::Proliferate
-            | Effect::LookAndSelect { .. }
             | Effect::RevealLibraryTop
             | Effect::PutTopCardsInHand { .. }
             | Effect::Learn
@@ -4318,7 +4379,7 @@ impl Effect {
             | Effect::ForEachTarget { .. }
             | Effect::Simultaneously { .. }
             | Effect::TargetCreaturesDealPowerDamageToLastTarget
-            | Effect::AttachSourceTo { .. } => None,
+            | Effect::Attach { .. } => None,
         }
     }
 
@@ -4460,7 +4521,7 @@ impl Effect {
 
     /// "Exile the top `count` cards of your library. You may play them
     /// [`until`]."
-    pub fn exile_top_to_play(count: usize, until: PlayWindow) -> Vec<Self> {
+    pub fn exile_top_to_play(count: usize, until: PlayDuration) -> Vec<Self> {
         vec![
             Self::exile(ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(
                 count as i32,
@@ -4468,11 +4529,10 @@ impl Effect {
             Self::GrantPlay {
                 what: ObjectSelector::Moved,
                 until,
-                play_lands: true,
-                flashback: false,
-                spending: None,
-                condition: None,
-                spells: None,
+                terms: Box::new(PlayTerms {
+                    play_lands: true,
+                    ..PlayTerms::default()
+                }),
             },
         ]
     }
@@ -4481,6 +4541,7 @@ impl Effect {
     pub fn copy_next_spell_this_turn(predicate: CardPredicate) -> Self {
         Self::CreateDelayedTrigger {
             remember: None,
+            x: None,
             event: DelayedEvent::YouCastSpell(Box::new(predicate)),
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::ThisTurn,
@@ -4597,18 +4658,18 @@ impl Effect {
         )
     }
 
-    /// "Discard a card at random" (CR 701.9a): the engine draws the card
-    /// from the controller's hand; nobody chooses it.
-    pub fn discard_at_random() -> Self {
+    /// Discard up to `count` distinct cards at random from the given hand
+    /// in one batch (CR 701.9a–b).
+    pub fn discard_at_random(from: ObjectSelector, count: impl Into<EffectValue>) -> Self {
         Effect::SelectCards {
             may: false,
             distinct_names: false,
             random: true,
-            from: ObjectSelector::Zone(ZoneType::Hand),
+            from,
             predicate: CardPredicate::default(),
             max_mana_value: None,
             min: 1,
-            max: EffectValue::Fixed(1),
+            max: count.into(),
             effects: vec![Self::move_to(ObjectSelector::Selected, ZoneType::Graveyard)],
             if_declined: Vec::new(),
         }
@@ -4728,6 +4789,11 @@ impl Effect {
     /// "Put [what] into [zone]" with no further terms.
     pub fn move_to(what: ObjectSelector, to: ZoneType) -> Self {
         Self::zone_move(what, to, false)
+    }
+
+    /// "Put [what] into your hand" from a hidden zone without revealing it.
+    pub fn put_in_hand_unrevealed(what: ObjectSelector) -> Self {
+        Self::zone_move(what, ZoneType::Hand, true)
     }
 
     fn zone_move(what: ObjectSelector, to: ZoneType, unrevealed: bool) -> Self {
@@ -4881,6 +4947,7 @@ impl Effect {
         Self::CreateDelayedTrigger {
             event,
             remember: Some(remember),
+            x: None,
             effects,
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::Never,
@@ -4948,8 +5015,14 @@ impl Effect {
     /// one target matching `spec`. `Object::enchant` reads the spec back, so
     /// the cast target and the CR 704.5m recheck come from this one clause.
     pub fn enchant(spec: TargetSpec) -> Self {
-        Effect::AttachSourceTo {
-            what: ObjectSelector::Target(spec),
+        Effect::attach(ObjectSelector::Target(spec))
+    }
+
+    /// "Attach this to [what]" (CR 701.3).
+    pub fn attach(what: ObjectSelector) -> Self {
+        Effect::Attach {
+            attachment: ObjectSelector::This,
+            what,
         }
     }
 
@@ -5062,7 +5135,8 @@ impl EffectValue {
                 | PlayerSelector::TargetOwner
                 | PlayerSelector::Accepting
                 | PlayerSelector::Owner
-                | PlayerSelector::EnchantedPlayer => Needs::FRAME,
+                | PlayerSelector::EnchantedPlayer
+                | PlayerSelector::SourceOwner => Needs::FRAME,
             },
             Self::Property { of, .. } | Self::Objects { of, .. } => of.needs(),
             Self::SpellsCastBeforeTriggering(predicate) => Needs::FRAME
@@ -5280,6 +5354,7 @@ impl TriggerCondition {
             | Self::YourAttackingCreatureTriggers
             | Self::Chapter { .. }
             | Self::NthCounter { .. }
+            | Self::LastCounterRemoved { .. }
             | Self::PutsCounters { .. }
             | Self::PutsCountersOn { .. }
             | Self::Casts { .. }
@@ -5292,7 +5367,7 @@ impl TriggerCondition {
             | Self::ActivatesLoyaltyAbility { .. }
             | Self::PutIntoGraveyard { .. }
             | Self::DealsCombatDamage { .. }
-            | Self::CardsLeaveYourGraveyard
+            | Self::LeavesGraveyard { .. }
             | Self::SourceDealsDamage
             | Self::SourceDealsCombatDamage
             | Self::DealsDamage { .. }

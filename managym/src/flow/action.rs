@@ -1,3 +1,4 @@
+use crate::state::permission::{LeaveStack, PlayCost, PlayKeyword, PlayScope};
 // action.rs
 // Player action computation and action space construction.
 
@@ -5,6 +6,7 @@ use crate::agent::ability_description::{
     cost_description, counter_description, effects_description, mana_choices_description,
     mana_description, pending_trigger_description, token_creation_description,
 };
+use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::state::ability::LibraryEnd;
 
 use crate::cards::names::NameOption;
@@ -16,7 +18,7 @@ use crate::{
         decision::Decision,
         game::{ActivationSource, CastChoices, Game, PendingChoice},
         payment::{CostComponent, Operation, Payment, TapPayment},
-        statics::{CastProhibition, LayerBoard},
+        statics::{CastProhibition, LayerBoard, PlayerPlayRules},
     },
     state::{
         ability::{Effect, EffectValue},
@@ -104,7 +106,11 @@ impl Game {
                 let card = default_content_pack()
                     .spell_definition(&self.state[*object], action.spell_profile())?;
                 let terms = match &route {
-                    PlayRoute::GraveyardType { source, kind, .. } => format!(
+                    PlayRoute::Static {
+                        source,
+                        kind: Some(kind),
+                        ..
+                    } => format!(
                         "using {} (object {}, {kind:?} for this turn)",
                         self.state[*source].name, self.state[*source].id.0
                     ),
@@ -113,11 +119,11 @@ impl Game {
                         let price = if action.spell_profile() == SpellProfile::Cleaved {
                             None // The cleave label already names its cost.
                         } else {
-                            self.grant_cast_cost(grant, card)
+                            grant.cast_cost(card)
                         };
-                        let route = if grant.foretold {
+                        let route = if grant.is_keyword(PlayKeyword::Foretold) {
                             "using foretell".to_string()
-                        } else if grant.on_adventure {
+                        } else if grant.is_keyword(PlayKeyword::Adventure) {
                             "from exile on an adventure".to_string()
                         } else {
                             let using = grant
@@ -134,29 +140,69 @@ impl Game {
                                 .unwrap_or_default()
                         )
                     }
-                    PlayRoute::PrintedFlashback => "with printed flashback".into(),
-                    PlayRoute::GrantedFlashback => "with granted flashback".into(),
-                    PlayRoute::LibraryTop | PlayRoute::LibraryTopOnce(_) => "from library".into(),
-                    PlayRoute::ExiledWithSource(source) => {
-                        format!(
-                            "from among the cards exiled with {}",
-                            self.state[*source].name
-                        )
-                    }
                     PlayRoute::Hand => "from hand".into(),
-                    PlayRoute::FreeFromHand => "from hand without paying its mana cost".into(),
-                    PlayRoute::PrintedGraveyard => {
-                        let count = card.graveyard_counter_cast().unwrap_or_default();
-                        format!("from graveyard by removing {count} counters")
+                    _ => {
+                        let permission = self.resolve_play_permission(*object, route)?;
+                        match (route, permission.scope, permission.keyword) {
+                            (_, _, Some(PlayKeyword::Flashback)) => "with printed flashback".into(),
+                            (_, _, Some(PlayKeyword::Disturb)) => match &permission.terms.cost {
+                                PlayCost::Mana(cost) => {
+                                    format!("with disturb for {}", cost_description(cost))
+                                }
+                                _ => "with disturb".into(),
+                            },
+                            (_, Some(PlayScope::LibraryTop { .. }), _) => "from library".into(),
+                            (
+                                PlayRoute::Static { source, .. },
+                                Some(PlayScope::ExiledWithSource),
+                                _,
+                            ) => {
+                                format!(
+                                    "from among the cards exiled with {}",
+                                    self.state[source].name
+                                )
+                            }
+                            (
+                                _,
+                                Some(PlayScope::Zone {
+                                    zone: ZoneType::Hand,
+                                    ..
+                                }),
+                                _,
+                            ) if permission.terms.cost == PlayCost::WithoutPayingManaCost => {
+                                "from hand without paying its mana cost".into()
+                            }
+                            (
+                                _,
+                                Some(PlayScope::Zone {
+                                    zone: ZoneType::Graveyard,
+                                    ..
+                                }),
+                                _,
+                            ) if permission.terms.leave_stack == LeaveStack::Exile => {
+                                "with granted flashback".into()
+                            }
+                            (_, Some(PlayScope::ThisCard(ZoneType::Graveyard)), _) => {
+                                match permission.terms.additional_costs.as_slice() {
+                                    [crate::state::ability::PaymentCost::RemoveCounters {
+                                        count,
+                                        ..
+                                    }] => format!("from graveyard by removing {count} counters"),
+                                    _ => "from graveyard".into(),
+                                }
+                            }
+                            (_, Some(PlayScope::ExiledWithCounter { counter, .. }), _) => {
+                                format!(
+                                    "from exile with a {} counter",
+                                    counter.name().replace('_', " ")
+                                )
+                            }
+                            _ => format!(
+                                "from {}",
+                                format!("{:?}", self.state.zones.zone_of(*object)?).to_lowercase()
+                            ),
+                        }
                     }
-                    PlayRoute::Disturb => match self.state[*object].disturb() {
-                        Some(cost) => format!("with disturb for {}", cost_description(cost)),
-                        None => "with disturb".into(),
-                    },
-                    PlayRoute::ExileCounter(terms) => format!(
-                        "from exile with a {} counter",
-                        terms.counter.name().replace('_', " ")
-                    ),
                 };
                 let verb = if card.types.is_land() { "Play" } else { "Cast" };
                 Some(format!(
@@ -421,9 +467,9 @@ impl Game {
                         Decision::OrderLibrary { end, .. } => Some(format!(
                             "Put {} next on the {}",
                             self.state[*object_id].name,
-                            match end {
-                                LibraryEnd::Top => "top",
-                                LibraryEnd::Bottom | LibraryEnd::BottomRandom => "bottom",
+                            match OrderedEnd::from(*end) {
+                                OrderedEnd::Top => "top",
+                                OrderedEnd::Bottom => "bottom",
                             }
                         )),
                         Decision::OrderSpellCopies { .. } => {
@@ -668,6 +714,12 @@ impl Game {
                     (EntryChoiceKind::Number { min, .. }, NameOption::Name(row)) => {
                         format!("Choose {}", usize::from(min) + row)
                     }
+                    (EntryChoiceKind::LifeToPay, NameOption::Name(row)) => {
+                        format!("Pay {row} life")
+                    }
+                    (EntryChoiceKind::LifeToPay, NameOption::Group(group)) => {
+                        format!("Pay {} through {} life", group.start, group.end - 1)
+                    }
                     (EntryChoiceKind::CreatureType, NameOption::Group(group)) => format!(
                         "Types {} through {}",
                         creature_type_names()[group.start],
@@ -730,11 +782,6 @@ impl Game {
                     *tapped,
                     *tapped_and_attacking,
                 )),
-                [Effect::PlaceTargetInLibrary { second_from_top }] => Some(if *second_from_top {
-                    "Second from the top".into()
-                } else {
-                    "On the bottom".into()
-                }),
                 [Effect::Move {
                     to: ZoneType::Library,
                     library_end: Some(end),
@@ -743,6 +790,8 @@ impl Game {
                     LibraryEnd::Top => "On top".into(),
                     LibraryEnd::Bottom => "On the bottom".into(),
                     LibraryEnd::BottomRandom => "On the bottom in a random order".into(),
+                    LibraryEnd::FromTop(2) => "Second from the top".into(),
+                    LibraryEnd::FromTop(n) => format!("{n} from the top"),
                 }),
                 [Effect::SelectCards {
                     from: crate::state::ability::ObjectSelector::Zone(ZoneType::Library),
@@ -837,12 +886,29 @@ impl Game {
         board: &'a LayerBoard,
     ) -> impl Iterator<Item = ObjectId> + 'a {
         let rules = &board.play_rules[player.0];
-        let library_top = (!rules.library_spells.is_empty() || !rules.library_once.is_empty())
-            .then(|| self.library_top_card(player))
-            .flatten();
+        let library_top = [player, PlayerId(1 - player.0)].into_iter().filter_map(move |owner| {
+            rules.play_permissions.iter().any(|entry| {
+                matches!(entry.ability.from, PlayScope::LibraryTop { owner: who } if who.includes(entry.controller, owner))
+            }).then(|| self.library_top_card(owner)).flatten()
+        });
+        let other = PlayerId(1 - player.0);
+        let other_zone = move |zone| {
+            rules
+                .play_permissions
+                .iter()
+                .any(|entry| {
+                    matches!(entry.ability.from, PlayScope::Zone { zone: from, owner }
+                    if from == zone && owner.includes(entry.controller, other))
+                })
+                .then(|| self.state.zone_cards(zone, other))
+                .into_iter()
+                .flatten()
+        };
         self.state
             .zone_cards(ZoneType::Hand, player)
+            .chain(other_zone(ZoneType::Hand))
             .chain(self.state.zone_cards(ZoneType::Graveyard, player))
+            .chain(other_zone(ZoneType::Graveyard))
             .map(|card| self.state.object_of(card))
             .chain(self.exile_playable_objects(player, rules))
             .chain(library_top.map(|card| self.state.object_of(card)))
@@ -854,7 +920,7 @@ impl Game {
         let mode = self.mana_float_mode(player);
         let locked = self.nonmana_priority_locked(player);
         let board = self.layer_board();
-        let prohibitions = &board.play_rules[player.0].cast_prohibitions;
+        let rules = &board.play_rules[player.0];
         let mut spell_spends = false;
         let mut actions = Vec::new();
         let mut offer = |action, mana_value, cast: CastChoices| {
@@ -875,7 +941,7 @@ impl Game {
             actions.push(action);
         };
         for object in self.priority_candidate_objects(player, &board) {
-            self.priority_actions_for_object(player, object, locked, prohibitions, &mut offer);
+            self.priority_actions_for_object(player, object, locked, rules, &mut offer);
         }
         let mut floats = Vec::new();
         actions.extend(self.priority_activate_ability_actions(
@@ -1114,7 +1180,7 @@ impl Game {
         player: PlayerId,
         object: ObjectId,
         locked: bool,
-        prohibitions: &[CastProhibition],
+        rules: &PlayerPlayRules,
         mut offer: impl FnMut(Action, u8, CastChoices),
     ) {
         // Preserve the original single-route Command. When routes overlap
@@ -1122,7 +1188,7 @@ impl Game {
         // survives the affordability check.
         for profile in self.state[object].spell_profiles() {
             let mut casts = self
-                .permitted_priority_casts(player, object, profile)
+                .permitted_priority_casts(player, object, profile, rules)
                 .peekable();
             let Some(first) = casts.next() else {
                 continue;
@@ -1151,7 +1217,7 @@ impl Game {
                         || self.has_instant_timing(player, object, cast))
                 {
                     if let Some(value) =
-                        self.castable_mana_value(player, object, cast, prohibitions)
+                        self.castable_mana_value(player, object, cast, &rules.cast_prohibitions)
                     {
                         offer(
                             Action::CastSpell {
@@ -1281,8 +1347,7 @@ impl Game {
                 cast,
             } => Some(x_action_space(
                 *player,
-                self.legal_x_values(*player, *object, *cast)
-                    .into_iter()
+                self.legal_x_values(*player, *object, *cast, 0..=u8::MAX)
                     .map(i32::from),
                 vec![self.state[object].id],
             )),
@@ -2070,7 +2135,9 @@ mod identity_tests {
         let arrival = game.move_object(mountain, ZoneType::Exile);
         game.grant_airbend_cast(arrival);
         let exiled = game.state.zones.zone_objects(ZoneType::Exile, player)[0];
-        assert!(game.live_grants(player, exiled).next().is_some());
+        assert!(game
+            .play_grants_on(exiled)
+            .any(|(_, caster)| caster == player));
         game.scenario_refresh_priority().unwrap();
         assert!(!game
             .action_space()
@@ -2133,15 +2200,22 @@ mod identity_tests {
         };
         let errand = in_hand(&game, "Tidal Errand");
         let hollow = in_hand(&game, "Kelp Hollow");
+        let source = game
+            .iter_battlefield_permanents(player)
+            .find(|id| game.state[game.live_permanent(*id).object].name == "Omniscience")
+            .unwrap();
+        let permanent = game.live_permanent(source);
+        let free = PlayRoute::Static {
+            source: permanent.object,
+            permanent_id: permanent.id,
+            slot: 0,
+            kind: None,
+        };
         let before = witness(&game);
         for (object, profile, route) in [
             (errand, SpellProfile::Front, Some(PlayRoute::Hand)),
-            (
-                errand,
-                SpellProfile::BackFace,
-                Some(PlayRoute::FreeFromHand),
-            ),
-            (hollow, SpellProfile::Front, Some(PlayRoute::FreeFromHand)),
+            (errand, SpellProfile::BackFace, Some(free)),
+            (hollow, SpellProfile::Front, Some(free)),
             (hollow, SpellProfile::BackFace, Some(PlayRoute::Hand)),
             (hollow, SpellProfile::Adventure, Some(PlayRoute::Hand)),
         ] {
@@ -2206,7 +2280,9 @@ mod identity_tests {
         let arrival = game.move_object(bofur, ZoneType::Exile);
         game.grant_airbend_cast(arrival);
         let exiled = game.state.zones.zone_objects(ZoneType::Exile, player)[0];
-        assert!(game.live_grants(player, exiled).next().is_some());
+        assert!(game
+            .play_grants_on(exiled)
+            .any(|(_, caster)| caster == player));
         let cast = Action::CastSpell {
             player,
             object: exiled,
@@ -2271,7 +2347,7 @@ mod identity_tests {
             panic!("the resolution cast puts Concerted Care on the stack");
         };
         assert_eq!(spell.profile, SpellProfile::Adventure);
-        assert!(game.live_grants(player, spell.object).next().is_none());
+        assert!(game.play_grants_on(spell.object).next().is_none());
     }
 
     /// A resolving mode that creates one token reads "Create a"; one that

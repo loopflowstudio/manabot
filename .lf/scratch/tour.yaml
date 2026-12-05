@@ -6,7 +6,7 @@ first:
     why: Smoke admission, matched arms, and paired scoring schedules
   - path: docs/training.md
     why: Documented CUDA BF16 stage precision
-  - path: manabot/backends/torch/learner.py
+  - path: manabot/backends/torch/precision.py
     why: Preserve FP32 packed GRU arithmetic under BF16 training
   - path: manabot/eval/tla_trophy_deals.py
     why: Shared standing pairings determine TLA player seeds

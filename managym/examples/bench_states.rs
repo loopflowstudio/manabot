@@ -6,6 +6,8 @@
 //! setup and forks remain outside the counted region.
 #[path = "bench_states/hob.rs"]
 mod hob;
+#[path = "bench_states/spg.rs"]
+mod spg;
 #[path = "bench_states/vow.rs"]
 mod vow;
 
@@ -42,6 +44,12 @@ const STATES: &[(&str, &str)] = &[
     ("riddles-piles", "Riddles in the Dark splits four cards each of five ways, determinizing N worlds per split"),
     ("settle-wreckage", "Settle the Wreckage exiles N attackers and puts N tapped basics onto the battlefield beside two landfall observers"),
     ("orcrist-treasures", "Orcrist on Gray Ogre hits a player beside N Advisors, Fateful Discovery and Ravenhill Flock"),
+    ("bard-draw-chain", "Prosperity for X = N under Bard, King of Dale and Eruth, Tormented Prophet; every draw, and each draw Bard's replacement makes, chooses between the two replacements"),
+    ("amass-army-choice", "Rage into the Valley amasses Goblins 2 among N Goblin Armies with distinct counter counts"),
+    ("along-crooked-way-mass-exile", "Lantern of the Lost exiles N creature cards from the graveyard under Along the Crooked Way; N leave-graveyard triggers each amass Goblins 1"),
+    ("head-of-hunt-wrath", "Day of Judgment beside Head of the Hunt destroys N distinct opposing creatures; each is exiled instead and makes a reflexive Wolf"),
+    ("gandalf-spark-division", "Gandalf, Spark Starter enters facing N distinct opposing creatures; choose up to three targets, then divide 3 damage"),
+    ("eagles-kicked-bounce", "Kicked The Eagles Are Coming! returns N distinct creatures beside Bard, King of Dale; the next upkeep makes 2N Bird Soldiers"),
     ("disturb-offers", "N graveyard cards cycling five disturb Auras, eight creatures and mana for each back face"),
     ("rallier-attack", "N Militia Ralliers, N Gray Ogres and two Flamewake Phoenixes declaring attackers"),
     ("katilda-protection", "Katilda and her disturbed Aura among N Spirits, facing N Vampires and Changelings plus Olivia Voldaren"),
@@ -53,6 +61,11 @@ const STATES: &[(&str, &str)] = &[
     ("crawler-exile", "Patchwork Crawler has the activated abilities of N linked creature cards, distinct through N=16"),
     ("necroduality-copies", "Two Necrodualities copy each of N Wretched Throngs beside Archghoul and Headless Rider"),
     ("pummeler-blockers", "N Gray Ogres under two Gratuitous Violences block a six-counter Magma Pummeler"),
+    ("window-attack", "N Gray Ogres attack into N Boarded Windows, each giving every attacker -1/-0"),
+    ("syncopate-payment", "Syncopate with X = N counters its caster's own Gray Ogre; pay {X} from N Islands and N Honored Heirlooms"),
+    ("survey-selection", "Cartographer's Survey sees min(N, 7) slow and basic lands among its seven cards beside Crawling Infestation"),
+    ("swarm-attack", "Screaming Swarm, Dawnhart Disciple and N Gray Ogres attack beside Crawling Infestation; the Swarm mills that many"),
+    ("cathars-targets", "Arm the Cathars chooses three distinct targets among N Gray Ogres"),
     ("cleave-hand", "N cleave cards in hand cycling Fierce Retribution, Lantern Flare, Alchemist's Retrieval, Wash Away and Path of Peril, eight lands, four creatures per side and a floating pool; every card offers both profiles"),
     ("prowler-exile", "The four Cemetery creatures with N exiled cards cycling every card type linked among them, and a hand of each type; spell-cost pricing reads the links"),
     ("toxrill-slime", "Toxrill facing N opposing creatures with distinct slime counts; the end step adds one to each, kills some and makes a Slug for each"),
@@ -132,6 +145,7 @@ const STATES: &[(&str, &str)] = &[
     ("bargain-forage", "Archon's Glory + Feed the Cycle; N artifacts and tokens cycling five kinds and N graveyard cards; bargain's sacrifice and forage's exile are single picks among N, never subsets"),
     ("militant-mill", "Dread Summons mills eight cards from each library with N Dryad Militants on the battlefield"),
     ("graveyard-routes", "Muldrotha and Zul Ashur over N graveyard cards cycling artifact, creature, Zombie and land kinds; the granted checkpoint overlaps Zul's exact-object grant with Muldrotha's type routes on one Zombie"),
+    ("play-permissions", "Omniscience and Omnipresence overlap on hand casts, Vizier admits a creature from the top, and Iroh and Muldrotha admit N mixed graveyard cards including printed flashback"),
     ("profile-hand", "N hand cards cycling Omen and Adventure creatures, N + 6 lands cycling basics and two restricted sources, N opposing Gray Ogres; every card offers two profiles, each inset spell targets every Ogre. Offers stay linear; search grows about N cubed only through the restricted sources' payment search (with basics alone it makes no payment calls), the residual of restricted-filter"),
     ("prepared-copies", "N Emergency Phytomedics entered prepared, each holding its own Seed Suture copy in exile, N Plains and N Gray Ogres per side; one cast offer per copy, each targeting every creature. Size 64 exceeds the harness's 4096 fact rows (5376); 32 is the largest"),
     ("unprepared-copies", "prepared-copies' board with the Phytomedics forced onto the battlefield unprepared; the zero-link control"),
@@ -148,6 +162,10 @@ const STATES: &[(&str, &str)] = &[
     ("embercleave-wide-attack", "Embercleave discounted by N attackers with Condemn available to the defender"),
     ("tutelage-mill-chain", "Sphinx's Tutelage after a draw, with 2N blue nonlands on top of the opposing library"),
 ];
+fn states() -> impl Iterator<Item = (&'static str, &'static str)> {
+    STATES.iter().chain(spg::STATES).copied()
+}
+
 const LAYERS: &[&str] = &[
     "actions",
     "step:cast",
@@ -325,12 +343,18 @@ fn recipe(name: &str, size: usize) -> Recipe {
         | "crawler-exile"
         | "necroduality-copies"
         | "pummeler-blockers"
+        | "window-attack"
+        | "syncopate-payment"
+        | "survey-selection"
+        | "swarm-attack"
+        | "cathars-targets"
         | "cleave-hand"
         | "prowler-exile"
         | "toxrill-slime"
         | "grolnok-croak"
         | "kaya-tokens"
         | "dollhouse-constructs" => vow::seats(name, size, &mut seats),
+        name if spg::contains(name) => spg::seats(name, size, &mut seats),
         "blood-payment" | "forebear-graveyard" => {
             seats[0].add("Restless Bloodseeker", 1);
             seats[0].add("Swamp", 1);
@@ -875,6 +899,34 @@ fn recipe(name: &str, size: usize) -> Recipe {
             ];
             seat.graveyard
                 .extend(kinds.iter().cycle().take(size).map(|name| name.to_string()));
+        }
+        "play-permissions" => {
+            let seat = &mut seats[0];
+            for card in [
+                "Omniscience",
+                "Omnipresence",
+                "Vizier of the Menagerie",
+                "Iroh, Grand Lotus",
+                "Muldrotha, the Gravetide",
+            ] {
+                seat.add(card, 1);
+            }
+            for land in ["Forest", "Island", "Swamp", "Mountain"] {
+                seat.add(land, 2);
+            }
+            seat.hand
+                .extend(["Gray Ogre".into(), "Lightning Bolt".into()]);
+            seat.library_top.push("Gray Ogre".into());
+            let cards = [
+                "Prophetic Prism",
+                "Badgermole Cub",
+                "Forest",
+                "Revenge of the Rats",
+                "Inspiration from Beyond",
+                "Lightning Bolt",
+            ];
+            seat.graveyard
+                .extend(cards.iter().cycle().take(size).map(|name| name.to_string()));
         }
         "profile-hand" => {
             let cards = [
@@ -1586,6 +1638,7 @@ fn build(recipe: &Recipe) -> Env {
         hob::prepare(recipe, &mut env);
     }
     vow::prepare(recipe, &mut env);
+    spg::prepare(recipe, &mut env);
     env.scenario_refresh().unwrap();
     env
 }
@@ -1798,10 +1851,22 @@ fn damage(root: &Env) -> Option<Env> {
 fn reach(root: &Env, label: &str) -> Env {
     use managym::flow::decision::Decision;
     let mut env = root.fork().unwrap();
-    for _ in 0..256 {
+    let start_turn = env.fixture_game_mut().state.turn.turn_number;
+    for _ in 0..1024 {
         let game = env.fixture_game_mut();
         let decision = game.state.suspended_decision.as_ref().map(|p| &p.decision);
         let reached = match label {
+            "end-step-trigger" => {
+                game.state.turn.current_step_kind() == StepKind::End
+                    && !game.state.stack_objects.is_empty()
+                    && env.action_space_kind() == Some(ActionSpaceKind::Priority)
+            }
+            "upkeep-triggers" => {
+                game.state.turn.turn_number > start_turn
+                    && game.active_player() == PlayerId(0)
+                    && game.state.turn.current_step_kind() == StepKind::Upkeep
+                    && !game.state.stack_objects.is_empty()
+            }
             "retarget" => matches!(decision, Some(Decision::Retarget { .. })),
             "name" => matches!(decision, Some(Decision::NameCard { .. })),
             "object" => matches!(decision, Some(Decision::ChooseObject { .. })),
@@ -1811,20 +1876,21 @@ fn reach(root: &Env, label: &str) -> Env {
         if reached {
             return env;
         }
-        let options = actions(&mut env);
-        let index = options
+        let index = actions(&mut env)
             .iter()
-            .position(|a| matches!(a, Action::PassPriority { .. }))
-            .or_else(|| {
-                options
-                    .iter()
-                    .position(|a| matches!(a, Action::DeclareAttacker { attack: None, .. }))
+            .position(|a| {
+                matches!(
+                    a,
+                    Action::PassPriority { .. }
+                        | Action::DeclareAttacker { attack: None, .. }
+                        | Action::DeclareBlocker { attacker: None, .. }
+                )
             })
             .unwrap_or(0);
         env.step(index as i64).unwrap();
         assert!(!env.is_game_over(), "game ended before {label}");
     }
-    panic!("fixture never reached {label} in 256 decisions")
+    panic!("fixture never reached {label} in 1024 decisions")
 }
 
 /// Stop at the real response to a single stack object. In the Connoisseur
@@ -1850,6 +1916,36 @@ fn before_resolution(mut env: Env, after_first: bool) -> Env {
         env.step(next as i64).unwrap();
     }
     panic!("never reached the final resolution pass");
+}
+
+// Only pass priority or take the first continuation on this turn. Stop at a
+// witnessed decision so trivial skipping cannot silently move the benchmark.
+fn advance_to(mut env: Env, kind: ActionSpaceKind) -> Env {
+    let turn = env.fixture_game_mut().state.turn.turn_number;
+    for _ in 0..256 {
+        assert!(!env.is_game_over() && env.fixture_game_mut().state.turn.turn_number == turn);
+        if env.action_space_kind() == Some(kind) {
+            return env;
+        }
+        let next = first_action(&mut env, "resolve").unwrap_or(0);
+        env.step(next as i64).unwrap();
+    }
+    panic!("missed the {kind:?} checkpoint");
+}
+
+/// Resolve the stack, taking the first offer of each choice, until priority
+/// returns with nothing on it.
+fn settle(mut env: Env) -> Env {
+    for _ in 0..256 {
+        if env.action_space_kind() == Some(ActionSpaceKind::Priority)
+            && env.fixture_game_mut().state.stack_objects.is_empty()
+        {
+            return env;
+        }
+        let next = first_action(&mut env, "resolve").unwrap_or(0);
+        env.step(next as i64).unwrap();
+    }
+    panic!("fixture never settled");
 }
 
 fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
@@ -1948,6 +2044,11 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
         | "crawler-exile"
         | "necroduality-copies"
         | "pummeler-blockers"
+        | "window-attack"
+        | "syncopate-payment"
+        | "survey-selection"
+        | "swarm-attack"
+        | "cathars-targets"
         | "cleave-hand"
         | "prowler-exile"
         | "toxrill-slime"
@@ -1955,6 +2056,10 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
         | "kaya-tokens"
         | "dollhouse-constructs" => {
             result.extend(vow::checkpoints(recipe, root));
+            return result;
+        }
+        name if spg::contains(name) => {
+            result.extend(spg::checkpoints(recipe, root));
             return result;
         }
         "karn-twobrid" => {
@@ -2925,7 +3030,7 @@ fn main() {
     while i < args.len() {
         match args[i].as_str() {
             "--list" => {
-                for (name, description) in STATES {
+                for (name, description) in states() {
                     println!("{name}: {description}");
                 }
                 return;
@@ -2959,7 +3064,7 @@ fn main() {
             }
             name => {
                 assert!(
-                    STATES.iter().any(|(n, _)| *n == name),
+                    states().any(|(state, _)| state == name),
                     "unknown state {name}; --list names the states"
                 );
                 names.push(args[i].clone());
@@ -2968,7 +3073,7 @@ fn main() {
         i += 1;
     }
     let mut digest = blake3::Hasher::new();
-    for &(name, _) in STATES {
+    for (name, _) in states() {
         if !names.is_empty() && !names.iter().any(|n| n == name) {
             continue;
         }
@@ -3123,6 +3228,38 @@ mod tests {
             );
         }
     }
+    fn assert_choices_at_every_size(name: &str) {
+        for size in [4, 8, 16] {
+            let recipe = recipe(name, size);
+            let points = checkpoints(&build(&recipe), &recipe);
+            assert!(points.len() > 1, "{name} at {size}");
+            for (label, env) in &points {
+                assert!(env.action_count().unwrap() > 1, "{name} {label} at {size}");
+            }
+        }
+    }
+
+    #[test]
+    fn spg_stress_shapes_reach_their_choices_at_every_size() {
+        for &(name, _) in spg::STATES {
+            assert_choices_at_every_size(name);
+        }
+    }
+
+    #[test]
+    fn hob_stress_shapes_reach_their_choices_at_every_size() {
+        for name in [
+            "bard-draw-chain",
+            "amass-army-choice",
+            "along-crooked-way-mass-exile",
+            "head-of-hunt-wrath",
+            "gandalf-spark-division",
+            "eagles-kicked-bounce",
+        ] {
+            assert_choices_at_every_size(name);
+        }
+    }
+
     #[test]
     fn vow_stress_shapes_reach_their_choices_at_every_size() {
         for name in [
@@ -3133,20 +3270,13 @@ mod tests {
             "kaya-tokens",
             "dollhouse-constructs",
         ] {
-            for size in [4, 8, 16] {
-                let recipe = recipe(name, size);
-                let points = checkpoints(&build(&recipe), &recipe);
-                assert!(points.len() > 1, "{name} at {size}");
-                for (label, env) in &points {
-                    assert!(env.action_count().unwrap() > 1, "{name} {label} at {size}");
-                }
-            }
+            assert_choices_at_every_size(name);
         }
     }
 
     #[test]
     fn recipes_reach_large_boards_and_real_combat_choices() {
-        for &(name, _) in STATES {
+        for (name, _) in states() {
             let recipe = recipe(name, 4);
             let root = build(&recipe);
             let mut again = build(&recipe);

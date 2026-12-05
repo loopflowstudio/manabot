@@ -35,6 +35,43 @@ fn ask_text(scene: &Scene) -> &[(u16, i32)] {
 }
 
 #[test]
+fn life_payment_scene_keeps_the_highest_payable_amount() {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::{card::EntryChoiceKind, player::PlayerConfig},
+    };
+    use std::collections::BTreeMap;
+
+    let chooser = PlayerId(0);
+    let deck = BTreeMap::from([("Forest".into(), 40)]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("chooser", deck.clone()),
+            PlayerConfig::new("opponent", deck),
+        ],
+        609,
+        false,
+    );
+    game.keep_opening_hands();
+    game.scenario_set_life(chooser, i32::MAX);
+    game.run_frame(EffectFrame::new(
+        chooser,
+        vec![Effect::ChooseValue {
+            kind: EntryChoiceKind::LifeToPay,
+            effects: vec![],
+        }],
+    ));
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+
+    let scene = project(&game).unwrap().admit().unwrap();
+    let last_group = offers(&scene).last().unwrap();
+    assert_eq!(
+        last_group.literal.last(),
+        Some(&(TokenKind::Integer as u16, i32::MAX)),
+    );
+}
+
+#[test]
 fn concealed_manifest_has_the_same_scene_for_different_printings() {
     use crate::state::player::PlayerConfig;
     use std::collections::BTreeMap;
