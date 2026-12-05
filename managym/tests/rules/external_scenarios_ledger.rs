@@ -34,8 +34,6 @@ fn external_scenarios_ledger_is_valid() {
 
     for (line, source) in LEDGER.lines().enumerate() {
         let label = format!("external scenarios ledger line {}", line + 1);
-        let scenario: Scenario =
-            serde_json::from_str(source).unwrap_or_else(|error| panic!("{label}: {error}"));
         let Scenario {
             engine,
             source_file,
@@ -43,7 +41,7 @@ fn external_scenarios_ledger_is_valid() {
             rule,
             summary,
             status,
-        } = scenario;
+        } = serde_json::from_str(source).unwrap_or_else(|error| panic!("{label}: {error}"));
         assert!(
             !source_file.contains(['\\', '\r', '\n'])
                 && source_file
@@ -55,12 +53,13 @@ fn external_scenarios_ledger_is_valid() {
             !source_test.is_empty() && !source_test.contains(char::is_whitespace),
             "{label}: expected a source test name"
         );
+        let source_key = (engine, source_file, source_test);
         assert!(
-            sources.insert((engine, source_file.clone(), source_test.clone())),
+            sources.insert(source_key.clone()),
             "{label}: duplicate source test"
         );
         let rule = rule_number(&rule).unwrap_or_else(|| panic!("{label}: invalid rule number"));
-        let order = (rule, engine, source_file, source_test);
+        let order = (rule, source_key);
         assert!(
             previous.as_ref().is_none_or(|prior| prior < &order),
             "{label}: scenario is out of order"

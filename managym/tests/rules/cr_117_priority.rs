@@ -67,7 +67,7 @@ fn cr_117_3b_active_player_gets_priority_after_opponent_copies_a_spell() {
     };
     assert_eq!(original.object, now(&s, opt));
     assert_eq!(s.game().state[copy.object].name, "Opt");
-    assert_eq!(s.game().state.stack_objects[1].controller(), PlayerId(1));
+    assert_eq!(copy.controller, PlayerId(1));
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     assert_eq!(s.action_space().player, Some(PlayerId(0)));
 }

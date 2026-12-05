@@ -1,15 +1,14 @@
 //! CR 303.4: Aura entry and enchantment legality.
 
 use crate::support::{
-    game::{move_to_hand, plant_in_graveyard, response_priority_setup},
+    game::{move_from_library, move_to_hand, plant_in_graveyard, response_priority_setup},
     inspect::{card_of, permanent, permanent_of, zone_of},
-    play::{cast_card, settle},
+    play::{cast, cast_card, settle},
 };
 use managym::{
     flow::event::GameEvent,
     state::{
-        ability::{Actor, AttachHost, Effect, ObjectSelector, TargetSpec},
-        card::CardType,
+        ability::{AttachHost, Effect, ObjectSelector},
         predicate::CardPredicate,
         zone::ZoneType,
     },
@@ -18,16 +17,11 @@ use managym::{
 #[test]
 fn cr_303_4f_g_returned_aura_needs_a_legal_host() {
     for legal_host in [false, true] {
-        let mut s = response_priority_setup(&["Fumigate", "Pacifism", "Gray Ogre"]);
+        let mut s =
+            response_priority_setup(&["Return to the Light Realms", "Pacifism", "Gray Ogre"]);
         let host = legal_host.then(|| s.force_permanent_on_battlefield(1, "Gray Ogre"));
         let aura = plant_in_graveyard(&mut s, 0, "Pacifism");
-        let spell = move_to_hand(&mut s, "Fumigate");
-        // Replenish's untargeted return, with only one enchantment in the pool.
-        s.game_mut().state[spell].spell_effects = vec![Effect::put_onto_battlefield(
-            ObjectSelector::graveyard(Actor::You, CardPredicate::card_type(CardType::Enchantment)),
-            false,
-        )];
-        cast_card(&mut s, spell);
+        let spell = cast(&mut s, "Return to the Light Realms");
         settle(&mut s);
         assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
         if let Some(host) = host {
@@ -60,23 +54,13 @@ fn cr_303_4f_g_returned_aura_needs_a_legal_host() {
 fn cr_303_4i_an_aura_enters_only_if_it_can_enchant_the_specified_host() {
     use managym::state::ability::Ability;
 
-    for (zone, legal) in [
-        (ZoneType::Hand, false),
-        (ZoneType::Graveyard, false),
-        (ZoneType::Graveyard, true),
+    for (zone, aura_name) in [
+        (ZoneType::Hand, "New Horizons"),
+        (ZoneType::Graveyard, "New Horizons"),
+        (ZoneType::Graveyard, "Pacifism"),
     ] {
-        let mut s = response_priority_setup(&["Pacifism", "Helpful Hunter"]);
-        let aura = if zone == ZoneType::Hand {
-            move_to_hand(&mut s, "Pacifism")
-        } else {
-            plant_in_graveyard(&mut s, 0, "Pacifism")
-        };
-        if !legal {
-            s.game_mut().state[aura].spell_effects = vec![Effect::enchant(TargetSpec::permanent(
-                CardPredicate::card_type(CardType::Land),
-            ))];
-        }
-
+        let mut s = response_priority_setup(&[aura_name, "Helpful Hunter"]);
+        let aura = move_from_library(&mut s, 0, aura_name, zone);
         let mut entry = Effect::put_onto_battlefield(ObjectSelector::Selected, false);
         let Effect::Move { attach_to, .. } = &mut entry else {
             unreachable!()
@@ -96,7 +80,7 @@ fn cr_303_4i_an_aura_enters_only_if_it_can_enchant_the_specified_host() {
         settle(&mut s);
 
         let hunter = permanent_of(&s, hunt).expect("the host enters");
-        if legal {
+        if aura_name == "Pacifism" {
             let entered = permanent_of(&s, aura).expect("the Aura enters");
             assert_eq!(
                 permanent(&s, entered).attached_object(),

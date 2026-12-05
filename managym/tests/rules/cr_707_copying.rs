@@ -69,9 +69,9 @@ fn cr_707_2_clone_takes_only_the_face_down_characteristics() {
 #[test]
 fn cr_707_12_cast_enchantment_copy_keeps_its_linked_play_permission() {
     use crate::support::{
-        game::{move_card, pin_library_top},
-        inspect::{card_of, now, offered_cards},
-        play::{castable, resolve_top, select_card},
+        game::{move_from_library, pin_library_top},
+        inspect::{can_cast, card_of, offered_cards},
+        play::{resolve_top, select_card},
     };
     use managym::state::{
         ability::{Ability, CastFrom, CastWindow, LinkedExile, PlayerSelector},
@@ -82,14 +82,11 @@ fn cr_707_12_cast_enchantment_copy_keeps_its_linked_play_permission() {
     };
     use std::sync::Arc;
 
-    let mut s = response_priority_setup(&["Fumigate", "Pacifism", "Gray Ogre", "Hill Giant"]);
+    let mut s = response_priority_setup(&["Fumigate", "Omniscience", "Gray Ogre", "Hill Giant"]);
     let mine = pin_library_top(&mut s, 0, &["Gray Ogre"])[0];
     let theirs = pin_library_top(&mut s, 1, &["Hill Giant"])[0];
-    let enchantment = move_to_hand(&mut s, "Pacifism");
-    let enchantment = move_card(&mut s, enchantment, ZoneType::Exile);
+    let enchantment = move_from_library(&mut s, 0, "Omniscience", ZoneType::Exile);
     let printed = &mut s.game_mut().state[enchantment];
-    printed.subtypes.clear();
-    printed.spell_effects.clear();
     printed.abilities = vec![Ability::enters(vec![Effect::ForPlayer {
         player: PlayerSelector::EachPlayer,
         effects: vec![Effect::exile_linked(
@@ -130,13 +127,12 @@ fn cr_707_12_cast_enchantment_copy_keeps_its_linked_play_permission() {
 
     assert_eq!(zone_of(&s, enchantment), Some(ZoneType::Exile));
     let [token]: [_; 1] = s
-        .battlefield_permanents_named(0, "Pacifism")
+        .battlefield_permanents_named(0, "Omniscience")
         .try_into()
         .unwrap();
     assert_eq!(s.game().state[card_of(&s, token)].kind(), ObjectKind::Token);
     for card in [mine, theirs] {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
-        let current = now(&s, card);
-        assert!(castable(&mut s, current));
+        assert!(can_cast(&s, card));
     }
 }

@@ -15,7 +15,9 @@ use managym::{
 use crate::support::game::move_card;
 use crate::support::{
     game::*,
-    inspect::{card_of, find_owned_card_off_battlefield, offer_labels, permanent, zone_of},
+    inspect::{
+        card_of, find_owned_card_off_battlefield, keywords, offer_labels, permanent, zone_of,
+    },
     play::{activate_first, attack_with_group, command, pass_until, select_card},
 };
 
@@ -576,11 +578,7 @@ fn cr_702_7c_gaining_first_strike_after_first_damage_step_keeps_regular_damage()
         ogre,
         Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike])),
     );
-    assert!(s
-        .game()
-        .characteristics(ogre)
-        .keywords
-        .has(Keyword::FirstStrike));
+    assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
     s.advance_to_step(StepKind::EndOfCombat);
     s.assert_life(1, 16);
 }
@@ -596,11 +594,7 @@ fn cr_702_7c_losing_first_strike_after_first_damage_step_skips_regular_damage() 
         knight,
         Modification::LoseKeywords(Keywords::of(&[Keyword::FirstStrike])),
     );
-    assert!(!s
-        .game()
-        .characteristics(knight)
-        .keywords
-        .has(Keyword::FirstStrike));
+    assert!(!keywords(&s, knight).has(Keyword::FirstStrike));
     s.advance_to_step(StepKind::EndOfCombat);
     s.assert_life(1, 18);
 }
@@ -1030,7 +1024,6 @@ fn cr_702_16c_d_gaining_protection_sheds_matching_aura_and_equipment() {
     };
     use managym::state::{
         card::{ActivatedAbilityDefinition, SourceQuality, StaticAbility},
-        effect::EffectDuration,
         mana::{Color, ManaCost},
     };
 
@@ -1047,13 +1040,12 @@ fn cr_702_16c_d_gaining_protection_sheds_matching_aura_and_equipment() {
     s.game_mut().state[aura].color_override = red;
     s.game_mut().state[host].activated_abilities = vec![ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("{R}"),
-        effects: vec![Effect::ApplyContinuous {
-            affected: ObjectSelector::This,
-            modification: Modification::GrantStatic(Box::new(StaticAbility::Protection(
-                SourceQuality::Color(Color::Red),
-            ))),
-            duration: EffectDuration::EndOfTurn,
-        }],
+        effects: vec![Effect::until_end_of_turn(
+            ObjectSelector::This,
+            Modification::GrantStatic(Box::new(StaticAbility::Protection(SourceQuality::Color(
+                Color::Red,
+            )))),
+        )],
         ..Default::default()
     }];
 

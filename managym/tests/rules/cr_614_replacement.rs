@@ -15,7 +15,7 @@ use managym::{
 
 use crate::support::game::*;
 use crate::support::inspect::{card_of, find_owned_card_off_battlefield, now};
-use crate::support::inspect::{permanent_of, zone_of};
+use crate::support::inspect::{permanent, permanent_of, zone_of};
 
 fn resolve_bolt_with_drivers(
     seed: u64,
@@ -433,7 +433,7 @@ fn cr_614_12_check_land_cannot_see_an_island_entering_with_it() {
     };
 
     for island_already_present in [false, true] {
-        let mut s = five_color_setup(&["Rise of the Dark Realms", "Rugged Highlands"]);
+        let mut s = response_priority_setup(&["Rise of the Dark Realms", "Rugged Highlands"]);
         if island_already_present {
             s.force_permanent_on_battlefield(0, "Island");
         }
@@ -467,7 +467,8 @@ fn cr_614_12_simultaneous_land_type_effect_does_not_remove_entry_counters() {
     };
 
     for source_already_present in [false, true] {
-        let mut s = five_color_setup(&["Rise of the Dark Realms", "Omniscience", "Dark Depths"]);
+        let mut s =
+            response_priority_setup(&["Rise of the Dark Realms", "Omniscience", "Dark Depths"]);
         let source = plant_in_graveyard(&mut s, 0, "Omniscience");
         s.game_mut().state[source].statics = vec![StaticAbility::SetsLandType(StaticLandType {
             predicate: CardPredicate::nonbasic_land(),
@@ -491,7 +492,7 @@ fn cr_614_12_simultaneous_land_type_effect_does_not_remove_entry_counters() {
 }
 
 fn return_permanents_together(s: &mut Scenario) {
-    use crate::support::play::{cast_card, spend_colorless};
+    use crate::support::play::{cast_card, resolve_top};
     use managym::state::{
         ability::{Effect, ObjectSelector},
         predicate::CardPredicate,
@@ -503,8 +504,7 @@ fn return_permanents_together(s: &mut Scenario) {
         false,
     )];
     cast_card(s, spell);
-    spend_colorless(s);
-    crate::support::play::resolve_top(s);
+    resolve_top(s);
 }
 
 #[test]
@@ -516,7 +516,7 @@ fn cr_614_12_clone_cannot_copy_a_land_animated_by_a_simultaneous_entrant() {
         predicate::CardPredicate,
     };
 
-    let mut s = five_color_setup(&["Rise of the Dark Realms", "Omniscience", "Clone"]);
+    let mut s = response_priority_setup(&["Rise of the Dark Realms", "Omniscience", "Clone"]);
     let forest = s.force_permanent_on_battlefield(0, "Forest");
     let source = plant_in_graveyard(&mut s, 0, "Omniscience");
     s.game_mut().state[source].statics = vec![StaticAbility::continuous(
@@ -524,10 +524,7 @@ fn cr_614_12_clone_cannot_copy_a_land_animated_by_a_simultaneous_entrant() {
         None,
         vec![
             Modification::BecomeCreature,
-            Modification::SetBasePt {
-                power: Some(1.into()),
-                toughness: Some(1.into()),
-            },
+            Modification::base_pt(Some(1), Some(1)),
         ],
     )];
     let clone = plant_in_graveyard(&mut s, 0, "Clone");
@@ -553,7 +550,7 @@ fn cr_614_12_clone_cannot_copy_a_land_animated_by_a_simultaneous_entrant() {
 fn cr_614_6_lifelink_uses_doubled_combat_damage() {
     use crate::support::play::attack_with;
 
-    let mut s = five_color_setup(&["Gratuitous Violence", "Vampire Nighthawk"]);
+    let mut s = response_priority_setup(&["Gratuitous Violence", "Vampire Nighthawk"]);
     s.force_permanent_on_battlefield(0, "Gratuitous Violence");
     let attacker = s.force_permanent_on_battlefield(0, "Vampire Nighthawk");
     clear_summoning_sickness(&mut s, attacker);
@@ -573,7 +570,7 @@ fn cr_614_16_token_creation_from_a_loyalty_ability_is_doubled() {
         play::{activate, settle},
     };
 
-    let mut s = five_color_setup(&["Doubling Season", "Liliana, Dreadhorde General"]);
+    let mut s = response_priority_setup(&["Doubling Season", "Liliana, Dreadhorde General"]);
     s.force_permanent_on_battlefield(0, "Doubling Season");
     let liliana = enter_battlefield(&mut s, "Liliana, Dreadhorde General");
     assert_eq!(counters_of(&s, liliana, CounterKind::Loyalty), 12);
@@ -597,15 +594,13 @@ fn cr_614_1a_finality_stops_only_a_graveyard_move_while_the_counter_remains() {
     };
     use managym::state::ability::{Effect, ObjectSelector, TargetSpec};
 
-    let mut s = five_color_setup(&["Gray Ogre", "Hero's Downfall", "Unsummon"]);
-    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let mut s = response_priority_setup(&["Gray Ogre", "Hero's Downfall", "Unsummon"]);
     let victim = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let card = card_of(&s, victim);
     set_counters(&mut s, victim, CounterKind::Finality, 1);
 
     let mut bounce = s.clone();
     cast(&mut bounce, "Unsummon");
-    assert!(bounce.choose_target(Target::Permanent(victim)));
     settle(&mut bounce);
     assert_eq!(zone_of(&bounce, card), Some(ZoneType::Hand));
 
@@ -615,11 +610,9 @@ fn cr_614_1a_finality_stops_only_a_graveyard_move_while_the_counter_remains() {
         CounterKind::Finality,
     )];
     cast_card(&mut s, remove);
-    assert!(s.choose_target(Target::Permanent(victim)));
     settle(&mut s);
     assert_eq!(counters_of(&s, victim, CounterKind::Finality), 0);
     cast(&mut s, "Hero's Downfall");
-    assert!(s.choose_target(Target::Permanent(victim)));
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }
@@ -632,7 +625,6 @@ fn resolve_damage_with_death_replacement(s: &mut Scenario) {
         predicate::CardPredicate,
     };
 
-    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
     let spell = move_to_hand(s, "Pyroclasm");
     s.game_mut().state[spell].spell_effects = vec![
         Effect::deal_damage(
@@ -652,7 +644,7 @@ fn resolve_damage_with_death_replacement(s: &mut Scenario) {
 fn cr_614_1a_mass_damage_exiles_lethal_victims_and_later_deaths() {
     use crate::support::play::{cast, settle};
 
-    let mut s = five_color_setup(&["Pyroclasm", "Gray Ogre", "Hero's Downfall"]);
+    let mut s = response_priority_setup(&["Pyroclasm", "Gray Ogre", "Hero's Downfall"]);
     let own = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let opposing = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let survivor = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -675,12 +667,8 @@ fn cr_614_1a_mass_damage_exiles_lethal_victims_and_later_deaths() {
     for victim in victims {
         assert_eq!(zone_of(&s, victim), Some(ZoneType::Exile));
     }
-    assert_eq!(
-        s.game().state.permanents[survivor].as_ref().unwrap().damage,
-        3
-    );
+    assert_eq!(permanent(&s, survivor).damage, 3);
     cast(&mut s, "Hero's Downfall");
-    assert!(s.choose_target(Target::Permanent(survivor)));
     settle(&mut s);
     assert_eq!(zone_of(&s, survivor_card), Some(ZoneType::Exile));
 }
@@ -693,7 +681,7 @@ fn cr_615_6_prevented_damage_does_not_create_a_death_replacement() {
         mana::Color,
     };
 
-    let mut s = five_color_setup(&["Pyroclasm", "Gray Ogre", "Hero's Downfall"]);
+    let mut s = response_priority_setup(&["Pyroclasm", "Gray Ogre", "Hero's Downfall"]);
     let protected = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let unprotected = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let protected_card = card_of(&s, protected);
@@ -705,15 +693,8 @@ fn cr_615_6_prevented_damage_does_not_create_a_death_replacement() {
     resolve_damage_with_death_replacement(&mut s);
 
     assert_eq!(zone_of(&s, unprotected_card), Some(ZoneType::Exile));
-    assert_eq!(
-        s.game().state.permanents[protected]
-            .as_ref()
-            .unwrap()
-            .damage,
-        0
-    );
+    assert_eq!(permanent(&s, protected).damage, 0);
     cast(&mut s, "Hero's Downfall");
-    assert!(s.choose_target(Target::Permanent(protected)));
     settle(&mut s);
     assert_eq!(zone_of(&s, protected_card), Some(ZoneType::Graveyard));
 }

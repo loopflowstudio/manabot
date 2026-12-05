@@ -90,14 +90,7 @@ fn cr_510_4_zero_power_first_striker_still_creates_two_damage_steps() {
         .unwrap()
         .in_first_strike_damage_step());
     s.assert_life(1, 20);
-    until_end_of_turn(
-        &mut s,
-        knight,
-        Modification::ModifyPt {
-            power: 1,
-            toughness: 1,
-        },
-    );
+    until_end_of_turn(&mut s, knight, Modification::pump(1, 1));
     assert_eq!(s.game().characteristics(knight).pt(), (1, 2));
     s.pass_priority();
     assert_eq!(s.current_step(), StepKind::CombatDamage);

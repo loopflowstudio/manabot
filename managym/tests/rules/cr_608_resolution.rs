@@ -589,9 +589,7 @@ fn cr_608_2h_entry_trigger_reads_current_or_last_known_toughness() {
         inspect::{card_of, permanent_of},
         play::{cast, resolve_top, settle},
     };
-    use managym::state::ability::{
-        Ability, Aggregate, ObjectProperty, TriggerCondition, TriggerSubject,
-    };
+    use managym::state::ability::{Ability, Aggregate, ObjectProperty, TriggerSubject};
 
     let mut s = response_priority_setup(&["Sol Ring", "Gray Ogre", "Giant Growth", "Unsummon"]);
     let source = s.force_permanent_on_battlefield(0, "Sol Ring");
@@ -599,15 +597,12 @@ fn cr_608_2h_entry_trigger_reads_current_or_last_known_toughness() {
     inject_ability(
         &mut s,
         source,
-        Ability::Triggered {
-            condition: TriggerCondition::EntersTheBattlefield {
-                subject: TriggerSubject::another_you_control(CardPredicate::creature()),
-            },
-            intervening_if: None,
-            effects: vec![Effect::gain_life(
+        Ability::when_enters(
+            TriggerSubject::another_you_control(CardPredicate::creature()),
+            vec![Effect::gain_life(
                 ObjectSelector::Triggering.property(ObjectProperty::Toughness, Aggregate::Sum),
             )],
-        },
+        ),
     );
     let card = cast(&mut s, "Gray Ogre");
     resolve_top(&mut s);
@@ -655,10 +650,7 @@ fn cr_608_2c_declining_an_optional_mode_keeps_the_next_mode() {
             vec![Effect::gain_life(1)],
             vec![Effect::SelectCards {
                 from: ObjectSelector::Zone(ZoneType::Hand),
-                predicate: CardPredicate {
-                    card_type: Some(CardType::Land),
-                    ..Default::default()
-                },
+                predicate: CardPredicate::card_type(CardType::Land),
                 max_mana_value: None,
                 min: 1,
                 max: EffectValue::Fixed(1),

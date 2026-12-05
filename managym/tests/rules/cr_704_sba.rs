@@ -594,7 +594,7 @@ fn cr_704_4_maro_survives_but_transient_empty_hand_triggers() {
 fn cr_704_3_legend_choice_keeps_waiting_entry_and_death_triggers_together() {
     use crate::support::{
         inspect::card_of,
-        play::{select_card, settle},
+        play::{fork_stepping, select_card, settle},
     };
 
     let mut s = response_priority_setup(&[
@@ -633,20 +633,18 @@ fn cr_704_3_legend_choice_keeps_waiting_entry_and_death_triggers_together() {
     assert_eq!(zone_of(&s, doomed), Some(ZoneType::Graveyard));
     assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
     assert_eq!(s.action_space().player, Some(PlayerId(0)));
-    let mut seen = Vec::new();
-    for index in 0..2 {
-        let mut branch = s.clone();
-        assert_eq!(branch.action_space().actions.len(), 2);
-        branch.step_action(index);
+    assert_eq!(s.action_space().actions.len(), 2);
+    let [first_order, second_order] = [0, 1].map(|index| {
+        let mut branch = fork_stepping(&s, index);
         let [bottom, top] = branch.game().state.stack_objects.as_slice() else {
             panic!("both triggers should be put on the stack together");
         };
         let order = [bottom.source_object(), top.source_object()];
         assert!(order.contains(&doomed) && order.contains(&hunter));
-        seen.push(order);
         settle(&mut branch);
         branch.assert_life(0, 23);
         branch.assert_zone_size(0, ZoneType::Hand, hand_before + 1);
-    }
-    assert_eq!(seen[0], [seen[1][1], seen[1][0]]);
+        order
+    });
+    assert_eq!(first_order, [second_order[1], second_order[0]]);
 }
