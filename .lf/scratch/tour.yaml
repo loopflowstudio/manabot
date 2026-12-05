@@ -1,27 +1,29 @@
-at: 084ed8652b69fec7d5b68b43939c1400d57ec14f
+at: fcab572a5ae40a9421dd44ddd4627ca0785cc189
 first:
+  - path: manabot/policy/README.md
+    why: Worked example with a win and a cut
   - path: docs/training-loop.md
-    why: Using frozen targets and diagnostics in an update
+    why: Use frozen targets in a training loop
   - path: manabot/policy/returns.py
-    why: Same-viewer endpoints and both return estimators
+    why: Walk backward from each terminal or cut
   - path: manabot/training/rollout/collection.py
-    why: Resolve endpoints in rollout order
+    why: Map both layouts into decision order
   - path: manabot/training/updates/targets.py
-    why: Compute targets once and apply snapshot sibling credit
+    why: Freeze targets and score snapshot siblings
   - path: manabot/training/updates/bootstrap.py
-    why: Predict frozen viewer values in bounded chunks
+    why: Predict cut values in bounded chunks
   - path: manabot/training/updates/selection.py
-    why: Measure distance to an observed terminal
+    why: Group decisions by distance to terminal
   - path: manabot/backends/torch/rl.py
-    why: Column-wise entry points for standalone training loops
+    why: Column-wise estimators for standalone loops
   - path: manabot/eval/credit_assignment_probe.py
-    why: Replay offline credit using the shared endpoints
-  - path: tests/training/test_trajectory_boundaries.py
-    why: Decision-aligned credit and optimizer order across collection modes
+    why: Reuse endpoints for offline credit analysis
   - path: tests/training/test_returns.py
-    why: Reference recursions and clock behavior at cuts
-  - path: tests/training/test_rollout_transport.py
-    why: Compare credit before and after packing
+    why: Compare each return with the row-by-row recursion
   - path: tests/training/test_snapshot_rollouts.py
-    why: Sibling credit and terminal-only bootstrap skips
+    why: Check sibling outcomes and skipped bootstrap forwards
+  - path: tests/training/test_trajectory_boundaries.py
+    why: Check credit and optimizer order across collection modes
+  - path: tests/training/test_rollout_transport.py
+    why: Preserve credit through packing and worker concatenation
 hide: []
