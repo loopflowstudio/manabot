@@ -2175,7 +2175,7 @@ fn cr_611_3a_each_anthem_reads_its_own_chosen_type() {
 }
 
 #[test]
-fn cr_611_3c_chosen_type_anthem_already_applies_to_later_entrants() {
+fn cr_611_3a_chosen_type_anthem_applies_to_later_entrants() {
     use crate::support::play::play_and_settle;
 
     let mut s = response_priority_setup(&["An Unexpected Party", "Gray Ogre", "Hill Giant"]);

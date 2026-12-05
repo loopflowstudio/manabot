@@ -594,8 +594,9 @@ when an older upstream test expects blocker ordering.
 
 Each JSON line identifies one upstream test by `(engine, source_file,
 source_test)`. Use `xmage`, `forge` or `phase` for the engine. Copy the
-repository-relative path and test name from the pinned revision. Record the CR subrule in `rule` and describe the behavior in a
-one-line `summary`. Sort rows by numeric rule, then by engine, path and test name.
+repository-relative path and test name from the pinned revision. Record the CR
+subrule in `rule` and describe the behavior in a one-line `summary`. Sort rows by
+numeric rule, then by engine, path and test name.
 
 ```json
 {"engine":"forge","source_file":"forge-gui-desktop/src/test/java/forge/game/combat/PlayerMustAttackTest.java","source_test":"neverRequiredToPayForAnAttack","rule":"508.1d","status":"needs","needs":["attack-costs"],"summary":"A player may declare no attackers when their only attack would require paying a cost."}
@@ -632,7 +633,7 @@ jq -r '[(.rule|split(".")[0]), .engine, .status] | @tsv' \
 jq -r 'select(.needs|index("multi-blocking")?)|.rule' \
   managym/tests/fixtures/{cr_examples,external_scenarios}.jsonl
 
-# Locate filed bugs and exercise ignored rules witnesses.
+# Locate filed bugs, then run all ignored rules tests, including older audits.
 git grep -n 'ignore = "MTG-' -- managym/tests/rules
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   --test rules_tests --run-ignored only --test-threads 2
