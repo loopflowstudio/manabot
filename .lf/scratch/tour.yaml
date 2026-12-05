@@ -1,4 +1,4 @@
-at: fd2d5bedf4a8043546e1db42f1bcd6258cce56d0
+at: caa00be8929ea0753a353a4b523a37a98260bdbf
 first:
   - path: docs/observation-and-model.md
     why: What chooser focus and stale target clauses show
@@ -33,3 +33,5 @@ hide:
     why: Compiled copy of the review page
   - path: .lf/scratch/qa.html
     why: Compiled copy of the QA page
+  - path: .lf/scratch/ship-review.html
+    why: Compiled copy of the ship-review page

@@ -73,3 +73,8 @@ Plan review (concept-review, before code):
     observations, named layout, native observation contract, and opponent
     decision memory. `scripts/public_api.py check` and Rust formatting
     also passed. Leave the full suites and release Engine Budget to CI.
+
+14. **Ship-review pass 1 (headless, PR #799 run `47568481830` at `caa00be892`).**
+    - `Engine Budget` passed (`steps throughput` 29,188.6/s vs 30,341.1/s ref = -3.8%, matching `main`'s -3.9% from PR #787; `search total` 74.254 s vs 71.554 s = +3.8%; `search worst reply` 1.745 s vs 1.693 s = +3.1%; all 6 digests identical).
+    - Filed grouped follow-up Task `MTG-789` (`engine` wave) covering `questions.md` 5 and deferred finding 2 (single-meaning resolving-ability focus + unifying `ChooseTrigger` / `OrderReplacement` raw `action_focus` IDs). Dropped deferred findings 1, 3, and 4.
+    - Iterating back to build (Pass 4 in `plan.md`) to repair the four CI failures exposed by run `47568481830`: `lea::cr_707_8a_token_created_as_clone_cannot_acquire_a_second_face_at_entry`, `test_entry_order_bindings_commit_both_copies_together`, `frozen_elemental_163` (exact `final_state_hash` preserved, trace moved on departed-source focus), and `test_restored_retarget_assignment_binds_viewer_frames` (Teach by Example delayed-trigger focus moved in `native-decision-context-v1` `frame_hash`). Keeping empty focus `[]` for unplaced token entrants (recorded as open question Q1 on `ship-review.page.html`).
