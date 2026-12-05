@@ -94,3 +94,9 @@ These are written into stored data once games are played, so they are worth a lo
 37. **Review targets assume head-to-head deals may be re-keyed now.** Moving `head_to_head` to indexed `games=1` matches changes its match keys. Nothing retained uses the module yet (it is new in this Task; baseline evaluation directories are per run), so no stored deal is orphaned.
 
 37. Head-to-head invalid-deal replay relies on `evaluating(Environment, matches=...)` with no `run=` opening a fresh random run each call (Etude `declare`), so a stored-done key is played again and `matches.newest = 1` picks the later delivery. Under a launcher that sets `ETUDE_RUN`, the resumed run's done-set would skip it; head-to-head is local-only today, so no guard was added.
+
+## Sync onto main at cd80069563
+
+Keep the MTG-452 plan, decisions, tour, and review pages in the shared scratch
+slots. The incoming MTG-768 scratch artifacts describe a separate, shipped
+change and remain in the merge parent. Keep its rules fix and frozen receipts.
