@@ -842,7 +842,7 @@ impl Game {
                         Some(PropertyValue::Number(i32::from(spell.mana_value)))
                     }
                     ObjectProperty::ManaSpent => {
-                        Some(PropertyValue::Number(i32::from(spell.spent)))
+                        Some(PropertyValue::Number(i32::from(spell.spent.total())))
                     }
                     ObjectProperty::Colors => Some(PropertyValue::colors(&spell.colors)),
                     ObjectProperty::CardTypes => Some(PropertyValue::card_types(
@@ -1772,13 +1772,19 @@ impl Game {
                 Some(Target::Player(player)) => Some(player),
                 _ => None,
             },
+            // Every still-legal player target of the clause, in APNAP order
+            // (CR 101.4, 608.2b): "two target players each draw a card".
             PlayerSelector::TargetClause(index) => {
-                frame?.targets.iter().find_map(|slot| match slot.target {
-                    Target::Player(player) if slot.requirement == *index && slot.legal => {
-                        Some(player)
-                    }
-                    _ => None,
-                })
+                let frame = frame?;
+                let targeted = |seat: PlayerId| {
+                    frame.targets.iter().any(|slot| {
+                        slot.requirement == *index
+                            && slot.legal
+                            && slot.target == Target::Player(seat)
+                    })
+                };
+                let seats = both().map(|seat| targeted(seat).then_some(seat));
+                return Some(seats.into_iter().flatten());
             }
             PlayerSelector::EnchantedPlayer => self.frame_enchanted_player(frame?),
             PlayerSelector::SourceOwner => self.object_owner(frame?.source()?),

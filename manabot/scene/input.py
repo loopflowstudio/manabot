@@ -8,7 +8,7 @@ printed programs share contextual encoding, including referenced printings.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache, cached_property
 from itertools import accumulate
 from typing import NamedTuple
@@ -434,6 +434,8 @@ def prepare_nodes[A](
     vocabulary: Vocabulary,
     ranges: ProgramRanges,
     array: Callable[[np.ndarray], A],
+    *,
+    node_features: Callable[[np.ndarray, tuple[ColumnReading, ...]], A],
 ) -> SceneNodes[A]:
     def indices(values: list[int] | np.ndarray) -> A:
         return array(np.array(values, dtype=np.int64))
@@ -480,10 +482,9 @@ def prepare_nodes[A](
             raw = batch.values[value_starts + np.arange(len(readings))].astype(
                 np.float32
             )
-            features = read_numeric(raw, readings)
         else:
-            features = np.empty((0, sum(map(input_width, readings))), dtype=np.float32)
-        values.append(array(features))
+            raw = np.empty((0, len(readings)), dtype=np.float32)
+        values.append(node_features(raw, readings))
     player_kind, viewer_column = vocabulary.viewer_column
     words = vocabulary.catalog.words
     viewer_player = next(
@@ -606,6 +607,9 @@ def prepare[A](
         array,
         encoder=encoder,
         prepare_cards=prepare_cards,
+        node_features=lambda values, readings: array(
+            read_node_values(values, readings)
+        ),
     )
     return [SceneInput(**vars(node), programs=table) for node in nodes]
 
@@ -617,12 +621,24 @@ def bind_rows[A](
     *,
     encoder: Encoder,
     prepare_cards: bool,
+    node_features: Callable[[np.ndarray, tuple[ColumnReading, ...]], A],
 ) -> tuple[tuple[SceneNodes[A], ...], ProgramTable[A]]:
     if any(scene.card_frames != vocabulary.card_frames for scene in scenes):
         raise ValueError("Scene rows and vocabulary have different card frame layouts")
     ranges = ProgramRanges(encoder, vocabulary.catalog)
-    nodes = tuple(prepare_nodes(scene, vocabulary, ranges, array) for scene in scenes)
+    nodes = tuple(
+        prepare_nodes(scene, vocabulary, ranges, array, node_features=node_features)
+        for scene in scenes
+    )
     return nodes, ranges.table(array, prepare_cards=prepare_cards)
+
+
+def read_node_values(
+    values: np.ndarray, readings: tuple[ColumnReading, ...]
+) -> np.ndarray:
+    if len(values):
+        return read_numeric(values, readings)
+    return np.empty((0, sum(map(input_width, readings))), dtype=np.float32)
 
 
 def prepare_rows(
@@ -640,6 +656,7 @@ def prepare_rows(
         np.asarray,
         encoder=encoder,
         prepare_cards=prepare_cards,
+        node_features=lambda values, _readings: values,
     )
     legal = np.arange(rows.action_capacity) < counts[:, None]
     offer_slots = np.fromiter(
@@ -651,10 +668,22 @@ def prepare_rows(
         dtype=np.int64,
         count=int(counts.sum()),
     )
+    graph = pack_nodes(nodes, np.concatenate, np.asarray)
+    # Packing preserves selection order for both the stored values and their
+    # joins. Apply the readings once per live kind across the execution chunk.
+    graph = replace(
+        graph,
+        node_values=tuple(
+            read_node_values(values, readings)
+            for values, readings in zip(
+                graph.node_values, vocabulary.columns.values(), strict=True
+            )
+        ),
+    )
     return PreparedScene(
         len(rows),
         legal,
-        pack_nodes(nodes, np.concatenate, np.asarray),
+        graph,
         programs,
         offer_slots,
     )

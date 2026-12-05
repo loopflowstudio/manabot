@@ -425,6 +425,12 @@ pub(super) struct PlayerPlayRules {
     reuse_exhaust: bool,
     station_rules: Vec<(CardPredicate, ObjectId)>,
     pub play_permissions: Vec<StaticPlaySource>,
+    /// This player controls a creature whose equip abilities cost less to
+    /// target it (Dwarven Mauler): equip activations price each target.
+    pub equip_target_reduction: bool,
+    /// Sources letting this player pay {0} rather than the cost of their
+    /// first equip ability each turn (Kíli), with each source's condition.
+    pub first_equip_zero: Vec<(ObjectId, Option<Condition>)>,
     /// "Cast [predicate] spells as though they had flash" from each source,
     /// with the condition that source asks as the spell is announced.
     pub flash_spells: Vec<FlashPermission>,
@@ -505,6 +511,8 @@ impl StaticSources {
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct StaticKinds {
     pub(super) combat_rules: bool,
+    /// Makes attacking its controller cost mana (CR 508.1d).
+    pub(super) attack_tax: bool,
     pub(super) entry_trigger_suppression: bool,
     /// Forbids casting spells and activating nonmana abilities (CR 101.2).
     pub(super) nonmana_lock: bool,
@@ -518,6 +526,7 @@ impl StaticKinds {
     fn note(&mut self, ability: &StaticAbility) {
         match ability {
             StaticAbility::CombatRule { .. } => self.combat_rules = true,
+            StaticAbility::AttackTax { .. } => self.attack_tax = true,
             StaticAbility::SuppressEntersTriggers(_) => self.entry_trigger_suppression = true,
             StaticAbility::Prohibit {
                 what: crate::state::card::ProhibitedAction::CastOrActivateNonmana,
@@ -561,6 +570,9 @@ pub(super) struct LayerBoard {
     /// slot order: the only ones day and night reconcile, so a board
     /// without any skips that scan.
     pub(super) day_night_bound: Vec<PermanentId>,
+    /// Which controllers have a phased-in storied permanent (CR 702.195a):
+    /// the only players the enduring story check counts permanents for.
+    pub(super) storied: [bool; 2],
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -860,6 +872,12 @@ impl Game {
                         condition: condition.clone(),
                     }),
                     StaticAbility::ReuseExhaustOnceEachTurn => permissions.reuse_exhaust = true,
+                    StaticAbility::EquipTargetingThisCostsLess(_) => {
+                        permissions.equip_target_reduction = true
+                    }
+                    StaticAbility::FirstEquipZeroCost { condition } => permissions
+                        .first_equip_zero
+                        .push((object_id, condition.clone())),
                     StaticAbility::CombatRule {
                         scope: StaticScope::YouControl(affected),
                         rule: CombatRule::StationWithToughnessWhenGreater,
@@ -875,6 +893,7 @@ impl Game {
             };
             let mut battlefield: [Vec<PermanentId>; 2] = Default::default();
             let mut day_night_bound = Vec::new();
+            let mut storied = [false; 2];
             for slot in 0..evaluated.len() {
                 let Some(entry) = evaluated.take_slot(slot) else {
                     objects.push(None);
@@ -932,6 +951,9 @@ impl Game {
                     && !self.is_phased_out(id)
                 {
                     day_night_bound.push(id);
+                }
+                if entry.view.keywords.has(Keyword::Storied) && !self.is_phased_out(id) {
+                    storied[entry.controller.0] = true;
                 }
                 objects.push(Some(entry.view));
             }
@@ -994,6 +1016,7 @@ impl Game {
                 objects,
                 play_rules,
                 day_night_bound,
+                storied,
             }
         })
     }
@@ -1615,6 +1638,7 @@ impl Game {
                 chosen: None,
                 exiled_name: None,
                 exiled_card_types: None,
+                legendary_name_you_control: None,
             });
         }
         let object = asker.object()?;
@@ -1638,6 +1662,7 @@ impl Game {
             chosen,
             exiled_name: None,
             exiled_card_types: None,
+            legendary_name_you_control: None,
         })
     }
 
@@ -1652,6 +1677,25 @@ impl Game {
         let mut view = None;
         let source = self.object_predicate_source(asker, predicate, |id| {
             Some(view.insert(self.layer_view(id)))
+        });
+        let legendary_name = |name: &str| {
+            let Some(id) = asker
+                .object()
+                .and_then(|object| self.state.permanent_of(object))
+            else {
+                return false;
+            };
+            let controller = self.live_permanent(id).controller;
+            self.with_layer_board(|board| {
+                self.iter_battlefield_permanents(controller).any(|id| {
+                    let view = board.view(id);
+                    view.is_legendary && view.name == name
+                })
+            })
+        };
+        let source = source.map(|source| PredicateSource {
+            legendary_name_you_control: Some(&legendary_name),
+            ..source
         });
         self.with_linked_predicate_source(asker, source, matches)
     }
@@ -1744,6 +1788,27 @@ impl Game {
                 source,
             )
         }
+    }
+
+    /// Whether `player` may pay {0} rather than the cost of `ability`: it is
+    /// an equip ability, they have activated no equip ability this turn,
+    /// and a source whose condition holds grants the alternative (CR 118.9).
+    pub(crate) fn equip_cost_waivable(
+        &self,
+        player: PlayerId,
+        ability: &ActivatedAbilityDefinition,
+    ) -> bool {
+        if !ability.equip || self.state.turn.history[player.0].equip_abilities_activated > 0 {
+            return false;
+        }
+        self.layer_board().play_rules[player.0]
+            .first_equip_zero
+            .iter()
+            .any(|(source, condition)| {
+                condition.as_ref().is_none_or(|condition| {
+                    self.condition_holds(condition, player, None, Some(*source), None)
+                })
+            })
     }
 
     pub(super) fn exhaust_reuse_available(&self, player: PlayerId) -> bool {
@@ -2355,6 +2420,7 @@ impl Game {
                 self.state.turn.current_phase_kind() == crate::flow::turn::PhaseKind::Combat
             }
             Condition::YourTurn => self.active_player() == controller,
+            Condition::HasEnduringStory => self.state.players[controller.0].enduring_story,
             Condition::DayNight(when) => self.state.turn.day_night == Some(*when),
             Condition::AnyGraveyardAtLeast { count } => [PlayerId(0), PlayerId(1)]
                 .into_iter()
@@ -2540,6 +2606,18 @@ impl Game {
                     })
                 })
             }),
+            Condition::TriggeringSpellManaFrom(predicate) => {
+                let Some(Target::StackSpell(spell)) = triggering_target else {
+                    return false;
+                };
+                self.spell_info(spell).is_some_and(|spell| {
+                    spell.spent.mana().iter().any(|unit| {
+                        unit.source.is_some_and(|origin| {
+                            self.recorded_object_matches_predicate(origin.object, predicate, asker)
+                        })
+                    })
+                })
+            }
             Condition::TriggeringSpellMatches(predicate) => matches!(
                 triggering_target,
                 Some(Target::StackSpell(object_id)) if self.spell_matches_predicate(object_id, predicate, asker)
@@ -2725,6 +2803,27 @@ mod cache_tests {
         );
         game.play().unwrap();
         game
+    }
+
+    #[test]
+    fn empty_attack_declaration_leaves_the_layer_board_cold() {
+        use crate::flow::combat::AttackTarget;
+
+        let mut game = scan_fixture();
+        game.state.combat = Some(Box::default());
+        game.create_token_attacking(
+            "token.soldier",
+            PlayerId(0),
+            AttackTarget::Player(PlayerId(1)),
+        )
+        .unwrap();
+        let combat = game.state.combat.as_mut().unwrap();
+        assert_eq!(combat.attack_targets.len(), 1);
+        combat.already_attacking = 1;
+        game.derived.borrow_mut().board = None;
+
+        assert_eq!(game.declared_attack_tax(), None);
+        assert!(game.derived.borrow().board.is_none());
     }
 
     #[test]

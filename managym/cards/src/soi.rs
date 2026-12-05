@@ -167,9 +167,7 @@ fn crow_of_dark_tidings() -> CardDefinition {
                 ),
                 Ability::Triggered {
                     intervening_if: None,
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::This,
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::This),
                     effects: vec![Effect::MillCards {
                         count: EffectValue::Fixed(2),
                         target: None,

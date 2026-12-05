@@ -263,6 +263,7 @@ columns! { player {
     75: HEXPROOF => ("hexproof", ValueLayout::FLAG),
     76: IS_DAY => ("is_day", ValueLayout::FLAG),
     77: IS_NIGHT => ("is_night", ValueLayout::FLAG),
+    78: ENDURING_STORY => ("enduring_story", ValueLayout::FLAG),
 } }
 
 // One turn-state row per seat, viewer first.
@@ -296,6 +297,8 @@ columns! { turn_state {
     26: PROLIFERATED => ("proliferated", ValueLayout::FLAG),
     27: PLUS_ONE_COUNTERS_PUT_ON_CREATURES => ("plus_one_counters_put_on_creatures", ValueLayout::COUNT),
     28: COMBAT_DAMAGE_TAKEN => ("combat_damage_taken", ValueLayout::COUNT),
+    29: EQUIP_ABILITIES_ACTIVATED => ("equip_abilities_activated", ValueLayout::COUNT),
+    30: MAX_ATTACK_BATCH_POWER => ("max_attack_batch_power", ValueLayout::COUNT),
 } }
 
 columns! { card {
@@ -909,6 +912,7 @@ fn fact_row_kind(kind: FactKind) -> (&'static str, &'static str) {
         FactKind::ChosenSubtype => ("chosen_subtype","id: chosen creature type token; value: 1"),
         FactKind::ChosenName => ("chosen_name","id: chosen card name; value: 1"),
         FactKind::ChosenOpponent => ("chosen_opponent", "id: viewer-relative chosen opponent token; value: 1"),
+        FactKind::ChosenParity => ("chosen_parity", "id: Parity::Odd or Parity::Even token; value: 1"),
         FactKind::SetName => ("set_name", "id: set-name token; value: 1"),
         FactKind::Keyword => ("keyword", "id: keyword token; value: 1"),
         FactKind::SetCreatureType => ("set_creature_type", "id: creature-type token; value: 1"),
@@ -1197,10 +1201,10 @@ mod tests {
             }
             // Numeric ABI: changing a width is a layout change that checkpoints see.
             for (key, width, abi) in [
-                ("agent_player", player::WIDTH, 78),
+                ("agent_player", player::WIDTH, 79),
                 ("agent_cards", card::WIDTH, 58),
                 ("agent_permanents", permanent::WIDTH, 66),
-                ("player_turn_state", turn_state::WIDTH, 29),
+                ("player_turn_state", turn_state::WIDTH, 31),
                 ("actions", action::WIDTH, 31),
                 (
                     "events",

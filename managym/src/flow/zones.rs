@@ -1727,7 +1727,7 @@ impl Game {
             controller: spell.controller,
             profile: spell.profile,
             mana_value: object.mana_value_with_x(spell.x),
-            spent: spell.spent.total(),
+            spent: spell.spent.clone(),
             colors: object.colors(),
         }
     }

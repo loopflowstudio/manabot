@@ -748,7 +748,7 @@ def size_label(run: TrainingRunSummary) -> SizeLabel | None:
     return None
 
 
-def checkpoint_update(checkpoint: CheckpointRecord) -> int:
+def checkpoint_update(checkpoint: CheckpointRecord | CheckpointRef) -> int:
     return int(checkpoint.at["updates"])
 
 

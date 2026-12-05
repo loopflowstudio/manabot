@@ -155,9 +155,7 @@ fn gleaming_barrier() -> CardDefinition {
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Defender]),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::This),
                 intervening_if: None,
                 effects: vec![Effect::create_tokens("token.treasure", 1)],
             }],

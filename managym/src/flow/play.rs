@@ -2021,6 +2021,61 @@ impl Game {
             .unwrap_or(0)
     }
 
+    /// Whether `player`'s activation of `ability` is priced by its targets
+    /// (CR 601.2f, 602.2b): its own "costs less if it targets" reduction, or
+    /// an equip ability while they control a creature that makes equipping
+    /// it cheaper.
+    pub(crate) fn activation_priced_by_targets(
+        &self,
+        player: PlayerId,
+        ability: &ActivatedAbilityDefinition,
+    ) -> bool {
+        ability.target_cost_reduction.is_some()
+            || ability.equip
+                && self.with_layer_board(|board| board.play_rules[player.0].equip_target_reduction)
+    }
+
+    /// The generic mana `player`'s activation of `ability` takes off for
+    /// `targets`: its own target reduction plus, for an equip ability, what
+    /// a targeted creature they control takes off equipping it.
+    pub(crate) fn activation_target_reduction(
+        &self,
+        player: PlayerId,
+        ability: &ActivatedAbilityDefinition,
+        asker: Asker<'_>,
+        targets: impl Iterator<Item = Target> + Clone,
+    ) -> u8 {
+        let own = ability
+            .target_cost_reduction
+            .as_ref()
+            .map_or(0, |reduction| {
+                self.target_reduction(reduction, asker, targets.clone())
+            });
+        if !ability.equip
+            || !self.with_layer_board(|board| board.play_rules[player.0].equip_target_reduction)
+        {
+            return own;
+        }
+        let equip = targets
+            .filter_map(|target| match target {
+                Target::Permanent(id) if self.live_permanent(id).controller == player => {
+                    Some(self.with_layer_view(id, |view| {
+                        view.static_abilities
+                            .iter()
+                            .map(|ability| match ability {
+                                StaticAbility::EquipTargetingThisCostsLess(generic) => *generic,
+                                _ => 0,
+                            })
+                            .fold(0u8, u8::saturating_add)
+                    }))
+                }
+                _ => None,
+            })
+            .max()
+            .unwrap_or(0);
+        own.saturating_add(equip)
+    }
+
     /// With a target-dependent reduction, a choice that would leave the
     /// spell's total cost unpayable is not offered (CR 601.2f-h).
     pub(crate) fn target_leaves_cost_payable(
@@ -2061,17 +2116,14 @@ impl Game {
             .zip(targeting.chosen.iter().copied());
         let candidates =
             |clause| self.legal_spell_targets(targeting.player, targeting.object, spell, clause);
-        let legal = candidates(requirement)
-            .filter(|target| {
-                self.can_add_clause_target(
-                    requirement,
-                    x,
-                    targeting.clause_targets(clause),
-                    *target,
-                ) && self.relations_admit(requirements, clause, *target, pairs.clone(), candidates)
-            })
-            .collect();
-        self.with_partners(requirement, x, targeting.clause_targets(clause), legal)
+        let chosen = targeting.clause_targets(clause);
+        let legal = candidates(requirement).filter(|target| {
+            self.can_add_clause_target(requirement, x, chosen.clone(), *target)
+                && self.relations_admit(requirements, clause, *target, pairs.clone(), candidates)
+        });
+        self.with_partners(requirement, x, chosen.clone(), legal, |targets| {
+            targets.collect()
+        })
     }
 
     /// Handle a ChooseTarget action for the pending cast.
@@ -2851,7 +2903,7 @@ impl Game {
         }
     }
 
-    /// Whether every required targeting clause has a legal candidate.
+    /// Whether every clause can supply its required number of legal targets.
     pub(crate) fn activation_targets_available(
         &self,
         player: PlayerId,
@@ -2861,31 +2913,28 @@ impl Game {
         x: i32,
     ) -> bool {
         let source_object = self.activation_ability_source(source).map(|s| s.object());
-        ability
-            .target_requirements()
-            .iter()
-            .enumerate()
-            .all(|(index, requirement)| {
-                let min = requirement.min_for(x, false);
-                min == 0
-                    || (self.effective_clause_max(requirement, player, source_object, x, false)
-                        >= min
-                        && self
-                            .activated_ability_targets(&ActivatedTargeting {
-                                player,
-                                source,
-                                ability_index,
-                                ability,
-                                copiable_ability: None,
-                                requirement: index,
-                                x,
-                                chosen: Vec::new(),
-                                target_req_indices: Vec::new(),
-                                target_divisions: Vec::new(),
-                            })
-                            .len()
-                            >= min)
-            })
+        let requirements = ability.target_requirements();
+        requirements.iter().enumerate().all(|(index, clause)| {
+            let min = clause.min_for(x, false);
+            min == 0
+                || (self.effective_clause_max(clause, player, source_object, x, false) >= min
+                    && self.with_activation_targets(
+                        &ActivatedTargeting {
+                            player,
+                            source,
+                            ability_index,
+                            ability,
+                            copiable_ability: None,
+                            requirement: index,
+                            x,
+                            chosen: Vec::new(),
+                            target_req_indices: Vec::new(),
+                            target_divisions: Vec::new(),
+                        },
+                        &requirements,
+                        |targets| targets.nth(min - 1).is_some(),
+                    ))
+        })
     }
 
     /// The exact object an activation of `source` comes from, as its stacked
@@ -2911,6 +2960,16 @@ impl Game {
         &self,
         targeting: &ActivatedTargeting<impl Borrow<ActivatedAbilityDefinition>>,
     ) -> Vec<Target> {
+        let requirements = targeting.ability.borrow().target_requirements();
+        self.with_activation_targets(targeting, &requirements, |targets| targets.collect())
+    }
+
+    fn with_activation_targets<R>(
+        &self,
+        targeting: &ActivatedTargeting<impl Borrow<ActivatedAbilityDefinition>>,
+        requirements: &[TargetRequirement],
+        read: impl FnOnce(&mut dyn Iterator<Item = Target>) -> R,
+    ) -> R {
         let ActivatedTargeting {
             player,
             source,
@@ -2918,12 +2977,11 @@ impl Game {
             x,
             ..
         } = *targeting;
-        let requirements = targeting.ability.borrow().target_requirements();
         let Some(clause) = requirements.get(requirement) else {
-            return Vec::new();
+            return read(&mut std::iter::empty());
         };
         let Some(ability_source) = self.activation_ability_source(source) else {
-            return Vec::new();
+            return read(&mut std::iter::empty());
         };
         let pairs = targeting
             .clause_indices()
@@ -2932,64 +2990,51 @@ impl Game {
         let ability = targeting.ability.borrow();
         let mana = ability.mana_cost.with_x(u8::try_from(x).unwrap_or(u8::MAX));
         let mut payable = BTreeMap::new();
+        // A waived equip cost is {0} whatever the target.
+        let priced = self.activation_priced_by_targets(player, ability)
+            && !self.equip_cost_waivable(player, ability);
         let legal = |clause| self.legal_clause_targets(clause, player, ability_source);
-        let candidates: Vec<Target> = legal(clause)
-            .filter(|target| {
-                self.can_add_clause_target(clause, x, chosen.clone(), *target)
-                    && self.relations_admit(
-                        &requirements,
-                        requirement,
-                        *target,
-                        pairs.clone(),
-                        legal,
-                    )
-                    && ability
-                        .target_cost_reduction
-                        .as_ref()
-                        .is_none_or(|reduction| {
-                            let amount = self.target_reduction(
-                                reduction,
-                                Asker::Source(ability_source.object()),
-                                targeting.chosen.iter().copied().chain([*target]),
-                            );
-                            let amount = amount.min(mana.generic());
-                            *payable.entry(amount).or_insert_with(|| {
-                                let operation = Operation::activation(
-                                    source,
-                                    targeting.ability_index,
-                                    ability,
-                                    x,
-                                );
-                                let cost = mana.reduced_generic(amount);
-                                self.can_pay_announced_activation(player, &cost, &operation)
-                            })
-                        })
-            })
-            .collect();
-        self.with_partners(clause, x, chosen, candidates)
+        let candidates = legal(clause).filter(|target| {
+            self.can_add_clause_target(clause, x, chosen.clone(), *target)
+                && self.relations_admit(requirements, requirement, *target, pairs.clone(), legal)
+                && (!priced || {
+                    let amount = self.activation_target_reduction(
+                        player,
+                        ability,
+                        Asker::Source(ability_source.object()),
+                        targeting.chosen.iter().copied().chain([*target]),
+                    );
+                    let amount = amount.min(mana.generic());
+                    *payable.entry(amount).or_insert_with(|| {
+                        let operation =
+                            Operation::activation(source, targeting.ability_index, ability, x);
+                        let cost = mana.reduced_generic(amount);
+                        self.can_pay_announced_activation(player, &cost, &operation)
+                    })
+                })
+        });
+        self.with_partners(clause, x, chosen.clone(), candidates, read)
     }
 
-    /// "That share a [trait]": while the clause still needs another target,
-    /// a candidate is legal only with some partner among the candidates.
-    pub(super) fn with_partners(
+    /// While a shared-trait clause still needs another target, a candidate
+    /// is legal only if some other candidate satisfies the relation with it.
+    fn with_partners<R>(
         &self,
         clause: &TargetRequirement,
         x: i32,
         chosen: impl Iterator<Item = Target> + Clone,
-        candidates: Vec<Target>,
-    ) -> Vec<Target> {
+        mut candidates: impl Iterator<Item = Target>,
+        read: impl FnOnce(&mut dyn Iterator<Item = Target>) -> R,
+    ) -> R {
         if !clause.needs_partner() || chosen.clone().count() + 1 >= clause.min {
-            return candidates;
+            return read(&mut candidates);
         }
-        candidates
-            .iter()
-            .copied()
-            .filter(|target| {
-                candidates.iter().any(|partner| {
-                    self.can_add_clause_target(clause, x, chosen.clone().chain([*target]), *partner)
-                })
+        let candidates: Vec<_> = candidates.collect();
+        read(&mut candidates.iter().copied().filter(|target| {
+            candidates.iter().any(|partner| {
+                self.can_add_clause_target(clause, x, chosen.clone().chain([*target]), *partner)
             })
-            .collect()
+        }))
     }
 
     /// The pending activation targeting.

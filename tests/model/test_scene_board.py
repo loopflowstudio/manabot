@@ -68,6 +68,22 @@ def test_hand_nodes_include_unplayable_cards_and_conceal_opponent_printings() ->
         )
 
 
+def test_empty_combat_passes_predict_end_of_combat() -> None:
+    env = priority_root(("Opt",), ("Island",))
+    for _ in range(4):  # Pass through first main and beginning of combat.
+        choose(env, "Pass priority")
+
+    scene = observe(env)
+    turn = columns(scene, scene.turn)
+    assert turn["step"] == int(managym.StepEnum.COMBAT_DECLARE_ATTACKERS) + 1
+    assert turn["step_after_passes"] == int(managym.StepEnum.COMBAT_END) + 1
+    for _ in range(2):
+        choose(env, "Pass priority")
+
+    scene = observe(env)
+    assert columns(scene, scene.turn)["step"] == turn["step_after_passes"]
+
+
 def test_pass_and_declarations_describe_the_combat_that_follows() -> None:
     env = priority_root((), ("Armasaur Guide",), opponent=("Youthful Knight",))
     policy = ScenePolicy(32, 4).eval()

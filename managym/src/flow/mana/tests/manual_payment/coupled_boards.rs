@@ -757,6 +757,37 @@ fn coupled_resolution_payment_keeps_choice_taps_beside_pay() {
 }
 
 #[test]
+fn coupled_upfront_fee_can_use_another_source_to_save_pooled_green() {
+    let mut game = payment_game(364, [("Mountain", 39), ("Gray Ogre", 1)]);
+    game.keep_opening_hands();
+    let mountain = put(&mut game, "Mountain");
+    let source = put(&mut game, "Gray Ogre");
+    let object = game.permanent_object(source).unwrap();
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("1"),
+        costs: vec![
+            PaymentCost::source(How::Tapped),
+            PaymentCost::AddCounters {
+                kind: CounterKind::Charge,
+                count: 1,
+            },
+        ],
+        effects: vec![Effect::add_mana(Mana::parse("B"))],
+        ..Default::default()
+    }];
+    game.state.mana_pool_mut(PAYER).add(&Mana::parse("G"), None);
+    pay_during_resolution(&mut game, "BG", 0);
+
+    // The pool can pay {1}, but only the Mountain leaves {G} for the caller.
+    step_action(&mut game, activate(source, 0)).unwrap();
+    step_action(&mut game, Action::PayCost { player: PAYER }).unwrap();
+    choose_mana(&mut game, "B");
+    finish_payment(&mut game);
+    assert!(game.state.permanents[mountain].as_ref().unwrap().tapped);
+    assert_eq!(game.pooled_mana(PAYER).total(), 0);
+}
+
+#[test]
 fn coupled_upfront_spending_checks_life_and_source_presence() {
     let mut game = payment_game(364, [("Forest", 39), ("Gray Ogre", 1)]);
     game.keep_opening_hands();

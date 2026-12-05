@@ -5,7 +5,7 @@
 use super::card::{CardType, CardTypes, Keyword, PrintedCharacteristics};
 use super::game_object::ObjectKind;
 use super::mana::Color;
-use super::permanent::{CounterKind, EntryChoice};
+use super::permanent::{CounterKind, EntryChoice, Parity};
 
 /// How the candidate relates to the source of the asking ability.
 #[derive(
@@ -28,6 +28,12 @@ pub enum SourceRelation {
     /// read. Any other reader (static, trigger subject, `Each`, count, target)
     /// fails a debug assertion.
     SharesNoLandTypeWithYourLands,
+    /// Same name as a legendary permanent the asking source's controller
+    /// controls (CR 201.2). An empty name names nothing (CR 201.2a).
+    NamesakeOfLegendaryYouControl,
+    /// Mana value of the parity the source chose (CR 107.1b, 202.3e: zero is
+    /// even, and a spell's X counts on the stack).
+    ChosenParity,
 }
 
 #[derive(Clone, Copy)]
@@ -38,6 +44,9 @@ pub struct PredicateSource<'a> {
     pub exiled_name: Option<&'a dyn Fn(&str) -> bool>,
     /// The distinct card types linked-exiled by the asking ability (CR 607.2a).
     pub exiled_card_types: Option<&'a dyn Fn() -> CardTypes>,
+    /// Whether the asking source's controller controls a legendary
+    /// permanent with the given name, as its characteristics are now.
+    pub legendary_name_you_control: Option<&'a dyn Fn(&str) -> bool>,
 }
 
 impl SourceRelation {
@@ -48,6 +57,7 @@ impl SourceRelation {
         has_color: impl FnOnce(Color) -> bool,
         has_subtype: impl FnOnce(&str) -> bool,
         has_type: impl Fn(CardType) -> bool,
+        mana_value: impl FnOnce() -> u8,
     ) -> bool {
         match self {
             Self::Namesake => !name.is_empty() && name == source.name,
@@ -74,6 +84,11 @@ impl SourceRelation {
             Self::ChosenName => {
                 matches!(source.chosen, Some(EntryChoice::CardName(n)) if !name.is_empty() && n == name)
             }
+            Self::NamesakeOfLegendaryYouControl => {
+                !name.is_empty() && source.legendary_name_you_control.is_some_and(|f| f(name))
+            }
+            Self::ChosenParity => matches!(source.chosen,
+                Some(EntryChoice::Parity(parity)) if Parity::of(u32::from(mana_value())) == *parity),
         }
     }
 }
@@ -453,10 +468,11 @@ impl CardPredicate {
         has_color: impl FnOnce(Color) -> bool,
         has_subtype: impl FnOnce(&str) -> bool,
         has_type: impl Fn(CardType) -> bool,
+        mana_value: impl FnOnce() -> u8,
     ) -> bool {
         self.source_relation.is_none_or(|relation| {
             source.is_some_and(|source| {
-                relation.matches(source, name, has_color, has_subtype, has_type)
+                relation.matches(source, name, has_color, has_subtype, has_type, mana_value)
             })
         })
     }
@@ -464,6 +480,7 @@ impl CardPredicate {
     /// Whether matching compares mana value, here or in an alternative.
     pub fn reads_mana_value(&self) -> bool {
         self.even_mana_value
+            || self.source_relation == Some(SourceRelation::ChosenParity)
             || self.min_mana_value.is_some()
             || self.max_mana_value.is_some()
             || self.children().any(Self::reads_mana_value)
@@ -543,6 +560,7 @@ impl CardPredicate {
                     has_color,
                     |s| object.has_subtype(s),
                     has_type,
+                    || mana_value,
                 )
         })
     }
@@ -597,6 +615,7 @@ mod tests {
             chosen: None,
             exiled_name: None,
             exiled_card_types: None,
+            legendary_name_you_control: None,
         });
         let printing = PrintedCharacteristics::default();
         let matches =
@@ -691,6 +710,7 @@ mod tests {
             chosen: None,
             exiled_name: None,
             exiled_card_types: None,
+            legendary_name_you_control: None,
         };
         CardPredicate::default()
             .with_source(SourceRelation::SharesNoLandTypeWithYourLands)
@@ -707,6 +727,7 @@ mod tests {
             chosen: None,
             exiled_name: None,
             exiled_card_types: None,
+            legendary_name_you_control: None,
         })));
         if !cfg!(debug_assertions) {
             assert!(!matches(&predicate, ObjectKind::Card, false));
