@@ -1,3 +1,4 @@
+use managym::state::ability::{TriggerProgram, TriggerRuleBody};
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     flow::{
@@ -395,7 +396,7 @@ fn trigger_mode_needs_as_many_legal_targets_as_its_clause_minimum() {
     s.game_mut().state[object].abilities = vec![Ability::Triggered {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::creature()),
         intervening_if: None,
-        effects: vec![Effect::TriggerModes(Modes {
+        program: TriggerProgram::Modes(Modes {
             modes: vec![
                 vec![Effect::TargetClause {
                     requirement: TargetRequirement {
@@ -410,7 +411,7 @@ fn trigger_mode_needs_as_many_legal_targets_as_its_clause_minimum() {
             min: 0,
             up_to: None,
             unchosen: false,
-        })],
+        }),
     }];
     s.force_permanent_on_battlefield(1, "Gray Ogre");
     assert_eq!(modes(&s), [1], "one opposing creature, two targets");
@@ -446,12 +447,12 @@ fn chosen_mode_trigger_keeps_its_printed_ability_and_intervening_if() {
             ObjectSelector::each_you_control(CardPredicate::creature()).count(),
             2,
         )),
-        effects: vec![Effect::TriggerModes(Modes {
+        program: TriggerProgram::Modes(Modes {
             modes: vec![vec![Effect::gain_life(1)], vec![Effect::gain_life(2)]],
             min: 0,
             up_to: None,
             unchosen: false,
-        })],
+        }),
     }];
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let ogre_card = card_of(&s, ogre);
@@ -545,15 +546,14 @@ fn granted_targeted_trigger_binds_its_clause_and_checks_before_counting_resoluti
         Modification::GrantTriggered(Box::new(Ability::Triggered {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
             intervening_if: Some(condition.clone()),
-            effects: effects.clone(),
+            program: effects.clone().into(),
         })),
     );
     let expected_program = rules_tokens(
-        &[Effect::If {
-            condition,
-            then: effects,
-            otherwise: Vec::new(),
-        }],
+        &TriggerRuleBody {
+            intervening_if: Some(condition),
+            program: effects.into(),
+        },
         default_content_pack(),
     )
     .unwrap();
@@ -610,7 +610,7 @@ fn delayed_modal_trigger_places_and_projects_its_chosen_mode_and_target() {
         controller: PlayerId(0),
         source_identity: AbilitySource::new(object, Some(object)),
         remembered: Vec::new(),
-        effects: DelayedEffects::new(vec![Effect::TriggerModes(Modes {
+        effects: DelayedEffects::new(TriggerProgram::Modes(Modes {
             modes: vec![
                 vec![Effect::gain_life(1)],
                 vec![
@@ -630,7 +630,7 @@ fn delayed_modal_trigger_places_and_projects_its_chosen_mode_and_target() {
             min: 0,
             up_to: None,
             unchosen: false,
-        })]),
+        })),
         frequency: DelayedFrequency::Once,
         expiry: DelayedExpiry::ThisTurn,
         x: 0,
@@ -689,20 +689,10 @@ fn catalog_placement_choices_belong_to_the_program_on_the_stack() {
         match value {
             Value::Array(items) => {
                 for item in items {
-                    assert!(
-                        program != Trigger
-                            || items.len() == 1
-                            || item.get("TriggerModes").is_none(),
-                        "{name}: TriggerModes must be the whole program of a trigger"
-                    );
                     check(item, program, name);
                 }
             }
             Value::Object(fields) => {
-                assert!(
-                    program == Trigger || !fields.contains_key("TriggerModes"),
-                    "{name}: TriggerModes must be the whole program of a trigger"
-                );
                 assert!(
                     program != Resolution
                         || !fields.get("TargetClause").is_some_and(Value::is_object),
@@ -714,7 +704,7 @@ fn catalog_placement_choices_belong_to_the_program_on_the_stack() {
                             check_program_field(child, "effects", Trigger, name);
                         }
                         "spell_effects" => check(child, Spell, name),
-                        "TriggerModes" if program == Trigger => {
+                        "Modes" if program == Trigger => {
                             check_program_field(child, "modes", Stack, name);
                         }
                         "Modal" if program == Spell => {
@@ -796,10 +786,11 @@ fn batch_attack_trigger_binds_remembered_and_delayed_whenever_uses_shared_matche
             nth: None,
         },
         intervening_if: None,
-        effects: vec![Effect::until_end_of_turn(
+        program: vec![Effect::until_end_of_turn(
             ObjectSelector::Remembered,
             Modification::pump(1, 0),
-        )],
+        )]
+        .into(),
     }];
     // Delayed Whenever trigger matching an opponent's planeswalker attack via TriggerCondition.
     s.game_mut().state.delayed_triggers.push(DelayedTrigger {
@@ -880,7 +871,7 @@ fn attack_trigger_with_no_chosen_target_does_not_fall_back_to_attacker() {
         s.game_mut().state[giant_card].abilities = vec![Ability::Triggered {
             condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
             intervening_if: None,
-            effects: vec![Effect::TargetClause {
+            program: vec![Effect::TargetClause {
                 requirement: TargetRequirement::up_to(1, spec.clone()),
                 effects: vec![
                     Effect::If {
@@ -895,7 +886,8 @@ fn attack_trigger_with_no_chosen_target_does_not_fall_back_to_attacker() {
                     },
                     Effect::exile(ObjectSelector::Target(spec)),
                 ],
-            }],
+            }]
+            .into(),
         }];
         let ogre = with_opponent_creature.then(|| s.force_permanent_on_battlefield(1, "Gray Ogre"));
         clear_summoning_sickness(&mut s, giant);

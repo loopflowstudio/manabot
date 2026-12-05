@@ -392,7 +392,7 @@ fn cr_713_8_chittering_host_dies_once_and_puts_two_cards_in_graveyard() {
             Ability::Triggered {
                 condition,
                 intervening_if: None,
-                effects: vec![effect],
+                program: vec![effect].into(),
             },
         );
     }

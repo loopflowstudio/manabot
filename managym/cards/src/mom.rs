@@ -29,7 +29,7 @@ fn wary_thespian() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::dies(TriggerSubject::This),
                     intervening_if: None,
-                    effects: vec![Effect::Surveil { count: 1 }],
+                    program: vec![Effect::Surveil { count: 1 }].into(),
                 },
             ],
             text_box: text_box.into(),

@@ -985,9 +985,10 @@ fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
     saga.abilities = vec![Ability::Triggered {
         condition: TriggerCondition::Chapter { chapter: 3 },
         intervening_if: None,
-        effects: vec![Effect::draw_cards(
+        program: vec![Effect::draw_cards(
             managym::state::ability::EffectValue::Fixed(1),
-        )],
+        )]
+        .into(),
     }];
     let u = layer_fixture(&mut s, "Mountain", saga);
     indefinitely(&mut s, m, Modification::LoseAllAbilities);
@@ -1079,12 +1080,12 @@ fn cr_613_dress_down_enters_animated_without_draw_or_end_step_trigger() {
                 subject: TriggerSubject::This,
             },
             intervening_if: None,
-            effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+            program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
         },
         Ability::Triggered {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
             intervening_if: None,
-            effects: vec![Effect::sacrifice_this()],
+            program: vec![Effect::sacrifice_this()].into(),
         },
     ];
     let d = layer_fixture(&mut s, "Gray Ogre", dress);
@@ -1289,18 +1290,20 @@ fn cr_613_moon_after_saga_chapters_preserves_their_resolved_abilities() {
                 chapter: (i + 1) as u8,
             },
             intervening_if: None,
-            effects: vec![Effect::indefinitely(
+            program: vec![Effect::indefinitely(
                 ObjectSelector::This,
                 Modification::GrantActivated(Box::new(grant)),
-            )],
+            )]
+            .into(),
         })
         .collect();
     saga.abilities.push(Ability::Triggered {
         condition: TriggerCondition::Chapter { chapter: 3 },
         intervening_if: None,
-        effects: vec![Effect::draw_cards(
+        program: vec![Effect::draw_cards(
             managym::state::ability::EffectValue::Fixed(1),
-        )],
+        )]
+        .into(),
     });
     let old = layer_fixture(&mut s, "Mountain", saga);
     let object = card_of(&s, old);
@@ -1792,7 +1795,7 @@ fn cr_611_3c_entry_triggers_see_the_static_boost_immediately() {
                     }),
                 },
                 intervening_if: None,
-                effects: vec![Effect::gain_life(life)],
+                program: vec![Effect::gain_life(life)].into(),
             },
         );
     }

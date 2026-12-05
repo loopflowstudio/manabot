@@ -24,9 +24,9 @@ use crate::{
         ability::{
             effect_target_requirements, Ability, AbilitySet, Actor, AttackSize, AttackedKind,
             ContextRead, DamageRecipientFilter, DelayedFrequency, Effect, EffectiveTrigger,
-            GrantKey, KeywordAction, LinkedAbilitySource, Per, SpellTargetFilter,
-            SpellTargetQuantifier, TargetSpec, TriggerCondition, TriggerRule, TriggerSubject,
-            TurnStep,
+            GrantKey, InlineTrigger, KeywordAction, LinkedAbilitySource, Per, SpellTargetFilter,
+            SpellTargetQuantifier, TargetSpec, TriggerCondition, TriggerEvent, TriggerRule,
+            TriggerSubject, TurnStep,
         },
         binding::ObjectBinding,
         card::{CardDefId, PrintedCharacteristics},
@@ -100,24 +100,15 @@ fn trigger_abilities<'a>(
 impl PendingTrigger {
     fn with_grant(mut self, grant: &EffectiveTrigger) -> Self {
         let rule = grant.ability.trigger_rule();
-        self.inline_effects = Some(rule.effects.to_vec());
-        self.intervening_if = rule.intervening_if.cloned().map(Box::new);
+        let Ability::Triggered { condition, .. } = &grant.ability;
+        self.inline = Some(Box::new(InlineTrigger {
+            event: TriggerEvent::Condition(condition.clone()),
+            body: rule.shown(None),
+        }));
         self.acquired = grant.acquired;
         self.program = grant.program;
         self
     }
-}
-
-/// The event of the acquired ability an inline occurrence came from, so its
-/// text names what it triggers on rather than reading as a delayed ability.
-pub(crate) fn granted_event(
-    lki: Option<&crate::state::game_object::ObjectLki>,
-    acquired: Option<GrantKey>,
-    ability_index: usize,
-) -> Option<&TriggerCondition> {
-    let Ability::Triggered { condition, .. } =
-        &lki?.granted_trigger(acquired, ability_index)?.ability;
-    Some(condition)
 }
 
 /// The object whose trigger is matched against an event: its controller,
@@ -495,16 +486,8 @@ impl Game {
         &'a self,
         trigger: &'a PendingTrigger,
     ) -> Option<TriggerRule<'a>> {
-        if let Some(effects) = &trigger.inline_effects {
-            return Some(TriggerRule {
-                event: granted_event(
-                    trigger.source_lki.as_deref(),
-                    trigger.acquired,
-                    trigger.ability_index,
-                ),
-                effects,
-                intervening_if: trigger.intervening_if.as_deref(),
-            });
+        if let Some(inline) = &trigger.inline {
+            return Some(inline.rule());
         }
         self.pending_trigger_face(trigger)?
             .abilities
@@ -514,12 +497,12 @@ impl Game {
 
     /// The program a pending frame projects, by the stacked rule
     /// (`stacked_trigger_program`).
-    pub(crate) fn pending_trigger_program<'a>(
-        &'a self,
-        trigger: &'a PendingTrigger,
-    ) -> Option<std::borrow::Cow<'a, [Effect]>> {
+    pub(crate) fn pending_trigger_program(
+        &self,
+        trigger: &PendingTrigger,
+    ) -> Option<crate::state::ability::TriggerRuleBody> {
         let chosen_modes = trigger.final_modes();
-        let show_program = if trigger.inline_effects.is_some() {
+        let show_program = if trigger.inline.is_some() {
             trigger.program
         } else {
             crate::flow::resolution::catalog_join_misses(
@@ -743,13 +726,6 @@ impl Game {
     }
 
     fn place_triggered_ability_on_stack(&mut self, trigger: PendingTrigger) {
-        debug_assert!(
-            self.pending_trigger_rule(&trigger).is_some_and(|rule| !rule
-                .effects_for_modes(trigger.final_modes())
-                .iter()
-                .any(Effect::contains_trigger_modes)),
-            "trigger modes must be bound before placement"
-        );
         let source_definition_id = self.pending_trigger_definition(&trigger);
         let source_face = self
             .source_face(trigger.source_object(), source_definition_id)
@@ -782,8 +758,7 @@ impl Game {
             x: trigger.x,
             spent: trigger.spent,
             chosen_modes: trigger.chosen_modes,
-            inline_effects: trigger.inline_effects,
-            intervening_if: trigger.intervening_if,
+            inline: trigger.inline,
             acquired: trigger.acquired,
         }));
         self.presentation_placing(trigger.id);
@@ -1953,13 +1928,9 @@ impl Game {
                     ) else {
                         continue;
                     };
-                    let effects = trigger.effects.effects();
-                    let reads_triggering = effects
-                        .iter()
-                        .any(|effect| effect.reads(ContextRead::TriggeringObject));
-                    let reads_remembered = effects
-                        .iter()
-                        .any(|effect| effect.reads(ContextRead::Remembered));
+                    let program = &trigger.effects.body().program;
+                    let reads_triggering = program.reads(ContextRead::TriggeringObject);
+                    let reads_remembered = program.reads(ContextRead::Remembered);
                     self.collect_occurrences(
                         leaf,
                         event,
@@ -2022,13 +1993,15 @@ impl Game {
         let pending = self.enqueue_inline_trigger(
             trigger.source_identity,
             trigger.controller,
-            trigger.effects.effects().to_vec(),
+            InlineTrigger {
+                event: TriggerEvent::Delayed,
+                body: trigger.effects.body().clone(),
+            },
             context,
         );
         pending.player = player;
         pending.remembered = trigger.remembered.clone();
         pending.x = trigger.x;
-        pending.program = true;
         pending
     }
 
@@ -2049,7 +2022,7 @@ impl Game {
         &mut self,
         source: AbilitySource,
         controller: PlayerId,
-        effects: Vec<Effect>,
+        inline: InlineTrigger,
         context: Option<Target>,
     ) -> &mut PendingTrigger {
         let source_lki = source.reference().and_then(|object| {
@@ -2061,7 +2034,8 @@ impl Game {
         self.state.pending_triggers_mut().push(PendingTrigger {
             source_lki: source_lki.map(Arc::new),
             context,
-            inline_effects: Some(effects),
+            inline: Some(Box::new(inline)),
+            program: true,
             ..PendingTrigger::new(id, controller, source, 0)
         });
         self.state
@@ -2157,7 +2131,7 @@ impl Game {
         let same = |source_ref: Option<ObjectId>,
                     ability_index: usize,
                     acquired: Option<GrantKey>,
-                    inline: &Option<Vec<Effect>>| {
+                    inline: &Option<Box<InlineTrigger>>| {
             source_ref == Some(source)
                 && match origin {
                     TriggerAbility::Printed(index) => {
@@ -2167,8 +2141,9 @@ impl Game {
                         let grant = &granted[slot];
                         ability_index == grant.ability_index
                             && acquired == grant.acquired
-                            && inline.as_deref().is_some_and(|effects| {
-                                grant.acquired.is_some() || effects == grant.ability.effects()
+                            && inline.as_deref().is_some_and(|inline| {
+                                grant.acquired.is_some()
+                                    || &inline.body.program == grant.ability.trigger_rule().program
                             })
                     }
                 }
@@ -2178,14 +2153,14 @@ impl Game {
                 trigger.source_ref(),
                 trigger.ability_index,
                 trigger.acquired,
-                &trigger.inline_effects,
+                &trigger.inline,
             )
         }) || self.state.stacked_triggers().any(|trigger| {
             same(
                 trigger.source_ref(),
                 trigger.ability_index,
                 trigger.acquired,
-                &trigger.inline_effects,
+                &trigger.inline,
             )
         })
     }
@@ -2203,7 +2178,7 @@ impl Game {
         };
         let object = *object;
         let caster = *caster;
-        let fired: Vec<Vec<Effect>> = self.state[object]
+        let fired: Vec<_> = self.state[object]
             .abilities
             .iter()
             .filter(|ability| {
@@ -2211,11 +2186,14 @@ impl Game {
                 *condition == TriggerCondition::YouCastThis
                     && self.trigger_condition_functions(object, condition)
             })
-            .map(|ability| ability.effects().to_vec())
+            .map(|ability| InlineTrigger {
+                event: TriggerEvent::Condition(TriggerCondition::YouCastThis),
+                body: ability.trigger_rule().shown(None),
+            })
             .collect();
         let source = AbilitySource::new(object, self.state.live(object));
-        for effects in fired {
-            self.enqueue_inline_trigger(source, caster, effects, None);
+        for inline in fired {
+            self.enqueue_inline_trigger(source, caster, inline, None);
         }
         let Some(spell) = self.spell_on_stack(object) else {
             return;
@@ -2232,7 +2210,7 @@ impl Game {
             self.enqueue_inline_trigger(
                 AbilitySource::new(origin.object, Some(origin.object)),
                 caster,
-                vec![Effect::CopyTriggeringObject],
+                InlineTrigger::new(TriggerEvent::Delayed, vec![Effect::CopyTriggeringObject]),
                 Some(Target::StackSpell(object)),
             );
         }
@@ -2246,7 +2224,10 @@ impl Game {
             self.enqueue_inline_trigger(
                 source,
                 caster,
-                vec![copies],
+                InlineTrigger::new(
+                    TriggerEvent::Condition(TriggerCondition::YouCastThis),
+                    vec![copies],
+                ),
                 Some(Target::StackSpell(object)),
             );
         }

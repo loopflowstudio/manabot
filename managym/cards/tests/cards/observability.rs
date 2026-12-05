@@ -508,7 +508,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::GrantTriggered(Box::new(Ability::Triggered {
             condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
             intervening_if: None,
-            effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+            program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
         }))),
         permanent(Modification::GrantStatic(Box::new(
             StaticAbility::controller_has(Modification::MaxHandSize(MaxHandSize::Unlimited)),
@@ -1044,7 +1044,6 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::RevealHandDiscardChosen { .. } => "Effect::RevealHandDiscardChosen",
         Effect::MayOnceEachTurn { .. } => "Effect::MayOnceEachTurn",
         Effect::WhenYouDo { .. } => "Effect::WhenYouDo",
-        Effect::TriggerModes(_) => "Effect::TriggerModes",
         Effect::Attach { .. } => "Effect::Attach",
         Effect::DistributeCountersToTappedOpponentCreatures { .. } => {
             "Effect::DistributeCountersToTappedOpponentCreatures"
@@ -1068,7 +1067,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 106;
+const EFFECT_VARIANTS: usize = 105;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1380,14 +1379,8 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::MayOnceEachTurn { effects: draw() },
         Effect::WhenYouDo {
             x: None,
-            effects: draw(),
+            program: draw().into(),
         },
-        Effect::TriggerModes(Modes {
-            min: 0,
-            up_to: None,
-            unchosen: false,
-            modes: vec![draw(), vec![Effect::Scry { count: 1 }]],
-        }),
         Effect::Fight {
             first: ObjectSelector::This,
             second: ObjectSelector::Target(target()),
@@ -1410,7 +1403,7 @@ fn effect_witnesses() -> Vec<Effect> {
             event: DelayedEvent::CreatureDies,
             frequency: DelayedFrequency::EachMatch,
             expiry: DelayedExpiry::ThisTurn,
-            effects: vec![Effect::gain_life(1)],
+            program: vec![Effect::gain_life(1)].into(),
         },
         Effect::ForPlayer {
             player: PlayerSelector::TargetController,
@@ -2549,7 +2542,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
                     any_of: vec![KeywordAction::Scry],
                 },
                 intervening_if: None,
-                effects: vec![Effect::discard()],
+                program: vec![Effect::discard()].into(),
             }),
         }),
     ]
@@ -2711,7 +2704,7 @@ fn every_trigger_condition_and_ability_reaches_the_learning_tokens() {
         let ability = Ability::Triggered {
             intervening_if: None,
             condition: condition.clone(),
-            effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+            program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
         };
         let definition = ObjectDefinition::face(PrintedCharacteristics {
             name: "Gray Ogre".into(),
@@ -2882,7 +2875,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
             .map(|condition| Ability::Triggered {
                 intervening_if: None,
                 condition,
-                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
             })
             .collect(),
         ..Default::default()
@@ -2910,7 +2903,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
                         CardPredicate::creature(),
                         another,
                     )),
-                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                    program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
                 }],
                 ..Default::default()
             }));
@@ -2949,13 +2942,50 @@ fn every_condition_reaches_the_learning_tokens() {
 }
 
 #[test]
+fn trigger_program_projects_legacy_effect_lists_and_named_modal_rules() {
+    use managym::cards::{content_pack::default_content_pack, tokens::rules_tokens};
+    use managym::state::ability::{TriggerProgram, TriggerRuleBody};
+    let pack = default_content_pack();
+    let effects = vec![Effect::discard()];
+    let plain = TriggerRuleBody::new(effects.clone());
+    assert_eq!(
+        rules_tokens(&plain, pack).unwrap(),
+        rules_tokens(&effects, pack).unwrap()
+    );
+    assert_eq!(
+        serde_json::to_value(&plain).unwrap(),
+        serde_json::to_value(&effects).unwrap()
+    );
+
+    let modal = TriggerRuleBody {
+        intervening_if: Some(Condition::AttackedThisTurn),
+        program: TriggerProgram::Modes(Modes {
+            modes: vec![effects, vec![Effect::Scry { count: 1 }]],
+            ..Default::default()
+        }),
+    };
+    let tokens = rules_tokens(&modal, pack).unwrap();
+    for (kind, name) in [
+        (TokenKind::Structure, "TriggerRuleBody"),
+        (TokenKind::Field, "intervening_if"),
+        (TokenKind::Variant, "Condition::AttackedThisTurn"),
+        (TokenKind::Field, "effects"),
+        (TokenKind::Variant, "TriggerProgram::Modes"),
+        (TokenKind::Structure, "/TriggerProgram::Modes"),
+    ] {
+        assert!(tokens.contains(&(kind as u16, name_value(name))), "{name}");
+    }
+    assert!(!tokens.contains(&(TokenKind::Variant as u16, name_value("Effect::If"))));
+}
+
+#[test]
 fn an_intervening_if_reaches_the_learning_tokens() {
     let definition = ObjectDefinition::face(PrintedCharacteristics {
         name: "Gray Ogre".into(),
         abilities: vec![Ability::Triggered {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
             intervening_if: Some(Condition::AttackedThisTurn),
-            effects: vec![Effect::discard()],
+            program: vec![Effect::discard()].into(),
         }],
         ..Default::default()
     });
@@ -7037,7 +7067,7 @@ fn delayed_lifetime_reaches_tokens_and_relation_rows_independently() {
                 frequency,
                 expiry,
                 remember: None,
-                effects: vec![Effect::gain_life(1)],
+                program: vec![Effect::gain_life(1)].into(),
             }]));
             assert!(tokens.contains(&(
                 TokenKind::Variant,
@@ -7368,7 +7398,7 @@ fn self_entry_adds_to_the_learning_tokens_for_another_nontoken_cat() {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield { subject },
                 intervening_if: None,
-                effects: vec![Effect::create_tokens("token.cat_1_1_w", 1)],
+                program: vec![Effect::create_tokens("token.cat_1_1_w", 1)].into(),
             }],
             ..Default::default()
         }))

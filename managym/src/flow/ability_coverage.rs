@@ -262,7 +262,7 @@ impl Game {
             }
             StackObject::TriggeredAbility(ability) => match ability.acquired {
                 Some(grant) => self.coverage_grant(grant),
-                None if ability.inline_effects.is_none() => Some(printed_trigger_key(
+                None if ability.inline.is_none() => Some(printed_trigger_key(
                     ability.source_definition_id,
                     ability.ability_index,
                 )),
@@ -380,7 +380,7 @@ mod tests {
         printing.abilities.push(Ability::Triggered {
             condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
             intervening_if: None,
-            effects: vec![Effect::WinGame],
+            program: vec![Effect::WinGame].into(),
         });
         let id = game.state.id_gen_mut().next_id();
         game.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
@@ -404,8 +404,7 @@ mod tests {
             x: 0,
             spent: Default::default(),
             chosen_modes: Vec::new(),
-            inline_effects: None,
-            intervening_if: None,
+            inline: None,
             acquired: None,
         }));
         game.resolve_top_of_stack();
@@ -439,7 +438,7 @@ mod tests {
             printing.abilities.push(Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
                 intervening_if: Some(condition),
-                effects: vec![Effect::gain_life(1)],
+                program: vec![Effect::gain_life(1)].into(),
             });
             let id = game.state.id_gen_mut().next_id();
             game.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
@@ -463,8 +462,7 @@ mod tests {
                 x: 0,
                 spent: Default::default(),
                 chosen_modes: Vec::new(),
-                inline_effects: None,
-                intervening_if: None,
+                inline: None,
                 acquired: None,
             }));
             game.resolve_top_of_stack();

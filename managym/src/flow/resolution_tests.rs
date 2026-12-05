@@ -20,7 +20,8 @@ use crate::{
     state::{
         ability::{
             Aggregate, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
-            LibraryEnd, ObjectProperty, ObjectSelector, TargetRequirement, TargetSpec, ValueNeeds,
+            InlineTrigger, LibraryEnd, ObjectProperty, ObjectSelector, TargetRequirement,
+            TargetSpec, TriggerEvent, TriggerProgram, ValueNeeds,
         },
         card::{ActivatedAbilityDefinition, CardType, EntryScope, Keyword, Keywords},
         effect::{CopyException, EffectDuration, Modification},
@@ -150,8 +151,7 @@ fn stack(
             context: None,
             player: None,
             chosen_modes: Vec::new(),
-            inline_effects: Some(effects),
-            intervening_if: None,
+            inline: Some(Box::new(InlineTrigger::new(TriggerEvent::Delayed, effects))),
             acquired: None,
             x: 0,
             spent: Default::default(),
@@ -722,11 +722,13 @@ fn counter_spell_cannot_affect_an_ability() {
         context: Some(Target::StackAbility(ability)),
         player: None,
         chosen_modes: Vec::new(),
-        intervening_if: None,
-        inline_effects: Some(vec![Effect::Counter {
-            what: ObjectSelector::Target(TargetSpec::spell()),
-            exile_if: None,
-        }]),
+        inline: Some(Box::new(InlineTrigger::new(
+            TriggerEvent::Delayed,
+            vec![Effect::Counter {
+                what: ObjectSelector::Target(TargetSpec::spell()),
+                exile_if: None,
+            }],
+        ))),
         acquired: None,
         x: 0,
         spent: Default::default(),
@@ -860,12 +862,13 @@ fn delayed_capture_survives_placement_and_choice_forks_without_following_reentry
                     frequency: DelayedFrequency::Once,
                     expiry: DelayedExpiry::Never,
                     remember: Some(ObjectSelector::Target(TargetSpec::creature())),
-                    effects: vec![
+                    program: vec![
                         pause(),
                         Effect::Tap {
                             what: ObjectSelector::Remembered,
                         },
-                    ],
+                    ]
+                    .into(),
                 }],
                 vec![Target::Permanent(subject)],
                 vec![0],
@@ -966,13 +969,14 @@ fn delayed_capture_keeps_event_context_and_original_controller_after_source_chan
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::ThisTurn,
                 remember: Some(ObjectSelector::Target(TargetSpec::creature())),
-                effects: vec![
+                program: vec![
                     pause(),
                     Effect::Tap {
                         what: ObjectSelector::Remembered,
                     },
                     Effect::gain_life(3),
-                ],
+                ]
+                .into(),
             }],
             vec![Target::Permanent(subject)],
             vec![0],
@@ -1048,7 +1052,7 @@ fn delayed_capture_projects_only_viewer_visible_incarnations() {
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::Never,
                 remember: Some(ObjectSelector::Moved),
-                effects: vec![Effect::exile(ObjectSelector::Remembered)],
+                program: vec![Effect::exile(ObjectSelector::Remembered)].into(),
             },
         ],
         vec![Target::Permanent(subject)],
@@ -1087,7 +1091,7 @@ fn completed_private_capture(player: PlayerId) -> Game {
         frequency: DelayedFrequency::Once,
         expiry: DelayedExpiry::Never,
         remember: Some(ObjectSelector::Selected),
-        effects: vec![pause(), Effect::exile(ObjectSelector::Remembered)],
+        program: vec![pause(), Effect::exile(ObjectSelector::Remembered)].into(),
     };
     stack(
         &mut root,
@@ -1265,7 +1269,7 @@ fn hidden_selection_moved_capture_uses_its_new_zone() {
                     frequency: DelayedFrequency::Once,
                     expiry: DelayedExpiry::Never,
                     remember: Some(ObjectSelector::Moved),
-                    effects: vec![Effect::exile(ObjectSelector::Remembered)],
+                    program: vec![Effect::exile(ObjectSelector::Remembered)].into(),
                 },
             ],
         }],
@@ -1476,7 +1480,7 @@ fn delay_life_gain(
             frequency,
             expiry,
             remember: None,
-            effects: vec![Effect::gain_life(3)],
+            program: vec![Effect::gain_life(3)].into(),
         }],
         vec![],
         vec![],
@@ -1696,7 +1700,7 @@ fn delayed_lifetime_death_watchers_retire_on_exact_object_departure() {
                     frequency,
                     expiry: DelayedExpiry::Never,
                     remember: Some(ObjectSelector::Target(TargetSpec::creature())),
-                    effects: vec![Effect::gain_life(3)],
+                    program: vec![Effect::gain_life(3)].into(),
                 }],
                 vec![Target::Permanent(subject)],
                 vec![0],
@@ -3498,7 +3502,7 @@ fn keyword_completion_captures_triggers_before_the_callers_suffix_removes_source
             any_of: vec![KeywordAction::Scry, KeywordAction::Surveil],
         },
         intervening_if: None,
-        effects: vec![Effect::gain_life(1)],
+        program: vec![Effect::gain_life(1)].into(),
     }];
     game.resolve_top_of_stack();
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
@@ -3851,7 +3855,7 @@ fn retained_batch_linked_entry_suspends_actual_mana_cost_completion() {
         condition: crate::state::ability::TriggerCondition::BecomesTapped {
             subject: crate::state::ability::TriggerSubject::This,
         },
-        effects: vec![Effect::gain_life(9)],
+        program: vec![Effect::gain_life(9)].into(),
         intervening_if: None,
     }];
     let returned = exiled_counter_entry(&mut game, player);
@@ -4449,7 +4453,13 @@ fn hidden_selection_merchant_bottoms_source_before_linked_return_and_shuffles_af
         exiled_object: returned_ref,
         returns: true,
     });
-    let Ability::Triggered { effects, .. } = &game.state[source].abilities[1];
+    let Ability::Triggered {
+        program: TriggerProgram::Effects(effects),
+        ..
+    } = &game.state[source].abilities[1]
+    else {
+        panic!("expected an effect list")
+    };
     let mut effects = effects.clone();
     effects.push(Effect::gain_life(3));
     let mut frame = EffectFrame::new(player, effects);
@@ -7916,8 +7926,13 @@ fn preparation_resolution_upkeep_checks_each_sources_live_link_twice() {
         let player = game.active_player();
         let permanent = game.scenario_force_battlefield(player, name, true).unwrap();
         let source = game.permanent_object(permanent).unwrap();
-        let crate::state::ability::Ability::Triggered { effects, .. } =
-            &mut game.state[source].abilities[0];
+        let crate::state::ability::Ability::Triggered {
+            program: TriggerProgram::Effects(effects),
+            ..
+        } = &mut game.state[source].abilities[0]
+        else {
+            panic!("expected an effect list")
+        };
         effects.push(Effect::OnNthResolutionThisTurn {
             n: 1,
             effect: Box::new(Effect::gain_life(1)),
@@ -8352,7 +8367,7 @@ fn effect_value_delayed_counter_binds_only_departed_source_properties() {
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::Never,
                 remember: None,
-                effects: vec![entry],
+                program: vec![entry].into(),
             }],
             vec![],
             vec![],
@@ -8365,10 +8380,15 @@ fn effect_value_delayed_counter_binds_only_departed_source_properties() {
         }
         game.resolve_top_of_stack();
 
+        let TriggerProgram::Effects(effects) =
+            &game.state.delayed_triggers[0].effects.body().program
+        else {
+            panic!("expected an effect list")
+        };
         let [Effect::Move {
             with_counter: Some(entry),
             ..
-        }] = game.state.delayed_triggers[0].effects.effects()
+        }] = effects.as_slice()
         else {
             unreachable!()
         };

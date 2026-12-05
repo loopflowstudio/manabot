@@ -19,20 +19,21 @@ pub enum Ability {
         /// it still holds as it resolves.
         #[serde(skip_serializing_if = "Option::is_none")]
         intervening_if: Option<Condition>,
-        effects: Vec<Effect>,
+        #[serde(rename = "effects")]
+        program: TriggerProgram,
     },
 }
 
 impl Ability {
-    pub fn enters(effects: Vec<Effect>) -> Self {
+    pub fn enters(effects: impl Into<TriggerProgram>) -> Self {
         Self::when_enters(TriggerSubject::This, effects)
     }
 
-    pub fn when_enters(subject: TriggerSubject, effects: Vec<Effect>) -> Self {
+    pub fn when_enters(subject: TriggerSubject, effects: impl Into<TriggerProgram>) -> Self {
         Self::Triggered {
             condition: TriggerCondition::EntersTheBattlefield { subject },
             intervening_if: None,
-            effects,
+            program: effects.into(),
         }
     }
 
@@ -41,7 +42,7 @@ impl Ability {
         Self::Triggered {
             intervening_if: None,
             condition: TriggerCondition::Chapter { chapter },
-            effects,
+            program: effects.into(),
         }
     }
 
@@ -52,7 +53,7 @@ impl Ability {
                 nth: None,
             },
             intervening_if: None,
-            effects: vec![effect],
+            program: vec![effect].into(),
         }
     }
 
@@ -65,10 +66,11 @@ impl Ability {
                 by: Actor::Opponent,
                 spell: None,
             },
-            effects: vec![Effect::CounterUnlessPays {
+            program: vec![Effect::CounterUnlessPays {
                 cost,
                 exile_if: None,
-            }],
+            }]
+            .into(),
         }
     }
 
@@ -85,10 +87,11 @@ impl Ability {
                     1,
                 )),
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
-                effects: vec![Effect::remove_counter(
+                program: vec![Effect::remove_counter(
                     ObjectSelector::This,
                     CounterKind::Time,
-                )],
+                )]
+                .into(),
             },
             Self::Triggered {
                 intervening_if: None,
@@ -96,7 +99,7 @@ impl Ability {
                     subject: TriggerSubject::This,
                     kind: CounterKind::Time,
                 },
-                effects: vec![Effect::sacrifice_this()],
+                program: vec![Effect::sacrifice_this()].into(),
             },
         ]
     }
@@ -106,10 +109,11 @@ impl Ability {
         Self::Triggered {
             intervening_if: None,
             condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
-            effects: vec![Effect::until_end_of_turn(
+            program: vec![Effect::until_end_of_turn(
                 ObjectSelector::This,
                 Modification::pump(1, 1),
-            )],
+            )]
+            .into(),
         }
     }
 
@@ -132,7 +136,7 @@ impl Ability {
                 subject: TriggerSubject::This,
                 sacrificed: CardPredicate::creature(),
             },
-            effects,
+            program: effects.into(),
         }
     }
 
@@ -150,7 +154,7 @@ impl Ability {
                 attacked_kind: AttackedKind::PlayerOrPlaneswalker,
                 nth: None,
             },
-            effects: vec![Effect::Train],
+            program: vec![Effect::Train].into(),
         }
     }
 
@@ -161,7 +165,7 @@ impl Ability {
             condition: TriggerCondition::Trains {
                 subject: TriggerSubject::This,
             },
-            effects,
+            program: effects.into(),
         }
     }
 
@@ -174,30 +178,154 @@ impl Ability {
         Self::Triggered {
             intervening_if: None,
             condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-            effects: vec![Effect::AddMana {
+            program: vec![Effect::AddMana {
                 mana,
                 amount: EffectValue::Fixed(1),
                 until_end_of_combat: true,
-            }],
-        }
-    }
-
-    pub fn effects(&self) -> &[Effect] {
-        match self {
-            Ability::Triggered { effects, .. } => effects,
+            }]
+            .into(),
         }
     }
 
     pub fn trigger_rule(&self) -> TriggerRule<'_> {
         let Self::Triggered {
-            effects,
+            program,
             intervening_if,
             condition,
         } = self;
         TriggerRule {
-            event: Some(condition),
-            effects,
+            event: TriggerRuleEvent::Condition(condition),
+            program,
             intervening_if: intervening_if.as_ref(),
+        }
+    }
+}
+
+/// Programs of triggered abilities choose modes during placement, not resolution.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TriggerProgram {
+    Effects(Vec<Effect>),
+    Modes(Modes),
+}
+
+impl From<Vec<Effect>> for TriggerProgram {
+    fn from(effects: Vec<Effect>) -> Self {
+        Self::Effects(effects)
+    }
+}
+
+impl serde::Serialize for TriggerProgram {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Effects(effects) => effects.serialize(serializer),
+            Self::Modes(modes) => {
+                serializer.serialize_newtype_variant("TriggerProgram", 1, "Modes", modes)
+            }
+        }
+    }
+}
+
+impl TriggerProgram {
+    pub fn modes(&self) -> Option<&Modes> {
+        match self {
+            Self::Effects(_) => None,
+            Self::Modes(modes) => Some(modes),
+        }
+    }
+
+    pub fn selected(&self, chosen: &[usize]) -> Cow<'_, [Effect]> {
+        match self {
+            Self::Effects(effects) => Cow::Borrowed(effects),
+            Self::Modes(modes) => Cow::Owned(modes.selected(chosen).cloned().collect()),
+        }
+    }
+
+    pub fn all_effects(&self) -> impl Iterator<Item = &Effect> {
+        let lists = match self {
+            Self::Effects(effects) => std::slice::from_ref(effects),
+            Self::Modes(modes) => modes.modes.as_slice(),
+        };
+        lists.iter().flatten()
+    }
+
+    pub fn reads(&self, read: ContextRead) -> bool {
+        self.modes()
+            .and_then(|modes| modes.up_to.as_ref())
+            .is_some_and(|limit| limit.reads(read))
+            || read.in_effects(self.all_effects())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TriggerRuleBody {
+    pub intervening_if: Option<Condition>,
+    pub program: TriggerProgram,
+}
+
+impl TriggerRuleBody {
+    pub fn new(program: impl Into<TriggerProgram>) -> Self {
+        Self {
+            intervening_if: None,
+            program: program.into(),
+        }
+    }
+}
+
+impl serde::Serialize for TriggerRuleBody {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        if let (None, TriggerProgram::Effects(effects)) = (&self.intervening_if, &self.program) {
+            return effects.serialize(serializer);
+        }
+        let mut body = serializer.serialize_struct(
+            "TriggerRuleBody",
+            1 + usize::from(self.intervening_if.is_some()),
+        )?;
+        if let Some(condition) = &self.intervening_if {
+            body.serialize_field("intervening_if", condition)?;
+        }
+        body.serialize_field("effects", &self.program)?;
+        body.end()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum TriggerEvent {
+    Condition(TriggerCondition),
+    Delayed,
+    Reflexive,
+}
+
+#[derive(Clone, Copy)]
+pub enum TriggerRuleEvent<'a> {
+    Condition(&'a TriggerCondition),
+    Delayed,
+    Reflexive,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct InlineTrigger {
+    pub event: TriggerEvent,
+    pub body: TriggerRuleBody,
+}
+
+impl InlineTrigger {
+    pub fn new(event: TriggerEvent, program: impl Into<TriggerProgram>) -> Self {
+        Self {
+            event,
+            body: TriggerRuleBody::new(program),
+        }
+    }
+
+    pub fn rule(&self) -> TriggerRule<'_> {
+        TriggerRule {
+            event: match &self.event {
+                TriggerEvent::Condition(condition) => TriggerRuleEvent::Condition(condition),
+                TriggerEvent::Delayed => TriggerRuleEvent::Delayed,
+                TriggerEvent::Reflexive => TriggerRuleEvent::Reflexive,
+            },
+            program: &self.body.program,
+            intervening_if: self.body.intervening_if.as_ref(),
         }
     }
 }
@@ -205,51 +333,37 @@ impl Ability {
 /// The rules a trigger occurrence follows, whichever way it is carried.
 #[derive(Clone, Copy)]
 pub struct TriggerRule<'a> {
-    /// The event condition, when the occurrence refers to a printed ability.
-    pub event: Option<&'a TriggerCondition>,
-    pub effects: &'a [Effect],
+    pub event: TriggerRuleEvent<'a>,
+    pub program: &'a TriggerProgram,
     pub intervening_if: Option<&'a Condition>,
 }
 
 impl<'a> TriggerRule<'a> {
     pub fn modes(self) -> Option<&'a Modes> {
-        match self.effects {
-            [Effect::TriggerModes(rule)] => Some(rule),
-            _ => None,
-        }
-    }
-
-    /// Keep the whole rule until modes are final, then run them in rules order (CR 700.2b).
-    pub fn effects_for_modes(self, chosen_modes: Option<&[usize]>) -> Cow<'a, [Effect]> {
-        match self.modes().zip(chosen_modes) {
-            Some((rule, chosen)) => Cow::Owned(rule.selected(chosen).cloned().collect()),
-            None => Cow::Borrowed(self.effects),
-        }
+        self.program.modes()
     }
 
     /// Target clauses belong to the program selected at placement.
-    pub fn target_requirements(
-        self,
-        chosen_modes: Option<&[usize]>,
-    ) -> Cow<'a, [TargetRequirement]> {
-        match self.modes().zip(chosen_modes) {
-            Some((rule, chosen)) => effect_target_requirements(rule.selected(chosen)),
-            None => effect_target_requirements(self.effects),
+    pub fn target_requirements(self, chosen: Option<&[usize]>) -> Cow<'a, [TargetRequirement]> {
+        match (self.program, chosen) {
+            (TriggerProgram::Effects(effects), _) => effect_target_requirements(effects),
+            (TriggerProgram::Modes(modes), Some(chosen)) => {
+                effect_target_requirements(modes.selected(chosen))
+            }
+            (TriggerProgram::Modes(_), None) => Cow::Borrowed(&[]),
         }
     }
 
-    /// Show the intervening condition with the program in observation frames.
-    /// Until modes are chosen, show the whole rule.
-    pub fn shown(self, chosen_modes: Option<&[usize]>) -> Cow<'a, [Effect]> {
-        let effects = self.effects_for_modes(chosen_modes);
-        match self.intervening_if {
-            Some(condition) => vec![Effect::If {
-                condition: condition.clone(),
-                then: effects.into_owned(),
-                otherwise: Vec::new(),
-            }]
-            .into(),
-            None => effects,
+    /// Show the intervening condition alongside the program or its selected bullets.
+    pub fn shown(self, chosen: Option<&[usize]>) -> TriggerRuleBody {
+        TriggerRuleBody {
+            intervening_if: self.intervening_if.cloned(),
+            program: match (self.program, chosen) {
+                (TriggerProgram::Modes(modes), Some(chosen)) => {
+                    TriggerProgram::Effects(modes.selected(chosen).cloned().collect())
+                }
+                _ => self.program.clone(),
+            },
         }
     }
 
@@ -260,9 +374,11 @@ impl<'a> TriggerRule<'a> {
     pub fn reads_for_modes(self, read: ContextRead, chosen: Option<&[usize]>) -> bool {
         self.intervening_if
             .is_some_and(|condition| condition.reads(read))
-            || match self.modes().zip(chosen) {
-                Some((rule, chosen)) => read.in_effects(rule.selected(chosen)),
-                None => read.in_effects(self.effects),
+            || match (self.program, chosen) {
+                (TriggerProgram::Modes(modes), Some(chosen)) => {
+                    read.in_effects(modes.selected(chosen))
+                }
+                _ => self.program.reads(read),
             }
     }
 }
@@ -2999,7 +3115,8 @@ pub enum Effect {
         /// A reflexive trigger can capture an instruction result for its own X.
         #[serde(skip_serializing_if = "Option::is_none")]
         x: Option<Box<EffectValue>>,
-        effects: Vec<Effect>,
+        #[serde(rename = "effects")]
+        program: TriggerProgram,
     },
     /// "If [condition], [then]; otherwise, [otherwise]", asked as this
     /// instruction resolves (CR 608.2c), of the resolving player and frame.
@@ -3146,7 +3263,8 @@ pub enum Effect {
         /// each creature returned to your hand this way", CR 603.7c).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         x: Option<Box<EffectValue>>,
-        effects: Vec<Effect>,
+        #[serde(rename = "effects")]
+        program: TriggerProgram,
     },
     /// Resolving player gains `amount` life, read as the instruction
     /// resolves.
@@ -3212,8 +3330,6 @@ pub enum Effect {
     /// Learn, without a sideboard (1v1 constructed): "You may discard a
     /// card. If you do, draw a card."
     Learn,
-    /// Modes announced when a triggered ability is placed on the stack.
-    TriggerModes(Modes),
     /// At spell level, announce before targets. A nested choice resolves in place.
     Modal(Modes),
     /// "Counter [the spell or ability] unless its controller pays [cost]."
@@ -4099,10 +4215,7 @@ impl Effect {
                 max_mana_value,
                 ..
             } if max.reads(read) || max_mana_value.as_ref().is_some_and(|v| v.reads(read)) => true,
-            Self::TriggerModes(Modes {
-                up_to: Some(limit), ..
-            })
-            | Self::Modal(Modes {
+            Self::Modal(Modes {
                 up_to: Some(limit), ..
             }) if limit.reads(read) => true,
             Self::ForPlayer {
@@ -4152,11 +4265,6 @@ impl Effect {
     pub fn reads_resolution_count(&self) -> bool {
         matches!(self, Self::OnNthResolutionThisTurn { .. })
             || self.any_child_effect(Self::reads_resolution_count)
-    }
-
-    /// Modal trigger rules must be bound before executing this program.
-    pub fn contains_trigger_modes(&self) -> bool {
-        matches!(self, Self::TriggerModes(_)) || self.any_child_effect(Self::contains_trigger_modes)
     }
 
     /// Whether this program can make a permanent a creature.
@@ -4212,9 +4320,7 @@ impl Effect {
             | Self::RevealUntil { effects, .. }
             | Self::ChooseValue { effects, .. }
             | Self::MayOnceEachTurn { effects } => effects.iter().any(test),
-            Self::Modal(Modes { modes, .. }) | Self::TriggerModes(Modes { modes, .. }) => {
-                modes.iter().flatten().any(test)
-            }
+            Self::Modal(Modes { modes, .. }) => modes.iter().flatten().any(test),
             _ => false,
         }
     }
@@ -4499,7 +4605,6 @@ impl Effect {
             | Effect::MayCast(_)
             | Effect::CumulativeUpkeep { .. }
             | Effect::WhenYouDo { .. }
-            | Effect::TriggerModes(_)
             | Effect::ShuffleGraveyardIntoLibrary
             | Effect::CreateEmblem { .. }
             | Effect::CreateToken { .. }
@@ -4709,7 +4814,7 @@ impl Effect {
             event: DelayedEvent::YouCastSpell(Box::new(predicate)),
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::ThisTurn,
-            effects: vec![Self::CopyTriggeringObject],
+            program: vec![Self::CopyTriggeringObject].into(),
         }
     }
 
@@ -5117,7 +5222,7 @@ impl Effect {
             event,
             remember: Some(remember),
             x: None,
-            effects,
+            program: effects.into(),
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::Never,
         }
@@ -5615,11 +5720,13 @@ mod tests {
 
     #[test]
     fn only_selected_trigger_modes_and_the_intervening_condition_read_mana_sources() {
-        use super::{Condition, ContextRead, Effect, Modes, TriggerRule};
+        use super::{
+            Condition, ContextRead, Effect, Modes, TriggerProgram, TriggerRule, TriggerRuleEvent,
+        };
 
         let sources = ContextRead::TriggeringSpellManaSources;
         let condition = Condition::TriggeringSpellManaFrom(Default::default());
-        let effects = [Effect::TriggerModes(Modes {
+        let program = TriggerProgram::Modes(Modes {
             modes: vec![
                 vec![Effect::CopyTriggeringObject],
                 vec![Effect::If {
@@ -5629,10 +5736,10 @@ mod tests {
                 }],
             ],
             ..Default::default()
-        })];
+        });
         let rule = TriggerRule {
-            effects: &effects,
-            event: None,
+            program: &program,
+            event: TriggerRuleEvent::Delayed,
             intervening_if: None,
         };
         assert!(rule.reads_for_modes(sources, None));

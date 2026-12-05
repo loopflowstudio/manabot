@@ -233,11 +233,12 @@ fn ravenous_giant() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
-                effects: vec![Effect::DealDamageToPlayer {
+                program: vec![Effect::DealDamageToPlayer {
                     by: None,
                     player: PlayerSelector::You,
                     amount: 1.into(),
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

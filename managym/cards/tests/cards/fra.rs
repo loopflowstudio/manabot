@@ -7260,7 +7260,7 @@ fn titanbones_discard_trigger_is_one_discard_event_by_subject() {
             card: TriggerSubject::any(CardPredicate::creature()),
         },
         intervening_if: None,
-        effects: vec![Effect::gain_life(life)],
+        program: vec![Effect::gain_life(life)].into(),
     };
     let mut s = five_color_setup(&[
         "Titanbones, Towering Heart",
@@ -7280,7 +7280,7 @@ fn titanbones_discard_trigger_is_one_discard_event_by_subject() {
                 except_from: None,
             },
             intervening_if: None,
-            effects: vec![Effect::gain_life(100)],
+            program: vec![Effect::gain_life(100)].into(),
         });
     let plains = force_new_card_in_hand(&mut s, 0, "Plains");
 
@@ -7330,10 +7330,11 @@ fn discard_batch_trigger_binds_only_matching_cards() {
             card: TriggerSubject::any(CardPredicate::creature()),
         },
         intervening_if: None,
-        effects: vec![
+        program: vec![
             Effect::gain_life(EffectValue::TriggeringAmount),
             Effect::return_to_hand(ObjectSelector::Remembered),
-        ],
+        ]
+        .into(),
     }];
     let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
     let lands: Vec<_> = (0..8)

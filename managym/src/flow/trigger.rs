@@ -10,7 +10,7 @@ use crate::flow::targeting::TargetAnnouncement;
 use crate::state::binding::ObjectBinding;
 
 use crate::state::{
-    ability::{Condition, DelayedExpiry, DelayedFrequency, Effect},
+    ability::{DelayedExpiry, DelayedFrequency, InlineTrigger, TriggerProgram, TriggerRuleBody},
     game_object::{AbilitySource, ObjectId, ObjectLki, PlayerId, Target},
     predicate::CardPredicate,
 };
@@ -91,12 +91,8 @@ pub struct PendingTrigger {
     /// distinguishes an "up to" ability that chose none from one not yet
     /// choosing.
     pub modes_chosen: bool,
-    /// Non-printed triggers (delayed, reflexive, granted, firebending) carry
-    /// their effects inline instead of referencing `Object::abilities`
-    /// (`ability_index` is unused when set).
-    pub inline_effects: Option<Vec<Effect>>,
-    /// CR 603.4 condition captured alongside an inline program.
-    pub intervening_if: Option<Box<Condition>>,
+    /// The complete rule when this is not a slot on the source's face.
+    pub inline: Option<Box<InlineTrigger>>,
     /// CR 607.5: the Layer-6 acquiring effect that granted or inherited this
     /// trigger, or `None` for printed / Layer-1 copied triggers.
     pub acquired: Option<crate::state::ability::GrantKey>,
@@ -126,27 +122,25 @@ pub struct DelayedTrigger {
 /// A delayed trigger's instructions, fixed when it is created, with their
 /// learning tokens and text: every observation of the waiting trigger shows
 /// that program, so it is projected once rather than per observation. Forks
-/// share it. Serializes as the instruction list alone.
+/// share it. The cached projection is not serialized.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DelayedEffects(Arc<DelayedProgram>);
 
 #[derive(Debug, PartialEq, Eq)]
 struct DelayedProgram {
-    effects: Vec<Effect>,
+    body: TriggerRuleBody,
     projection: ProgramProjection,
 }
 
 impl DelayedEffects {
-    pub fn new(effects: Vec<Effect>) -> Self {
-        let projection = ProgramProjection::of(&effects);
-        Self(Arc::new(DelayedProgram {
-            effects,
-            projection,
-        }))
+    pub fn new(program: impl Into<TriggerProgram>) -> Self {
+        let body = TriggerRuleBody::new(program);
+        let projection = ProgramProjection::of_trigger(&body);
+        Self(Arc::new(DelayedProgram { body, projection }))
     }
 
-    pub fn effects(&self) -> &[Effect] {
-        &self.0.effects
+    pub fn body(&self) -> &TriggerRuleBody {
+        &self.0.body
     }
 
     pub(crate) fn projection(&self) -> &ProgramProjection {
@@ -156,7 +150,7 @@ impl DelayedEffects {
 
 impl serde::Serialize for DelayedEffects {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        self.0.effects.serialize(serializer)
+        self.0.body.serialize(serializer)
     }
 }
 
@@ -242,8 +236,7 @@ impl PendingTrigger {
             ability_index,
             source_lki: None,
             ordering_class: TriggerOrderingClass::Ordinary,
-            inline_effects: None,
-            intervening_if: None,
+            inline: None,
             acquired: None,
             program: false,
             remembered: Vec::new(),
@@ -328,10 +321,7 @@ impl serde::Serialize for PendingTrigger {
         if self.modes_chosen {
             map.serialize_entry("modes_chosen", &true)?;
         }
-        map.serialize_entry("inline_effects", &self.inline_effects)?;
-        if let Some(condition) = &self.intervening_if {
-            map.serialize_entry("intervening_if", condition)?;
-        }
+        map.serialize_entry("inline_effects", &self.inline)?;
         if self.acquired.is_some() {
             map.serialize_entry("acquired", &self.acquired)?;
         }

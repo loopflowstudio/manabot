@@ -1,3 +1,4 @@
+use crate::state::ability::{InlineTrigger, TriggerEvent, TriggerProgram};
 use crate::state::permission::PlayDuration;
 // resolution.rs
 // Resolving stack objects. Effects execute through an EffectFrame so a
@@ -164,16 +165,8 @@ pub(crate) fn stacked_trigger_face(trigger: &TriggeredAbilityOnStack) -> &Printe
 }
 
 pub(crate) fn stacked_trigger_rule(trigger: &TriggeredAbilityOnStack) -> TriggerRule<'_> {
-    match &trigger.inline_effects {
-        Some(effects) => TriggerRule {
-            event: super::triggers::granted_event(
-                trigger.source_lki.as_deref(),
-                trigger.acquired,
-                trigger.ability_index,
-            ),
-            effects,
-            intervening_if: trigger.intervening_if.as_deref(),
-        },
+    match &trigger.inline {
+        Some(inline) => inline.rule(),
         None => stacked_trigger_face(trigger).abilities[trigger.ability_index].trigger_rule(),
     }
 }
@@ -183,19 +176,22 @@ pub(crate) fn stacked_trigger_rule(trigger: &TriggeredAbilityOnStack) -> Trigger
 /// ability `catalog_join_misses`.
 pub(crate) fn stacked_trigger_program(
     trigger: &TriggeredAbilityOnStack,
-) -> Option<std::borrow::Cow<'_, [Effect]>> {
-    let chosen_modes = Some(trigger.chosen_modes.as_slice());
-    let show_program = if trigger.inline_effects.is_some() {
+) -> Option<crate::state::ability::TriggerRuleBody> {
+    stacked_trigger_needs_program(trigger)
+        .then(|| stacked_trigger_rule(trigger).shown(Some(&trigger.chosen_modes)))
+}
+
+fn stacked_trigger_needs_program(trigger: &TriggeredAbilityOnStack) -> bool {
+    if trigger.inline.is_some() {
         trigger.program
     } else {
         catalog_join_misses(
             stacked_trigger_face(trigger),
             trigger.source_definition_id,
             trigger.ability_index,
-            chosen_modes,
+            Some(&trigger.chosen_modes),
         )
-    };
-    show_program.then(|| stacked_trigger_rule(trigger).shown(chosen_modes))
+    }
 }
 
 /// Whether a viewer joining `definition`'s catalog row at `index` (and the
@@ -1378,22 +1374,18 @@ impl Game {
         triggered: TriggeredAbilityOnStack,
         targets: Vec<ResolutionTarget>,
     ) {
-        let program = stacked_trigger_program(&triggered)
-            .map(std::borrow::Cow::into_owned)
-            .unwrap_or_default();
+        let project_program = stacked_trigger_needs_program(&triggered);
         let source_controller = triggered
             .source_lki
             .as_ref()
             .map(|lki| lki.controller)
             .unwrap_or(triggered.controller);
         let rule = stacked_trigger_rule(&triggered);
-        let effects = rule
-            .effects_for_modes(Some(&triggered.chosen_modes))
-            .into_owned();
+        let effects = rule.program.selected(&triggered.chosen_modes).into_owned();
         let intervening_if = rule.intervening_if.cloned();
         let reads_resolution_count = effects.iter().any(Effect::reads_resolution_count);
         let ability = triggered
-            .inline_effects
+            .inline
             .is_none()
             .then_some(triggered.ability_index);
         let copiable_ability = ability
@@ -1405,7 +1397,11 @@ impl Game {
             });
 
         let mut frame = EffectFrame {
-            program,
+            program: if project_program {
+                effects.clone()
+            } else {
+                Vec::new()
+            },
             copiable_ability,
             remembered: triggered.remembered,
             source_identity: Some(triggered.source_identity),
@@ -3426,13 +3422,13 @@ impl Game {
                 )
                 .decision(),
             ),
-            Effect::WhenYouDo { x, effects } => {
+            Effect::WhenYouDo { x, program } => {
                 let x = x.as_ref().map_or(frame.x, |x| self.effect_value(x, frame));
                 // A spell's reflexive trigger has its card as its source.
                 let trigger = self.enqueue_inline_trigger(
                     frame.source_identity?,
                     frame.controller,
-                    effects.clone(),
+                    InlineTrigger::new(TriggerEvent::Reflexive, program.clone()),
                     frame.context,
                 );
                 trigger.remembered = frame.remembered.clone();
@@ -3879,7 +3875,7 @@ impl Game {
                 expiry,
                 remember,
                 x,
-                effects,
+                program,
             } => {
                 let x = x.as_ref().map_or(0, |x| self.effect_value(x, frame));
                 let remembered = remember
@@ -3910,13 +3906,17 @@ impl Game {
                         vec![DelayedTriggerEvent::Whenever(condition.clone())]
                     }
                 };
-                let mut effects = effects.clone();
+                let mut program = program.clone();
                 if frame
                     .source_ref()
                     .is_some_and(|source| self.object_lki(source).is_some())
                 {
                     let env = GameValueEnv::resolving(self, frame);
-                    for instruction in &mut effects {
+                    let lists = match &mut program {
+                        TriggerProgram::Effects(effects) => std::slice::from_mut(effects),
+                        TriggerProgram::Modes(modes) => modes.modes.as_mut_slice(),
+                    };
+                    for instruction in lists.iter_mut().flatten() {
                         if let Effect::Move {
                             with_counter: Some(entry),
                             ..
@@ -3926,7 +3926,7 @@ impl Game {
                         }
                     }
                 }
-                let program = DelayedEffects::new(effects);
+                let program = DelayedEffects::new(program);
                 for event in events {
                     self.add_delayed_trigger(DelayedTrigger {
                         remembered: remembered.clone(),
@@ -4099,11 +4099,6 @@ impl Game {
             Effect::Learn => Some(Decision::Learn {
                 player: frame.controller,
             }),
-            // A trigger's mode is chosen as it is put on the stack, which
-            // replaces this effect with the chosen mode's effects.
-            Effect::TriggerModes(_) => {
-                unreachable!("trigger modes are chosen at placement")
-            }
             Effect::Modal(Modes { modes, .. }) => {
                 if modes.is_empty() {
                     return None;

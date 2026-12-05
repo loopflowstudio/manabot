@@ -740,8 +740,7 @@ impl<'a> ReferenceCensus<'a> {
             x: _,
             spent,
             chosen_modes: _,
-            inline_effects: _,
-            intervening_if: _,
+            inline: _,
             acquired,
         } = trigger;
         for binding in remembered {
@@ -819,8 +818,7 @@ impl<'a> ReferenceCensus<'a> {
             attacker,
             chosen_modes: _,
             modes_chosen: _,
-            inline_effects: _,
-            intervening_if: _,
+            inline: _,
             acquired,
         } = trigger;
         for binding in remembered {
@@ -2084,8 +2082,9 @@ fn can_become_creature(view: &Characteristics) -> bool {
         || view.triggered_abilities.iter().any(|trigger| {
             trigger
                 .ability
-                .effects()
-                .iter()
+                .trigger_rule()
+                .program
+                .all_effects()
                 .any(Effect::may_become_creature)
         })
         || view.static_abilities.iter().any(|ability| match ability {

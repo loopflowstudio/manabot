@@ -5972,11 +5972,16 @@ impl Game {
             else {
                 continue;
             };
+            let crate::state::ability::TriggerProgram::Effects(effects) =
+                &trigger.effects.body().program
+            else {
+                panic!("expected an effect list")
+            };
             let [Effect::AddMana {
                 mana,
                 amount: EffectValue::Fixed(1),
                 until_end_of_combat: false,
-            }] = trigger.effects.effects()
+            }] = effects.as_slice()
             else {
                 unreachable!("a delayed mana trigger has a fixed immediate output");
             };

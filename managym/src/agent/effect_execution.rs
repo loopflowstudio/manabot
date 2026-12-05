@@ -2908,7 +2908,7 @@ mod tests {
         let inherited = CopyException::GrantTriggered(Box::new(Ability::Triggered {
             condition: TriggerCondition::dies(TriggerSubject::This),
             intervening_if: None,
-            effects: vec![Effect::gain_life(2)],
+            program: vec![Effect::gain_life(2)].into(),
         }));
         let permanent = game
             .scenario_force_battlefield(viewer, "Mountain", true)
@@ -3143,10 +3143,11 @@ mod tests {
                     abilities: vec![Ability::Triggered {
                         condition: TriggerCondition::SourceDealsDamage,
                         intervening_if: None,
-                        effects: vec![Effect::draw_cards(
+                        program: vec![Effect::draw_cards(
                             ObjectSelector::This
                                 .property(ObjectProperty::ManaValue, Aggregate::Sum),
-                        )],
+                        )]
+                        .into(),
                     }],
                     ..Default::default()
                 })),
@@ -3165,8 +3166,7 @@ mod tests {
                 x: 0,
                 spent: PaymentReceipt::default(),
                 chosen_modes: Vec::new(),
-                inline_effects: None,
-                intervening_if: None,
+                inline: None,
                 acquired: None,
             }));
 

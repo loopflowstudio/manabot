@@ -39,10 +39,11 @@ fn midnight_reaper() -> CardDefinition {
                     CardPredicate::creature().and_not(CardPredicate::token()),
                 )),
                 intervening_if: None,
-                effects: vec![
+                program: vec![
                     Effect::deal_damage(1, ObjectSelector::You),
                     Effect::draw_cards(EffectValue::Fixed(1)),
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -110,10 +111,11 @@ fn burglar_rat() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::ForPlayer {
+                program: vec![Effect::ForPlayer {
                     player: PlayerSelector::EachOpponent,
                     effects: vec![Effect::discard()],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -157,10 +159,10 @@ fn thousand_year_storm() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::instant_or_sorcery()),
                 intervening_if: None,
-                effects: vec![Effect::Repeat {
+                program: vec![Effect::Repeat {
                     count: EffectValue::SpellsCastBeforeTriggering(CardPredicate::instant_or_sorcery()),
                     effect: Box::new(Effect::CopyTriggeringObject),
-                }],
+                }].into(),
             }],
             text_box: "Whenever you cast an instant or sorcery spell, copy it for each other instant and sorcery spell you've cast before it this turn. You may choose new targets for the copies.".into(),
             ..Default::default()
@@ -186,7 +188,7 @@ fn affectionate_indrik() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::select_cards(
+                program: vec![Effect::select_cards(
                     ObjectSelector::ExactSource,
                     CardPredicate::creature(),
                     0,
@@ -196,7 +198,8 @@ fn affectionate_indrik() -> CardDefinition {
                         second: ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
                     }],
                     vec![],
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

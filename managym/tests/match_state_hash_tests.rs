@@ -433,8 +433,7 @@ fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() 
         x: 0,
         spent: Default::default(),
         chosen_modes: Vec::new(),
-        inline_effects: None,
-        intervening_if: None,
+        inline: None,
         acquired: None,
     };
     let printed_trig = serde_json::to_value(&triggered).unwrap();
@@ -470,7 +469,7 @@ fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() 
             }),
         },
         intervening_if: None,
-        effects: Vec::new(),
+        program: Vec::new().into(),
     };
     let printed_eff = EffectiveTrigger {
         origin: AbilityOrigin::Own,

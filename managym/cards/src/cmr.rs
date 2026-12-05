@@ -64,7 +64,7 @@ fn volcanic_torrent() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::YouCastThis,
-                effects: vec![Effect::MayCast(CastWindow::new(CastFrom::Cascade).free())],
+                program: vec![Effect::MayCast(CastWindow::new(CastFrom::Cascade).free())].into(),
             }],
             spell_effects: vec![Effect::deal_damage(
                 EffectValue::this_turn_count(PlayerSelector::You, TurnCount::SpellsCast),

@@ -2,6 +2,7 @@
 //! References link only to exact, visible incarnations. Tensor rows and portable
 //! text evidence consume these same facts; no strings or JSON enter encoding.
 
+use crate::state::ability::{TriggerProgram, TriggerRuleBody};
 #[cfg(test)]
 use crate::state::permission::{PlayDuration, PlayTerms};
 
@@ -303,6 +304,19 @@ impl ProgramProjection {
             )
             .expect("rules program tokens"),
             description: Some(super::ability_description::effects_description(effects)),
+        }
+    }
+    pub(crate) fn of_trigger(body: &TriggerRuleBody) -> Self {
+        if let (None, TriggerProgram::Effects(effects)) = (&body.intervening_if, &body.program) {
+            return Self::of(effects);
+        }
+        Self {
+            tokens: crate::cards::tokens::rules_tokens(
+                body,
+                crate::cards::content_pack::default_content_pack(),
+            )
+            .expect("rules trigger program tokens"),
+            description: Some(super::ability_description::trigger_body_description(body)),
         }
     }
 }
@@ -851,8 +865,10 @@ impl Game {
                     context: trigger.context.map(|t| self.target_reference(t, viewer)),
                     ..ContinuationFrame::default()
                 };
-                if let Some(effects) = self.pending_trigger_program(trigger) {
-                    frame.program(&effects);
+                if let Some(body) = self.pending_trigger_program(trigger) {
+                    let projection = ProgramProjection::of_trigger(&body);
+                    frame.program = projection.tokens;
+                    frame.program_description = projection.description;
                 }
                 frame.mode = crate::flow::triggers::pending_trigger_mode(trigger);
                 frames.push(frame);
@@ -914,8 +930,10 @@ impl Game {
             }
             StackObject::TriggeredAbility(ability) => {
                 frame.kind = kind::TRIGGERED_ABILITY;
-                if let Some(effects) = crate::flow::resolution::stacked_trigger_program(ability) {
-                    frame.program(&effects);
+                if let Some(body) = crate::flow::resolution::stacked_trigger_program(ability) {
+                    let projection = ProgramProjection::of_trigger(&body);
+                    frame.program = projection.tokens;
+                    frame.program_description = projection.description;
                 }
                 frame.mode = crate::flow::resolution::stacked_trigger_mode(ability);
                 frame.triggering_amount = ability.triggering_amount;
