@@ -1,292 +1,152 @@
-# MTG-660: Skip Declare Blockers and Combat Damage when no attackers are declared (CR 508.8)
+# MTG-652: Emit block triggers when effects add blockers (CR 509.3a–d)
 
 ## User-visible outcome
 
-When a combat phase has no creatures declared as attackers and no creatures put
-onto the battlefield attacking, the engine skips both `DeclareBlockers` and
-`CombatDamage` completely and proceeds directly from `DeclareAttackers` to
-`EndOfCombat` (CR 508.8):
+Block triggers (`"Whenever [subject] blocks"`, `"Whenever [subject] blocks a creature"`, `"Whenever [subject] becomes blocked"`, and `"Whenever [subject] becomes blocked by a creature"`) fire accurately not only when blockers are declared in `DeclareBlockers`, but also when an effect makes an existing creature block an attacker, puts one or more creatures onto the battlefield blocking an attacker, or makes an attacking creature become blocked without a blocker (CR 509.3a–d).
 
-- **Explicit-step / debug callers (`skip_trivial` disabled):** Turn 1 of a
-  Mountain-vs-Island game visits `BeginningOfCombat -> DeclareAttackers ->
-  EndOfCombat -> PostcombatMain` instead of stopping for priority in
-  `DeclareBlockers` and `CombatDamage`.
-- **Standard runners (`skip_trivial` enabled — training, search, Academy,
-  conformance):** Players holding instants or activated abilities no longer
-  receive illegal priority windows in `DeclareBlockers` or `CombatDamage` during
-  empty combats, and no empty-combat `StepStarted`, `eligible_blockers`,
-  `resolve_combat_damage`, or skipped-priority passes execute.
-- **Public fact log (`PublicFactLog`):** Skipping `DeclareBlockers` eliminates
-  the spurious empty `BlockersDeclared` fact groups and `DeclareBlockers` /
-  `CombatDamage` pass facts on empty combats (reported as 56 of 269 groups in
-  MTG-558 QA on frontier seed 11).
-- **Scene policy input (`step_after_passes`):** During `DeclareAttackers`
-  priority on an empty stack with no attackers, `step_after_passes` reports
-  `StepKind::EndOfCombat` (`COMBAT_END`) instead of `StepKind::DeclareBlockers`.
-
-## Done when
-
-Derived from `.lf/wave/engine/GOAL.md` and the MTG-660 brief:
-
-- An empty combat (no eligible attackers, or every eligible attacker declined)
-  never enters `DeclareBlockers` or `CombatDamage`, never emits `StepStarted`
-  for them, never surfaces priority in them (with or without `skip_trivial`,
-  even when a player holds a castable instant), and enters `EndOfCombat`
-  directly.
-- A combat in which any creature was declared as an attacker *or* put onto the
-  battlefield attacking (CR 508.4) still runs `DeclareBlockers` and
-  `CombatDamage`—including when all declared attackers are removed from combat
-  during `DeclareAttackers` priority (CR 508.8).
-- Additional combat phases (CR 500.8) evaluate CR 508.8 independently per
-  combat phase.
-- `Game::step_after_passes()` and Scene's `step_after_passes` column match the
-  exact step entered after passes in all combat cases.
-- `PublicFactLog` records zero `BlockersDeclared` facts and zero
-  `DeclareBlockers`/`CombatDamage` pass facts for empty combats.
-- All debug Rust tests, semantic conformance cases, Academy receipts and opening
-  fixtures, public API checks, and Python unit/model/Academy tests pass, with
-  no inline `Game`/`GameState` size increase and no Engine Budget regression.
-
-## Demo and acceptance check
-
-### Demo
-
-Run the directed CR 508.8 rules tests and a headless Mountain-vs-Island probe
-through the rebuilt `managym` extension:
-
-```bash
-cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter \
-  -E 'test(cr_508_8) | test(step_skip) | test(public_facts_empty_combat)'
-```
-
-And via Python against the rebuilt extension:
-
-```bash
-uv run --no-sync python -c '
-import managym
-deck_a = managym.PlayerConfig("red", {"Mountain": 40})
-deck_b = managym.PlayerConfig("blue", {"Island": 40})
-env = managym.Env(seed=1, skip_trivial=False)
-obs, _ = env.reset([deck_a, deck_b])
-steps = []
-for _ in range(40):
-    step = str(obs.turn.step)
-    if not steps or steps[-1] != step:
-        steps.append(step)
-    if obs.turn.turn_number > 1:
-        break
-    obs, _, done, _, _ = env.step(0)
-print(steps)
-assert "StepEnum.CombatDeclareBlockers" not in steps
-assert "StepEnum.CombatDamage" not in steps
-assert "StepEnum.CombatEnd" in steps
-'
-```
-
-Expected output: Turn 1 combat steps transition `CombatBegin ->
-CombatDeclareAttackers -> CombatEnd -> PostcombatMainStep` with neither
-`CombatDeclareBlockers` nor `CombatDamage` present.
-
-### Full acceptance verification
-
-1. Rust debug suite and lints (`managym/`):
-   - `cargo fmt --all -- --check`
-   - `cargo clippy --all-targets --all-features -- -D warnings`
-   - `CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2`
-     (including `rules_tests`, `semantic_conformance_tests`, `engine_tests`,
-     `interchangeable`, `step_skip_tests`, `public_facts`, and card test roots).
-2. Python & Academy checks (from repo root after atomic `.so` rebuild):
-   - `uv run --no-sync python scripts/public_api.py check`
-   - `uv run --no-sync pytest tests/model/test_scene_board.py tests/env/test_skip_forced_decisions.py tests/academy/test_stops.py tests/academy/test_choice_navigation.py tests/academy/test_learn_setup.py tests/academy/test_authored_match_authority.py tests/academy/test_authored_match_parity.py -q`
-   - `uv run --no-sync python -m conformance.authored_match_parity verify`
-   (`conformance.public_commitment_parity verify` is not an acceptance check:
-   it stops at its authority SHA check on the base and on this branch; see
-   Deferred findings.)
-3. Release benchmark sanity check (`bench_steps` and `bench_search` built with
-   `--release --locked` matching workspace defaults; CI `Engine Budget` supplies
-   the single-runner paired comparison for baseline adoption at ship review).
+Each route follows the Comprehensive Rules distinctions:
+- **Generic becomes-blocked (CR 509.3c)** triggers once when an unblocked attacker becomes blocked by any route (declaration, effect-made block, creature entering blocking, or blocked-without-a-blocker), and does **not** re-trigger if the attacker is already blocked (CR 509.1h).
+- **Becomes-blocked-by-a-creature (CR 509.3d)** triggers once per newly blocking creature matching the predicate (by declaration, effect-made block, or creature entering blocking — even when the attacker was already blocked), and does **not** trigger when an attacker becomes blocked without a blocker or when a creature was already blocking that attacker.
+- **Generic blocks (CR 509.3a)** triggers once per creature that newly becomes a blocking creature by declaration or effect (not if it was already a blocking creature under CR 509.1g, even if its previous attacker left combat), and does **not** trigger when a creature is put onto the battlefield blocking.
+- **Blocks-a-creature (CR 509.3b)** triggers once per newly blocked matching attacker by declaration or effect (not if already blocking that attacker), and does **not** trigger when a creature is put onto the battlefield blocking.
+- **Counterpart and target binding** preserve the bound creature (`ObjectSelector::Triggering`) and its controller (`PlayerSelector::TriggeringPlayer`) alongside any chosen trigger targets (`TargetSpec`), and native `Observation`, `Scene`, and Academy (`experience` / grouped `decision_group` blocker declaration) remain consistent with completed declarations and effect-added blocks.
 
 ## Source of truth
 
-Concept review 1 (`.lf/scratch/concept-review.page.html`, commit `0fc33880c5`)
-replaced the kickoff's `had_attackers` design; its recommendations 1a and 2a
-are taken (headless, marked for review below).
+One shared trigger event payload, `BlockAssignment`, carried by `GameEvent::BlocksAssigned(Box<BlockAssignment>)` in `managym/src/flow/event.rs`, plus `CombatState` in `managym/src/flow/combat.rs`:
 
-1. **`CombatState::attacker_removed`** (`managym/src/flow/combat.rs`):
-   - `#[serde(skip_serializing_if = "std::ops::Not::not")] pub attacker_removed: bool`
-     — "an attacker was removed from combat (CR 506.4); its row is gone but
-     this combat still had an attacker (CR 508.8)".
-   - Set in exactly one place: `CombatState::remove_from_combat`, inside the
-     branch that deletes an `attack_targets` row (blocker removals don't set it).
-   - `pub fn had_attackers(&self) -> bool { !self.attack_targets.is_empty() || self.attacker_removed }`.
-   - `attack_targets` already records every creature declared or put onto the
-     battlefield attacking (CR 508.4 pushes a row in `install_permanent`) and
-     keeps rows through death and bounce (`retire_permanent`). Only
-     `remove_from_combat` (phase-out `effects.rs:121`, control change
-     `zones.rs:1572`, state edit `state_edit.rs:651`) loses the fact, so no
-     write at the declaration commit or in `install_permanent`.
-   - Reset per combat by `on_step_start(BeginningOfCombat)` (`Box::default()`),
-     dropped at `on_step_end(EndOfCombat)`.
-   - Prior art: Phase checks `attackers.is_empty() && removed_attackers_this_combat.is_empty()`
-     (`crates/engine/src/game/turns.rs`); Forge and XMage check current
-     attackers only and wrongly skip after a removal.
-2. **`Game::skipped_step`** (`managym/src/flow/tick.rs`) supplies the same
-   skip decision to `advance_to_next_step` and `step_after_passes`.
-   Both callers pass over `DeclareBlockers` and `CombatDamage` when the
-   combat has no attackers and none were removed.
-3. **Hash** (`managym/src/state/hash.rs`): `CanonicalCombat` carries the same
-   `attacker_removed` field with the same skip rule; `MATCH_STATE_HASH_VERSION`
-   stays 42 (byte-identical for every state that never removed an attacker).
+```rust
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct BlockAssignment {
+    /// Attackers that transitioned from unblocked to blocked (CR 509.3c).
+    pub became_blocked: Vec<PermanentId>,
+    /// `(attacker, blocker)` pairs newly formed by this occurrence (CR 509.3b, 509.3d).
+    pub blocked_by: Vec<(PermanentId, PermanentId)>,
+    /// Creatures that newly became blocking creatures by declaration or effect,
+    /// deduplicated per creature (CR 509.3a; empty when creatures entered blocking).
+    pub newly_blocking: Vec<PermanentId>,
+    /// True when `blocked_by` came from creatures put onto the battlefield
+    /// blocking, suppressing CR 509.3a–b ("blocks" / "blocks a creature").
+    pub entered_blocking: bool,
+}
+```
 
-## Design choices (made for review)
+- **De-risking finding (`GameEvent` size ceiling)**: `managym/src/flow/event.rs:344` enforces `assert!(size_of::<GameEvent>() <= 56)`. Boxing `BlockAssignment` shrinks the `BlocksAssigned` variant from 24 bytes (`Vec`) to 8 bytes (`Box`).
+- **De-risking finding (empty-blocker suppression in `managym/src/flow/tick.rs:541-561`)**: `tick.rs` previously filtered `combat.attacker_to_blockers` by `!blockers.is_empty()` and suppressed `BlocksAssigned` when `assignments.is_empty()`, because every attacker has a `vec![]` entry in `attacker_to_blockers`. With `BlockAssignment`, suppression checks `!assignment.is_empty()` (`became_blocked`, `blocked_by`, and `newly_blocking` all empty), so an effect making an attacker blocked without a blocker (`became_blocked: [attacker]`, `blocked_by: []`) is never suppressed, while unblocked attackers still emit nothing.
+- **De-risking finding (`CombatState` pre-declaration & CR 509.1g state)**:
+  - `DeclareAttackers` already tracks `combat.already_attacking: usize` (`managym/src/flow/combat.rs:70`, `tick.rs:360`, `decision_group/combat.rs:428`) so attackers that entered combat before declaration are not double-emitted. `DeclareBlockers` lacked the equivalent: `tick.rs:541` read all of `combat.attacker_to_blockers` and `decision_group/combat.rs:443` read all of `combat.attacker_to_blockers`.
+  - Adding `blocking: Vec<PermanentId>` (CR 509.1g: a blocking creature remains a blocking creature even if its attacker leaves combat), `already_blocked: Vec<PermanentId>`, and `already_blocking: BTreeMap<PermanentId, usize>` on boxed `CombatState` (0 inline bytes added to `GameState`, which has `size_of::<GameState>() <= 4096` in `managym/src/flow/game.rs:1379`) fixes pre-declaration blocking, prevents double-emission in `BlocksAssigned` / `BlockersDeclared` / `record_public_blockers`, prevents already-blocking creatures from being re-offered in `eligible_blockers` / `can_block`, and keeps `decision_group::combat::declared_blocks` aligned with `BlockersDeclared`.
+- **De-risking finding (hand-constructed test fixtures)**: `managym/src/agent/env/state_edit_tests.rs:280` and `managym/cards/tests/cards/observability.rs:5695` build `CombatState` with `attacker_to_blockers` and `..Default::default()`. `CombatState::is_blocking(id)` checks `self.blocking.contains(&id) || self.attacker_to_blockers.values().any(|bs| bs.contains(&id))`, and `remove_from_combat(attacker)` moves `attacker`'s blockers into `self.blocking` before removing `attacker`'s map entry, so hand-constructed fixtures stay valid while orphaned blockers still preserve CR 509.1g.
+- **De-risking finding (`MATCH_STATE_HASH_VERSION = 42` preservation)**: In `managym/src/state/hash.rs`, `CanonicalCombat` serializes `orphaned_blockers` (entries in `combat.blocking` absent from `attacker_to_blockers`), `already_blocked`, and `already_blocking` with `#[serde(skip_serializing_if = "...")]`, and `ZoneEntry.blocking` uses `#[serde(skip_serializing_if = "Option::is_none")]`. Every state without pre-declaration blocks, orphaned blockers, or blocking entries remains byte-identical, preserving `MATCH_STATE_HASH_VERSION = 42`, existing conformance receipts, Academy opening fixtures, and `Engine Budget` digests.
 
-1. **Store `attacker_removed`, set in `remove_from_combat`** (review 1a).
-   *Passed over:* the kickoff's `had_attackers` field set at declaration and
-   entry with a same-named fallback method and a third hash name (three names,
-   three write sites); and `attack_targets.is_empty()` alone (Forge/XMage —
-   wrong after a removal).
-2. **Hash emits the field whenever set** (review 2a). A combat with one
-   attacker removed and one still attacking hashes apart from one where only
-   the second was declared; those states already differ in turn history
-   (`record_attack`), so no transposition is lost. *Passed over:* emitting only
-   when no attacker rows remain (a derived value under a different name).
-3. **`TrackedState::advance_step_from(step)`** (`managym/src/flow/game.rs`)
-   advances from either the current step or the last skipped step. Only a
-   turn change invalidates the derived caches during advancement.
-4. **Keep `DeclareAttackers` priority (CR 508.2), `record_public_attackers`, and
-   Academy `ACTIVE_COMBAT_STOP_STEPS` unchanged.** Update only the
-   `ACTIVE_COMBAT_STOP_STEPS` comment (`managym/academy/server.py:285-287`),
-   whose "without altering engine step progression" becomes false.
+### Producers on the shared path
 
-Known and accepted: an Academy state edit that removes a partly declared
-attacker while declaration is still open sets the flag, so that combat runs
-blockers and damage with no attackers. Only an edit reaches it (declaration has
-no priority window); note, not a fix.
+All four producers construct a `BlockAssignment` and emit `GameEvent::BlocksAssigned` through `Game::emit_trigger_event` so `managym/src/flow/triggers.rs` (both permanent triggers and delayed triggers) is the sole matcher:
+
+1. **Completed blocker declaration (`managym/src/flow/tick.rs`)**:
+   - `on_step_start(StepKind::DeclareBlockers)` snapshots `already_blocked` and `already_blocking` (nonempty prefixes only).
+   - `perform_turn_based_actions(StepKind::DeclareBlockers)` computes `declared_assignments` from slices past each attacker's `already_blocking` prefix, records `record_public_blockers` and `BlockersDeclared` from `declared_assignments` only, and emits `BlocksAssigned` with `became_blocked` = attackers in `declared_assignments` not in `already_blocked`, `blocked_by` = declared `(attacker, blocker)` pairs, `newly_blocking` = deduplicated declared blockers, `entered_blocking: false`.
+2. **Effect makes an existing creature block (`Game::make_creature_block(blocker, attacker)` in `managym/src/flow/combat_actions.rs`)**:
+   - Validates active combat, `attacker` still in combat and in `attack_targets`, `blocker` still in combat and a creature, `blocker`'s controller equals `defending_player_of(attacker)` (CR 506.3d), and `blocker` is not already blocking `attacker` (CR 509.3b/d).
+   - Records `was_blocking = combat.is_blocking(blocker)` and `was_blocked = combat.is_blocked(attacker)`, updates `attacker_to_blockers`, `blocking`, and `blocked`, emits `BlocksAssigned` (`became_blocked` iff `!was_blocked`, `blocked_by: [(attacker, blocker)]`, `newly_blocking` iff `!was_blocking`, `entered_blocking: false`), and settles the event boundary (`process_game_events` + `settle_event_boundary`) so triggers capture current characteristics immediately (CR 509.3f, 603.2).
+3. **Effect puts one or more creatures onto the battlefield blocking (`ZoneEntry.blocking: Option<ObjectId>` in `managym/src/flow/proposed_event.rs` & `managym/src/flow/zones.rs`)**:
+   - `ZoneEntry.blocking` holds the attacking creature's exact `ObjectId` (CR 400.7-safe; preserved by `ZoneEntry::for_zone(ZoneType::Battlefield)` and cleared for other zones).
+   - `install_permanent` checks active combat, CR 506.3a (`characteristics(id).types.is_creature()`), and CR 506.3d (`attacker` still in combat and attacking `controller` or a planeswalker `controller` controls). When valid, updates `attacker_to_blockers`, `blocking`, and `blocked`, and returns the blocking arrival in `EventResult.entered_blocking`.
+   - `commit_batch` aggregates all `entered_blocking` arrivals from the simultaneous batch into one `BlockAssignment` (`became_blocked` deduplicated for newly blocked attackers, `blocked_by` for every `(attacker, blocker)`, `newly_blocking: []`, `entered_blocking: true`) and emits `BlocksAssigned` right before `process_event_batch` + `settle_event_boundary`.
+   - Public engine entry helpers on `Game` in `managym/src/flow/zones.rs` (mirroring `create_token_attacking`): `create_token_blocking`, `create_tokens_blocking`, and `move_onto_battlefield_blocking`.
+4. **Effect makes an attacker blocked without a blocker (`Game::make_attacker_blocked(attacker)` in `managym/src/flow/combat_actions.rs`)**:
+   - Validates active combat, `attacker` still in combat and in `attack_targets`, and `!combat.is_blocked(attacker)`.
+   - Adds `attacker` to `combat.blocked`, emits `BlocksAssigned` (`became_blocked: [attacker]`, `blocked_by: []`, `newly_blocking: []`, `entered_blocking: false`), and runs `process_game_events` + `settle_event_boundary`.
+
+### Design choices made for review
+
+- **Engine rules producers without speculative card-language `Effect` variants** (reversible; logged in `.lf/scratch/questions.md`): Expose `make_creature_block`, `make_attacker_blocked`, `ZoneEntry.blocking`, `create_token_blocking`, `create_tokens_blocking`, and `move_onto_battlefield_blocking` directly in `managym` (mirroring `create_token_attacking` for CR 508.4) rather than adding unused `Effect` variants to `managym-state`.
+  - *Passed over*: Adding speculative `Effect::MakeBlock` / `Effect::BecomeBlocked` / `Effect::Move { blocking }` variants to `managym-state` before any authored card in `managym/cards/src/` uses them (which would widen `observability.rs`, `ability_description.rs`, and `catalog_tokens` with unexercised targeting shapes).
+- **Keep `MATCH_STATE_HASH_VERSION = 42`** via `skip_serializing_if` on `CanonicalCombat` (`orphaned_blockers`, `already_blocked`, `already_blocking`) and `ZoneEntry.blocking`:
+  - *Passed over*: Bumping `MATCH_STATE_HASH_VERSION` to 43 and regenerating all conformance receipts, Academy fixtures, and `Engine Budget` baselines when no existing game state changes behavior.
 
 ## Affected surfaces and consumers
 
-| Surface / Consumer | Impact | Action |
-| --- | --- | --- |
-| `managym/src/flow/combat.rs` | Add `attacker_removed: bool` (set in `remove_from_combat`) and `had_attackers()` on `CombatState`. | Edit |
-| `managym/src/flow/tick.rs` | `advance_to_next_step` and `step_after_passes` both use `skipped_step`. | Edit |
-| `managym/src/flow/game.rs` | Add `TrackedState::advance_step_from(step: usize)`. | Edit |
-| `managym/src/state/hash.rs` | Add `attacker_removed` (`skip_serializing_if = "Not::not"`) to `CanonicalCombat`; keep `MATCH_STATE_HASH_VERSION = 42`. | Edit |
-| `managym/src/flow/interchangeable.rs` | Add `attacker_removed: _` in `walk_combat_state` exhaustive destructure. | Edit |
-| `managym/src/flow/step_skip_tests.rs` | Add `step_after_passes` tests for empty combat, declared attacker, removed attacker, and entering attacking. | Edit |
-| `managym/src/agent/public_facts/tests.rs` | Add test asserting zero `BlockersDeclared` facts and zero `DeclareBlockers`/`CombatDamage` passes on empty combat (both `skip_trivial` modes). | Edit |
-| `managym/tests/rules/cr_508_attackers.rs` | Add directed CR 508.8 tests: Mountain-vs-Island explicit steps; instant in hand with `skip_trivial`; attacker declared then phased out by Teferi's Protection (`cards/src/c17.rs`) cast in `DeclareAttackers` priority, blockers and damage still run, state hash differs from an empty combat; one creature entering attacking via a pushed `attack_targets` row; additional combat resets the flag. | Edit |
-| `managym/tests/rules/cr_510_combat_damage.rs` | `cr_510_negative_no_attacker_means_no_player_damage` currently calls `decline_attack()` then `advance_to_active_step(0, StepKind::CombatDamage)`. Update to advance to `StepKind::EndOfCombat` and assert blockers/damage were skipped. | Edit |
-| `managym/tests/semantic_conformance_tests.rs` & `conformance/semantic-kernel-w17-v6/` | `evidence-hob-4-adventures-skip-empty-combat.json` records all 14 cases in reference/optimized lockstep on the expanded catalog. Trace digests and terminal hashes changed. All cases retain their command counts and outcomes. | Done |
-| `conformance/authored-match-w17-v2/`, `conformance/authored-match-parity-w17-v2/`, `conformance/authored_match_parity.py`, `conformance/public_commitment_parity.py`, `conformance/README.md` | If `ur-vs-gw` seed 0 hits any empty combat with instants, regenerate authority & parity receipts with `scripts/generate_authored_match_receipt.py` and `conformance.authored_match_parity write`, verify `public_commitment_parity`, and document in `conformance/README.md`. | Verify / re-record |
-| `managym/academy/fixtures/*-opening-v1.json` | Five live opening fixtures (`learn`, `precision`, `precision-mana`, `convoke`, `choice-navigation-opening-v1`) use `auto_pass: false` with 8–63 `Pass priority` commands. Any empty-combat `Pass priority` in `DeclareBlockers`/`CombatDamage` will disappear; prune only those removed passes and run `scripts/refresh_academy_fixtures.py` so every fixture still lands on its target decision. Leave historical `*-w17*.json` files untouched. | Verify / refresh |
-| `managym/academy/server.py` | Update comment on `ACTIVE_COMBAT_STOP_STEPS` (line 286). Behavior unchanged. | Edit |
-| `tests/model/test_scene_board.py` | Add check that Scene `step_after_passes` at `DeclareAttackers` with 0 attackers equals `COMBAT_END` and passing lands in `COMBAT_END`. | Edit |
-| `managym/perf/baseline.json` | `bench_steps` and `bench_search` digests (and `bench_steps` step count) will move because empty combat instant windows are skipped. Measure locally before/after; CI `Engine Budget` paired run provides the reference for baseline adoption at ship review. | Measure; adopt from CI at ship-review |
-| `docs/engine.md`, `managym/README.md`, `docs/academy.md` | Document CR 508.8 empty-combat step skipping, public-fact/Scene `step_after_passes` behavior, and Academy stops/Full Control windows. (Drafted in `write-docs`; verify the `docs/engine.md` Python example against the rebuilt extension in Pass 2.) | Done; verify example |
-| Published API (`tests/public_api.json`, `managym/__init__.pyi`, `protocol/*.schema.json`) | Unchanged. Verify with `scripts/public_api.py check`. | Verify only |
+- `managym/src/flow/event.rs` — `BlockAssignment` struct and `GameEvent::BlocksAssigned(Box<BlockAssignment>)`.
+- `managym/src/flow/combat.rs` — `CombatState` (`blocking`, `already_blocked`, `already_blocking`, `is_blocking`, `already_blocking_count`, updated `remove_from_combat`).
+- `managym/src/flow/combat_actions.rs` — `declare_blocker` (records `combat.blocking`), `can_block` (excludes already-blocking creatures), `defending_player_of`, `make_creature_block`, `make_attacker_blocked`.
+- `managym/src/flow/proposed_event.rs` — `ZoneEntry.blocking`, `EventResult.entered_blocking`, `PendingEvent::retains_choice_state`, `commit_batch` blocking-entry aggregation and emission.
+- `managym/src/flow/zones.rs` — `install_permanent`, `commit_zone_move`, `create_token_blocking`, `create_tokens_blocking`, `move_onto_battlefield_blocking`.
+- `managym/src/flow/tick.rs` — `DeclareBlockers` start snapshot and completion emission via `BlockAssignment`.
+- `managym/src/flow/triggers.rs` — `match_event_members` for `TriggerCondition::Blocks` and `TriggerCondition::BecomesBlocked` reading `BlockAssignment`; `event_player` continues resolving `TriggerMember::Combatant`.
+- `managym/src/flow/statics.rs` — `permanent_in_combat` reads `combat.is_blocking`.
+- `managym/src/flow/interchangeable.rs` — `walk_combat_state`, `walk_event`, and `walk_zone_entry` mark the new fields/references.
+- `managym/src/flow/decision_group/combat.rs` — `declared_blocks` slices past `combat.already_blocking_count(attacker)` (Academy grouped blocker declaration parity with native).
+- `managym/src/state/hash.rs` — `CanonicalCombat` hashes `orphaned_blockers`, `already_blocked`, and `already_blocking` when nonempty.
+- `managym/src/agent/observation.rs` — `BlocksAssigned` ignored in observation event projection (matches existing trigger-only contract); `PermanentData.blocked` and `blocking` already derive from `combat.is_blocked` and `combat.attacker_to_blockers`.
+- `managym/src/agent/effect_execution.rs` — add `"enters blocking"` to `FIELD_NAMES` and project `entry.blocking` beside `entry.attack_target`.
+- `managym/src/scene/mod.rs` & `managym/src/scene/replacements.rs` — `blocking` node flag includes `combat.blocking` (CR 509.1g); replacement context emits `(EdgeKind::Blocks, None)` for `entry.blocking`.
+- `managym/tests/rules/cr_509_blockers.rs` — directed witnesses for all CR 509.3a–d routes, edge cases, target/counterpart binding, and native/Academy/Scene consistency.
+
+No Python public API (`scripts/public_api.py`), protocol schema (`protocol/*.schema.json`), Academy frontend (`academy/ui`), or conformance receipt format changes; existing Academy `blocked` badge and `blocking` indicator already read `PermanentData.blocked` and `PermanentData.blocking`.
 
 ## Absent and error states
 
-- **`self.state.combat` is `None`:** `skipped_step` treats it as no attackers
-  (no attackers exist). Normal combat always initializes `combat` in
-  `on_step_start(BeginningOfCombat)` and clears it in `on_step_end(EndOfCombat)`.
-- **Directly constructed `CombatState` in unit tests:** `had_attackers()` reads
-  the rows first, so fixtures setting only `attack_targets` behave identically.
-- **State edit mid-declaration:** removing a partly declared attacker sets
-  `attacker_removed`; see the accepted note under Design choices.
-- **Triggers and expirations at `EndOfCombat`:** `EndOfCombat` is never skipped
-  by CR 508.8, so `StepStarted { EndOfCombat }`, "at end of combat" delayed
-  triggers, `ManaExpiry::EndOfCombat`, `PlayerControlDuration::NextCombat`,
-  `finish_combat_capture()`, and `additional_combats` (CR 500.8) all run
-  unchanged.
-- **`test_no_runner_turns_skipping_off` guard (`tests/env/test_skip_forced_decisions.py`):**
-  Do not write `skip_trivial=false` / `skip_trivial=False` anywhere in
-  `managym/src/`, `manabot/`, `academy/`, `scripts/`, or `experiments/`
-  (including doc comments). Keep such fixtures in `managym/tests/` or `tests/`.
+- **No active combat / attacker not attacking / attacker departed (CR 400.7)**: `make_creature_block` and `make_attacker_blocked` return `false` and emit nothing; `ZoneEntry.blocking` with a departed or non-attacking object enters the battlefield normally as a non-blocking permanent and emits no `BlocksAssigned`.
+- **Noncreature entering blocking (CR 506.3a) or wrong controller / departed planeswalker defender (CR 506.3d, 506.4c)**: permanent enters the battlefield normally, is not recorded in `attacker_to_blockers`/`blocking`/`blocked`, and emits no block trigger. `make_creature_block` returns `false` and emits nothing for noncreatures, departed/phased-out permanents, or wrong controller.
+- **Already blocking same attacker (CR 509.3b, 509.3d)**: `make_creature_block(blocker, attacker)` returns `false` and emits nothing.
+- **Already blocking another attacker (including orphaned blocker after its attacker left combat, CR 509.1g)**: `make_creature_block(blocker, other_attacker)` adds the block and emits `BlocksAssigned` with `newly_blocking: []` (suppressing CR 509.3a while still firing 509.3b, 509.3d, and 509.3c if `other_attacker` was unblocked).
+- **Attacker already blocked (CR 509.1h, 509.3c)**: `make_attacker_blocked` returns `false` and emits nothing; `make_creature_block`, entering blocking, and `DeclareBlockers` omit the attacker from `became_blocked` (suppressing 509.3c) while still firing 509.3d (and 509.3a–b for non-entering routes).
+- **Empty declaration / no new blocks**: `BlockAssignment::is_empty()` is true -> no `BlocksAssigned` or `BlockersDeclared` emitted.
 
 ## Operational boundary
 
-- **Inline memory:** `CombatState` lives inside `Option<Box<CombatState>>` on
-  `GameState`, so adding `attacker_removed: bool` adds 0 bytes to `GameState`,
-  `TrackedState`, `Game`, `Object`, `Permanent`, and `DerivedCache` (verify in
-  both debug and release profiles per `.lf/qa/engine.md:548`).
-- **Throughput & Engine Budget:** Skipping `DeclareBlockers` and `CombatDamage`
-  on empty combats avoids `on_step_start`, `eligible_blockers`,
-  `resolve_combat_damage`, `stabilize_before_priority`, up to 4
-  `priority_action_space` evaluations, and `clear_mana_pools` per empty combat,
-  and `advance_step_from` avoids invalidating layer/trigger caches. Expect equal
-  or faster `bench_steps` and `bench_search` within the 10% CI budget, with
-  moved digests and fewer `bench_steps` steps.
-- **Test runtime:** Keep all debug tests well under CI's 5-minute nextest
-  timeout; run Cargo builds with `CARGO_BUILD_JOBS=2` and nextest with
-  `--test-threads 2`.
+- **Inline size ceilings**: `size_of::<GameEvent>() <= 56` (`event.rs:344`, shrinks by 16 bytes) and `size_of::<GameState>() <= 4096` (`game.rs:1379`, unchanged since `CombatState` is boxed).
+- **Performance / Engine Budget**: Zero extra allocations on the hot path when no blockers are assigned before `DeclareBlockers` (empty `already_blocked` and `already_blocking`); `bench_steps` and `bench_search` keep identical digests and stay within the 10% CI budget.
+- **Debug-mode invariant checks**: Must pass in debug builds (`cargo nextest run --profile ci --ignore-default-filter` with `CARGO_BUILD_JOBS=2 --test-threads 2`), where `TrackedState` revision caches and `debug_assert!` invariants run.
 
 ## Exclusions
 
-- No change to `DeclareAttackers` priority (CR 508.2).
-- No change to `record_public_attackers` emitting an `AttackersDeclared` fact at
-  the end of `DeclareAttackers`.
-- No change to Academy stop keys (`ACTIVE_COMBAT_STOP_STEPS`) or UI stop bar.
-- No `MATCH_STATE_HASH_VERSION` bump.
-- No public Python or Rust API surface changes.
+- CR 509.3e ("blocks or becomes blocked by [exact/at least N] creatures") and CR 509.3g ("isn't blocked") trigger conditions.
+- Multi-blocking declaration (CR 702.19b, e.g. "can block an additional creature") during `DeclareBlockers`.
+- New authored card definitions or new `Effect` variants in `managym-state` (e.g. Flash Foliage, Curtain of Light, Aetherplasm) — future card work will plug directly into the producers built here.
+- Changing Academy's `Kind::Blocked` presentation event schema to narrate blockerless blocks (Academy's board already displays the `blocked` badge via `PermanentData.blocked`).
 
 ## What goes
 
-- Replace the obsolete assumption in
-  `managym/tests/rules/cr_510_combat_damage.rs::cr_510_negative_no_attacker_means_no_player_damage`
-  that `StepKind::CombatDamage` is reached after declining all attacks.
-- Prune only the removed empty-combat `Pass priority` steps from live Academy
-  `*-opening-v1.json` fixtures (retaining all historical `*-w17*.json` fixtures
-  and prior `conformance/` receipts untouched).
+- `GameEvent::BlocksAssigned { assignments: Vec<(PermanentId, Vec<PermanentId>)> }` struct-variant payload is replaced in-place by `GameEvent::BlocksAssigned(Box<BlockAssignment>)`.
+- The `.filter(|(_, blockers)| !blockers.is_empty())` over the full `combat.attacker_to_blockers` map in `managym/src/flow/tick.rs:541-546` is replaced by slicing newly declared blockers past `already_blocking` and constructing `BlockAssignment`.
+- All existing completed-declaration tests in `managym/tests/rules/cr_509_blockers.rs`, `managym/cards/tests/cards/sth.rs` (Wall of Tears), `vow.rs` (Dorothea), `fra.rs` (Tetsuko Umezawa), `c17.rs`, `usg.rs`, `decision_group.rs`, `presentation_events.rs`, `structured_offers.rs`, and `interchangeable.rs` must survive unchanged and pass.
 
 ## Passes
 
-- Pass 1 (engine + directed tests + semantic re-record): `b0c7e0d4a4`,
-  `cada5b3173`, `30f769402a`. 28 focused Rust tests incl. 14 conformance cases.
-- Pass 2 (consumers): `0ae3c72723`, results `6683ac10e0`. Scene regression
-  (fails before the rule), 61 focused Python tests, five Academy openings
-  pruned of 40 passes and landing on the same decisions, authored replay 174
-  commands / 1,050 viewer checks, public API check, fmt, Ruff, diff verifier
-  349 Rust + 242 Python tests. Inline sizes unchanged in debug and release.
-  Paired release bench vs `23f3098b02` (shared host): 48,857 → 50,709 steps/s;
-  raw samples in `.cache/mtg-660/engine-budget/`.
-- Concept review 2: `841a9fc33d` — no engine change; two separate outcomes
-  deferred below.
-- Compress verified eight focused Rust tests covering step prediction, public
-  facts and combat progression. The docs example passed against the extension
-  built in pass 2.
+### Pass 1: Shared `BlockAssignment` event, `CombatState` tracking, and all four producers
 
-## Review targets
+Implement the complete engine mechanism end-to-end:
+- Replace `GameEvent::BlocksAssigned` payload with `Box<BlockAssignment>` in `managym/src/flow/event.rs` and update `triggers.rs`, `interchangeable.rs`, and `observation.rs`.
+- Add `blocking`, `already_blocked`, and `already_blocking` to `CombatState` (`combat.rs`), update `remove_from_combat`, `is_blocking`, `permanent_in_combat` (`statics.rs`), `CanonicalCombat` (`hash.rs`), `interchangeable.rs`, `scene/mod.rs`, and `decision_group/combat.rs`.
+- Update `DeclareBlockers` start/completion in `tick.rs` and `declare_blocker`/`can_block` in `combat_actions.rs`.
+- Implement `make_creature_block`, `make_attacker_blocked`, and `defending_player_of` in `combat_actions.rs`.
+- Implement `ZoneEntry.blocking` + `EventResult.entered_blocking` + `commit_batch` aggregation in `proposed_event.rs`, `install_permanent` + `create_token_blocking` / `create_tokens_blocking` / `move_onto_battlefield_blocking` in `zones.rs`, and projection hooks in `effect_execution.rs` and `scene/replacements.rs`.
+- Verify `cargo check -p managym --features python` and existing `cr_509_blockers`, `decision_group`, `interchangeable`, `state_edit`, `presentation_events`, and card tests (`sth`, `vow`, `fra`, `c17`, `usg`) pass unchanged.
 
-Concept review 2 (`.lf/scratch/concept-review.page.html`, commit `841a9fc33d`)
-found targets 1–3 met in the built code (one `attacker_removed` writer, one
-`skipped_without_attackers` predicate naming CR 508.8, all seven directed
-tests present) and no engine change to make. Remaining for ship:
+### Pass 2: Directed CR 509.3a–d witnesses, Academy/Scene parity, and full validation
 
-1. CI runs the full Rust workspace suite and the Academy browser suites green
-   on the PR (not run locally; the branch has no PR yet).
-2. CI `Engine Budget` supplies the new `managym/perf/baseline.json` reference
-   (local paired run: steps 117,147 → 115,897, search 49.1 → 42.0 s).
-3. Clippy's seven denied lints in `managym/state` match the base; CI's
-   toolchain decides whether they block.
+Add comprehensive directed tests in `managym/tests/rules/cr_509_blockers.rs` covering:
+1. **Effect makes creature block (CR 509.3a–d)**: unblocked attacker fires all 4 trigger forms with exact bindings; repeating on the same pair is a no-op; a creature already blocking another attacker (including an orphaned blocker whose attacker left combat, CR 509.1g) suppresses 509.3a while firing 509.3b/c/d; noncreature or wrong-controller call is a no-op.
+2. **Creature put onto the battlefield blocking (CR 509.3a–d, 506.3a, 506.3d)**: token (`create_token_blocking`), simultaneous multiple tokens (`create_tokens_blocking`), and card (`move_onto_battlefield_blocking`) suppress 509.3a–b while firing 509.3c once and 509.3d per entering blocker; noncreature (CR 506.3a) and wrong-controller / non-attacking target (CR 506.3d) enter non-blocking with zero triggers.
+3. **Attacker blocked without a blocker (CR 509.3c–d)**: fires 509.3c once, suppresses 509.3a/b/d; prevents unblocked combat damage (unless trample); sets `blocked == true` with no `blocking` creature across native `Observation`, `Scene`, and `experience`.
+4. **Attacker already blocked (CR 509.1h, 509.3c–d)**: across every route (effect-makes-block, enters-blocking, blocked-without-a-blocker, and `DeclareBlockers` declaration after a pre-declaration effect — including after an earlier blocker left combat), generic `BecomesBlocked { by: None }` does not re-trigger while `BecomesBlocked { by: Some(_) }` triggers for each newly added blocker.
+5. **Target and counterpart binding**: triggers with `ObjectSelector::Triggering` (Wall of Tears return-attacker, attacker destroying/debuffing its new blocker), `PlayerSelector::TriggeringPlayer` (Tetsuko Umezawa pinging blocker's controller on effect-made block and not on entering-blocking), and combined `TargetSpec` + `ObjectSelector::Triggering` open `Decision::ChooseTarget`, resolve on both the chosen target and bound counterpart, and keep `EventData` / stack context accurate.
+6. **Completed declaration & native/Academy consistency**: pre-declaration blocker excluded from `eligible_blockers`, omitted from `decision_group::combat::declared_blocks`, `BlockersDeclared`, and `record_public_blockers`; newly declared second blocker still emitted normally through both native and grouped Academy command execution; deterministic hash distinguishes orphaned blocking and pre-declaration block state while existing conformance/replay hashes remain unchanged.
 
-## Deferred findings
+Run full validation in debug mode (`CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 ...`), `cargo fmt --manifest-path managym/Cargo.toml --all --check`, `cargo check -p managym --features python`, rebuild the extension if Python tests are exercised, and verify `uv run python scripts/public_api.py check` plus semantic conformance tests.
 
-- **Keep the row on removal instead of a flag** (concept review 1, finding 4;
-  *Drop*). If `remove_from_combat` kept the `attack_targets` row as death does,
-  CR 508.8 would need no new state, but `still_in_combat` would change meaning
-  and ~13 readers of `attack_targets`/`attackers()` (damage, blocks, layers,
-  Scene, hash) would move. One bool does the job.
-- **Public-commitment verifier cannot verify** (concept review 2, finding 1;
-  *File Task*). `conformance/public_commitment_parity.py` and
-  `scripts/verify-public-commitment-parity` stop at the authority SHA check
-  (expects `39ec3796`, file hashes `48f7a851`) on base and branch; nothing runs
-  them. Review recommends deleting the verifier and script and keeping the
-  receipts as frozen evidence (1a), over re-recording with a CI job (1b). Needs
-  someone to say whether the property still matters; this diff only reworded
-  the README line.
-- **Conformance corpora accumulate superseded receipts** (concept review 2,
-  finding 2; *File Task*). `conformance/authored-match-w17-v2/` holds 38 files
-  (46 MB), code reads only the newest; this change adds ~60k receipt lines to
-  ~1k lines of real change. Overwriting one receipt per corpus (history in git)
-  changes a convention across three corpora, so it is its own Task (2a).
+## Acceptance check & Demo
+
+Headless command:
+```sh
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test-threads 2 --test rules cr_509_
+```
+Expected result: all existing CR 509 tests and all new directed witnesses (effect-made block, entering blocking, blocked without a blocker, already-blocked attacker, already-blocking/orphaned blocker, CR 506.3a/d rejections, target + counterpart binding, and native/Academy grouped-declaration consistency) pass in debug mode with zero failures, alongside `cargo nextest run ... --test semantic_conformance_tests` and `decision_group` passing with unchanged digests.
+
+## Done when
+
+- Every CR 509.3a–d trigger condition fires with the exact rule-specified multiplicity and counterpart/player/target binding across completed blocker declarations, effect-made blocks, creatures entering blocking (tokens and cards, single and batched), and attackers made blocked without a blocker.
+- Already-blocked attackers never re-fire generic `BecomesBlocked`, already-blocking creatures (including orphaned blockers under CR 509.1g) never re-fire generic `Blocks`, creatures entering blocking never fire `Blocks` or `Blocks a creature`, and blockerless blocks never fire `BecomesBlocked by a creature`.
+- Pre-declaration effect blocks and completed `DeclareBlockers` declarations agree across native `Observation`, `Scene`, `public_facts`, and Academy's `experience` / `decision_group` APIs, while preserving deterministic replay identities and existing conformance digests.

@@ -1077,3 +1077,18 @@ Keep MTG-660's plan and reviews at the active scratch paths and both sets of
 decisions in this log. Main at `145eab78b0` retains the HOB 4 review files.
 Reuse the shortened Academy Command sequences and regenerate their witnesses
 and the conformance receipts against the combined engine and catalog.
+
+## MTG-652 kickoff assumptions (made for review)
+
+- **Engine rules producers vs. card-language `Effect` variants**: Expose the
+  three CR 509.3a–d effect routes as `Game` / `ZoneEntry` rules producers
+  (`make_creature_block`, `make_attacker_blocked`, `ZoneEntry.blocking` with
+  `create_token_blocking` / `create_tokens_blocking` /
+  `move_onto_battlefield_blocking`, mirroring `create_token_attacking`), rather
+  than adding speculative unused `Effect` variants to `managym-state` before
+  authored cards require them.
+- **State hash version**: Keep `MATCH_STATE_HASH_VERSION = 42` by omitting
+  empty `orphaned_blockers`, `already_blocked`, and `already_blocking` in
+  `CanonicalCombat` and `None` `ZoneEntry.blocking`, so ordinary games retain
+  byte-identical digests across conformance receipts, Academy fixtures, and
+  `Engine Budget`.
