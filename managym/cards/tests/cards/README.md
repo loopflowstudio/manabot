@@ -250,6 +250,77 @@ uv run python scripts/cards/coverage.py refresh \
   --cube elemental=.cache/cubes/elemental.txt
 ```
 
+## Scryfall printing check
+
+`managym/cards/tests/cards/check_scryfall.py` verifies every non-fixture
+`card`, `token` (with a `scryfall_id`), and `meld_result` in
+`managym.content_pool("world")` against its exact Scryfall printing. It is a
+maintenance check — never run in CI or during play. Rebuild the
+[native extension](../../../AGENTS.md#rust-commands-and-bindings) after card
+changes so the catalog is current.
+
+Check a focused slice against live Scryfall (requests are paced 0.1 s apart):
+
+```sh
+uv run python managym/cards/tests/cards/check_scryfall.py \
+  --key tdm.disruptive_stormbrood --key msh.monica_rambeau \
+  --key fin.esper_origins --key token.jace
+```
+
+```text
+checked 4 definitions, 0 problems
+```
+
+Check one or more sets, or the whole catalog, offline against the same
+[Scryfall Default Cards](https://scryfall.com/docs/api/bulk-data) `.jsonl.gz`
+download that `coverage.py` and `refresh_printings.py` take:
+
+```sh
+uv run python managym/cards/tests/cards/check_scryfall.py \
+  --bulk .cache/scryfall/default-cards.jsonl.gz --set tla
+```
+
+```text
+tla.suki_kyoshi_warrior: mana_cost is '{2}{G}{W}', Scryfall has '{2}{G/W}{G/W}'
+checked 275 definitions, 1 problems
+```
+
+Drop `--set` and `--key` to check the full catalog (instant with `--bulk`,
+about four minutes live).
+
+- **Options:** `--bulk <path>` reads a local Default Cards `.jsonl.gz` archive
+  with no network requests. `--set <prefix>` (repeatable) selects definitions
+  whose key starts with `<prefix>.` (for example `--set fdn` or `--set token`).
+  `--key <key>` (repeatable) selects exact definition keys; combining `--set`
+  and `--key` checks their union, and an unknown `--key` fails the run.
+- **Identity and layout:** `card` printings must match the key's set prefix and
+  a game-card layout; `token` printings must have layout `token` or
+  `double_faced_token`; `meld_result` printings must have layout `meld` with no
+  `card_faces`. `transform` and `modal_dfc` pair with the definition's
+  `back_face` (checking `modal_back`); `adventure` (Adventure and Omen) and
+  `prepare` pair with the matching inset (`adventure`, `omen`, `prepared`);
+  single-faced layouts (including `cleave`) must have neither back face nor
+  inset; `double_faced_token` matches the face with the same CR 111.4 name;
+  unsupported multi-face layouts such as `split` report
+  `layout '<layout>' has no engine face structure`.
+- **Printed face fields:** per face, compares name (appending `Token` for
+  unnamed tokens under CR 111.4 via `fixtures/explicit_token_names.json`),
+  type line (token flag, supertypes, types, subtypes), mana cost (multiset of
+  braced symbols, keeping `{0}` distinct from no cost), colors, power and
+  toughness (including `*` and `N+*` CDAs), loyalty, and defense. Printing
+  metadata (rarity, artist, frame) and Oracle text or effect equivalence stay
+  outside this check.
+- **Reporting and exit status:** there is no mismatch allowlist (for example,
+  creator-sized X/X tokens storing `0/0` where Scryfall prints `*/*` are
+  reported). A missing bulk id or failed fetch is counted as a problem. Every
+  run finishes with `checked <N> definitions, <M> problems` and exits 1 if any
+  problem was reported, 0 otherwise.
+- **Relation to CI checks:** `tests/cards/scryfall.rs` (`--test catalog`)
+  validates id shape, uniqueness, token keys, reprints and boosters offline;
+  `managym/tests/conformance_tests.rs` checks cards, back faces and meld
+  results against the name-keyed `scryfall_cards.json` snapshot in CI, while
+  skipping tokens and most inset faces.
+
 ## Effect vocabulary checks
 
 On the default content pack, debug builds check every stream leaving
