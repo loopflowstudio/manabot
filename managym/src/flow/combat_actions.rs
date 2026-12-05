@@ -313,10 +313,11 @@ impl Game {
     /// declaration so far (CR 508.1h), `None` when it is free.
     pub(crate) fn declared_attack_tax(&self) -> Option<ManaCost> {
         let combat = self.state.combat.as_ref()?;
-        if !self.layer_board().static_kinds.attack_tax {
+        let declared = &combat.attack_targets[combat.already_attacking..];
+        if declared.is_empty() || !self.layer_board().static_kinds.attack_tax {
             return None;
         }
-        combat.attack_targets[combat.already_attacking..]
+        declared
             .iter()
             .filter_map(|&(_, target)| self.attack_tax(target?))
             .reduce(|total, cost| total.plus(&cost))

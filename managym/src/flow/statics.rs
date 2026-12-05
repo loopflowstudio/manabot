@@ -2729,6 +2729,27 @@ mod cache_tests {
     }
 
     #[test]
+    fn empty_attack_declaration_leaves_the_layer_board_cold() {
+        use crate::flow::combat::AttackTarget;
+
+        let mut game = scan_fixture();
+        game.state.combat = Some(Box::default());
+        game.create_token_attacking(
+            "token.soldier",
+            PlayerId(0),
+            AttackTarget::Player(PlayerId(1)),
+        )
+        .unwrap();
+        let combat = game.state.combat.as_mut().unwrap();
+        assert_eq!(combat.attack_targets.len(), 1);
+        combat.already_attacking = 1;
+        game.derived.borrow_mut().board = None;
+
+        assert_eq!(game.declared_attack_tax(), None);
+        assert!(game.derived.borrow().board.is_none());
+    }
+
+    #[test]
     fn affected_mana_value_is_available_to_an_off_battlefield_cda() {
         use crate::state::ability::{Aggregate, ObjectProperty, ObjectSelector};
         use crate::state::mana::ManaCost;
