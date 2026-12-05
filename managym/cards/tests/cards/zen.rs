@@ -9,7 +9,7 @@ use crate::support::{
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     state::{
-        game_object::{PermanentId, PlayerId},
+        game_object::{ObjectId, PlayerId},
         zone::ZoneType,
     },
 };
@@ -219,46 +219,20 @@ fn settle_valakut(s: &mut crate::support::game::Scenario) {
     panic!("Valakut triggers did not settle");
 }
 
-/// The intervening "if" counts Mountains other than the one that entered, so
-/// it still holds on resolution after that Mountain has left the battlefield.
-#[test]
-fn valakut_resolves_after_the_entering_mountain_leaves() {
-    use managym::state::game_object::Target;
-    let mut s = five_color_setup(&["Valakut, the Molten Pinnacle"]);
-    s.force_permanent_on_battlefield(0, "Valakut, the Molten Pinnacle");
-    for _ in 0..5 {
-        s.force_permanent_on_battlefield(0, "Mountain");
-    }
-    let mountain = library_card(&s, 0, "Mountain");
-    let mountain = move_card(&mut s, mountain, ZoneType::Battlefield);
-    s.game_mut().scenario_refresh_priority().unwrap();
-    for _ in 0..4 {
-        if s.choose_target(Target::Player(PlayerId(1))) {
-            break;
-        }
-        s.pass_priority();
-    }
-    assert_eq!(s.game().state.stack_objects.len(), 1);
-    let mountain = move_card(&mut s, mountain, ZoneType::Hand);
-    settle_valakut(&mut s);
-    assert_eq!(
-        crate::support::inspect::zone_of(&s, mountain),
-        Some(ZoneType::Hand)
-    );
-    s.assert_life(1, 17);
-}
-
-/// Valakut, five Mountains and a sixth entering, with its trigger on the stack
-/// aimed at player 1.
-fn valakut_trigger_waiting() -> (crate::support::game::Scenario, Vec<PermanentId>) {
+/// Valakut, five other Mountains and a sixth entering, with its trigger on the
+/// stack aimed at player 1. Returns the entering Mountain and the others.
+fn valakut_trigger_waiting() -> (crate::support::game::Scenario, ObjectId, Vec<ObjectId>) {
     use managym::state::game_object::Target;
     let mut s = five_color_setup(&["Valakut, the Molten Pinnacle"]);
     s.force_permanent_on_battlefield(0, "Valakut, the Molten Pinnacle");
     let others = (0..5)
-        .map(|_| s.force_permanent_on_battlefield(0, "Mountain"))
+        .map(|_| {
+            let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+            card_of(&s, mountain)
+        })
         .collect();
-    let mountain = library_card(&s, 0, "Mountain");
-    move_card(&mut s, mountain, ZoneType::Battlefield);
+    let entering = library_card(&s, 0, "Mountain");
+    let entering = move_card(&mut s, entering, ZoneType::Battlefield);
     s.game_mut().scenario_refresh_priority().unwrap();
     for _ in 0..4 {
         if s.choose_target(Target::Player(PlayerId(1))) {
@@ -267,16 +241,29 @@ fn valakut_trigger_waiting() -> (crate::support::game::Scenario, Vec<PermanentId
         s.pass_priority();
     }
     assert_eq!(s.game().state.stack_objects.len(), 1);
-    (s, others)
+    (s, entering, others)
+}
+
+/// The intervening "if" counts Mountains other than the one that entered, so
+/// it still holds on resolution after that Mountain has left the battlefield.
+#[test]
+fn valakut_resolves_after_the_entering_mountain_leaves() {
+    let (mut s, entering, _) = valakut_trigger_waiting();
+    let entering = move_card(&mut s, entering, ZoneType::Hand);
+    settle_valakut(&mut s);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, entering),
+        Some(ZoneType::Hand)
+    );
+    s.assert_life(1, 17);
 }
 
 /// The intervening "if" is checked again on resolution: when one of the five
 /// other Mountains leaves, four others remain and the trigger does nothing.
 #[test]
 fn valakut_does_nothing_after_another_mountain_leaves() {
-    let (mut s, others) = valakut_trigger_waiting();
-    let other = card_of(&s, others[0]);
-    move_card(&mut s, other, ZoneType::Hand);
+    let (mut s, _, others) = valakut_trigger_waiting();
+    move_card(&mut s, others[0], ZoneType::Hand);
     settle_valakut(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Mountain").len(), 5);
     s.assert_life(1, 20);
@@ -288,10 +275,7 @@ fn valakut_does_nothing_after_another_mountain_leaves() {
 #[test]
 fn valakut_counts_five_others_for_only_the_departed_mountain() {
     use crate::support::{game::plant_in_graveyard, play::cast};
-    use managym::{
-        agent::action::{Action, ActionSpaceKind},
-        state::game_object::Target,
-    };
+    use managym::state::game_object::Target;
     let valakut = "Valakut, the Molten Pinnacle";
     let mut s = five_color_setup(&[valakut, "Splendid Reclamation"]);
     for _ in 0..6 {
