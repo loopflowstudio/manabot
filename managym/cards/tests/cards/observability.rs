@@ -363,6 +363,7 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
             Seen::Via("the action tensor omits its blocks"),
         ),
         Modification::Saddled => ("Modification::Saddled", Seen::Via("its effect fact row")),
+        Modification::Prepared => ("Modification::Prepared", Seen::Via("its effect fact row")),
         Modification::DoesntUntap => (
             "Modification::DoesntUntap",
             Seen::Via("its effect fact row and the tapped column after the untap step"),
@@ -526,6 +527,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::CantBlock),
         permanent(Modification::DoesntUntap),
         permanent(Modification::Saddled),
+        permanent(Modification::Prepared),
         permanent(Modification::CantActivateAbilities),
         (true, Modification::Hexproof),
         permanent(Modification::MustBeBlocked),
@@ -6633,6 +6635,51 @@ fn foretold_card_and_permission_reach_only_the_owner() {
 // ---------------------------------------------------------------------------
 // Continuous-effect records
 // ---------------------------------------------------------------------------
+
+#[test]
+fn phased_out_prepared_designation_reaches_observation_and_v11() {
+    let mut s = five_color_setup(&["Goblin Glasswright"]);
+    let prepared = crate::support::game::enter_battlefield(&mut s, "Goblin Glasswright");
+    let unprepared = s.force_permanent_on_battlefield(0, "Goblin Glasswright");
+    let affected = [prepared, unprepared].map(|id| on_permanent(&s, id));
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        affected,
+        Modification::PhasedOut,
+        EffectDuration::Indefinite,
+    );
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.assert_zone_size(0, ZoneType::Exile, 0);
+    for viewer in [0, 1] {
+        let observation = Observation::for_player(s.game(), PlayerId(viewer));
+        for id in [prepared, unprepared] {
+            let observed_id = crate::support::inspect::permanent(&s, id).id.0 as i32;
+            let permanent = observation
+                .agent_permanents
+                .iter()
+                .chain(&observation.opponent_permanents)
+                .find(|row| row.id == observed_id)
+                .unwrap();
+            assert!(permanent
+                .effects
+                .iter()
+                .any(|effect| effect.modification == "PhasedOut"));
+            let designation = permanent
+                .effects
+                .iter()
+                .find(|effect| effect.modification == "Prepared");
+            assert_eq!(designation.is_some(), id == prepared);
+            if let Some(effect) = designation {
+                assert!(missing_program_tokens(&effect.program).is_empty());
+            }
+        }
+        let (encoded, header) = effect_row(&s, viewer, "Modification::Prepared");
+        assert_eq!(header[16], 1.0);
+        let member = encoded.row("effect_members", header[15] as usize);
+        assert_eq!(member[0], (object_index(&s, viewer, prepared) + 1) as f32);
+    }
+}
 
 #[test]
 fn each_modification_reaches_a_shared_effect_row_with_its_duration_and_order() {
