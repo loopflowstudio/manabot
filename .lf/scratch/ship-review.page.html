@@ -1,221 +1,310 @@
-<h1>MTG-296 ship review: Pin activated-ability self-targeting rules with tests and docs</h1>
+<h1>MTG-770 ship review: Full-catalog ability coverage sweep, Krenko debug timeout fix, and nightly CI gate</h1>
 
-<p><strong>Summary (headless ship-review).</strong> Earlier commits on <code>main</code>
-(<code>a2931b6b2f</code>, <code>45ddf3bca7</code>, <code>9e8e89dcc3</code>) already landed the
-engine rule and all 13 <code>"another target"</code> / <code>"other target"</code> catalog flags
-described in MTG-296's brief. This branch (<a href="https://github.com/loopflowstudio/manabot/pull/784">PR #784</a>,
-base <code>6819b1f63e</code>) closes MTG-296 with the missing contract: engine documentation in
-<code>docs/engine.md</code>, the directed <em>Diaochan, Artful Beauty</em> self-target and sole-creature
-tests in <code>managym/cards/tests/cards/ptk.rs</code>, three engine-level regression tests in
-<code>managym/src/flow/target_authority_tests.rs</code>, and a reusable QA recipe in
-<code>.lf/qa/engine.md</code>. One deferred finding (generic <code>TargetClause</code> text omitting
-<code>"another"</code> in <code>managym/src/agent/ability_description.rs</code>) was filed in wave
-<code>engine</code> as Task <code>0b8f4b</code> (saved locally, pending Linear sync); the remaining
-speculative/pre-existing notes are dropped below.</p>
+<p><strong>Status (headless ship-review).</strong> Built in four passes across <code>44124f1cda</code>,
+<code>61fdd49cad</code>, <code>c805f25dd7</code>, <code>c4fd5e3182</code>, <code>86a5b50d93</code>,
+<code>2b8de46ed3</code>, and <code>789b53ff4e</code>; concept-reviewed at <code>8c556a13ea</code> (all four plan-review
+targets met); compressed in <code>01e2f0caec</code>; QA-verified on the debug binary in <code>f78a1b93b2</code>;
+canary comments tightened in <code>6f9c755007</code>; and published in
+<a href="https://github.com/loopflowstudio/manabot/pull/785">PR #785</a> (<code>2a34903b63</code>).</p>
+
+<p>In CI (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47524805434">run 47524805434</a>),
+25 of 27 checks passed &mdash; including <strong>Semantic Kernel Conformance</strong> (2m33s total; <code>jou</code>
+smoke 0.49 s, 4-card canary 0.81 s), <strong>Engine Budget</strong> (all four deterministic digests identical; implied
+delta vs <code>main</code> inside sample noise), Rust Tests, Protocol v1 Conformance, Python Unit Tests, Academy
+Integration, Integration suites, Clean-machine Play, and Release packaging. One check failed on an unrelated browser
+timing flake: <strong>Academy UI</strong> timed out in <code>e2e/search.spec.ts</code> (light theme waiting for
+<code>card-policy</code>; dark theme and the other 19 browser tests passed; this PR does not touch
+<code>academy/</code>). Two follow-up Tasks were filed here (<code>6cf085</code> and <code>471837</code>);
+<code>MTG-765</code> is ready to complete once PR #785 merges.</p>
 
 <h2>1. What changes for the person</h2>
 
-<p>Nothing in gameplay or card definitions shifts on this branch relative to <code>main</code>
-(<code>6819b1f63e</code>); instead, the Comprehensive Rules behavior for activated abilities targeting
-their own source (CR 115, 602.2b, 608.2b, 115.7) is now documented for card authors and pinned by
-regression tests so it cannot silently regress:</p>
-
 <ul>
-  <li><strong>Card authors</strong> have the exact contract under <em>Targets</em> in
-  <code>docs/engine.md</code>: an activated ability's <code>TargetClause</code> admits its own source
-  whenever the source matches <code>TargetSpec</code> (the target filter for types, zones, and
-  controllers) and <code>TargetRequirement.another</code> is <code>false</code> (the default); use
-  <code>TargetRequirement::another(spec)</code> or <code>Effect::another_target</code> when rules text
-  says <code>"another target"</code> or <code>"other target"</code>.</li>
-  <li><strong>Engine &amp; rules regression coverage</strong> now proves both polarities
-  (<code>another: false</code> vs <code>another: true</code>) across priority availability, target offers,
-  illegal-choice rejection, resolution, stack retargeting (CR 115.7), graveyard activations, and
-  independent multi-clause self-targeting (CR 115.3 on <em>Diaochan, Artful Beauty</em>).</li>
+  <li><strong>Zero-failure full-catalog debug sweep &amp; Krenko timeout fixed (resolves <code>MTG-765</code>).</strong>
+  <em>Krenko, Mob Boss</em> at seed 24301 previously hit the 30 s debug CPU timeout (taking &gt;51 s as the board grew
+  past ~6,000 Goblin tokens and auto-skipped attacker declines). It now finishes in <strong>0.86 s wall</strong>, and
+  <code>semantic_conformance coverage --sets all</code> sweeps all 1,843 non-fixture catalog front faces (1,911
+  definitions including back faces and meld results) with <strong>0 failures</strong> in <strong>84.8 s wall</strong>
+  (55 MB peak RSS on M4 Max).</li>
+  <li><strong>Reprint-inclusive set scope and cleaner CLI errors.</strong> <code>coverage --sets &lt;set&gt;</code> now
+  selects every card printed in that set via <code>ContentPack::cards_printed_in</code> (reprints included, matching
+  <code>world::set_cards</code> and format admission &mdash; so <code>--sets fdn</code> includes
+  <em>Krenko, Mob Boss</em> and <em>Fanatical Firebrand</em>). Comma-separated lists trim whitespace
+  (<code>--sets "jou, m13"</code> works), and passing both <code>--sets</code> and <code>--cards</code> reports
+  <code>coverage takes exactly one of --sets or --cards</code>.</li>
+  <li><strong>Measured start-state fixtures raise resolved ability reach.</strong> <code>start_for</code> adds a ready
+  <em>Hill Giant</em> to seat 0's battlefield (enabling Equip, sacrifice/tap-another, raid, and friendly-creature
+  targets) and <em>Waterbending Scroll</em> + <em>Honor of the Pure</em> to seat 1's battlefield (artifact/enchantment
+  targets that barely act). Catalog resolved-of-rated abilities moved from <strong>1,422/2,330 (61.0%)</strong> to
+  <strong>1,568/2,330 (67.3%)</strong>; Standard union (<code>vow,fra,hob,tla,fdn</code>) moved from
+  <strong>1,208/1,986 (60.8%)</strong> to <strong>1,330/1,986 (67.0%)</strong>.</li>
+  <li><strong>Game-ending resolution attribution fixed.</strong> Spells and abilities whose resolving instruction ends
+  the game (such as <em>Felidar Sovereign</em>'s upkeep win) now count as <code>resolved</code> instead of
+  <code>stacked_never_resolved</code>. Every remaining <code>stacked_never_resolved</code> row across the catalog
+  (<em>Fanatical Firebrand</em>, <em>Lantern of the Lost</em>, <em>Fling</em>, <em>Heartfire Immolator</em>) was traced
+  and confirmed to be a legitimate rules fizzle (CR 601.2c / 601.2h / 608.2b). Five previously untested Standard cards
+  now have passing behavior tests in <a href="managym/cards/tests/cards/vow.rs">vow.rs</a> and
+  <a href="managym/cards/tests/cards/hob.rs">hob.rs</a>.</li>
+  <li><strong>PR canary + nightly full-catalog CI gate.</strong> PRs run <code>--sets jou</code> (0.49 s) plus a 4-card
+  canary (<em>Krenko, Mob Boss</em>, <em>Felidar Sovereign</em>, <em>Fanatical Firebrand</em>,
+  <em>Lantern of the Lost</em>; 0.81 s) in <strong>Semantic Kernel Conformance</strong>. A new nightly workflow
+  (<a href=".github/workflows/ability-coverage-nightly.yml">ability-coverage-nightly.yml</a>) runs the full debug
+  <code>--sets all</code> sweep on <code>ubuntu-latest</code> every night and uploads the JSON report and any failure
+  receipts as <code>ability-coverage-nightly</code>.</li>
 </ul>
 
-<p><strong>Try it locally (debug nextest, one line):</strong></p>
+<p><strong>Try it</strong> (debug build, ~1 s wall for the PR canary, ~85 s wall for the full catalog):</p>
+<pre><code data-no-check>CARGO_BUILD_JOBS=2 cargo build --locked --manifest-path managym/Cargo.toml --bin semantic_conformance
+managym/target/debug/semantic_conformance coverage \
+  --cards m13.krenko_mob_boss,zen.felidar_sovereign,rix.fanatical_firebrand,vow.lantern_of_the_lost \
+  --seed 24301 --max-commands 128 \
+  --report target/semantic-conformance/ability-coverage-canary.json \
+  --failure-dir target/semantic-conformance/canary-failures</code></pre>
 
-<pre><code>CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test n_r -E 'test(diaochan)' --test-threads 2 &amp;&amp; CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter -p managym-engine --lib -E 'test(activated_ability_source_targeting)' --test-threads 2</code></pre>
+<p><strong>Real CI output</strong> (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47524805434/job/145688898015">Semantic Kernel Conformance, run 47524805434</a>):</p>
+<pre><code data-no-check># --sets jou (0.49 s)
+coverage: 5 definitions, 11 abilities (resolved 5/7 rated, 0 stacked_never_resolved, 2 never_reached; 3 applied, 0 never_applied), 0 failures
+played 5 cases / 532 commands
 
-<p><strong>Live debug-wheel QA output (<code>.lf/scratch/source_targeting.py</code> and
-<code>.lf/scratch/random_games.py</code>):</strong> with native trivial-decision skipping
-(<code>skip_trivial</code>, which auto-takes any 1-action decision) on, a lone <em>Diaochan, Artful
-Beauty</em> destroys herself while a lone <em>Goblin Smuggler</em> (<code>another: true</code>) offers
-only Pass; alongside two <em>Gray Ogres</em>, both players are offered Diaochan while Smuggler never
-offers itself. Across 60 biased random games (Diaochan &times;10, Smuggler &times;14, Ogre &times;14,
-Mountain &times;22 per seat), all 60 completed cleanly with 5,068 target choices offering Diaochan and
-1,334 random picks choosing her.</p>
+# --cards canary (0.81 s)
+coverage: 4 definitions, 8 abilities (resolved 3/5 rated, 2 stacked_never_resolved, 0 never_reached; 0 applied, 0 never_applied), 0 failures
+played 4 cases / 466 commands</code></pre>
 
-<pre>### Diaochan, Artful Beauty: hero extra [], villain extra []
-before: hero creatures ['Diaochan, Artful Beauty']; villain []
-priority offers 2; activations 1
-no ChooseTarget shown (single legal target each: skipped as trivial)
-after resolution: hero creatures []; villain []
+<p><strong>Per-set resolved-of-rated rates</strong> (debug build, M4 Max, seed 24301, 0 failures; full breakdown in
+<a href=".lf/scratch/ability-sweep-report.md">ability-sweep-report.md</a>):</p>
 
-### Diaochan, Artful Beauty: hero extra ['Gray Ogre'], villain extra ['Gray Ogre']
-hero offered [['own Diaochan, Artful Beauty'], ['own Gray Ogre'], ['opp Gray Ogre']] -&gt; picks ['own Gray Ogre']
-villain offered [['own Diaochan, Artful Beauty'], ['own Gray Ogre'], ['opp Gray Ogre']] -&gt; picks ['own Diaochan, Artful Beauty']
-after resolution: hero creatures []; villain ['Gray Ogre']
+<table>
+  <thead>
+    <tr><th>Scope</th><th>Definitions</th><th>Before (Pass 1)</th><th>After (Pass 3)</th><th><code>never_reached</code></th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>all</code></td><td>1,911</td><td>1,422 / 2,330 (61.0%)</td><td><strong>1,568 / 2,330 (67.3%)</strong></td><td>905 &rarr; 758</td></tr>
+    <tr><td><code>vow</code></td><td>321</td><td>207 / 382 (54.2%)</td><td><strong>239 / 382 (62.6%)</strong></td><td>174 &rarr; 142</td></tr>
+    <tr><td><code>fra</code></td><td>285</td><td>244 / 386 (63.2%)</td><td><strong>259 / 386 (67.1%)</strong></td><td>142 &rarr; 127</td></tr>
+    <tr><td><code>hob</code></td><td>193</td><td>161 / 265 (60.8%)</td><td><strong>186 / 265 (70.2%)</strong></td><td>104 &rarr; 79</td></tr>
+    <tr><td><code>tla</code></td><td>294</td><td>279 / 431 (64.7%)</td><td><strong>304 / 431 (70.5%)</strong></td><td>152 &rarr; 127</td></tr>
+    <tr><td><code>fdn</code></td><td>517</td><td>329 / 551 (59.7%)</td><td><strong>371 / 551 (67.3%)</strong></td><td>221 &rarr; 178</td></tr>
+    <tr><td><code>vow,fra,hob,tla,fdn</code></td><td>1,581</td><td>1,208 / 1,986 (60.8%)</td><td><strong>1,330 / 1,986 (67.0%)</strong></td><td>776 &rarr; 653</td></tr>
+  </tbody>
+</table>
 
-### Goblin Smuggler: hero extra [], villain extra []
-priority offers 1; activations 0
+<h3>Engine Budget &amp; hot-path performance diagnosis</h3>
 
-### Goblin Smuggler: hero extra ['Gray Ogre'], villain extra ['Gray Ogre']
-hero offered [['own Gray Ogre'], ['opp Gray Ogre']] -&gt; picks ['own Gray Ogre']
-can't be blocked this turn: ['own Gray Ogre']</pre>
+<p>Because the diff touches <code>managym/</code>, CI ran paired release <strong>Engine Budget</strong> benchmarks
+(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47524805434/job/145688898297">PR #785 run 47524805434</a>,
+candidate <code>2a34903b63</code> vs reference <code>142f2748d</code>, ABBA 2-sample median, tolerance 10%):
+<strong>PASS</strong>, with all four deterministic digests identical (<strong>zero trajectory shift</strong>).
+Comparing the candidate-vs-reference ratios against our exact base commit on <code>main</code>
+(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47521577125/job/145678943126">run 47521577125</a>,
+<code>6819b1f63e</code> vs the same reference <code>142f2748d</code>) separates MTG-770's release-mode overhead from
+existing <code>main</code> drift (note: PR #785 landed on Xeon Platinum 8573C while <code>main</code> ran on Xeon
+6975P-C, so cross-run percentage differences carry ~0.5 pp SKU noise):</p>
+
+<table>
+  <thead>
+    <tr><th>Metric</th><th>Ref <code>142f2748d</code> &rarr; <code>main</code> <code>6819b1f63e</code></th><th>Ref <code>142f2748d</code> &rarr; PR #785 <code>2a34903b63</code></th><th>Implied MTG-770 vs <code>main</code></th><th>Digest</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>bench_steps</code> throughput (512 games, 115,897 steps)</td><td>29,926.8 &rarr; 28,937.2/s (&minus;3.31%)</td><td>26,914.5 &rarr; 26,035.9/s (&minus;3.26%)</td><td><strong>+0.04 pp</strong> (noise)</td><td><code data-no-check>3012881727928954212</code> (match)</td></tr>
+    <tr><td><code>bench_search</code> total (seeds 1&ndash;3)</td><td>72.729 &rarr; 75.673 s (+4.05%)</td><td>80.856 &rarr; 84.460 s (+4.46%)</td><td><strong>+0.41 pp</strong> (within sample spread)</td><td>All 3 match</td></tr>
+    <tr><td><code>bench_search</code> worst reply (seed 1)</td><td>1.723 &rarr; 1.770 s (+2.72%)</td><td>1.924 &rarr; 1.983 s (+3.06%)</td><td><strong>+0.34 pp</strong> (within sample spread)</td><td>All 3 match</td></tr>
+    <tr><td>Per-seed breakdown (PR #785 artifact)</td><td colspan="3">Seed 1: 35.225 &rarr; 36.863 s (+4.65%, worst 1.924 &rarr; 1.983 s, +3.06%) &middot; Seed 2: 21.080 &rarr; 21.980 s (+4.27%, worst 1.141 &rarr; 1.185 s, +3.92%) &middot; Seed 3: 24.551 &rarr; 25.617 s (+4.34%, worst 1.327 &rarr; 1.405 s, +5.83%)</td><td><code data-no-check>16887867...</code>, <code data-no-check>47620827...</code>, <code data-no-check>50160264...</code></td></tr>
+  </tbody>
+</table>
+
+<ul>
+  <li><strong>Attribution (trajectory vs per-step overhead):</strong> All four benchmark digests match
+  <code>managym/perf/baseline.json</code>, so there is <strong>zero trajectory shift</strong>. Virtually all of the
+  &minus;3.26% / +4.46% delta against <code>142f2748d</code> was already present on <code>main</code> at
+  <code>6819b1f63e</code> (&minus;3.31% / +4.05%). MTG-770's implied delta (+0.04 pp steps, +0.41 pp search total,
+  +0.34 pp worst reply) sits inside the runner's own ABBA sample-to-sample spread (PR #785 candidate
+  <code>bench_search</code> samples differed by 0.67%: 84.786 s vs 84.224 s; reference samples differed by 0.75%:
+  81.223 s vs 80.621 s).</li>
+  <li><strong>Hot-path &amp; allocation impact in release:</strong>
+    <ul>
+      <li><code>TrackedState::writes</code>, <code>note_write()</code>, <code>DerivedCache::validated</code>, and
+      <code>validate_derived()</code> are strictly <code>#[cfg(debug_assertions)]</code>: <strong>zero inline bytes and
+      zero cycles in release</strong>. <code>size_of::&lt;Game&gt;()</code> stays under its 5,248-byte ceiling (verified
+      by <code>verify_plan.py benchmark-check</code>, 11/11).</li>
+      <li><code>next_declarer</code> and <code>decline_declarer</code> avoid bumping all nine <code>Revisions</code>
+      counters during attacker/blocker declarations in release as well, preventing unnecessary
+      <code>LayerBoard</code>/<code>TriggerIndex</code> invalidations during combat;
+      <a href="managym/src/flow/combat_actions.rs">combat_actions.rs</a> also short-circuits
+      <code>permanent_can_attack</code> behind <code>obligation == AttackObligation::MustAttack</code>.</li>
+      <li><code>untap_during_other_untap_steps</code> drops its <code>battlefield_permanents</code> vector allocation
+      in the common case where no opponent permanent has <code>UntapsDuringOtherUntapSteps</code>;
+      <code>untap_all_permanents</code> keeps one vector allocation of equal or smaller length.</li>
+      <li>One small per-census allocation was added in release: <code>ReferenceCensus::run_with_perm_flag</code> builds
+      and sorts <code>by_object: Vec&lt;(ObjectId, usize)&gt;</code>, and <code>WatchList</code> indexes watched objects
+      with a <code>BTreeMap&lt;ObjectId, usize&gt;</code>. In ordinary games that cost is offset by the combat-declaration
+      savings above (net ~0.04 pp on steps, ~0.41 pp on search), while preventing cubic blowups on wide token boards.</li>
+    </ul>
+  </li>
+</ul>
 
 <h2>2. How it works</h2>
 
-<p>One boolean flag (<code>TargetRequirement.another</code>, default <code>false</code>) and one filter
-function (<code>Game::target_clause_filter</code> calling <code>Game::target_is_source</code>) govern
-every targeting phase. An <code>AbilitySource</code> identifies the permanent or card whose ability is
-being announced or resolved, using its exact <code>ObjectId</code> (one appearance of an object in one
-zone; goes stale on zone changes under CR 400.7) rather than a reusable slot number.</p>
+<p><strong>1. Write-counted derived-cache validation replaces <code>BoardScan</code>.</strong>
+<code>TrackedState</code> (the wrapper around <code>GameState</code> that tracks which cached derivations each mutation
+invalidates via <code>Revisions</code>) now maintains a debug-only <code>writes: NonZeroU32</code> counter incremented
+on every mutable access except the two combat-declaration queue helpers (<code>next_declarer</code> and
+<code>decline_declarer</code>, which no layer, static, or trigger source may read). Both <code>LayerBoard</code> (the
+cached CR 613 continuous-effect evaluation of the battlefield) and <code>TriggerIndex</code> (the cached per-event-kind
+table of trigger sources) call one shared <code>validate_derived()</code> helper that recomputes each cached derivation
+once per write and trusts it on subsequent reads until the next write. The old <code>BoardScan</code> scoped guard and
+all 32 manual <code>board_scan()</code> call sites are deleted.</p>
 
-<table>
-  <thead>
-    <tr><th>Layer</th><th>Authority / Consumer</th><th>Behavior pinned</th></tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>Data model</td>
-      <td><code>TargetRequirement.another</code> (<code>managym/state/src/ability.rs</code>)</td>
-      <td>Defaults <code>false</code>; constructors <code>TargetRequirement::another</code> and <code>Effect::another_target</code> set <code>true</code>.</td>
-    </tr>
-    <tr>
-      <td>Single filter</td>
-      <td><code>Game::target_clause_filter</code> &amp; <code>Game::target_is_source</code> (<code>managym/src/flow/resolution.rs</code>)</td>
-      <td>Excludes the source permanent, graveyard card, or departed source's graveyard arrival iff <code>requirement.another</code> is <code>true</code>.</td>
-    </tr>
-    <tr>
-      <td>Announcement &amp; priority</td>
-      <td><code>Game::clause_candidates</code> (<code>managym/src/flow/targeting.rs</code>)</td>
-      <td>Shared by availability checks, target offers, and choice validation for battlefield and non-battlefield activations.</td>
-    </tr>
-    <tr>
-      <td>Resolution &amp; retargeting</td>
-      <td><code>Game::resolution_targets</code> (<code>resolution.rs</code>), <code>Game::target_change</code> / <code>retarget_offer</code> (<code>retarget.rs</code>)</td>
-      <td>Re-validates <code>target_fits_clause</code> on resolution (CR 608.2b) and target-change offers (CR 115.7; CR 115.5 separately prevents a stack object from targeting itself).</td>
-    </tr>
-    <tr>
-      <td>Catalog audit (161 definitions)</td>
-      <td>All 13 <code>"another/other target"</code> activated abilities in <code>managym/cards/src/</code></td>
-      <td>Verified on <code>main</code>: <em>Deserter's Disciple</em>, <em>Earth Kingdom Protectors</em>, <em>North Pole Patrol</em> (<code>tla.rs</code>); <em>Ingenious Leonin</em>, <em>Dropkick Bomber</em> (<code>fdn.rs</code>); <em>Liliana the Faultless</em>, <em>Theoretical Necromancer</em>, <em>Eardrum Rattler</em>, <em>Rescue Girl, First Responder</em> (<code>fra.rs</code>); <em>Elrond, Moon Reader</em> (<code>hob.rs</code>); <em>Olivia Voldaren</em> (<code>isd.rs</code>); <em>Goblin Smuggler</em> (<code>m20.rs</code>); <em>Alluring Suitor</em> / <em>Deadly Dancer</em> (<code>vow.rs</code>).</td>
-    </tr>
-  </tbody>
-</table>
-
-<h3>Existing single filter on <code>main</code> (unchanged)</h3>
-
-<lf-file path="managym/src/flow/resolution.rs" lines="5074-5090"></lf-file>
-<lf-file path="managym/src/flow/resolution.rs" lines="5111-5125"></lf-file>
-
-<h3>Authoring contract added in <code>docs/engine.md</code></h3>
-
-<lf-diff path="docs/engine.md" lines="1675-1698">
-  <lf-note line="1676">Documents the CR 115 / 602.2b default explicitly so card authors only set <code>another: true</code> when printed text says "another" or "other".</lf-note>
-  <lf-note line="1692">Uses <em>Deserter's Disciple</em> (<code>managym/cards/src/tla.rs</code>) as the concise <code>Effect::another_target</code> pattern.</lf-note>
+<lf-diff path="managym/src/flow/game.rs" lines="708-755">
+  <lf-note line="718">Debug-only <code>NonZeroU32</code> fits inside existing padding; compiles to zero bytes and a no-op <code>note_write()</code> in release.</lf-note>
 </lf-diff>
 
-<h3>Directed Diaochan test in <code>managym/cards/tests/cards/ptk.rs</code></h3>
-
-<lf-diff path="managym/cards/tests/cards/ptk.rs" lines="56-89">
-  <lf-note line="69">Opponent (<code>PlayerId(1)</code>) chooses Diaochan herself; resolution destroys both their Gray Ogre and Diaochan while Hill Giant survives.</lf-note>
-  <lf-note line="84">CR 115.3 sole-creature probe: Diaochan is offered alone on the board and both players legally target her in independent clauses.</lf-note>
+<lf-diff path="managym/src/flow/game.rs" lines="882-905">
+  <lf-note line="886">Popping and declining combat declarers touches neither <code>revisions</code> nor <code>writes</code>, so thousands of auto-skipped Goblin declines revalidate the board once instead of O(N) times.</lf-note>
 </lf-diff>
 
-<h3>Engine polarity tests in <code>managym/src/flow/target_authority_tests.rs</code></h3>
-
-<p>Inverters checked during implementation: flipping <code>requirement.another</code> inside
-<code>Game::target_clause_filter</code> fails all three tests below.</p>
-
-<lf-diff path="managym/src/flow/target_authority_tests.rs" lines="2985-3029">
-  <lf-note line="3004">With <code>another: false</code> and only its source on the battlefield, priority offers the activation, offers the source, and resolution taps it.</lf-note>
-  <lf-note line="3024">With <code>another: true</code>, priority omits the activation until another creature exists, target offers omit the source, and direct execution of <code>ChooseTarget(source)</code> errors.</lf-note>
+<lf-diff path="managym/src/flow/statics.rs" lines="1094-1125">
+  <lf-note line="1112">Setting <code>validated = Some(writes)</code> before <code>build_trigger_index()</code> lets the index rebuild reuse the board validated two lines earlier without re-entering validation.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/src/flow/target_authority_tests.rs" lines="3031-3137">
-  <lf-note line="3059"><code>retarget_offer</code> (the engine helper that lists legal replacement targets for a stack object under CR 115.7) includes the source iff <code>!another</code>.</lf-note>
-  <lf-note line="3072">Pins graveyard-zone activations (<code>ActivationZone::Graveyard</code>) for both polarities, complementing <em>Theoretical Necromancer</em> (<code>fra.rs</code>), which only tests <code>another: true</code>.</lf-note>
+<p><strong>2. Indexed <code>ReferenceCensus</code> eliminates the cubic wide-board scan.</strong>
+<code>ReferenceCensus</code> (the fail-closed state walk that checks whether candidate interchangeable objects are named
+anywhere in live rules state) previously scanned the entire <code>watch</code> slice linearly for every object visited
+in <code>walk_game</code>, while <code>push_unique</code> scanned linearly to build the watch list. Sorting
+<code>by_object: Vec&lt;(ObjectId, usize)&gt;</code> once per census turns <code>mark_object</code> into a binary
+search, <code>WatchList</code> deduplicates in O(log W), and <code>anchor_views</code> indexes by anchor position
+instead of linear scan. Pinned by <code>m13::krenko_doubles_a_wide_goblin_board_within_the_case_budget</code>
+(999 Goblins double and decline in 0.3 s debug).</p>
+
+<lf-diff path="managym/src/flow/interchangeable.rs" lines="74-158">
+  <lf-note line="144">One binary-search lookup path replaces the O(W) linear scan on every walked object reference.</lf-note>
 </lf-diff>
 
-<h2>3. Engine performance &amp; budget</h2>
+<p><strong>3. Reprint-inclusive scope, measured start fixtures, and game-ending resolution attribution.</strong>
+<code>inventory()</code> selects set members through <code>ContentPack::cards_printed_in</code> so every scoped
+<code>--sets &lt;set&gt;</code> run matches format printings, while per-card seeding from <code>card_seed_key</code>
+keeps every card's row byte-identical across scopes. <code>start_for()</code> adds <em>Hill Giant</em> for seat 0 and
+<em>Waterbending Scroll</em> + <em>Honor of the Pure</em> for seat 1. In
+<a href="managym/src/flow/decision.rs">decision.rs</a>, exiting <code>run_payment_frame</code> on
+<code>is_game_over()</code> records a resolution on the optional <code>ability_coverage</code> sink.</p>
 
-<p><strong>Zero production code impact.</strong> Although this diff touches two paths under
-<code>managym/</code> (<code>managym/cards/tests/cards/ptk.rs</code> and
-<code>managym/src/flow/target_authority_tests.rs</code>), both compile exclusively under
-<code>#[cfg(test)]</code> (<code>target_authority_tests.rs</code> is mounted behind
-<code>#[cfg(test)]</code> at <code>managym/src/flow/triggers.rs:3556</code>). Zero non-test engine,
-state, card-catalog, observation-layout, or release-binary lines changed; there are zero hot-path,
-inline <code>size_of</code>, or allocation changes, and zero deterministic digest shifts.</p>
+<lf-diff path="managym/src/conformance/coverage.rs" lines="67-115">
+  <lf-note line="75">Matches <code>world::set_cards</code> and format admission: <code>--sets fdn</code> runs 517 cases including reprinted <em>Krenko, Mob Boss</em>.</lf-note>
+</lf-diff>
 
-<table>
-  <thead>
-    <tr><th>Metric</th><th>Reference (<code>142f2748d6</code>)</th><th>Base <code>main</code> (<code>6819b1f63e</code>, run 47521577125)</th><th>PR #784 (<code>ef9fad122e</code>, run 47524504970)</th></tr>
-  </thead>
-  <tbody>
-    <tr><td><code>bench_steps</code> throughput</td><td>29,926.8/s</td><td>28,937.2/s (ok)</td><td>In progress (deferred to CI; identical release binary)</td></tr>
-    <tr><td><code>bench_search</code> total</td><td>72.729 s</td><td>75.673 s (ok)</td><td>In progress (deferred to CI)</td></tr>
-    <tr><td><code>bench_search</code> worst reply</td><td>1.723 s</td><td>1.770 s (ok)</td><td>In progress (deferred to CI)</td></tr>
-    <tr><td>Digests (steps + 3 search seeds)</td><td>4/4 baseline</td><td>4/4 identical (<code>3012881727928954212</code>, <code>16887867001761502607</code>, <code>4762082723140902459</code>, <code>5016026495055840944</code>)</td><td>In progress (deferred to CI)</td></tr>
-  </tbody>
-</table>
+<lf-diff path="managym/src/conformance/coverage.rs" lines="161-192">
+  <lf-note line="167">Each added permanent cites a measured Standard <code>never_reached</code> cluster: Hill Giant (&le;177 friendly-creature, 34 Equip, 9 raid), Scroll + Honor (24 artifact/enchantment target).</lf-note>
+</lf-diff>
 
-<p>On PR #784, <code>CI / Detect Changes</code>, <code>Release packages / preflight</code>, and
-<code>CI / Semantic Kernel Conformance</code> have passed; <code>Rust Tests</code>,
-<code>Engine Budget</code> (job <code>145687881383</code>), and the remaining integration jobs are
-running in CI and deferred to CI completion.</p>
+<lf-diff path="managym/src/flow/decision.rs" lines="2108-2117">
+  <lf-note line="2113">Diagnostic coverage counter only; leaves frozen replay digests and <code>card_capture</code> untouched. Pinned by <code>a_game_ending_instruction_counts_as_a_resolution</code>.</lf-note>
+</lf-diff>
 
-<h2>4. Trade-offs &amp; security</h2>
+<p><strong>4. CI gates.</strong> PRs run <code>--sets jou</code> plus the 4-card canary in
+<a href=".github/workflows/ci.yml">ci.yml</a>; the full catalog runs nightly in
+<a href=".github/workflows/ability-coverage-nightly.yml">ability-coverage-nightly.yml</a>.</p>
+
+<lf-diff path=".github/workflows/ci.yml" lines="266-288">
+  <lf-note line="266">Updated in <code>6f9c755007</code> to state plainly what the gate catches (failures and step timeouts, not row statuses).</lf-note>
+</lf-diff>
+
+<lf-file path=".github/workflows/ability-coverage-nightly.yml" lines="1-47"></lf-file>
+
+<h2>3. Trade-offs &amp; security</h2>
 
 <ul>
-  <li><strong>Docs + tests only (settled default):</strong> Because <code>a2931b6b2f</code>,
-  <code>45ddf3bca7</code>, and <code>9e8e89dcc3</code> already shipped the engine filter and all 13
-  catalog flags (and the replay fixtures named in the original brief,
-  <code>test_controlled_drill_prefix_admits_shared_effects</code> and
-  <code>test_native_and_python_encoders_agree_on_t3_games</code>, already absorbed that change),
-  this PR keeps zero churn on production code and recorded fixtures.</li>
-  <li><strong>Defer <code>ability_description.rs</code> wording to Task <code>0b8f4b</code> (settled default):</strong>
-  Rewording generic <code>TargetClause</code> text to include <code>"another"</code> changes recorded
-  offer/ability strings and requires refreshing Academy fixtures
-  (<code>scripts/refresh_academy_fixtures.py</code>). Keeping it in its own Task keeps MTG-296's
-  PR zero-risk for digests and snapshots.</li>
-  <li><strong>No Oracle-text heuristic test:</strong> Passed over adding a prose-scraping catalog guard
-  in <code>definitions.rs</code>; natural-language regexes over Oracle text are brittle, and the
-  161-definition audit confirmed zero missing flags and zero false positives.</li>
-  <li><strong>Security:</strong> Docs and test-only diff; no authentication, secrets, network, or
-  untrusted-input boundaries are touched. <code>lf security-review</code> is not needed.</li>
+  <li><strong>PR smoke + canary plus nightly full-catalog sweep (passed over per-PR rotating set and per-PR
+  <code>--sets all</code>).</strong> Serial debug <code>--sets all</code> takes ~85 s on M4 Max (projected ~5&ndash;15 min
+  on <code>ubuntu-latest</code>, well inside the 60 min nightly timeout without needing <code>--shard</code>), which is
+  over budget for a per-PR gate. A UTC-day rotating set would surprise unrelated PRs at midnight and still omit
+  non-Standard cards like <em>Krenko, Mob Boss</em>. Splitting into a 1.3 s deterministic PR check and a nightly full
+  sweep keeps PRs fast and deterministic.</li>
+  <li><strong>Gate on zero failures/timeouts, not a resolution-rate threshold.</strong> Any start-state or seed change
+  reshuffles random play (Pass 3 moved 238 rows up and 92 down for a +146 net gain). A percentage threshold would flake
+  on harmless card additions; failures, panics, illegal actions, and step timeouts are the hard signal.</li>
+  <li><strong>Exempting combat declaration queues from <code>TrackedState::writes</code> (instead of moving them out of
+  <code>GameState</code>).</strong> Moving <code>attackers_to_declare</code> / <code>declined_*</code> out of
+  <code>GameState</code> would alter the match-state hash and frozen digests. Keeping them in place with an explicit
+  invariant in <a href="managym/AGENTS.md">managym/AGENTS.md</a> preserves all hashes and digests.</li>
+  <li><strong>Dropped the second-spell start fixture (<em>Giant Growth</em> in seat 0's hand).</strong> Measured on the
+  78 Standard cast-trigger rows: it moved cast triggers only from 1/78 to 5/78 (total +9, inside random-play churn)
+  because the random policy rarely casts a creature before a noncreature spell. Dropped rather than adding noise to
+  every start.</li>
+  <li><strong>Replaced <em>Colossus Hammer</em> with <em>Waterbending Scroll</em> as the opponent artifact.</strong>
+  Opponent's land-heavy deck reached Equip {8} on <em>Colossus Hammer</em> and turned <em>Gray Ogre</em> into a 12/12
+  that ended games early; <em>Waterbending Scroll</em> gives removal an artifact target without warping combat.</li>
+  <li><strong>Simultaneous untap exemptions (CR 502.3).</strong> <code>untap_all_permanents</code> and
+  <code>untap_during_other_untap_steps</code> in <a href="managym/src/flow/zones.rs">zones.rs</a> now collect every
+  exemption before any permanent untaps. Frozen traces and benchmark digests are unchanged.</li>
+  <li><strong>Security.</strong> No auth, secrets, outbound network calls, or untrusted input paths change;
+  <code>ability-coverage-nightly.yml</code> uses default read-only checkout and uploads only JSON reports.
+  <code>lf security-review</code> is not needed.</li>
 </ul>
 
-<h2>5. Outside findings</h2>
+<h2>4. Outside findings &amp; follow-ups</h2>
 
-<lf-component name="decision" id="f1" title="1. Generic TargetClause ability text omits &quot;another&quot; (filed as Task 0b8f4b)" recommendation="File Task">
-  <p><strong>Filed in wave <code>engine</code> as Task <code>0b8f4b</code></strong> (saved locally;
-  Linear sync pending credential read on <code>mini-heart</code>). In
-  <code>managym/src/agent/ability_description.rs</code>, the generic <code>TargetClause</code> arm
-  formats <code>target_description(&amp;requirement.spec)</code> without reading
-  <code>requirement.another</code>, whereas <code>bounded_return_description</code> (line 1417) does.
-  Legality and offered targets already exclude the source, so no game plays wrong, but Academy tooltips
-  and LLM/policy text print <code>"target creature"</code> where the card says
-  <code>"another target creature"</code> (affecting <em>Deserter's Disciple</em>, <em>Goblin
-  Smuggler</em>, and the other <code>another: true</code> abilities). Keeping this in <code>0b8f4b</code>
-  avoids churning Academy fixtures inside MTG-296.</p>
-  <lf-file path="managym/src/agent/ability_description.rs" lines="2569-2591"></lf-file>
+<lf-component name="decision" id="f1" title="1. PR canary comment and development.md wording" recommendation="Fix here">
+  <p><strong>Done in <code>6f9c755007</code>.</strong> Reworded the comment in
+  <a href=".github/workflows/ci.yml">ci.yml</a> and the table row in
+  <a href="docs/development.md">docs/development.md</a> so they accurately say the gate fails on execution failures or
+  step timeouts (not row statuses), while <em>Felidar Sovereign</em>'s attribution is pinned by
+  <code>a_game_ending_instruction_counts_as_a_resolution</code> and <em>Fanatical Firebrand</em> /
+  <em>Lantern of the Lost</em> are confirmed fizzles.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Game::target_is_source returns false for stack and player targets" recommendation="Drop">
-  <p><strong>Dropped.</strong> In <code>managym/src/flow/resolution.rs:5111-5125</code>,
-  <code>target_is_source</code> handles <code>Target::Permanent</code> and
-  <code>Target::GraveyardCard</code> and returns <code>false</code> for other variants. A hypothetical
-  <code>"another target spell"</code> ability whose source is itself a spell on the stack already relies
-  on CR 115.5 (<code>Some(target) != live</code> preventing a stack object from targeting itself), and
-  no catalog card reaches this case.</p>
+<lf-component name="decision" id="f2" title="2. Nightly workflow failure visibility (ability-coverage-nightly, macos-nightly, baseline)" recommendation="File Task">
+  <p><strong>Filed standalone Task <code>6cf085</code></strong> ("Route nightly workflow failures to a visible alert";
+  saved locally, pending Linear sync). Because card-coverage PRs gate only on <code>jou</code> and the 4-card canary,
+  <code>ability-coverage-nightly.yml</code> is the first run that exercises new catalog cards; the same lack of a named
+  failure reader affects <code>macos-nightly.yml</code> and <code>baseline.yml</code>, so one Task covers all three.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Pre-existing QA harness rough edges (bare ChooseTarget label; slot int return)" recommendation="Drop">
-  <p><strong>Dropped.</strong> QA noted that <code>semantic_decision_frame_json</code> labels target
-  offers as bare <code>ChooseTarget</code> (requiring <code>decision_offer_subjects_json</code> for
-  names) and <code>Env.scenario_force_battlefield</code> returns an internal permanent slot
-  <code>int</code> rather than the observation id. Both are pre-existing, unrelated to MTG-296, and
-  already documented in <code>.lf/qa/engine.md</code>.</p>
+<lf-component name="decision" id="f3" title="3. Multi-seed or target-preferring sweeps for the 653 Standard never_reached rows" recommendation="File Task">
+  <p><strong>Filed <code>coverage</code> Wave Task <code>471837</code></strong> ("Measure multi-seed and
+  target-preferring ability coverage sweeps"; saved locally, pending Linear sync). Triage verified every
+  <code>stacked_never_resolved</code> row, every battlefield self-ETB trigger, and wrote behavior tests for the 5
+  previously untested Standard cards; the remaining 653 Standard <code>never_reached</code> rows rely on a behavior test
+  naming the card. Measuring 3 seeds per card or a card-under-test-preferring policy is the right automated next lever
+  (distinct from <code>MTG-769</code>, which covers land mana abilities).</p>
 </lf-component>
+
+<lf-component name="decision" id="f4" title="4. MTG-765 (Krenko wide-board debug timeout) is solved by this PR" recommendation="Fix here">
+  <p>Unstarted <code>engine</code> Task <code>MTG-765</code> ("Bound debug step time on Krenko's large Goblin boards")
+  is fully addressed here (51 s timeout &rarr; 0.86 s wall; regression test
+  <code>m13::krenko_doubles_a_wide_goblin_board_within_the_case_budget</code>). Leave it open until PR #785 merges,
+  then verify on <code>main</code> and run <code>lf task complete MTG-765</code>.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Academy UI CI flake in e2e/search.spec.ts (light theme)" recommendation="Fix here">
+  <p>In CI run <a href="https://github.com/loopflowstudio/manabot/actions/runs/47524805434/job/145688898118">47524805434</a>,
+  <code>e2e/search.spec.ts:10</code> (light theme) timed out waiting for <code>getByTestId('card-policy').first()</code>
+  while dark theme and all other 19 browser tests passed. This PR does not touch <code>academy/</code> or search UI;
+  pushing the final ship-review commit (or rerunning failed jobs at land) will re-check it.</p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="6. Manual TrackedState::note_write() calls (49 accessors)" recommendation="Drop">
+  <p>Checked mechanically: only <code>next_declarer</code>, <code>decline_declarer</code>, and private
+  <code>permanent_untracked</code> (wrapped by all callers) omit <code>note_write()</code>. A future miss only delays
+  debug cache validation to the next counted write rather than hiding it; not worth ~60 lines of churn in a hot file.</p>
+</lf-component>
+
+<lf-component name="decision" id="f7" title="7. Narrow edge cases: game-over on frame entry &amp; CR 502.3 untap test" recommendation="Drop">
+  <p><code>run_payment_frame</code> notifies the diagnostic <code>ability_coverage</code> sink whenever its loop exits
+  on game over (no caller enters after game over, and it affects only coverage counts). Simultaneous untap exemptions
+  (CR 502.3) have no catalog card whose exemption depends on another permanent's tapped state; add a directed test when
+  the first such card lands.</p>
+</lf-component>
+
+<h2>5. Open questions for review before merge</h2>
+
+<ol>
+  <li><strong>Q1. Keep <code>--cards</code> canary at 4 cards or add <code>sth.fling</code>?</strong>
+  Pass 3 introduced <em>Fling</em> (targets <em>Hill Giant</em> then sacrifices it as additional cost) and
+  <em>Heartfire Immolator</em> as new legitimate fizzles. Current canary keeps the 4 Pass-1/Pass-2 cards (0.81 s on
+  <code>ubuntu-latest</code>); adding <code>sth.fling</code> would add ~0.15 s and pin the sacrifice-target fizzle path
+  in CI. Default taken: keep 4 cards.</li>
+  <li><strong>Q2. Accept the ~0.04 pp / +0.41 pp release Engine Budget noise from per-census <code>ReferenceCensus::by_object</code> / <code>WatchList</code> allocation?</strong>
+  Engine Budget passed with identical digests and deltas inside ABBA sample spread (0.67&ndash;0.75%). Avoiding small-set
+  heap allocation in <code>ReferenceCensus</code> (e.g. falling back to linear scan when <code>watch.len() &lt;= 16</code>)
+  would add a second lookup path that concept review explicitly wanted to avoid. Default taken: keep the single lookup
+  path.</li>
+</ol>

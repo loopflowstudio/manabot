@@ -1,13 +1,46 @@
-at: ef9fad122ecd9a0b9c8b2d0da634379241d94881
+at: 2a34903b63ca027a9f51019d8d4b07eb8465f299
 first:
-  - path: docs/engine.md
-    why: the rule — TargetRequirement.another defaults false
-  - path: managym/src/flow/target_authority_tests.rs
-    why: engine polarity across availability, offers, retarget, graveyard
-  - path: managym/cards/tests/cards/ptk.rs
-    why: Diaochan targets herself, both choosers
-  - path: .lf/qa/engine.md
-    why: QA recipe for source targeting
+  - path: managym/README.md
+    why: coverage sweep scope, start fixtures, resolution rules
+  - path: docs/development.md
+    why: PR canary and nightly sweep gates
+  - path: managym/AGENTS.md
+    why: write-counted derived validation replaces BoardScan
+  - path: .github/workflows/
+    why: PR canary step and nightly full-catalog workflow
+  - path: managym/src/flow/game.rs
+    why: debug write counting and declaration-queue exemptions
+  - path: managym/src/flow/statics.rs
+    why: validate_derived replaces BoardScan
+  - path: managym/src/flow/triggers.rs
+    why: trigger index shares validate_derived
+  - path: managym/src/flow/tick.rs
+    why: combat declaration queues use revision-neutral accessors
+  - path: managym/src/flow/combat_actions.rs
+  - path: managym/src/flow/zones.rs
+    why: simultaneous CR 502.3 untap exemption scan
+  - path: managym/src/flow/interchangeable.rs
+    why: sorted census index and WatchList remove Krenko cubic scan
+  - path: managym/src/conformance/coverage.rs
+    why: reprint-inclusive sets, trimmed CLI lists, new start fixtures
+  - path: managym/src/bin/semantic_conformance.rs
+  - path: managym/src/flow/ability_coverage.rs
+    why: game-ending effects count as resolutions
+  - path: managym/src/flow/decision.rs
+  - path: managym/cards/tests/cards/
+    why: Krenko wide-board budget test and five Standard ability tests
 hide:
+  - path: managym/src/agent/observation.rs
+    why: mechanical removal of deleted board_scan() guard
+  - path: managym/src/flow/action.rs
+  - path: managym/src/flow/block_requirements.rs
+  - path: managym/src/flow/mana.rs
+  - path: managym/src/flow/mana/help.rs
+  - path: managym/src/flow/mana/preview.rs
+  - path: managym/src/flow/payment.rs
+  - path: managym/src/flow/proposed_event.rs
+  - path: managym/src/flow/resolution_tests.rs
+  - path: managym/src/flow/sba.rs
+  - path: managym/src/permanent_details.rs
   - path: .lf/scratch/
-    why: working notes and review pages
+    why: run plans, sweep reports, and review pages

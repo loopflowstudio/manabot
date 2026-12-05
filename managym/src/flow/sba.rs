@@ -31,7 +31,6 @@ impl Game {
     /// Duplicate legendary names (layered `is_legendary` and `name`),
     /// grouped by controller in APNAP order.
     fn legend_groups(&self) -> Vec<Vec<ObjectId>> {
-        let _scan = self.board_scan();
         self.with_layer_board(|board| {
             let mut groups = Vec::new();
             for player in [self.active_player(), self.non_active_player()] {
@@ -185,7 +184,6 @@ impl Game {
         // storage slot is resolved only while inspecting the current object;
         // no later commit can accidentally follow a re-entered card.
         let (events, rules): (Vec<_>, Vec<_>) = {
-            let _scan = self.board_scan();
             let board = self.layer_board();
             let mut candidates = Vec::new();
             let mut rules = Vec::new();
