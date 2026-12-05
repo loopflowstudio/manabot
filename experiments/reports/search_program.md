@@ -158,6 +158,62 @@ Etude showed approximately USD 3.12 committed against USD 20 at admission.
 This includes both reservations and is not the settled spend. No budget was
 calibrated or frozen at submission.
 
+Both groups completed all 48 blocks and delivered 384 replay-verified legs
+between them. They shared L4 lease `colab-l4-4x-s2-de80c12f1fc2`. The w64
+worker recorded 192 legs in 33m 51s (340 legs/job h) and the w384l8 worker
+recorded 192 in 40m 02s (288 legs/job h), from first callback to last
+delivery. Both read back as compiled Torch with live-token attention and
+bucketed padded facts. The w64 peak worker RSS / CUDA reserved memory was
+2.07 / 0.25 GiB, and w384l8 peaked at 2.51 / 1.27 GiB. No root or simulated
+offers were truncated. Etude deleted the lease at 18:59 UTC and reported
+approximately USD 0.21 for the machine and USD 0.32 committed for the study.
+
+| Deployment | Raw mean / median / p95 (s) | Flat-32 mean / median / p95 (s) | Tree-128 mean / median / p95 (s) |
+| --- | ---: | ---: | ---: |
+| w64 | 0.0168 / 0.0080 / 0.0099 | 0.1048 / 0.0104 / 0.2268 | 0.1139 / 0.1138 / 0.1534 |
+| w384l8 | 0.0222 / 0.0112 / 0.0139 | 0.1472 / 0.0146 / 0.3434 | 0.1444 / 0.1424 / 0.1911 |
+
+`calibrate` used the exact 16 held deals for each comparison. On w64 the
+0.10 s flat rung freezes at budget 32 by the mean rule, but its p95 exceeds
+the 0.125 s tail target. Flat skipped 56% of candidate decisions on both
+deployments. That explains why its median stays near raw while more expensive
+searches raise the mean and p95. The screen does not establish playing strength.
+
+| Deployment | Flat at 0.10 s | Flat at 0.50 s | Flat at 2.00 s | Tree at 0.50 s |
+| --- | ---: | ---: | ---: | ---: |
+| w64 | 32, freeze by mean | Measure 128 | Measure 128 | Measure 512 |
+| w384l8 | Measure 20 | Measure 122 | Measure 128 | Measure 500 |
+
+#### Repricing the 2.0-second rung
+
+The full flat-32 screen averaged 366 candidate decisions per crossed deal on
+w64 and 330 on w384l8. The w64 probe's 634–672 was not representative. Holding
+screen decision counts and observed non-candidate time fixed, replacing the
+candidate clock with 2.0 s per decision gives the following first sizing
+estimate. It includes opponent play, game stepping and replay, but excludes
+machine setup and teardown. A larger budget can change game lengths and
+compilation, so recheck these estimates once that budget is measured.
+
+| Deployment | Flat screen decisions (range per deal) | Hours, 16 deals | Hours, 48 deals | Hours, 64 deals | 64-deal cost at observed whole-machine rate | 64-deal allowance at USD 0.50/h |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| w64 | 5,854 (194–678) | 3.30 | 9.90 | 13.20 | USD 3.60 | USD 6.60 |
+| w384l8 | 5,274 (132–623) | 2.98 | 8.94 | 11.91 | USD 3.25 | USD 5.96 |
+
+Etude observed 2.73 CU/h (USD 0.273/h) for the two-slot machine. The
+whole-machine column prices each run as if it occupied the lease alone.
+It is a projection, not a quote or a bill. A 64-deal high rung on each
+deployment looks plausible within USD 20 at that rate. Even at the current
+reservation allowance those two rungs account for about USD 12.56 before
+buffer. Quote the confirmation arms together after the budgets are frozen,
+then reduce a panel only if the full schedule no longer fits the cap.
+
+Etude quoted the second screens without submitting them. The w64 group has
+32 blocks, a 2.5-hour window and a USD 1.30 cap. Its single flat-128
+measurement can inform both remaining flat targets. The w384l8 group has
+64 blocks, a four-hour window and a USD 2.00 cap. The affine estimates are
+1.36 and 2.58 job hours respectively, before provisioning. The provider
+sets the actual rate on assignment. No confirmation has been launched.
+
 ## Research roadmap
 
 | Question | Task |

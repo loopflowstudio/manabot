@@ -298,3 +298,13 @@ Settled design lives in the plan's "Design" section. Open for ship-review:
   launch hit the scheduler lock. Wait on the two accepted launch IDs
   (`search_ladder/evals-dd2becd563ac` and `search_ladder/evals-e13eba5198d3`)
   without submitting duplicate screens.
+
+- **Second screen grouping (reversible).** Use one measured flat-128
+  member for both w64 targets that proposed 128. Keep the exact distinct
+  proposals on w384l8. Budget 2.5 h / USD 1.30 and 4 h / USD 2.00 for the
+  groups against the measured-panel projections of 1.36 h and 2.58 h. Once
+  delivered, pass the initial grouped run and the relevant new member run
+  to `calibrate --run` in that order, using the algorithm name as
+  `--comparison`. Reading the whole second group as one target's history
+  would wrongly mix the w384l8 flat budgets. Check that the held and proposed
+  scoring environments still match after sync.
