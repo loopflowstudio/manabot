@@ -1,0 +1,138 @@
+"""E1: matched-format deck schedules on FDN, VOW, FRA and TLA.
+
+Compare joint self-play with uniform and 75%-newest expansion. At u600 the
+expansion stages last 100 updates each, followed by 200 shared joint updates.
+A separate u400 screen scales the four edges to 66, 133, 200 and 266. Blends
+take ten updates. The learner and its rate schedule never restart at an edge.
+
+Coordinate packed colab-g4-s8 training with the scheduler after merge. Run
+held-out evaluations on mini-r2. Job caps can be shortened to the live lease.
+"""
+
+from dataclasses import replace
+from decimal import Decimal
+from typing import Literal
+
+from etude.jobs import EvalJob, ExperimentState, TrainingJob
+from etude.report import Report
+
+from experiments.deck_schedule_eval import (
+    CHECKPOINT_EVERY,
+    POPULATIONS,
+    SEEDS,
+    corpus_input,
+    corpus_path,
+    held_out_jobs,
+    screen_report,
+)
+from manabot.recipes import tla_trophy
+from manabot.recipes.tla_trophy_cohort import MEDIUM
+from manabot.recipes.tla_trophy_pools import deck, read_playable_pools
+from manabot.training.deck_schedule import DeckSchedule, DeckStage
+from manabot.training.decks import UniformDecks
+
+type Arm = Literal["joint-4set", "uniform-expanding", "asymmetric-75-25"]
+ARMS: tuple[Arm, ...] = ("joint-4set", "uniform-expanding", "asymmetric-75-25")
+DEFAULT_UPDATES = 600
+
+
+class Config(tla_trophy.Config):
+    arm: Arm
+    updates: int = DEFAULT_UPDATES
+    checkpoint_every: int = CHECKPOINT_EVERY
+    workers: int = 1
+    threads: int = 1
+
+
+def deck_schedule(arm: Arm, updates: int) -> DeckSchedule:
+    joint = DeckStage(name="joint", weights=(0.25,) * 4, updates=None)
+    if arm == "joint-4set":
+        return DeckSchedule(groups=POPULATIONS, stages=(joint,))
+    # The one-update smoke exercises the first stage of the shortest screen.
+    horizon = max(updates, 400)
+    edges = [i * horizon // 6 for i in range(5)]
+    stages: list[DeckStage] = []
+    for index, population in enumerate(POPULATIONS):
+        if arm == "asymmetric-75-25" and index:
+            weights = (0.25 / index,) * index + (0.75,)
+        else:
+            weights = (1 / (index + 1),) * (index + 1)
+        stages.append(
+            DeckStage(
+                name=f"add-{population}",
+                weights=weights + (0.0,) * (3 - index),
+                updates=edges[index + 1] - edges[index],
+            )
+        )
+    return DeckSchedule(groups=POPULATIONS, stages=(*stages, joint))
+
+
+def training_decks() -> UniformDecks:
+    groups = tuple(
+        read_playable_pools(corpus_path(pop), corpus_input(pop).sha256, "train")
+        for pop in POPULATIONS
+    )
+    return UniformDecks(
+        decks=tuple(deck(pool) for pools in groups for pool in pools),
+        entry_ids=tuple(
+            f"{pop}:{pool.id}"
+            for pop, pools in zip(POPULATIONS, groups, strict=True)
+            for pool in pools
+        ),
+        group_sizes=tuple(map(len, groups)),
+        sampling="uniform-independent-v1",
+        decklists="closed",
+    )
+
+
+def train(config: Config) -> None:
+    settings = tla_trophy.settings(
+        config,
+        deck_source=training_decks(),
+        deck_schedule=deck_schedule(config.arm, config.updates),
+    )
+    tla_trophy.train_settings(settings, config)
+
+
+def training_jobs(
+    revision: str | None = None,
+    updates: int = DEFAULT_UPDATES,
+    hours: float = 20.0,
+    usd_per_run: float = 4.0,
+) -> list[TrainingJob[Config]]:
+    if not 400 <= updates <= 600:
+        raise ValueError("the E1 screen requires 400 to 600 updates")
+    preset = replace(
+        MEDIUM,
+        updates=updates,
+        checkpoint_every=CHECKPOINT_EVERY,
+        max_hours=hours,
+        max_usd=Decimal(str(usd_per_run)),
+        max_attempts=4,
+    )
+    return [
+        tla_trophy.training_job(
+            arm,
+            preset=preset,
+            train=train,
+            config=Config(arm=arm, updates=updates),
+            smoke=tla_trophy.smoke_config(Config, arm=arm),
+            revision=revision,
+            seeds=SEEDS,
+            inputs=tuple(corpus_input(pop) for pop in POPULATIONS if pop != "TLA"),
+        )
+        for arm in ARMS
+    ]
+
+
+def eval_jobs(state: ExperimentState) -> list[EvalJob]:
+    return held_out_jobs(
+        state,
+        populations=POPULATIONS,
+        arms=ARMS,
+        default_updates=DEFAULT_UPDATES,
+    )
+
+
+def report() -> Report:
+    return screen_report(POPULATIONS)
