@@ -36,6 +36,12 @@ seats raw against the versioned trophy heuristic as a strength anchor. Deals
 272–435 are reserved for future challengers designed with access to this
 leaderboard.
 
+MTG-739 also uses screen deals 200–203 for calibration and has declared a
+conditional confirmation on a subset of 240–271. No completed confirmation
+from that study was found at this implementation checkpoint. Record exposure
+again before scoring and use the reserve panel for any later promotion based
+on both studies.
+
 Time each decision from before root preparation through legal action selection,
 including skips, world draws, and synchronous leaf inference. Replay each of
 the four Command records independently of that clock. A deal enters an estimate
@@ -59,9 +65,9 @@ candidate-to-incumbent mean ratio in the direct duel.
 | Flat mirror vs raw | 2.00 s | Awaiting calibration | Awaiting calibration |
 | Mirror tree vs flat mirror | 0.50 s | Awaiting calibration | Awaiting calibration |
 
-No games have been scored. The comparison is waiting on the batched search and
-inference stack ([PR #723](https://github.com/loopflowstudio/manabot/pull/723),
-[PR #736](https://github.com/loopflowstudio/manabot/pull/736)).
+The batched search and inference prerequisites have merged. The offline
+implementation exercises the worker, calibration and replay paths with a
+small fixture. Both deployment curves still await scored play.
 
 ## Research roadmap
 

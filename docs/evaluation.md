@@ -884,7 +884,6 @@ from etude.jobs import EvalJob, ExperimentState
 import numpy as np
 
 from experiments.search_ladder import W64_DEPLOYMENT
-from manabot.backends.inference import load_evaluator
 from manabot.eval.search_benchmark import (
     BUILT_IN_CHOOSERS,
     DecisionContext,
@@ -943,7 +942,7 @@ CANDIDATE = SearchArm(algorithm="top2_flat", budget=32, params={"depth": 12})
 
 
 def play(match: Match[SearchDeal]) -> Result:
-    return play_search_match(match, choosers=CHOOSERS, load_evaluator=load_evaluator)
+    return play_search_match(match, choosers=CHOOSERS)
 
 
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
@@ -973,17 +972,37 @@ tables:
 
 ```bash
 uv run --extra artifacts python -m experiments.search_ladder smoke --deals 1
-uv run --extra artifacts python -m experiments.search_ladder summarize --input .runs/search-ladder
+uv run --extra evaluation python -m experiments.search_ladder summarize --input .runs/search-ladder
 ```
 
-`smoke` plays all four replay-verified open-deck legs per deal and prints
-latency, skip, depth, and calibration diagnostics:
+`smoke` writes a small CPU checkpoint locally and plays all four replay-verified
+open-deck legs per arm on a bounded native fixture. It prints latency, skip,
+depth, and calibration diagnostics:
 
 ```text
 arm          legs  verified  mean_s  p95_s  skip%  mean_depth  mean_cmds  next_budget(0.5s)
 raw          4/4   4/4       0.004   0.007  0.0%   0.0         0.0        -
 flat_mirror  4/4   4/4       0.142   0.310  31.2%  8.4         198.5      112
 mirror_tree  4/4   4/4       0.488   0.574  0.0%   2.6         164.0      128 (in-band)
+```
+
+Etude reads the initial w64 screen by default. For a new measurement, set
+`MANABOT_SEARCH_STAGE` to a JSON file selecting `deployment`, `panel`,
+`pass_id`, `workers`, and `comparisons`. Each comparison has a `name`, a
+`candidate` search arm, an `opponent` search arm (default raw, `null` for the
+trophy heuristic), and optional `target_seconds`. Keep the stage file for
+retries and pass it to `summarize --stage` to read the same schedule.
+
+After a full screen has arrived, `calibrate` reads the same Etude store and
+prints the closest measured integer and the next proposal for one comparison.
+Omit `--stage` to read the built-in initial screen. For several passes,
+repeat `--stage` in measurement order and use `--stage initial` for the
+built-in screen. A null
+`next_budget` freezes the closest measured budget for a confirmation stage.
+
+```bash
+uv run --extra evaluation python -m experiments.search_ladder calibrate \
+  --input .runs/search-ladder --comparison flat --target 0.5
 ```
 
 `summarize` starts from the declared schedule, attaches the latest delivery per
