@@ -434,9 +434,7 @@ def test_native_evaluation_resumes_delivers_and_audits(tmp_path: Path) -> None:
     source = tmp_path / "source"
     result = evaluate_cards(spec, source)
     assert result.played == 1
-    selection = CardSelection(
-        experiment=spec.experiment, subjects=(spec.players[0],)
-    )
+    selection = CardSelection(experiment=spec.experiment, subjects=(spec.players[0],))
     with card_db(spec.experiment, source) as db:
         data = card_data(db, selection)
         assert data.cards and sum(data.opponents.values()) == 8
@@ -478,9 +476,7 @@ def test_all_excluded_games_have_no_card_rates(
         tmp_path,
         _fixture_play(runtime, {leg: {"outcome": outcome} for leg in range(8)}),
     )
-    selection = CardSelection(
-        experiment=spec.experiment, subjects=(spec.players[0],)
-    )
+    selection = CardSelection(experiment=spec.experiment, subjects=(spec.players[0],))
     with card_db(spec.experiment, tmp_path) as db:
         # Etude omits a column when every retained value is null.
         assert "win" not in {
@@ -539,9 +535,7 @@ def test_failed_games_are_exclusions_and_failed_matches_are_counted(
 
     with pytest.raises(Exception, match="match_failed"):
         _fixture_cards(spec, tmp_path, play)
-    selection = CardSelection(
-        experiment=spec.experiment, subjects=(spec.players[0],)
-    )
+    selection = CardSelection(experiment=spec.experiment, subjects=(spec.players[0],))
     with card_db(spec.experiment, tmp_path) as db:
         data = card_data(db, selection)
     # The crash and timeout leave six eligible games of their deal, not zero.

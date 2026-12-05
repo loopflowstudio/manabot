@@ -64,9 +64,7 @@ def admit_card_game(game: GameEvidence, match: Match) -> tuple[str, str]:
     if len(match.players) != 2 or match.games not in (1, 8):
         raise ValueError("card evaluation schedules eight legs per deal")
     players = registered_players(match)
-    names = (
-        (players[0].player_id, players[1].player_id) if players else PARTICIPANTS
-    )
+    names = (players[0].player_id, players[1].player_id) if players else PARTICIPANTS
     if game.deal != conditions.deal:
         raise ValueError("card evidence differs from scheduled deal")
     matrix = conditions.authored_matchup

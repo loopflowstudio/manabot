@@ -46,9 +46,7 @@ def verify(games: int, out: Path) -> dict[str, int | float | str]:
     spec = verification_spec(games)
     evaluate_cards(spec, out)
     selections = [
-        CardSelection(
-            experiment=spec.experiment, subjects=(player,), runs=(spec.run,)
-        )
+        CardSelection(experiment=spec.experiment, subjects=(player,), runs=(spec.run,))
         for player in spec.players
     ]
     with card_db(spec.experiment, out) as db:
