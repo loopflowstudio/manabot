@@ -2456,6 +2456,30 @@ mod synergies {
         s.allow_priority_floats();
     }
 
+    /// Opera Love Song cast in Y'shtola's first end step grants play until
+    /// its caster's next end step: the additional end step, whose beginning
+    /// ends the permission (CR 500.8, CR 513.1).
+    #[test]
+    fn opera_love_song_permission_ends_at_yshtolas_additional_end_step() {
+        let mut s = five_color_setup(&[
+            "Y'shtola Rhul",
+            "Opera Love Song",
+            "Lightning Bolt",
+            "Gray Ogre",
+        ]);
+        s.force_permanent_on_battlefield(0, "Y'shtola Rhul");
+        first_end_step_with_extra(&mut s, "Gray Ogre");
+        let cards = super::cast_opera_exile(&mut s);
+        assert_eq!(end_steps(&s), (1, 1), "still the first end step");
+
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(s.current_step(), StepKind::End);
+        assert_eq!(s.active_player(), 0);
+        assert_eq!(end_steps(&s), (2, 0));
+        assert_eq!(super::opera_grants(&s, &cards), 0);
+    }
+
     /// The Fire Crystal's copy, made during Y'shtola's first end step, is
     /// sacrificed at the beginning of the additional end step: that step is
     /// "the next end step" (CR 500.8, CR 603.7). Creatures have haste.
@@ -2785,4 +2809,116 @@ fn delivery_moogle_separates_graveyard_only_from_library_and_graveyard_search() 
         Some(ZoneType::Graveyard)
     );
     assert_eq!(searched(&library_branch), searches + 1);
+}
+
+/// Cards whose current appearance holds an "until your next end step" grant.
+fn opera_grants(s: &Scenario, cards: &[ObjectId]) -> usize {
+    use managym::state::permission::PlayDuration;
+    cards
+        .iter()
+        .filter(|&&card| {
+            let object = now(s, card);
+            s.game().state.cast_permissions.grants.iter().any(|grant| {
+                grant.object == object
+                    && grant.until == PlayDuration::UntilYourNextEndStep
+                    && grant.player == PlayerId(0)
+            })
+        })
+        .count()
+}
+
+/// Player 0 casts Opera Love Song's first mode over a Mountain and a
+/// Lightning Bolt on top of their library, returning those two cards.
+fn cast_opera_exile(s: &mut Scenario) -> Vec<ObjectId> {
+    let cards = pin_top(s, &["Mountain", "Lightning Bolt"]);
+    s.set_player_mana_pool(0, "1R");
+    cast(s, "Opera Love Song");
+    choose_mode(s, 0);
+    settle(s);
+    for &card in &cards {
+        assert_eq!(zone_of(s, now(s, card)), Some(ZoneType::Exile));
+    }
+    assert_eq!(opera_grants(s, &cards), 2);
+    cards
+}
+
+/// Opera Love Song's play permission ends as its caster's next end step
+/// begins (CR 513.1), in XMage's `UntilNextEndStepTest` windows: cast in
+/// your main phase, it ends at that turn's end step; cast in your end step,
+/// it lasts through the opponent's turn and ends at your next end step;
+/// cast on the opponent's turn, it survives their end step and ends at yours.
+#[test]
+fn opera_love_song_exile_permission_follows_next_end_step() {
+    let names = ["Opera Love Song", "Lightning Bolt", "Gray Ogre"];
+
+    // Same turn: playable in the main phase, gone at your end step.
+    let mut s = five_color_setup(&names);
+    let cards = cast_opera_exile(&mut s);
+    s.set_player_mana_pool(0, "R");
+    assert!(crate::support::play::castable(&mut s, cards[1]));
+    let obs = Observation::for_player(s.game(), PlayerId(0));
+    let bolt = obs
+        .agent_cards
+        .iter()
+        .find(|card| card.name == "Lightning Bolt" && card.zone == ZoneType::Exile)
+        .expect("the exiled Bolt is visible");
+    let permission = bolt.cast_permissions.first().expect("a play permission");
+    assert!(permission.until_your_next_end_step && !permission.this_turn);
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(opera_grants(&s, &cards), 0, "expired as the end step began");
+    assert_eq!(zone_of(&s, now(&s, cards[1])), Some(ZoneType::Exile));
+
+    // Cast in your end step: survives the opponent's turn and your next main
+    // phase, ends at your next end step.
+    let mut s = five_color_setup(&names);
+    s.advance_to_active_step(0, StepKind::End);
+    let cards = cast_opera_exile(&mut s);
+    s.advance_to_active_step(1, StepKind::End);
+    assert_eq!(opera_grants(&s, &cards), 2, "the opponent's end step");
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(opera_grants(&s, &cards), 2, "your next turn");
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(opera_grants(&s, &cards), 0, "your next end step");
+
+    // Cast on the opponent's turn: survives their end step, ends at yours.
+    let mut s = five_color_setup(&names);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    let cards = cast_opera_exile(&mut s);
+    s.advance_to_active_step(1, StepKind::End);
+    assert_eq!(opera_grants(&s, &cards), 2, "the opponent's end step");
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(opera_grants(&s, &cards), 0, "your end step");
+}
+
+/// The second mode gives one or two target creatures +2/+0 until end of
+/// turn and exiles nothing.
+#[test]
+fn opera_love_song_pumps_one_or_two_target_creatures() {
+    use crate::support::play::pass_until;
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_setup(&[
+        "Opera Love Song",
+        "Gray Ogre",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Opera Love Song");
+    let deck = library(&s, 0).len();
+    choose_mode(&mut s, 1);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).power, 4);
+    assert_eq!(s.game().characteristics(giant).power, 5);
+    assert_eq!(library(&s, 0).len(), deck);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(s.game().characteristics(ogre).power, 2);
+    assert_eq!(s.game().characteristics(giant).power, 3);
 }

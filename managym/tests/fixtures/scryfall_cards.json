@@ -26824,5 +26824,61 @@
     "power": null,
     "toughness": null,
     "type_line": "Artifact — Equipment"
+  },
+  "Opera Love Song": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Opera Love Song",
+    "oracle_text": "Choose one —\n• Exile the top two cards of your library. You may play those cards until your next end step.\n• One or two target creatures each get +2/+0 until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Choco, Seeker of Paradise": {
+    "colors": [
+      "G",
+      "U",
+      "W"
+    ],
+    "keywords": [
+      "Landfall"
+    ],
+    "mana_cost": "{1}{G}{W}{U}",
+    "name": "Choco, Seeker of Paradise",
+    "oracle_text": "Whenever one or more Birds you control attack, look at that many cards from the top of your library. You may put one of them into your hand. Then put any number of land cards from among them onto the battlefield tapped and the rest into your graveyard.\nLandfall — Whenever a land you control enters, Choco gets +1/+0 until end of turn.",
+    "power": "3",
+    "toughness": "5",
+    "type_line": "Legendary Creature — Bird"
+  },
+  "Memories Returning": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flashback"
+    ],
+    "mana_cost": "{2}{U}{U}",
+    "name": "Memories Returning",
+    "oracle_text": "Reveal the top five cards of your library. Put one of them into your hand. Then choose an opponent. They put one on the bottom of your library. Then you put one into your hand. Then they put one on the bottom of your library. Put the other into your hand.\nFlashback {7}{U}{U}",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Delivery Moogle": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{3}{W}",
+    "name": "Delivery Moogle",
+    "oracle_text": "Flying\nWhen this creature enters, search your library and/or graveyard for an artifact card with mana value 2 or less, reveal it, and put it into your hand. If you search your library this way, shuffle.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Moogle"
   }
 }

@@ -295,6 +295,9 @@ pub struct CastPermissionData {
     /// "Pay life equal to its mana value rather than pay its mana cost."
     #[serde(default)]
     pub pay_life: bool,
+    /// Ends as the permitted player's next end step begins.
+    #[serde(default)]
+    pub until_your_next_end_step: bool,
     /// What must hold for the player to use it ("you control a Wizard").
     #[serde(default)]
     pub condition: Option<String>,

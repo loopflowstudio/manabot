@@ -16,6 +16,7 @@ use managym_state::{
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction, SpendPredicate},
     permanent::CounterKind,
+    permission::PlayDuration,
     predicate::CardPredicate,
     zone::ZoneType,
 };
@@ -75,6 +76,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         memories_returning(),
         choco_seeker_of_paradise(),
         delivery_moogle(),
+        opera_love_song(),
     ]
 }
 
@@ -1733,6 +1735,38 @@ fn delivery_moogle() -> CardDefinition {
                     vec![library_then_graveyard],
                 ])],
             }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn opera_love_song() -> CardDefinition {
+    let text_box = "Choose one —\n• Exile the top two cards of your library. You may play those cards until your next end step.\n• One or two target creatures each get +2/+0 until end of turn.";
+    let creature = TargetSpec::creature();
+    CardDefinition {
+        key: "fin.opera_love_song",
+        scryfall_id: "0343916d-1b65-4e95-aef1-e72dbcebf0c4",
+        printed: PrintedCharacteristics {
+            name: "Opera Love Song".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::choose_one(vec![
+                Effect::exile_top_to_play(2, PlayDuration::UntilYourNextEndStep),
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement {
+                        max: 2,
+                        ..TargetRequirement::one(creature.clone())
+                    },
+                    effects: vec![Effect::ForEachTarget {
+                        effects: vec![Effect::until_end_of_turn(
+                            ObjectSelector::Target(creature),
+                            Modification::pump(2, 0),
+                        )],
+                    }],
+                }],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },

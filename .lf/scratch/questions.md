@@ -303,3 +303,8 @@ and the existing verifiers still read all three FIN conformance receipts.
   first (may fail to find, CR 701.23b) and then offers the graveyard with
   `min: 0`; the graveyard-only mode keeps `min: 1`. Reversible if review wants
   the fallback mandatory.
+
+## MTG-712 Slice 2 (Opera Love Song)
+
+- XMage's `UntilNextEndStepTest` checks a +1/+1 boost with `Duration.UntilYourNextEndStep`; managym has the duration only for play grants. The eight ledger rows cite the permission test as `tested` because the CR 513.1 timing windows are identical. A continuous-effect duration of the same name waits for a card that needs it.
+- `until_your_next_end_step` is a new additive boolean on cast permissions, like `pay_life`, rather than a named duration enum on the view (the deferred cost/duration-by-name reshape stays its own change).

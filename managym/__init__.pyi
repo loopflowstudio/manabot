@@ -1210,6 +1210,8 @@ class CastPermission:
     play_lands: bool
     # Casting with it pays life equal to mana value rather than the mana cost.
     pay_life: bool
+    # Ends as the permitted player's next end step begins.
+    until_your_next_end_step: bool
     condition: Optional[str]
 
 class ObservationCharacteristics:
