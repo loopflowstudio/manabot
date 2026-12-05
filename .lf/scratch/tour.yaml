@@ -1,53 +1,37 @@
-at: 937a2a9e48c614275855fac175f4d062219f3da7
+at: a80587b9bb458f2295810de893291656a217291b
 first:
-  - path: scratch/plan.md
-    why: FIN cohort, payment measurements and handoff checks
-  - path: managym/cards/src/fin.rs
-    why: Card definitions that exercise the new rules
-  - path: managym/cards/src/ogw.rs
-    why: Wastes lives with its first printing
-  - path: managym/state/src/card.rs
-    why: Variable mana production and cycling abilities
-  - path: managym/state/src/mana.rs
-    why: Which activations can spend restricted mana
-  - path: managym/src/flow/mana.rs
-    why: Outstanding costs, source bounds and ordered payment witnesses
-  - path: managym/src/flow/mana/tests.rs
-    why: Restricted fuel, competing taps and exact witness order
-  - path: managym/examples/bench_states/fin.rs
-    why: FIN payment and turn-schedule measurements
-  - path: managym/src/flow/turn.rs
-    why: Step counts, crew history and combat damage
-  - path: managym/src/flow/tick.rs
-    why: When scheduled steps begin
-  - path: managym/src/flow/damage.rs
-    why: Source characteristics captured when combat damage lands
-  - path: managym/src/flow/interchangeable.rs
-    why: Which histories distinguish otherwise interchangeable permanents
-  - path: managym/cards/tests/cards/fin.rs
-    why: Card behavior and cross-card interactions
-  - path: managym/src/format/mod.rs
-    why: Wastes in Constructed and Limited
+  - path: docs/engine.md
+    why: Trigger wording, per-turn uses, and departed spell ownership
+  - path: managym/state/src/ability.rs
+    why: Modal programs, carried events, and exact ability keys
+  - path: managym/src/flow/trigger.rs
+    why: What a waiting trigger retains
+  - path: managym/state/src/stack_object.rs
+    why: What survives placement, copying, and departure
+  - path: managym/src/flow/triggers.rs
+    why: Match the event, retain the slot, place the occurrence
+  - path: managym/src/flow/resolution.rs
+    why: Resolve the selected effects with the original identity
+  - path: managym/src/flow/zones.rs
+    why: Share final spell choices with the referring triggers
   - path: docs/observation-and-model.md
-    why: How turn history reaches policy inputs
-  - path: managym/src/agent/observation_encoder.rs
-    why: Crew relations and combat damage facts
-  - path: managym/src/agent/public_facts.rs
-    why: Which step changes split a public pass sequence
-  - path: managym/src/python/observation_batch/archive.rs
-    why: Earlier writers preserve their observation layout
-  - path: tests/model/test_scene_multiplicity.py
-    why: Stacked and expanded scenes produce equivalent gradients
+    why: What Academy and policies see from a trigger
+  - path: managym/src/agent/continuation.rs
+    why: Project donor slot and damage without replacing the source
+  - path: managym/cards/tests/cards/tla.rs
+    why: Koh's donor slots, counts, and damage
+  - path: managym/cards/tests/cards/bro.rs
+    why: Leveler's printed cast trigger and delayed Unearth
+  - path: managym/cards/tests/cards/stx.rs
+    why: A departed spell is still copiable after Ward
   - path: conformance/README.md
-    why: Recorded outcomes and changes in trace digests
+    why: Which replay witnesses moved and what stayed exact
 hide:
-  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-fin-1-core-prepared-phase-in.json
-    why: Regenerated authored match evidence
-  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-fin-1-core-prepared-phase-in.json
-    why: Regenerated live and replay comparison evidence
-  - path: conformance/semantic-kernel-w17-v6/evidence-fin-1-core-prepared-phase-in.json
-    why: Regenerated semantic trace digests
+  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-trigger-identity.json
+    why: Regenerated authored authority receipt
+  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-trigger-identity.json
+    why: Regenerated live, headless, and replay receipt
+  - path: conformance/semantic-kernel-w17-v6/evidence-trigger-identity.json
+    why: Regenerated semantic replay digests
   - path: managym/academy/fixtures/
-    why: Regenerated opening observations and digests
-  - path: managym/tests/fixtures/scryfall_cards.json
-    why: Reference printing records
+    why: Refreshed digests for the same recorded Commands
