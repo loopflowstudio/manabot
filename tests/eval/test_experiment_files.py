@@ -261,8 +261,10 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "tla_frontier",
         "tla_frontier_snapshots",
         "tla_learning_utilization",
+        "tla_scene_l4_parity",
         "tla_scene_object_stats",
         "tla_scene_parity",
+        "tla_scene_throughput",
         "tla_teacher_actor_rows",
         "tla_trophies",
         "tla_trophies_colab",
@@ -308,10 +310,11 @@ def test_checkpoint_report_shows_behaviour_next_to_strength(
 
 
 def test_self_play_experiments_and_recipes_report_the_combat_probe() -> None:
+    non_self_play = {"search_sweep", "tla_scene_l4_parity"}
     files = [
         path
         for path in experiment_files(EXPERIMENTS)
-        if "training_jobs" in defined_functions(path) and path.stem != "search_sweep"
+        if path.stem not in non_self_play and "training_jobs" in defined_functions(path)
     ]
     files.extend(
         ROOT / "manabot/recipes" / f"{name}.py"
