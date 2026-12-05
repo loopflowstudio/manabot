@@ -1923,27 +1923,206 @@ fn graveyard_target_power_uses_departed_and_pending_sources() {
     let source = game.permanent_object(ogre).unwrap();
     let source = AbilitySource::new(source, Some(source));
     let targeting = game.targeting_source(you, source.object());
-    assert!(!game.target_fits_clause(target, &requirement, &targeting, source));
+    assert!(!game.target_fits_clause(target, &requirement, &targeting, source, 0));
     game.state.permanents[ogre]
         .as_mut()
         .unwrap()
         .change_counters(CounterKind::PlusOnePlusOne, 1);
     game.move_object(source.object(), ZoneType::Graveyard);
-    assert!(game.target_fits_clause(target, &requirement, &targeting, source));
+    assert!(game.target_fits_clause(target, &requirement, &targeting, source, 0));
 
     let mut face = PrintedCharacteristics {
         power: Some(2),
         ..Default::default()
     };
     let pending = TargetingSource::printed(opponent, &face);
-    assert!(!game.target_fits_pending_spell_clause(target, &requirement, &pending, &face));
+    assert!(!game.target_fits_pending_spell_clause(target, &requirement, &pending, &face, 0));
     let bumped = TargetRequirement {
         max_mana_value: Some(Box::new(power.plus(1))),
         ..requirement.clone()
     };
-    assert!(game.target_fits_pending_spell_clause(target, &bumped, &pending, &face));
+    assert!(game.target_fits_pending_spell_clause(target, &bumped, &pending, &face, 0));
     face.power = Some(3);
-    assert!(game.target_fits_pending_spell_clause(target, &requirement, &pending, &face));
+    assert!(game.target_fits_pending_spell_clause(target, &requirement, &pending, &face, 0));
+}
+
+#[test]
+fn announced_x_bounds_target_offers_copies_retargeting_and_resolution() {
+    let (mut game, bolt, ogre, _, Target::Permanent(source)) = fixture() else {
+        unreachable!()
+    };
+    let player = PlayerId(0);
+    let source = game.permanent_object(source).unwrap();
+    let bolt = game.move_object(bolt, ZoneType::Graveyard);
+    let ogre = game.move_object(ogre, ZoneType::Graveyard);
+    let spec = TargetSpec::graveyard_card(CardPredicate::default());
+    let mut pending = trigger(
+        source,
+        vec![Effect::TargetClause {
+            requirement: TargetRequirement {
+                max_mana_value: Some(Box::new(EffectValue::X)),
+                ..TargetRequirement::one(spec.clone())
+            },
+            effects: vec![Effect::return_to_hand(ObjectSelector::Target(spec))],
+        }],
+        0,
+    );
+    pending.x = 3;
+    game.state.pending_triggers.push(pending);
+    let offered = game.flush_triggers().unwrap();
+    for object in [bolt, ogre] {
+        assert!(offered.actions.contains(&Action::ChooseTarget {
+            player,
+            target: Target::GraveyardCard(object),
+        }));
+    }
+    game.trigger_target_action(player, Some(Target::GraveyardCard(ogre)))
+        .unwrap();
+    assert!(game.flush_triggers().is_none());
+
+    let ability = game.state.stack_objects.last().unwrap().as_target();
+    let other = Target::GraveyardCard(bolt);
+    assert_eq!(
+        game.retarget_offer(&Retargeted::Stack(ability), &[], true),
+        (vec![other], true)
+    );
+    let Some(crate::flow::decision::Decision::Retarget { object, .. }) =
+        game.choose_copy_targets(ability, player, &[])
+    else {
+        panic!("the copy can change its target");
+    };
+    assert_eq!(game.retarget_offer(&object, &[], true), (vec![other], true));
+    assert!(game
+        .next_retarget(player, object, vec![other], true)
+        .is_none());
+    game.resolve_top_of_stack();
+    assert_eq!(
+        game.state.zones.zone_of(game.state.now(bolt)),
+        Some(ZoneType::Hand)
+    );
+    game.resolve_top_of_stack();
+    assert_eq!(
+        game.state.zones.zone_of(game.state.now(ogre)),
+        Some(ZoneType::Hand)
+    );
+}
+
+#[test]
+fn retargeting_notifies_only_permanents_new_to_the_full_assignment() {
+    use crate::flow::event::GameEvent;
+
+    let (mut game, source, _, first, second) = fixture();
+    let player = PlayerId(0);
+    let third = game
+        .scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+        .unwrap();
+    let clause = Effect::TargetClause {
+        requirement: TargetRequirement::one(TargetSpec::permanent(CardPredicate::default())),
+        effects: vec![],
+    };
+    game.state
+        .pending_triggers
+        .push(trigger(source, vec![clause.clone(), clause], 0));
+    assert!(game.flush_triggers().is_some());
+    game.trigger_target_action(player, Some(first)).unwrap();
+    game.trigger_target_action(player, Some(second)).unwrap();
+    assert!(game.flush_triggers().is_none());
+    let ability = game.state.stack_objects.last().unwrap().as_target();
+    game.drain_events();
+
+    assert!(game
+        .next_retarget(player, Retargeted::Stack(ability), vec![first, first], true)
+        .is_none());
+    assert_eq!(
+        game.state.stack_objects.last().unwrap().targets(),
+        [first, first]
+    );
+    assert!(!game
+        .drain_events()
+        .iter()
+        .any(|event| matches!(event, GameEvent::PermanentTargeted { .. })));
+
+    let new = Target::Permanent(third);
+    assert!(game
+        .next_retarget(player, Retargeted::Stack(ability), vec![new, new], true)
+        .is_none());
+    assert_eq!(
+        game.state.stack_objects.last().unwrap().targets(),
+        [new, new]
+    );
+    let notified: Vec<_> = game
+        .drain_events()
+        .into_iter()
+        .filter_map(|event| match event {
+            GameEvent::PermanentTargeted { permanent, by, .. } => Some((permanent, by)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(notified, [(third, ability)]);
+}
+
+#[test]
+fn solstice_revelations_from_exile_stays_targetable_until_the_free_cast_commits() {
+    use crate::flow::event::GameEvent;
+
+    let player = PlayerId(0);
+    let mut game = main_phase_game(
+        &[
+            ("Solstice Revelations", 8),
+            ("It'll Quench Ya!", 8),
+            ("Mountain", 24),
+        ],
+        33434,
+    );
+    for _ in 0..3 {
+        game.scenario_force_battlefield(player, "Mountain", true)
+            .unwrap();
+    }
+    let card = |game: &Game, name| {
+        game.library_from_top(player)
+            .find(|&card| game.state[card].name == name)
+            .unwrap()
+    };
+    let quench = card(&game, "It'll Quench Ya!");
+    game.state
+        .zones
+        .reposition(ZoneType::Library, player, quench, usize::MAX);
+    let solstice = card(&game, "Solstice Revelations");
+    let solstice = game.move_object(solstice, ZoneType::Exile);
+    let resolving = game.push_spell_to_stack(solstice, player, vec![], vec![], Default::default());
+    assert_eq!(game.state.stack_objects.len(), 1);
+    game.resolve_top_of_stack();
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    let exiled = game.state.now(quench);
+    step_action(
+        &mut game,
+        &Action::SelectCard {
+            player,
+            object: exiled,
+        },
+    );
+    assert!(game.spell_on_stack(resolving).is_some());
+    let target = Target::StackSpell(resolving);
+    assert_eq!(
+        game.action_space().unwrap().actions,
+        [Action::ChooseTarget { player, target }]
+    );
+    step_action(&mut game, &Action::ChooseTarget { player, target });
+    if game.action_space().unwrap().kind == ActionSpaceKind::PayOrNot {
+        step_action(&mut game, &Action::PayCost { player });
+    }
+
+    let quench = game.state.stack_objects.last().unwrap();
+    assert_eq!(quench.targets(), [target]);
+    let quench = quench.source_object();
+    assert_eq!(game.state.stack_objects.len(), 1);
+    assert_eq!(
+        game.state.zones.zone_of(game.state.now(solstice)),
+        Some(ZoneType::Graveyard)
+    );
+    game.resolve_top_of_stack();
+    assert!(game.state.stack_objects.is_empty());
+    assert!(game.drain_events().iter().any(|event| matches!(event, GameEvent::SpellCountered { object_id, by: None } if *object_id == quench)));
 }
 
 #[test]

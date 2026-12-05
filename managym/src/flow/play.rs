@@ -2409,6 +2409,7 @@ impl Game {
             requirement,
             AbilitySource::new(object, None),
             super::resolution::TargetingSource::printed(player, face),
+            0,
         )
         .filter(move |target| *target != Target::StackSpell(object))
     }

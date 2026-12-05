@@ -602,14 +602,20 @@ impl ValueEnv for GameValueEnv<'_> {
                         .into_iter(),
                 ),
             ),
-            ObjectSelector::Target(_) => {
+            targets @ (ObjectSelector::Target(_)
+            | ObjectSelector::Targets(_)
+            | ObjectSelector::ClauseTarget(_)
+            | ObjectSelector::AllTargets) => {
                 let frame = self.frame?;
-                let target = self
-                    .slot
-                    .map(|slot| slot.target)
-                    .or_else(|| frame.primary_target())
-                    .and_then(target);
-                Some(aggregate.properties(target.into_iter()))
+                // A singular read in a per-recipient amount names that recipient.
+                // Explicit plural and clause reads still aggregate their named slots.
+                if let (ObjectSelector::Target(_), Some(slot)) = (targets, self.slot) {
+                    return Some(aggregate.properties(target(slot.target).into_iter()));
+                }
+                Some(
+                    aggregate
+                        .properties(frame.slots(targets)?.filter_map(|slot| target(slot.target))),
+                )
             }
             ObjectSelector::Paid(how) => {
                 Some(aggregate.properties(self.frame?.spent.paid_as(*how).filter_map(live_or_lki)))
@@ -733,9 +739,9 @@ impl ValueEnv for GameValueEnv<'_> {
                 .filter(|unit| unit.color == *color as u8)
                 .count() as i32,
             EffectValue::ColorsSpentToCast => i32::from(frame.spent.colors()),
-            EffectValue::TargetDivision => frame
-                .active_targets()
-                .next()
+            EffectValue::TargetDivision => self
+                .slot
+                .or_else(|| frame.active_targets().next())
                 .map_or(0, |slot| slot.division),
             EffectValue::SpellsCastBeforeTriggering(predicate) => {
                 let Some(Target::StackSpell(spell)) = frame.context else {
@@ -1504,7 +1510,7 @@ impl Game {
                     },
                     requirement,
                     legal: requirements.get(requirement).is_some_and(|req| {
-                        self.target_fits_clause(*target, req, &targeting, source)
+                        self.target_fits_clause(*target, req, &targeting, source, stacked.x())
                     }),
                     division: divisions.get(index).copied().unwrap_or(0),
                 }
@@ -1777,11 +1783,9 @@ impl Game {
             PlayerSelector::TargetClause(index) => {
                 let frame = frame?;
                 let targeted = |seat: PlayerId| {
-                    frame.targets.iter().any(|slot| {
-                        slot.requirement == *index
-                            && slot.legal
-                            && slot.target == Target::Player(seat)
-                    })
+                    frame
+                        .legal_slots(Some(*index))
+                        .any(|slot| slot.target == Target::Player(seat))
                 };
                 let seats = both().map(|seat| targeted(seat).then_some(seat));
                 return Some(seats.into_iter().flatten());
@@ -1931,47 +1935,26 @@ impl Game {
         if *what == ObjectSelector::You {
             return vec![Affected::Player(frame.controller)];
         }
-        let slots: Option<Vec<ResolutionTarget>> = match what {
-            ObjectSelector::Targets(_) => Some(frame.active_targets().collect()),
-            ObjectSelector::AllTargets => Some(
-                frame
-                    .targets
-                    .iter()
-                    .copied()
-                    .filter(|slot| slot.legal)
-                    .collect(),
-            ),
-            ObjectSelector::ClauseTarget(index) => Some(
-                frame
-                    .targets
-                    .iter()
-                    .copied()
-                    .filter(|slot| slot.requirement == *index && slot.legal)
-                    .collect(),
-            ),
-            _ => None,
-        };
-        if let Some(slots) = slots {
+        if let Some(slots) = frame.slots(what) {
             // Target slots name players as well as objects.
             return slots
-                .into_iter()
-                .filter(|slot| self.target_is_present(slot.target))
-                .filter_map(|slot| match slot.target {
-                    Target::Player(player) => Some(Affected::Player(player)),
-                    Target::Permanent(id) => self.affected_permanent(id),
-                    _ => None,
-                })
+                .filter_map(|slot| self.affected_target(slot.target))
                 .collect();
-        }
-        if matches!(what, ObjectSelector::Target(_)) {
-            if let Some(Target::Player(player)) = self.present_primary_target(frame) {
-                return vec![Affected::Player(player)];
-            }
         }
         self.selected_permanents(what, frame)
             .into_iter()
             .filter_map(|id| self.affected_permanent(id))
             .collect()
+    }
+
+    fn affected_target(&self, target: Target) -> Option<Affected> {
+        match target {
+            Target::Player(player) if self.target_is_present(target) => {
+                Some(Affected::Player(player))
+            }
+            Target::Permanent(id) => self.affected_permanent(id),
+            _ => None,
+        }
     }
 
     /// Execute one effect. Returns a decision to suspend on, or None if the
@@ -2058,10 +2041,10 @@ impl Game {
                     delta,
                     by: Some(frame.controller),
                 };
-                let batch = if matches!(on, ObjectSelector::Targets(_)) {
+                let batch = if let Some(slots) = frame.slots(on) {
                     self.event_batch(
                         EventBinding::None,
-                        frame.active_targets().filter_map(|slot| {
+                        slots.filter_map(|slot| {
                             let Target::Permanent(id) = slot.target else {
                                 return None;
                             };
@@ -3158,44 +3141,43 @@ impl Game {
                 // "this way"; the batch binding fills in what it committed.
                 frame.damaged.clear();
                 let source = self.damage_source(by.as_ref(), frame);
-                let events: Vec<ProposedEvent> = if matches!(amount, EffectValue::TargetDivision)
-                    && matches!(what, ObjectSelector::Targets(_))
-                {
-                    frame
-                        .active_targets()
-                        .filter(|slot| self.target_is_present(slot.target))
-                        .filter_map(|slot| {
-                            let target = match slot.target {
-                                Target::Player(player) => ProposedDamageTarget::Player(player),
-                                _ => ProposedDamageTarget::Object(self.target_object(slot.target)?),
-                            };
-                            Some(ProposedEvent::Damage {
-                                source,
-                                target,
-                                amount: slot.division,
-                                combat: false,
-                            })
-                        })
-                        .collect()
+                let damage = |affected, amount| ProposedEvent::Damage {
+                    source,
+                    target: match affected {
+                        Affected::NextSpell(_) => {
+                            unreachable!("damage selects only present recipients")
+                        }
+                        Affected::Player(player) => ProposedDamageTarget::Player(player),
+                        Affected::Object(object) => ProposedDamageTarget::Object(object),
+                    },
+                    amount,
+                    combat: false,
+                };
+                let binding = EventBinding::Damage { result: None };
+                let batch = if let Some(slots) = frame.slots(what) {
+                    self.event_batch(
+                        binding,
+                        slots.filter_map(|slot| {
+                            let affected = self.affected_target(slot.target)?;
+                            let amount = self.effect_value_in(
+                                amount,
+                                frame,
+                                Some(slot),
+                                Asker::Frame(frame),
+                            );
+                            Some(damage(affected, amount))
+                        }),
+                    )
                 } else {
                     let amount = self.effect_value(amount, frame);
-                    self.resolve_affected(what, frame)
-                        .into_iter()
-                        .map(|affected| ProposedEvent::Damage {
-                            source,
-                            target: match affected {
-                                Affected::NextSpell(_) => {
-                                    unreachable!("damage selects only present recipients")
-                                }
-                                Affected::Player(player) => ProposedDamageTarget::Player(player),
-                                Affected::Object(object) => ProposedDamageTarget::Object(object),
-                            },
-                            amount,
-                            combat: false,
-                        })
-                        .collect()
+                    self.event_batch(
+                        binding,
+                        self.resolve_affected(what, frame)
+                            .into_iter()
+                            .map(|affected| damage(affected, amount)),
+                    )
                 };
-                frame.batch = Some(self.event_batch(EventBinding::Damage { result: None }, events));
+                frame.batch = Some(batch);
                 None
             }
             Effect::AddMana {
@@ -3295,19 +3277,28 @@ impl Game {
                 self.reorder_library_cards(placed, *end, frame)
             }
             Effect::Counter { what, exile_if } => {
-                if let (ObjectSelector::Target(_), Some(Target::StackAbility(ability))) =
-                    (what, self.present_primary_target(frame))
-                {
-                    self.counter_ability(ability, frame.source());
-                    return None;
-                }
-                let batch =
-                    self.counter_spells(self.select(what, frame), frame.source(), |object| {
+                let by = frame.source();
+                let spells = if let Some(slots) = frame.slots(what) {
+                    slots
+                        .filter_map(|slot| match slot.target {
+                            Target::StackAbility(ability) => {
+                                self.counter_ability(ability, by);
+                                None
+                            }
+                            Target::StackSpell(object) => Some(object),
+                            _ => None,
+                        })
+                        .collect()
+                } else {
+                    self.select(what, frame)
+                };
+                if !spells.is_empty() {
+                    frame.batch = Some(self.counter_spells(spells, by, |object| {
                         exile_if.as_ref().is_some_and(|predicate| {
                             self.object_matches_predicate(object, predicate, Asker::Frame(frame))
                         })
-                    });
-                frame.batch = Some(batch);
+                    }));
+                }
                 None
             }
             Effect::BecomeCopy {
@@ -4489,28 +4480,14 @@ impl Game {
                 .into_iter()
                 .collect(),
             ObjectSelector::This => self.source_objects(frame),
-            ObjectSelector::Target(_) => self
-                .present_primary_target(frame)
-                .and_then(|target| self.target_object(target))
+            targets @ (ObjectSelector::Target(_)
+            | ObjectSelector::Targets(_)
+            | ObjectSelector::ClauseTarget(_)
+            | ObjectSelector::AllTargets) => frame
+                .slots(targets)
                 .into_iter()
-                .collect(),
-            ObjectSelector::AllTargets => frame
-                .targets
-                .iter()
-                .filter(|slot| slot.legal && self.target_is_present(slot.target))
-                .filter_map(|slot| self.target_object(slot.target))
-                .collect(),
-            ObjectSelector::ClauseTarget(index) => frame
-                .targets
-                .iter()
-                .filter(|slot| slot.requirement == *index && slot.legal)
-                .filter(|slot| self.target_is_present(slot.target))
-                .filter_map(|slot| self.target_object(slot.target))
-                .collect(),
-            ObjectSelector::Targets(_) => frame
-                .active_targets()
-                .filter(|slot| self.target_is_present(slot.target))
-                .filter_map(|slot| self.target_object(slot.target))
+                .flatten()
+                .filter_map(|slot| self.present_target_object(slot.target))
                 .collect(),
             ObjectSelector::TargetAndSameName(_) => {
                 let Some(Target::Permanent(target)) = self.present_primary_target(frame) else {
@@ -4708,7 +4685,7 @@ impl Game {
 
     /// Exact objects excluded by a selector, before the next instruction changes its results.
     fn excluded_objects<'a>(
-        &self,
+        &'a self,
         except: Option<&Except>,
         frame: &'a EffectFrame,
     ) -> impl Iterator<Item = ObjectId> + Clone + 'a {
@@ -4722,9 +4699,6 @@ impl Game {
         let one = match except {
             Some(Except::This) => frame.source_ref(),
             Some(Except::Triggering) => frame.context.and_then(|target| self.target_object(target)),
-            Some(Except::Target) => self
-                .present_primary_target(frame)
-                .and_then(|target| self.target_object(target)),
             _ => None,
         };
         let list = match except {
@@ -4736,8 +4710,14 @@ impl Game {
             Some(Except::Remembered) => frame.remembered.as_slice(),
             _ => &[],
         };
+        let targets = matches!(except, Some(Except::Target))
+            .then(|| frame.active_targets())
+            .into_iter()
+            .flatten()
+            .filter_map(|slot| self.present_target_object(slot.target));
         one.into_iter()
             .chain(source)
+            .chain(targets)
             .chain(list.iter().copied())
             .chain(remembered.iter().map(|b| b.object))
     }
@@ -4830,6 +4810,12 @@ impl Game {
             Target::StackSpell(object_id) => self.state.live(object_id),
             Target::Player(_) | Target::StackAbility(_) => None,
         }
+    }
+
+    fn present_target_object(&self, target: Target) -> Option<ObjectId> {
+        self.target_is_present(target)
+            .then(|| self.target_object(target))
+            .flatten()
     }
 
     pub(crate) fn source_permanent_id(&self, frame: &EffectFrame) -> Option<PermanentId> {
@@ -5034,6 +5020,7 @@ impl Game {
         requirement: &'a TargetRequirement,
         source: AbilitySource,
         targeting: TargetingSource,
+        x: i32,
     ) -> impl Iterator<Item = Target> + 'a {
         self.target_candidates(&requirement.spec, targeting.controller)
             .filter(self.target_clause_filter(
@@ -5041,6 +5028,7 @@ impl Game {
                 targeting,
                 Asker::Source(source.object()),
                 Some(source),
+                x,
             ))
     }
 
@@ -5051,12 +5039,14 @@ impl Game {
         requirement: &TargetRequirement,
         targeting: &TargetingSource,
         source: AbilitySource,
+        x: i32,
     ) -> bool {
         self.target_clause_filter(
             requirement,
             *targeting,
             Asker::Source(source.object()),
             Some(source),
+            x,
         )(&target)
     }
 
@@ -5066,8 +5056,11 @@ impl Game {
         requirement: &TargetRequirement,
         targeting: &TargetingSource,
         face: &PrintedCharacteristics,
+        x: i32,
     ) -> bool {
-        self.target_clause_filter(requirement, *targeting, Asker::PendingSpell(face), None)(&target)
+        self.target_clause_filter(requirement, *targeting, Asker::PendingSpell(face), None, x)(
+            &target,
+        )
     }
 
     fn target_clause_filter<'a>(
@@ -5076,6 +5069,7 @@ impl Game {
         targeting: TargetingSource,
         asker: Asker<'a>,
         source: Option<AbilitySource>,
+        x: i32,
     ) -> impl FnMut(&Target) -> bool + 'a {
         // Every candidate sees the same board. A later target choice or resolution
         // creates its own filter and reads the limit from that position.
@@ -5095,10 +5089,7 @@ impl Game {
                     Target::Player(_) | Target::StackAbility(_) => return false,
                 };
                 let limit = mana_value_limit.get_or_insert_with(|| {
-                    let frame = EffectFrame {
-                        source_identity: source,
-                        ..EffectFrame::new(targeting.controller, Vec::new())
-                    };
+                    let frame = EffectFrame::at_announcement(targeting.controller, source, x);
                     self.effect_value_in(max, &frame, None, asker)
                 });
                 return i64::from(mana_value) <= i64::from(*limit);

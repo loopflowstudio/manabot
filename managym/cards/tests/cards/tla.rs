@@ -2768,6 +2768,78 @@ fn solstice_revelations_casts_cheap_spells_free_and_keeps_the_rest() {
 }
 
 #[test]
+fn solstice_revelations_free_cast_can_target_the_resolving_spell() {
+    solstice_revelations_free_counterspell(false, ZoneType::Graveyard);
+}
+
+#[test]
+fn solstice_revelations_flashback_free_cast_can_target_the_resolving_spell() {
+    solstice_revelations_free_counterspell(true, ZoneType::Exile);
+}
+
+fn solstice_revelations_free_counterspell(flashback: bool, destination: ZoneType) {
+    let mut s = five_color_setup(&["Solstice Revelations", "It'll Quench Ya!"]);
+    force_lands(&mut s, 0, "Mountain", 3);
+    let quench = library_card(&s, 0, "It'll Quench Ya!");
+    put_on_top(&mut s, quench);
+    let solstice = if flashback {
+        s.set_player_mana_pool(0, "6R");
+        plant_in_graveyard(&mut s, 0, "Solstice Revelations")
+    } else {
+        s.set_player_mana_pool(0, "2R");
+        move_to_hand(&mut s, "Solstice Revelations")
+    };
+    cast_card(&mut s, solstice);
+    spend_colorless(&mut s);
+    let resolving = top_spell(&s).object;
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+
+    resolve_top(&mut s);
+    let exiled = now(&s, quench);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == exiled),
+    );
+    // CR 608.2m: the only target is the spell that opened the cast window.
+    let target = Target::StackSpell(resolving);
+    assert_eq!(offered_targets(&s), [target]);
+    assert!(s.choose_target(target));
+    if s.action_space().kind == ActionSpaceKind::PayOrNot {
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    }
+    let counterspell = top_spell(&s).object;
+    assert_eq!(top_spell(&s).targets, [target]);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert_eq!(zone_of(&s, solstice), Some(destination));
+    let events = s.game_mut().drain_events();
+    let cast = events.iter().position(|event| matches!(event,
+        GameEvent::SpellCast { object_id, targets, .. } if *object_id == counterspell && targets == &[target]
+    )).unwrap();
+    let resolved = events
+        .iter()
+        .position(|event| {
+            matches!(event,
+                GameEvent::SpellResolved { object_id } if *object_id == resolving
+            )
+        })
+        .unwrap();
+    assert!(cast < resolved);
+
+    // CR 608.2b: the newly cast spell no longer has a legal target.
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&s, quench), Some(ZoneType::Graveyard));
+    assert!(s
+        .game_mut()
+        .drain_events()
+        .iter()
+        .any(|event| matches!(event,
+            GameEvent::SpellCountered { object_id, by: None } if *object_id == counterspell
+        )));
+}
+
+#[test]
 fn solstice_revelations_offers_charring_bite_from_exile() {
     let mut s = five_color_setup(&["Solstice Revelations", "Twinmaw Stormbrood", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
