@@ -744,3 +744,15 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   `env.snapshot().to_replay_json()` there to show the stack in
   `managym academy replay` (via `.venv/bin/python -c 'import managym.cli…'`
   when the console script is absent).
+- Prepared designations and phasing (`Modification::Prepared`, `phase_in`,
+  `remove_prepared_copy`): both seats play 24 basics (6/5/4/5/4), 4 Teferi's
+  Protection and 4 each of Goblin Glasswright, Spellbook Seeker, Studious
+  First-Year, Emergency Phytomedic, Pyre Rhymer, Hallway Heckler and Campus
+  Composer, casting 70% of the time, alternating manual/auto payment. At each
+  decision, for both viewers, a prepared, phased-in permanent has exactly one
+  exile card with a `prepared` cast permission whose `source_permanent_id` is
+  its `id`; a phased-out or unprepared one has none. Also call `ActorCritic.prepare`,
+  `SceneSpace().decision_rows` and `capture_text_decision(env)` on each
+  decision: the text agent's closed tables (`effect_phrase`, delayed-event
+  codes) reject a new record name or code. On a debug wheel, 300 games (about
+  550 prepared phase-ins) took about six minutes with text capture.

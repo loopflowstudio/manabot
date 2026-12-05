@@ -2308,11 +2308,10 @@ impl Game {
             }
             Effect::Prepare { what } | Effect::Unprepare { what } => {
                 for id in self.selected_permanents(what, frame) {
-                    let source = self.state.permanents[id].as_ref().unwrap().object;
                     if matches!(effect, Effect::Prepare { .. }) {
-                        self.prepare_inset(source);
+                        self.prepare(id);
                     } else {
-                        self.unprepare_inset(source);
+                        self.unprepare(self.live_permanent(id).object);
                     }
                 }
                 None

@@ -3522,6 +3522,22 @@
    "sha256": "2ec3cc1f91f7baeed7e6a645c7cf89c2ee1c02ba76af587dca7cf9375fd1845f",
    "bytes": 46732
   },
+  "experiments/data/fra/corpus-v1/corpus.json": {
+   "sha256": "34337304f2c9adc709a38c6c0010ca0d89269c250fe13bb8b2c7059603c4761c",
+   "bytes": 71283420
+  },
+  "experiments/data/fra/corpus-v1/games.csv.gz": {
+   "sha256": "c78f611e280866217c20a9ad7a07b067ce46eab4bc0790de5df36ffa46568cfc",
+   "bytes": 35693717
+  },
+  "experiments/data/fra/corpus-v1/source.json": {
+   "sha256": "dd43c207994b428c058d2a7c70b116074946c89a432fafa0abca7d2baeea1fd5",
+   "bytes": 500
+  },
+  "experiments/data/fra/pools-v1/corpus.json": {
+   "sha256": "ea718db8395ff309e4d475ccef4b034c389bd4c24393e012f0e929d4346d343e",
+   "bytes": 11929435
+  },
   "experiments/data/grid-early-learning-013-expanded-summary.json": {
    "sha256": "5d9d53e4a81160def9ec1dc6c3bc27c874f6e95365f2b7daac06d21aef3bc4c2",
    "bytes": 67478
@@ -118197,6 +118213,22 @@
   "experiments/data/value-token-screen-result.json": {
    "sha256": "a4d75fddfcea27554c51ff28a615548ef362789400d89e649f3056266d01cb5b",
    "bytes": 42860
+  },
+  "experiments/data/vow/corpus-v1/corpus.json": {
+   "sha256": "cf461b90b5c6803ea823b17a32f070f5f49c1b4797bd4024aa0fd2bff276c3a3",
+   "bytes": 125720818
+  },
+  "experiments/data/vow/corpus-v1/games.csv.gz": {
+   "sha256": "0cafba42e41ad2402a6c7c978d317efdfdd7e6772fcd2bc1dc308fb9879a8454",
+   "bytes": 35197631
+  },
+  "experiments/data/vow/corpus-v1/source.json": {
+   "sha256": "74a56adf70af2800e6e8d84a889ae75a7391f8eb156b0c7c51d7ce1e15db9871",
+   "bytes": 500
+  },
+  "experiments/data/vow/pools-v1/corpus.json": {
+   "sha256": "0f08e41fe41ee21339989f38c3572a24c5b7ff2729e8f68a2ba109c6134966c1",
+   "bytes": 19726503
   },
   "experiments/data/w2-182-search-branching-v1.json": {
    "sha256": "1fe8ac883be98c4272cb7fae762136d70b98ca5f895bdf0284abfed0d4609f6b",
