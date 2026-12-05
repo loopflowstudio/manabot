@@ -44,6 +44,11 @@ QA pages, and tour at their working paths. The MTG-683 versions remain in
 that commit, and its decisions are carried below. The conformance receipts
 come from that commit.
 
+The Scene copy regression checks the actor and critic inputs directly and
+keeps the per-head gradient checks and the blank-program control. Comparing
+scalar outputs from randomly initialized heads made the test depend on the
+size of an incidental projection.
+
 ## MTG-736 ship-review (headless)
 
 - Advanced PR #763 to delivery as built (`72df4be79c`, base `8dff6fcdab`; 10
