@@ -96,15 +96,13 @@ def _cut_predictions(
 
 
 def counter_decay(
-    lam: float, counter: np.ndarray, boundaries: np.ndarray, dtype: np.dtype
+    lam: float, counter: np.ndarray, last: np.ndarray, dtype: np.dtype
 ) -> np.ndarray:
     """Trace weight to the next same-seat row. Endpoints never read across games or cuts."""
-    if counter.shape != boundaries.shape or not np.issubdtype(
-        counter.dtype, np.signedinteger
-    ):
+    if counter.shape != last.shape or not np.issubdtype(counter.dtype, np.signedinteger):
         raise ValueError("clock counter must be signed integers shaped like trajectory rows")
     elapsed = np.zeros_like(counter)
-    np.subtract(counter[1:], counter[:-1], out=elapsed[:-1], where=~boundaries[:-1])
+    np.subtract(counter[1:], counter[:-1], out=elapsed[:-1], where=~last[:-1])
     if (elapsed < 0).any():
         raise ValueError("clock counter decreased within a trajectory")
     return np.power(lam, elapsed).astype(dtype)
@@ -191,13 +189,13 @@ def categorical_lambda_returns(
             raise ValueError(f"outcome {name} must be distributions over 3 outcomes")
     if not np.isin(rewards, (-1, 0, 1)).all():
         raise ValueError("outcome rewards must be signed win/loss/draw")
-    ends = boundaries.terminals
-    if (rewards[~ends] != 0).any():
+    terminals = boundaries.terminals
+    if (rewards[~terminals] != 0).any():
         raise ValueError("nonterminal outcome reward must be zero")
 
     dtype = np.result_type(probabilities, bootstrap)
     targets = np.empty(probabilities.shape, dtype=dtype)
-    targets[ends] = np.eye(3, dtype=dtype)[(rewards[ends] + 1).astype(np.intp)]
+    targets[terminals] = np.eye(3, dtype=dtype)[(rewards[terminals] + 1).astype(np.intp)]
     targets[boundaries.cuts] = _cut_predictions(bootstrap, boundaries)
     trace_weights = (
         None

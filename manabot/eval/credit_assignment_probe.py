@@ -435,7 +435,7 @@ class FilterReplay(TypedDict):
 
 
 def round_positions(
-    readings: np.ndarray, ends: np.ndarray
+    readings: np.ndarray, last: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray]:
     """Return observed own-turn lengths and position bins for packed [T,1] rows.
 
@@ -445,14 +445,14 @@ def round_positions(
     own_turns = clock_counter("own-turn", readings, None)
     assert own_turns is not None
     starts = np.r_[
-        0, np.flatnonzero(ends[:-1, 0] | (np.diff(own_turns[:, 0]) != 0)) + 1
+        0, np.flatnonzero(last[:-1, 0] | (np.diff(own_turns[:, 0]) != 0)) + 1
     ]
-    sizes = np.diff(np.r_[starts, len(ends)])
-    offset = np.arange(len(ends)) - np.repeat(starts, sizes)
-    last = np.repeat(sizes - 1, sizes)
-    fraction = offset / np.maximum(last, 1)
+    sizes = np.diff(np.r_[starts, len(last)])
+    offset = np.arange(len(last)) - np.repeat(starts, sizes)
+    last_offset = np.repeat(sizes - 1, sizes)
+    fraction = offset / np.maximum(last_offset, 1)
     return sizes, np.select(
-        [offset == 0, offset == last, fraction < 1 / 3, fraction < 2 / 3],
+        [offset == 0, offset == last_offset, fraction < 1 / 3, fraction < 2 / 3],
         ["first", "last", "early", "mid"],
         default="late",
     )
