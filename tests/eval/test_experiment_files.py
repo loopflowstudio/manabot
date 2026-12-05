@@ -251,6 +251,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "etude_execution",
         "fdn_vs_fdn_tla",
         "gpu_packing_bench",
+        "jace_vs_manabot_search",
         "mana_taps",
         "opponent_memory",
         "search_sweep",
