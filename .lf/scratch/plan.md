@@ -1,100 +1,83 @@
-# MTG-764 — Preserve prepare-spell identity when copying a spell
+# MTG-240: Apply keyword grants and removals in layer timestamp order
 
 ## Outcome & demo
 
-Copying a prepare spell on the stack preserves its prepare-spell rules identity (`from_prepared == true`) per CR 723.3d, including when copying from last known information after the original leaves the stack or when copying a copy. A stack copy still was never cast (CR 707.10): it emits no `GameEvent::SpellCast`, records no turn cast, clears `spent` mana, never re-triggers cast-only triggers such as `Codie, Ravenous Codex` (`TriggerCondition::Prepared`), and still drops casting-permission exit replacements such as flashback (`leave_stack = LeaveStack::Normal`, CR 702.34a).
+Probing `managym` on `main` (`53d535a912`) shows that the original PR #419 (`fb5ad2c137`) code in `managym/src/flow/statics.rs` (`keywords_with` / `recorded_keywords_with`) was superseded by `managym/src/flow/layers.rs` in commit `423dd2fcde` (MTG-244), which applies resolved `EffectRecords`, static abilities, and keyword counters in Layer 6 dependency and timestamp order. However, three concrete gaps remain before MTG-240 is done:
 
-Every shared projection — `Observation` (`StackObjectData.from_prepared`), v11 `stack::FROM_PREPARED`, Scene `ObjectNode.from_prepared`, Experience `StackEntryView.from_prepared`, Academy's `prepare spell` badge, and LLM text observation — reports the copy as a prepare spell without claiming the copy was cast.
+1. **CR 613.7a slot-dependent timestamp tie-break on granted statics (`managym/src/flow/layers.rs:1318-1331, 3773-3795`)**: When `Modification::GrantStatic` grants a static ability to a permanent (e.g. `Rune of Flight` granting `"Equipped creature has flying"` to `Colossus Hammer`), `StaticEntry.timestamp` is clamped to `ctx.timestamp.max(host.timestamp)` and ties break on `NodeKey`, whose leading element is the grantor's `PermanentId` slot (`ctx.key.extended(id.0, ordinal)`). When the host re-attaches (`host.timestamp` advances past `ctx.timestamp`) and the grantor occupies a lower reused slot (`grantor_slot < host_slot`), the granted static sorts *before* the host's printed `LoseKeywords(Flying)` (or an older granted static flips after a newer one), violating CR 613.7a (*"the relative order of those timestamps remains the same"*) and making Layer 6 outcomes depend on internal `PermanentId` slot allocation.
+2. **CR 613.7d entry keyword-counter timestamp drift on re-attachment (`managym/src/flow/layers.rs:1780-1783`)**: `evaluate_board` falls back to `p.timestamp` when `p.keyword_counter_timestamps` has no entry (a permanent that entered with a keyword counter). If an Aura/Equipment enters with a keyword counter and later re-attaches (`p.timestamp` advances), the entry counter jumps past intervening `LoseKeywords`/`LoseAllAbilities` records instead of keeping its entry timestamp (`p.id`).
+3. **Missing directed regression and cross-observation parity coverage**: `managym/tests/rules/cr_613_continuous_effects.rs` only tests intervening-grant expiry with `LoseAllAbilities` (not `LoseKeywords`), never verifies the exact MTG-240 counterexample (`Indefinite LoseKeywords(Flying)` → `Indefinite AddKeywords(Flying)` → `EndOfTurn LoseKeywords(Flying)`) before and after cleanup, and has no cross-path parity test proving `Characteristics`, `Observation`, `ObservationJson`, v11 `InputRows`, `Scene`, `PermanentDetails`, `text_observation`, and `experience_projection` agree.
 
-**Headless acceptance check** (from repo root, after rebuilding the dev/release Python extension):
+**User-visible outcome:** Layer 6 keyword grants and removals obey CR 613.7/613.8 across resolved effects, static sources, granted statics after re-attachment, keyword counters, and ability loss before and after cleanup, independent of internal permanent slot order, with every observation path agreeing and all continuous-effect records preserved uncoalesced.
 
-```sh
-(cd managym && CARGO_BUILD_JOBS=2 cargo nextest run \
-  --locked --profile ci --ignore-default-filter --test-threads 2 \
-  -p managym -p managym-cards --test sos --test fra \
-  --test experience_protocol_tests --test match_state_hash_tests \
-  -E 'test(copying_a_prepare_spell_preserves_its_rules_identity) | test(fra::heartwood_mana_pays_its_prepared_spell) | test(fra::codie_copies_prepared_spells) | test(fra::twinned_vision_draws_two_only_when_cast_from_outside_hand) | binary(=experience_protocol_tests) | test(stack_identity_is_typed_while_legacy_serialization_is_preserved)') \
-&& uv run --no-sync python -m pytest -q \
-  tests/semantic/test_text_observation.py::test_prepare_spell_identity_does_not_imply_mana_was_spent_to_cast \
-  tests/semantic/test_text_observation.py::test_every_observed_field_has_llm_text \
-  tests/model/test_scene_prepared.py \
-  tests/academy/test_experience_protocol.py
+**Headless acceptance check (demo):**
+
+```bash
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter -p managym --test rules_tests cr_613_continuous_effects --test-threads 2
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter -p managym-engine --lib scene::tests --test-threads 2
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter -p managym-cards --test h_l khm:: --test-threads 2
+uv run --no-sync python -m pytest tests/verify/test_shared_effect_transport.py
 ```
-
-Confirm the nextest summary reports the SOS witness and the generated-schema comparison as run and passed. The full diff verifier is wider than this acceptance check and routes the shared-engine change to all card test roots.
-
-## Vocabulary
-
-One flag, two printed terms. Use each where it is true:
-
-- **prepare spell** — what the object is: the inset spell of a preparation card on the stack, whether cast from a prepared copy or made by copying one (CR 723.3d). This is what `SpellOnStack.from_prepared` and every projection of it now mean. LLM text, Academy's badge and all field docs say "prepare spell".
-- **prepared spell** — Codie's cast-time term ("whenever you cast a prepared spell"). Keep it only on `TriggerCondition::Prepared` and its `ability_description.rs` rendering, which read the flag at `GameEvent::SpellCast`. A prepare spell reaches the stack only by such a cast or by copying one, so at cast time the two terms coincide and one flag serves both.
-- **`CastChoices.from_prepared`** (`managym/src/flow/game.rs`) stays a fact of the announced cast route. Its doc comment is already true; leave it.
-
-## Shared mechanisms
-
-**Prepare-spell identity on stack copies.** Owner: `SpellOnStack.from_prepared`, carried by `prepare_copy` like `profile` and `kicked`; `spent` and `leave_stack` are the cast facts it resets.
-
-- XMage: `PrepareTest.copiedPrepareSpellRemainsPrepareSpell` (Double Vision copies Craft with Pride; both stack spells report `SpellAbilityType.PREPARE_SPELL`; two Treasures). Codie filters separately on `getCard() instanceof PreparedSpellCopy` inside a cast trigger.
-- Forge: Codie is `Mode$ SpellCast | ValidCard$ Card.prepared`; no copy-identity regression found.
-- Phase: `crates/engine/src/game/effects/prepare.rs` casts a fresh exile copy through the normal pipeline; no copy-identity regression found there.
-- managym: one flag, no second "prepared spell" type, because nothing reads the cast-time term outside a `SpellCast` trigger. Directed test: `sos::copying_a_prepare_spell_preserves_its_rules_identity` (a cast-sorcery copy trigger standing in for Double Vision; both spells `from_prepared`, two Treasures).
 
 ## Source of truth & affected surfaces
 
-- **Canonical state:** `SpellOnStack.from_prepared: bool` (`managym/state/src/stack_object.rs`), set from `CastChoices.from_prepared` in `managym/src/flow/zones.rs::push_spell_to_stack` when casting via `PlayKeyword::Prepared`, retained on `CopiableSpell.spell` in `spell_lki` (`zones.rs`), and preserved through `Game::prepare_copy` (`managym/src/flow/retarget.rs`).
-  - Keeping the existing `from_prepared` field name preserves patch compatibility on the `0.3.x` published API (`managym/__init__.pyi`, `tests/public_api.json`), v11 column layout (`stack::FROM_PREPARED`), Scene node layout, `token_renames.rs`, and `Experience` wire keys.
-  - Absent/false state means an ordinary (non-prepare) spell or an ability on the stack (`from_prepared` is omitted when false in JSON serialization).
-  - Non-cast distinction for stack copies: `publish_copy` never emits `GameEvent::SpellCast` or pushes to `turn.casts`; `prepare_copy` clears `spell.spent = spell.spent.without_mana()` and resets `spell.leave_stack = LeaveStack::Normal`; all `spell.cast_from` readers (`Condition::CastFrom`, `cast_from_owners_hand`, `ZoneEntry.cast_from`, `cast_from_graveyard`, `event_origin`) already exclude stack copies via `is_card()`/`card_of()` or by running only on `GameEvent::SpellCast`.
-- **Consumers updated or verified:**
-  - **Engine copy path:** `managym/src/flow/retarget.rs::prepare_copy` — remove `spell.from_prepared = false;` and cite CR 723.3d alongside CR 707.10 / 702.34a.
-  - **Triggers:** `managym/src/flow/triggers.rs` (`TriggerCondition::Prepared`) — already gates on `GameEvent::SpellCast`, so copies never re-trigger Codie; update doc comment in `managym/state/src/ability.rs`.
-  - **Ability coverage:** `managym/src/flow/ability_coverage.rs::coverage_stack` — copied prepare spells now count as `AbilityKind::Prepared` (matching how copied Adventures/Omens count under their inset kind).
-  - **Observations & policy inputs:** `managym/src/agent/observation.rs`, `observation_encoder.rs` (v11 `stack::FROM_PREPARED`), `observation_json.rs`, `managym/src/scene/{mod,choices}.rs` (both live stack copies and pending copies during `Decision::Retarget`) — all already forward `SpellOnStack.from_prepared` directly; no layout/width/vocabulary change. Update doc comments in `observation.rs` and `managym/__init__.pyi`.
-  - **Experience protocol & Academy:** `managym/src/experience.rs` (`StackEntryView.from_prepared`), `protocol/experience-v1.schema.json` (must match `schemars` byte-for-byte), `managym/experience.py`, `managym/experience_projection.py`, `academy/ui/src/lib/types.ts`, `academy/ui/src/lib/board/view.ts` (`stackProvenance` renders the badge for `from_prepared: true`; change its text from `'prepared'` to `'prepare spell'` and its doc comment, which today says copies are not). Update comments/schema description; no wire-format break.
-  - **LLM text observation:** `manabot/semantic/text_observation.py` — render `item.from_prepared` as `"prepare spell"` instead of `"cast from a prepared copy"` (see Vocabulary); update the field-coverage phrase in `tests/semantic/test_text_observation.py` to match.
-  - **State hash & replay:** `GameState::deterministic_hash` serializes `SpellOnStack`, so stack snapshots containing a copied prepare spell now include `"from_prepared": true`. No checked-in conformance receipt, Academy opening fixture, pinned pilot fixture, or `Engine Budget` workload casts a prepare spell (`Codie, Ravenous Codex` appears only in catalog listings), and no card definition changes, so catalog digest, conformance receipts, and `managym/perf/baseline.json` stay untouched.
-  - **Docs (updated in `write-docs`):** `docs/engine.md` — updated the prepare-spell/flashback copy explanation and Scene Codie copy description with the Soul Tether + Codie example, `'prepare spell'` badge/text wording, and LKI/chained-copy preservation.
-  - **External scenario ledger:** `managym/tests/fixtures/external_scenarios.jsonl` line 516 already maps `PrepareTest.java::copiedPrepareSpellRemainsPrepareSpell` (CR 723.3d) to `cards::sos::copying_a_prepare_spell_preserves_its_rules_identity`; removing `#[ignore]` activates it with no ledger edit needed.
+- **Canonical rules state:** `GameState::effects` (`EffectRecords`, untouched and never coalesced), `Permanent::{id, timestamp, counters, keyword_counter_timestamps}`, and `managym/src/flow/layers.rs::evaluate_board` → `Game::characteristics` / `characteristics_many` (`Arc<Characteristics>`).
+- **Engine fix sites:**
+  - `managym/src/flow/layers.rs`:
+    - Add `relative_timestamp: PublicId` to `StaticEntry`, `SeedNode`, `DynamicNode`, `SourceSeed`, and `NodeContext`.
+    - Order `EvalNode::timestamp_key` by `(!cda, timestamp, relative_timestamp, key.as_slice())`.
+    - For printed statics in `evaluate_board` / `build_seed`: `timestamp = copy_timestamp.map_or(p.timestamp, |t| t.max(p.timestamp))`, `relative_timestamp = copy_timestamp.unwrap_or(p.id)`, and include `seed.relative_timestamp == relative_timestamp` in the seed reuse check.
+    - For `Modification::GrantStatic` (`layers.rs:3773-3795`): clamp `timestamp = ctx.timestamp.max(self.seeds[id.0].as_ref().unwrap().timestamp)` and set `relative_timestamp = ctx.timestamp` so printed vs granted and multiple granted statics preserve their pre-reattachment order regardless of `PermanentId` slot indices.
+    - For resolved records, keyword counters, and command-zone emblems: `relative_timestamp = timestamp`.
+    - For entry keyword counters (`layers.rs:1780-1783`): fall back to `p.id` instead of `p.timestamp`.
+  - `managym/src/agent/observation_json.rs:987`: tighten the stale doc comment on `PermanentData.keywords` from *"printed keywords unioned with until-EOT grants"* to reflect layered effective keywords.
+- **Consumers verified for agreement (no schema changes):**
+  - Rules readers: `combat_actions.rs`, `sba.rs`, `resolution.rs`, `block_requirements.rs`, `damage.rs`, `statics.rs` (`Game::characteristics`).
+  - Native observation & JSON: `managym/src/agent/observation.rs` (`PermanentData.characteristics.keywords`, `PermanentData.effects`, `Observation.shared_effects`) and `observation_json.rs`.
+  - v11 policy input: `managym/src/agent/observation_encoder.rs` and `shared_effects.rs` (permanent keyword flags, open-keyword facts, `effects`/`effect_details`/`effect_members`).
+  - Scene: `managym/src/scene/mod.rs` (`ObjectNode` card-frame keywords, `EffectiveCharacteristics` program, `EffectNode`).
+  - Academy / Experience: `managym/src/permanent_details.rs` (`keyword_grants`) and `managym/experience_projection.py` (`keywords`, `effects`).
+  - LLM text: `manabot/semantic/text_observation.py` (`effective keywords`, shared `Effect` lines).
+- **Absent / error states:** Unchanged. No new optional wire fields, no new capacity failure modes, and no change to `EffectRecords` provenance.
 
-## Boundaries & security
+## Boundaries, compatibility & security
 
-- Zero new fields, allocations, tensor columns, or vocabulary tokens; negligible runtime impact (removes one field overwrite in `prepare_copy`).
-- No auth, secrets, outbound data, or untrusted external input changes; `lf security-review` is not required.
-- Patch compatibility on `0.3.x` is verified with `uv run --no-sync python scripts/public_api.py check`.
+- **World & evidence compatibility:**
+  - Zero changes to card definitions, catalog tokens, content digests, `managym/__init__.pyi`, `tests/public_api.json`, `protocol/*.schema.json`, v11 layout, Scene columns/words, frozen `experiments/`, or pinned pilot fixtures.
+  - `relative_timestamp: PublicId` (4 bytes) lives solely on private `layers.rs` evaluation/seed structs—0 bytes added to `GameState`, `Permanent`, or `Object`, keeping `bench_footprint` inline ceilings and `content_pack_clone_allocations` intact.
+  - Conformance corpora, `elemental_world_tests`, and `managym/perf/baseline.json` (`bench_search` / `bench_layers`) must pass without digest drift or baseline rewrites.
+- **Security:** No auth, secrets, outbound data, or untrusted input surfaces change; `lf security-review` is not required.
 
 ## What goes
 
-- Delete `spell.from_prepared = false;` and its obsolete comment in `managym/src/flow/retarget.rs`.
-- Delete `#[ignore = "MTG-764: spell copies lose prepare-spell identity"]` on `copying_a_prepare_spell_preserves_its_rules_identity` in `managym/cards/tests/cards/sos.rs`.
-- Delete the stale `"cast from a prepared copy"` text rendering and obsolete "copy is not prepared" assertions/comments across `manabot/semantic/text_observation.py`, `managym/cards/tests/cards/fra.rs`, `tests/semantic/test_text_observation.py`, `tests/model/test_scene_prepared.py`, `academy/ui/src/lib/board/view.test.ts`, and `docs/engine.md`.
-- **Exclusions:** No renaming of `from_prepared` (breaks published API and stored checkpoints). No new "was_cast" column or wire field on stack objects (existing `SpellCast` event / `spent` / `is_card()` already preserve non-cast semantics for copies). No regeneration of conformance receipts, Academy opening fixtures, or engine performance baselines.
+- No files, symbols, tests, or fixtures are deleted; only the stale `observation_json.rs:987` doc comment is corrected.
+- **Exclusions:** Do not coalesce `EffectRecords`; do not add compatibility shims or rename published fields; do not modify frozen experiments or card definitions; do not alter `spell_keywords` (stack spells have no `LoseKeywords` continuous effects).
 
 ## Passes
 
-- Pass 1, `2e52b8499a` from `b78df833042d78964c3419f453f1a119f37c372b`: retained prepare-spell identity on live, last-known and chained copies, preserved cast-only facts, and verified the same flag across policy and presentation surfaces. No further implementation pass.
+### Pass 1 — Layer 6 timestamp repair + directed debug rules & Scene coverage
 
-## Verification
+1. Update `managym/src/flow/layers.rs`:
+   - Thread `relative_timestamp: PublicId` through `StaticEntry`, `SeedNode`, `DynamicNode`, `SourceSeed`, `NodeContext`, and `EvalNode::timestamp_key` (keeping `NodeKey` layout unchanged so `coverage_static_source` stays intact).
+   - Clamp `GrantStatic` against the host's effective timestamp (`self.seeds[id.0].as_ref().unwrap().timestamp`) with `relative_timestamp = ctx.timestamp`; use `copy_timestamp.map_or(p.timestamp, |t| t.max(p.timestamp))` and `copy_timestamp.unwrap_or(p.id)` for printed statics.
+   - Change entry keyword counter fallback at `layers.rs:1783` from `.unwrap_or(p.timestamp)` to `.unwrap_or(p.id)`.
+2. Update the stale doc comment at `managym/src/agent/observation_json.rs:987`.
+3. Add directed debug tests:
+   - `managym/tests/rules/cr_613_continuous_effects.rs`:
+     - Exact MTG-240 counterexample (`Indefinite LoseKeywords(Flying)` → `Indefinite AddKeywords(Flying)` → `EndOfTurn LoseKeywords(Flying)`) on both `Gray Ogre` and `Serra Angel`, verifying `Game::characteristics`, `Observation::for_player` (both viewers), `ObservationJson` round-trip, v11 `InputRows` (flying column + 3→2 `effects` rows with distinct timestamps), `Game::permanent_details` (`keyword_grants`), and uncoalesced `EffectRecords` before and after cleanup.
+     - Static sources, `LoseAllAbilities` / `LoseNonManaAbilities`, keyword counters (including an entry keyword counter on a re-attaching Equipment), `HexproofFrom` under `LoseKeywords(Hexproof)` + intervening grant + expiry, and CR 613.8 dependency with a keyword-reading static.
+     - CR 613.7a slot-order independence: `Colossus Hammer` + `Rune of Flight` (and two conflicting granted statics) when the grantor reuses a lower `PermanentId` slot (`grantor_slot < host_slot`) and `Hammer` re-attaches.
+   - `managym/cards/tests/cards/khm.rs`: add a slot-inversion regression beside `cr_613_7a_rune_keeps_its_flying_grant_after_the_hammer_reattaches`.
+   - `managym/src/scene/tests.rs`: verify Scene projection (`ObjectNode` card-frame `flying` flag, `EffectiveCharacteristics` program, and 3→2 `EffectNode`s) on the MTG-240 counterexample before and after cleanup.
+4. Run debug Rust checks: `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`, `rules_tests`, `managym-engine --lib`, and `managym-cards --test h_l khm::`.
 
-- The acceptance command above passed 12 Rust tests in 42.56 s including build and 32 Python tests in 12.81 s. The SOS witness ran and passed, and the checked-in Experience schema matched the Rust-generated bytes.
-- `CARGO_BUILD_JOBS=2 cargo check --locked -p managym-cards` passed in 7.16 s. The CPython 3.13 dev extension built and installed atomically in 92.66 s. `uv run --no-sync python scripts/public_api.py check` matched the snapshot in 11.27 s. `npm test -- src/lib/board/view.test.ts` in `academy/ui` passed all 122 tests in 0.47 s. Rust formatting, Python lint and `git diff --check` passed.
-- `uv run --no-sync python scripts/verify_plan.py plan --base b78df833042d78964c3419f453f1a119f37c372b` expanded this engine change to all 17 card targets and separate conformance, rules and engine checks. The full verifier run and its receipt are deferred to CI coverage to keep this pass on directed tests.
+### Pass 2 — Python observation parity & full debug/native/world gates
 
-## Compress handoff
-
-Tested commit `7d0b77a9d8`. The Craft with Pride scenario checks both spells directly and plays the two- and three-Treasure outcomes from one priority decision. Twinned Vision checks the library size immediately after each resolution.
-
-- `cargo check --locked -p managym-cards` passed. One nextest build with `CARGO_BUILD_JOBS=2` passed all 51 selected tests. These included the 12 acceptance tests above, all 3 conformance tests, all 12 catalog `scryfall::` tests and all 24 engine `state_edit` tests.
-- The Python acceptance cases, text label and observed-field checks, and full input-scale file passed together (47 tests). They used the extension built for `2e52b8499a`. The only subsequent changes outside scratch were to card tests and engine documentation.
-
-## Publication checks
-
-- After syncing to `main` at `7779223640`, 17 focused Rust checks passed, including the re-enabled XMage scenario, the upstream phasing witnesses, catalog conformance, and native Experience schema parity.
-- With the extension rebuilt from the synced code, all 44 focused Python tests passed (Scene, text, Experience, and v11 named layout). The published API snapshot still matches. All 122 Academy board tests passed.
-- A fresh seed-3 Craft with Pride replay cold-restored to its saved digest. Both viewers saw the copy and original with `from_prepared` set and mana spent of 0 and 1 respectively. Forking the copy in the live continuation made a third Treasure. This does not verify old replays recorded with the previous rules value.
-
-## Deferred findings
-
-- **Field name reads as a cast fact.** After this change `SpellOnStack.from_prepared` and its projections mean "is a prepare spell", while `CastChoices.from_prepared` still means "this cast uses the preparation grant". Renaming the published field is a `0.4.0` break (public API, v11 column, Scene node, Experience wire key); not approved here.
-- **A cast prepare spell and its stack copy can look identical to a viewer.** Both are `is_copy` (the cast object is itself an exile copy) and both now carry `from_prepared`; only `mana_spent` and stack order differ, and a prepare spell cast for no mana loses the first. No current card reads "was cast" off a stacked instant or sorcery. Add a cast fact to the stack row when a card needs it.
-- **Rule citation verified.** Preparation is rule 723 in the November 6, 2026 rules, matching the ledger. XMage's pinned test quotes the earlier numbering. The unrelated "end the turn" citation in `managym/state/src/ability.rs` was left alone. [Wizards' Comprehensive Rules](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.pdf)
+1. Rebuild the local `managym` extension atomically per `managym/AGENTS.md` (`uv run --project .. --extra play maturin build --release -i ../.venv/bin/python -m Cargo.toml -o target/wheels` from `managym/`, atomic replace of `_managym.cpython-313-darwin.so`).
+2. Add a focused Python cross-path parity test in `tests/verify/test_shared_effect_transport.py` using real catalog cards (`Colossus Hammer`, `Rune of Flight`, `Emerald Charm`):
+   - Equip `Colossus Hammer` (static `LoseKeywords(Flying)`), enchant `Hammer` with `Rune of Flight` (intervening flying grant), resolve `Emerald Charm` mode 3 (`EndOfTurn LoseKeywords(Flying)`), verify `Observation`, v11 `observation_arrays`, `capture_text_decision`, and `managym.experience_projection` agree before cleanup (no flying, active `LoseKeywords` shared effect) and after cleanup (flying restored, EOT record expired).
+3. Run required validation gates in foreground:
+   - `cargo clippy --manifest-path managym/Cargo.toml --all-targets --all-features -- -D warnings` (with `PYO3_PYTHON`)
+   - Debug Rust rules, card, conformance, world, and footprint/allocation checks (`rules_tests`, `conformance_tests`, `semantic_conformance_tests`, `elemental_world_tests`, `content_pack_clone_allocations`, `managym-cards` affected targets + `observability`, `bench_footprint`, `bench_layers`, `bench_search`)
+   - `uv run --no-sync python scripts/public_api.py check`
+   - `uv run --no-sync python -m pytest tests/verify/test_shared_effect_transport.py tests/verify/test_observation_parity.py tests/semantic/test_text_observation.py tests/test_public_api_contract.py`

@@ -1,29 +1,20 @@
-# MTG-764 decisions and assumptions
+# MTG-240 decisions and assumptions
 
 Headless kickoff choices (reversible, recorded for ship-review):
 
-1. **Keep the field name `from_prepared` across engine, observation, v11, Scene, and Experience instead of renaming it to `is_prepare_spell`.**
-   - `StackObjectData.from_prepared` is on the published `0.3.x` Python surface (`managym/__init__.pyi`, `tests/public_api.json`), v11 `stack::FROM_PREPARED` and Scene `ObjectNode.from_prepared` are named policy columns, `CastChoices.from_prepared` is registered in `token_renames.rs`, and `StackEntryView.from_prepared` is on the `experience-v1` protocol. Keeping the name avoids a breaking minor-release change, column migration, or compatibility shim while correcting the rules value emitted into the flag.
-   - Alternative passed over: adding a separate `prepare_spell` flag or renaming `from_prepared` with a deprecation wrapper. That would duplicate a boolean concept across every stack projection for no rules distinction.
+1. **Repair the two residual Layer 6 keyword timestamp defects and add full regression/parity coverage rather than closing MTG-240 as superseded by MTG-244.**
+   - Commit `423dd2fcde` (MTG-244) already deleted `statics.rs::keywords_with` / `recorded_keywords_with` and moved Layer 6 into `managym/src/flow/layers.rs`, so the original `Indefinite LoseKeywords` / `Indefinite AddKeywords` / `EndOfTurn LoseKeywords` ordering bug in `statics.rs` is already gone.
+   - Probing `layers.rs` still found two real Layer 6 keyword timestamp defects: (a) `GrantStatic` re-attachment tie-breaks on `NodeKey` (which starts with the grantor's `PermanentId` slot), flipping CR 613.7a relative order when `grantor_slot < host_slot`; and (b) entry keyword counters fall back to `p.timestamp` instead of `p.id`, jumping forward if an Aura/Equipment re-attaches. Furthermore, no test covers the MTG-240 `LoseKeywords` counterexample across cleanup or verifies cross-observation parity.
+   - Alternative passed over: adding tests only with no `layers.rs` changes. That would leave the CR 613.7a slot-order bug live on real cards (`Colossus Hammer` + `Rune of Flight`).
 
-2. **Do not add a new `was_cast` field on `SpellOnStack` / `StackObjectData` for this fix.**
-   - Probed every `spell.cast_from`, `TriggerCondition::Prepared`, `SpellEntry`, and copy site in `managym/src/`: stack copies never emit `GameEvent::SpellCast`, never append to `turn.casts`, clear `spell.spent` to empty (`mana_spent == 0`), reset `leave_stack` to `Normal`, and have `is_card() == false` / `card_of() == None`, so every existing "was cast" / "cast from <zone>" guard already excludes stack copies.
-   - Alternative passed over: adding `was_cast: bool` to `SpellOnStack` and `StackObjectData` / v11 / Scene. Because prepared spells cast from exile are themselves `ObjectKind::SpellCopy` (`is_copy == true`), a viewer cannot tell a 0-mana cast prepare spell from a stack copy via `is_copy` alone; if a future card requires an on-stack rules predicate distinguishing "was cast" from "was copied" for non-card spells (beyond `SpellCast` triggers and `spent`), that can add a dedicated `was_cast` field cleanly without blocking CR 723.3d.
+2. **Add `relative_timestamp: PublicId` to private `layers.rs` node/seed structs rather than changing `NodeKey` layout.**
+   - `coverage_static_source` (`layers.rs:473`) decodes `NodeKey`'s leading `[source, slot, ..]` elements to attribute printed statics. Keeping `NodeKey` intact and adding a 4-byte `relative_timestamp` preserves coverage attribution, zero-allocation inline `NodeKey`, and `GameState` size ceilings.
+   - Alternative passed over: prefixing `NodeKey` with creation timestamp. That would force `NodeKey::Heap` allocations on ordinary seed statics and complicate `coverage_static_source`.
 
-3. **Say "prepare spell" for the stack flag in LLM text and Academy's badge; keep "prepared spell" only on Codie's cast trigger.** (Concept review replaced the kickoff choice of `"prepared spell"`.)
-   - CR 723.3d and the ledger's XMage scenario give a copy the identity *prepare spell*. "Prepared spell" is Codie's term for a spell being cast; no source says a stack copy is one, and `ability.rs` previously said it is not. The trigger description `"(a prepared spell)"` stays true because the trigger only reads the flag at `SpellCast`.
-   - Alternative passed over: `"prepared spell"` everywhere, matching Academy's old `'prepared'` badge. Reversible two-string change.
+3. **Keep entry keyword counters out of `Permanent::keyword_counter_timestamps` and fall back to `p.id` in `layers.rs:1783`.**
+   - `PermanentData.keyword_counter_timestamps` emits `FactKind::KeywordCounterTimestamp` rows in v11. Keeping entry counters implicit (using `p.id`, which is already the immutable entry timestamp serialized as `PermanentData.id`) avoids changing observation fact counts for existing cards that enter with keyword counters while fixing re-attachment timestamp drift.
+   - Alternative passed over: populating `keyword_counter_timestamps` in `ZoneEntry::permanent`. Reversible if an explicit entry-counter fact row is ever wanted.
 
-4. **Leave conformance receipts, Academy opening fixtures, pinned pilot fixtures, and `managym/perf/baseline.json` unchanged.**
-   - Probed `conformance/`, `academy/`, `protocol/`, and `managym/tests/fixtures/`: no checked-in replay, opening fixture, or benchmark workload casts a prepare spell (`Codie, Ravenous Codex` appears only in catalog listings), and no card definition is modified.
-
-5. **Keep the root plan, questions, and concept review scoped to MTG-764 during the sync onto `main`.**
-   - MTG-227's versions remain in its main commit. Its deathtouch implementation and regression merge unchanged, independently of the prepare-spell copy path.
-
-6. **Extend the existing counter-before-Codie Scene fixture for last-known information.** It already drives real priority and counter actions, so it now checks both the Scene flag and the native observation's zero mana spent on the resulting copy. The restored Craft with Pride scenario covers chaining with Fork, and Twinned Vision covers the flashback exit separately. The flashback fixture measures its draw count after Fork moves from the library to hand, so the count excludes setup.
-
-7. **Use a scenario clone to try the Fork continuation.** The external Craft with Pride scenario checks that the original and copy make two Treasures. Cloning at priority also lets the test verify that copying the copy makes a third. Snapshot serialization has its own tests.
-
-8. **Check a fresh replay without rewriting older recordings.** `from_prepared` is part of the canonical state digest, so a replay saved under the old rules can diverge if its final state contains a copied prepare spell or retains its last-known state. The replay format and check stay unchanged.
-
-9. **Keep the root review files scoped to MTG-764 after the mirror-search merge.** MTG-740's tour and calibration choices remain in its main commit, and its experiment and search changes enter this branch unchanged.
+4. **Exercise Python cross-observation parity with real catalog cards (`Colossus Hammer`, `Rune of Flight`, `Emerald Charm`) rather than adding a Python test-only `apply_continuous` binding.**
+   - Keeps `managym/__init__.pyi` and `tests/public_api.json` untouched on the `0.3.x` patch line while testing static loss, intervening grant, EOT `LoseKeywords(Flying)`, and cleanup end-to-end across `Observation`, v11 `observation_arrays`, `capture_text_decision`, and `experience_projection`.
+   - Alternative passed over: exposing a private binding or fixture helper on `managym._managym`. Unnecessary when real catalog cards construct the exact Layer 6 sequence cleanly.
