@@ -1267,3 +1267,7 @@ Choose a single contrast on the screen and reserve fresh deals for confirmation.
 
 Publish the pre-play protocol and blocked-run report for experiment review.
 The evaluator remains pending MTG-677 and MTG-693 on `main`.
+
+For the integrated run, use the declared owned mini-r2 pool with the MLX
+extra for the pinned width-64 policy. Etude 0.5.3 stores the USD 15 ceiling
+with `etude limit set search_world_sampling --max-usd 15`.

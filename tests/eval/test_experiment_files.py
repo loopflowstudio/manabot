@@ -220,9 +220,8 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
 ]
 
 
-# Claude and Qwen need hosted-player support (EXP-70). World sampling needs
-# batched search and unified inference (MTG-677 and MTG-693).
-NOT_YET_RUNNABLE = {"llm_claude", "llm_qwen", "search_world_sampling"}
+# Claude and Qwen need hosted-player support (EXP-70).
+NOT_YET_RUNNABLE = {"llm_claude", "llm_qwen"}
 
 
 def _name(module: ModuleType) -> str:
@@ -251,6 +250,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "mana_taps",
         "opponent_memory",
         "search_sweep",
+        "search_world_sampling",
         "seat_comparison",
         "tla_aligned_bf16",
         "tla_compile",
