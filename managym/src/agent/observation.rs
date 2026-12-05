@@ -279,6 +279,9 @@ pub struct CastPermissionData {
     /// "You may play": a land face may be played. Otherwise only spells are cast.
     #[serde(default)]
     pub play_lands: bool,
+    /// "Pay life equal to its mana value rather than pay its mana cost."
+    #[serde(default)]
+    pub pay_life: bool,
     /// What must hold for the player to use it ("you control a Wizard").
     #[serde(default)]
     pub condition: Option<String>,

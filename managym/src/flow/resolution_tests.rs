@@ -724,7 +724,7 @@ fn counter_spell_cannot_affect_an_ability() {
         intervening_if: None,
         inline_effects: Some(vec![Effect::Counter {
             what: ObjectSelector::Target(TargetSpec::spell()),
-            exile: false,
+            exile_if: None,
         }]),
         acquired: None,
         x: 0,
@@ -760,7 +760,7 @@ fn counter_ability_counters_an_ability_and_cannot_target_a_spell() {
         PlayerId(0),
         vec![Effect::Counter {
             what: ObjectSelector::Target(spec.clone()),
-            exile: false,
+            exile_if: None,
         }],
         vec![Target::StackAbility(ability)],
         vec![0],
@@ -1628,7 +1628,7 @@ fn delayed_lifetime_countered_first_occurrence_does_not_rearm() {
         PlayerId(1),
         vec![Effect::Counter {
             what: ObjectSelector::Target(TargetSpec::ability()),
-            exile: false,
+            exile_if: None,
         }],
         vec![Target::StackAbility(ability)],
         vec![0],

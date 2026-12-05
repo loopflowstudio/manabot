@@ -5380,7 +5380,7 @@ fn itll_quench_ya() -> CardDefinition {
             subtypes: vec!["Lesson".into()],
             spell_effects: vec![Effect::CounterUnlessPays {
                 cost: PaymentCost::Mana(ManaCost::parse("{2}")),
-                exile: false,
+                exile_if: None,
             }],
             targeting: vec![TargetRequirement::one(TargetSpec::spell())],
             text_box: text_box.into(),
@@ -8416,7 +8416,7 @@ fn sokka_s_haiku() -> CardDefinition {
                     requirement: TargetRequirement::one(TargetSpec::spell()),
                     effects: vec![Effect::Counter {
                         what: ObjectSelector::Target(TargetSpec::spell()),
-                        exile: false,
+                        exile_if: None,
                     }],
                 },
                 Effect::draw_cards(EffectValue::Fixed(1)),

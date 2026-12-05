@@ -122,6 +122,9 @@ pub enum PlayCost {
     WaterbendManaValue,
     /// Read from the printing occupying a face-down foretell slot.
     Foretell,
+    /// "Pay life equal to its mana value rather than pay its mana cost"
+    /// (CR 118.9, 119.4). Additional costs and cost increases still apply.
+    PayLifeManaValue,
 }
 
 impl PlayCost {

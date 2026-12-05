@@ -955,6 +955,14 @@ pub(crate) enum EventBinding {
     Countered {
         #[serde(serialize_with = "crate::state::game_object::exact")]
         by: Option<ObjectId>,
+        /// The countered spells the instruction itself sends to exile
+        /// ("exile it instead", CR 614.1a): only their exile arrivals are
+        /// "that card". A spell some other replacement exiles is not one.
+        #[serde(
+            skip_serializing_if = "Vec::is_empty",
+            serialize_with = "crate::state::game_object::exact"
+        )]
+        exiled: Vec<ObjectId>,
     },
     /// A Destroy instruction, including when its zone moves end in exile.
     Destroyed,

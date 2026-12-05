@@ -3465,7 +3465,7 @@ fn countersculpt() -> CardDefinition {
             ]))],
             spell_effects: [Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec::spell()),
-                exile: false,
+                exile_if: None,
             }]
             .into_iter()
             .chain(Effect::empower_jace(1))
@@ -7461,7 +7461,7 @@ fn icy_reception() -> CardDefinition {
                     requirement: TargetRequirement::one(target),
                     effects: vec![Effect::CounterUnlessPays {
                         cost: PaymentCost::Mana(ManaCost::parse("{3}")),
-                        exile: false,
+                        exile_if: None,
                     }],
                 }],
                 vec![Effect::until_end_of_turn(
@@ -7516,7 +7516,7 @@ fn precise_redaction() -> CardDefinition {
                     colors_any: vec![Color::White, Color::Black],
                     ..Default::default()
                 })),
-                exile: false,
+                exile_if: None,
             }],
             text_box: "Counter target white or black spell.".into(),
             ..Default::default()
@@ -8430,7 +8430,7 @@ fn theorix_charm() -> CardDefinition {
                     )),
                     effects: vec![Effect::CounterUnlessPays {
                         cost: PaymentCost::Mana(ManaCost::parse("{2}")),
-                        exile: false,
+                        exile_if: None,
                     }],
                 }],
                 vec![Effect::until_end_of_turn(

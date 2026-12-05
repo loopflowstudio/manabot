@@ -1058,6 +1058,20 @@ fn with_indefinite_article(phrase: &str) -> String {
     format!("{article} {phrase}")
 }
 
+/// "If [a matching] spell is countered this way, exile it instead ..."
+fn countered_exile_description(exile_if: Option<&CardPredicate>) -> String {
+    match exile_if {
+        None => String::new(),
+        Some(predicate) if *predicate == CardPredicate::default() => {
+            ". If it is countered this way, exile it instead of putting it into its owner's graveyard".into()
+        }
+        Some(predicate) => format!(
+            ". If {} is countered this way, exile it instead of putting it into its owner's graveyard",
+            with_indefinite_article(&predicate_description(predicate, "spell"))
+        ),
+    }
+}
+
 pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     let CardPredicate {
         source_relation,
@@ -2530,6 +2544,11 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                     Some(ManaSpending::AnyType) => ", spending mana as though it were mana of any type",
                     None => "",
                 };
+                let spending = match terms.cost {
+                    PlayCost::WithoutPayingManaCost => format!(" without paying its mana cost{spending}"),
+                    PlayCost::PayLifeManaValue => format!("{spending}. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost"),
+                    _ => spending.into(),
+                };
                 match (!terms.predicate.is_default()).then_some(&terms.predicate) {
                     Some(spells) => format!(
                         "You may cast {} from among {} {window}{condition}{spending}",
@@ -2695,7 +2714,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         DealDamage { amount: EffectValue::TargetDivision, what, by: None } => format!("Deal divided damage to {}",selector_description(triggering, what)),
         DealDamage { amount: EffectValue::Fixed(amount), what, by: None } => format!("Deal {amount} damage to {}",selector_description(triggering, what)),
         DealDamage { amount, what, by: None } => format!("Deal X damage to {}, where X is {}",selector_description(triggering, what),value_description(triggering, amount)),
-        Counter { what, exile } => format!("Counter {}{}", selector_description(triggering, what), if *exile { ". If it is countered this way, exile it instead of putting it into its owner's graveyard" } else { "" }),
+        Counter { what, exile_if } => format!("Counter {}{}", selector_description(triggering, what), countered_exile_description(exile_if.as_ref())),
         DrawCards { who: PlayerSelector::You, count } => format!("Draw {} cards", value_description(triggering, count)),
         DrawCards { who, count } => format!("{} draws {} cards", player_description(who), value_description(triggering, count)),
         LoseLife { player, amount } => format!("{} loses {} life",player_description(player),value_description(triggering, amount)),
@@ -2739,7 +2758,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         RevealLibraryTop => "Reveal the top card of your library".into(),
         PutTopCardsInHand { count } => format!("Put the top {count} cards of your library into your hand"),
         Learn => "Learn: you may reveal a Lesson you own from outside the game and put it into your hand, or discard a card to draw a card, or decline".into(),
-        CounterUnlessPays { cost, exile } => format!("Counter the spell unless its controller pays {}{}",payment_description(cost), if *exile { ". If it is countered this way, exile it instead of putting it into its owner's graveyard" } else { "" }),
+        CounterUnlessPays { cost, exile_if } => format!("Counter the spell unless its controller pays {}{}",payment_description(cost), countered_exile_description(exile_if.as_ref())),
         TargetCreaturesDealPowerDamageToLastTarget => "Each chosen creature except the last target deals damage equal to its power to the last target".into(),
         Earthbend { count, what } => { let count = value_description(triggering, count); format!("Earthbend {count} {}: it becomes a 0/0 creature with haste that's still a land; put {count} +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped",selector_description(triggering, what)) },
         AddOneColorManaValue { amount, chosen_color, creature_purposes } => {
@@ -3176,7 +3195,7 @@ mod tests {
                 TargetSpec::ability_matching(StackAbilityKind::Triggered),
                 TargetSpec::spell_matching(CardPredicate::colorless()),
             ])),
-            exile: false,
+            exile_if: None,
         };
         let mind_twist = Effect::discard_at_random(
             ObjectSelector::TargetPlayersZone {

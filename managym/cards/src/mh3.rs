@@ -31,7 +31,7 @@ fn consign_to_memory() -> CardDefinition {
                     TargetSpec::ability_matching(StackAbilityKind::Triggered),
                     TargetSpec::spell_matching(CardPredicate::colorless()),
                 ])),
-                exile: false,
+                exile_if: None,
             }],
             text_box: text_box.into(),
             ..Default::default()

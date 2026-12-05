@@ -42,6 +42,7 @@ impl CastPermissionData {
             face_down: !grant.is_keyword(PlayKeyword::Foretold)
                 && game.is_face_down_in_exile(grant.object),
             play_lands: grant.terms.play_lands,
+            pay_life: grant.terms.cost == PlayCost::PayLifeManaValue,
             condition: grant.terms.condition.as_ref().map(|condition| {
                 crate::agent::ability_description::condition_text("permanent", condition)
             }),
@@ -87,18 +88,24 @@ struct PlayGrantExtension<'a> {
     condition: Option<&'a str>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     play_lands: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pay_life: bool,
 }
 
 impl<'a> PlayGrantTerms<'a> {
     pub(crate) fn of(grant: &'a CastPermissionData, viewer: i32) -> Self {
-        let extension =
-            (grant.prepared || grant.face_down || grant.condition.is_some() || grant.play_lands)
-                .then_some(PlayGrantExtension {
-                    prepared: grant.prepared,
-                    face_down: grant.face_down,
-                    condition: grant.condition.as_deref(),
-                    play_lands: grant.play_lands,
-                });
+        let extension = (grant.prepared
+            || grant.face_down
+            || grant.condition.is_some()
+            || grant.play_lands
+            || grant.pay_life)
+            .then_some(PlayGrantExtension {
+                prepared: grant.prepared,
+                face_down: grant.face_down,
+                condition: grant.condition.as_deref(),
+                play_lands: grant.play_lands,
+                pay_life: grant.pay_life,
+            });
         Self {
             terms: (
                 grant.player_id == viewer,

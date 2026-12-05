@@ -1424,8 +1424,14 @@ impl<'a> Projection<'a> {
             }
         }
         match &batch.binding {
-            EventBinding::Countered { by } => {
-                self.field("bind result", &EventBinding::Countered { by: None });
+            EventBinding::Countered { by, .. } => {
+                self.field(
+                    "bind result",
+                    &EventBinding::Countered {
+                        by: None,
+                        exiled: Vec::new(),
+                    },
+                );
                 if let Some(source) = by {
                     self.object("countered by", *source);
                 }

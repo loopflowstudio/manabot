@@ -429,7 +429,7 @@ fn restricted_trigger_rejects_low_value_spell_and_counters_legal_spell() {
                 min_mana_value: Some(2),
                 ..Default::default()
             })),
-            exile: false,
+            exile_if: None,
         }],
         0,
     ));
@@ -462,7 +462,7 @@ fn departed_only_target_prevents_even_untargeted_gain_life() {
                     min_mana_value: Some(2),
                     ..Default::default()
                 })),
-                exile: false,
+                exile_if: None,
             },
             Effect::gain_life(7),
         ],
@@ -495,7 +495,7 @@ fn recast_spell_resolves_before_the_old_targeted_ability() {
                     min_mana_value: Some(2),
                     ..Default::default()
                 })),
-                exile: false,
+                exile_if: None,
             },
             Effect::gain_life(7),
         ],

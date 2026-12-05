@@ -1769,7 +1769,7 @@ fn confusticate_and_bebother() -> CardDefinition {
                 requirement: TargetRequirement::one(TargetSpec::spell()),
                 effects: vec![Effect::CounterUnlessPays {
                     cost: PaymentCost::Mana(ManaCost::parse("{4}")),
-                    exile: false,
+                    exile_if: None,
                 }],
             }],
             vec![Effect::draw_cards(2.into()), Effect::discard()],
@@ -3595,7 +3595,7 @@ fn sound_the_trumpets() -> CardDefinition {
         vec![
             Effect::Counter {
                 what: spell(),
-                exile: false,
+                exile_if: None,
             },
             Effect::If {
                 condition: Condition::compare(

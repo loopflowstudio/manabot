@@ -65,6 +65,8 @@ export interface CastPermission {
   face_down?: boolean;
   /** A land face may be played with it; otherwise it casts spells only. */
   play_lands?: boolean;
+  /** Casting with it pays life equal to mana value rather than the mana cost. */
+  pay_life?: boolean;
   /** What must hold to use it, such as "you control a Wizard". */
   condition?: string;
 }

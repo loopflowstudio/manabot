@@ -1852,7 +1852,7 @@ fn overcharged_amalgam() -> CardDefinition {
             requirement: TargetRequirement::one(TargetSpec::spell_or_ability()),
             effects: vec![Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec::spell_or_ability()),
-                exile: false,
+                exile_if: None,
             }],
         }])],
         format!("Flash\nFlying\n{EXPLOIT}\nWhen this creature exploits a creature, counter target spell, activated ability, or triggered ability."),
@@ -3210,7 +3210,7 @@ fn syphon_essence() -> CardDefinition {
                     what: ObjectSelector::Target(TargetSpec::spell_matching(
                         CardPredicate::creature_or_planeswalker(),
                     )),
-                    exile: false,
+                    exile_if: None,
                 },
                 Effect::create_tokens(BLOOD, 1),
             ],
@@ -6466,7 +6466,7 @@ fn geistlight_snare() -> CardDefinition {
             targeting: vec![TargetRequirement::one(TargetSpec::spell())],
             spell_effects: vec![Effect::CounterUnlessPays {
                 cost: PaymentCost::Mana(ManaCost::parse("{3}")),
-                exile: false,
+                exile_if: None,
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -6946,7 +6946,7 @@ fn wash_away() -> CardDefinition {
                 not_cast_from_owners_hand,
                 ..TargetSpec::spell()
             }),
-            exile: false,
+            exile_if: None,
         }]
     };
     cleave(

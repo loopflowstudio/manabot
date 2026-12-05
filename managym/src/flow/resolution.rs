@@ -1051,9 +1051,13 @@ impl Game {
         let Some(targets) = self.resolution_targets(&stacked, source) else {
             if let StackObject::Spell(spell) = stacked {
                 self.run_frame(EffectFrame {
-                    batch: Some(
-                        self.graveyard_batch(EventBinding::Countered { by: None }, [spell.object]),
-                    ),
+                    batch: Some(self.graveyard_batch(
+                        EventBinding::Countered {
+                            by: None,
+                            exiled: Vec::new(),
+                        },
+                        [spell.object],
+                    )),
                     completion: FrameCompletion::Continue,
                     ..EffectFrame::new(spell.controller, Vec::new())
                 });
@@ -1132,19 +1136,32 @@ impl Game {
     /// Counter a spell by an effect (CR 701.6a), putting it into `to` (its
     /// owner's graveyard unless the effect says otherwise); a spell that
     /// can't be countered stays on the stack (CR 101.2).
+    /// Counter `spells` (CR 701.6a). Each one `exile_if` matches as it is
+    /// on the stack goes to exile instead of its owner's graveyard.
     pub(crate) fn counter_spells(
         &self,
         spells: impl IntoIterator<Item = ObjectId>,
         by: Option<ObjectId>,
-        to: ZoneType,
+        exile_if: Option<&CardPredicate>,
+        asker: Asker<'_>,
     ) -> EventBatch {
-        self.event_batch(
-            EventBinding::Countered { by },
-            spells
-                .into_iter()
-                .filter(|object| self.spell_can_be_countered(*object))
-                .map(|object| self.zone_move_proposal(object, to, ZoneEntry::default())),
-        )
+        let mut exiled = Vec::new();
+        let events: Vec<_> = spells
+            .into_iter()
+            .filter(|object| self.spell_can_be_countered(*object))
+            .map(|object| {
+                let to = if exile_if.is_some_and(|predicate| {
+                    self.object_matches_predicate(object, predicate, asker)
+                }) {
+                    exiled.push(object);
+                    ZoneType::Exile
+                } else {
+                    ZoneType::Graveyard
+                };
+                self.zone_move_proposal(object, to, ZoneEntry::default())
+            })
+            .collect();
+        self.event_batch(EventBinding::Countered { by, exiled }, events)
     }
 
     fn spell_can_be_countered(&self, object: ObjectId) -> bool {
@@ -3181,20 +3198,20 @@ impl Game {
                 }
                 None
             }
-            Effect::Counter { what, exile } => {
+            Effect::Counter { what, exile_if } => {
                 if let (ObjectSelector::Target(_), Some(Target::StackAbility(ability))) =
                     (what, self.present_primary_target(frame))
                 {
                     self.counter_ability(ability, frame.source());
                     return None;
                 }
-                let to = if *exile {
-                    ZoneType::Exile
-                } else {
-                    ZoneType::Graveyard
-                };
-                frame.batch =
-                    Some(self.counter_spells(self.select(what, frame), frame.source(), to));
+                let batch = self.counter_spells(
+                    self.select(what, frame),
+                    frame.source(),
+                    exile_if.as_ref(),
+                    Asker::Frame(frame),
+                );
+                frame.batch = Some(batch);
                 None
             }
             Effect::BecomeCopy {
@@ -3989,7 +4006,7 @@ impl Game {
                     modes: modes.clone(),
                 })
             }
-            Effect::CounterUnlessPays { cost, exile } => {
+            Effect::CounterUnlessPays { cost, exile_if } => {
                 // CounterUnlessPays serves both chosen-target spells (It'll
                 // Quench Ya!) and ward's triggering spell or ability. No
                 // triggered ability with an optional spell target may use it,
@@ -4009,7 +4026,13 @@ impl Game {
                     Vec::new(),
                 );
                 payment.counters_on_decline = Some(target);
-                payment.exiles_countered = *exile;
+                // The spell cannot change while its controller decides.
+                payment.exiles_countered = match (target, exile_if) {
+                    (Target::StackSpell(spell), Some(predicate)) => {
+                        self.object_matches_predicate(spell, predicate, Asker::Frame(frame))
+                    }
+                    _ => false,
+                };
                 Some(payment.decision())
             }
             Effect::TargetCreaturesDealPowerDamageToLastTarget => {

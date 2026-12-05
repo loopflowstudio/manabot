@@ -553,7 +553,12 @@ impl Game {
                 let terms = &permission.terms;
                 let signature = RouteCast {
                     mana: self.casting_mana_cost_with_permission(object, cast, Some(permission)),
-                    additional: terms.additional_costs.clone(),
+                    additional: terms
+                        .additional_costs
+                        .iter()
+                        .cloned()
+                        .chain(permission.life_cost(spell))
+                        .collect(),
                     spending: terms.spending,
                     leave_stack: terms.leave_stack,
                     waterbend: terms.cost == PlayCost::WaterbendManaValue,
@@ -723,7 +728,14 @@ impl Game {
         let extra = permission
             .as_ref()
             .map_or(&[][..], |p| p.terms.additional_costs.as_slice());
-        let mut costs = spell.payment_costs().chain(extra).peekable();
+        let life = permission
+            .as_ref()
+            .and_then(|permission| permission.life_cost(spell));
+        let mut costs = spell
+            .payment_costs()
+            .chain(extra)
+            .chain(life.as_ref())
+            .peekable();
         if costs.peek().is_none() {
             return Vec::new();
         }

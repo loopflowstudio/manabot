@@ -1135,6 +1135,8 @@ class _Renderer:
             terms.append(f"cast for {_mana(permission.cost)}")
         elif permission.play_lands:
             terms.append("as a land play")
+        if permission.pay_life:
+            terms.append("paying life equal to mana value instead of the mana cost")
         if permission.flashback:
             terms.append("with flashback, exiling the spell when it leaves the stack")
         if permission.on_adventure:

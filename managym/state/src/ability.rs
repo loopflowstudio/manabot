@@ -65,7 +65,10 @@ impl Ability {
                 by: Actor::Opponent,
                 spell: None,
             },
-            effects: vec![Effect::CounterUnlessPays { cost, exile: false }],
+            effects: vec![Effect::CounterUnlessPays {
+                cost,
+                exile_if: None,
+            }],
         }
     }
 
@@ -2964,10 +2967,11 @@ pub enum Effect {
     /// target spec says what may be countered.
     Counter {
         what: ObjectSelector,
-        /// "If that spell is countered this way, exile it instead of
-        /// putting it into its owner's graveyard."
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
-        exile: bool,
+        /// "If [a matching] spell is countered this way, exile it instead
+        /// of putting it into its owner's graveyard" (CR 614.1a). Read
+        /// against the spell on the stack; `None` keeps the graveyard.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        exile_if: Option<CardPredicate>,
     },
     /// The selected players draw in APNAP order (CR 121.2c).
     DrawCards {
@@ -3152,8 +3156,8 @@ pub enum Effect {
         cost: PaymentCost,
         /// "If that spell is countered this way, exile it instead of
         /// putting it into its owner's graveyard." (Syncopate)
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
-        exile: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        exile_if: Option<CardPredicate>,
     },
     /// Allies at Last: all chosen targets except the last each deal damage
     /// equal to their power to the last target. Targeting is declared on

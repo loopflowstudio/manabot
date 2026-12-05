@@ -595,7 +595,7 @@ fn runescale_stormbrood() -> CardDefinition {
                 max_mana_value: Some(2),
                 ..Default::default()
             })),
-            exile: false,
+            exile_if: None,
         }],
         ..Default::default()
     };

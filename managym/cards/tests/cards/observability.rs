@@ -1182,7 +1182,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::deal_damage(value(), ObjectSelector::Target(target())),
         Effect::Counter {
             what: ObjectSelector::Target(TargetSpec::spell()),
-            exile: true,
+            exile_if: Some(CardPredicate::default()),
         },
         Effect::DrawCards {
             who: PlayerSelector::Accepting,
@@ -1269,7 +1269,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::choose_one(vec![draw(), vec![Effect::discard()]]),
         Effect::CounterUnlessPays {
             cost: PaymentCost::Mana(ManaCost::parse("{2}")),
-            exile: true,
+            exile_if: Some(CardPredicate::default()),
         },
         Effect::TargetCreaturesDealPowerDamageToLastTarget,
         Effect::Earthbend {

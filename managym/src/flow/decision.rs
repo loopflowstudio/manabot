@@ -2082,13 +2082,18 @@ impl Game {
             | EventBinding::Combat
             | EventBinding::OwnSacrifices
             | EventBinding::Exploit { .. } => {}
-            EventBinding::Countered { by } => {
+            EventBinding::Countered { by, ref exiled } => {
+                frame.moved.clear();
                 for (event, result) in batch.events.iter().zip(results) {
-                    if let super::proposed_event::ProposedEvent::ZoneMove { object_id, .. } =
-                        event.event
+                    if let super::proposed_event::ProposedEvent::ZoneMove {
+                        object_id, to, ..
+                    } = event.event
                     {
                         if result.committed {
                             self.emit(GameEvent::SpellCountered { object_id, by });
+                            if to == ZoneType::Exile && exiled.contains(&object_id) {
+                                frame.moved.extend(result.arrivals());
+                            }
                         }
                     }
                 }
@@ -3392,13 +3397,14 @@ impl Game {
                 }
                 match payment.counters_on_decline {
                     Some(Target::StackSpell(object_id)) => {
-                        let to = if payment.exiles_countered {
-                            ZoneType::Exile
-                        } else {
-                            ZoneType::Graveyard
-                        };
-                        suspended.frame.batch =
-                            Some(self.counter_spells([object_id], suspended.frame.source(), to));
+                        let always = crate::state::predicate::CardPredicate::default();
+                        let batch = self.counter_spells(
+                            [object_id],
+                            suspended.frame.source(),
+                            payment.exiles_countered.then_some(&always),
+                            Asker::Rules,
+                        );
+                        suspended.frame.batch = Some(batch);
                     }
                     Some(Target::StackAbility(id)) => {
                         self.counter_ability(id, suspended.frame.source())

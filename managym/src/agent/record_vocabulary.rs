@@ -432,6 +432,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         "prepared",
         "face_down",
         "play_lands",
+        "pay_life",
         "condition",
         "choosing_from",
         "training",

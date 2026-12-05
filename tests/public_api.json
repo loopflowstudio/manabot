@@ -1568,6 +1568,9 @@
           "own_turn_only": {
             "kind": "attribute"
           },
+          "pay_life": {
+            "kind": "attribute"
+          },
           "play_lands": {
             "kind": "attribute"
           },

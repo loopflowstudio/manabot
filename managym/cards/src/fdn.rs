@@ -2943,7 +2943,7 @@ fn refute() -> CardDefinition {
             spell_effects: vec![
                 Effect::Counter {
                     what: ObjectSelector::Target(TargetSpec::spell()),
-                    exile: false,
+                    exile_if: None,
                 },
                 Effect::draw_cards(1.into()),
                 Effect::discard(),

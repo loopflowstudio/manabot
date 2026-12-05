@@ -36,7 +36,7 @@ fn negate() -> CardDefinition {
                 what: ObjectSelector::Target(TargetSpec::spell_matching(
                     CardPredicate::noncreature(),
                 )),
-                exile: false,
+                exile_if: None,
             }],
             text_box: "Counter target noncreature spell.".into(),
             ..Default::default()
