@@ -2,75 +2,77 @@
 
 <p><strong>Area:</strong> managym's state-based action check (<code>flow/sba.rs</code>) and the damage facts it reads
 off <code>Permanent</code>, as used by every game runner, search fork and Academy session on one engine build.
-<strong>Stage:</strong> plan review. The branch holds only the plan commit; no engine code has changed.</p>
+<strong>Stage:</strong> built review of the implementation pass.</p>
 
-<p><strong>Verdict:</strong> the plan patches the right concept in the right place. Three plan edits were applied
-(test placement, one unreachable rationale, a test that could not compile where it was planned). Nothing blocks
-implementation and nothing irreversible is at stake.</p>
+<p><strong>Verdict: advance.</strong> The code now gives CR 704.5h's record the lifetime the rule gives it. The plan
+carries no review targets; the five <code>cr_704_5h</code> tests pass on this checkout, and each one stages the
+scenario its name cites. No finding blocks the outcome; three notes wait for ship-review.</p>
 
 <h2>Domain vs code concepts</h2>
 
 <table>
-  <thead><tr><th>Domain (CR)</th><th>Code today</th><th>Match?</th></tr></thead>
+  <thead><tr><th>Domain (CR)</th><th>Code at HEAD</th><th>Match?</th></tr></thead>
   <tbody>
     <tr>
       <td>704.5g: damage <em>marked</em> on a creature, removed at cleanup (514.2)</td>
       <td><code>Permanent::damage</code>, cleared by <code>Game::clear_damage</code> at cleanup</td>
-      <td>Matches.</td>
+      <td>Matches. Untouched by this change.</td>
     </tr>
     <tr>
       <td>704.5h: dealt damage by a deathtouch source <em>since the last time state-based actions were checked</em></td>
-      <td><code>Permanent::deathtouch_damage</code>, set by <code>mark_damage</code>, cleared only with the marked damage</td>
-      <td><strong>Mismatch.</strong> The code gives a per-check fact the lifetime of a per-turn fact.</td>
+      <td><code>Permanent::deathtouch_damage</code>, set by <code>mark_damage</code> on positive damage, expired by
+      <code>TrackedState::clear_deathtouch_damage</code> in the batch that reads it</td>
+      <td><strong>Now matches.</strong> Before this branch the record lived until cleanup.</td>
     </tr>
     <tr>
       <td>704.5b: drew from an empty library <em>since the last check</em></td>
       <td><code>Player::drew_when_empty</code>, read then cleared in <code>commit_state_based_losses</code></td>
-      <td>Matches, and is the precedent the plan copies.</td>
+      <td>Matches. The two since-the-last-check facts each expire where they are read.</td>
     </tr>
     <tr>
       <td>One check = one simultaneous batch (704.3), legend choices included</td>
       <td><code>perform_state_based_actions</code> → (optional <code>Decision::LegendRule</code>) → <code>perform_state_based_batch</code></td>
-      <td>Matches. Every caller (<code>stabilize_before_priority</code>, <code>finish_sbas_before</code>, the legend continuation) funnels into the batch, so it is the single owner of "a check happened".</td>
+      <td>Matches. <code>has_lethal_damage</code> has one caller, in the batch, so the batch is the single owner of "a check happened".</td>
     </tr>
   </tbody>
 </table>
 
-<h2>Biggest mismatch and recommendation</h2>
+<h2>Biggest mismatch, closed</h2>
 
 <lf-component name="before-after">
   <slot name="before">
-    <p><strong>Today:</strong> the record outlives the check that read it. An indestructible creature that takes
-    1 deathtouch damage carries a hidden destruction obligation until cleanup; if its indestructible source leaves
-    later in the turn, a later check destroys it.</p>
+    <p><strong>Base:</strong> the record outlived the check that read it. An indestructible creature dealt 1
+    deathtouch damage carried a hidden destruction obligation until cleanup; losing indestructible later in the turn
+    destroyed it.</p>
     <lf-file path="managym/src/flow/statics.rs" lines="2614-2631"></lf-file>
   </slot>
   <slot name="after">
-    <p><strong>Proposed (plan, not yet code):</strong> the batch that reads the record consumes it, for every live
-    permanent, after candidate discovery and before the death events run.</p>
-    <pre><code>// in Game::perform_state_based_batch, after the discovery block drops `board`
-// CR 704.5h considers deathtouch damage only since the previous check.
-self.state.clear_deathtouch_damage();</code></pre>
-    <p>Marked damage (<code>Permanent::damage</code>) is untouched and still destroys under 704.5g on any later check.</p>
+    <p><strong>HEAD:</strong> the batch consumes the record for every live permanent, after candidates are bound and
+    before their death events run.</p>
+    <lf-diff path="managym/src/flow/sba.rs" lines="258-266"></lf-diff>
   </slot>
 </lf-component>
 
-<p>The discovery site the clear follows:</p>
-<lf-file path="managym/src/flow/sba.rs" lines="213-218"></lf-file>
+<p>The writer and the new expiry. Neither advances a <code>Revisions</code> counter, the same as the neighbouring damage
+writes, and the expiry reports a write only when a record was set:</p>
+<lf-diff path="managym/src/flow/game.rs" lines="1100-1123"></lf-diff>
 
-<p>Why the batch, and why this point in it, holds up:</p>
-<ul>
-  <li><strong>Legend-rule suspension.</strong> <code>perform_state_based_actions</code> returns <code>Pending</code> before the batch
-  runs, so the record survives the choice and the same simultaneous batch still destroys the damaged creature.
-  <code>drew_when_empty</code> clears earlier only because its reader runs earlier; the two "since the last check" facts
-  each expire where they are read. That is one rule in two places, forced by the suspension, and worth one comment
-  beside the new call rather than a shared helper.</li>
-  <li><strong>Bound candidates.</strong> Destruction candidates are fixed into an <code>EventBinding::Deaths</code> batch
-  before the clear. A batch paused on a replacement choice resumes its frame; it never rediscovers candidates, so
-  clearing every record (candidates included) loses nothing.</li>
-  <li><strong>Not a performed action.</strong> Expiring the record does not set <code>performed</code>, so an indestructible
-  survivor leaves the check <code>Stable</code> and cleanup grants no extra priority.</li>
-</ul>
+<p>What the placement buys, each pinned by a directed test:</p>
+<table>
+  <thead><tr><th>Property</th><th>Test</th></tr></thead>
+  <tbody>
+    <tr><td>A survivor that later loses indestructible stays; a second 1-point deathtouch hit on the 3/3 destroys it</td>
+      <td><code>cr_704_5h_deathtouch_record_expires_at_the_sba_check</code> (Fynn + Bite Down on Hill Giant)</td></tr>
+    <tr><td>The grantor dies in batch 1; batch 2 does not destroy the creature it protected</td>
+      <td><code>cr_704_5h_indestructible_grantor_dies_in_the_same_batch</code> (The Walls of Ba Sing Se)</td></tr>
+    <tr><td>The record survives the legend-rule suspension, so the same simultaneous batch still destroys</td>
+      <td><code>cr_704_5h_deathtouch_waits_for_the_legend_choice</code></td></tr>
+    <tr><td>The scan covers permanents that are not creatures at the check</td>
+      <td><code>cr_704_5h_deathtouch_expires_if_the_permanent_is_not_a_creature_at_the_check</code></td></tr>
+    <tr><td>Expiring is not a performed action: the check returns <code>Stable</code>; zero damage sets no record</td>
+      <td><code>flow::sba::tests::cr_704_5h_expiring_the_record_is_not_a_state_based_action</code></td></tr>
+  </tbody>
+</table>
 
 <h3>Reference engines</h3>
 <table>
@@ -84,65 +86,48 @@ self.state.clear_deathtouch_damage();</code></pre>
       <td>Only at end of turn and <code>removeAllDamage</code>: the same stale record.</td></tr>
   </tbody>
 </table>
-<p>All three keep a per-object boolean, so the plan's representation has full precedent; Phase alone has the
-per-check lifetime, and the plan matches it. managym may clear candidates' records too because its batch is bound
+<p>All three keep a per-object boolean, so the representation has full precedent; Phase alone has the
+per-check lifetime, and managym now matches it. managym may clear candidates' records too because its batch is bound
 before the clear (above).</p>
 
 <h2>What the fix settles beyond the rule</h2>
 <ul>
-  <li><strong>The observability claim becomes true.</strong> <code>deathtouch_damage</code> is classified
-  <code>Seen::Transient</code> ("state-based actions destroy the creature before priority"). Today that is false for an
-  indestructible survivor: the policy acts with a hidden obligation it cannot see. After the fix no player holds
-  priority with the record set. The rationale string should say the record is consumed by the check, not that the
-  creature is destroyed.
-  <lf-file path="managym/cards/tests/cards/observability.rs" lines="207-210"></lf-file></li>
-  <li><strong>Fewer distinct states.</strong> Two settled boards that differed only by a stale record hashed
-  differently and behaved differently. They now collapse, which is what search transposition wants.</li>
+  <li><strong>The observability claim is true now.</strong> <code>deathtouch_damage</code> is <code>Seen::Transient</code>
+  because no player holds priority with the record set; the rationale string says the check consumes it.
+  <lf-diff path="managym/cards/tests/cards/observability.rs"></lf-diff></li>
+  <li><strong>Fewer distinct states.</strong> Two settled boards that differed only by a stale record hashed and behaved
+  differently. They now collapse. The frozen conformance digests did not move.</li>
 </ul>
 
 <h2>Findings and open questions</h2>
 
-<lf-component name="decision" id="f1" title="1. The audit test belongs with CR 704.5h, and duplicates a planned test" recommendation="Fix here">
-  <p><em>This work; applied to the plan.</em> <code>audit_deathtouch_does_not_reapply_after_surviving_an_sba_check</code>
-  lives in <code>cr_608_resolution.rs</code> but pins 704.5h, and the planned "stable return and fresh deathtouch" test
-  rebuilds the same fixture. The plan now moves it to <code>cr_704_sba.rs</code> as a <code>cr_704_5h_*</code> test
-  and extends it with the fresh-damage tail, so the demo filter is one expression: <code>test(cr_704_5h)</code>.</p>
+<p>The three plan-stage fixes (test placement in <code>cr_704_sba.rs</code>, the in-crate <code>Stable</code> assertion,
+dropping the unreachable replacement-saver rationale) all landed as planned. What remains is below the bar and sits
+in the plan's <code>## Deferred findings</code>.</p>
+
+<lf-component name="decision" id="f1" title="1. Two guards hold one invariant (record implies damage &gt; 0)" recommendation="Drop">
+  <p><em>Note for ship-review, no cost now.</em> <code>mark_damage</code> now sets the record only for positive damage,
+  and <code>has_lethal_damage</code> still checks <code>&amp;&amp; permanent.damage &gt; 0</code>. Every writer that zeroes
+  damage also clears the record, so the reader guard is redundant. It is one comparison and matches the documented
+  <code>SetDamage(0)</code> contract; revisit when a card removes damage mid-resolution.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. The planned Stable-return assertion cannot live in rules_tests" recommendation="Fix here">
-  <p><em>This work; applied to the plan.</em> <code>perform_state_based_actions</code> and <code>SbaProgress</code> are
-  <code>pub(crate)</code>; the integration crate cannot call them. The plan now puts that one assertion in the
-  existing in-crate <code>mod tests</code> of <code>flow/sba.rs</code>.</p>
+<lf-component name="decision" id="f2" title="2. The record is invisible during the few decisions that precede its check" recommendation="Drop">
+  <p><em>Note (speculative).</em> A legend-rule or mid-resolution choice can be offered while a record is set. The viewer
+  sees marked damage but not its deathtouch origin. Walking two successive decisions: the damaged creature is on the
+  board at the choice and gone at the next priority, and no offered choice in the catalog changes that. No observation
+  change is warranted.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. &quot;A replacement saves a creature&quot; is not reachable in managym" recommendation="Fix here">
-  <p><em>This work; applied to the plan.</em> <code>pending_event</code> turns every destruction into its graveyard move;
-  the engine has no regeneration or stay-on-battlefield destroy replacement. The only survivors of a check are
-  indestructible creatures and permanents that are not creatures at the check. The plan's rationale now says so and
-  adds no machinery or test for a hypothetical saver.</p>
-  <lf-file path="managym/src/flow/proposed_event.rs" lines="1218-1228"></lf-file>
+<lf-component name="decision" id="f3" title="3. A recorded digest through an indestructible-plus-deathtouch board would move" recommendation="Drop">
+  <p><em>Note.</em> <code>Permanent</code> is part of the canonical state hash. None of the frozen manifests builds such a
+  board, so nothing moved. One that does later is a rules correction to re-record.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Two guards hold one invariant (record implies damage &gt; 0)" recommendation="Drop">
-  <p><em>Note for ship-review, no cost now.</em> The plan tightens <code>mark_damage</code> to
-  <code>deathtouch &amp;&amp; amount &gt; 0</code> while <code>has_lethal_damage</code> keeps
-  <code>&amp;&amp; permanent.damage &gt; 0</code>. Once writers own the invariant the reader guard is redundant, and CR 704.5h
-  itself has no marked-damage clause. Removing it would contradict the documented <code>SetDamage(0)</code> contract
-  only if a writer could zero damage without clearing the record, and none can. Left as planned; revisit when a card
-  removes damage mid-resolution.</p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="5. The record is invisible during the few decisions that precede its check" recommendation="Drop">
-  <p><em>Note (speculative).</em> A legend-rule choice or a mid-resolution choice can be offered while a record is set.
-  The policy sees marked damage but not that it came from deathtouch. Walking two successive decisions: the damaged
-  creature is on the board at the choice and gone at the next priority, and no offered choice in the current catalog
-  changes that outcome. No observation change is warranted; the Transient classification stands.</p>
-</lf-component>
-
-<lf-component name="decision" id="f6" title="6. Recorded digests through an indestructible-plus-deathtouch board will move" recommendation="Drop">
-  <p><em>Note.</em> <code>Permanent</code> is part of the canonical state hash. This is a rules fix, so a changed digest on
-  such a board is the correct result, not a compatibility break. The plan already runs
-  <code>semantic_conformance_tests</code>; any manifest that moves should be re-recorded, not worked around.</p>
+<lf-component name="decision" id="f4" title="4. Test fixtures write the record directly" recommendation="Drop">
+  <p><em>Note.</em> <code>mark_deathtouch_hit</code> in <code>cr_704_sba.rs</code> sets <code>damage</code> and the record on
+  the raw permanent because the integration crate cannot reach <code>TrackedState::mark_damage</code>. The headline
+  test deals its damage through real cards, so the writer path is covered end to end.</p>
 </lf-component>
 
 <p><strong>Considered and passed over:</strong> replacing the per-permanent flag with a drained per-check list on turn
