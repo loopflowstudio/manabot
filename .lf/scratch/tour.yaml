@@ -1,29 +1,21 @@
-at: 5a335aafc7d00bc2af3fa231c24584d5f9496b80
+at: 1307fd441a684b9760adee537125f5cca8fe49d8
 first:
   - path: experiments/reports/search_program.md
-    why: Replay evidence and why calibration needs a placement decision
-  - path: .lf/scratch/plan.md
-    why: Remaining calibration and confirmation after the placement change
-  - path: .lf/scratch/search-ladder/w64-calibration-3.json
-    why: Three proposed budgets, quoted on the original L4
-  - path: .lf/scratch/search-ladder/
-    why: Matched-source declarations for the previous screens
-  - path: .lf/scratch/questions.md
-    why: Held member IDs, readback commands, and placement constraints
-  - path: experiments/AGENTS.md
-    why: Extend calibration from the exact held scorer
+    why: Observed L4 timings and the separate G4 ladder
   - path: docs/evaluation.md
-    why: Chooser registration and held-run workflow
+    why: Register a chooser and calibrate against raw
   - path: experiments/search_ladder.py
-    why: Deployment pins, held-run labels, pairing and calibration
+    why: Join held tournaments to the exact launcher allocation
   - path: manabot/eval/search_benchmark.py
-    why: Crossed native play, retained offers, and replay receipts
-  - path: managym/search.py
-    why: Measure omitted offers on saturated rollout rows
+    why: Bind decision timings, replay, and retries to execution
+  - path: manabot/sim/search/flat_mirror.py
+    why: Shared flat search without sharing offer contracts
+  - path: experiments/search_filtering.py
+    why: Historical full-offer adapter preserves its retained row schema
   - path: manabot/sim/search/mirror_tree.py
-    why: Use the same fixed action layout in trees
+    why: Native search threads do not set forward batch size
   - path: tests/eval/test_search_benchmark.py
-    why: Changed scorer, paired estimates, exact panels, over-cap fixtures
-  - path: tests/model/test_torch_compile.py
-    why: Reproduce the original Dynamo failure on CPU
+    why: Stored calibration, identical retry names, native threads and deadlines
+  - path: .lf/scratch/plan.md
+    why: Remaining G4 probe, screen and confirmation order
 hide: []

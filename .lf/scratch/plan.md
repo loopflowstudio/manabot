@@ -159,16 +159,11 @@ and API/boundary checks. Keep them passing. The next review passes when:
    `evals-6ec07af45d4b`, `evals-9d3be3b31347`); w64 flat-128 0.2125 s and
    tree-512 0.2796 s read (`4b3f2c3a62`, `5a335aafc7`). Concept review 3
    `404dc90f78`.
-9. **Next: placement-bound harness, offline (T1–T8).** Sync onto main; land
-   placement/thread identity and plumbing, the calibratable external example,
-   the skip flag, deadline diagnostics, the shared flat computation and the
-   report corrections in one local pass. Low-load only: edits, Ruff, public API
-   check, fast in-process tests with thread env capped at 1; no worker-spawning
-   discovery tests, no `verify_plan.py`, no local benchmarks (defer those to CI).
-   Read the terminal state of the L4 w384l8 group `evals-9d3be3b31347` and
-   record its complete members as L4 evidence. Teaches: whether the synced
-   scorer still admits both pins.
-10. **G4 probes and screens (remote).** Freeze the synced scorer. On
+9. Placement-bound timing, external raw screen, explicit skips, deadline
+   evidence and shared flat computation (`e15714ab5d`); physically scoped
+   Etude retries that preserve an original failure even when the member name
+   repeats (`1307fd441a`).
+10. **Next: G4 probes and screens (remote).** Freeze the synced scorer. On
     `colab-g4-s8`, workers=1, threads=1, max_hours ≤ 16: one replay-verified
     deal per width exercising raw, flat, tree (include w384 flat-20 at seed
     41104), measure throughput and peak memory, price, then an exact 16-deal G4
@@ -203,6 +198,14 @@ and API/boundary checks. Keep them passing. The next review passes when:
   (flat-316/512, tree-941) quoted at 4.5 h / USD 2.25, not submitted and not
   applicable to G4. Etude last reported ~USD 2.57 committed of USD 20 with the
   w384l8 reservation active (commitment, not settled spend).
+- Pass 9 (base `42703e2c1a`): Ruff and public API (10.2 s) passed. Focused
+  search and mirror tests passed 27 / 1 deselected (32.7 s), the two deadline
+  tests and package-boundary file passed 53 (112.2 s), and the final scoped
+  reader/calibration regression selection passed 10 (7.7 s). On the held
+  w384l8 flat-122 member, the SQL plan kept environment, run and match filters
+  and read 16 complete deals. No local Etude worker, benchmark or rebuild.
+  Native rebuild, worker-spawning discovery and `verify_plan.py run --base
+  42703e2c1a` go to CI. G4 still needs replay-verified admission of both pins.
 
 ## Exclusions
 
