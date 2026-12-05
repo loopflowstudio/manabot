@@ -78,26 +78,22 @@ eager, chunk-wide preparation stays the one preparer.
   `TournamentRun` after a newer delivery for the same match. The report's
   scoring section has the same bytes as at the start of the pass.
 
-- Concept review `81bed69474` (of `38d9803430`): eager timing control met;
-  sealed scores and latest-delivery endpoint met; qualified preparation claim
-  met. One gap: `report(source=...)` (`experiments/tla_scene_throughput.py:518-615`)
-  reads the *current* run listing for each admission row's last Scene clock and
-  missing reason, so a checkpoint appended after sealing rewrites a historical
-  row (local replay: "183.00 s | No Scene raw milestone in the 5% window" became
-  "199.00 s | No recorded seating"). Seed 60903's published reason (last Scene
-  save at 93.5% of the u400 budget) depends on it.
+- **13** `ffe9fff8aa`/`a23f510afc` froze historical admission at Scene u500
+  and v11 u400 (`comparison_schedule(final_updates=...)`), so a checkpoint
+  appended after sealing no longer rewrites a row. Regression: resumed Scene
+  u505 at 199 s qualifies live while the sealed section stays byte-identical.
+  Pass-scoped verifier 240 tests passed (342.67 s); sealed Etude render matched
+  all 5,694 bytes; ruff passed. Full suite and public API check left to CI.
 
 ## Review targets
 
-- **Pass 13** `ffe9fff8aa` freezes the sealed admission history at Scene u500
-  and v11 u400 for both seeds. The regression adds a Scene u505 checkpoint
-  that qualifies in the live schedule and checks the entire sealed admission
-  section for exact equality.
-- The pass-scoped verifier from `c3475bcb28` passed 240 tests in 342.67 s,
-  including the development extension build. The sealed Etude CLI render
-  took 123.16 s and matched all 5,694 bytes of the prior render. All four
-  rendered tables match the published report. Ruff passed. The full suite
-  and public API check remain for CI.
+All met by concept review `ae98fd05c9` (of `a23f510afc`): historical admission
+frozen at the scored endpoints; published tables reproduce byte for byte from
+the named `TournamentRun` after a later delivery. No new in-scope finding; the
+w160l8 eager critic gap stays with MTG-744. Next: ship-review.
+
+Note for later steps: `.lf/scratch/plan.md` holds another Task's HOB 2 plan
+(MTG-706) inherited from `main`; this Task's notes are in `scratch/`.
 
 ### Incomplete strength point accepted (headless, for `ship-review`)
 
