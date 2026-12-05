@@ -52,8 +52,8 @@ Earlier uniform mirror search gained 12.5–17.4 points over a raw w13 policy ([
 All three scored stages delivered 100% of planned deal blocks with **zero missing games**, **zero non-finite timings or Q gaps**, and **208 of 208 games replayed to completion** with matching terminal winners:
 
 - **Calibration (`mini-r2`, MLX float32):** 4 / 4 deal blocks (16 games, 3,060 decisions, mean 191.2 decisions/game). Flat search skipped 52.8% of decisions at the 0.01 confidence floor; two-ply trees kept full support (0% skip).
-- **Screen (`mini-r2`, MLX float32):** 16 / 16 deal blocks (64 games, four contrasts × four deals).
-- **Confirmation (`colab-g4-s8` shared slot, eager CUDA float32):** 32 / 32 deal blocks (128 games, mean 181.4 decisions/game; both arms skipped 56% of decisions).
+- **Screen (`mini-r2`, MLX float32):** 16 / 16 deal blocks (64 games, four contrasts × four deals). Candidate vs. incumbent confidence-skip rates were 57.2% vs. 50.2% for strata, 56.1% vs. 51.9% for independent order, 0% vs. 0% for refresh, and 57.1% vs. 50.3% for one-pass weights.
+- **Confirmation (`colab-g4-s8` shared slot, eager CUDA float32):** 32 / 32 deal blocks (128 games, mean 181.4 decisions/game). Strata skipped 56.0% of decisions vs. 55.8% for uniform deals.
 
 ### 1. Does exact hand strata beat uniform physical deals at matched decision time?
 
