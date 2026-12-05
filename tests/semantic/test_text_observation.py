@@ -1481,6 +1481,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "restricted_mana": "Restricted mana for",
         "pooled_mana_classes": "Of the mana above",
         "spent_graveyard_types": "graveyard play this turn",
+        "combat_damage_sources": "Dealt combat damage this turn by",
         "hand_only_until": "Can cast spells only from hand",
         "effects": "Effect:",
     },

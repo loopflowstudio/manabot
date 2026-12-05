@@ -34,7 +34,49 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         balthier_and_fran(),
         cargo_ship(),
         freya_crescent(),
+        blitzball(),
     ]
+}
+
+fn blitzball() -> CardDefinition {
+    let text_box = "{T}: Add one mana of any color.\nGOOOOAAAALLL! — {T}, Sacrifice this artifact: Draw two cards. Activate only if an opponent was dealt combat damage by a legendary creature this turn.";
+    CardDefinition {
+        key: "fin.blitzball",
+        scryfall_id: "92f4ad73-42bf-45c0-8bb6-0b44043c81ef",
+        printed: PrintedCharacteristics {
+            name: "Blitzball".into(),
+            mana_cost: Some(ManaCost::parse("{3}")),
+            types: CardTypes::new([CardType::Artifact]),
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    effects: vec![Effect::any_color_mana()],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::source(How::Sacrificed),
+                    ],
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(2))],
+                    restrictions: ActivationRestrictions {
+                        condition: Some(Condition::DealtCombatDamageBy {
+                            who: Actor::Opponent,
+                            source: CardPredicate {
+                                supertype: Some("legendary".into()),
+                                ..CardPredicate::creature()
+                            },
+                        }),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn cargo_ship() -> CardDefinition {

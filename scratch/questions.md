@@ -561,3 +561,25 @@ live attempt and from disk. The public API snapshot matched.
   `CastSubtype("Equipment")`; "an artifact spell" uses
   `CastSpell(CardPredicate::card_type(Artifact))`, matching Powerstone-era
   precedent rather than adding `CastCardType`.
+
+## Slice 5 (Blitzball)
+
+- The damage-time snapshot is an `ObjectLki` (`snapshot_current_permanent`)
+  in `TurnState.combat_hit_sources`, not a bare `Arc<Characteristics>`: the
+  departed-object predicate matcher (`matches_departure`) already reads LKI,
+  so "legendary creature as it dealt damage" reuses one matcher. One snapshot
+  per distinct (player, appearance-as-it-was); cleared each turn; hashed in
+  `CanonicalTurn` and pinned in `interchangeable.rs`. It is a plain `Vec`
+  on `TurnState`, not a separate boxed field: empty vectors do not allocate.
+- Observation: `PlayerData.combat_damage_sources: Vec<(Option<i32>, bool)>`
+  on the damaged player (registry key, none face down; legendary then),
+  encoded as fact kind 23 `combat_damage_source` on the player row
+  (`source_definition`, `value`), not the planned relation kind 13: relation
+  rows have no legendary column, while fact rows join a player and a
+  definition already. `earlier_archive_layout` strips the kind with the other
+  unreleased FIN additions. Live sources also keep their per-permanent
+  `combat_damage_to_players`.
+- Not built as directed cases: prevented combat damage (holds by
+  construction: the snapshot is taken only where damage is dealt) and a
+  nonlegendary attacker that later becomes legendary (no FIN-cohort effect
+  grants legendary). Fold into Slice 7 cross-card checks if a card allows it.

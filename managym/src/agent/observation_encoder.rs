@@ -89,6 +89,10 @@ pub enum FactKind {
     ChosenName = 20,
     ChosenOpponent = 21,
     ChosenParity = 22,
+    /// A source that dealt a player combat damage this turn, joined to the
+    /// player, as it was then (CR 510.2): source_definition its shown
+    /// definition, value 1 if it was legendary.
+    CombatDamageSource = 23,
 }
 
 impl FactKind {
@@ -100,7 +104,7 @@ impl FactKind {
         }
     }
 
-    pub const ALL: [FactKind; 21] = [
+    pub const ALL: [FactKind; 22] = [
         FactKind::Counter,
         FactKind::AddedSubtype,
         FactKind::SetName,
@@ -122,6 +126,7 @@ impl FactKind {
         FactKind::ChosenName,
         FactKind::ChosenOpponent,
         FactKind::ChosenParity,
+        FactKind::CombatDamageSource,
     ];
 }
 
@@ -1003,6 +1008,18 @@ struct Fact {
 /// cards, agent permanents, opponent permanents).
 fn facts(obs: &Observation) -> Vec<Fact> {
     let mut out = Vec::new();
+    for player in [&obs.agent, &obs.opponent] {
+        for &(definition, legendary) in &player.combat_damage_sources {
+            out.push(Fact {
+                object: player.id,
+                kind: FactKind::CombatDamageSource,
+                id: 0,
+                detail: 0,
+                values: [i64::from(legendary), 0],
+                effect: Some((0, 0, definition)),
+            });
+        }
+    }
     let mut push = |object: i32, kind: FactKind, id: i32, value: i64| {
         out.push(Fact {
             object,
@@ -1426,8 +1443,11 @@ fn encode_facts(
                 .map(|n| Cell::Payload(n, fact.kind.payload_divisor())),
         );
         if let Some((duration, timestamp, source)) = fact.effect {
-            row[fact::DURATION] = Integer(duration);
-            row[fact::TIMESTAMP] = Integer(ranks[&timestamp]);
+            // Duration 0 is a definition reference without effect provenance.
+            if duration != 0 {
+                row[fact::DURATION] = Integer(duration);
+                row[fact::TIMESTAMP] = Integer(ranks[&timestamp]);
+            }
             row[fact::SOURCE_DEFINITION] = Integer(source.map_or(0, |key| i64::from(key) + 1));
         }
         row[fact::VALID] = Integer(1);
@@ -1799,6 +1819,7 @@ mod tests {
                 pooled_mana_classes: Vec::new(),
                 hand_only_until: None,
                 spent_graveyard_types: vec![],
+                combat_damage_sources: vec![],
                 counters: Default::default(),
                 hexproof: false,
                 no_maximum_hand_size: false,
@@ -1844,6 +1865,7 @@ mod tests {
                 pooled_mana_classes: Vec::new(),
                 hand_only_until: None,
                 spent_graveyard_types: vec![],
+                combat_damage_sources: vec![],
                 counters: Default::default(),
                 hexproof: false,
                 no_maximum_hand_size: false,

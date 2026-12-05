@@ -124,13 +124,22 @@ fn earlier_archive_layout(
     writer_schema: &str,
 ) -> PyResult<ObservationLayout> {
     // Every earlier writer predates the additional end step player column,
-    // the combat phase and end step turn columns and crew relations.
+    // the combat phase and end step turn columns, crew relations and combat
+    // damage source facts.
     let mut before_occurrences = layout.clone();
     let relations = before_occurrences.arrays.get_mut("relations").unwrap();
     relations.row_kinds.remove(&12);
     let kind = &mut relations.columns[relation::KIND].value;
     kind.kind = ValueKind::Category { size: 11 };
     kind.range = "1..11; 0 padding";
+    let facts = before_occurrences.arrays.get_mut("facts").unwrap();
+    facts
+        .row_kinds
+        .remove(&(FactKind::CombatDamageSource as u8));
+    facts.row_kind_names.remove("combat_damage_source");
+    facts.columns[fact::KIND].value.kind = ValueKind::Category {
+        size: FactKind::ChosenParity as u16,
+    };
     for key in ["agent_player", "opponent_player"] {
         truncate_columns(&mut before_occurrences, key, player::ADDITIONAL_END_STEPS)?;
     }

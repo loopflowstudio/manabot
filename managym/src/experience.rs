@@ -657,6 +657,10 @@ pub struct LegacyPlayerView {
     pub restricted_mana: Vec<LegacyRestrictedManaView>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spent_graveyard_types: Vec<(u32, String)>,
+    /// Each source that dealt this player combat damage this turn, as it was
+    /// then: its shown definition's registry key and whether it was legendary.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub combat_damage_sources: Vec<(Option<u32>, bool)>,
     /// Player id whose next turn ends this player's hand-only casting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hand_only_until: Option<u32>,

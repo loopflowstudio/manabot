@@ -677,6 +677,9 @@ class LegacyPlayerView(ProtocolModel):
     spent_graveyard_types: list[tuple[UInt32, str]] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
+    combat_damage_sources: list[tuple[UInt32 | None, bool]] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
     hand_only_until: UInt32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )

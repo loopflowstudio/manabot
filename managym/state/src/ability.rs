@@ -714,6 +714,14 @@ pub enum Condition {
     },
     /// Whether this exact battlefield incarnation has dealt combat damage.
     SourceDealtCombatDamage,
+    /// "if an opponent was dealt combat damage by a legendary creature this
+    /// turn": a matching player was dealt combat damage this turn by a source
+    /// that matched [source] as it dealt that damage (CR 510.2), whatever it
+    /// has become or wherever it has gone since.
+    DealtCombatDamageBy {
+        who: Actor,
+        source: CardPredicate,
+    },
     /// The spell or the spell that became this permanent was kicked (CR 702.33).
     Kicked,
     /// The entering or resolving spell was cast (not a copy), optionally from
@@ -1046,7 +1054,10 @@ impl Condition {
                 Needs::predicate(attachment).union(Needs::predicate(host))
             }
             Self::ControlsDistinctNamesAtLeast { predicate, .. }
-            | Self::CastThisTurn(predicate) => Needs::predicate(predicate),
+            | Self::CastThisTurn(predicate)
+            | Self::DealtCombatDamageBy {
+                source: predicate, ..
+            } => Needs::predicate(predicate),
             Self::YourTurn
             | Self::HasEnduringStory
             | Self::Always

@@ -149,6 +149,13 @@ impl Game {
                     self.state
                         .damage_history_mut()
                         .record_combat_player(source, player);
+                    if let Some(source) = self.snapshot_current_permanent(source) {
+                        self.state
+                            .record_combat_hit_source(super::turn::CombatHitSource {
+                                player,
+                                source,
+                            });
+                    }
                 }
 
                 self.emit(GameEvent::DamageDealt {

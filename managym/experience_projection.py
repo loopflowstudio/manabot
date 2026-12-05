@@ -483,6 +483,11 @@ def _serialize_player(
             if (spent := player.spent_graveyard_types)
             else {}
         ),
+        **(
+            {"combat_damage_sources": sources}
+            if (sources := player.combat_damage_sources)
+            else {}
+        ),
         **({"hexproof": True} if player.hexproof else {}),
         **({"no_maximum_hand_size": True} if player.no_maximum_hand_size else {}),
         **({"enduring_story": True} if player.enduring_story else {}),

@@ -1131,6 +1131,9 @@ class Player:
     restricted_mana: List[RestrictedMana]
     pooled_mana_classes: list[PooledManaClass]
     spent_graveyard_types: list[tuple[int, str]]
+    # Each source that dealt this player combat damage this turn, as it was
+    # then: its shown definition's registry key and whether it was legendary.
+    combat_damage_sources: list[tuple[Optional[int], bool]]
     hand_only_until: Optional[int]
     # Continuous effects on this player, in timestamp order.
     effects: list[ContinuousEffect]

@@ -2473,6 +2473,13 @@ impl Game {
                         history.noncombat_damage_taken > 0
                     })
             }
+            Condition::DealtCombatDamageBy {
+                who,
+                source: predicate,
+            } => self.state.turn.combat_hit_sources.iter().any(|hit| {
+                who.includes(controller, hit.player)
+                    && self.lki_matches_predicate(&hit.source, predicate, asker)
+            }),
             Condition::SourceDealtCombatDamage => {
                 source_permanent().is_some_and(|permanent| permanent.damage_history.dealt_combat())
             }

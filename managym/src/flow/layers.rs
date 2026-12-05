@@ -975,6 +975,7 @@ impl ReadSet {
             | Condition::PermanentLeftThisTurn { .. }
             | Condition::WarpedThisTurn { .. }
             | Condition::DealtNoncombatDamage { .. }
+            | Condition::DealtCombatDamageBy { .. }
             | Condition::PerformedThisTurn { .. }
             | Condition::SourceDealtCombatDamage => self.state.history = true,
             Condition::UnspentManaAtLeast { .. } => self.state.mana = true,

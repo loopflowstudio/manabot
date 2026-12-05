@@ -916,6 +916,7 @@ fn fact_row_kind(kind: FactKind) -> (&'static str, &'static str) {
         FactKind::ChosenName => ("chosen_name","id: chosen card name; value: 1"),
         FactKind::ChosenOpponent => ("chosen_opponent", "id: viewer-relative chosen opponent token; value: 1"),
         FactKind::ChosenParity => ("chosen_parity", "id: Parity::Odd or Parity::Even token; value: 1"),
+        FactKind::CombatDamageSource => ("combat_damage_source", "object: the damaged player; source_definition: the source's shown definition as it dealt combat damage this turn (0 face down); value: 1 if it was legendary then"),
         FactKind::SetName => ("set_name", "id: set-name token; value: 1"),
         FactKind::Keyword => ("keyword", "id: keyword token; value: 1"),
         FactKind::SetCreatureType => ("set_creature_type", "id: creature-type token; value: 1"),

@@ -1671,6 +1671,16 @@
     "toughness": "3",
     "type_line": "Creature — Dwarf Bard"
   },
+  "Blitzball": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{3}",
+    "name": "Blitzball",
+    "oracle_text": "{T}: Add one mana of any color.\nGOOOOAAAALLL! — {T}, Sacrifice this artifact: Draw two cards. Activate only if an opponent was dealt combat damage by a legendary creature this turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
+  },
   "Bloodchief Ascension": {
     "colors": [
       "B"

@@ -1051,6 +1051,16 @@ class _Renderer:
             for source, kind in player.spent_graveyard_types:
                 grantor = self.names.get(source, f"departed permanent {source}")
                 lines.append(f"Used {grantor}'s {kind} graveyard play this turn.")
+            for definition, legendary in player.combat_damage_sources:
+                source = (
+                    self.definition(definition)
+                    if definition is not None
+                    else "a face-down creature"
+                )
+                lines.append(
+                    f"Dealt combat damage this turn by {source}"
+                    f" ({'legendary' if legendary else 'nonlegendary'} then)."
+                )
             if player.hand_only_until is not None:
                 lines.append(
                     "Can cast spells only from hand, overriding permissions to cast "

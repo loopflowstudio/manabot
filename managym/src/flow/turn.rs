@@ -390,6 +390,15 @@ impl DamageHistory {
     }
 }
 
+/// A source as it dealt combat damage to a player (CR 510.2). "Was dealt
+/// combat damage by a legendary creature this turn" asks what the source was
+/// then, not what it has become or where it has gone (CR 608.2h).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct CombatHitSource {
+    pub player: PlayerId,
+    pub source: crate::state::game_object::ObjectLki,
+}
+
 /// Used once-per-turn grants, ordered by recipient so a viewer can read the
 /// count for one permanent without scanning the rest of the battlefield.
 #[derive(Clone, Debug, Default, serde::Serialize)]
@@ -499,6 +508,10 @@ pub struct TurnState {
     /// Positive damage to permanents and combat damage to players this turn.
     #[serde(skip_serializing_if = "DamageHistory::is_empty")]
     pub damage_pairs: DamageHistory,
+    /// Each distinct appearance of a source dealing combat damage to a
+    /// player this turn, in the order dealt.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub combat_hit_sources: Vec<CombatHitSource>,
     /// Sorted by exact battlefield appearance, incremented only at declaration commit.
     #[serde(
         skip_serializing_if = "Vec::is_empty",
@@ -693,6 +706,7 @@ impl TurnState {
             attacks_this_turn: Vec::new(),
             crewed_this_turn: Vec::new(),
             damage_pairs: Default::default(),
+            combat_hit_sources: Vec::new(),
             history: Default::default(),
             graveyard_arrivals: Vec::new(),
             ability_resolutions_this_turn: BTreeMap::new(),
@@ -913,6 +927,7 @@ impl TurnState {
         // Turn-scoped counters reset with the turn.
 
         self.damage_pairs.0.clear();
+        self.combat_hit_sources.clear();
         self.attacks_this_turn.clear();
         self.crewed_this_turn.clear();
         let history = std::mem::take(&mut self.history);

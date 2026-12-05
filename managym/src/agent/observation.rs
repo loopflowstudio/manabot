@@ -88,6 +88,11 @@ pub struct PlayerData {
     /// Public permanent incarnation and permanent type already played this turn.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spent_graveyard_types: Vec<(u32, crate::state::card::CardType)>,
+    /// Each source that dealt this player combat damage this turn, as it was
+    /// then: its shown definition's registry key (none face down) and
+    /// whether it was legendary (CR 510.2, 608.2h).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub combat_damage_sources: Vec<(Option<i32>, bool)>,
     /// No maximum hand size for the rest of the game (Spirit Water Revival).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_maximum_hand_size: bool,
@@ -1624,6 +1629,21 @@ impl Observation {
                         ..
                     } if *owner == player => Some((permanent_id.0, *kind)),
                     _ => None,
+                })
+                .collect(),
+            combat_damage_sources: game
+                .state
+                .turn
+                .combat_hit_sources
+                .iter()
+                .filter(|hit| hit.player == player)
+                .map(|hit| {
+                    let facts = &hit.source.battlefield;
+                    let definition = (!facts.face_down)
+                        .then(|| hit.source.definition_id.catalog_id())
+                        .flatten()
+                        .map(|definition| definition.0 as i32);
+                    (definition, facts.is_legendary)
                 })
                 .collect(),
             hand_only_until: game

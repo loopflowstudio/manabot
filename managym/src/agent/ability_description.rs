@@ -966,6 +966,12 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             agree(*who, "were", "was"),
             history_turn_text(*turn)
         ),
+        Condition::DealtCombatDamageBy { who, source } => format!(
+            "{} {} dealt combat damage by {} this turn",
+            actor_noun(*who),
+            agree(*who, "were", "was"),
+            with_indefinite_article(&predicate_description(source, "creature"))
+        ),
         Condition::SourceDealtCombatDamage => "this permanent has dealt combat damage".into(),
         Condition::AllOf(conditions) => conditions
             .iter()

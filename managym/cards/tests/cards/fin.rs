@@ -5,7 +5,7 @@ use crate::support::{
         move_to_hand, pin_top, plant_in_graveyard, set_counters, Scenario,
     },
     inspect::{
-        can_cast, card_of, counters_of, keywords, library, library_top, mode_labels, now,
+        can_cast, card_of, counters_of, hand, keywords, library, library_top, mode_labels, now,
         offered_cards, permanent, permanent_of, top_spell, zone_of,
     },
     play::{
@@ -1614,4 +1614,113 @@ fn freya_crescent_flying_own_turn_only_and_mana_pays_equipment_and_equip_only() 
         !keywords(&s, freya).has(Keyword::Flying),
         "no flying on the opponent's turn"
     );
+}
+
+fn blitzball_board() -> (Scenario, PermanentId) {
+    let mut s = five_color_setup(&[
+        "Blitzball",
+        "Freya Crescent",
+        "Gray Ogre",
+        "Vivi Ornitier",
+        "Lightning Strike",
+    ]);
+    let ball = s.force_permanent_on_battlefield(0, "Blitzball");
+    // Mana abilities are offered at priority only when mana can float.
+    s.game_mut().mana_floats[0] = ManaFloats::All;
+    (s, ball)
+}
+
+fn ready(s: &mut Scenario, player: usize, name: &str) -> PermanentId {
+    let creature = s.force_permanent_on_battlefield(player, name);
+    clear_summoning_sickness(s, creature);
+    creature
+}
+
+#[test]
+fn blitzball_taps_for_any_color_and_draws_only_after_a_legendary_combat_hit() {
+    let (mut s, ball) = blitzball_board();
+    let freya = ready(&mut s, 0, "Freya Crescent");
+    assert!(offers_ability(&mut s, ball, 0), "any-color mana");
+    assert!(!offers_ability(&mut s, ball, 1), "no combat damage yet");
+
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, freya);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.life(1), 19);
+    assert!(offers_ability(&mut s, ball, 1));
+    let seen = Observation::for_player(s.game(), PlayerId(0));
+    let freya_key = seen
+        .agent_permanents
+        .iter()
+        .find(|row| row.id == permanent(&s, freya).id.0 as i32)
+        .map(|row| row.registry_key)
+        .unwrap();
+    assert_eq!(
+        seen.opponent.combat_damage_sources,
+        [(Some(freya_key), true)]
+    );
+    assert!(seen.agent.combat_damage_sources.is_empty());
+    {
+        use managym::agent::observation_layout::fact;
+        let encoded = InputRows::read(&seen, &ObservationEncoderConfig::default()).unwrap();
+        let sources: Vec<_> = encoded
+            .rows("facts")
+            .into_iter()
+            .filter(|row| row[fact::KIND] == 23.)
+            .map(|row| (row[fact::SOURCE_DEFINITION], row[fact::VALUE]))
+            .collect();
+        assert_eq!(sources, [(freya_key as f32 + 1., 1.)]);
+    }
+
+    // Freya's damage-time characteristics still count after she leaves
+    // (CR 608.2h): the record is what dealt the damage, not what exists now.
+    let freya_object = permanent(&s, freya).object;
+    move_card(&mut s, freya_object, ZoneType::Graveyard);
+    assert!(offers_ability(&mut s, ball, 1));
+    let hand_before = hand(&s, 0).len();
+    let ball_object = permanent(&s, ball).object;
+    activate(&mut s, ball, 1);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), hand_before + 2);
+    assert_eq!(zone_of(&s, ball_object), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn blitzball_ignores_noncombat_nonlegendary_and_controller_damage() {
+    let (mut s, ball) = blitzball_board();
+    let vivi = ready(&mut s, 0, "Vivi Ornitier");
+    let ogre = ready(&mut s, 0, "Gray Ogre");
+    // Vivi, a legendary creature, deals noncombat damage to the opponent.
+    cast(&mut s, "Lightning Strike");
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), 16, "Vivi's ping and the Strike");
+    assert!(!offers_ability(&mut s, ball, 1), "noncombat damage");
+
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.life(1), 14);
+    assert!(!offers_ability(&mut s, ball, 1), "a nonlegendary attacker");
+    let _ = vivi;
+
+    // A legendary hit on player 0 unlocks player 1's Blitzball, not player 0's.
+    let their_ball = s.force_permanent_on_battlefield(1, "Blitzball");
+    let freya = ready(&mut s, 1, "Freya Crescent");
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, freya);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::PostcombatMain);
+    assert_eq!(s.life(0), 19);
+    let seen = Observation::for_player(s.game(), PlayerId(1));
+    assert_eq!(seen.opponent.combat_damage_sources.len(), 1);
+    assert!(offers_ability(&mut s, their_ball, 1));
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert!(!s.action_space().actions.iter().any(|action| {
+        matches!(action, Action::ActivateAbility { permanent, ability_index: 1, .. }
+            if *permanent == ball)
+    }));
 }

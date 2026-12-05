@@ -1256,6 +1256,14 @@ this information when its source leaves. V11 encodes each seat relative to
 the viewer on the permanent and stack rows. Steel Hellkite checks those
 players’ current nonlands and their mana values when its ability resolves.
 Each Hellkite can activate once per turn, including for X=0 before any hit.
+Each combat hit on a player also snapshots its source as it dealt the
+damage (CR 510.2) in `TurnState.combat_hit_sources`.
+`Condition::DealtCombatDamageBy { who, source }` matches that snapshot, so
+Blitzball's legendary attacker still counts after it dies or loses legendary
+status (CR 608.2h), and a creature that becomes legendary later does not. The
+damaged player's `combat_damage_sources` shows each source's definition (none
+face down) and legendary status then; v11 writes one `combat_damage_source`
+fact per entry on that player's row.
 Arcanis uses `ObjectSelector::ExactSource` to return the battlefield object
 that activated its ability. A zone change ends that identity. Avatar Destiny
 uses `ObjectSelector::This` to return the Aura from the graveyard after the

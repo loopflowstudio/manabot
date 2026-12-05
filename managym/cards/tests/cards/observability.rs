@@ -727,7 +727,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 14] {
 }
 
 /// Turn-scoped state. Per-player turn history reaches each player's row.
-fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 55] {
+fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 56] {
     let TurnState {
         player_controls: _,
         active_player: _,
@@ -743,6 +743,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 55] {
         attacks_this_turn: _,
         crewed_this_turn: _,
         damage_pairs: _,
+        combat_hit_sources: _,
         ability_resolutions_this_turn: _,
         extra_turns: _,
         beginning: _,
@@ -949,6 +950,10 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 55] {
         (
             "crewed_this_turn",
             Seen::Via("crewer and crewed Vehicle relation"),
+        ),
+        (
+            "combat_hit_sources",
+            Seen::Via("combat_damage_source facts on the damaged player's row"),
         ),
         (
             "ability_resolutions_this_turn",
@@ -1876,6 +1881,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::PerformedThisTurn { .. } => "Condition::PerformedThisTurn",
         Condition::DealtNoncombatDamage { .. } => "Condition::DealtNoncombatDamage",
         Condition::SourceDealtCombatDamage => "Condition::SourceDealtCombatDamage",
+        Condition::DealtCombatDamageBy { .. } => "Condition::DealtCombatDamageBy",
         Condition::AnyOf(_) => "Condition::AnyOf",
         Condition::CastFrom { .. } => "Condition::CastFrom",
         Condition::Not(_) => "Condition::Not",
@@ -1949,6 +1955,10 @@ fn condition_witnesses() -> Vec<Condition> {
             turn: managym::state::ability::HistoryTurn::LastTurn,
         },
         Condition::SourceDealtCombatDamage,
+        Condition::DealtCombatDamageBy {
+            who: Actor::Opponent,
+            source: CardPredicate::creature(),
+        },
         Condition::AnyOf(vec![Condition::YourTurn]),
         Condition::CastFrom {
             zone: Some(ZoneType::Hand),
@@ -4043,6 +4053,7 @@ fn fact_field(kind: FactKind) -> &'static str {
         | FactKind::ChosenName
         | FactKind::ChosenOpponent
         | FactKind::ChosenParity => "PermanentData.chosen",
+        FactKind::CombatDamageSource => "PlayerData.combat_damage_sources",
         FactKind::EffectiveColor => "PermanentData.colors",
         FactKind::KeywordCounterTimestamp => "PermanentData.keyword_counter_timestamps",
         FactKind::Counter => "PermanentData.counters",
@@ -4144,6 +4155,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         restricted_mana => [Rows("restricted mana below")],
         pooled_mana_classes => [Rows("pooled mana classes below")],
         spent_graveyard_types => [FactOccurrence(FactKind::EffectProgram)],
+        combat_damage_sources => [Fact(FactKind::CombatDamageSource)],
         hand_only_until => [column(Player, player::HAND_ONLY)],
         known_hand => [Rows("known_hand")],
         known_library => [Rows("known_library")],
