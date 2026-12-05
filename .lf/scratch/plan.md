@@ -82,3 +82,15 @@ Absorbs child Tasks `MTG-359`, `MTG-354`, and `MTG-387` as one contract: once a 
 
 - `docs/engine.md` (`## Objects and zones` -> `### Identity`): replaced stale LKI references (`lki_face_printing`, `lki_mana_printing`, `renamed`) with `ObjectLki` (`battlefield: BattlefieldFacts`, `definition_id`, `copiable: Option<Arc<CopiableValues>>`) and total `Game::object_mana_value`; added examples for departed copy exceptions, departed-source focus fallback, and departed graveyard targets.
 - `docs/observation-and-model.md` (`### Input v11: one row per game thing`): documented viewer-safe focus resolution (`action_space.focus`, `action.focus`, `action_focus`) across visible sources, departed/hidden sources (resolving-ability stack row fallback or empty off-stack), replacement-order options, entry choices, and departed graveyard targets.
+
+## Deferred findings
+
+Built concept review at `9ae9e3a6d2` found nothing that blocks the outcome. For `ship-review`:
+
+1. **Fallback names the enclosing ability; a resolving spell gets none.** `decision_source_focus` takes the innermost `FrameCompletion::Ability` row whether or not the asking frame belongs to it. Deferred: no card reaches a resolving-spell decision with an invisible source. Add the `FrameCompletion::Spell` arm with the first directed witness.
+2. **Two ids for one visible row in `action_focus`.** `ChooseTrigger` and `OrderReplacement` options emit `visible_reference(..).object`; the other arms emit `visible_focus_id`. Both index one v11 row. Deferred: unifying them moves raw focus ids, the same pilot break as `questions.md` 5. Fold both into one recording.
+3. **An invisible entrant empties focus rather than falling back to the frame source** (`decision.rs` `question.object.map(entry_focus).unwrap_or(source_focus)`). Deferred: the diff replaced an unmatched id with empty focus; a fallback is new behavior.
+4. **Candidate focus is unchecked** (`object_focus`, `AssignCombatDamage`, `PartitionPiles`). Deferred: the diff does not touch these; candidates are offered to the chooser, and the Elemental sweep asserts every emitted id has a row.
+5. **CI still owes** the broad verifier, Python and public API checks against a rebuilt extension, and the release Engine Budget comparison.
+
+Shared-mechanism notes were checked against Phase (`capture_exit_lki`, `co_departed`), Forge (`setLKICMC`, `lastStateBattlefield`) and XMage (`rememberLKI`, `getSpellOrLKIStack`) and are accurate.
