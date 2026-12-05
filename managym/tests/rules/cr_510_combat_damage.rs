@@ -74,7 +74,7 @@ fn cr_510_4_zero_power_first_striker_still_creates_two_damage_steps() {
         &mut s,
         knight,
         Modification::SetBasePt {
-            power: Some(0.into()),
+            power: Some(0),
             toughness: None,
         },
     );
@@ -94,8 +94,8 @@ fn cr_510_4_zero_power_first_striker_still_creates_two_damage_steps() {
         &mut s,
         knight,
         Modification::ModifyPt {
-            power: 1.into(),
-            toughness: 1.into(),
+            power: 1,
+            toughness: 1,
         },
     );
     assert_eq!(s.game().characteristics(knight).pt(), (1, 2));
