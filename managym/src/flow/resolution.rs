@@ -1877,6 +1877,40 @@ impl Game {
         }
     }
 
+    /// Who sees a selection pool lying in the chooser's library outside a
+    /// whole-zone search: everyone once the instruction revealed every pool
+    /// card (CR 701.20a), else the chooser who looked at them, unless a
+    /// `LibraryTop` domain already names that private inspection.
+    fn library_look(
+        &self,
+        chooser: PlayerId,
+        from: &ObjectSelector,
+        pool: &[ObjectId],
+    ) -> Option<super::decision::LibraryLook> {
+        use super::decision::LibraryLook;
+        let in_library = |object: &ObjectId| {
+            self.state.zones.zone_of(*object) == Some(ZoneType::Library)
+                && self.state[*object].owner == chooser
+        };
+        let searches_zone = matches!(
+            from,
+            ObjectSelector::Zone(_)
+                | ObjectSelector::TargetPlayersZone { .. }
+                | ObjectSelector::ZoneMatching { .. }
+        );
+        if searches_zone || pool.is_empty() || !pool.iter().all(in_library) {
+            return None;
+        }
+        if pool
+            .iter()
+            .all(|object| self.was_revealed_in_library(chooser, *object))
+        {
+            Some(LibraryLook::Revealed)
+        } else {
+            (!matches!(from, ObjectSelector::LibraryTop(_))).then_some(LibraryLook::Private)
+        }
+    }
+
     pub(crate) fn present_primary_target(&self, frame: &EffectFrame) -> Option<Target> {
         frame
             .primary_target()
@@ -2595,6 +2629,7 @@ impl Game {
                     frame.select_scope(chosen, unchosen, None, effects.clone());
                     None
                 } else {
+                    let look = self.library_look(frame.controller, from, &pool);
                     let selection = |owner, zone| {
                         Arc::new(ZoneSelection {
                             owner,
@@ -2634,6 +2669,7 @@ impl Game {
                                 .map(|(owner, zone)| SelectionDomain::Zone(selection(owner, zone)))
                         },
                         pool,
+                        look,
                         candidates,
                         selected: Vec::new(),
                         min,
@@ -2749,6 +2785,7 @@ impl Game {
                         player: frame.controller,
                         from: None,
                         pool: objects.clone(),
+                        look: None,
                         candidates: objects,
                         selected: Vec::new(),
                         min: 1,
@@ -3817,6 +3854,11 @@ impl Game {
                     return None;
                 }
                 for &object in &revealed {
+                    // A card this instruction already revealed stays revealed
+                    // (CR 701.20a); showing it again is no new event.
+                    if self.was_revealed_in_library(owner, object) {
+                        continue;
+                    }
                     let definition = self.state.entry_object(object).definition_id;
                     if self.state.zones.zone_of(object).is_none() {
                         self.remember_sideboard_card(owner, definition);

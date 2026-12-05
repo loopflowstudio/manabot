@@ -5,7 +5,7 @@ use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Actor, Condition, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
-        EffectValue, Except, ObjectSelector, PaymentCost, Per, PlayerSelector, Scope,
+        EffectValue, Except, LibraryEnd, ObjectSelector, PaymentCost, Per, PlayerSelector, Scope,
         TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnOccurrence, TurnStep,
     },
     card::{
@@ -72,6 +72,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         treno_dark_city(),
         vector_imperial_capital(),
         windurst_federation_center(),
+        memories_returning(),
+        choco_seeker_of_paradise(),
+        delivery_moogle(),
     ]
 }
 
@@ -1556,4 +1559,183 @@ fn windurst_federation_center() -> CardDefinition {
         "Windurst, Federation Center",
         ["G", "W"],
     )
+}
+
+fn memories_returning() -> CardDefinition {
+    let text_box = "Reveal the top five cards of your library. Put one of them into your hand. Then choose an opponent. They put one on the bottom of your library. Then you put one into your hand. Then they put one on the bottom of your library. Put the other into your hand.\nFlashback {7}{U}{U}";
+    let to_hand = || Effect::move_to(ObjectSelector::Selected, ZoneType::Hand);
+    let to_bottom = || Effect::put_in_library(ObjectSelector::Selected, LibraryEnd::Bottom);
+    let opponent_buries = |then: Effect| Effect::OpponentChoosesRevealed {
+        from: ObjectSelector::Unselected,
+        count: 1,
+        effects: vec![to_bottom(), then],
+    };
+    let take_one = |from: ObjectSelector, then: Effect| {
+        Effect::select_cards(
+            from,
+            CardPredicate::default(),
+            1,
+            1.into(),
+            vec![to_hand(), then],
+            Vec::new(),
+        )
+    };
+    let last = opponent_buries(Effect::move_to(ObjectSelector::Unselected, ZoneType::Hand));
+    let second = opponent_buries(take_one(ObjectSelector::Unselected, last));
+    CardDefinition {
+        key: "fin.memories_returning",
+        scryfall_id: "a753abfc-35d3-4faf-ab35-3b51aa778174",
+        printed: PrintedCharacteristics {
+            name: "Memories Returning".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}{U}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![
+                Effect::Reveal {
+                    what: ObjectSelector::LibraryTop(Box::new(5.into())),
+                },
+                take_one(ObjectSelector::LibraryTop(Box::new(5.into())), second),
+            ],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{7}{U}{U}"),
+                extra: Vec::new(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn choco_seeker_of_paradise() -> CardDefinition {
+    let text_box = "Whenever one or more Birds you control attack, look at that many cards from the top of your library. You may put one of them into your hand. Then put any number of land cards from among them onto the battlefield tapped and the rest into your graveyard.\nLandfall — Whenever a land you control enters, Choco gets +1/+0 until end of turn.";
+    let rest = || Effect::move_to(ObjectSelector::Unselected, ZoneType::Graveyard);
+    let lands = Effect::select_cards(
+        ObjectSelector::Unselected,
+        CardPredicate {
+            card_type: Some(CardType::Land),
+            ..Default::default()
+        },
+        0,
+        ObjectSelector::Unselected.count(),
+        vec![
+            Effect::put_onto_battlefield(ObjectSelector::Selected, true),
+            rest(),
+        ],
+        vec![rest()],
+    );
+    CardDefinition {
+        key: "fin.choco_seeker_of_paradise",
+        scryfall_id: "409c305a-52dc-4538-8e72-efcd568eaf49",
+        printed: PrintedCharacteristics {
+            name: "Choco, Seeker of Paradise".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}{W}{U}")),
+            supertypes: vec!["Legendary".into()],
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Bird".into()],
+            power: Some(3),
+            toughness: Some(5),
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::attacks(
+                        TriggerSubject::you_control(CardPredicate::subtype("Bird")),
+                        Per::Batch,
+                    ),
+                    intervening_if: None,
+                    effects: vec![Effect::select_cards(
+                        ObjectSelector::LibraryTop(Box::new(EffectValue::TriggeringAmount)),
+                        CardPredicate::default(),
+                        0,
+                        1.into(),
+                        vec![
+                            Effect::put_in_hand_unrevealed(ObjectSelector::Selected),
+                            lands.clone(),
+                        ],
+                        vec![lands],
+                    )],
+                },
+                Ability::Triggered {
+                    condition: TriggerCondition::EntersTheBattlefield {
+                        subject: TriggerSubject::you_control(CardPredicate {
+                            card_type: Some(CardType::Land),
+                            ..Default::default()
+                        }),
+                    },
+                    intervening_if: None,
+                    effects: vec![Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::ModifyPt {
+                            power: EffectValue::Fixed(1),
+                            toughness: EffectValue::Fixed(0),
+                        },
+                    )],
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn delivery_moogle() -> CardDefinition {
+    let text_box = "Flying\nWhen this creature enters, search your library and/or graveyard for an artifact card with mana value 2 or less, reveal it, and put it into your hand. If you search your library this way, shuffle.";
+    let small_artifact = CardPredicate {
+        card_type: Some(CardType::Artifact),
+        max_mana_value: Some(2),
+        ..Default::default()
+    };
+    let take = || {
+        vec![
+            Effect::Reveal {
+                what: ObjectSelector::Selected,
+            },
+            Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
+        ]
+    };
+    let graveyard = |min| {
+        Effect::select_cards(
+            ObjectSelector::Zone(ZoneType::Graveyard),
+            small_artifact.clone(),
+            min,
+            1.into(),
+            take(),
+            Vec::new(),
+        )
+    };
+    // A library search may fail to find (CR 701.23b) and then also look
+    // through the graveyard; searching only the public graveyard must find.
+    let library_then_graveyard = Effect::select_cards(
+        ObjectSelector::Zone(ZoneType::Library),
+        small_artifact.clone(),
+        0,
+        1.into(),
+        [take(), vec![Effect::ShuffleLibrary]].concat(),
+        vec![graveyard(0), Effect::ShuffleLibrary],
+    );
+    CardDefinition {
+        key: "fin.delivery_moogle",
+        scryfall_id: "f58840dc-c641-4092-8b67-9c0d449af715",
+        printed: PrintedCharacteristics {
+            name: "Delivery Moogle".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Moogle".into()],
+            power: Some(3),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                },
+                intervening_if: None,
+                effects: vec![Effect::choose_one(vec![
+                    vec![graveyard(1)],
+                    vec![library_then_graveyard],
+                ])],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }

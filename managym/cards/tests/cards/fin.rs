@@ -2528,3 +2528,261 @@ mod synergies {
         assert_eq!(s.active_player(), 1);
     }
 }
+
+/// Library rows each viewer's observation projects.
+fn library_rows(s: &Scenario, viewer: usize) -> Vec<i32> {
+    let obs = Observation::for_player(s.game(), PlayerId(viewer));
+    let mut ids: Vec<i32> = obs
+        .agent_cards
+        .iter()
+        .chain(&obs.opponent_cards)
+        .filter(|card| card.zone == ZoneType::Library)
+        .map(|card| card.id)
+        .collect();
+    ids.sort_unstable();
+    ids
+}
+
+fn card_rows(s: &Scenario, objects: &[ObjectId]) -> Vec<i32> {
+    let mut ids: Vec<i32> = objects
+        .iter()
+        .map(|object| s.game().state[now(s, *object)].id.0 as i32)
+        .collect();
+    ids.sort_unstable();
+    ids
+}
+
+fn pick(s: &mut Scenario, object: ObjectId) {
+    let object = now(s, object);
+    choose(
+        s,
+        |a| matches!(a, Action::SelectCard { object: c, .. } if *c == object),
+    );
+}
+
+fn revealed_events(s: &Scenario) -> usize {
+    s.game()
+        .state
+        .events
+        .iter()
+        .filter(|event| matches!(event, GameEvent::CardRevealed { .. }))
+        .count()
+}
+
+#[test]
+fn memories_returning_alternates_revealed_picks_handles_short_libraries_and_forks_cleanly() {
+    let mut s = five_color_setup(&["Memories Returning", "Gray Ogre"]);
+    let top = pin_top(
+        &mut s,
+        &["Gray Ogre", "Plains", "Island", "Swamp", "Mountain"],
+    );
+    let spell = cast(&mut s, "Memories Returning");
+    spend_colorless(&mut s);
+    let spell = now(&s, spell);
+    let card = s.game().state.card_of(spell).unwrap();
+    let before = revealed_events(&s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert_eq!(offered_cards(&s).len(), 5);
+    // The five revealed cards are public to both seats while they choose.
+    for viewer in [0, 1] {
+        assert_eq!(
+            library_rows(&s, viewer),
+            card_rows(&s, &top),
+            "viewer {viewer}"
+        );
+    }
+    pick(&mut s, top[0]);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(offered_cards(&s).len(), 4);
+    pick(&mut s, top[1]);
+    // Back to the caster: three remain, still revealed to both seats.
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    for viewer in [0, 1] {
+        assert_eq!(
+            library_rows(&s, viewer),
+            card_rows(&s, &top[2..]),
+            "viewer {viewer}"
+        );
+    }
+    let fork = s.clone();
+    pick(&mut s, top[2]);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(offered_cards(&s).len(), 2);
+    pick(&mut s, top[3]);
+    settle(&mut s);
+    // Revealing once is one event per card; the opponent's choices add none.
+    assert_eq!(revealed_events(&s) - before, 5);
+    for (object, zone) in [
+        (top[0], ZoneType::Hand),
+        (top[1], ZoneType::Library),
+        (top[2], ZoneType::Hand),
+        (top[3], ZoneType::Library),
+        (top[4], ZoneType::Hand),
+    ] {
+        assert_eq!(zone_of(&s, now(&s, object)), Some(zone));
+    }
+    let buried = library(&s, 0);
+    assert_eq!(buried[..2], [now(&s, top[3]), now(&s, top[1])]);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+
+    // A fork mid-resolution keeps the remaining pool and its order.
+    let mut fork = fork;
+    assert_eq!(
+        offered_cards(&fork).len(),
+        3,
+        "the fork resumes at the caster's second pick"
+    );
+    pick(&mut fork, top[4]);
+    pick(&mut fork, top[2]);
+    settle(&mut fork);
+    assert_eq!(zone_of(&fork, now(&fork, top[3])), Some(ZoneType::Hand));
+    assert_eq!(library(&fork, 0)[0], now(&fork, top[2]));
+
+    // Flashback with two cards left: one to hand, the opponent buries the last.
+    let rest: Vec<_> = library(&s, 0);
+    for object in &rest[2..] {
+        move_card(&mut s, *object, ZoneType::Exile);
+    }
+    let [bottom, top_card] = [now(&s, top[3]), now(&s, top[1])];
+    cast_card(&mut s, spell);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    pick(&mut s, top_card);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, top_card)), Some(ZoneType::Hand));
+    assert_eq!(library(&s, 0), [now(&s, bottom)]);
+    let exiled = s.game().state.object_of(card);
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+}
+
+#[test]
+fn choco_counts_attacking_birds_separates_hand_and_lands_and_preserves_privacy() {
+    let mut s = five_color_setup(&["Choco, Seeker of Paradise", "Sazh's Chocobo", "Gray Ogre"]);
+    let choco = s.force_permanent_on_battlefield(0, "Choco, Seeker of Paradise");
+    let birds = [
+        choco,
+        s.force_permanent_on_battlefield(0, "Sazh's Chocobo"),
+        s.force_permanent_on_battlefield(0, "Sazh's Chocobo"),
+    ];
+    for bird in birds {
+        clear_summoning_sickness(&mut s, bird);
+    }
+    let top = pin_top(&mut s, &["Forest", "Gray Ogre", "Island", "Swamp"]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &birds);
+    while offered_cards(&s).is_empty() {
+        s.pass_priority();
+    }
+    // Three Birds attacked: the top three, private to the controller.
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    let mut looked = offered_cards(&s);
+    looked.sort_unstable();
+    let mut expected = top[..3].to_vec();
+    expected.sort_unstable();
+    assert_eq!(looked, expected);
+    assert_eq!(library_rows(&s, 0), card_rows(&s, &top[..3]));
+    assert!(library_rows(&s, 1).is_empty());
+    let declined = s.clone();
+    pick(&mut s, top[1]);
+    // The land choice is still a private look at the two remaining cards.
+    let mut lands = offered_cards(&s);
+    lands.sort_unstable();
+    let mut expected = vec![top[0], top[2]];
+    expected.sort_unstable();
+    assert_eq!(lands, expected);
+    assert_eq!(library_rows(&s, 0), card_rows(&s, &[top[0], top[2]]));
+    assert!(library_rows(&s, 1).is_empty());
+    pick(&mut s, top[0]);
+    command(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, top[1])), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, now(&s, top[2])), Some(ZoneType::Graveyard));
+    let forest = permanent_of(&s, now(&s, top[0])).unwrap();
+    assert!(permanent(&s, forest).tapped);
+    assert_eq!(library_top(&s, 0), top[3]);
+    assert_eq!(s.game().characteristics(choco).power, 4);
+
+    // Declining the hand card still offers every looked-at land.
+    let mut s = declined;
+    command(&mut s, |a| matches!(a, Action::Decline { .. }));
+    let mut lands = offered_cards(&s);
+    lands.sort_unstable();
+    let mut expected = vec![top[0], top[2]];
+    expected.sort_unstable();
+    assert_eq!(lands, expected);
+    command(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    for object in &top[..3] {
+        assert_eq!(zone_of(&s, now(&s, *object)), Some(ZoneType::Graveyard));
+    }
+}
+
+#[test]
+fn delivery_moogle_separates_graveyard_only_from_library_and_graveyard_search() {
+    let mut s = five_color_setup(&["Delivery Moogle", "Cargo Ship", "Blitzball"]);
+    let in_graveyard = plant_in_graveyard(&mut s, 0, "Cargo Ship");
+    plant_in_graveyard(&mut s, 0, "Blitzball");
+    cast(&mut s, "Delivery Moogle");
+    spend_colorless(&mut s);
+    while s.action_space().kind != ActionSpaceKind::Modal {
+        s.pass_priority();
+    }
+    let searched = |s: &Scenario| {
+        s.game()
+            .state
+            .events
+            .iter()
+            .filter(|event| matches!(event, GameEvent::LibrarySearched { .. }))
+            .count()
+    };
+    let (searches, order) = (searched(&s), library(&s, 0));
+    let mut library_branch = s.clone();
+
+    // Graveyard only: a public zone, so the one small artifact is found;
+    // Blitzball (mana value 3) never qualifies and the library is untouched.
+    choose_mode(&mut s, 0);
+    if !offered_cards(&s).is_empty() {
+        assert_eq!(offered_cards(&s), [in_graveyard]);
+        pick(&mut s, in_graveyard);
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, in_graveyard)), Some(ZoneType::Hand));
+    assert_eq!(library(&s, 0), order);
+    assert_eq!(searched(&s), searches);
+
+    // Searching the library may fail to find there, then take the graveyard
+    // card, and still shuffles.
+    let mut fallback = library_branch.clone();
+    choose_mode(&mut fallback, 1);
+    assert!(offered_cards(&fallback)
+        .iter()
+        .all(|c| fallback.game().state[*c].name == "Cargo Ship"));
+    command(&mut fallback, |a| matches!(a, Action::Decline { .. }));
+    if !offered_cards(&fallback).is_empty() {
+        assert_eq!(offered_cards(&fallback), [in_graveyard]);
+        pick(&mut fallback, in_graveyard);
+    }
+    settle(&mut fallback);
+    assert_eq!(
+        zone_of(&fallback, now(&fallback, in_graveyard)),
+        Some(ZoneType::Hand)
+    );
+    assert_eq!(searched(&fallback), searches + 1);
+    assert_ne!(library(&fallback, 0), order);
+
+    // Or find one in the library.
+    choose_mode(&mut library_branch, 1);
+    let found = offered_cards(&library_branch)[0];
+    pick(&mut library_branch, found);
+    settle(&mut library_branch);
+    assert_eq!(
+        zone_of(&library_branch, now(&library_branch, found)),
+        Some(ZoneType::Hand)
+    );
+    assert_eq!(
+        zone_of(&library_branch, in_graveyard),
+        Some(ZoneType::Graveyard)
+    );
+    assert_eq!(searched(&library_branch), searches + 1);
+}

@@ -787,6 +787,16 @@ pub struct PendingManaBonus {
     pub(crate) printed_index: Option<usize>,
 }
 
+/// Who sees a selection pool that lies in its chooser's library.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LibraryLook {
+    /// Only the chooser (and players sharing their information) looked.
+    Private,
+    /// The instruction revealed every pool card to all players.
+    Revealed,
+}
+
 /// The zone a card selection draws from and the predicate its candidates
 /// were read with.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -1032,6 +1042,11 @@ pub enum Decision {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         #[serde(serialize_with = "crate::state::game_object::exact")]
         pool: Vec<ObjectId>,
+        /// Who sees a pool of cards in the chooser's library that no
+        /// `LibraryTop` domain names: a nested selection from cards looked
+        /// at or revealed earlier in the same instruction (CR 401.2, 701.20a).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        look: Option<LibraryLook>,
         #[serde(serialize_with = "crate::state::game_object::exact")]
         candidates: Vec<ObjectId>,
         #[serde(serialize_with = "crate::state::game_object::exact")]
@@ -1316,6 +1331,12 @@ impl Decision {
                 pool,
                 from: Some(SelectionDomain::LibraryTop(_)),
                 ..
+            }
+            | Self::SelectCards {
+                player,
+                pool,
+                look: Some(_),
+                ..
             } => Some((*player, pool)),
             Self::OrderLibrary {
                 player, object_ids, ..
@@ -1381,6 +1402,11 @@ impl Decision {
             } => looked,
             Self::ChoosePile { face_up, .. } => face_up,
             Self::OpponentSplitsRevealed { revealed, .. } => revealed,
+            Self::SelectCards {
+                pool,
+                look: Some(LibraryLook::Revealed),
+                ..
+            } => pool,
             _ => &[],
         }
     }
@@ -1594,6 +1620,7 @@ impl Game {
                     player,
                     from: None,
                     pool,
+                    look: None,
                     candidates,
                     selected: Vec::new(),
                     min: walk.min,

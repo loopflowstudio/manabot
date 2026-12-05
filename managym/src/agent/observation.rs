@@ -3498,11 +3498,6 @@ pub(crate) fn visit_visible_cards(
                     from: Some(SelectionDomain::Zone(source)),
                     ..
                 } => game.selection_zone_objects(source.owner, source.zone),
-                Decision::SelectCards {
-                    pool,
-                    from: Some(SelectionDomain::LibraryTop(_)),
-                    ..
-                } => pool.clone(),
                 decision @ Decision::DiscardFromRevealedHand { .. } => {
                     game.revealed_hand_objects(decision)
                 }

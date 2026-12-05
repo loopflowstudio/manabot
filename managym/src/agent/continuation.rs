@@ -1807,6 +1807,7 @@ mod tests {
                 remaining: 1,
             },
             Decision::SelectCards {
+                look: None,
                 origin: crate::flow::decision::SelectionOrigin::Other,
                 may: false,
                 distinct_names: false,
@@ -1822,6 +1823,7 @@ mod tests {
                 walk: None,
             },
             Decision::SelectCards {
+                look: None,
                 origin: crate::flow::decision::SelectionOrigin::Other,
                 may: false,
                 distinct_names: false,

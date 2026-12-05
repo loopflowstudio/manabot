@@ -254,6 +254,7 @@ fn known_decklist_keeps_a_viewers_temporary_opponent_library_inspection() {
     let library: Vec<_> = game.library_from_top(OWNER).collect();
     assert!(main(&game).is_empty());
     game.suspend_rule_decision(Decision::SelectCards {
+        look: None,
         origin: SelectionOrigin::Library,
         may: false,
         distinct_names: false,
@@ -628,6 +629,7 @@ fn hypothesize_decklist_keeps_the_exact_offers_over_an_exposed_opponent_hand() {
             }
         } else {
             Decision::SelectCards {
+                look: None,
                 origin: SelectionOrigin::Hand,
                 may: false,
                 distinct_names: false,
