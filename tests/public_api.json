@@ -857,7 +857,7 @@
         "members": {
           "__init__": {
             "kind": "method",
-            "signature": "(self, observation_selection, actions, logprobs, rewards, dones, values, next_obs, next_done, action_data, outcome_probabilities=..., assignments=..., target_residuals=..., trajectories=..., episode_source=..., snapshot_id=..., branch_group_id=..., is_root_decision=..., sample_weight=..., observation_needs=..., layout=...)"
+            "signature": "(self, observation_selection, actions, logprobs, rewards, dones, values, next_obs, next_done, action_data, outcome_probabilities=..., assignments=..., target_residuals=..., trajectories=..., episode_source=..., snapshot_id=..., branch_group_id=..., is_root_decision=..., sample_weight=..., observation_needs=..., clock_readings=..., layout=...)"
           },
           "action_columns": {
             "kind": "method",
@@ -894,6 +894,10 @@
           "check_behavior": {
             "kind": "method",
             "signature": "(self, validator)"
+          },
+          "clock_readings": {
+            "kind": "field",
+            "required": false
           },
           "concatenate": {
             "kind": "classmethod",
@@ -3483,6 +3487,9 @@
             "kind": "attribute"
           },
           "cards_from_library_to_graveyard": {
+            "kind": "attribute"
+          },
+          "combat_damage_taken": {
             "kind": "attribute"
           },
           "creatures_died": {

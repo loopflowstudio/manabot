@@ -791,6 +791,6 @@
     "seed": 353,
     "winner": 1
   },
-  "reason": "Permanents record lifetime damage history (dealt and was dealt damage), which policy input exposes; copies with different damage histories are no longer game-identical, so combat declaration offers fold differently. Weights and the read input columns are unchanged.",
-  "revision": "ace9f44cbb64f9cbd40059e3c256a22f583c61f4"
+  "reason": "MTG-726 consolidates play permissions and hand-size modifiers, changing the catalog and runtime program vocabulary for v11 policies.",
+  "revision": "12707d3559012c32397e5eed95230b7a1a89447f"
 }

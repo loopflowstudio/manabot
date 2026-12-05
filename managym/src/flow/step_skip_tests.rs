@@ -1,0 +1,90 @@
+//! The step a priority pass leads to reads the same skip rule the turn
+//! follows (CR 614.10, CR 500.11).
+
+use std::collections::BTreeMap;
+
+use crate::{
+    agent::action::Action,
+    flow::{game::Game, turn::StepKind},
+    state::{
+        effect::{Affected, EffectDuration, Modification},
+        game_object::PlayerId,
+        player::PlayerConfig,
+    },
+};
+
+fn necrodominance_game() -> Game {
+    let deck = BTreeMap::from([("Necrodominance".to_string(), 4), ("Swamp".to_string(), 36)]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("p0", deck.clone()),
+            PlayerConfig::new("p1", deck),
+        ],
+        716,
+        false,
+    );
+    game.keep_opening_hands();
+    game.scenario_force_battlefield(PlayerId(0), "Necrodominance", true)
+        .unwrap();
+    game
+}
+
+/// Pass (or take the first offer) until `done` holds at a priority
+/// decision on an empty stack.
+fn pass_until(game: &mut Game, done: impl Fn(&Game) -> bool) {
+    loop {
+        let actions = &game.action_space().unwrap().actions;
+        let pass = actions
+            .iter()
+            .position(|action| matches!(action, Action::PassPriority { .. }));
+        if pass.is_some() && game.state.stack_objects.is_empty() && done(game) {
+            return;
+        }
+        game.step(pass.unwrap_or(0)).unwrap();
+    }
+}
+
+fn at(game: &Game, player: usize, step: StepKind) -> bool {
+    game.active_player() == PlayerId(player) && game.state.turn.current_step_kind() == step
+}
+
+#[test]
+fn passing_in_upkeep_leads_past_a_skipped_draw_step() {
+    let mut game = necrodominance_game();
+    pass_until(&mut game, |game| at(game, 1, StepKind::Upkeep));
+    assert_eq!(
+        game.step_after_passes(),
+        StepKind::Draw,
+        "the opponent draws"
+    );
+
+    pass_until(&mut game, |game| at(game, 0, StepKind::Upkeep));
+    assert_eq!(game.step_after_passes(), StepKind::Main);
+    pass_until(&mut game, |game| {
+        game.state.turn.current_step_kind() != StepKind::Upkeep
+    });
+    assert_eq!(game.state.turn.current_step_kind(), StepKind::Main);
+}
+
+#[test]
+fn passing_in_the_main_phase_leads_past_skipped_combat() {
+    let mut game = necrodominance_game();
+    pass_until(&mut game, |game| at(game, 0, StepKind::Main));
+    assert_eq!(game.step_after_passes(), StepKind::BeginningOfCombat);
+
+    game.apply_continuous(
+        None,
+        PlayerId(0),
+        [Affected::Player(PlayerId(0))],
+        Modification::SkipsCombatPhasesNextTurn,
+        EffectDuration::Indefinite,
+    );
+    assert_eq!(game.step_after_passes(), StepKind::PostcombatMain);
+    pass_until(&mut game, |game| {
+        game.state.turn.current_step_kind() != StepKind::Main
+    });
+    assert_eq!(
+        game.state.turn.current_step_kind(),
+        StepKind::PostcombatMain
+    );
+}

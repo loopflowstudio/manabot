@@ -109,6 +109,7 @@ def load_forward(
     device_name: Literal["cpu", "cuda", "mps"],
     *,
     scene: Literal[False] = False,
+    compiled: bool = False,
     profiler: Profiler,
     metrics: ForwardMetrics | None,
 ) -> tuple[ActorCritic, HostForward]: ...
@@ -132,6 +133,7 @@ def load_forward(
     device_name: Literal["cpu", "cuda", "mps"],
     *,
     scene: bool = False,
+    compiled: bool = False,
     profiler: Profiler,
     metrics: ForwardMetrics | None,
 ) -> tuple[ActorCritic | ScenePolicy, HostForward]:
@@ -153,6 +155,7 @@ def load_forward(
             return logits, critic[:, 0]
     else:
         model = load_torch_policy(path, precision, device)
+        model._compile_forward = compiled and device.type == "cuda"
         distributions = model.forward_distribution
         predictions = model
 

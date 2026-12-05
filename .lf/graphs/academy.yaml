@@ -11,6 +11,6 @@
         - realign
     - compress
     - qa
-    - pr-publish
+    - review-and-publish
     - interactive: ship-review
 - graph: deliver

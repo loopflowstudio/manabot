@@ -682,7 +682,8 @@ fn ragnarok_airbend_orders_both_cast_grants_before_the_lesson_draw() {
         for arrival in arrivals {
             assert!(grants.grants.iter().any(|g| g.object == arrival
                 && g.player == owner
-                && g.cost == Some(ManaCost::parse("{2}"))));
+                && g.terms.cost
+                    == managym::state::permission::PlayCost::Mana(ManaCost::parse("{2}"))));
         }
         let history = state.events.iter().cloned().collect::<Vec<_>>();
         assert!(s.game_mut().execute_semantic_command(&cmd).is_err());
@@ -1017,10 +1018,7 @@ fn azula_ragnarok_exile_is_ordered_by_the_exiling_owner_and_grants_both_cards() 
     use managym::{
         agent::action::ActionSpaceKind,
         search_state::witness,
-        state::{
-            mana::{ManaCost, ManaSpending},
-            target::Target,
-        },
+        state::{mana::ManaSpending, target::Target},
     };
 
     const AZULA: &str = "Azula, Cunning Usurper";
@@ -1071,8 +1069,11 @@ fn azula_ragnarok_exile_is_ordered_by_the_exiling_owner_and_grants_both_cards() 
                 .find(|g| g.object == arrival)
                 .expect("granted arrival");
             assert_eq!(grant.player, caster);
-            assert!(grant.flash && grant.spending == Some(ManaSpending::AnyType));
-            assert_eq!(grant.cost, None::<ManaCost>);
+            assert!(grant.terms.flash && grant.terms.spending == Some(ManaSpending::AnyType));
+            assert_eq!(
+                grant.terms.cost,
+                managym::state::permission::PlayCost::Normal
+            );
         }
         // The grant names Azula by the viewer id her permanent row carries.
         let azula_id = grants

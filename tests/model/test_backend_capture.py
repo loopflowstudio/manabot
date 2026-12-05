@@ -3,11 +3,13 @@
 import json
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import numpy as np
 import pytest
 import torch
 
+from experiments.tla_compile import check_parity
 from manabot.backends import parity, resolve
 from manabot.backends.parity import (
     check,
@@ -30,7 +32,13 @@ from tests.fixtures.layouts import layout
 from tests.fixtures.training_records import recording
 
 
-def make_capture(tmp_path_factory: pytest.TempPathFactory, *, memory: bool) -> Path:
+def make_capture(
+    tmp_path_factory: pytest.TempPathFactory,
+    *,
+    memory: bool,
+    collection_indices: tuple[int, ...] | None = None,
+    learner_count: int | None = None,
+) -> Path:
     tmp_path = tmp_path_factory.mktemp("backend-capture")
     settings = SelfPlay(
         match=MatchConfig(
@@ -79,7 +87,13 @@ def make_capture(tmp_path_factory: pytest.TempPathFactory, *, memory: bool) -> P
             seed=197,
             directory=tmp_path / "track",
         ) as run:
-            capture(out, settings, run)
+            capture(
+                out,
+                settings,
+                run,
+                collection_indices=collection_indices,
+                learner_count=learner_count,
+            )
     return out
 
 
@@ -120,6 +134,39 @@ def test_capture_replays_both_seat_update(captured: Path) -> None:
         call["forward"] > 0 for call in json.loads((out / "calls.json").read_text())
     )
     assert_recorded_losses(out)
+
+
+def test_same_row_parity_detects_a_changed_critic(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    captured = make_capture(
+        tmp_path_factory, memory=False, collection_indices=(1, 3), learner_count=1
+    )
+    calls = json.loads((captured / "calls.json").read_text())
+    meta = json.loads((captured / "capture.json").read_text())
+    assert meta["minibatches"] == 1
+    assert meta["collection_policy"] > sum(
+        call["prepare"] + call["forward"] for call in calls
+    )
+    settings = SelfPlay.model_validate_json((captured / "settings.json").read_text())
+    forward = ActorCritic._forward_distribution_body
+
+    def shifted(
+        self: ActorCritic, obs: Prepared[torch.Tensor], programs: torch.Tensor | None
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        logits, values = forward(self, obs, programs)
+        return logits, values + 0.25
+
+    report = check_parity(
+        captured,
+        settings,
+        patch.object(ActorCritic, "_forward_distribution_body", shifted),
+    )
+    assert [row["call"] for row in report["collection"]] == [1, 3]
+    assert report["within_eager_repeat"] is False
+    assert report["learner"]["eager_repeat"]["values"] == 0.0
+    assert report["learner"]["candidate"]["values"] == pytest.approx(0.25)
+    assert all(row["candidate"]["values"] > 0.24 for row in report["collection"])
 
 
 def assert_recorded_losses(out: Path) -> None:

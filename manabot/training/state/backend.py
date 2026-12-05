@@ -158,6 +158,7 @@ class SelfPlayRuntime(ExecutionScope, Protocol):
         execution_rows: int | None,
         bootstrap_rows: int | None,
     ) -> SelfPlayLearner: ...
+    def prepare_teacher(self, agent: BackendPolicy, device: str) -> BackendPolicy: ...
 
 
 class SelfPlayLearning(LearnerFile, Protocol):

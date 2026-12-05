@@ -191,10 +191,12 @@ def test_cuda_benchmark_binds_compaction_in_the_policy_and_evaluator(
         precision: EvalPrecision,
         device_name: Literal["cpu", "cuda", "mps"],
         *,
+        compiled: bool,
         profiler: Profiler,
         metrics: ForwardMetrics | None,
     ) -> tuple[ActorCritic, HostForward]:
         assert device_name == "cuda"
+        assert compiled
         return load_forward(path, precision, "cpu", profiler=profiler, metrics=metrics)
 
     monkeypatch.setattr(policy_provider, "baseline_device", lambda: "cuda")

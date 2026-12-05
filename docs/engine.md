@@ -1249,9 +1249,9 @@ fn lightning_bolt() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::deal_damage(
                 3,
-                ObjectSelector::Target(TargetSpec::AnyTarget),
+                ObjectSelector::Target(TargetSpec::any_target()),
             )],
-            targeting: vec![TargetRequirement::one(TargetSpec::AnyTarget)],
+            targeting: vec![TargetRequirement::one(TargetSpec::any_target())],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -1316,8 +1316,10 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   or bending (`Performs { who, any_of }`), cards reaching a graveyard
   (`PutIntoGraveyard { whose, predicate }`) and putting counters
   (`PutsCounters { who, kind, on }`). Object events name a `TriggerSubject`
-  instead, whose controller is the same kind of `Actor` ("a creature an
-  opponent controls" is `Matching { controlled_by: Actor::Opponent, .. }`):
+  instead. `TriggerSubject::matching(Actor::Opponent, CardPredicate::creature(), false)`
+  matches a creature an opponent controls. The subject uses the same
+  `Whose` restriction as targeting and battlefield selectors.
+  Object events include
   `Dies`, `Sacrificed`, `Attacks { subject, per, attackers }`, `Blocks { subject, per }`,
   `DealsCombatDamage { subject, to, per }` and
   `DealsDamage { kind, source, to }`, where `per` says whether "one or
@@ -1375,8 +1377,9 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
 
   - **Object reads.** `selector.count()` (`EffectValue::Objects`) counts the
     objects an `ObjectSelector` names (`Each`, `ZoneMatching`, `Zone`,
-    `Matching`, etc., including `Scope::YouOwnOpponentsControl` for permanents
-    you own that an opponent controls). `Moved.count()` counts committed
+    `Matching`, etc.). Use `Scope::Permanents(Whose { owned_by: Actor::You,
+    controlled_by: Actor::Opponent })` for permanents you own that an opponent
+    controls. `Moved.count()` counts committed
     moves. A filtered `Moved` count and a `Moved` property read both consider
     battlefield departures using last known information and other live
     arrivals using their current characteristics. A sacrificed token can
@@ -1539,6 +1542,157 @@ game.object_matches_predicate(candidate, &CardPredicate::creature(), Asker::Rule
 - `CardPredicate::matches` checks the whole predicate, including
   `any_of` and `none_of`, before matching. A missing required source triggers a
   debug assertion and fails the entire predicate in release builds.
+
+### Targets
+
+A [`TargetSpec`](../managym/state/src/ability.rs) selects players, objects in
+a [`ZoneSet`](../managym/state/src/zone.rs), or abilities on the stack. The
+default spec matches nothing. Zones serialize in declaration order. Use a
+constructor for a common wording, such as
+`creature_you_control()`, `opponent()` or `spell_matching(predicate)`.
+
+Use one spec when the same predicate applies across zones. The clause's
+`Whose` specifies the owner and controller relative to the source's
+controller. Both default to `Actor::AnyPlayer`. Trigger subjects and
+`Scope::Permanents` use the same restriction. For example, this clause includes
+a creature you own even after an opponent takes control of it.
+
+```rust
+let owned_creature = TargetSpec {
+    zones: ZoneSet::of(&[ZoneType::Battlefield, ZoneType::Graveyard]),
+    whose: Whose::owned_by(Actor::You),
+    predicate: CardPredicate::creature(),
+    ..Default::default()
+};
+```
+
+Use flat alternatives when the conditions differ. Graveyard cards have no
+controller (CR 109.4), so “target creature you control or creature card in
+your graveyard” needs two branches. The constructor rejects nested alternatives.
+
+```rust
+let controlled_or_graveyard = TargetSpec::any_of(vec![
+    TargetSpec::creature_you_control(),
+    TargetSpec::graveyard_card_you_own(CardPredicate::creature()),
+]);
+```
+
+The engine enumerates three object zones today. Offers visit players and
+graveyards in seat order, then the stack newest first, then permanents in
+battlefield order. An object matching two branches is offered once.
+`ZoneType::Stack` admits spells. Set `abilities` to include activated and
+triggered abilities, which have a controller and no owner.
+`single_target` restricts the clause to stack objects with exactly one target.
+
+Targeting restrictions apply when offering and rechecking targets.
+`ObjectSelector::Chosen` and `ObjectSelector::Each` can still select
+permanents with hexproof or protection from the source.
+
+`TargetRequirement` sets the count, dynamic bounds and relations to earlier
+clauses. A minimum of zero offers a decline. Alesha's reanimation trigger
+bounds mana value by her power. The engine checks the bound at announcement
+and resolution using live power, last known battlefield power for a departed
+source, or printed power for a pending spell. An arithmetic expression in
+the bound uses the same property read. For a single target moved directly from
+a graveyard to the battlefield, the ability description includes the bound in
+the move instruction.
+
+```rust
+let spec = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
+let clause = Effect::TargetClause {
+    requirement: TargetRequirement {
+        max_mana_value: Some(Box::new(
+            ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+        )),
+        ..TargetRequirement::one(spec.clone())
+    },
+    effects: vec![Effect::put_onto_battlefield(
+        ObjectSelector::Target(spec),
+        false,
+    )],
+};
+```
+
+### Play permissions
+
+A static ability selects cards by scope. A resolving effect grants permission
+to exact zone appearances (CR 400.7). Both use `PlayTerms` to describe which
+faces qualify and how they can be played. [Permission types](../managym/state/src/permission.rs)
+
+Cemetery Illuminator lets its controller cast one spell each turn from the
+top of their library if it shares a card type with a card exiled with the
+Illuminator (CR 607.2a).
+
+```rust
+StaticAbility::PlayPermission(Arc::new(StaticPlay {
+    from: PlayScope::LibraryTop { owner: Actor::You },
+    who: Actor::You,
+    limit: PlayLimit::OnceEachTurn,
+    terms: PlayTerms {
+        predicate: CardPredicate::default()
+            .with_source(SourceRelation::SharesCardTypeWithExiledWithSource),
+        ..Default::default()
+    },
+}))
+```
+
+For “you may play that card this turn”, grant permission to the moved object.
+The predicate filters spells. Setting `play_lands` also admits land faces.
+
+```rust
+Effect::GrantPlay {
+    what: ObjectSelector::Moved,
+    until: PlayDuration::ThisTurn,
+    terms: Box::new(PlayTerms {
+        play_lands: true,
+        ..Default::default()
+    }),
+}
+```
+
+- **Selecting cards.** A static can select a zone by owner, the top card,
+  cards exiled with a source or counter, or the card itself in a specific
+  zone. Quilled Greatwurm uses `ThisCard(Graveyard)` and an additional cost
+  of removing six counters from creatures its caster controls.
+  `PaymentCost::RemoveCounters { kind: None, .. }` accepts any kind. The
+  linked-exile predicate and shared-card-type count both read the distinct
+  card types among the linked cards. Use `max_mana_value` for a dynamic
+  mana-value cap and `condition` for a condition on the controller.
+- **Overlapping permissions.** For one face, unlimited statics that grant the
+  same cost, timing, mana spending and stack departure share an offer. The
+  first qualifying static supplies the route. Omnipresence and Omniscience
+  together give Lightning Bolt one paid offer and one free offer. Limited
+  permissions keep separate offers and track use by source appearance and
+  ability slot, including the chosen permanent type for Muldrotha. Announced
+  terms still apply if a payment sacrifices the permission's source.
+- **Grant duration.** Turn-based grants expire at the applicable cleanup.
+  Other grants last while the card remains in its zone or depend on a source
+  permanent. Azula uses `ExileLinked` with `WhileControllingSource` to let
+  its controller cast the exiled card during their turn with flash and mana
+  of any type. Prepared follows the source's current controller.
+  `WhileSourceFunctions` also requires a phased-in source with its abilities.
+  `FaceDownExile` controls who can see a face-down card.
+- **Faces and costs.** `FrontOnly` excludes Adventures, Omens, back faces and
+  cleaved casts. `TransformedBack` admits the back face of a transforming
+  card. Only `PlayCost::Normal` allows another alternative cost, including
+  cleave (CR 118.9a). A card without a mana cost needs a payable alternative.
+  A hand-only casting restriction still permits non-hand land plays.
+- **Keywords.** Author flashback, disturb and foretell by name. Flashback and
+  disturb expand to a static permission. Foretell is a hand special action
+  that grants a later cast from exile. Use
+  `PlayTerms::flashback(PlayCost::OwnManaCost)` to grant flashback at the
+  spell's mana cost. The public `flashback` flag on a grant or stack spell
+  records exile on leaving the stack. Resolution-time casting uses
+  `Effect::MayCast(CastWindow)` with its own timing and `LeaveStack`.
+
+### Maximum hand size
+
+Use `Modification::MaxHandSize` in `StaticAbility::ControllerHas` on a
+permanent, or in a continuous effect on a player. The engine applies both
+in timestamp order starting at seven. Necrodominance sets the limit to five,
+Inspired Idea adjusts a finite limit by −3, and Proft's Eidetic Memory makes
+it unlimited. A later setting establishes a new finite limit. The engine
+clamps the final finite result at zero.
 
 ### Activated abilities in Scene
 
@@ -2780,6 +2934,10 @@ Foundations Play Booster printings and the 10 Foundations Special Guests (SPG
 collector numbers 74–83). Starter Collection and Beginner Box exclusives are
 outside this pool. `managym.format.Constructed.of_sets(["fdn"])` uses FDN
 printings, so SPG printings alone do not grant membership.
+
+`managym.format.Constructed.of_sets(["fra"])` includes all 285 Reality Fracture
+main-set cards. `managym.format.Limited.of_boosters(["fra"])` adds the 10
+Special Guests (SPG collector numbers 159–168, released `2026-10-02`).
 
 For unknown names in `DeckImportError`, check spelling and the installed
 engine's definitions. A checkpoint loads when the engine still supplies its recorded input

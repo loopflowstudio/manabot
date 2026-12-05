@@ -59,6 +59,7 @@ from manabot.env.observation import (
 from manabot.infra.config import MatchConfig
 from manabot.infra.profiler import Profiler
 from manabot.policy.buckets import AXES
+from manabot.policy.credit_clock import ENGINE_CLOCKS
 from manabot.policy.game_input import PolicyRows
 from manabot.policy.inference import InferenceLayout
 from manabot.policy.protocol import BackendPolicy
@@ -251,6 +252,7 @@ class _Pending:
     logprob: float
     value: float
     legal_count: int
+    clocks: np.ndarray
     outcome_probabilities: np.ndarray | None = None
     assignment: tuple[int, int, int, int] | None = None
     branch: SnapshotBranch | None = None
@@ -283,6 +285,7 @@ class TrajectorySpan:
 
 # These arrays follow the decision rows through packing and worker concatenation.
 OPTIONAL_DECISION_FIELDS = (
+    "clock_readings",
     "outcome_probabilities",
     "assignments",
     "target_residuals",
@@ -327,6 +330,7 @@ class RolloutBatch:
     sample_weight: np.ndarray | None = None
     # Recorded rows' bucket needs [N, len(AXES)], -1 where unmeasured.
     observation_needs: np.ndarray | None = None
+    clock_readings: np.ndarray | None = None
     # The layout these rows were collected under; learners prepare them with
     # the same extents. None is the policy's one-row default.
     layout: InferenceLayout | None = None
@@ -661,6 +665,13 @@ def validate_rollout_metadata(batch: RolloutBatch) -> None:
         len(AXES),
     ):
         raise ValueError("observation_needs must match observation rows and axes")
+    clocks = batch.clock_readings
+    if clocks is not None and (
+        not isinstance(clocks, np.ndarray)
+        or clocks.shape != (*batch.actions.shape, len(ENGINE_CLOCKS))
+        or clocks.dtype != np.int64
+    ):
+        raise ValueError("clock_readings must have shape [T,E,3] and dtype int64")
     for name, dtype in (
         ("episode_source", np.int8),
         ("snapshot_id", np.int64),
@@ -2874,6 +2885,7 @@ def _sample_learning_rows(
         collector._behavior_steps.append(packed)
         legal_counts = packed.legal_counts
         env = collector._env
+        clocks = np.asarray(env._acting_player_clocks(rows.tolist()), dtype=np.int64)
         recording = (
             env.recording_mask()
             if hasattr(env, "recording_mask")
@@ -2909,6 +2921,7 @@ def _sample_learning_rows(
                 is_root=episode is not None
                 and branch is not None
                 and episode.choices == 0,
+                clocks=clocks[j],
                 obs_row=first + j,
                 action=int(acts[j]),
                 logprob=float(logprobs[j]),
@@ -3069,6 +3082,9 @@ def _build_batch(
     observation_needs = recorded.selected_needs(indexes)
     batch = RolloutBatch(
         observation_selection=observation_selection,
+        clock_readings=np.asarray([p.clocks for p in pending], dtype=np.int64).reshape(
+            *shape, len(ENGINE_CLOCKS)
+        ),
         actions=np.asarray([p.action for p in pending], np.int64).reshape(shape),
         logprobs=np.asarray([p.logprob for p in pending], np.float32).reshape(shape),
         rewards=np.asarray([row.reward for row in rows], np.float32).reshape(shape),

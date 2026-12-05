@@ -1,4 +1,6 @@
 //! Amonkhet.
+use std::sync::Arc;
+
 use managym_state::ability::ObjectSelector;
 use managym_state::ability::{
     Ability, Actor, Effect, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
@@ -9,6 +11,7 @@ use managym_state::card::{
 };
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
+use managym_state::permission::{PlayScope, PlayTerms, StaticPlay};
 use managym_state::predicate::CardPredicate;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -114,10 +117,7 @@ fn vizier_of_the_menagerie() -> CardDefinition {
             toughness: Some(4),
             statics: vec![
                 StaticAbility::LookAtLibraryTop,
-                StaticAbility::CastFromLibraryTop {
-                    predicate: CardPredicate::creature(),
-                    once_each_turn: false,
-                },
+                StaticAbility::PlayPermission(Arc::new(StaticPlay::new(PlayScope::LibraryTop { owner: Actor::You }, PlayTerms { predicate: CardPredicate::creature(), ..PlayTerms::default() }))),
                 StaticAbility::SpendAnyManaToCast(CardPredicate::creature()),
             ],
             text_box: "You may look at the top card of your library any time.\nYou may cast creature spells from the top of your library.\nYou can spend mana of any type to cast creature spells.".into(),
@@ -140,7 +140,7 @@ fn dispossess() -> CardDefinition {
                 count: None,
                 artifact_only: true,
             }],
-            targeting: vec![TargetRequirement::one(TargetSpec::Opponent)],
+            targeting: vec![TargetRequirement::one(TargetSpec::opponent())],
             text_box: text_box.into(),
             ..Default::default()
         },

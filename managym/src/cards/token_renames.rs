@@ -14,16 +14,117 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Variant, "Scene::PlayerFact::KnownLibrary", None),
     // Cleanup is already represented by the Scene Turn step.
     (Variant, "Rule::CleanupDiscard", None),
-    // Spells and abilities use the same countering verb. It inherits the
-    // counterspell vector because each learned row has one successor.
+    // Permanent scopes encode owner and controller independently with Whose.
+    (Variant, "Scope::Battlefield", None),
+    (Variant, "Scope::YouControl", None),
+    (Variant, "Scope::OpponentsControl", None),
+    (Variant, "Scope::YouOwnOpponentsControl", None),
+    (Variant, "Scope::YouControlOpponentsOwn", None),
+    // Target clauses now serialize their domains and restrictions separately.
+    (Variant, "TargetSpec::Ability", None),
+    (Structure, "/TargetSpec::Ability", None),
+    (Variant, "TargetSpec::AnyTarget", None),
+    (Structure, "/TargetSpec::AnyTarget", None),
+    (Variant, "TargetSpec::Creature", None),
+    (Structure, "/TargetSpec::Creature", None),
+    (Variant, "TargetSpec::CreatureOpponentControls", None),
+    (Structure, "/TargetSpec::CreatureOpponentControls", None),
+    (Variant, "TargetSpec::CreatureOrSpell", None),
+    (Structure, "/TargetSpec::CreatureOrSpell", None),
+    (Variant, "TargetSpec::CreatureYouControl", None),
+    (Structure, "/TargetSpec::CreatureYouControl", None),
+    (Variant, "TargetSpec::GraveyardCard", None),
+    (Structure, "/TargetSpec::GraveyardCard", None),
+    (Variant, "TargetSpec::GraveyardCardOpponentOwns", None),
+    (Structure, "/TargetSpec::GraveyardCardOpponentOwns", None),
+    (Variant, "TargetSpec::GraveyardCardYouOwn", None),
+    (Structure, "/TargetSpec::GraveyardCardYouOwn", None),
+    (
+        Variant,
+        "TargetSpec::GraveyardCardYouOwnWithinSourcePower",
+        None,
+    ),
+    (
+        Structure,
+        "/TargetSpec::GraveyardCardYouOwnWithinSourcePower",
+        None,
+    ),
+    (Variant, "TargetSpec::LandYouControl", None),
+    (Structure, "/TargetSpec::LandYouControl", None),
+    (Variant, "TargetSpec::Opponent", None),
+    (Structure, "/TargetSpec::Opponent", None),
+    (Variant, "TargetSpec::OpponentOrPlaneswalker", None),
+    (Structure, "/TargetSpec::OpponentOrPlaneswalker", None),
+    (Variant, "TargetSpec::Permanent", None),
+    (Structure, "/TargetSpec::Permanent", None),
+    (Variant, "TargetSpec::PermanentOpponentControls", None),
+    (Structure, "/TargetSpec::PermanentOpponentControls", None),
+    (Variant, "TargetSpec::PermanentOrGraveyardCard", None),
+    (Structure, "/TargetSpec::PermanentOrGraveyardCard", None),
+    (Variant, "TargetSpec::PermanentYouControl", None),
+    (Structure, "/TargetSpec::PermanentYouControl", None),
+    (Variant, "TargetSpec::PermanentYouOwn", None),
+    (Structure, "/TargetSpec::PermanentYouOwn", None),
+    (Variant, "TargetSpec::Player", None),
+    (Structure, "/TargetSpec::Player", None),
+    (Variant, "TargetSpec::PlayerOrPlaneswalker", None),
+    (Structure, "/TargetSpec::PlayerOrPlaneswalker", None),
+    (Variant, "TargetSpec::Spell", None),
+    (Structure, "/TargetSpec::Spell", None),
+    (Variant, "TargetSpec::SpellMatching", None),
+    (Structure, "/TargetSpec::SpellMatching", None),
+    (Variant, "TargetSpec::SpellOrAbility", None),
+    (Structure, "/TargetSpec::SpellOrAbility", None),
+    (Variant, "TargetSpec::SpellOrAbilityWithSingleTarget", None),
+    (
+        Structure,
+        "/TargetSpec::SpellOrAbilityWithSingleTarget",
+        None,
+    ),
+    (Variant, "TargetSpec::SpellOrPermanent", None),
+    (Structure, "/TargetSpec::SpellOrPermanent", None),
+    // One countering verb reaches spells and abilities alike. It inherits
+    // the counterspells' learned vector; a stored row has one successor, so
+    // the never-authored ability verb retires without one.
     (Variant, "Effect::CounterAbility", None),
     (Structure, "/Effect::CounterAbility", None),
     (Variant, "Effect::CounterSpell", Some("Effect::Counter")),
     (Structure, "/Effect::CounterSpell", Some("/Effect::Counter")),
+    // Attaching the source is the default attachment of one attach verb.
+    (Variant, "Effect::AttachSourceTo", Some("Effect::Attach")),
+    (
+        Structure,
+        "/Effect::AttachSourceTo",
+        Some("/Effect::Attach"),
+    ),
+    // Every library placement is an `Effect::Move` to a `LibraryEnd`;
+    // "second from the top" is `LibraryEnd::FromTop(2)`.
+    (Variant, "Effect::PlaceTargetInLibrary", None),
+    (Structure, "/Effect::PlaceTargetInLibrary", None),
+    (Variant, "EventBinding::PlaceInLibrary", None),
+    (Structure, "/EventBinding::PlaceInLibrary", None),
+    (Field, "second_from_top", None),
+    // "Look at the top N cards" is a `SelectCards` from `LibraryTop`
+    // whose rest is an `Effect::Move` to a `LibraryEnd`.
+    (Variant, "Effect::LookAndSelect", None),
+    (Structure, "/Effect::LookAndSelect", None),
+    (Field, "random_order", None),
+    (Field, "to_battlefield", None),
+    (Field, "min_select", None),
+    (Field, "max_select", None),
     // A discard of several cards is one simultaneous batch bound `ThisWay`;
     // the binding no longer counts the cards still to discard.
     (Variant, "EventBinding::Discard", None),
     (Structure, "/EventBinding::Discard", None),
+    // Graveyard departures are one event with an owner, card predicate and
+    // per-card or per-batch count; Fang's "one or more cards" is its batch form.
+    (
+        Variant,
+        "TriggerCondition::CardsLeaveYourGraveyard",
+        Some("TriggerCondition::LeavesGraveyard"),
+    ),
+    // "Discard a card at random" is a random `SelectCards` from the hand.
+    (Variant, "Effect::DiscardAtRandom", None),
     // Counter removal costs use the existing RemoveCounters token.
     (Variant, "CostComponent::Remove", None),
     (Structure, "/CostComponent::Remove", None),
@@ -75,11 +176,7 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/Effect::CastExiledWithSource", None),
     (Field, "max_total_mana_value", None),
     (Field, "below", None),
-    (
-        Field,
-        "exile_instants_and_sorceries",
-        Some("exile_instead_of_graveyard"),
-    ),
+    (Field, "exile_instants_and_sorceries", None),
     (Variant, "Condition::AttachedCountersAtLeast", None),
     (Structure, "/Condition::AttachedCountersAtLeast", None),
     (Variant, "Condition::AtMostHalfStartingLife", None),
@@ -573,22 +670,88 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     // an opponent's entry reads `EntersUnder::Opponent`.
     (Variant, "StaticAbility::OpponentsEnterTapped", None),
     (Structure, "/StaticAbility::OpponentsEnterTapped", None),
-    // Exile-counter play permissions state their terms: whose cards, which
-    // turns and how mana may be spent.
-    (
-        Variant,
-        "StaticAbility::PlayUnownedExiledWithCounter",
-        Some("StaticAbility::PlayExiledWithCounter"),
-    ),
+    // Play permissions describe scope, limits and terms independently.
+    // `PlayCost::OwnManaCost` is new: no previous token named that cost alone.
+    (Variant, "StaticAbility::PlayUnownedExiledWithCounter", None),
     (
         Structure,
         "/StaticAbility::PlayUnownedExiledWithCounter",
-        Some("/StaticAbility::PlayExiledWithCounter"),
+        None,
+    ),
+    (Variant, "StaticAbility::PlayExiledWithCounter", None),
+    (Structure, "/StaticAbility::PlayExiledWithCounter", None),
+    (Structure, "CounterExilePlay", None),
+    (Structure, "/CounterExilePlay", None),
+    (Variant, "StaticAbility::CastFromLibraryTop", None),
+    (Structure, "/StaticAbility::CastFromLibraryTop", None),
+    (Variant, "StaticAbility::PlayExiledWithSource", None),
+    (Variant, "StaticAbility::PlayGraveyardByPermanentType", None),
+    (Variant, "StaticAbility::GraveyardSpellsHaveFlashback", None),
+    (Variant, "StaticAbility::CastFromHandWithoutManaCost", None),
+    (
+        Structure,
+        "/StaticAbility::CastFromHandWithoutManaCost",
+        None,
+    ),
+    (
+        Variant,
+        "StaticAbility::CastFromGraveyardRemovingCounters",
+        None,
+    ),
+    (
+        Structure,
+        "/StaticAbility::CastFromGraveyardRemovingCounters",
+        None,
+    ),
+    (Field, "max_mv", Some("max_mana_value")),
+    (Field, "grant", None),
+    (Variant, "LinkedGrant::AnyMana", None),
+    (Structure, "/LinkedGrant::AnyMana", None),
+    (Variant, "LinkedGrant::FlashAnyMana", None),
+    (Variant, "LinkedGrant::WaterbendManaValue", None),
+    (Field, "exile_instead_of_graveyard", None),
+    (Field, "flashback", None),
+    (
+        Variant,
+        "PlayWindow::ThisTurn",
+        Some("PlayDuration::ThisTurn"),
+    ),
+    (
+        Variant,
+        "PlayWindow::ThroughYourNextTurn",
+        Some("PlayDuration::ThroughYourNextTurn"),
+    ),
+    (
+        Variant,
+        "PlayWindow::WhileExiled",
+        Some("PlayDuration::WhileInZone"),
+    ),
+    // One hand-size modifier carries the operation. Its numeric predecessor
+    // supplies the learned vector for both the program and the effect record.
+    (Variant, "StaticAbility::NoMaximumHandSize", None),
+    (Variant, "StaticAbility::SetMaxHandSize", None),
+    (Structure, "/StaticAbility::SetMaxHandSize", None),
+    (Variant, "Modification::NoMaximumHandSize", None),
+    (
+        Variant,
+        "Modification::ModifyMaxHandSize",
+        Some("Modification::MaxHandSize"),
+    ),
+    (
+        Structure,
+        "/Modification::ModifyMaxHandSize",
+        Some("/Modification::MaxHandSize"),
     ),
 ];
 
 pub const RECORDS: &[(&str, &str, Option<&str>)] = &[
     ("token", "Modification::ControlChanged", None),
+    ("token", "Modification::NoMaximumHandSize", None),
+    (
+        "token",
+        "Modification::ModifyMaxHandSize",
+        Some("Modification::MaxHandSize"),
+    ),
     // MTG-612: an unnamed token is named for its subtypes plus "Token" (CR 111.4).
     ("name", "Ally", Some("Ally Token")),
     ("name", "Bat", Some("Bat Token")),
@@ -1152,6 +1315,13 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn own_mana_cost_is_a_new_play_permission_token() {
+        let name = "PlayCost::OwnManaCost";
+        assert!(PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value(name))));
+        assert!(token_renames().all(|(_, old, successor)| old != name && successor != Some(name)));
     }
 
     #[test]

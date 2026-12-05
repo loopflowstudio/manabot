@@ -86,6 +86,10 @@ def create_learner(
     )
 
 
+def prepare_teacher(agent: MLXActorCritic, device: str) -> MLXActorCritic:
+    return agent.to(device).eval()
+
+
 @dataclass
 class Runtime:
     """Coherent policy precision and memory windows for one MLX backend."""
@@ -98,6 +102,7 @@ class Runtime:
     synchronize = staticmethod(synchronize)
     memory_metrics = staticmethod(memory_metrics)
     create_learner = staticmethod(create_learner)
+    prepare_teacher = staticmethod(prepare_teacher)
 
     def vram_peak_bytes(self, device: str) -> int | None:
         if device in {"mps", "gpu"}:

@@ -77,7 +77,7 @@ fn walk_values(
                     ) => Needs::default(),
                     (_, "intervening_if" | "State") => Needs::SOURCE.union(Needs::TRIGGERING),
                     (_, "FlashIf")
-                    | ("AlternativeMana" | "GrantPlay" | "Prohibit" | "AnyMana", "condition")
+                    | ("AlternativeMana" | "terms" | "Prohibit", "condition")
                     | ("Restriction", "unless")
                     | ("TriggerModes", "up_to") => Needs::default(),
                     (
@@ -124,10 +124,8 @@ fn walk_values(
                         "",
                     ),
                     "amount" | "count" | "power" | "toughness" | "generic" | "division"
-                    | "look" | "max" | "max_mana_value" | "exact_mana_value" | "max_mv" | "x"
-                    | "up_to" | "LibraryTop" | "Below" | "TotalAtMost" | "Add" => {
-                        (value_needs(field), "")
-                    }
+                    | "look" | "max" | "max_mana_value" | "exact_mana_value" | "x" | "up_to"
+                    | "LibraryTop" | "Below" | "TotalAtMost" | "Add" => (value_needs(field), ""),
                     "base_pt" if parent == "CreateToken" => {
                         if let Some(values) = field.as_array() {
                             for (index, value) in values.iter().enumerate() {
@@ -170,9 +168,9 @@ fn sourceless_predicate_slot(path: &[String], key: &str, parent: &Value, cda: bo
         ("MayCast" | "RevealHandDiscardChosen", "predicate") => true,
         ("AdditionalCombatPhase", "attackers") => true,
         // These conditions are evaluated for the controller alone.
-        ("AlternativeMana" | "GrantPlay", "condition")
-        | ("Restriction", "unless")
-        | (_, "FlashIf") => true,
+        ("AlternativeMana" | "terms", "condition") | ("Restriction", "unless") | (_, "FlashIf") => {
+            true
+        }
         ("KeywordGrant", "condition") => parent
             .get("scope")
             .is_some_and(|scope| scope.get("SpellsYouControl").is_some()),
@@ -264,7 +262,7 @@ fn authored_predicates_only_read_source_where_available() {
 fn rejects_nested_source_relation_in_sourceless_choice() {
     let mut definition = PrintedCharacteristics {
         spell_effects: vec![Effect::RevealHandDiscardChosen {
-            target: managym::state::ability::TargetSpec::Opponent,
+            target: managym::state::ability::TargetSpec::opponent(),
             predicate: CardPredicate::excluding(CardPredicate::namesake()),
             optional: false,
         }],
@@ -326,6 +324,7 @@ fn only_zone_selections_store_the_predicate_without_its_source() {
     let select = |from| Effect::SelectCards {
         from,
         distinct_names: false,
+        random: false,
         may: false,
         predicate: CardPredicate::namesake(),
         min: 0,

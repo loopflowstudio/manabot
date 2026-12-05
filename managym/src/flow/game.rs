@@ -4,7 +4,7 @@
 use crate::state::card::SpellProfile;
 use crate::state::player::{ManaFloats, ManaPayment};
 use std::{
-    borrow::Borrow,
+    borrow::{Borrow, Cow},
     cell::RefCell,
     collections::{BTreeMap, BTreeSet},
     ops::{Deref, DerefMut},
@@ -378,15 +378,15 @@ pub enum ActivationSource {
 /// when unset so ordinary casts keep their shape.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct CastChoices {
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub exile_instead_of_graveyard: bool,
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub leave_stack: crate::state::permission::LeaveStack,
     #[serde(rename = "adventure", skip_serializing_if = "SpellProfile::is_front")]
     pub profile: SpellProfile,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub route: Option<crate::flow::cast_permission::PlayRoute>,
-    /// Casting via flashback replaces any departure from the stack with exile.
+    /// The announced permission spends a turn allowance when the play commits.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub flashback: bool,
+    pub limited_route: bool,
     /// Cast from a prepared copy: a prepared spell (Codie). Read from the
     /// preparation grant while the copy is still in exile.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -523,11 +523,23 @@ impl SpellTargeting {
     }
 }
 
-/// The spell or activation awaiting sequential target-division assignment (CR 601.2d, 602.2b).
+/// The spell, activation or triggered ability awaiting sequential
+/// target-division assignment (CR 601.2d, 602.2b, 603.3d).
 #[derive(Clone, Debug, serde::Serialize)]
 pub enum DivisionParent {
     Spell(SpellTargeting),
     Activation(ActivatedTargeting),
+    /// The trigger being placed stays in `TriggerPlacement::placing`; this
+    /// holds its chosen targets and the shares assigned so far, written
+    /// back to it once every divided clause is assigned.
+    Trigger {
+        player: PlayerId,
+        /// The divided clause being assigned.
+        requirement: usize,
+        chosen: Vec<Target>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        divisions: Vec<i32>,
+    },
 }
 
 impl DivisionParent {
@@ -535,6 +547,7 @@ impl DivisionParent {
         match self {
             Self::Spell(targeting) => targeting.player,
             Self::Activation(targeting) => targeting.player,
+            Self::Trigger { player, .. } => *player,
         }
     }
 
@@ -542,6 +555,7 @@ impl DivisionParent {
         match self {
             Self::Spell(targeting) => &targeting.chosen,
             Self::Activation(targeting) => &targeting.chosen,
+            Self::Trigger { chosen, .. } => chosen,
         }
     }
 
@@ -549,17 +563,17 @@ impl DivisionParent {
         match self {
             Self::Spell(targeting) => &mut targeting.target_divisions,
             Self::Activation(targeting) => &mut targeting.target_divisions,
+            Self::Trigger { divisions, .. } => divisions,
         }
     }
 }
 
 impl<A: Borrow<ActivatedAbilityDefinition>> ActivatedTargeting<A> {
     pub(crate) fn target_requirement(&self) -> Option<TargetRequirement> {
-        self.ability
-            .borrow()
-            .target_requirements()
-            .into_iter()
-            .nth(self.requirement)
+        match self.ability.borrow().target_requirements() {
+            Cow::Borrowed(requirements) => requirements.get(self.requirement).cloned(),
+            Cow::Owned(requirements) => requirements.into_iter().nth(self.requirement),
+        }
     }
 
     /// Who chooses this clause of the activation (CR 602.2b).
@@ -581,11 +595,16 @@ impl<A: Borrow<ActivatedAbilityDefinition>> ActivatedTargeting<A> {
         }
     }
 
+    /// Activations omit clause indices until a target belongs to a later clause.
+    pub(super) fn clause_indices(&self) -> impl Iterator<Item = usize> + Clone + '_ {
+        (0..self.chosen.len()).map(|slot| self.target_req_indices.get(slot).copied().unwrap_or(0))
+    }
+
     /// Indices into `chosen` belonging to clause `requirement`.
     pub fn clause_slots(&self, requirement: usize) -> impl Iterator<Item = usize> + Clone + '_ {
-        (0..self.chosen.len()).filter(move |slot| {
-            self.target_req_indices.get(*slot).copied().unwrap_or(0) == requirement
-        })
+        self.clause_indices()
+            .enumerate()
+            .filter_map(move |(slot, clause)| (clause == requirement).then_some(slot))
     }
 
     /// The targets already chosen for clause `requirement`.
@@ -764,6 +783,7 @@ pub(crate) struct Revisions {
     pub life: u32,
     pub counters: u32,
     pub history: u32,
+    pub graveyard_and_exile: u32,
 }
 
 /// `GameState` with the `Revisions` its derived caches key on. State can
@@ -1055,6 +1075,16 @@ impl TrackedState {
         &mut self.state.turn.history[player.0]
     }
 
+    /// Record a completed draw and return its ordinal for draw triggers.
+    pub(super) fn record_draw(&mut self, player: PlayerId) -> u32 {
+        if player == self.state.turn.active_player {
+            self.state.turn.active_drew_this_step = true;
+        }
+        let history = self.turn_history_mut(player);
+        history.cards_drawn += 1;
+        history.cards_drawn
+    }
+
     pub(crate) fn record_combat_damage_dealt(&mut self, permanent: PermanentId) {
         if let Some(permanent) = self.permanent_untracked(permanent) {
             if permanent.damage_history.record_dealt_combat() {
@@ -1198,6 +1228,10 @@ impl TrackedState {
         if touches(to_zone) || from_zone.is_some_and(touches) {
             self.revisions.characteristics += 1;
         }
+        let reads_delve_zones = |zone| matches!(zone, ZoneType::Graveyard | ZoneType::Exile);
+        if reads_delve_zones(to_zone) || from_zone.is_some_and(reads_delve_zones) {
+            self.revisions.graveyard_and_exile += 1;
+        }
         if to_zone == ZoneType::Battlefield || from_zone == Some(ZoneType::Battlefield) {
             self.revisions.triggers += 1;
         }
@@ -1238,6 +1272,7 @@ impl DerefMut for TrackedState {
         self.revisions.counters += 1;
         self.revisions.history += 1;
         self.revisions.hand += 1;
+        self.revisions.graveyard_and_exile += 1;
         &mut self.state
     }
 }
@@ -1358,8 +1393,8 @@ const _: () = {
     assert!(size_of::<GameState>() <= 4096);
     assert!(size_of::<TrackedState>() <= 4136);
     assert!(size_of::<Game>() <= 5248);
-    let cache_limit = if cfg!(debug_assertions) { 112 } else { 104 };
-    assert!(size_of::<DerivedCache>() <= cache_limit);
+    // Debug's scan count fits in the padding after the nine revisions.
+    assert!(size_of::<DerivedCache>() <= 112);
 };
 
 impl Clone for Game {

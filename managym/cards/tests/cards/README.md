@@ -96,14 +96,157 @@ fill, not a support decision.
 
 ## Coverage
 
+Run `scripts/cards/coverage.py` from the repository root to audit set coverage,
+find unbuilt or untested cards, and refresh the versioned target lists under
+`.lf/wave/coverage/`. Rebuild the [native extension](../../../AGENTS.md#rust-commands-and-bindings)
+after card edits so `managym.content_pool("world")` and `managym.set_cards`
+are current, or pass `--catalog-json <path>` in an unbuilt checkout.
+
+List unbuilt cards for a set offline (no Scryfall download required):
+
 ```sh
-uv run python managym/cards/tests/cards/coverage.py            # every set
-uv run python managym/cards/tests/cards/coverage.py --set tla --untested
+uv run python scripts/cards/coverage.py report --set hob --missing
 ```
 
-The report lists each defined card with the tests in its set file that name it
-(by string literal) and how many other tests mention it. Rebuild the extension
-after card changes so the pool is current.
+```text
+## Missing: hob
+
+| Card | Owner | Cohort | Tier | Dependencies | Obligation | Uncertainty | Defects | Oracle ID |
+|---|---|---|---|---|---|---|---|---|
+| Long-Bodied Grey Dog | hob | scoped-results | — | payment-provenance | Flash/reach body creates a tapped Treasure; creation terms must not tap pre-existing tokens. | — | — | 6f83da19-fd89-44ec-88f3-0c3fddfbd1b2 |
+…
+```
+
+When a set has a main-booster list, its `--missing` section adds cards
+such as Cori-Steel Cutter that are in boosters after a Standard ban. Cards
+shared by the set list and booster list appear once. Use
+`--set tdm-boosters --missing` to see all missing main-booster cards directly.
+
+Omit `--missing` to inspect one set's offline counts and its problems list
+(including admitted cards that have no test in their set file):
+
+```sh
+uv run python scripts/cards/coverage.py report --set fdn
+```
+
+Add `--members` to see each identity's Oracle ID, owner, definition key,
+test witness status and verification. For an authored set outside the target
+lists, such as `lea`, `report --set lea` gives admission and test gaps.
+
+For a full release audit — separating Standard from Limited main boosters,
+Special Guests (`spg`) and bonus sheets, checking for gaps in the Standard
+lists, and reporting Arena buckets — download [Scryfall Default Cards](https://scryfall.com/docs/api/bulk-data)
+into gitignored `.cache/scryfall/default-cards.jsonl.gz` with `curl` and pass
+`--bulk`:
+
+```sh
+uv run python scripts/cards/coverage.py report \
+  --bulk .cache/scryfall/default-cards.jsonl.gz \
+  --set fdn --set fra --set fin --set hob --set vow
+```
+
+```text
+## fdn — Foundations
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Standard | fdn | 512 | 139 | 373 | 512 | 512 | 484 | 0 |
+| Limited (main) | fdn-boosters | 271 | 135 | 136 | 271 | 271 | 258 | 0 |
+| Limited (Special Guests) | fdn-spg | 10 | 0 | 10 | 10 | 10 | 10 | 0 |
+
+## fra — Reality Fracture
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Standard | fra | 280 | 268 | 12 | 280 | 280 | 274 | 0 |
+| Limited (main) | fra-boosters | 280 | 268 | 12 | 280 | 280 | 274 | 0 |
+| Limited (Special Guests) | fra-spg | 10 | 0 | 10 | 10 | 10 | 10 | 0 |
+
+## fin — Final Fantasy
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Standard | fin | 305 | 300 | 5 | 8 | 8 | 5 | 297 |
+| Limited (main) | fin-boosters | 294 | 289 | 5 | 8 | 8 | 5 | 286 |
+| Limited (bonus sheet) | fin-fca | 64 | 0 | 64 | 7 | 7 | 6 | 57 |
+
+## Ownership
+…
+## Arena buckets
+…
+## Problems
+- admitted_untested: fdn.kaito_cunning_infiltrator (Kaito, Cunning Infiltrator) — no literal in fdn.rs (also named in fra.rs)
+- admitted_untested: hob.large_bear (Large Bear) — no literal in hob.rs
+```
+
+- **Admitted** means an eligible definition in `managym.content_pool("world")`.
+- **Indexed** means present in `managym.set_cards([code])` (set rows) or
+  `managym/cards/src/boosters.tsv` (Limited). A set without a committed
+  main-booster list shows `booster_flags_unpopulated` beside its count.
+  Its Special Guests and bonus sheets still report separately.
+- **Tested** means the card's name appears as a string literal in
+  `managym/cards/tests/cards/<definition_set>.rs` with comments stripped, where
+  `definition_set` is the prefix of the definition key before `.`. A filler
+  mention counts as tested; mentions in other sets' test files appear only as a
+  hint and never count as tested.
+- **Verified** means `admitted`, `tested`, and no open defect in `review.jsonl`.
+- Both report modes count the committed set, main-booster, sheet and cube lists.
+  Bulk data supplies printing dates, paper Arena membership and the total of
+  all admitted Oracle identities in Ownership. These fields show
+  `requires --bulk` offline. New and Reprinted
+  show `dates unavailable` when bulk data lacks the host or a member date.
+- Set and paper Arena membership exclude basic lands. Cube membership follows
+  the supplied export.
+- Every bulk report flags Standard-legal cards outside all Standard lists
+  whose first paper printing was on or after the earliest Standard target's
+  release. Each `standard_outside_targets` line groups cards by their first
+  paper printing's set, even when `--set` filters the report.
+- Pass `--tasks-json <path>` (from `lf task list --json > .cache/open-tasks.json`)
+  to flag any defect in `review.jsonl` whose linked Task is no longer open as
+  `stale_defect`.
+
+### Coverage records and refresh
+
+The records under `.lf/wave/coverage/` hold target ordering, membership and
+card judgment. `report` derives build and test status from the catalog and
+tests.
+
+- `targets.tsv` (`list`, `kind`, `label`) gives the delivery order for
+  `vow`, the Standard sets, the cubes (`elemental`, `crucible`, `gaelaria`),
+  and `arena`. Each set's main-booster list follows the set, then its Special
+  Guests and bonus sheets in the order defined in `scripts/cards/limited_sheets.py`.
+- `targets/<list>.tsv` (`oracle_id`, `copies`, `name`, sorted by
+  `(name.casefold(), oracle_id)`): Oracle membership for each set, main-booster,
+  sheet and cube list. `refresh` generates `<set>-boosters.tsv` when Scryfall
+  has populated the set's booster flags or `WHOLE_SET_BOOSTERS` in
+  `scripts/cards/limited_sheets.py` lists the set. Standard-banned cards can
+  still belong to the set's Limited work. `arena` has no membership file and is
+  computed from `--bulk`.
+- `review.jsonl` (one JSON object per `oracle_id`, sorted by `oracle_id`):
+  judgment for unbuilt cards (`cohort`, optional `tier`, `dependencies` with
+  primary family first, optional `obligation`, `uncertainty`, and `defects` as
+  `MTG-<n>`). A blank cohort in `--missing` means the identity has no recorded
+  cohort. Read its Oracle text and review the affected rules before assigning
+  it to a batch. Use the reported Oracle ID to record the cohort and the
+  behavior the tests must exercise. Remove the row in the PR that admits the
+  card and tests its obligation, or keep only `oracle_id` and `defects` while
+  a known bug Task stays open. Planning rows for admitted cards appear under
+  `Problems`.
+
+For a new release, add its row to `targets.tsv` in delivery order. Add its
+Special Guests and bonus sheets to `SHEETS` in `scripts/cards/limited_sheets.py`.
+Run `refresh` to generate the membership files and commit them with the edits.
+Run the same refresh after a printing update.
+Pass `--cube <list>=<path>` to replace a cube's membership from a plain-text
+export.
+
+```sh
+uv run python scripts/cards/coverage.py refresh \
+  --bulk .cache/scryfall/default-cards.jsonl.gz
+uv run python scripts/cards/coverage.py refresh \
+  --bulk .cache/scryfall/default-cards.jsonl.gz \
+  --cube elemental=.cache/cubes/elemental.txt
+```
 
 ## Effect vocabulary checks
 
@@ -132,7 +275,7 @@ Register genuine runtime-only symbols in `runtime_tokens()`
 (`managym/src/agent/record_vocabulary.rs`).
 Use catalog values for incidental witness data.
 
-After [rebuilding the native extension](../../../../AGENTS.md#commands), run
+After [rebuilding the native extension](../../../AGENTS.md#rust-commands-and-bindings), run
 the admission checks for dense facts, v11 facts and shared effects.
 
 ```sh

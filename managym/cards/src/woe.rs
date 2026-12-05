@@ -26,11 +26,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 
 fn stroke_of_midnight() -> CardDefinition {
     let text_box = "Destroy target nonland permanent. Its controller creates a 1/1 white Human creature token.";
-    let nonland = || {
-        ObjectSelector::Target(TargetSpec::Permanent {
-            predicate: CardPredicate::nonland(),
-        })
-    };
+    let nonland = || ObjectSelector::Target(TargetSpec::permanent(CardPredicate::nonland()));
     CardDefinition {
         key: "woe.stroke_of_midnight",
         scryfall_id: "289ba7ec-e30e-436f-b8d4-c88b65ecd137",
@@ -81,7 +77,7 @@ fn scarecrow_guide() -> CardDefinition {
 
 fn archons_glory() -> CardDefinition {
     let text_box = "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nTarget creature gets +2/+2 until end of turn. If this spell was bargained, that creature also gains flying and lifelink until end of turn.";
-    let creature = || ObjectSelector::Target(TargetSpec::Creature);
+    let creature = || ObjectSelector::Target(TargetSpec::creature());
     CardDefinition {
         key: "woe.archons_glory",
         scryfall_id: "e71768e7-4ef7-4fb2-838b-eb3a7f662d38",

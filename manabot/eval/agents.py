@@ -320,11 +320,17 @@ class Sampler:
     search: LocalSearchConfig | None = None
 
     def sample(self, logits: np.ndarray, legal: np.ndarray, seed: int) -> int:
-        slots = np.flatnonzero(legal)
-        if self.deterministic:
-            return int(slots[logits[slots].argmax()])
-        weights = np.exp(logits[slots].astype(np.float64) - logits[slots].max())
-        return int(np.random.default_rng(seed).choice(slots, p=weights / weights.sum()))
+        return sample_action(logits, legal, seed, deterministic=self.deterministic)
+
+
+def sample_action(
+    logits: np.ndarray, legal: np.ndarray, seed: int, *, deterministic: bool = False
+) -> int:
+    slots = np.flatnonzero(legal)
+    if deterministic:
+        return int(slots[logits[slots].argmax()])
+    weights = np.exp(logits[slots].astype(np.float64) - logits[slots].max())
+    return int(np.random.default_rng(seed).choice(slots, p=weights / weights.sum()))
 
     @property
     def space(self) -> PolicySpace:

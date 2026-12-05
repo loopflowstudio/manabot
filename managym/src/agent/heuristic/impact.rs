@@ -15,8 +15,9 @@ use crate::{
     },
     flow::turn::StepKind,
     state::{
-        ability::{EffectValue, Scope, TargetSpec},
+        ability::{Actor, EffectValue, Scope, StackAbilityKind, TargetSpec},
         card::{CardType, Keyword, LoyaltyCost},
+        game_object::PlayerId,
         mana::ManaCost,
         payment::Toward,
         predicate::CardPredicate,
@@ -158,7 +159,9 @@ impl EffectContext<'_, '_> {
 
     fn face_damage(&self, effects: &Effects) -> i32 {
         self.damage(&effects.burn)
-            + if effects.target(0).is_some_and(target_player) && !self.board.raw.opponent.hexproof {
+            + if effects.target(0).is_some_and(TargetSpec::accepts_players)
+                && !self.board.raw.opponent.hexproof
+            {
                 self.damage(&effects.damage)
             } else {
                 0
@@ -211,7 +214,11 @@ impl EffectContext<'_, '_> {
             .iter()
             .filter_map(|t| self.board.permanent(t.permanent_id?))
             .filter(|p| self.board.own(p))
-            .filter(|p| effects.target(0).is_none_or(|spec| accepts(spec, p, true)))
+            .filter(|p| {
+                effects
+                    .target(0)
+                    .is_none_or(|spec| accepts(spec, p, self.board.raw.agent.id))
+            })
             .map(|p| self.rescue(effects, p, stack))
             .fold(0.0, f32::max)
     }
@@ -247,7 +254,7 @@ impl EffectContext<'_, '_> {
             || hostile.is_some_and(|hostile| {
                 hostile.parts().any(|e| {
                     if e.target(0)
-                        .is_some_and(|spec| !accepts(spec, target, false))
+                        .is_some_and(|spec| !accepts(spec, target, stack.controller_id))
                     {
                         return false;
                     }
@@ -404,7 +411,7 @@ impl EffectContext<'_, '_> {
                 .permanents(beneficial)
                 .iter()
                 .filter(|p| {
-                    accepts(spec, p, beneficial)
+                    accepts(spec, p, board.raw.agent.id)
                         && (beneficial
                             || (!p.keywords.has(Keyword::Hexproof)
                                 && p.ward_life < board.raw.agent.life))
@@ -417,15 +424,14 @@ impl EffectContext<'_, '_> {
                     }
                 })
                 .fold(f32::NEG_INFINITY, f32::max);
-            let graveyard = if matches!(
-                spec,
-                TargetSpec::GraveyardCardYouOwn { .. }
-                    | TargetSpec::GraveyardCardYouOwnWithinSourcePower { .. }
-                    | TargetSpec::GraveyardCard { .. }
-            ) {
-                board
-                    .raw
-                    .agent_cards
+            let graveyard = if spec.accepts_zone(ZoneType::Graveyard) {
+                let you = PlayerId(board.raw.agent.id as usize);
+                let cards = if spec.graveyard_predicates(you, you).next().is_some() {
+                    &board.raw.agent_cards
+                } else {
+                    &board.raw.opponent_cards
+                };
+                cards
                     .iter()
                     .filter(|c| c.zone == ZoneType::Graveyard && !c.card_types.is_land)
                     .map(|c| {
@@ -444,7 +450,7 @@ impl EffectContext<'_, '_> {
                 return base + best.max(0.0);
             }
             return base - face_value
-                + if target_player(spec) {
+                + if spec.accepts_players() {
                     best.max(face_value)
                 } else {
                     best
@@ -461,9 +467,11 @@ impl EffectContext<'_, '_> {
         [true, false]
             .into_iter()
             .filter(|&own| match sweep.scope {
-                Scope::YouControl => own,
-                Scope::OpponentsControl => !own,
-                Scope::Battlefield => true,
+                Scope::Permanents(whose) if whose.owned_by.is_any() => match whose.controlled_by {
+                    Actor::You => own,
+                    Actor::Opponent => !own,
+                    Actor::AnyPlayer => true,
+                },
                 Scope::TargetPlayerControls => target_ours == own,
                 _ => false,
             })
@@ -776,9 +784,10 @@ impl EffectContext<'_, '_> {
         stack: &StackObjectData,
     ) -> f32 {
         if stack.controller_id == self.board.raw.agent.id
-            || !accepts_stack(spec, stack)
-            || effects.counter_tax > 0
-                && Mana::visible(self.board, false).total >= effects.counter_tax
+            || !accepts_stack(spec, stack, self.board.raw.agent.id)
+            || effects
+                .counter_tax(self.x)
+                .is_some_and(|tax| Mana::visible(self.board, false).total >= tax)
         {
             return -1.0;
         }
@@ -823,18 +832,26 @@ impl EffectContext<'_, '_> {
         } else {
             None
         };
-        let side = permanent
-            .map(|p| match spec {
-                Some(TargetSpec::PermanentYouOwn { .. }) => p.owner_id == board.raw.agent.id,
-                _ => board.own(p),
-            })
-            .or_else(|| object.map(|c| c.owner_id == board.raw.agent.id))
-            .or(player);
-        let required_side = target_side(spec);
-        if required_side
-            .zip(side)
-            .is_some_and(|(required, own)| required != own)
-        {
+        if spec.is_some_and(|spec| {
+            let you = PlayerId(board.raw.agent.id as usize);
+            if let Some(p) = permanent {
+                spec.permanent_predicates(
+                    you,
+                    PlayerId(p.controller_id as usize),
+                    PlayerId(p.owner_id as usize),
+                )
+                .next()
+                .is_none()
+            } else if player.is_some() {
+                !spec.matches_player(you, PlayerId(id as usize))
+            } else if let Some(card) = object.filter(|card| card.zone == ZoneType::Graveyard) {
+                spec.graveyard_predicates(you, PlayerId(card.owner_id as usize))
+                    .next()
+                    .is_none()
+            } else {
+                false
+            }
+        }) {
             return f32::NEG_INFINITY;
         }
         if effects.counter {
@@ -888,7 +905,8 @@ impl EffectContext<'_, '_> {
             }
         }
         let polarity = effects.polarity;
-        let known_side = required_side.is_some() && side.is_some();
+        let known_side = target_side(spec).is_some()
+            && (permanent.is_some() || object.is_some() || player.is_some());
         if let Some(p) = permanent {
             let own = board.own(p);
             if own
@@ -989,32 +1007,8 @@ impl EffectContext<'_, '_> {
     }
 }
 
-fn target_player(spec: &TargetSpec) -> bool {
-    matches!(
-        spec,
-        TargetSpec::AnyTarget
-            | TargetSpec::Player
-            | TargetSpec::Opponent
-            | TargetSpec::PlayerOrPlaneswalker
-            | TargetSpec::OpponentOrPlaneswalker
-    )
-}
-
-// Legal target pools can be narrower than the effect's preferred side.
 fn target_side(spec: Option<&TargetSpec>) -> Option<bool> {
-    match spec? {
-        TargetSpec::CreatureYouControl
-        | TargetSpec::LandYouControl
-        | TargetSpec::PermanentYouControl { .. }
-        | TargetSpec::PermanentYouOwn { .. }
-        | TargetSpec::GraveyardCardYouOwn { .. }
-        | TargetSpec::GraveyardCardYouOwnWithinSourcePower { .. } => Some(true),
-        TargetSpec::CreatureOpponentControls
-        | TargetSpec::PermanentOpponentControls { .. }
-        | TargetSpec::GraveyardCardOpponentOwns { .. }
-        | TargetSpec::Opponent => Some(false),
-        _ => None,
-    }
+    spec?.preferred_actor().map(|actor| actor == Actor::You)
 }
 
 pub(super) fn uncertain_target(board: &Board<'_>, id: i32, known_side: bool) -> f32 {
@@ -1048,54 +1042,57 @@ pub(super) fn uncertain_target(board: &Board<'_>, id: i32, known_side: bool) -> 
     }
 }
 
-fn accepts(spec: &TargetSpec, p: &PermanentData, own: bool) -> bool {
-    match spec {
-        TargetSpec::Creature | TargetSpec::CreatureOrSpell => value::is_creature(p),
-        TargetSpec::CreatureYouControl => own && value::is_creature(p),
-        TargetSpec::CreatureOpponentControls => !own && value::is_creature(p),
-        TargetSpec::LandYouControl => own && p.card_types.is_land,
-        TargetSpec::AnyTarget => {
-            value::is_creature(p) || p.card_types.is_planeswalker || p.card_types.is_battle
-        }
-        TargetSpec::PlayerOrPlaneswalker | TargetSpec::OpponentOrPlaneswalker => {
-            p.card_types.is_planeswalker
-        }
-        TargetSpec::Permanent { predicate: rule } => predicate(p, rule),
-        TargetSpec::PermanentYouControl { predicate: rule }
-        | TargetSpec::PermanentYouOwn { predicate: rule } => own && predicate(p, rule),
-        TargetSpec::PermanentOpponentControls { predicate: rule } => !own && predicate(p, rule),
-        TargetSpec::SpellOrPermanent { min_mana_value } => p.mana_value() >= *min_mana_value,
-        _ => false,
-    }
+fn accepts(spec: &TargetSpec, permanent: &PermanentData, agent: i32) -> bool {
+    spec.permanent_predicates(
+        PlayerId(agent as usize),
+        PlayerId(permanent.controller_id as usize),
+        PlayerId(permanent.owner_id as usize),
+    )
+    .any(|rule| predicate(permanent, rule))
 }
 
-fn accepts_stack(spec: Option<&TargetSpec>, stack: &StackObjectData) -> bool {
-    let spell = stack.kind == StackObjectKindData::Spell;
-    match spec {
-        Some(TargetSpec::Spell | TargetSpec::CreatureOrSpell) => spell,
-        Some(TargetSpec::Ability) => !spell,
-        Some(TargetSpec::SpellOrAbility) => true,
-        Some(TargetSpec::SpellOrAbilityWithSingleTarget) => stack.targets.len() == 1,
-        Some(TargetSpec::SpellOrPermanent { min_mana_value }) => stack
-            .effective_mana_value()
-            .is_some_and(|mv| mv >= *min_mana_value),
-        Some(TargetSpec::SpellMatching { predicate, .. }) => {
-            stack.spell.as_ref().is_some_and(|card| {
-                predicate_truth(predicate, &|rule| {
-                    observed_predicate_atoms(rule, &card.characteristics, None)
-                })
-                .unwrap_or(true)
-            })
-        }
-        _ => false,
+fn accepts_stack(spec: Option<&TargetSpec>, stack: &StackObjectData, agent: i32) -> bool {
+    let Some(spec) = spec else { return false };
+    let you = PlayerId(agent as usize);
+    let controller = PlayerId(stack.controller_id as usize);
+    let targets = stack.targets.len();
+    let ability_kind = match stack.kind {
+        StackObjectKindData::ActivatedAbility => Some(StackAbilityKind::Activated),
+        StackObjectKindData::TriggeredAbility => Some(StackAbilityKind::Triggered),
+        StackObjectKindData::Spell => None,
+    };
+    if let Some(kind) = ability_kind {
+        return spec.admits_ability(you, controller, kind, targets);
     }
+    let Some(spell) = &stack.spell else {
+        return false;
+    };
+    let mana_value = stack.effective_mana_value();
+    // The observation does not distinguish spells cast from hand and exile.
+    spec.spell_predicates(
+        you,
+        controller,
+        PlayerId(spell.owner_id as usize),
+        targets,
+        None,
+    )
+    .any(|rule| observed_predicate(rule, &spell.characteristics, None, mana_value))
 }
 
 /// Only read restrictions represented by the visible effective
 /// characteristics. The offers remain authoritative when a choice opens.
 pub(super) fn predicate(p: &PermanentData, rule: &CardPredicate) -> bool {
+    observed_predicate(rule, &p.characteristics, Some(p), Some(p.mana_value()))
+}
+
+fn observed_predicate(
+    rule: &CardPredicate,
+    characteristics: &CharacteristicsData,
+    permanent: Option<&PermanentData>,
+    mana_value: Option<u8>,
+) -> bool {
     predicate_truth(rule, &|rule| {
-        observed_predicate_atoms(rule, &p.characteristics, Some(p))
+        observed_predicate_atoms(rule, characteristics, permanent, mana_value)
     })
     .unwrap_or(true)
 }
@@ -1104,6 +1101,7 @@ fn observed_predicate_atoms(
     rule: &CardPredicate,
     c: &CharacteristicsData,
     permanent: Option<&PermanentData>,
+    mana_value: Option<u8>,
 ) -> Option<bool> {
     let CardPredicate {
         source_relation,
@@ -1130,6 +1128,7 @@ fn observed_predicate_atoms(
         max_toughness,
         toughness_greater_than_power,
         attacked_this_turn,
+        equipped,
         card_type: _,
         card_types_any: _,
         subtype,
@@ -1137,7 +1136,9 @@ fn observed_predicate_atoms(
         min_mana_value,
         max_mana_value,
     } = rule;
-    let unknown = source_relation.is_some()
+    // Whether an Equipment is attached needs the other permanents' rows.
+    let unknown = *equipped
+        || source_relation.is_some()
         || subtype.is_some()
         || !subtypes_any.is_empty()
         || !colors_any.is_empty()
@@ -1148,8 +1149,15 @@ fn observed_predicate_atoms(
     let creature = permanent.map_or(c.card_types.is_creature, value::is_creature);
     let types = types_match(c, rule, creature);
     let known = (!unknown).then_some(true);
+    if mana_value.is_some_and(|value| {
+        min_mana_value.is_some_and(|n| value < n)
+            || max_mana_value.is_some_and(|n| value > n)
+            || (*even_mana_value && !value.is_multiple_of(2))
+    }) {
+        return Some(false);
+    }
     let Some(p) = permanent else {
-        // Stack targeting reads only the spell's type flags.
+        // Other spell restrictions may need facts the heuristic does not read.
         let type_only = named.is_none()
             && keyword.is_none()
             && !in_combat
@@ -1165,10 +1173,7 @@ fn observed_predicate_atoms(
             && max_power.is_none()
             && min_toughness.is_none()
             && max_toughness.is_none()
-            && !toughness_greater_than_power
-            && min_mana_value.is_none()
-            && max_mana_value.is_none()
-            && !even_mana_value;
+            && !toughness_greater_than_power;
         return conjunction([types, known, type_only.then_some(true)]);
     };
     let supertype_matches = match supertype.as_deref() {
@@ -1182,10 +1187,7 @@ fn observed_predicate_atoms(
         }),
         _ => None,
     };
-    if !min_mana_value.is_none_or(|n| p.mana_value() >= n)
-        || !max_mana_value.is_none_or(|n| p.mana_value() <= n)
-        || (*even_mana_value && !p.mana_value().is_multiple_of(2))
-        || !min_power.is_none_or(|n| p.power >= n)
+    if !min_power.is_none_or(|n| p.power >= n)
         || !max_power.is_none_or(|n| p.power <= n)
         || !min_toughness.is_none_or(|n| p.toughness >= i32::from(n))
         || !max_toughness.is_none_or(|n| p.toughness <= n)

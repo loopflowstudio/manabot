@@ -19,7 +19,7 @@ from manabot.infra.config import (
     validate_training_model,
 )
 from manabot.recipes.builders import REFERENCE_UPDATES, SelfPlayRecipe
-from manabot.recipes.tla_trophy_cohort import LARGE_40902, MEDIUM, Preset
+from manabot.recipes.tla_trophy_cohort import LARGE, LARGE_40902, MEDIUM, Preset
 from manabot.recipes.tla_trophy_pools import ROOT, corpus_input, deck, playable
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import (
@@ -83,10 +83,8 @@ def teacher_input(*, name: str = "teacher") -> Input:
     )
 
 
-def settings(config: Config) -> SelfPlay:
-    pools = playable("train")
-    local = config.device == "cpu"
-    model = validate_training_model(
+def stabilized_w384l8() -> ModelConfig:
+    return validate_training_model(
         ModelConfig(
             world=managym.WORLD_SETUP,
             hidden_dim=384,
@@ -99,10 +97,16 @@ def settings(config: Config) -> SelfPlay:
             attention_qk_norm=True,
         )
     )
+
+
+def settings(config: Config) -> SelfPlay:
+    pools = playable("train")
+    local = config.device == "cpu"
+    model = stabilized_w384l8()
     learning = DampedPolicyLearning(
         gradient="damped_policy",
         iteration_schedule=IterationSchedule(
-            steps=2000, reference_steps=REFERENCE_UPDATES
+            steps=LARGE.updates, reference_steps=REFERENCE_UPDATES
         ),
         tau_scale=0.1,
         advantage_quantile=0.75,

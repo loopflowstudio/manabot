@@ -10,6 +10,8 @@ select_jobs() { local job; for job in "$@"; do printf -v "$job" true; done; }
 all() { select_jobs "${jobs[@]}"; }
 select_path() {
     case "$1" in
+      AGENTS.md|CLAUDE.md|*/AGENTS.md|*/CLAUDE.md|experiments/ledger.tsv|manabot/RESEARCH.md)
+        select_jobs python_unit ;;
       .github/ci/*|.github/workflows/ci.yml|pyproject.toml|uv.lock|managym/Cargo.toml|managym/Cargo.lock|managym/*/Cargo.toml|managym/pyproject.toml)
         all ;;
       .github/workflows/manabot-integration.yml) select_jobs integration ;;
@@ -21,9 +23,11 @@ select_path() {
       scripts/engine_budget.py) select_jobs python_unit engine_budget ;;
       scripts/card_tests.py|scripts/verify_plan.py) select_jobs rust python_unit ;;
       .github/workflows/*) ;; # Separate workflows own their own triggers.
-      scripts/audit_rules.py|scripts/bench_card_rebuild.py) select_jobs python_unit ;;
+      scripts/audit_rules.py|scripts/bench_card_rebuild.py|scripts/cards/*) select_jobs python_unit ;;
+      .lf/wave/coverage/targets.tsv|.lf/wave/coverage/targets/*.tsv|.lf/wave/coverage/review.jsonl)
+        select_jobs python_unit ;;
       manabot/README.md) select_jobs integration ;;
-      content/DECKS.md|AGENTS.md|README.md|WORLDS.md|*/README.md|academy/ui/DESIGN.md) ;;
+      content/DECKS.md|README.md|WORLDS.md|*/README.md|academy/ui/DESIGN.md) ;;
       managym/academy/packs/*) select_jobs rust integration academy_integration protocol_v1 frontend semantic_conformance clean_machine_play ;;
       managym/academy/fixtures/*|managym/academy/server.py|managym/academy/presentation.py|managym/academy/play_demo.py|managym/academy/curated_pack.py|managym/academy/villain.py|managym/academy/presets.py)
         select_jobs academy_integration protocol_v1 frontend ;;
