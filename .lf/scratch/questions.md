@@ -98,3 +98,16 @@
 - Keep the shared scratch plan and assumptions scoped to FIN 2. The MTG-631
   pending-ability plan and assumptions remain in the incoming main parent
   (`6c5e6527ea`); its engine changes and frozen receipt are retained.
+
+## MTG-712 handoff checks
+
+- `refresh_printings.py` on Scryfall 2026-12-05 also rewrites 9 non-FIN
+  `boosters.tsv` rows (dom/mid/one/rav cards listed only under `fra`) and adds
+  57 `pfra` reprint rows. Only the `fin.*` rows were taken; the others belong
+  to the sets' own Tasks and would move other Limited pools.
+- CoinFlipped stays without a presentation kind (like `Proliferated`): the
+  flip leaves no state beyond its Treasure. Review may still want a
+  `Flipped` presentation line; it touches the experience schema, Python and
+  Academy.
+- Clippy `-D warnings` already fails at the plan base on clippy 0.1.98; not
+  fixed here because CI does not run it and no lint lands on a changed line.

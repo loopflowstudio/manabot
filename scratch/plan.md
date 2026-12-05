@@ -237,9 +237,18 @@ Built: `CardPredicate.dealt_damage_this_turn` (live from `damage_history.taken_t
 
 ### Slice 9 — built in `a13ce7e5c7` (19 R/G/RG/GU/Artifact/Land cards, `token.bird_2_2_g_landfall`); fin+catalog+observability roots 247 passed, `conformance_tests` 3 passed. Clash's lore modes became separate `TargetClause`s (identical implicit specs merged into one target).
 
-### Handoff checks — next pass
+### Handoff checks — done on `2e15812cb0` (Slice 9 + main merge `2dc33ded53` + four handoff commits)
 
-Run [card-batch handoff checks](../docs/development.md#card-batch-handoff-checks) on the Slice 9 commit: `cargo fmt --check`, clippy, the fin/catalog/observability nextest roots, `conformance_tests`, `state_edit`, the record_vocabulary/effect_execution filter; rebuild and atomically install the cp313 extension; Python `test_text_observation`/`test_input_scales`/model vocabulary+admission+pinned-pilot+record-coverage; `scripts/public_api.py check`; `scripts/cards/coverage.py report --set fin`; `scripts/verify_plan.py run --base 7282483cfb`; engine-budget digest (incl. Slice 7 history-revision cost and Slice 4 walk-bound shape); `sample_world` privacy; stress shapes 2–4 in `managym/examples/bench_states/fin.rs`; `scripts/refresh_academy_fixtures.py`; CoinFlipped presentation question. Record results and tested commit here.
+Fixes the checks forced: `21e9d63464` adds the 48 `fin.*` rows to `boosters.tsv` (and 7 `pfin` reprint rows) from Scryfall Default Cards 2026-12-05 (coverage showed fin-boosters Indexed 51/99, now 99/99); `2a0b1db713` records `fin-2-structured-choices` semantic-kernel, authored-match and parity receipts (catalog digest moved; 14 cases keep 2,810 commands and outcomes, authored match keeps 174 Commands/offers/winner, parity 1,050 viewer comparisons); `6835dc0a03` adds `fin::choco_private_look_survives_only_the_choosers_sampled_worlds` (16 seeds: chooser's worlds keep the 3 looked-at cards, opponent's worlds redeal them); `2e15812cb0` refreshes the 5 Academy opening fixtures.
+
+- Pass: `cargo fmt --check`; `conformance_tests` 3; catalog `scryfall::` 12 and whole root 29; `state_edit` 25; fin+catalog+observability roots 247 (ci, 2 threads); record_vocabulary/effect_execution/observability lib filter 22; `semantic_conformance_tests` 23; cp313 extension rebuilt and installed atomically (twice, after the boosters change).
+- Pass (Python): `test_text_observation -k "label or every_observed_field"` 14; `test_input_scales` + `test_effect_vocabulary` + `test_admission` + `test_pinned_pilot` + `test_record_coverage` 61; `test_game_state_edits` 30; academy authored-match authority/parity + choice navigation + trigger order 13; `scripts/public_api.py check` matches.
+- `scripts/verify_plan.py run --base 7282483cfb` on `2e15812cb0`: pass, 2m06s (Rust 1 + 3 + 370 + 23 + 2,664 + 66 + 40, Python 468).
+- Coverage `--set fin`: Standard 98 admitted/98 indexed, fin-boosters 99/99, fin-fca 7/7. Only problem left: `admitted_untested: fin.relms_sketching` (FIN 1 card tested from `fdn.rs`/`vow.rs`, outside this cohort).
+- Clippy `-D warnings`: fails identically at base `7282483cfb` (7 `large_enum_variant`/`should_implement_trait` in `managym-state`, clippy 0.1.98); without `-D`, 69 warnings repo-wide and none on a line this Task changed. CI does not run clippy.
+- Engine-budget digests (local release, workspace defaults): `bench_steps` 115,897 steps digest 3012881727928954212; `bench_search` seeds 1–3 digests 16887867001761502607 / 4762082723140902459 / 5016026495055840944 — all equal `managym/perf/baseline.json`, so neither the Slice 4 walk-bound reshape nor the Slice 7 history revision changes the curated matchup. Timing (incl. the history-revision cost) is cross-machine; deferred to CI Engine Budget.
+- Deferred to `card-perf`: stress shapes 2–4 are not yet boards in `managym/examples/bench_states/fin.rs` (only FIN 1 boards exist); build and measure them at sizes 4, 8, 16 there.
+- CoinFlipped presentation: left without an Academy/presentation kind, matching `Proliferated`; the flip leaves no state beyond the visible Treasure (questions.md).
 
 ---
 
