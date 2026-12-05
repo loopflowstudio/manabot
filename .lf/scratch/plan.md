@@ -220,10 +220,16 @@ At publish, download the PR's `engine-budget` artifact and run
 Cite the CI run's deltas in the PR body. Receipt adoption and the baseline
 decision are marked for `ship-review` in `questions.md`.
 
+## Compress verification
+
+The shared continuation and trigger readers passed 54 directed rules,
+card, snapshot, sampling and semantic conformance tests, including all 14
+frozen cases. The card catalog type-check passed.
+
 ## Review targets
 
 Pass 6 met the post-review-4 targets (decision-memory reader test in
-`managym/src/agent/env/snapshot.rs` Mazemind Tome test; docs at
+`managym/src/agent/env/snapshot/resolving_ability_tests.rs` Mazemind Tome test; docs at
 `docs/observation-and-model.md:1455`; Academy receipts re-recorded and the
 three accepted changes listed in `conformance/README.md:32-40`; Engine Budget
 adoption scheduled at publish). The Done-when bar holds on recorded evidence.

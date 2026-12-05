@@ -1409,7 +1409,7 @@ impl SuspendedResolution {
         chain
     }
 
-    pub(crate) fn append_continuation<'a>(&'a self, chain: &mut Vec<ResolutionRef<'a>>) {
+    fn append_continuation<'a>(&'a self, chain: &mut Vec<ResolutionRef<'a>>) {
         fn completion_chain<'a>(completion: &'a FrameCompletion, out: &mut Vec<ResolutionRef<'a>>) {
             match completion {
                 FrameCompletion::Frame(parent)
@@ -1480,6 +1480,21 @@ impl SuspendedResolution {
 }
 
 impl Game {
+    /// Outermost first, including the caller saved while a nested spell is cast.
+    pub(crate) fn resolution_continuation(&self) -> Vec<ResolutionRef<'_>> {
+        let mut parts = Vec::new();
+        for suspended in self
+            .state
+            .cast_caller
+            .as_deref()
+            .into_iter()
+            .chain(self.state.suspended_decision.as_ref())
+        {
+            suspended.append_continuation(&mut parts);
+        }
+        parts
+    }
+
     /// Record that the exact source took its ability's once-each-turn option.
     pub(crate) fn spend_once_each_turn(&mut self, key: OnceEachTurnKey) {
         *self

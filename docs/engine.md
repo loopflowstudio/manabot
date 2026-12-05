@@ -2565,23 +2565,18 @@ sacrifice puts a separate targeted control trigger on the stack. Once either
 card’s control effect resolves, the chooser makes decisions during the targeted
 opponent’s next turn using that opponent’s resources.
 
-**Stack residency during resolution (CR 608.2).** Spells and abilities on the
-stack (activated and triggered) remain on `GameState::stack_objects` through
-every instruction and suspended mid-resolution choice until their final step
-removes them (CR 608.2m/n). For example, when Airbender Ascension's end-step
-trigger blinks a Clone, the resolving trigger stays on the stack while the
-player chooses what Clone enters as a copy of: `Observation.stack_objects`,
-`Observation.continuation`, Scene, Academy's stack panel, and `GameSnapshot`
-(`stack_len` and exact state digest) all reflect the resolving trigger on the
-stack, and restoring an exact snapshot resumes the same instruction and removes
-the trigger only when its final step finishes. If a resolving ability lets a
-player cast a spell during resolution (CR 608.2g), that spell sits above the
-resolving ability on the stack and can target it; when the ability finishes,
-the engine removes that exact ability from beneath the cast spell, so a spell
-targeting it later finds its target gone. An ability whose targets are all
-illegal (CR 608.2b), whose intervening "if" is false (CR 603.4), that is
-countered (CR 701.6b), or that is removed by ending the turn (CR 725.1b) leaves
-the stack before any remaining instructions run.
+**Stack residency during resolution (CR 608.2).** A spell or ability resolving
+from the stack stays in `GameState::stack_objects` until its final step
+(CR 608.2m/n). When Airbender Ascension blinks Clone, the trigger is still
+visible in Academy while the player chooses what to copy. An exact snapshot
+counts the trigger in `stack_len` and resumes at that choice.
+
+A spell cast during resolution can target the ability beneath it (CR 608.2g).
+Finishing the ability removes its exact entry, leaving the spell on the stack
+with a departed target. An ability leaves without resolving if all its targets
+are illegal (CR 608.2b), its intervening “if” is false (CR 603.4), or it is
+countered (CR 701.6b). Ending the turn clears even the resolving ability
+(CR 725.1b).
 
 If a spell leaves the stack while a waiting or stacked trigger refers to it,
 the engine retains the spell's face and choices so the trigger can still copy
@@ -2599,13 +2594,10 @@ state-based check (CR 704.4).
 Captured abilities wait in `pending_triggers` through choices, snapshot
 restore, and loss of the source ability (CR 113.7a). Payment rollback restores
 the pre-payment state. Viewers first see a waiting ability at placement during
-pre-priority stabilization. An occurrence blocks the same state trigger from
-firing again while waiting or on the stack (CR 603.8). Because a resolving
-ability stays on `GameState::stack_objects` through every mid-resolution event
-boundary and suspended choice until its final step, `stack_objects` directly
-suppresses repeat triggers (printed or granted) until the ability leaves the
-stack; if the condition still holds at pre-priority stabilization, it triggers
-again.
+pre-priority stabilization. A printed or granted state trigger cannot fire again
+while its occurrence waits for placement or remains on the stack, including
+during resolution (CR 603.8). Once it leaves, a condition that still holds
+triggers again at pre-priority stabilization.
 
 A single instruction can make several changes between checks. The untap step
 also has no mid-step check.

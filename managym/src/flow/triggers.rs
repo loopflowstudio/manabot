@@ -12,7 +12,7 @@ use crate::{
         combat::AttackTarget,
         event::{CombatPlayerHit, DamageTarget, EventKind, GameEvent},
         functioning_abilities::trigger_functions_in_hand,
-        game::Game,
+        game::{Game, GameState},
         statics::Asker,
         trigger::{
             DelayedTrigger, DelayedTriggerEvent, PendingTrigger, TriggerId, TriggerPlacement,
@@ -422,6 +422,34 @@ impl TriggerIndex {
         sources
             .iter()
             .filter(move |entry| entry.kinds.intersects(kinds))
+    }
+}
+
+impl GameState {
+    /// All occurrences waiting to join the stack, including the group being ordered.
+    pub(super) fn unplaced_triggers(&self) -> impl Iterator<Item = &PendingTrigger> {
+        let placing = self
+            .trigger_placement
+            .as_deref()
+            .into_iter()
+            .flat_map(|placement| placement.remaining.iter().chain(placement.placing.as_ref()));
+        self.pending_triggers.iter().chain(placing)
+    }
+
+    pub(super) fn stacked_triggers(&self) -> impl Iterator<Item = &TriggeredAbilityOnStack> {
+        self.stack_objects.iter().filter_map(|object| match object {
+            StackObject::TriggeredAbility(trigger) => Some(trigger),
+            _ => None,
+        })
+    }
+
+    pub(super) fn trigger_names_spell(&self, spell: ObjectId) -> bool {
+        let context = Some(Target::StackSpell(spell));
+        self.unplaced_triggers()
+            .any(|trigger| trigger.context == context)
+            || self
+                .stacked_triggers()
+                .any(|trigger| trigger.context == context)
     }
 }
 
@@ -2389,17 +2417,6 @@ impl Game {
         }
     }
 
-    /// All occurrences waiting to join the stack, including the group being ordered.
-    pub(crate) fn unplaced_triggers(&self) -> impl Iterator<Item = &PendingTrigger> {
-        let placing = self
-            .state
-            .trigger_placement
-            .as_deref()
-            .into_iter()
-            .flat_map(|placement| placement.remaining.iter().chain(placement.placing.as_ref()));
-        self.state.pending_triggers.iter().chain(placing)
-    }
-
     /// CR 603.8: a state trigger doesn't trigger again while that exact
     /// source's occurrence is waiting or on the stack, including while it
     /// resolves. A printed occurrence is its definition index with no program
@@ -2430,24 +2447,21 @@ impl Game {
                     }
                 }
         };
-        let same_stacked = |trigger: &TriggeredAbilityOnStack| {
+        self.state.unplaced_triggers().any(|trigger| {
             same(
                 trigger.source_ref(),
                 trigger.ability_index,
                 trigger.acquired,
                 &trigger.inline_effects,
             )
-        };
-        self.unplaced_triggers().any(|trigger| {
+        }) || self.state.stacked_triggers().any(|trigger| {
             same(
                 trigger.source_ref(),
                 trigger.ability_index,
                 trigger.acquired,
                 &trigger.inline_effects,
             )
-        }) || self.state.stack_objects.iter().any(
-            |item| matches!(item, StackObject::TriggeredAbility(trigger) if same_stacked(trigger)),
-        )
+        })
     }
 
     /// "When you cast this spell" abilities of the spell just cast; the spell

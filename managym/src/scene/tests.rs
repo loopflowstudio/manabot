@@ -372,25 +372,18 @@ pub(crate) fn check_trigger_reference(scene: &Scene, definition: CardDefId) {
     assert_eq!(scene.nodes[cause].definition, Some(definition.0));
 }
 
-pub(crate) fn check_resolving_ability(game: &Game, stack_slot: usize) {
+pub(crate) fn check_resolving_ability(game: &Game, stack_slot: usize, definition: CardDefId) {
     let scene = project(game).unwrap().admit().unwrap();
     let [edge] = answers(&scene, "ability").collect::<Vec<_>>()[..] else {
         panic!("one link from the prompt to the ability");
     };
     assert_eq!(edge.source, scene.ask.holder);
-    let entry = game
-        .state
-        .stack_objects
-        .iter()
-        .rev()
-        .nth(stack_slot)
-        .unwrap();
     let ability = &scene.nodes[edge.target];
     assert!(matches!(
         &ability.data,
         NodeData::Effect(effect) if effect.stack_depth == (stack_slot + 1) as i32
     ));
-    assert_eq!(ability.definition, Some(entry.source_definition_id().0));
+    assert_eq!(ability.definition, Some(definition.0));
     assert!(scene.edges.iter().any(|link| {
         link.source == edge.target
             && link.kind == EdgeKind::Source.word()

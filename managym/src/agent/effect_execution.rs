@@ -1664,17 +1664,7 @@ impl Game {
     ) {
         let mut stack = self.state.stack_objects.iter().rev();
         let mut triggers = self.viewer_pending_triggers(viewer);
-        let mut parts = Vec::new();
-        for suspended in self
-            .state
-            .cast_caller
-            .as_deref()
-            .into_iter()
-            .chain(self.state.suspended_decision.as_ref())
-        {
-            suspended.append_continuation(&mut parts);
-        }
-        let mut parts = parts.into_iter();
+        let mut parts = self.resolution_continuation().into_iter();
         let visible = self.visible_objects(viewer);
         for frame in frames {
             let mut out = Projection::new(&visible, text);

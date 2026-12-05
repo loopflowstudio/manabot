@@ -501,3 +501,9 @@ deals. The allocator setting lives in the evaluation venv, outside the tracked s
 Use Etude’s latest completed record per deal for the reported score. Preserve
 the original and later scores together for the 216 two-epoch endpoint deals
 repeated before abandoned local records were recovered (Etude Task a3689f).
+
+## MTG-683 compress
+
+Share the saved-caller walk between v11, Scene and hidden-card sampling.
+Keep trigger-owned spell copy data in MTG-625 as planned. This pass moves
+the departing spell’s choices into its existing last-known record.

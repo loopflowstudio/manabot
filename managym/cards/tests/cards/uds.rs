@@ -3,7 +3,7 @@
 use crate::support::{
     cards::blink_with_ascension,
     game::{controlled_permanents_named, five_color_setup, move_to_hand, Scenario},
-    inspect::{card_of, now, permanent_of, zone_of},
+    inspect::{card_of, now, permanent, permanent_of, zone_of},
     play::{cast, cast_card, resolve_top, settle, spend_colorless},
 };
 use managym::{
@@ -65,11 +65,7 @@ fn emperor_crocodile_capture_survives_clone_entry_choice_and_exact_restore() {
         panic!("Airbender Ascension's trigger stays on the stack during Clone's choice")
     };
     let ascension = s.battlefield_permanents_named(0, "Airbender Ascension")[0];
-    let ascension = s.game().state.permanents[ascension]
-        .as_ref()
-        .unwrap()
-        .object;
-    assert_eq!(blink.source_ref(), Some(ascension));
+    assert_eq!(blink.source_ref(), Some(permanent(&s, ascension).object));
     let blink_id = blink.id;
     assert_eq!(zone_of(&s, clone), Some(ZoneType::Exile));
     let [capture] = s.game().state.pending_triggers.as_slice() else {

@@ -24,14 +24,7 @@ fn uses_target(effects: &[Effect]) -> bool {
 impl Projection<'_> {
     /// A cast or replacement can own the prompt while the ability resolves.
     pub(super) fn link_resolving_ability(&mut self, holder: usize) {
-        let state = &self.game.state;
-        for part in state
-            .cast_caller
-            .as_deref()
-            .into_iter()
-            .chain(state.suspended_decision.as_ref())
-            .flat_map(|suspended| suspended.continuation())
-        {
+        for part in self.game.resolution_continuation() {
             let ResolutionRef::Frame(EffectFrame {
                 completion: FrameCompletion::Ability(id),
                 ..

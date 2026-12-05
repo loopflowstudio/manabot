@@ -459,24 +459,17 @@ impl GameState {
     /// continuation: waiting, queued, in the detached placement round, and
     /// on the stack.
     fn trigger_bindings(&self) -> impl Iterator<Item = &ObjectBinding> {
-        let placing = self
-            .trigger_placement
-            .iter()
-            .flat_map(|placement| placement.remaining.iter().chain(placement.placing.iter()));
-        let stacked = self.stack_objects.iter().filter_map(|object| match object {
-            StackObject::TriggeredAbility(trigger) => Some(trigger),
-            _ => None,
-        });
         self.delayed_triggers
             .iter()
             .flat_map(|trigger| &trigger.remembered)
             .chain(
-                self.pending_triggers
-                    .iter()
+                self.unplaced_triggers()
                     .flat_map(|trigger| &trigger.remembered),
             )
-            .chain(placing.flat_map(|trigger| &trigger.remembered))
-            .chain(stacked.flat_map(|trigger| &trigger.remembered))
+            .chain(
+                self.stacked_triggers()
+                    .flat_map(|trigger| &trigger.remembered),
+            )
     }
 
     fn trigger_bindings_mut(&mut self) -> impl Iterator<Item = &mut ObjectBinding> {
@@ -769,19 +762,11 @@ impl Game {
     /// the suspended continuation, outermost first.
     pub(crate) fn captured_bindings(&self) -> impl Iterator<Item = &ObjectBinding> {
         let frames = self
-            .state
-            .cast_caller
-            .as_deref()
+            .resolution_continuation()
             .into_iter()
-            .chain(self.state.suspended_decision.as_ref())
-            .flat_map(|suspended| {
-                suspended
-                    .continuation()
-                    .into_iter()
-                    .filter_map(|part| match part {
-                        ResolutionRef::Frame(frame) => Some(&frame.remembered),
-                        ResolutionRef::Decision(_) => None,
-                    })
+            .filter_map(|part| match part {
+                ResolutionRef::Frame(frame) => Some(&frame.remembered),
+                ResolutionRef::Decision(_) => None,
             });
         self.state.trigger_bindings().chain(frames.flatten())
     }
