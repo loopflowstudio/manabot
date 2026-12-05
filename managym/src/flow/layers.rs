@@ -755,7 +755,9 @@ impl ReadSet {
             }
             Some(SourceRelation::ChosenColor) => COLORS,
             Some(SourceRelation::SharesCardTypeWithExiledWithSource) => CARD_TYPES,
-            None => 0,
+            // Mana value is not a layered field; `reads_mana_value` covers it.
+            Some(SourceRelation::ChosenParity) | None => 0,
+            Some(SourceRelation::NamesakeOfLegendaryYouControl) => NAME | SUPERTYPES,
         };
         if p.named.is_some() {
             fields |= NAME;
@@ -898,6 +900,9 @@ impl ReadSet {
             }
             EffectValue::SharedCardTypesWithExiledWithSource => {
                 self.zone(ZoneType::Exile);
+            }
+            EffectValue::GraveyardsAtLeast { .. } => {
+                self.zone(ZoneType::Graveyard);
             }
             EffectValue::Player {
                 quantity: PlayerQuantity::CardsInHand,
@@ -3139,6 +3144,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 chosen: self.input.permanent(id).chosen.as_deref(),
                 exiled_name: None,
                 exiled_card_types: None,
+                legendary_name_you_control: None,
             });
         }
         let asker = Asker::if_present(source.map(|source| source.object));
@@ -4170,6 +4176,7 @@ impl CharacteristicView<'_> {
                     |c| self.colors.contains(&c),
                     |s| self.has_subtype(s),
                     |t| self.types.types.contains(&t),
+                    || self.derived.mana_value(),
                 )
         })
     }

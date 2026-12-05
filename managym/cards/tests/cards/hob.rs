@@ -4075,3 +4075,246 @@ fn desert_were_worm_triggers_on_first_12_power_attack_only() {
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     s.assert_life(1, 100 - 5 - 5 - 13);
 }
+
+#[test]
+fn gollum_parity_counts_x_on_the_stack_and_spends_each_mode_once() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{counters, hand},
+        play::{cast, cast_card, choose_entry_value, choose_mode, resolve_top},
+    };
+    use managym::agent::action::Action;
+    use managym::state::{
+        permanent::{EntryChoice, Parity},
+        player::ManaPayment,
+    };
+
+    assert_eq!(Parity::of(0), Parity::Even, "zero is even (CR 107.1b)");
+    // Entering asks odd or even and records the answer on the permanent.
+    let mut s = five_color_setup(&[
+        "Gollum, Riddle Master",
+        "Wildwood Scourge",
+        "Chimeric Staff",
+        "Lightning Bolt",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    cast(&mut s, "Gollum, Riddle Master");
+    resolve_top(&mut s);
+    let labels: Vec<_> = s
+        .game()
+        .semantic_decision_frame()
+        .unwrap()
+        .offers
+        .iter()
+        .map(|offer| offer.label.clone())
+        .collect();
+    assert_eq!(labels, ["Choose odd", "Choose even"]);
+    choose_entry_value(&mut s, "even");
+    let mine = permanent_named(&s, "Gollum, Riddle Master");
+    assert_eq!(
+        s.game().state.permanents[mine]
+            .as_ref()
+            .unwrap()
+            .chosen
+            .as_deref(),
+        Some(&EntryChoice::Parity(Parity::Even))
+    );
+
+    // The opponent's Gollum chose even; player 0 casts into it.
+    let gollum = s.force_permanent_on_battlefield(1, "Gollum, Riddle Master");
+    s.game_mut().state.permanents[gollum]
+        .as_mut()
+        .unwrap()
+        .chosen = Some(std::sync::Arc::new(EntryChoice::Parity(Parity::Even)));
+    s.game_mut().state.players[0].life = 20;
+    s.game_mut().state.players[1].life = 20;
+    let modes_offered = |s: &crate::support::game::Scenario| -> Vec<usize> {
+        s.action_space()
+            .actions
+            .iter()
+            .filter_map(|action| match action {
+                Action::ChooseMode { mode, player } if *player == PlayerId(1) => Some(*mode),
+                _ => None,
+            })
+            .collect()
+    };
+    // Wildwood Scourge costs {X}{G}: its mana value on the stack is X + 1.
+    let cast_scourge = |s: &mut crate::support::game::Scenario, x: usize| {
+        let scourge = force_new_card_in_hand(s, 0, "Wildwood Scourge");
+        cast_card(s, scourge);
+        choose_mode(s, x);
+    };
+
+    cast_scourge(&mut s, 1);
+    assert_eq!(modes_offered(&s), [0, 1, 2]);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(counters(&s, gollum), 1);
+
+    // Lightning Bolt and X = 0 are odd: no trigger.
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    cast_scourge(&mut s, 0);
+    assert!(modes_offered(&s).is_empty());
+    settle(&mut s);
+    s.assert_life(1, 17);
+
+    // X = 3 is even; the counter mode is spent.
+    cast_scourge(&mut s, 3);
+    assert_eq!(modes_offered(&s), [1, 2]);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    s.assert_life(0, 18);
+    s.assert_life(1, 19);
+
+    // The last unchosen mode is forced (Chimeric Staff, mana value 4); then
+    // an even spell finds no mode, and Gollum stays.
+    let opponent_hand = hand(&s, 1).len();
+    let staff = force_new_card_in_hand(&mut s, 0, "Chimeric Staff");
+    cast_card(&mut s, staff);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), opponent_hand + 1);
+    cast_scourge(&mut s, 1);
+    assert!(modes_offered(&s).is_empty());
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), opponent_hand + 1);
+    assert_eq!(counters(&s, gollum), 1);
+    s.assert_life(0, 18);
+    assert!(s.game().state.permanents[gollum].is_some(), "Gollum stays");
+}
+
+#[test]
+fn key_to_the_side_door_discards_only_a_namesake_of_a_legendary_you_control() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::hand,
+        play::{activate, offers_ability},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&[
+        "Key to the Side-Door",
+        "The Master of Lake-town",
+        "Gollum, Riddle Master",
+    ]);
+    let key = s.force_permanent_on_battlefield(0, "Key to the Side-Door");
+    force_new_card_in_hand(&mut s, 0, "Gollum, Riddle Master");
+    assert!(!offers_ability(&mut s, key, 1), "no legendary permanent");
+    s.force_permanent_on_battlefield(0, "The Master of Lake-town");
+    assert!(
+        !offers_ability(&mut s, key, 1),
+        "Gollum names nothing you control"
+    );
+    // An opponent's Gollum is not a permanent you control.
+    s.force_permanent_on_battlefield(1, "Gollum, Riddle Master");
+    assert!(
+        !offers_ability(&mut s, key, 1),
+        "the namesake is the opponent's"
+    );
+
+    let namesake = force_new_card_in_hand(&mut s, 0, "The Master of Lake-town");
+    assert!(offers_ability(&mut s, key, 1));
+    let before = hand(&s, 0).len();
+    activate(&mut s, key, 1);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.zones.zone_of(namesake),
+        None,
+        "the discarded namesake left the hand"
+    );
+    assert_eq!(
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Graveyard, PlayerId(0))
+            .len(),
+        1
+    );
+    assert_eq!(hand(&s, 0).len(), before - 1 + 2);
+}
+
+#[test]
+fn threshold_graveyards_pump_councillors_and_master_of_laketown_mills_and_draws() {
+    use crate::support::{
+        game::{force_new_card_in_hand, plant_in_graveyard},
+        inspect::hand,
+        play::{bolt, cast_card},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&[
+        "Master's Councillors",
+        "The Master of Lake-town",
+        "Lightning Bolt",
+    ]);
+    let councillors = s.force_permanent_on_battlefield(0, "Master's Councillors");
+    let master = s.force_permanent_on_battlefield(0, "The Master of Lake-town");
+    let graveyard = |s: &crate::support::game::Scenario, player: usize| {
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Graveyard, PlayerId(player))
+            .len()
+    };
+    assert_eq!(s.game().characteristics(councillors).pt(), (1, 3));
+    for _ in 0..7 {
+        plant_in_graveyard(&mut s, 0, "Plains");
+    }
+    assert_eq!(s.game().characteristics(councillors).pt(), (3, 3));
+
+    // Bolting player 1 makes them lose 3 life: they mill 3.
+    let bolt_card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt_card);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(graveyard(&s, 1), 3);
+    for _ in 0..4 {
+        plant_in_graveyard(&mut s, 1, "Plains");
+    }
+    assert_eq!(s.game().characteristics(councillors).pt(), (5, 3));
+
+    // It dies with both graveyards at seven or more: draw two.
+    let before = hand(&s, 0).len();
+    bolt(&mut s, master);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 2);
+}
+
+#[test]
+fn gleaming_splendor_draws_for_both_targets_and_pays_off_the_second_draw() {
+    use crate::support::{inspect::hand, play::activate};
+
+    let mut s = five_color_setup(&["Gleaming Splendor"]);
+    let splendor = s.force_permanent_on_battlefield(0, "Gleaming Splendor");
+    let treasures = |s: &crate::support::game::Scenario| {
+        s.battlefield_permanents_named(0, "Treasure Token").len()
+    };
+    let (mine, theirs) = (hand(&s, 0).len(), hand(&s, 1).len());
+    activate(&mut s, splendor, 0);
+    let targets = offered_targets(&s);
+    assert!(targets.contains(&Target::Player(PlayerId(0))));
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    assert!(
+        !offered_targets(&s).contains(&Target::Player(PlayerId(0))),
+        "two different players"
+    );
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(
+        (hand(&s, 0).len(), hand(&s, 1).len()),
+        (mine + 1, theirs + 1)
+    );
+    assert_eq!(treasures(&s), 0, "the opponent's first draw");
+
+    activate(&mut s, splendor, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(
+        (hand(&s, 0).len(), hand(&s, 1).len()),
+        (mine + 2, theirs + 2)
+    );
+    assert_eq!(treasures(&s), 1, "the opponent's second draw");
+}

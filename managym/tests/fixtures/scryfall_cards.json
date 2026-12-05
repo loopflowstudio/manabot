@@ -24888,5 +24888,71 @@
     "power": "0",
     "toughness": "5",
     "type_line": "Creature — Dragon Wurm"
+  },
+  "Gollum, Riddle Master": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}",
+    "name": "Gollum, Riddle Master",
+    "oracle_text": "As Gollum enters, choose odd or even. (Zero is even.)\nWhenever an opponent casts a spell with mana value of the chosen quality, choose one that hasn't been chosen —\n• Put a +1/+1 counter on Gollum.\n• Each opponent loses 2 life and you gain 2 life.\n• Draw a card.",
+    "power": "3",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Halfling Horror"
+  },
+  "Key to the Side-Door": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{1}",
+    "name": "Key to the Side-Door",
+    "oracle_text": "{2}, {T}: Target creature can't be blocked this turn.\n{1}, {T}, Discard a legendary card with the same name as a legendary permanent you control: Draw two cards.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
+  },
+  "Master's Councillors": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Vigilance",
+      "Mill"
+    ],
+    "mana_cost": "{1}{U}",
+    "name": "Master's Councillors",
+    "oracle_text": "Vigilance\nThis creature gets +2/+0 for each graveyard with seven or more cards in it.\nWhenever you draw your second card each turn, target player mills three cards. (They put the top three cards of their library into their graveyard.)",
+    "power": "1",
+    "toughness": "3",
+    "type_line": "Creature — Human Advisor"
+  },
+  "The Master of Lake-town": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Mill",
+      "Deathtouch"
+    ],
+    "mana_cost": "{1}{B}{B}",
+    "name": "The Master of Lake-town",
+    "oracle_text": "Deathtouch\nWhenever a player loses life, that player mills that many cards. (Damage causes loss of life.)\nWhen The Master of Lake-town dies, draw a card for each graveyard with seven or more cards in it.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Advisor"
+  },
+  "Gleaming Splendor": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Treasure"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Gleaming Splendor",
+    "oracle_text": "Whenever an opponent draws their second card each turn, you create a Treasure token.\n{2}{W}: Two target players each draw a card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
   }
 }

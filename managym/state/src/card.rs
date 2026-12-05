@@ -713,6 +713,8 @@ pub enum EntryChoiceKind {
     /// the chooser can pay, paid as it is chosen. Positive amounts need a
     /// life total that can change (CR 119.8).
     LifeToPay,
+    /// "Choose odd or even" (CR 107.1b).
+    Parity,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]

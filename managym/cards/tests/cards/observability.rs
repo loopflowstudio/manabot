@@ -3956,7 +3956,8 @@ fn fact_field(kind: FactKind) -> &'static str {
         FactKind::ChosenColor
         | FactKind::ChosenSubtype
         | FactKind::ChosenName
-        | FactKind::ChosenOpponent => "PermanentData.chosen",
+        | FactKind::ChosenOpponent
+        | FactKind::ChosenParity => "PermanentData.chosen",
         FactKind::EffectiveColor => "PermanentData.colors",
         FactKind::KeywordCounterTimestamp => "PermanentData.keyword_counter_timestamps",
         FactKind::Counter => "PermanentData.counters",
@@ -4242,7 +4243,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         text_box => [Definition],
     }));
     fields.extend(encoding!(PermanentData {
-        chosen => [Fact(FactKind::ChosenColor), Fact(FactKind::ChosenSubtype), Fact(FactKind::ChosenName), Fact(FactKind::ChosenOpponent)],
+        chosen => [Fact(FactKind::ChosenColor), Fact(FactKind::ChosenSubtype), Fact(FactKind::ChosenName), Fact(FactKind::ChosenOpponent), Fact(FactKind::ChosenParity)],
         front_mana_value => [column(Permanent, permanent::MANA_VALUE)],
         back_face_up => [column(Permanent, permanent::DOUBLE_FACED_ORIENTATION)],
         colors => [Fact(FactKind::EffectiveColor)],
@@ -5274,6 +5275,13 @@ fn entry_choice_is_public_in_permanent_facts_and_printed_rules() {
             FactKind::ChosenOpponent,
             ["ChosenOpponent::OtherPlayer", "ChosenOpponent::Viewer"],
             "EntryChoiceKind::Opponent",
+        ),
+        (
+            "Gollum, Riddle Master",
+            "even",
+            FactKind::ChosenParity,
+            ["Parity::Even"; 2],
+            "EntryChoiceKind::Parity",
         ),
     ] {
         let mut s = five_color_setup(&[card]);

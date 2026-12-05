@@ -1753,6 +1753,11 @@ pub enum EffectValue {
         who: PlayerSelector,
         quantity: PlayerQuantity,
     },
+    /// "Each graveyard with `cards` or more cards in it": the number of
+    /// players whose graveyard holds at least that many cards.
+    GraveyardsAtLeast {
+        cards: u8,
+    },
 }
 
 /// A resolving obligation, distinct from the effects chosen by its outcome.
@@ -5112,7 +5117,7 @@ impl EffectValue {
     pub fn needs(&self) -> ValueNeeds {
         use ValueNeeds as Needs;
         match self {
-            Self::Fixed(_) => Needs::default(),
+            Self::Fixed(_) | Self::GraveyardsAtLeast { .. } => Needs::default(),
             Self::Arithmetic { left, right, .. } => left.needs().union(right.needs()),
             Self::Player { who, .. } | Self::TurnHistory { who, .. } => match who {
                 PlayerSelector::You | PlayerSelector::EachOpponent | PlayerSelector::EachPlayer => {

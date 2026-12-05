@@ -170,6 +170,9 @@ static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
     out.variant("StaticAbility::Protection");
     out.variant("ChosenOpponent::Viewer");
     out.variant("ChosenOpponent::OtherPlayer");
+    for parity in crate::state::permanent::Parity::ALL {
+        out.variant(&format!("Parity::{parity:?}"));
+    }
     for quality in SourceQuality::ALL {
         let leaf = quality.token_leaf();
         let (kind, name) = quality_token(&leaf);

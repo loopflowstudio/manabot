@@ -1604,6 +1604,7 @@ impl Game {
                 chosen: None,
                 exiled_name: None,
                 exiled_card_types: None,
+                legendary_name_you_control: None,
             });
         }
         let object = asker.object()?;
@@ -1627,6 +1628,7 @@ impl Game {
             chosen,
             exiled_name: None,
             exiled_card_types: None,
+            legendary_name_you_control: None,
         })
     }
 
@@ -1641,6 +1643,22 @@ impl Game {
         let mut view = None;
         let source = self.object_predicate_source(asker, predicate, |id| {
             Some(view.insert(self.layer_view(id)))
+        });
+        let controller = asker
+            .object()
+            .and_then(|object| self.state.permanent_of(object))
+            .map(|id| self.live_permanent(id).controller);
+        let legendary_name = |name: &str| {
+            controller.is_some_and(|player| {
+                self.iter_battlefield_permanents(player).any(|id| {
+                    let view = self.layer_view(id);
+                    view.is_legendary && view.name == name
+                })
+            })
+        };
+        let source = source.map(|source| PredicateSource {
+            legendary_name_you_control: Some(&legendary_name),
+            ..source
         });
         self.with_linked_predicate_source(asker, source, matches)
     }

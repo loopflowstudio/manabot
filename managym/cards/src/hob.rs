@@ -11,8 +11,8 @@ use managym_state::{
     card::{
         ActivatedAbilityDefinition, AdditionalTriggers, BlockRestriction, CardDefinition, CardType,
         CardTypes, EntryChoiceKind, InsetSpell, Keyword, Keywords, PrintedCharacteristics,
-        Restriction, SacrificeCost, StaticAbility, StaticContinuous, StaticRestriction,
-        StaticScope, TargetCostReduction,
+        ReplacementEffect, Restriction, SacrificeCost, StaticAbility, StaticContinuous,
+        StaticRestriction, StaticScope, TargetCostReduction,
     },
     effect::Modification,
     mana::{Mana, ManaCost, ManaRestriction},
@@ -41,6 +41,11 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         great_fierce_bee(),
         the_great_goblin(),
         desert_were_worm(),
+        gollum_riddle_master(),
+        key_to_the_side_door(),
+        masters_councillors(),
+        the_master_of_laketown(),
+        gleaming_splendor(),
         most_decrepit_old_bird(),
         my_precious(),
         thranduil_sindarin_liege(),
@@ -3044,4 +3049,203 @@ fn bifur_melodic_rider() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn gollum_riddle_master() -> CardDefinition {
+    let text_box = "As Gollum enters, choose odd or even. (Zero is even.)\nWhenever an opponent casts a spell with mana value of the chosen quality, choose one that hasn't been chosen —\n• Put a +1/+1 counter on Gollum.\n• Each opponent loses 2 life and you gain 2 life.\n• Draw a card.";
+    hob_creature(
+        "hob.gollum_riddle_master",
+        "bbdc7e37-c65a-497a-92b7-a30a6e369c71",
+        "Gollum, Riddle Master",
+        "{1}{B}",
+        &["Halfling", "Horror"],
+        (3, 1),
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            replacement_effects: vec![ReplacementEffect::AsEntersChoose {
+                kind: EntryChoiceKind::Parity,
+                look_at_opponent_hand: false,
+            }],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(
+                    Actor::Opponent,
+                    CardPredicate::default().with_source(SourceRelation::ChosenParity),
+                ),
+                intervening_if: None,
+                effects: vec![Effect::TriggerModes(Modes {
+                    min: 0,
+                    up_to: None,
+                    unchosen: true,
+                    modes: vec![
+                        vec![plus_one_counter(ObjectSelector::This)],
+                        vec![
+                            Effect::LoseLife {
+                                player: PlayerSelector::EachOpponent,
+                                amount: EffectValue::Fixed(2),
+                            },
+                            Effect::gain_life(2),
+                        ],
+                        vec![Effect::draw_cards(1.into())],
+                    ],
+                })],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn key_to_the_side_door() -> CardDefinition {
+    let text_box = "{2}, {T}: Target creature can't be blocked this turn.\n{1}, {T}, Discard a legendary card with the same name as a legendary permanent you control: Draw two cards.";
+    let namesake = CardPredicate {
+        supertype: Some("Legendary".into()),
+        ..CardPredicate::default().with_source(SourceRelation::NamesakeOfLegendaryYouControl)
+    };
+    hob_artifact(
+        "hob.key_to_the_side_door",
+        "898c14a2-d897-4341-83ed-eee666df9648",
+        "Key to the Side-Door",
+        "{1}",
+        (&[], &[]),
+        PrintedCharacteristics {
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{2}"),
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    effects: vec![Effect::until_end_of_turn(
+                        ObjectSelector::Target(TargetSpec::creature()),
+                        Modification::CantBeBlocked,
+                    )],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{1}"),
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::DiscardMatching(Box::new(namesake)),
+                    ],
+                    effects: vec![Effect::draw_cards(2.into())],
+                    ..Default::default()
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+/// "for each graveyard with seven or more cards in it".
+fn threshold_graveyards() -> EffectValue {
+    EffectValue::GraveyardsAtLeast { cards: 7 }
+}
+
+fn masters_councillors() -> CardDefinition {
+    let text_box = "Vigilance\nThis creature gets +2/+0 for each graveyard with seven or more cards in it.\nWhenever you draw your second card each turn, target player mills three cards. (They put the top three cards of their library into their graveyard.)";
+    hob_creature(
+        "hob.masters_councillors",
+        "addcefdd-e012-4adf-9052-e60376a8d2d3",
+        "Master's Councillors",
+        "{1}{U}",
+        &["Human", "Advisor"],
+        (1, 3),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                None,
+                vec![Modification::ModifyPt {
+                    power: threshold_graveyards().times(2),
+                    toughness: EffectValue::Fixed(0),
+                }],
+            )],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Draws {
+                    who: Actor::You,
+                    nth: Some(2),
+                },
+                intervening_if: None,
+                effects: vec![Effect::MillCards {
+                    count: 3.into(),
+                    target: Some(TargetSpec::player()),
+                    player: None,
+                }],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn the_master_of_laketown() -> CardDefinition {
+    let text_box = "Deathtouch\nWhenever a player loses life, that player mills that many cards. (Damage causes loss of life.)\nWhen The Master of Lake-town dies, draw a card for each graveyard with seven or more cards in it.";
+    hob_creature(
+        "hob.the_master_of_laketown",
+        "3788ada6-34a9-41af-a31c-2d090550e503",
+        "The Master of Lake-town",
+        "{1}{B}{B}",
+        &["Human", "Advisor"],
+        (3, 2),
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            keywords: Keywords::of(&[Keyword::Deathtouch]),
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::LosesLife {
+                        who: Actor::AnyPlayer,
+                    },
+                    intervening_if: None,
+                    effects: vec![Effect::MillCards {
+                        count: EffectValue::TriggeringAmount,
+                        target: None,
+                        player: Some(PlayerSelector::TriggeringPlayer),
+                    }],
+                },
+                Ability::Triggered {
+                    condition: TriggerCondition::dies(TriggerSubject::This),
+                    intervening_if: None,
+                    effects: vec![Effect::draw_cards(threshold_graveyards())],
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn gleaming_splendor() -> CardDefinition {
+    let text_box = "Whenever an opponent draws their second card each turn, you create a Treasure token.\n{2}{W}: Two target players each draw a card.";
+    CardDefinition {
+        key: "hob.gleaming_splendor",
+        scryfall_id: "3b087bd4-bbb7-4963-bdb6-0a700ff19a04",
+        printed: PrintedCharacteristics {
+            name: "Gleaming Splendor".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Draws {
+                    who: Actor::Opponent,
+                    nth: Some(2),
+                },
+                intervening_if: None,
+                effects: vec![Effect::create_tokens("token.treasure", 1)],
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}{W}"),
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement {
+                        min: 2,
+                        ..TargetRequirement::up_to(2, TargetSpec::player())
+                    },
+                    effects: vec![Effect::DrawCards {
+                        who: PlayerSelector::TargetClause(0),
+                        count: 1.into(),
+                    }],
+                }],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }

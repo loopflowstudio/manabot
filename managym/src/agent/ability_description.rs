@@ -1168,6 +1168,10 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                 SourceRelation::SharesNoLandTypeWithYourLands => {
                     "that doesn't share a land type with a land you control"
                 }
+                SourceRelation::ChosenParity => "with mana value of the chosen quality",
+                SourceRelation::NamesakeOfLegendaryYouControl => {
+                    "with the same name as a legendary permanent you control"
+                }
             }
             .into(),
         );
@@ -1728,6 +1732,9 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             "the number of card types it shares with cards exiled with this".into()
         }
         EffectValue::ChosenNumber => "the chosen number".into(),
+        EffectValue::GraveyardsAtLeast { cards } => {
+            format!("the number of graveyards with {cards} or more cards in them")
+        }
         EffectValue::Fixed(value) => value.to_string(),
         EffectValue::Arithmetic { op, left, right } => {
             let operand = |value: &EffectValue| {

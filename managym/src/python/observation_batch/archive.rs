@@ -123,9 +123,12 @@ fn earlier_archive_layout(
     layout: &ObservationLayout,
     writer_schema: &str,
 ) -> PyResult<ObservationLayout> {
-    // Every earlier writer predates the enduring story player column and
-    // the equip activation and attack power turn columns.
+    // Every earlier writer predates the enduring story player column, the
+    // equip activation and attack power turn columns and chosen parity facts.
     let mut before_story = layout.clone();
+    let facts = before_story.arrays.get_mut("facts").unwrap();
+    facts.row_kinds.remove(&(FactKind::ChosenParity as u8));
+    facts.row_kind_names.remove("chosen_parity");
     for key in ["agent_player", "opponent_player"] {
         truncate_columns(&mut before_story, key, player::ENDURING_STORY)?;
     }

@@ -88,6 +88,7 @@ pub enum FactKind {
     ChosenSubtype = 19,
     ChosenName = 20,
     ChosenOpponent = 21,
+    ChosenParity = 22,
 }
 
 impl FactKind {
@@ -99,7 +100,7 @@ impl FactKind {
         }
     }
 
-    pub const ALL: [FactKind; 20] = [
+    pub const ALL: [FactKind; 21] = [
         FactKind::Counter,
         FactKind::AddedSubtype,
         FactKind::SetName,
@@ -120,6 +121,7 @@ impl FactKind {
         FactKind::ChosenSubtype,
         FactKind::ChosenName,
         FactKind::ChosenOpponent,
+        FactKind::ChosenParity,
     ];
 }
 
@@ -1101,6 +1103,10 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                     } else {
                         "ChosenOpponent::OtherPlayer"
                     }),
+                )),
+                EntryChoice::Parity(parity) => Some((
+                    FactKind::ChosenParity,
+                    name_value(&format!("Parity::{parity:?}")),
                 )),
                 EntryChoice::CardName(s) => default_content_pack()
                     .catalog_name(s)

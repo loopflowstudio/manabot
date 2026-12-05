@@ -3120,6 +3120,9 @@ impl Game {
                                 }
                                 EntryChoice::Number(life)
                             }
+                            EntryChoiceKind::Parity => {
+                                EntryChoice::Parity(crate::state::permanent::Parity::ALL[row])
+                            }
                             EntryChoiceKind::CardName => {
                                 unreachable!("card naming has its own vocabulary")
                             }

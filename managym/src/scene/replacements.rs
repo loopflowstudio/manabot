@@ -108,6 +108,7 @@ impl Projection<'_> {
                 self.edge(node, opponent, answer(AnswerLabel::Opponent));
                 return Ok(());
             }
+            EntryChoice::Parity(parity) => (EntryChoiceKind::Parity, program(parity)?),
             EntryChoice::Number(_) => return Ok(()),
         };
         let mut terms = program(&kind)?;
@@ -494,6 +495,9 @@ impl Projection<'_> {
                     number(i32::from(min) + row as i32)
                 }
                 (EntryChoiceKind::LifeToPay, Some(NameOption::Name(row))) => number(row as i32),
+                (EntryChoiceKind::Parity, Some(NameOption::Name(row))) => {
+                    program(&crate::state::permanent::Parity::ALL[row])?
+                }
                 (EntryChoiceKind::LifeToPay, Some(NameOption::Group(group))) => literal(
                     Some(TextTerm::Group.word()),
                     [number(group.start as i32), number((group.end - 1) as i32)].concat(),

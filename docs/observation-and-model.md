@@ -686,7 +686,8 @@ expenditure in `stack.mana_spent`.
 
 Entry choices are public. A permanent's chosen opponent appears as a
 `chosen_opponent` fact with a viewer-relative player token, and the text
-observation names the seat. Protection from a chosen color appears under
+observation names the seat. A chosen odd or even (Gollum, Riddle Master) is a
+`chosen_parity` fact with a `Parity::Odd` or `Parity::Even` token. Protection from a chosen color appears under
 that color in `protection_from`. Arbiter of the Ideal's manifestation counter
 is a counter fact, and its entrant's added enchantment type is a shared
 continuous-effect record.
