@@ -1,7 +1,7 @@
-at: f646839c7a788df53175502d514d157226138e21
+at: 50433108480540d2b73dc10573b713bfed82e2f0
 first:
   - path: experiments/reports/tla_scene_encoder_2x2.md
-    why: Equal-time duels, score coverage, and directed default
+    why: Five sealed panels, one timeout, and the default
   - path: experiments/ledger.tsv
     why: Standing choices for program encoder and card frames
   - path: manabot/scene/config.py
