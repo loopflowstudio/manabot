@@ -604,6 +604,32 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   it one. Eight games give about 270 such decisions in 7 s on a debug wheel.
   Encode every decision with `managym.encode_observation_batch(views,
   ObservationSpace().layout)` on the debug wheel to exercise the token guards.
+- Copy effects and runtime program tokens (copy rows, LKI, pending token
+  copies): build debug wheels of the branch and of its merge base
+  (`uv run --no-sync maturin build -i .venv/bin/python -m <tree>/managym/Cargo.toml
+  -o .runs/<dir>/wheels-<side>`). Give the base its own `CARGO_TARGET_DIR`.
+  Builds took about 3 min each. Unzip each to `.runs/<dir>/<side>-site` and run
+  scripts from `.runs/<dir>` with
+  `PYTHONPATH=$PWD/<side>-site uv run --project ../.. --no-sync`.
+  For a forced board, `reset_to_first_main`, `scenario_force_card_in_hand(actor, host)`,
+  six Islands and the target via `scenario_force_battlefield`; read the new
+  permanent from `env.observation_for_player(actor)` (`agent_permanents`
+  follows whoever decides) and send it away with
+  `GameStateEdit.move_permanent(id, "graveyard")`. Call
+  `ActorCritic(ObservationSpace(), ModelConfig(hidden_dim=16,
+  record_vocabulary="catalog")).prepare(encode_observation_batch([obs], layout))`
+  and `SceneSpace().decision_rows(env, obs)` after every step. Mirrorhall Mimic
+  copying Stitched Assistant (which then exploits itself) panics on 31a2adc5c3.
+  For a sweep, both seats play 9 Island, 8 Swamp, 4 Mirrorhall Mimic, 4 Glasspool
+  Mimic, 3 Skull Skaab, 4 Stitched Assistant, 4 Delver of Secrets, 2 Cecil, Dark
+  Knight and 2 Gray Ogre with uniform-random actions. On the MTG-746 base, 101 of
+  450 games panicked; 150 debug games take about a minute.
+  For the training path, copy `manabot/recipes/local.py` into
+  `.runs/<dir>/recipes/` with `"match": MatchConfig(hero_deck=DECK,
+  villain_deck=DECK)` in the `model_copy` update, and run
+  `etude train recipes/<file>.py --experiment <name> --config '{"updates": 6}'`
+  with `ETUDE_HOME=$PWD/etude-home` and `OMP_NUM_THREADS=2` (about 1 min on CPU).
+
 - Step progression changes (which steps hold priority): play random seeded
   games with `skip_trivial` both on and off and, at every decision, read
   `int(obs.turn.step)` (`StepEnum` values are unhashable) and whether any
@@ -611,4 +637,3 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   60 seeds of `Mountain/Savannah Lions/Lightning Bolt` against
   `Plains/Savannah Lions/Razor Rings` take seconds in release and cover both
   empty and real combats.
-
