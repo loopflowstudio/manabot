@@ -1266,3 +1266,5 @@ sequences.
 Keep calibration in the registered owned mini-r2 pool when the worker is occupied. Etude 0.5.3 enforces the USD 15 ceiling with its stored experiment limit. The server requires an explicit records source. The first submission used an empty local records directory after both the server and the experiment’s R2 prefix showed zero runs.
 
 Use the available second slot on the shared L4 for the registered paired CUDA timing. The Mac worker finished the first four-leg block before Etude rejected its table, and the Mac retry is queued behind other studies. Bound the CUDA timing job to one hour. The Etude quote for that window was USD 0.34 under the cumulative USD 15 ceiling. Choose the confirmation placement using admitted timing rows before scoring fresh deals.
+
+Set the shared L4 calibration's per-run maximum to USD 0.50 for the quoted USD 0.34 window. Requesting the entire balance let a rounding change in the launcher's prior cost block admission.
