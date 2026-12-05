@@ -40,7 +40,7 @@ use crate::{
         knowledge::Announcement,
         payment::{CostComponent, CostPermissionContext, Help, Operation, Payment},
         proposed_event::{CounterProvenance, EventBinding, EventCause, ProposedEvent},
-        statics::{Asker, Characteristics},
+        statics::{Asker, Characteristics, LayerBoard},
         turn::StepKind,
     },
     state::{
@@ -3699,7 +3699,7 @@ impl Game {
                             automatic = bonuses.is_empty() && !ability.mana_tap_needs_decision();
                             outputs = production_alternatives(outputs, &bonuses);
                         }
-                        let chosen = self.mana_cost_choice(player, permanent, ability);
+                        let chosen = self.mana_cost_choice(&board, player, permanent, ability);
                         let remove_counters = ability.remove_counters();
                         let sacrifice_source = ability.sacrifices_source();
                         let life_cost = ability.life_cost();
@@ -3769,6 +3769,7 @@ impl Game {
     /// board, before any other cost reserves a permanent.
     fn mana_cost_choice(
         &self,
+        board: &LayerBoard,
         player: PlayerId,
         permanent: PermanentId,
         ability: &ActivatedAbilityDefinition,
@@ -3786,7 +3787,7 @@ impl Game {
             how: How::Sacrificed,
             count: sacrifice.count,
             candidates: self
-                .mana_sacrifice_candidates(player, permanent, sacrifice)
+                .mana_sacrifice_candidates(board, player, permanent, sacrifice)
                 .collect::<Vec<_>>()
                 .into(),
         })
@@ -3796,12 +3797,15 @@ impl Game {
     /// sacrifice: matching ones, other than the source for "another".
     fn mana_sacrifice_candidates<'a>(
         &'a self,
+        board: &'a LayerBoard,
         player: PlayerId,
         source: PermanentId,
         cost: &'a SacrificeCost,
     ) -> impl Iterator<Item = PermanentId> + 'a {
         let asker = Asker::if_present(self.permanent_object(source));
-        self.sacrifice_candidates(player, &cost.predicate, asker)
+        board
+            .matching_permanents(self, player, &cost.predicate, asker)
+            .map(|(candidate, _)| candidate)
             .filter(move |&candidate| !(cost.another && candidate == source))
     }
 
@@ -5619,12 +5623,14 @@ impl Game {
         cost: &SacrificeCost,
     ) -> Vec<PermanentId> {
         let chosen: Vec<_> = activation.sacrificed().collect();
-        self.mana_sacrifice_candidates(player, permanent, cost)
-            .filter(|&candidate| {
-                self.permanent_object(candidate)
-                    .is_none_or(|object| !chosen.contains(&object))
-            })
-            .collect()
+        self.with_layer_board(|board| {
+            self.mana_sacrifice_candidates(board, player, permanent, cost)
+                .filter(|&candidate| {
+                    self.permanent_object(candidate)
+                        .is_none_or(|object| !chosen.contains(&object))
+                })
+                .collect()
+        })
     }
 
     pub(super) fn mana_upfront_actions(&self, player: PlayerId) -> Vec<Action> {

@@ -1431,7 +1431,10 @@ fn declinable_ward_with_life_allows_floating_mana() {
 #[test]
 fn chosen_mana_sacrifice_rejects_reserved_and_stale_objects() {
     let player = PlayerId(0);
-    let mut game = payment_game(343, [("Gray Ogre", 3), ("Forest", 37)]);
+    let mut game = payment_game(
+        343,
+        [("Gray Ogre", 3), ("Runeclaw Bear", 1), ("Forest", 36)],
+    );
     let [source, first, second] = std::array::from_fn(|_| {
         game.scenario_force_battlefield(player, "Gray Ogre", true)
             .unwrap()
@@ -1441,9 +1444,11 @@ fn chosen_mana_sacrifice_rejects_reserved_and_stale_objects() {
     let stale = game.permanent_object(second).unwrap();
     let exiled = game.move_object(stale, ZoneType::Exile);
     let returned = game.move_object(exiled, ZoneType::Battlefield);
+    game.scenario_force_battlefield(player, "Runeclaw Bear", true)
+        .unwrap();
     game.state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::Sacrifice(SacrificeCost {
-            predicate: CardPredicate::creature(),
+            predicate: CardPredicate::namesake(),
             another: true,
             count: 2,
         })],
@@ -1452,6 +1457,10 @@ fn chosen_mana_sacrifice_rejects_reserved_and_stale_objects() {
     }];
     game.begin_mana_activation(player, source, 0);
     let select = |object| Action::SelectCard { player, object };
+    assert_eq!(
+        game.mana_chosen_cost_actions(player),
+        [select(reserved), select(returned)]
+    );
     game.execute_decision_action(&select(reserved)).unwrap();
     assert_eq!(game.mana_chosen_cost_actions(player), [select(returned)]);
 
