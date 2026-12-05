@@ -48,6 +48,7 @@ from experiments import (
     credit_assignment_forks as forks,
     elemental,
     fdn_vs_fdn_tla,
+    fra_vow_curriculum,
     gpu_packing_bench,
     llm_claude,
     mana_taps,
@@ -98,6 +99,7 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
         {"elemental": 1},
     ),
     (fdn_vs_fdn_tla, (), {"fdn-only": 1, "fdn-tla": 1}),
+    (fra_vow_curriculum, (), {"fra-vow": 1, "curriculum-s1-fdn": 1}),
     (
         tla_fdn_epoch_bracket,
         (),
@@ -250,6 +252,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "elemental",
         "etude_execution",
         "fdn_vs_fdn_tla",
+        "fra_vow_curriculum",
         "gpu_packing_bench",
         "mana_taps",
         "opponent_memory",
@@ -1425,3 +1428,83 @@ def test_floor_seed_plays_128_more_deals_on_fresh_pools(tmp_path: Path) -> None:
         jobs[f"{tla_trophies_floor.SEED_HEURISTIC}-tau-x2"].play_batch
         is tla_trophies.play_batch
     )
+
+
+def test_fra_vow_curriculum_chains_stages_and_evaluates_all_four_sets(
+    tmp_path: Path,
+) -> None:
+    from types import SimpleNamespace
+
+    from etude.jobs import OutMember
+
+    empty = ExperimentState(experiment="fra_vow_curriculum")
+    initial = fra_vow_curriculum.training_jobs(state=empty)
+    assert [job.name for job in initial] == ["fra-vow", "curriculum-s1-fdn"]
+
+    def finished_stage(
+        name: str, updates: int, *, seed: int = 40902
+    ) -> TrainingRunSummary:
+        base = _finished_run(
+            tmp_path,
+            range(0, updates + 1, 100),
+            name=f"{name}@{seed}",
+            job=name,
+            seed=seed,
+        )
+        milestone = OutMember(
+            run=f"fra_vow_curriculum/{name}@{seed}",
+            key=f"out/policies/{updates:08d}-learner.safetensors",
+            sha256="a" * 64,
+            size_bytes=1234,
+            uri=f"r2://manabot/jobs/fra_vow_curriculum/{name}@{seed}/out/policies/{updates:08d}-learner.safetensors",
+        )
+        return replace(base, stored=SimpleNamespace(out=(milestone,)))  # type: ignore[arg-type]
+
+    s1 = finished_stage("curriculum-s1-fdn", 100)
+    after_s1 = fra_vow_curriculum.training_jobs(state=replace(empty, runs=(s1,)))
+    assert [job.name for job in after_s1] == [
+        "fra-vow",
+        "curriculum-s1-fdn",
+        "curriculum-s2-vow",
+    ]
+    assert any(inp.name == "start" for inp in after_s1[2].inputs)
+
+    dead_u0 = replace(
+        _finished_run(
+            tmp_path,
+            (0,),
+            name="fra-vow@40902",
+            job="fra-vow",
+            seed=40902,
+        ),
+        state="failed",
+    )
+    all_runs = (
+        dead_u0,
+        finished_stage("fra-vow", 400, seed=40903),
+        s1,
+        finished_stage("curriculum-s2-vow", 100),
+        finished_stage("curriculum-s3-fra", 100),
+        finished_stage("curriculum-s4-tla", 100),
+    )
+    all_jobs = fra_vow_curriculum.training_jobs(state=replace(empty, runs=all_runs))
+    assert [job.name for job in all_jobs] == [
+        "fra-vow",
+        "curriculum-s1-fdn",
+        "curriculum-s2-vow",
+        "curriculum-s3-fra",
+        "curriculum-s4-tla",
+    ]
+    evals = fra_vow_curriculum.eval_jobs(replace(empty, runs=all_runs))
+    names = {job.name for job in evals}
+    for pop in ("fra", "vow", "tla", "fdn"):
+        assert f"fvc2-{pop}-heur-32-fra-vow" in names
+        assert f"fvc2-{pop}-heur-extra-128-fra-vow" in names
+        assert f"fvc2-{pop}-heur-32-curriculum-s1-fdn" in names
+        assert f"fvc2-{pop}-heur-32-curriculum-s4-tla" in names
+        assert f"fvc2-{pop}-heur-extra-128-curriculum-s4-tla" in names
+        assert f"fvc2-{pop}-h2h-32-u400" in names
+    fra_vow_eval = next(job for job in evals if job.name == "fvc2-fra-heur-32-fra-vow")
+    assert dead_u0.checkpoints[0] not in fra_vow_eval.checkpoints
+    assert len(fra_vow_eval.checkpoints) == 5
+    assert all(job.play_batch is fra_vow_curriculum.play_batch for job in evals)
