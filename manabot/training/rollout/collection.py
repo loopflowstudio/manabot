@@ -1188,6 +1188,70 @@ def open_collector(
     RNG for learner rows and current-self opponents. The caller closes the
     collector with `close_collector`.
     """
+    return open_weighted_collector(
+        observation_space,
+        match,
+        reward,
+        num_envs=num_envs,
+        execution_rows=execution_rows,
+        seed=seed,
+        opponent_mode=opponent_mode,
+        numerics=numerics,
+        opponent_agent=opponent_agent,
+        learning_seats=learning_seats,
+        batch_closure=batch_closure,
+        games_per_stream=games_per_stream,
+        root=root,
+        matchup_curriculum=matchup_curriculum,
+        deck_source=deck_source,
+        workers=workers,
+        game_errors=game_errors,
+        record_attempt=record_attempt,
+        adaptive=adaptive,
+        snapshot_vector=snapshot_vector,
+        snapshot_bank=snapshot_bank,
+        snapshots=snapshots,
+        snapshot=snapshot,
+        capture_predicate=capture_predicate,
+        operation=operation,
+        games_path=games_path,
+        record_fraction=record_fraction,
+    )
+
+
+def open_weighted_collector(
+    observation_space: ObservationSpace | SceneSpace,
+    match: Match,
+    reward: Reward,
+    *,
+    num_envs: int,
+    execution_rows: int | None = None,
+    seed: int = 0,
+    opponent_mode: str = "random",
+    numerics: CollectionSession,
+    opponent_agent: BackendPolicy | None = None,
+    learning_seats: Literal["one", "both"] | None = None,
+    batch_closure: BatchClosure = "complete-games",
+    games_per_stream: int | None = None,
+    root: str | None = None,
+    matchup_curriculum: Curriculum = "fixed",
+    deck_source: UniformDecks | None = None,
+    workers: int = 1,
+    game_errors: GameErrorPolicy | None = None,
+    record_attempt: RecordAttempt | None = None,
+    adaptive: AdaptiveConfig | None = None,
+    snapshot_vector: SnapshotVector | SnapshotVectorFactory | None = None,
+    snapshot_bank: SnapshotBank | None = None,
+    snapshots: bool = False,
+    snapshot: CollectorSnapshot | None = None,
+    capture_predicate: CapturePredicate | None = None,
+    operation: OperationScope = no_operation,
+    games_path: Path | None = None,
+    record_fraction: float = 1.0,
+    group_weights: tuple[float, ...] | None = None,
+    same_group_prob: float = 0.0,
+) -> Collector:
+    """Open streams with optional weights for new deals from the grouped source."""
     snapshots = snapshots or snapshot_bank is not None or snapshot_vector is not None
     input: CollectionInput
     if isinstance(observation_space, ObservationSpace):
@@ -1416,15 +1480,7 @@ def open_collector(
             collector.stream_matches = stream_matches(
                 match, num_envs, matchup_curriculum
             )
-        if deck_source is not None:
-            assert collector.decks_digest is not None
-            env.set_training_decks(
-                uniform_roster,
-                collector.decks_digest,
-                deck_source.sampling,
-                deck_source.group_sizes,
-            )
-        elif uniform_roster:
+        if deck_source is None and uniform_roster:
             env.set_uniform_roster(uniform_roster)
         if opponent_mode == "random":
             collector._opponent = RandomBatchController(seed=seed + 1)
@@ -1437,14 +1493,29 @@ def open_collector(
                 execution_rows=execution_rows,
             )
         if snapshot is not None:
+            # Retained games already have their decks. A registered roster
+            # would redraw them at the upcoming weights even with saved seeds.
             reconstruct_collector(collector, snapshot, deck_source)
-        elif sampler is None and matchup_curriculum in ("fixed", "elemental-uniform"):
-            setup = match.to_rust()
-            if deck_source is not None:
-                setup = GameSetup(setup, decklists=deck_source.decklists)
-            env.reset_all_into_buffers(setup)
-        else:
-            env.reset_each_into_buffers([m.to_rust() for m in collector.stream_matches])
+        if deck_source is not None:
+            assert collector.decks_digest is not None
+            env.set_training_decks(
+                uniform_roster,
+                collector.decks_digest,
+                deck_source.sampling,
+                deck_source.group_sizes,
+                group_weights=group_weights,
+                same_group_prob=same_group_prob,
+            )
+        if snapshot is None:
+            if sampler is None and matchup_curriculum in ("fixed", "elemental-uniform"):
+                setup = match.to_rust()
+                if deck_source is not None:
+                    setup = GameSetup(setup, decklists=deck_source.decklists)
+                env.reset_all_into_buffers(setup)
+            else:
+                env.reset_each_into_buffers(
+                    [m.to_rust() for m in collector.stream_matches]
+                )
 
         _refresh_roots(collector, np.arange(num_envs))
         if sampler is not None:
@@ -1458,6 +1529,11 @@ def open_collector(
         _close_env(env)
         raise
     return collector
+
+
+def set_group_weights(collector: Collector, weights: tuple[float, ...]) -> None:
+    """Change the mix of future deals without interrupting live streams."""
+    collector._env.set_group_weights(weights)
 
 
 def _close_env(env: Any) -> None:

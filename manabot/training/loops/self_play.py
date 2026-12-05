@@ -83,6 +83,11 @@ from manabot.training.corpus import (
     log_corpus_outcomes,
     log_corpus_setup,
 )
+from manabot.training.deck_schedule import (
+    DeckSchedule,
+    active_group_weights,
+    active_stage,
+)
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import (
     BatchClosure,
@@ -98,7 +103,8 @@ from manabot.training.rollout.collection import (
     close_collector,
     collect,
     no_operation,
-    open_collector,
+    open_weighted_collector,
+    set_group_weights,
 )
 from manabot.training.rollout.matchups import Curriculum, elemental_roster
 from manabot.training.rollout.snapshot_vector import (
@@ -155,7 +161,6 @@ from manabot.training.state.training_setup import (
     AdmittedSetup,
     Behavior,
     admitted_setup,
-    collection_settings,
     resume_setup,
     setup_payload,
 )
@@ -201,6 +206,7 @@ class SelfPlay(BaseModel):
     world: str | None = Field(default=None, exclude_if=lambda value: value is None)
     match: MatchConfig | None = None
     deck_source: UniformDecks | None = None
+    deck_schedule: DeckSchedule | None = None
     observation: ObservationConfig = ObservationConfig()
     model: ModelConfig = ModelConfig()
     scene: SceneConfig | None = None
@@ -264,6 +270,14 @@ class SelfPlay(BaseModel):
             raise ValueError("PPO self-play requires a learning horizon")
         if (self.match is None) == (self.deck_source is None):
             raise ValueError("self-play needs exactly one match or deck source")
+        if self.deck_schedule is not None and (
+            self.deck_source is None
+            or self.deck_source.sampling != "uniform-independent-v1"
+            or len(self.deck_source.group_sizes) != len(self.deck_schedule.groups)
+        ):
+            raise ValueError(
+                "deck_schedule requires an independent deck source with matching groups"
+            )
         if self.model.value_kind == "categorical_wdl" and not isinstance(
             self.learning, DampedPolicyLearning
         ):
@@ -479,7 +493,8 @@ def self_play_collector(
         )
     elif settings.snapshot is not None and snapshot_bank is None:
         snapshot_bank = SnapshotBank(settings.snapshot, scorer=snapshot_scorer)
-    collector = open_collector(
+    schedule = settings.deck_schedule
+    collector = open_weighted_collector(
         SceneSpace.from_config(
             settings.observation, card_frames=settings.scene.card_frames
         )
@@ -495,6 +510,8 @@ def self_play_collector(
         record_attempt=record_attempt,
         operation=operation,
         deck_source=settings.deck_source,
+        group_weights=active_group_weights(schedule, start + 1) if schedule else None,
+        same_group_prob=schedule.same_group_prob if schedule else 0.0,
         snapshot=snapshot,
         snapshot_vector=snapshot_vector,
         snapshot_bank=snapshot_bank,
@@ -506,7 +523,10 @@ def self_play_collector(
             precision=settings.precision,
             layout=collection_layout(settings),
         ),
-        **collection_settings(settings),
+        learning_seats=settings.learning_seats,
+        batch_closure=settings.batch_closure,
+        games_per_stream=settings.games_per_stream,
+        matchup_curriculum=settings.matchup_curriculum,
     )
 
     collector.profiler.enabled = True
@@ -1078,6 +1098,12 @@ def step(
             "execution/precision": settings.precision,
         }
     )
+    if (schedule := settings.deck_schedule) is not None:
+        row["deck_schedule/stage"] = active_stage(schedule, counts.updates)
+        for group, weight in zip(
+            schedule.groups, active_group_weights(schedule, counts.updates), strict=True
+        ):
+            row[f"deck_schedule/weight/{group}"] = weight
     # The next window includes work between updates, including checkpoints.
     runtime.reset_peak_memory(device)
     return row
@@ -1524,6 +1550,11 @@ def self_play(
                     row["run/recipe"] = recipe
                 run.log(row, **clocks(counts))
                 log_corpus_outcomes(run, collector, **clocks(counts))
+                if (schedule := settings.deck_schedule) is not None:
+                    # Export opens settled slots for the next update.
+                    set_group_weights(
+                        collector, active_group_weights(schedule, update + 1)
+                    )
                 run.save()
                 if is_checkpoint(settings, update):
                     publish_milestone()

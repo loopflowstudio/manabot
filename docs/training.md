@@ -767,9 +767,11 @@ requires `deck_source` with `sampling="uniform-independent-v1"` and
   `blend_updates` updates (`alpha = min(elapsed / blend_updates, 1.0)`, where
   the first update of the stage has `elapsed=1` and the `blend_updates`-th
   update reaches `alpha=1.0`).
-- On startup or resume, the collector opens with
+- On startup, the collector installs
   `active_group_weights(schedule, counts.updates + 1)` and
-  `schedule.same_group_prob` before its opening reset. After each update `u`,
+  `schedule.same_group_prob` before dealing its opening roots. On resume, it
+  replays retained roots with their original decks before installing the
+  upcoming weights for fresh deals. After each update `u`,
   the loop logs `deck_schedule/stage` (0-based active stage index) and
   `deck_schedule/weight/<group>` (normalized weights used for update `u`), then
   calls `set_group_weights` with `active_group_weights(schedule, u + 1)` before
@@ -779,8 +781,8 @@ requires `deck_source` with `sampling="uniform-independent-v1"` and
 - Active weights are a pure function of the saved `updates` clock, so `Counts`
   stores no extra curriculum state and Etude stop-and-resume reproduces
   identical draws across stage boundaries. `CollectionSettings` records
-  `deck_schedule` when set (omitted when `None`, leaving unscheduled run
-  digests unchanged), and resume refuses an added, removed, or modified
+  `deck_schedule` when set (omitted when `None`, leaving `inputs_sha256` for
+  unscheduled runs unchanged), and resume refuses an added, removed, or modified
   schedule.
 
 ### Learning from both seats
