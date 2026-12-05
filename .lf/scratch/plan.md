@@ -222,11 +222,15 @@ decision are marked for `ship-review` in `questions.md`.
 
 ## Review targets
 
-For the next `concept-review` (after Pass 6):
-- `docs/observation-and-model.md` and the plan's surface table say decision memory records the resolving ability in `response`; a directed test with decision memory on fails if the resolving ability is dropped from the committed record.
-- The Academy authority and parity receipts are re-recorded and pass. The plan and `conformance/README.md` supply the three accepted changes for the PR body.
-- Engine Budget adoption is scheduled at publish with the reason "expired spell copy records no longer distinguish their payments and targets", covering both halves (mana receipts and nonland targets); timing within 10% on the CI run.
-- Prior targets (finish-ability token, single exit verb with `trigger_names_spell` release, clone, comments, `resolving_state_trigger` gone, nested-cast targeting, mana-free copy) stay met.
+Pass 6 met the post-review-4 targets (decision-memory reader test in
+`managym/src/agent/env/snapshot.rs` Mazemind Tome test; docs at
+`docs/observation-and-model.md:1455`; Academy receipts re-recorded and the
+three accepted changes listed in `conformance/README.md:32-40`; Engine Budget
+adoption scheduled at publish). The Done-when bar holds on recorded evidence.
+What remains for `ship-review`/publish:
+- Run `engine-budget` in the PR's CI, then record the baseline with the reason above. The run's timings must be within 10%.
+- Decide the headless choices in `questions.md`: receipt adoption (Q1 1a), baseline adoption (Q2 2a), `"finish ability"` token (1a), hash version kept at 41/42 contract, clone over borrow.
+- Prior targets stay met: finish-ability token, single exit verb with the `trigger_names_spell` release, clone, comments, no `resolving_state_trigger`, nested-cast targeting and mana-free copy.
 
 ## Shared mechanisms
 
