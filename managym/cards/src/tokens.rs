@@ -12,7 +12,7 @@ use managym_state::{
     card::{
         default_token_name, ActivatedAbilityDefinition, BlockRestriction, CardType, CardTypes,
         Keyword, Keywords, ManaAbility, PrintedCharacteristics, Restriction, StaticAbility,
-        StaticRestriction, StaticScope, TokenDefinition,
+        StaticScope, TokenDefinition,
     },
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
@@ -99,6 +99,24 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         red_white_spirit(),
         rat(),
         jace(),
+        token(
+            "token.hero",
+            "d0657ce1-bf75-4007-ac1b-0623eb263357",
+            creature(face([CardType::Creature], &["Hero"], ""), 1, 1, []),
+        ),
+        token(
+            "token.moogle",
+            "295b78dc-b26d-4e92-8f75-916566c4db14",
+            creature(
+                PrintedCharacteristics {
+                    keywords: Keywords::of(&[Keyword::Lifelink]),
+                    ..face([CardType::Creature], &["Moogle"], "Lifelink")
+                },
+                1,
+                2,
+                [Color::White],
+            ),
+        ),
         token(
             "token.wolf_2_2_g",
             "d5f1e139-3054-4273-8a4d-faaaa9c383a8",
@@ -433,11 +451,10 @@ fn rat() -> TokenDefinition {
         "token.rat",
         "1e0205f2-25c1-403b-b408-56e3f2d63b4d",
         PrintedCharacteristics {
-            statics: vec![StaticAbility::Restriction(StaticRestriction {
-                kind: Restriction::CantBlock,
-                scope: StaticScope::This,
-                unless: None,
-            })],
+            statics: vec![StaticAbility::restriction(
+                StaticScope::This,
+                Restriction::CantBlock,
+            )],
             ..creature(base, 1, 1, [Color::Black])
         },
     )

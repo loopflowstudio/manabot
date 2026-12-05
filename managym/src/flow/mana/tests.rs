@@ -1327,6 +1327,30 @@ fn funded_final_payment_needs_no_unit_search() {
     }
 }
 
+#[test]
+fn whole_payment_can_draw_usable_and_net_mana_from_different_sources() {
+    // Only the filter makes usable blue. Only its restricted fuel adds net mana.
+    let mut fuel = source(0, None, vec![]);
+    fuel.fixed = Some(Mana::restricted_to(
+        ManaRestriction::only([], ["Ally"]),
+        [0, 0, 0, 0, 1, 0],
+    ));
+    let mut filter = tapping_ability(vec![Mana::parse("U")]);
+    filter.cost = ManaCost {
+        purpose: SpendingContext::ability(["Ally"]),
+        ..ManaCost::parse("1")
+    };
+    let filter = source(1, None, vec![filter]);
+    for sources in [vec![fuel.clone(), filter.clone()], vec![filter, fuel]] {
+        let model = PaymentModel {
+            sources: Arc::new(sources),
+            ..forests(0)
+        };
+        let state = search_state(&model, vec![pay("U")]);
+        assert!(bounded_search(&model, state, SourcePolicy::All, 32, true).is_some());
+    }
+}
+
 /// Restricted mana can finance a future activation even when it cannot
 /// pay the current debt. That activation's output covers the debt instead.
 #[test]
@@ -1597,6 +1621,84 @@ fn modal_source(index: usize, outputs: &[&str], cost: &str) -> ManaSource {
     source(index, None, vec![ability])
 }
 
+#[test]
+fn per_cost_bound_needs_both_usable_units_and_matching_colors() {
+    let model = PaymentModel {
+        coupled: None,
+        cache: None,
+        sources: Arc::new(vec![
+            modal_source(0, &["U", "R"], ""),
+            source(1, Some("G"), vec![]),
+            source(2, Some("B"), vec![]),
+        ]),
+        life: life_budget(20),
+    };
+    let coverable = |cost: &str, present: usize| {
+        let cost = ManaCost::parse(cost);
+        let mut state = search_state(&model, vec![Obligation::mana(cost.clone())]);
+        state.resources.present[present..].fill(false);
+        model.cost_coverable(
+            &state,
+            &cost,
+            Taps::None,
+            &mut super::PurposeSupply::build(&model, &cost.purpose),
+        )
+    };
+    // The modal source contributes both colors to the bound, but only one unit.
+    assert!(coverable("U", 1));
+    assert!(!coverable("UR", 1));
+    // The second source supplies the total. Only the third supplies black.
+    assert!(!coverable("1B", 2));
+    assert!(coverable("1B", 3));
+
+    // The last source alone covers {1}. The witness still taps the first
+    // source and chooses its first mode.
+    assert_eq!(
+        model.plan(Mana::default(), vec![pay("1")], SourcePolicy::All),
+        Some(vec![
+            PaymentStep::Activate(PermanentId(0), 0),
+            PaymentStep::Spend,
+            PaymentStep::Output(0),
+            PaymentStep::Spend,
+        ])
+    );
+}
+
+#[test]
+fn free_taps_preserve_the_full_payment_witness() {
+    let model = PaymentModel {
+        coupled: None,
+        cache: None,
+        sources: Arc::new(vec![
+            modal_source(0, &["G", "U", "R"], ""),
+            modal_source(1, &["U", "R"], ""),
+            modal_source(2, &["BB"], "R"),
+        ]),
+        life: life_budget(20),
+    };
+    // A tapped source cannot activate twice in one search. Giving each
+    // free tap a one-use limit exercises the ordinary obligation path.
+    let mut reference = model.clone();
+    for source in &mut Arc::make_mut(&mut reference.sources)[..2] {
+        source.abilities[0].limited = true;
+    }
+    for obligations in [
+        vec![pay("1")],
+        vec![pay("R"), pay("U")],
+        vec![pay("BBU")],
+        vec![pay("RRR")],
+    ] {
+        let search = |model: &PaymentModel| {
+            model.witness(
+                search_state(model, obligations.clone()),
+                SourcePolicy::All,
+                &mut PaymentSearch::new(&obligations),
+            )
+        };
+        assert_eq!(search(&model), search(&reference), "{obligations:?}");
+    }
+}
+
 /// The same search without the color-set bound, as a reference.
 fn total_bound_search(
     model: &PaymentModel,
@@ -1854,7 +1956,8 @@ fn registered_mana_activations_consume_finite_payment_resources() {
         match effect {
             Effect::AddMana { .. }
             | Effect::AddOneColorManaValue { .. }
-            | Effect::AddManaPerColor { .. } => true,
+            | Effect::AddManaPerColor { .. }
+            | Effect::AddManaCombination { .. } => true,
             Effect::If {
                 then, otherwise, ..
             } => then.iter().chain(otherwise).any(adds_mana),
@@ -1978,7 +2081,12 @@ fn purpose_projected_groups_collapse_identically_usable_restrictions_and_preserv
         mascot.cost = ManaCost {
             purpose: SpendingContext::Activate {
                 zone: crate::state::zone::ZoneType::Battlefield,
-                source: crate::state::mana::SpendingObject::new([], true, true),
+                source: crate::state::mana::SpendingObject::new(
+                    [],
+                    true,
+                    &crate::state::card::CardTypes::new([crate::state::card::CardType::Creature]),
+                ),
+                equip: false,
             },
             ..ManaCost::parse("1")
         };

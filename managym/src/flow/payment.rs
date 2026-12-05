@@ -795,7 +795,7 @@ impl Game {
         source: ObjectId,
         ability: &ActivatedAbilityDefinition,
     ) -> bool {
-        self.equip_cost_waivable(player, ability)
+        self.activation_has_free_alternative(player, Some(source), ability)
             || self.nonmana_parts_payable(
                 player,
                 source,
@@ -1498,12 +1498,14 @@ impl Game {
                         owed.push(component);
                     }
                 }
-                cost = cost.reduced_generic(self.activation_target_reduction(
+                let source_object = self.payment_source_object(operation);
+                let cost = self.price_activation_targets(
                     player,
+                    source_object,
                     ability,
-                    Asker::if_present(self.payment_source_object(operation)),
                     targets.iter().copied(),
-                ));
+                    cost,
+                );
                 let help = Help {
                     waterbend: if ability.waterbend { cost.generic() } else { 0 },
                     ..Default::default()
@@ -1546,12 +1548,11 @@ impl Game {
                 // "Pay {0} rather than pay the equip cost" (CR 118.9) is
                 // the payer's first choice; either branch keeps the mana
                 // step the payment completes through.
-                if !ability.waterbend && self.equip_cost_waivable(player, ability) {
+                if let Some(alternative) =
+                    self.activation_alternative_cost(player, source_object, ability)
+                {
                     owed = vec![
-                        CostComponent::AnyOf(vec![
-                            owed,
-                            vec![CostComponent::mana(ManaCost::default())],
-                        ]),
+                        CostComponent::AnyOf(vec![owed, vec![CostComponent::mana(alternative)]]),
                         CostComponent::mana(ManaCost::default()),
                     ];
                 }
@@ -2502,7 +2503,6 @@ impl Game {
         if payer != player || *help == Help::default() {
             return Vec::new();
         }
-        let _scan = self.board_scan();
         let mut actions: Vec<Action> = self
             .help_tap_payments(player, payment, &self.help_tap_candidates(player, payment))
             .into_iter()

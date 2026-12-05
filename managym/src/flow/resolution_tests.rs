@@ -1,6 +1,7 @@
 //! Bounded CR 608.2b witnesses. Synthetic programs isolate resolution semantics;
 //! they do not assert these combinations are reachable in an admitted deck.
 
+use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::state::permission::{PlayCost, PlayDuration, PlayFace, PlayKeyword, PlayTerms};
 
 use std::collections::BTreeMap;
@@ -1856,7 +1857,6 @@ fn bound_command(game: &Game, action: Action) -> Command {
         command_id: format!("choice-{}", frame.revision),
         expected_revision: frame.revision,
         offer_id: frame.offers[index].id.0,
-        answers: vec![],
         object_preconditions: vec![],
     }
 }
@@ -6121,7 +6121,7 @@ fn snapshot_shuffle_preserves_a_visible_top_after_the_look_permission_ends() {
     assert!(!game.looks_at_library_top(owner));
     // An unrelated bottom placement forgets bounded facts, including the top.
     let bottom = game.library_top_objects(owner, 2)[1];
-    game.put_on_bottom_of_library(bottom);
+    game.reorder_in_library(bottom, LibraryEnd::Bottom);
     assert!(game.library_facts(owner, owner).is_empty());
     game.shuffle_unseen_libraries(7);
     assert_eq!(game.library_top_objects(owner, 1), top);
@@ -7843,7 +7843,7 @@ fn preparation_resolution_waypoint_preserves_existing_link_after_payment() {
         snapshots(&fork),
         CaptureMode::Cards,
     )));
-    fork.prepare_inset(source);
+    fork.prepare(angel);
     assert_eq!(fork.card_capture.as_ref().unwrap().moves.len(), 1);
     let grants = fork.state.cast_permissions.grants.clone();
     let exile = fork
@@ -7929,7 +7929,7 @@ fn preparation_resolution_upkeep_checks_each_sources_live_link_twice() {
         assert_eq!(game.state.pending_triggers.len(), 1, "{name}");
         game.flush_triggers();
         let mut prepared = game.clone();
-        prepared.prepare_inset(source);
+        prepared.prepare(permanent);
         let grants = prepared.state.cast_permissions.grants.clone();
         prepared.resolve_top_of_stack();
         assert_eq!(prepared.state.cast_permissions.grants, grants);
@@ -8048,11 +8048,11 @@ fn preparation_resolution_tomekeeper_modes_target_a_creature_before_resolution()
     for mode in [0, 1] {
         let mut game = root.clone();
         if mode == 1 {
-            game.prepare_inset(source);
+            game.prepare(angel);
         }
         game.choose_trigger_mode(player, mode).unwrap();
         assert!(game.flush_triggers().is_some());
-        game.choose_trigger_target(player, Target::Permanent(angel))
+        game.trigger_target_action(player, Some(Target::Permanent(angel)))
             .unwrap();
         game.flush_triggers();
         assert_eq!(game.state.stack_objects.len(), 1);
@@ -8077,7 +8077,7 @@ fn emeritus_of_truce_resolves_for_the_bound_player_and_source() {
     for recipient in [player, opponent] {
         let mut pending = root.clone();
         pending
-            .choose_trigger_target(player, Target::Player(recipient))
+            .trigger_target_action(player, Some(Target::Player(recipient)))
             .unwrap();
         pending.flush_triggers();
         for blink in [false, true] {
@@ -8087,7 +8087,7 @@ fn emeritus_of_truce_resolves_for_the_bound_player_and_source() {
                 let returned = game.move_object(exile, ZoneType::Battlefield);
                 game.collect_waiting_triggers();
                 game.flush_triggers().unwrap();
-                game.choose_trigger_target(player, Target::Player(opponent))
+                game.trigger_target_action(player, Some(Target::Player(opponent)))
                     .unwrap();
                 game.flush_triggers();
                 assert_eq!(game.state.stack_objects.len(), 2);
@@ -8096,7 +8096,7 @@ fn emeritus_of_truce_resolves_for_the_bound_player_and_source() {
                 // Leave a qualifying but unprepared new appearance on one fork.
                 // Idempotent prepare would otherwise hide a stale source lookup.
                 if recipient == opponent {
-                    game.unprepare_inset(returned);
+                    game.unprepare(returned);
                 }
             }
             let grants = game.state.cast_permissions.grants.clone();
@@ -8174,7 +8174,6 @@ fn full_board_with_four_of_each_emblem_per_seat() {
             }
         }
     }
-    let _scan = game.board_scan();
     for seat in [PlayerId(0), PlayerId(1)] {
         assert_eq!(
             game.state.zones.size(ZoneType::Command, seat),
@@ -8478,11 +8477,7 @@ fn effect_value_prices_the_great_henge_by_greatest_creature_power() {
 #[test]
 fn effect_value_prices_own_and_granted_discounts_with_their_sources() {
     use crate::flow::game::CastChoices;
-    use crate::state::{
-        ability::Condition,
-        card::{SpellCostReduction, StaticAbility},
-        mana::ManaCost,
-    };
+    use crate::state::{ability::Condition, mana::ManaCost};
 
     let player = PlayerId(0);
     let (mut game, _, _) = fixture(player);
@@ -8498,19 +8493,23 @@ fn effect_value_prices_own_and_granted_discounts_with_their_sources() {
         .find(|object| game.state[*object].name == "Lightning Bolt")
         .unwrap();
     game.state[spell].mana_cost = Some(ManaCost::parse("{2}{R}"));
-    game.state[spell].statics = vec![StaticAbility::CostsLess {
-        amount: source_value.clone(),
-        condition: Some(Condition::at_least(source_value.clone(), 3)),
-    }];
+    game.state[spell].statics =
+        vec![
+            CostModification::reduce(CostSubject::This, source_value.clone())
+                .when(Condition::at_least(source_value.clone(), 3))
+                .into(),
+        ];
     let ogre = game
         .scenario_force_battlefield(player, "Gray Ogre", true)
         .unwrap();
     let ogre = game.permanent_object(ogre).unwrap();
-    game.state[ogre].statics = vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-        predicate: CardPredicate::creature(),
-        condition: Condition::at_least(source_value.clone(), 3),
-        generic: source_value.minus(2),
-    })];
+    let condition = Condition::at_least(source_value.clone(), 3);
+    game.state[ogre].statics = vec![CostModification::reduce(
+        CostSubject::spells(CardPredicate::creature()),
+        source_value.minus(2),
+    )
+    .when(condition)
+    .into()];
 
     let cost = game
         .effective_spell_cost(player, spell, CastChoices::default(), None)
@@ -8636,6 +8635,171 @@ fn random_bottom_of_one_revealed_top_returns_its_new_appearance() {
     );
 }
 
+/// Keep only the top `keep` cards of `owner`'s library.
+fn trim_library(game: &mut Game, owner: PlayerId, keep: usize) {
+    let rest: Vec<_> = game.library_from_top(owner).skip(keep).collect();
+    for object in rest {
+        game.move_object(object, ZoneType::Exile);
+    }
+}
+
+fn appearance(game: &Game, object: ObjectId) -> ObjectId {
+    game.state.object_of(game.state.card_id(object).unwrap())
+}
+
+#[test]
+fn instruction_reveal_retires_on_a_shuffle_even_at_its_old_rank() {
+    use crate::flow::decision::EffectFrame;
+    let owner = PlayerId(0);
+    let (mut game, _, _) = fixture(owner);
+    trim_library(&mut game, owner, 1);
+    let top = game.library_from_top(owner).next().unwrap();
+    game.run_frame(EffectFrame::new(
+        owner,
+        vec![Effect::RevealLibraryTop, Effect::ShuffleLibrary],
+    ));
+    let after = appearance(&game, top);
+    assert_eq!(game.library_from_top(owner).next(), Some(after));
+    assert_ne!(
+        after, top,
+        "a shuffled revealed card is a new object (CR 701.20d)"
+    );
+    assert!(game.state.library_top_exposure.is_none());
+}
+
+#[test]
+fn instruction_reveals_end_with_their_instruction() {
+    use crate::flow::decision::EffectFrame;
+    let owner = PlayerId(0);
+    let (mut game, _, _) = fixture(owner);
+    trim_library(&mut game, owner, 1);
+    let top = game.library_from_top(owner).next().unwrap();
+    game.run_frame(EffectFrame::new(owner, vec![Effect::RevealLibraryTop]));
+    assert!(!game.has_instruction_reveals());
+    assert!(game.state.library_top_exposure.is_none());
+    game.shuffle_library(owner);
+    assert_eq!(
+        appearance(&game, top),
+        top,
+        "a later shuffle sees no reveal"
+    );
+}
+
+#[test]
+fn a_privately_seen_card_keeps_its_appearance_when_reordered() {
+    let owner = PlayerId(0);
+    let (mut game, _, _) = fixture(owner);
+    let top = game.library_from_top(owner).next().unwrap();
+    let mut placed = [top];
+    game.place_library_order(owner, &mut placed, LibraryEnd::BottomRandom);
+    assert_eq!(placed, [top]);
+    assert_eq!(
+        game.state.zones.zone_objects(ZoneType::Library, owner)[0],
+        top
+    );
+}
+
+#[test]
+fn a_revealed_card_shifted_by_another_placement_stays_revealed() {
+    let owner = PlayerId(0);
+    let (mut game, _, _) = fixture(owner);
+    let top = game.library_from_top(owner).next().unwrap();
+    let buried = game.library_from_top(owner).nth(5).unwrap();
+    game.reveal_in_library(&[top]);
+    let mut placed = [buried];
+    game.place_library_order(owner, &mut placed, LibraryEnd::Top);
+    assert_eq!(placed, [buried]);
+    assert_eq!(game.library_from_top(owner).nth(1), Some(top));
+    assert!(game.was_revealed_in_library(owner, top));
+}
+
+#[test]
+fn bottom_placement_retires_revealed_cards_by_where_the_whole_operation_leaves_them() {
+    let owner = PlayerId(0);
+    let (mut game, _, _) = fixture(owner);
+    let library = |game: &Game| {
+        game.state
+            .zones
+            .zone_objects(ZoneType::Library, owner)
+            .to_vec()
+    };
+    let (lowest, second) = (library(&game)[0], library(&game)[1]);
+    game.reveal_in_library(&[lowest, second]);
+
+    // Put back in their order: each is placed, neither moves.
+    let mut same = [second, lowest];
+    game.place_library_order(owner, &mut same, LibraryEnd::Bottom);
+    assert_eq!(same, [second, lowest]);
+    assert_eq!(library(&game)[..2], [lowest, second]);
+
+    // Swapped: both are reordered.
+    let mut swapped = [lowest, second];
+    game.place_library_order(owner, &mut swapped, LibraryEnd::Bottom);
+    assert_ne!(swapped[0], lowest);
+    assert_ne!(swapped[1], second);
+    assert_eq!(library(&game)[..2], [swapped[1], swapped[0]]);
+    assert_eq!(game.state.card_id(swapped[0]), game.state.card_id(lowest));
+
+    // Placed first at the bottom, then pushed up by the next placement.
+    let top = game.library_from_top(owner).next().unwrap();
+    let bottom = library(&game)[0];
+    game.reveal_in_library(&[bottom]);
+    let mut pushed = [bottom, top];
+    game.place_library_order(owner, &mut pushed, LibraryEnd::Bottom);
+    assert_ne!(pushed[0], bottom);
+    assert_eq!(library(&game)[..2], [top, pushed[0]]);
+}
+
+#[test]
+fn a_replacement_shuffle_retires_a_card_revealed_earlier_in_the_instruction() {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::card::{GraveyardMover, Redirect, ReplacementEffect},
+    };
+    let owner = PlayerId(0);
+    let (mut game, _, _) = fixture(owner);
+    let find = |game: &Game, name: &str| {
+        game.library_from_top(owner)
+            .find(|object| game.state[*object].name == name)
+            .unwrap()
+    };
+    let (ogre, mountain) = (find(&game, "Gray Ogre"), find(&game, "Mountain"));
+    for object in [ogre, mountain] {
+        game.state
+            .zones
+            .reposition(ZoneType::Library, owner, object, usize::MAX);
+    }
+    game.state[ogre]
+        .replacement_effects
+        .push(ReplacementEffect::GraveyardInstead {
+            what: GraveyardMover::This,
+            to: Redirect::OwnerLibrary {
+                end: None,
+                reveal: true,
+            },
+        });
+    game.run_frame(EffectFrame::new(
+        owner,
+        vec![Effect::RevealUntil {
+            predicate: CardPredicate::creature(),
+            effects: vec![Effect::move_to(
+                ObjectSelector::Selected,
+                ZoneType::Graveyard,
+            )],
+        }],
+    ));
+    let after = appearance(&game, mountain);
+    assert_eq!(game.state.zones.zone_of(after), Some(ZoneType::Library));
+    assert_ne!(
+        after, mountain,
+        "the passed card was revealed when shuffled"
+    );
+    assert_eq!(
+        game.state.zones.zone_of(appearance(&game, ogre)),
+        Some(ZoneType::Library)
+    );
+}
+
 #[test]
 fn random_bottom_arrivals_take_the_bottom_in_one_hidden_order() {
     let player = PlayerId(1);
@@ -8679,5 +8843,91 @@ fn random_bottom_arrivals_take_the_bottom_in_one_hidden_order() {
     assert!(
         root.state.players[player.0].known_library.is_empty(),
         "nobody learns a random order"
+    );
+}
+
+fn shuffle_and_place_selected(game: &mut Game, owner: PlayerId, selected: ObjectId, reveal: bool) {
+    use crate::flow::decision::EffectFrame;
+    let reveal = reveal.then_some(Effect::Reveal {
+        what: ObjectSelector::Selected,
+    });
+    let place = Effect::shuffle_and_place(ObjectSelector::Selected, LibraryEnd::Top);
+    let mut frame = EffectFrame::new(owner, reveal.into_iter().chain([place]).collect());
+    frame.selected = vec![selected];
+    game.run_frame(frame);
+}
+
+#[test]
+fn cr_701_24b_shuffle_and_place_shuffles_only_the_other_cards() {
+    let owner = PlayerId(0);
+    let (mut game, _, _) = fixture(owner);
+    trim_library(&mut game, owner, 8);
+    let chosen = game.library_from_top(owner).nth(4).unwrap();
+    let cards = |game: &Game| -> Vec<_> {
+        game.library_from_top(owner)
+            .map(|object| game.state.card_id(object).unwrap())
+            .collect()
+    };
+    // The same seed shuffling a library of only the other seven cards.
+    let mut direct = game.clone();
+    direct.move_object(chosen, ZoneType::Exile);
+    direct.shuffle_library(owner);
+
+    shuffle_and_place_selected(&mut game, owner, chosen, false);
+    let after = cards(&game);
+    assert_eq!(after[0], game.state.card_id(chosen).unwrap());
+    assert_eq!(after[1..], cards(&direct));
+    assert_eq!(
+        game.library_from_top(owner).next(),
+        Some(chosen),
+        "an unrevealed card keeps its appearance"
+    );
+}
+
+#[test]
+fn cr_701_24b_shuffle_and_place_retires_the_shuffled_reveals_and_a_moved_selection() {
+    let owner = PlayerId(0);
+    let (mut game, _, _) = fixture(owner);
+    trim_library(&mut game, owner, 8);
+    let top = game.library_from_top(owner).next().unwrap();
+    let buried = game.library_from_top(owner).nth(4).unwrap();
+
+    // Selecting the card already on top: it never moves, so it stays the
+    // same object; the shuffled card revealed earlier is a new one.
+    let mut stays = game.clone();
+    stays.reveal_in_library(&[buried]);
+    shuffle_and_place_selected(&mut stays, owner, top, true);
+    assert_eq!(stays.library_from_top(owner).next(), Some(top));
+    assert_ne!(appearance(&stays, buried), buried);
+    assert!(stays.state.library_top_exposure.is_none());
+
+    // A revealed buried card placed on top changed rank, as did the
+    // shuffled top card revealed earlier (CR 701.20d).
+    game.reveal_in_library(&[top]);
+    shuffle_and_place_selected(&mut game, owner, buried, true);
+    let placed = appearance(&game, buried);
+    assert_eq!(game.library_from_top(owner).next(), Some(placed));
+    assert_ne!(placed, buried);
+    assert_ne!(appearance(&game, top), top);
+    assert!(game.state.library_order_pins[owner.0].contains(&placed));
+}
+
+#[test]
+fn cr_701_24b_shuffle_and_place_without_a_selection_shuffles_everything() {
+    use crate::flow::decision::EffectFrame;
+    let owner = PlayerId(0);
+    let (mut game, _, _) = fixture(owner);
+    let mut direct = game.clone();
+    direct.shuffle_library(owner);
+    game.run_frame(EffectFrame::new(
+        owner,
+        vec![Effect::shuffle_and_place(
+            ObjectSelector::Selected,
+            LibraryEnd::Top,
+        )],
+    ));
+    assert_eq!(
+        game.library_from_top(owner).collect::<Vec<_>>(),
+        direct.library_from_top(owner).collect::<Vec<_>>()
     );
 }

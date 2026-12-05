@@ -1,182 +1,483 @@
-<h1>MTG-705 ship review: HOB 3, event history and payment provenance</h1>
+<h1>MTG-711 ship review: Make 44 Final Fantasy cards playable (core, mana, and scheduled effects)</h1>
 
-<p><strong>Status.</strong> Built and published in PR #769 against <code>ab834416e6</code>. Headless ship-review fixed two small CI omissions in <code>fbccf1956f</code> (<code>enduring_story</code> on Academy's <code>PlayerState</code> and in <code>test_native_observation_contract.py</code>), verified paired CI <strong>Engine Budget</strong> passed within budget with zero digest drift, kept all settled defaults, filed follow-up Task <code>4f6f08</code> (in the <code>engine</code> wave, pending Linear sync via <code>lf task sync 4f6f08</code>) to fold <code>AddOneColorManaValue.creature_purposes</code> into <code>ManaRestriction</code>, and advanced to delivery. Questions 1–2 remain open for your confirmation or reversal.</p>
+<p><strong>Status (headless ship-review, pass 2 &rarr; advance to delivery).</strong> All 44 promised cards
+(43 new <code>fin.*</code> printings plus <code>ogw.wastes</code>, and <code>token.hero</code> /
+<code>token.moogle</code>) and all five shared rules mechanisms are built, concept-reviewed twice
+(<code>f800a750e0</code>, <code>b634fec473</code>), performance-tuned across Slices 9 and 12&ndash;16,
+compressed (<code>941ba3f14d</code>), synced onto <code>main</code> at <code>0ceae02f9d</code>
+(<code>57193b0551</code>), and published in
+<a href="https://github.com/loopflowstudio/manabot/pull/787">PR #787</a>.</p>
+
+<p><strong>What changed since ship-review pass 1 (<code>6808b78c77</code>):</strong></p>
+<ul>
+  <li><strong>All four pass-1 CI failures are fixed:</strong> Slice 10 (<code>4f39a9b073</code>) removed
+  <em>Wastes</em> from the 5-card Limited basic land station (<code>format::basics()</code>, MTR 7.3) while
+  keeping it <code>unlimited</code> in Constructed (CR 100.2a), excluded step-progression counters
+  (<code>combat_phases</code>, <code>end_steps</code>) from <code>PublicBoard::same_position</code> while still
+  cutting on <code>additional_end_steps</code>, and stabilized <code>test_scene_multiplicity.py</code> in
+  float64 (pass 1 already fixed <code>test_native_observation_contract.py</code>&rsquo;s 21 trailing
+  <code>agent_player</code> columns). The full CI + Release packages run on <code>67d23fcc9e</code>
+  (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47542057757">CI 47542057757</a>,
+  <a href="https://github.com/loopflowstudio/manabot/actions/runs/47542057727">Release 47542057727</a>)
+  was 100% green, including <code>Rust Tests</code>, <code>Integration (training / model / experiment)</code>,
+  and <code>Engine Budget</code>.</li>
+  <li><strong>Mana payment search tuned on large global-grant boards (Slices 12&ndash;16):</strong>
+  Probing <code>blitzball-legendary-combat-and-realm-reborn</code> cut size-16 full-recipe retired instructions
+  by <strong>45%</strong> (3.08e9 &rarr; 1.69e9), postcombat payment witness calls by 55% (36,631 &rarr; 16,557),
+  per-cost source visits by 88% (527,764 &rarr; 61,768), exact-key rehashes by 44% (22,057 &rarr; 12,390), and
+  whole-payment source visits by 96% (540,258 &rarr; 21,796), while preserving every witness digest and all 420
+  ordered transitions in both battlefield layouts. Remaining payment-search scaling as boards double is tracked in
+  <strong>MTG-783</strong> (<code>coverage</code> wave); catalog-growth overhead in untouched games stays tracked
+  in <strong>MTG-776</strong> (<code>engine</code> wave).</li>
+  <li><strong>Synced onto <code>main</code> (<code>0ceae02f9d</code>) and refreshed receipts:</strong>
+  Combined <code>fin-1-core-prepared-phase-in</code> conformance receipts and refreshed Academy opening fixtures
+  preserve all 14 semantic cases / 2,810 commands, all 174 authored-match Commands and winner across 1,050 viewer
+  comparisons, and all Academy offer labels. CI on <code>937a2a9e48</code>
+  (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47559758961">run 47559758961</a>) is currently
+  in progress with zero failures so far; remaining jobs (including <code>Engine Budget</code> and
+  <code>Release packages</code>) are left to CI / <code>land</code>.</li>
+</ul>
 
 <h2>1. What was built</h2>
 
-<p>This PR makes 48 more <em>The Hobbit</em> (<code>HOB</code>) cards playable (bringing the HOB catalog to 161 cards, plus the 2/2 green Bear token <code>token.bear_2_2_g</code>) by adding six shared Comprehensive Rules mechanisms rather than card-specific branches:</p>
+<p>With this branch, <code>managym.set_cards(["fin"])</code> exposes <strong>57 playable Final Fantasy
+cards</strong> (50 <code>fin.*</code> definitions&mdash;7 prior plus 43 new&mdash;and 7 indexed reprints,
+including the newly authored colorless basic land <em>Wastes</em> in
+<a href="managym/cards/src/ogw.rs">ogw.rs</a>), plus two new tokens (<code>token.hero</code> 1/1 colorless
+Hero and <code>token.moogle</code> 1/2 white lifelink Moogle in
+<a href="managym/cards/src/tokens.rs">tokens.rs</a>). Thirty-seven cards compose existing native rules types
+directly; seven cards land five reusable rules mechanisms:</p>
 
 <ul>
-  <li><strong>Storied and the enduring story designation (CR 702.195):</strong> 7 storied Dwarves (<em>Ori</em>, <em>Bombur</em>, <em>Óin</em>, <em>Fíli</em>, <em>Thorin</em>, <em>Balin</em>, <em>Bifur</em>) latch <code>Player.enduring_story</code> as soon as their controller controls three or more artifacts, legendaries and/or Sagas — reconciled before state-based actions (legend rule) and before entry triggers (so <em>Bifur, Melodic Rider</em> doubles its own entry trigger). Projected to v11 (<code>player::ENDURING_STORY</code>, column 78), protocol schemas, Academy <code>PlayerState</code>, and LLM text.</li>
-  <li><strong>Attack taxes and joint combat payment (CR 508.1d/h/i):</strong> <em>Dáin, Lord of the Iron Hills</em> imposes a conditional attack tax against the defending player (never against planeswalkers). Attack declaration offers keep the cumulative tax payable across non-vigilant attackers and verify on a lookahead fork that required future attackers or <code>CantAttackAlone</code> partners remain legal; once declared, the player pays the total tax through the standard <code>Decision::Payment</code> path.</li>
-  <li><strong>Mana provenance and chosen-sacrifice mana abilities (CR 106.6, 601.2h, 605.1a):</strong> <code>SpellLki.spent</code> now carries a full <code>PaymentReceipt</code> so triggers like <em>Smaug, Wicked Worm</em> read actual Treasure-produced mana even after the spell leaves the stack (and without conflating sacrifice history). <em>Woodland Weavemaster</em> uses fixed <code>ManaRestriction</code> on dynamic one-color mana. <em>Bolg's Company</em> activates as a CR 605.1a mana ability whose chosen Goblin sacrifice shares tap/sacrifice planning in <code>PaymentModel</code> and <code>CoupledSearch</code> (the coupled-board mana solver that forks when paying one cost can alter another).</li>
-  <li><strong>Equip identity and turn history (CR 702.6a, 118.9):</strong> <code>ActivatedAbilityDefinition.equip</code> identifies equip abilities for <em>Dwarven Mauler</em> (target-dependent reduction shared with <code>CostsLessIfTargets</code>) and <em>Kíli the Resourceful</em> (optional <code>{0}</code> alternative replacing the entire cost — including life — on the first equip each turn). Tracked in <code>PlayerTurnHistory.equip_abilities_activated</code> (v11 turn column 29).</li>
-  <li><strong>Event-history triggers and counter unification:</strong> Trigger-only <code>GameEvent::AbilityActivated</code> (emitted only while <code>TriggerIndex</code> — the per-event trigger lookup cache — watches it, including mana abilities for <em>Elrond, Moon-Reader</em>), trigger-only <code>GameEvent::DeathBatch</code> with <code>Dies { per: Per::Batch }</code> (<em>Great Fierce Bee</em>), unified <code>PutsCountersOn { kind: Option&lt;CounterKind&gt; }</code> deleting <code>PutsCounters</code> (<em>The Great Goblin</em>, token retirement classified with zero pinned-pilot drift), and stamped <code>AttackersDeclared.{total_power, earlier_max_power}</code> + <code>PlayerTurnHistory.max_attack_batch_power</code> (v11 turn column 30) for <em>Desert Were-Worm</em>.</li>
-  <li><strong>Entry parity, namesake discard, graveyard threshold, multi-player targets, and 26 composing cards:</strong> <code>EntryChoice::Parity</code> / <code>FactKind::ChosenParity</code> (fact kind 22, <em>Gollum, Riddle Master</em>), <code>SourceRelation::NamesakeOfLegendaryYouControl</code> (<em>Key to the Side-Door</em>), <code>EffectValue::GraveyardsAtLeast</code> (<em>Master's Councillors</em>, <em>The Master of Lake-town</em>), multi-target APNAP <code>PlayerSelector::TargetClause</code> (<em>Gleaming Splendor</em>), and 26 cards composing directly on existing rules types (including <em>Uncover the Moon-Letters</em> honoring CR 118.12 zero-draw discard and <em>Desolation of Smaug</em>'s four sequential Dragon-only color picks).</li>
+  <li><strong>Variable multi-color combination mana (<em>Vivi Ornitier</em>):</strong>
+  <code>Effect::AddManaCombination</code> produces X mana in any combination of <code>{U}</code> and/or
+  <code>{R}</code>, where X is Vivi&rsquo;s current power (clamped at 0). At priority and during spell payment,
+  feasible color multisets are offered through existing <code>ManaChoice</code> offers (<code>{U}{R}</code> and
+  <code>{R}{U}</code> fold into one choice), once per turn during your own turn.</li>
+  <li><strong>First-of-turn occurrence counts &amp; additional end steps (<em>Y&rsquo;shtola Rhul</em>,
+  <em>Genji Glove</em>, <em>Ultima</em>):</strong> Turn history counts how many combat phases and end steps
+  actually <em>began</em> this turn (CR 500.11: skipped steps never count), powering
+  <strong>intervening &ldquo;if&rdquo;</strong> clauses (CR 603.4, checked both on trigger and on resolution)
+  for first combat and first end step. <em>Y&rsquo;shtola</em> schedules an extra end step via
+  <code>Effect::AdditionalEndStep</code> (firing delayed end-step triggers such as <em>The Fire Crystal</em>&rsquo;s
+  sacrifice); <em>Ultima</em>&rsquo;s <code>EndTheTurn</code> clears any scheduled extra end steps on cleanup
+  (CR 725.1d).</li>
+  <li><strong>Exact-incarnation turn crew provenance (<em>Balthier and Fran</em>):</strong>
+  <code>TurnState.crewed_this_turn</code> records <code>(crewer, vehicle)</code> battlefield appearance pairs
+  when the crew cost is paid (CR 702.122d: still counts if the crew ability is countered). Leaving and returning
+  mints a new object identity (CR 400.7), so a blinked or bounced Vehicle loses its crew link even if re-crewed
+  by another creature. The engine&rsquo;s <strong>interchangeability</strong> folder (which collapses identical
+  objects into one choice) keeps Balthier-crewed Vehicles distinct from other Vehicles.</li>
+  <li><strong>Typed activation spending restrictions (<em>Cargo Ship</em>, <em>Freya Crescent</em>):</strong>
+  <code>SpendingObject.types</code> replaces the old <code>creature: bool</code> snapshot flag, and
+  <code>SpendingContext::Activate.equip</code> tags equip abilities (CR 702.6a). Restricted mana can now require
+  an artifact source&rsquo;s activated ability (<em>Cargo Ship</em>) or specifically an equip ability
+  (<em>Freya Crescent</em>), while resolving costs (such as ward) still refuse restricted mana.</li>
+  <li><strong>Damage-time combat hit source snapshots (<em>Blitzball</em>):</strong> When a creature deals
+  positive combat damage to a player, the engine records one <strong>LKI</strong> (last known information,
+  CR 608.2h) snapshot of the attacker in <code>TurnState.combat_hit_sources</code>.
+  <code>Condition::DealtCombatDamageBy</code> checks what the attacker was <em>when it dealt damage</em>, so
+  a legendary attacker that dies or loses legendary status still unlocks <em>Blitzball</em>&rsquo;s draw, while
+  noncombat damage (like <em>Vivi</em>&rsquo;s ping) or a creature that becomes legendary later does not.
+  Slice 8 folded the previous duplicate combat-player damage log into this single record.</li>
+  <li><strong>Bounded mana payment search (<em>A Realm Reborn</em> + multi-source boards):</strong>
+  During mana payment <strong>witness</strong> search (constructing a concrete legal sequence of taps and spends
+  to prove a cost is payable), free taps now reserve and try their outputs in a single transition, exact-state
+  tables reserve up to the equivalence-classification threshold once the first bucket fills, and both per-cost
+  and whole-payment supply bounds scan in reverse and stop as soon as accumulated usable and net mana cover the
+  pending debt&mdash;without changing the order in which concrete payment witnesses are built.</li>
 </ul>
 
-<p><strong>How to try it:</strong> <code>cargo test --manifest-path managym/Cargo.toml -p managym-cards --test hob &amp;&amp; uv run --no-sync python -m pytest tests/verify/test_native_observation_contract.py tests/env/test_observation_batch_archive.py tests/semantic/test_text_observation.py -q</code></p>
+<p><strong>How to try it:</strong>
+<code data-no-check>CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 --manifest-path managym/Cargo.toml -p managym-cards --test fin</code></p>
 
-<h3>Real output</h3>
+<p><strong>Real output</strong> from the live CPython 3.13 extension on <code>937a2a9e48</code>:</p>
+<pre><code data-no-check>$ uv run --no-sync python -c "import managym; fin = managym.set_cards(['fin']); fin_own = [c for c in fin if c['key'].startswith('fin.')]; reprints = [c['key'] for c in fin if not c['key'].startswith('fin.')]; print(f'Total FIN set cards: {len(fin)} ({len(fin_own)} fin.* definitions + {len(reprints)} reprints: {sorted(reprints)})')"
+Total FIN set cards: 57 (50 fin.* definitions + 7 reprints: ['lea.forest', 'lea.island', 'lea.mountain', 'lea.plains', 'lea.swamp', 'ody.syncopate', 'ogw.wastes'])</code></pre>
 
-<p>Live catalog, v11 layout tail columns, and rendered text decision with <em>Ori</em>, <em>Key to the Side-Door</em>, and <em>Bifur</em> on the battlefield:</p>
+<p>Real player-facing text observation rendered via <code>manabot.semantic.text_observation.capture_text_decision</code>
+for a Turn 1 main-phase FIN deck:</p>
+<pre><code data-no-check>Bound public card definitions:
+D1 — Balthier and Fran. Legendary Creature; cost {1}{R}{G}; power/toughness 4/3; subtypes Human, Rabbit; keywords reach; ...
+  Whenever a Vehicle crewed by Balthier and Fran this turn attacks, if it's the first combat phase of the turn, you may pay {1}{R}{G}. If you do, after this phase, there is an additional combat phase.
+D2 — Blitzball. Artifact; cost {3}; ...
+  GOOOOAAAALLL! — {T}, Sacrifice this artifact: Draw two cards. Activate only if an opponent was dealt combat damage by a legendary creature this turn.
+D3 — Cargo Ship. Artifact; cost {1}{U}; power/toughness 2/3; subtypes Vehicle; keywords flying, vigilance; ...
+  {T}: Add {C}. Spend this mana only to cast an artifact spell or activate an ability of an artifact source.
+D7 — Vivi Ornitier. Legendary Creature; cost {1}{U}{R}; power/toughness 0/3; subtypes Wizard; ...
+  {0}: Add X mana in any combination of {U} and/or {R}, where X is Vivi Ornitier's power. Activate only during your turn and only once each turn.
+D8 — Wastes. basic Land; no mana cost; ... Rules: {T}: Add {C}.
+D9 — Y'shtola Rhul. Legendary Creature; cost {4}{U}{U}; power/toughness 3/5; subtypes Cat, Druid; ...
+  At the beginning of your end step, exile target creature you control, then return it to the battlefield under its owner's control. Then if it's the first end step of the turn, there is an additional end step after this step.</code></pre>
 
-<pre>HOB catalog cards: 161
-agent_player: [1, 79] tail: ('enduring_story', 'uint8', 78)
-player_turn_state: [2, 31] tail: [('equip_abilities_activated', 'int32', 29), ('max_attack_batch_power', 'int32', 30)]
-facts chosen_parity: 22
-enduring_story: True
-  Has an enduring story for the rest of the game.
-  P1 (Ori, Keeper of Songs) [D5]: ... power/toughness 4/3; ... effective keywords vigilance, storied; ...
-  P3 (Bifur, Melodic Rider) [D1]: ... power/toughness 4/5; ... effective keywords storied; ...</pre>
+<h3>Engine Budget &amp; hot-path performance diagnosis</h3>
 
-<h3>Engine Budget and performance diagnosis</h3>
-
-<p>Paired CI <strong>Engine Budget</strong> (run <a href="https://github.com/loopflowstudio/manabot/actions/runs/47479437916">47479437916</a>, job <code>145546667527</code>, GitHub-hosted <code>ubuntu-24.04</code> Intel Xeon 6975P-C 4 vCPU, release) compared candidate <code>c96a358176</code> against reference <code>a4cecfce8</code> rebuilt on the same runner (10% budget tolerance; <code>fbccf1956f</code> touches only TypeScript and a Python test):</p>
+<p>This diff touches <code>managym/</code>. The latest completed CI paired <strong>Engine Budget</strong> run
+(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47542057757">run 47542057757</a>, artifact
+<code data-no-check>15941953454</code>, GitHub-hosted AMD EPYC 7763 4 vCPU, release, comparing
+<code>67d23fcc9e</code>&mdash;Slices 1&ndash;10 and 12&ndash;14&mdash;against CI&rsquo;s baseline
+<code>142f2748d6</code>) passed alongside local M4 Max retired-instruction measurements of the full branch
+through Slice 16 (<code>2aaaee4031</code>) against branch base <code>7779223640</code>. The final CI
+<code>Engine Budget</code> run for <code>937a2a9e48</code>
+(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47559758961">run 47559758961</a>) is currently
+in progress and deferred to CI / <code>land</code>.</p>
 
 <table>
   <thead>
-    <tr><th>Metric</th><th>Reference (<code>a4cecfce8</code>)</th><th>Candidate (<code>c96a358176</code>)</th><th>Delta</th><th>Digest / verdict</th></tr>
+    <tr>
+      <th>Metric</th>
+      <th>CI ref (<code>142f2748d6</code>)</th>
+      <th>CI cand (<code>67d23fcc9e</code>)</th>
+      <th>CI &Delta;</th>
+      <th>M4 Max Slice 16 vs base (<code>7779223640</code>)</th>
+      <th>Digest / trajectory</th>
+    </tr>
   </thead>
   <tbody>
-    <tr><td><code>bench_steps</code> throughput (512 games, 117,147 steps)</td><td>28,705.2/s</td><td>28,723.4/s</td><td><strong>+0.06%</strong></td><td><code>1676816197134017414</code> (identical)</td></tr>
-    <tr><td><code>bench_search</code> total (3 seeds)</td><td>73.970 s</td><td>74.486 s</td><td><strong>+0.70%</strong></td><td><strong>PASS</strong> (0 digest changes)</td></tr>
-    <tr><td><code>bench_search</code> worst reply</td><td>1.784 s</td><td>1.796 s</td><td><strong>+0.67%</strong></td><td>ok</td></tr>
-    <tr><td>&nbsp;&nbsp;Seed 1 (total / worst)</td><td>33.863 s / 1.784 s</td><td>34.092 s / 1.796 s</td><td>+0.68% / +0.63%</td><td><code>5672197869059552103</code> (identical)</td></tr>
-    <tr><td>&nbsp;&nbsp;Seed 2 (total / worst)</td><td>20.763 s / 1.094 s</td><td>20.915 s / 1.099 s</td><td>+0.73% / +0.44%</td><td><code>18223045793411486107</code> (identical)</td></tr>
-    <tr><td>&nbsp;&nbsp;Seed 3 (total / worst)</td><td>19.344 s / 1.216 s</td><td>19.479 s / 1.225 s</td><td>+0.70% / +0.75%</td><td><code>9481023092729342986</code> (identical)</td></tr>
+    <tr>
+      <td><code>bench_steps</code> (512 games, 115,897 steps)</td>
+      <td>16,373.0 steps/s</td>
+      <td>15,474.5 steps/s</td>
+      <td><strong>&minus;5.49%</strong> (ok)</td>
+      <td><strong>+1.43%</strong> instructions (35.94e9 vs 35.43e9; was +8.2% before Slice 9)</td>
+      <td><code data-no-check>3012881727928954212</code> (identical)</td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> total (3 seeds)</td>
+      <td>133.703 s</td>
+      <td>137.978 s</td>
+      <td><strong>+3.20%</strong> (ok)</td>
+      <td><strong>+0.76%</strong> instructions (661.94e9 vs 656.97e9; was +13.4% before Slice 9)</td>
+      <td>All 3 seeds identical (8,448 / 7,168 / 6,656 sims)</td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> seed 1</td>
+      <td>58.163 s (worst 3.176 s)</td>
+      <td>60.032 s (worst 3.232 s)</td>
+      <td>+3.21% / +1.76%</td>
+      <td>&mdash;</td>
+      <td><code data-no-check>16887867001761502607</code> (identical)</td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> seed 2</td>
+      <td>34.858 s (worst 1.890 s)</td>
+      <td>35.797 s (worst 1.925 s)</td>
+      <td>+2.69% / +1.84%</td>
+      <td>&mdash;</td>
+      <td><code data-no-check>4762082723140902459</code> (identical)</td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> seed 3</td>
+      <td>40.682 s (worst 2.209 s)</td>
+      <td>42.149 s (worst 2.321 s)</td>
+      <td>+3.61% / +5.09%</td>
+      <td>&mdash;</td>
+      <td><code data-no-check>5016026495055840944</code> (identical)</td>
+    </tr>
   </tbody>
 </table>
 
-<p><strong>Hot-path diagnosis (per-step overhead vs trajectory shift):</strong> All four behavior digests, 117,147 step counts, and 120 ordered search action counts match reference identically — <strong>zero trajectory shift</strong>. The +0.70% search wall delta (+1.02% game / +1.45% search retired instructions on M4 Max, reduced from +1.79% / +3.30% before optimization) is pure per-step overhead on curated decks, primarily <code>sync_enduring_story</code> consulting <code>LayerBoard.storied</code> (the cached layered-characteristics table) at event and stabilization boundaries; an omission control bounded the net cost of the entire storied check to ~0.6% because later readers reuse most triggered board builds. Five profile-backed optimization passes eliminated the branch's own hot-path and allocation regressions:</p>
+<h4>FIN stress-board payment-search tuning (Slices 12&ndash;16, M4 Max release <code>bench_states</code>)</h4>
+<p>On <code>blitzball-legendary-combat-and-realm-reborn</code> (where <em>A Realm Reborn</em> grants every
+noncreature permanent a 5-color tap ability), five measured slices reduced full-recipe retired instructions on
+size-16 boards by <strong>45%</strong> while keeping all 279 FIN work rows, all 6 witness digests, and all 420
+ordered transitions per layout byte-identical:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Slice (commit)</th>
+      <th>Change</th>
+      <th>Size 4 / 8 / 16 recipe &Delta;</th>
+      <th>Key counter (size 16 postcombat)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Slice 11 (reverted)</td>
+      <td>Skip witness construction on 5-color affordability</td>
+      <td>&minus;55.4% (rejected)</td>
+      <td>Changed all 6 requested-witness digests; reverted</td>
+    </tr>
+    <tr>
+      <td>Slice 12 (<code>ac7d593615</code>)</td>
+      <td>Reserve free taps and try outputs in one transition</td>
+      <td>&minus;22.0% / &minus;14.4% / &minus;19.8%</td>
+      <td>Witness calls 36,631 &rarr; 16,557</td>
+    </tr>
+    <tr>
+      <td>Slice 13 (<code>5f2e7f6d0d</code>)</td>
+      <td>Early-exit per-cost <code>cost_coverable</code> scan</td>
+      <td>&minus;0.47% / &minus;3.87% / &minus;7.50%</td>
+      <td>Per-cost source visits 527,764 &rarr; 303,255</td>
+    </tr>
+    <tr>
+      <td>Slice 14 (<code>4ffa2b078d</code>)</td>
+      <td>Reverse scan order in <code>cost_coverable</code></td>
+      <td>&minus;1.86% / &minus;4.84% / &minus;9.68%</td>
+      <td>Per-cost source visits 303,255 &rarr; 61,768 (Towns-first: 53,292)</td>
+    </tr>
+    <tr>
+      <td>Slice 15 (<code>3c701bb8c4</code>)</td>
+      <td>Reserve exact visited table up to 16 on first fill</td>
+      <td>+0.27% B / &minus;1.25&ndash;1.55% / &minus;1.14&ndash;1.15%</td>
+      <td>Exact keys rehashed 22,057 &rarr; 12,390</td>
+    </tr>
+    <tr>
+      <td>Slice 16 (<code>2aaaee4031</code>)</td>
+      <td>Reverse early-exit whole-payment <code>source_bounds</code></td>
+      <td>&minus;5.17% / &minus;9.29% / &minus;17.00%</td>
+      <td>Whole-payment source visits 540,258 &rarr; 21,796 (Towns-first: 17,564); size-16 total 3.08e9 &rarr; 1.69e9</td>
+    </tr>
+  </tbody>
+</table>
 
 <ul>
-  <li><strong>Empty attack declarations (<code>0cc244f6fa</code>):</strong> short-circuit <code>declared_attack_tax()</code> on empty declarations (−9,431 board builds across 512 games; −0.43% game / −0.74% search instructions).</li>
-  <li><strong>Selected mana costs (<code>6fae952a6b</code>):</strong> execute a chosen Bolg sacrifice with one witness search instead of re-enumerating all offers (−30.35% Bolg instructions across N=4/8/16; 1,037 → 77 plans at N=16).</li>
-  <li><strong>Activation target availability (<code>71b0680ffc</code>):</strong> stop scanning targets once clause minimum is met (−46.90% Kíli / −15.48% Bifur instructions; 561 → 17 target checks at N=16).</li>
-  <li><strong>Storied reconciliation &amp; ward census (<code>09bbf83285</code>, <code>75884cd375</code>):</strong> avoid per-check player-list <code>Vec</code> allocation on non-storied boards and restrict departed-spell mana-source pinning in <code>ReferenceCensus</code> (the interchangeability walker that folds equivalent objects into one offer) to triggers whose rule actually reads mana origins (−0.25% game / −0.22% search instructions).</li>
-  <li><strong>Bolg sacrifice scan, deferred model &amp; funding fork (<code>4c3a0186b9</code>, <code>1a659e8388</code>, <code>8f1a282a0f</code>):</strong> reuse the open <code>LayerBoard</code> (−1.81%), defer source-model scans until a fork needs sources (−12.73%; 560 → 0 visits at N=16), and consume the owned game instead of cloning when only zero-fee funding remains (−5.52%; 28 → 0 extra <code>Game::clone</code> calls).</li>
+  <li><strong>Zero trajectory shift:</strong> All four curated deterministic digests, all 120 search
+  <code>action_counts</code>, simulation totals (8,448 / 7,168 / 6,656), and <code>score_digest_blake3</code>
+  values match identically.</li>
+  <li><strong>Separating CI&rsquo;s &minus;5.5% / +3.2% from FIN 1&rsquo;s +1.43% / +0.76%:</strong>
+  CI&rsquo;s reference <code>142f2748d6</code> sits behind multiple intervening <code>main</code> commits
+  (HOB 2/3, targeting, <code>CostModification</code>, trigger doublers, library reveals, Valakut, TLA updates).
+  FIN 1&rsquo;s own overhead against its branch base <code>7779223640</code> is +1.43% instructions on
+  <code>bench_steps</code> and +0.76% on <code>bench_search</code> (Slice 9 fixed the original +8.2% / +13.4%
+  <code>TrackedState::DerefMut</code> step-start cache invalidation; Slice 6&rsquo;s 19 catalog-only cards
+  accounted for ~1.1% via inlining/allocator layout drift, tracked in <strong>MTG-776</strong>).</li>
+  <li><strong>Remaining Blitzball scaling (MTG-783):</strong> Doubling the Blitzball board from 8 to 16 now costs
+  2.19&times; full-recipe instructions (down from 2.39&times;), with postcombat search still expanding
+  6,457 &rarr; 15,620 states for 7 offers and 28 fixed simulations. Filed as <strong>MTG-783</strong> in the
+  <code>coverage</code> wave.</li>
 </ul>
-
-<p><strong>Small fixes applied in ship-review (<code>fbccf1956f</code>):</strong> CI caught two missed fields from Slice 1's <code>enduring_story</code> addition: <code>PlayerState</code> in <code>academy/ui/src/lib/types.ts</code> lacked <code>enduring_story?: boolean</code> (failing <code>Academy UI</code> and <code>Protocol v1 Conformance</code>), and <code>test_encodes_every_observed_permanent_and_card_field</code> in <code>tests/verify/test_native_observation_contract.py</code> still asserted the 19-column player tail instead of 20 (failing <code>Integration (experiment)</code>). Both are fixed and verified locally (<code>protocol-conformance.test.ts</code> 5/5, <code>svelte-check</code> 0 errors, <code>test_native_observation_contract.py</code> 24/24).</p>
 
 <h2>2. How it works</h2>
 
-<h3>Storied reconciliation before SBAs and triggers</h3>
-<p><code>sync_enduring_story</code> runs at event-batch, resolution-instruction, and stabilization boundaries so the third historic permanent grants the designation before legend-rule SBAs or entry triggers fire, while short-circuiting immediately when <code>board.storied == [false; 2]</code>:</p>
-<lf-diff path="managym/src/flow/enduring_story.rs" lines="1-47">
-  <lf-note line="28">Fast path on boards without Storied avoids scanning battlefield permanents or allocating a player Vec.</lf-note>
+<h3>Vivi&rsquo;s combination mana and shared cycling</h3>
+<p><code>Effect::AddManaCombination</code> resolves X at finalization time into canonical non-decreasing
+<code>Mana</code> modes, reusing existing payment feasibility filtering, labels, and replay with zero new
+<code>ActionSpaceKind</code>. Plain <code>ActivatedAbilityDefinition::cycling</code> shares its hand-discard
+builder with <code>typecycling</code>:</p>
+<lf-diff path="managym/state/src/card.rs" lines="905-946">
+  <lf-note line="911">Clamps negative power to 0 (CR 107.1b) and generates multisets in non-decreasing color order so {U}{R} and {R}{U} are one mode.</lf-note>
+</lf-diff>
+<lf-diff path="managym/state/src/card.rs" lines="1005-1035"></lf-diff>
+
+<h3>Bounded mana payment search (Slices 12&ndash;16 + compress)</h3>
+<p><code>PaymentModel</code> computes remaining gross usable and net new demand once per state, scans sources in
+reverse so early-reserved sources are skipped first, stops as soon as both bounds cover the debt, reserves
+exact-state hash capacity on first fill, and handles bare free taps in a single witness transition while
+recording the exact executable <code>Spend</code> + <code>Output</code> steps:</p>
+<lf-diff path="managym/src/flow/mana.rs" lines="927-941"></lf-diff>
+<lf-diff path="managym/src/flow/mana.rs" lines="1713-1725">
+  <lf-note line="1717">Reserves directly to the 16-state equivalence-classification threshold once the first exact bucket fills.</lf-note>
+</lf-diff>
+<lf-diff path="managym/src/flow/mana.rs" lines="2050-2068">
+  <lf-note line="2064">Reverse iteration reaches unreserved sources first; capture_priority_mana passes enough = |_, _| false to scan the whole board.</lf-note>
+</lf-diff>
+<lf-diff path="managym/src/flow/mana.rs" lines="2431-2454">
+  <lf-note line="2434">Preserves exact printed mode order and zero-fee Spend step so witness digests stay byte-identical.</lf-note>
 </lf-diff>
 
-<h3>Attack-tax affordability and lookahead</h3>
-<p><code>attack_affordable</code> prices the cumulative declared tax plus the candidate target (reserving a non-vigilant attacker's tap before CR 508.1h payment), and <code>leaves_payable_attack_declaration</code> forks only when a tax interacts with <code>CantAttackAlone</code> or a mandatory future attacker:</p>
-<lf-diff path="managym/src/flow/combat_actions.rs" lines="326-408">
-  <lf-note line="331">Presence gate <code>static_kinds.attack_tax</code> keeps untaxed combats zero-cost.</lf-note>
-  <lf-note line="385">Lookahead fork runs only when an active tax meets a partner or mandatory-attack obligation.</lf-note>
+<h3>Step-start occurrence counts without invalidating layer caches</h3>
+<p>Slice 9 replaced the broad <code>TrackedState::DerefMut</code> write with <code>turn_history_mut</code>
+only at the two steps that have occurrence conditions, keeping layer boards and trigger indices intact on every
+other step:</p>
+<lf-diff path="managym/src/flow/tick.rs" lines="349-362">
+  <lf-note line="354">turn_history_mut bumps only revisions.history; ReadSet::condition declares history for Condition::FirstOfTurn.</lf-note>
 </lf-diff>
 
-<h3>Departed-spell mana provenance without breaking land folding</h3>
-<p><code>SpellLki.spent</code> holds a <code>PaymentReceipt</code> (8-byte <code>Option&lt;Arc&lt;Paid&gt;&gt;</code>) rather than a bare integer, and <code>ReferenceCensus</code> pins those mana-producing objects only while a live or resolving trigger's selected rule reads <code>ContextRead::TriggeringSpellManaSources</code> — preserving <em>Smaug, Wicked Worm</em> while letting equivalent Forests fold after a countered spell with <em>Teach by Example</em> waiting:</p>
-<lf-diff path="managym/state/src/stack_object.rs" lines="86-96"></lf-diff>
-<lf-diff path="managym/src/flow/interchangeable.rs" lines="679-702">
-  <lf-note line="693">Only triggers whose intervening-if or selected modes read <code>TriggeringSpellManaSources</code> distinguish departed payers.</lf-note>
+<h3>One combat-hit record and exact-incarnation crew pairs</h3>
+<p><code>TurnState</code> stores permanent-to-permanent <code>damage_pairs</code> separately from
+player combat hits (<code>combat_hit_sources</code>, captured as <code>ObjectLki</code> at damage time in
+<code>damage.rs</code>) and exact <code>(crewer, vehicle)</code> pairs in <code>crewed_this_turn</code>.
+<code>TurnState::combat_players</code> serves both observation rows and <code>Scope::DamagedBySourceInCombat</code>:</p>
+<lf-diff path="managym/src/flow/turn.rs" lines="477-503"></lf-diff>
+<lf-diff path="managym/src/flow/turn.rs" lines="558-573"></lf-diff>
+<lf-diff path="managym/src/flow/damage.rs" lines="146-165">
+  <lf-note line="151">Only battlefield creatures deal combat damage (CR 510.1), so snapshot_current_permanent is always Some in debug.</lf-note>
 </lf-diff>
 
-<h3>Unified tap/sacrifice upfront payment and zero-clone funding</h3>
-<p>After compressing <code>Obligation::Choose</code> across tap and sacrifice choices, <code>CoupledSearch::expand</code> defers building the full source model until sources are actually needed and moves the owned <code>game</code> directly into <code>fund_upfront</code> when the activation fee is zero:</p>
-<lf-diff path="managym/src/flow/mana/coupled.rs" lines="718-755">
-  <lf-note line="736">When fee is zero or prefix taps are spent, <code>fund_upfront</code> consumes <code>game</code> directly with no extra <code>Game::clone</code>.</lf-note>
+<h3>Typed activation spending restrictions</h3>
+<p><code>SpendingObject.types: CardTypes</code> replaces <code>creature: bool</code> and shares one
+<code>Arc&lt;SpendingObject&gt;</code> across all activated abilities on a permanent, varying only the
+<code>equip: bool</code> flag on <code>SpendingContext::Activate</code>:</p>
+<lf-diff path="managym/state/src/mana.rs" lines="183-208"></lf-diff>
+<lf-diff path="managym/state/src/mana.rs" lines="576-604"></lf-diff>
+
+<h3>Slice 10 format legality and cross-step pass folding</h3>
+<p><code>format::basics()</code> now represents the MTR 7.3 5-card basic land station (non-snow basic lands with
+a basic land type) while <code>unlimited</code> keeps Wastes unlimited in Constructed when legal (CR 100.2a).
+<code>PublicBoard::same_position</code> folds step-progression counters (<code>combat_phases</code>,
+<code>end_steps</code>) across empty pass sequences while still cutting a new board on scheduled
+<code>additional_end_steps</code>:</p>
+<lf-diff path="managym/src/format/mod.rs" lines="52-68">
+  <lf-note line="60">Shares subtype::is_basic_land_type with PropertyValue::basic_land_types; never a name allowlist.</lf-note>
 </lf-diff>
+<lf-diff path="managym/src/agent/public_facts.rs" lines="70-98"></lf-diff>
 
-<h3>Equip pricing and early-stop target availability</h3>
-<p>Target-dependent equip discounts (<em>Dwarven Mauler</em>) share the same path as <code>CostsLessIfTargets</code>, and <code>activation_targets_available</code> stops iterating once the clause's minimum target count is found:</p>
-<lf-diff path="managym/src/flow/play.rs" lines="2028-2082"></lf-diff>
-<lf-diff path="managym/src/flow/play.rs" lines="2912-2946"></lf-diff>
-
-<h3>Append-only v11 columns and archive backward compatibility</h3>
-<p>New observation fields append at the end of existing tables, and <code>archive.rs</code> truncates/drops them when loading pre-HOB-3 archives:</p>
-<lf-diff path="managym/src/agent/observation_layout.rs" lines="262-304"></lf-diff>
-<lf-diff path="managym/src/python/observation_batch/archive.rs" lines="123-146"></lf-diff>
+<h3>v11 policy input and backward-compatible archive reading</h3>
+<p>Crew relations append as relation kind <code>12</code> beside damage relations (kind <code>11</code>).
+Combat-hit sources emit as ordinal-id fact kind <code>23</code> (<code>CombatDamageSource</code>) on the
+damaged player row, with <code>Fact.source_definition</code> separated from effect provenance. Earlier v11
+archives strip all five FIN additions in <code>earlier_archive_layout</code>:</p>
+<lf-diff path="managym/src/agent/observation_encoder.rs" lines="550-568"></lf-diff>
+<lf-diff path="managym/src/agent/observation_encoder.rs" lines="1000-1030"></lf-diff>
+<lf-diff path="managym/src/python/observation_batch/archive.rs" lines="123-160"></lf-diff>
 
 <h2>3. Key data structures and APIs</h2>
 
 <table>
   <thead>
-    <tr><th>Surface</th><th>Addition / change</th><th>Contract &amp; compatibility</th></tr>
+    <tr><th>Layer</th><th>Type / surface</th><th>Shape &amp; semantics</th></tr>
   </thead>
   <tbody>
-    <tr><td><code>managym/state/src/card.rs</code></td><td><code>Keyword::Storied</code>; <code>StaticAbility::{AttackTax, EquipTargetingThisCostsLess, FirstEquipZeroCost}</code>; <code>StaticAbility::TriggersAdditionalTime(AdditionalTriggers { predicate, condition })</code>; <code>ActivatedAbilityDefinition.equip: bool</code>; <code>EntryChoiceKind::Parity</code></td><td>Append-only keyword; custom <code>Serialize</code> on <code>AdditionalTriggers</code> keeps existing tokens unchanged; <code>equip</code> omits when <code>false</code>.</td></tr>
-    <tr><td><code>managym/state/src/ability.rs</code></td><td><code>Condition::{HasEnduringStory, TriggeringSpellManaFrom}</code>; <code>TriggerCondition::{ActivatesAbility, Dies { per }, PutsCountersOn { kind: Option&lt;CounterKind&gt; }}</code>; <code>AttackSize::TotalPowerAtLeast(u32)</code>; <code>EffectValue::GraveyardsAtLeast { cards }</code>; <code>Effect::AddOneColorManaValue.restriction</code>; <code>ContextRead::TriggeringSpellManaSources</code></td><td><code>TriggerCondition::PutsCounters</code> deleted and classified in <code>token_renames.rs</code> (0 pinned-pilot drift); <code>Dies.per</code> omits <code>Per::Object</code>.</td></tr>
-    <tr><td><code>managym/state/src/stack_object.rs</code>, <code>permanent.rs</code>, <code>predicate.rs</code></td><td><code>SpellLki.spent: PaymentReceipt</code>; <code>Parity { Even, Odd }</code> &amp; <code>EntryChoice::Parity</code>; <code>SourceRelation::{NamesakeOfLegendaryYouControl, ChosenParity}</code></td><td><code>PaymentReceipt</code> is <code>Option&lt;Arc&lt;Paid&gt;&gt;</code> (8 bytes inline, O(1) clone).</td></tr>
-    <tr><td><code>managym/src/state/player.rs</code>, <code>flow/turn.rs</code>, <code>flow/event.rs</code></td><td><code>Player.enduring_story: bool</code>; <code>PlayerTurnHistory.{equip_abilities_activated, max_attack_batch_power}</code>; trigger-only <code>GameEvent::{AbilityActivated, DeathBatch}</code>; <code>AttackersDeclared.{total_power, earlier_max_power}</code></td><td><code>enduring_story</code> fits in existing <code>Player</code> padding; trigger-only events stay out of observation history.</td></tr>
-    <tr><td>v11 policy input &amp; <code>archive.rs</code></td><td><code>agent_player</code>/<code>opponent_player</code> width 78 → 79 (<code>ENDURING_STORY</code> = 78); <code>player_turn_state</code> width 29 → 31 (<code>EQUIP_ABILITIES_ACTIVATED</code> = 29, <code>MAX_ATTACK_BATCH_POWER</code> = 30); <code>FactKind::ChosenParity</code> = 22</td><td>Append-only; <code>earlier_archive_layout</code> strips all four for pre-HOB-3 writers. Model input widths in <code>test_input_scales.py</code> updated to 104 / 39.</td></tr>
-    <tr><td>Public Python API, protocol schemas &amp; Academy TS</td><td><code>managym/__init__.pyi</code> &amp; <code>tests/public_api.json</code> add <code>Keywords.storied</code>, <code>Player.enduring_story</code>, <code>PlayerTurnHistory.{equip_abilities_activated, max_attack_batch_power}</code>; all six <code>protocol/*.schema.json</code> and <code>academy/ui/src/lib/types.ts</code> updated</td><td>Patch-compatible additive fields (<code>scripts/public_api.py check</code> passes); conformance receipts regenerated under <code>hob-3-event-history-ability-resolution</code>.</td></tr>
+    <tr>
+      <td>Rules IR (<code>managym-state</code>)</td>
+      <td><code>Effect::AddManaCombination</code>, <code>Effect::AdditionalEndStep</code>, <code>TurnOccurrence</code>, <code>Condition::FirstOfTurn</code>, <code>Condition::DealtCombatDamageBy</code>, <code>TriggerSubject::CrewedByThis</code></td>
+      <td>Native rules variants; all reach catalog tokens, <code>ability_description.rs</code>, <code>record_vocabulary.rs</code>, and exhaustive <code>observability.rs</code> witnesses.</td>
+    </tr>
+    <tr>
+      <td>Mana pricing &amp; search (<code>managym-state</code>, <code>managym-engine</code>)</td>
+      <td><code>SpendingObject.types: CardTypes</code>, <code>SpendingContext::Activate { zone, source, equip }</code>, <code>SpendPredicate::{ActivateCardType(CardType), ActivateEquip}</code>, <code>OutputSupply</code>, <code>PaymentDemand</code></td>
+      <td>Internal pricing snapshot shared per permanent via <code>Arc&lt;SpendingObject&gt;</code>; pooled restricted mana describes itself via <code>ManaRestriction::describe()</code>. Payment bounds unify fixed and activated supply under <code>OutputSupply</code>.</td>
+    </tr>
+    <tr>
+      <td>Turn state (<code>managym-engine</code>)</td>
+      <td><code>PlayerTurnHistory.{combat_phases, end_steps}</code>, <code>TurnState.{additional_end_steps, crewed_this_turn, combat_hit_sources}</code>, <code>DamageHistory</code></td>
+      <td>Counts live once on active player&rsquo;s history; <code>DamageHistory</code> stores only permanent-to-permanent <code>DamagePair(ObjectId, ObjectId)</code>; <code>combat_hit_sources</code> stores distinct <code>CombatHitSource { player, source: ObjectLki }</code> entries hashed in <code>CanonicalTurn</code> and pinned in <code>interchangeable.rs</code>.</td>
+    </tr>
+    <tr>
+      <td>Deck format legality (<code>managym-engine</code>)</td>
+      <td><code>format::basics()</code>, <code>format::unlimited</code>, <code>subtype::is_basic_land_type</code></td>
+      <td><code>basics()</code> returns non-snow basic lands with a basic land type (MTR 7.3 station); <code>unlimited</code> includes every basic land including <em>Wastes</em> (CR 100.2a) plus printed unlimited-copy cards.</td>
+    </tr>
+    <tr>
+      <td>Public Python &amp; Academy wire</td>
+      <td><code>Player.{additional_end_steps, combat_damage_sources}</code>, <code>PlayerTurnHistory.{combat_phases, end_steps}</code>, <code>Permanent.crewed_vehicles</code>, <code>ScheduleView.additional_end_steps</code></td>
+      <td>Exposed in <code>managym/__init__.pyi</code>, <code>managym/format.pyi</code>, <code>tests/public_api.json</code>, <code>protocol/experience-v1.schema.json</code>, <code>academy/ui/src/lib/types.ts</code>, and <code>manabot/semantic/text_observation.py</code>.</td>
+    </tr>
+    <tr>
+      <td>Policy input <strong>v11</strong> (fixed-schema tensor layout)</td>
+      <td><code>player::ADDITIONAL_END_STEPS</code> (col 79; width 104&rarr;105), <code>turn_state::{COMBAT_PHASES, END_STEPS}</code> (cols 31&ndash;32; width 39&rarr;41), relation kind <code>12</code> (crewed Vehicle), fact kind <code>23</code> (<code>combat_damage_source</code>, ordinal-id in <code>manabot/policy/prepare.py</code>)</td>
+      <td>Append-only additions; <code>earlier_archive_layout</code> strips all five for pre-FIN v11 archives. Existing v11 checkpoints keep reading their trained columns/widths; checkpoints pinned to an older content manifest may reject the updated catalog digest.</td>
+    </tr>
+    <tr>
+      <td>Conformance receipts</td>
+      <td><code>conformance/semantic-kernel-w17-v6/evidence-fin-1-core-prepared-phase-in.json</code>, <code>conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-fin-1-core-prepared-phase-in.json</code>, <code>conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-fin-1-core-prepared-phase-in.json</code></td>
+      <td>Refreshed on top of <code>0ceae02f9d</code>; semantic corpus keeps 14 cases / 2,810 commands and outcomes, authored match keeps 174 Commands and winner, live/headless/persisted replay agree across 1,050 viewer comparisons. Earlier receipts remain frozen.</td>
+    </tr>
   </tbody>
 </table>
 
 <h2>4. Trade-offs and invariants going forward</h2>
 
 <ul>
-  <li><strong>Settled defaults kept:</strong>
-    <ul>
-      <li><strong>Kíli's <code>{0}</code> at payment time:</strong> modeled as a leading <code>CostComponent::AnyOf([printed, {0}])</code> after targeting rather than an announcement-time branch (CR 118.9 / 601.2b). No card in the catalog can distinguish the timing because <code>{0}</code> ignores target discounts either way.</li>
-      <li><strong>Single stored max attack power:</strong> <code>AttackersDeclared</code> stamps <code>total_power</code> and <code>earlier_max_power</code> rather than keeping a per-declaration vector. Supports <code>nth: Some(1)</code> (debug-asserted); a future "second time each turn you attack with total power &ge; N" card would need a per-declaration log.</li>
-      <li><strong>Desolation of Smaug mana:</strong> uses <code>Effect::Repeat</code> of 4 sequential 5-way color picks with <code>ManaRestriction::spell(["Dragon"])</code> instead of a 70-mode modal choice — identical outcome space with 5-way branching.</li>
-      <li><strong>Uncover the Moon-Letters zero draw:</strong> accepting the optional draw commits the discard-2 even when X = 0 (CR 118.12 and the <em>Sanctum of Calm Waters</em> ruling), verified via an Omniscience free-cast test.</li>
-      <li><strong><code>AddOneColorManaValue.restriction</code> left beside <code>creature_purposes</code> for now:</strong> avoids moving learning tokens for existing chosen-type mana cards inside a card-coverage PR; follow-up Task <code>4f6f08</code> tracks unifying them.</li>
-    </ul>
-  </li>
-  <li><strong>Invariants that must hold:</strong>
-    <ul>
-      <li><code>LayerBoard.storied</code> and <code>static_kinds.attack_tax</code> presence gates must remain cheap and exact; debug builds recompute caches on every read.</li>
-      <li><code>ReferenceCensus::walk_trigger_mana_sources</code> must check <code>reads_for_modes(ContextRead::TriggeringSpellManaSources, ...)</code> so settled or copy-only triggers never break land interchangeability.</li>
-      <li>Any future v11 column addition must chain above <code>before_story</code> in <code>managym/src/python/observation_batch/archive.rs</code>.</li>
-      <li><code>managym/src/cards/token_renames.rs</code> keeps <code>PutsCounters</code> classified so pinned-pilot drift remains zero.</li>
-    </ul>
-  </li>
-  <li><strong>Security surface:</strong> No auth, credentials/secrets, telemetry/outbound data, untrusted network input, or deployment code changed. No <code>lf security-review</code> needed.</li>
+  <li><strong>Flat combination modes over a new decision kind (settled default):</strong>
+  <code>materialize_mana_combination</code> expands Vivi&rsquo;s power X into X+1 <code>ManaChoice</code> modes
+  (17 at power 16; payment filters to feasible splits only). Passed over adding a bounded sequential
+  <code>Decision::ManaCombination</code> because two-color boards stay linear in <code>bench_states</code> and
+  reusing <code>ManaChoice</code> avoids a new decision protocol. Revisit only if a 3+&ndash;color combination
+  mana card arrives or real games hit policy action-cap truncation.</li>
+  <li><strong>Preserve exact payment-witness order over affordability shortcuts (settled default):</strong>
+  Slice 11&rsquo;s 5-color tap shortcut cut Blitzball search instructions by 55% but bypassed requested witnesses
+  and changed all six witness digests, so it was reverted. Slices 12&ndash;16 recovered 45% on size-16 boards
+  while keeping witness order and digests identical. <em>Invariant:</em> supply-bound early exits may scan in
+  reverse, but <code>PaymentModel::witness</code> must still try sources and modes in original order, and
+  <code>capture_priority_mana</code> must keep scanning the full board (<code>enough = |_, _| false</code>).</li>
+  <li><strong>Single-owner turn occurrence counts (settled default):</strong> Stored once on the active
+  player&rsquo;s <code>PlayerTurnHistory</code> and written via <code>TrackedState::turn_history_mut</code>
+  only at <code>BeginningOfCombat</code> and <code>End</code>. <em>Invariant:</em> never write step-start
+  counters through <code>TrackedState::DerefMut</code>, or every step in every game drops the layer board
+  and trigger index (+6&ndash;13% regression). <code>PublicBoard::same_position</code> folds
+  <code>combat_phases</code> and <code>end_steps</code> across empty pass runs while cutting on
+  <code>additional_end_steps</code>.</li>
+  <li><strong><code>format::basics()</code> is the MTR 7.3 basic land station (behavior changed on purpose):</strong>
+  <em>Wastes</em> is no longer returned by <code>basics()</code> (which would admit unlimited free Wastes in
+  Limited outside a pool and inject Wastes into non-FIN/OGW formats); it stays in <code>unlimited</code> for
+  Constructed copy limits when legal in the format (CR 100.2a). See Question 1.</li>
+  <li><strong><code>TriggerSubject::CrewedByThis</code> over <code>SourceRelation</code> (settled default):</strong>
+  Only trigger subjects ask &ldquo;crewed by this permanent this turn&rdquo;; threading candidate object IDs
+  through every predicate reader in layers/spells was passed over. Crew pairs are recorded at cost-payment
+  commit (CR 702.122d) and bound to exact <code>ObjectId</code> incarnations (CR 400.7).</li>
+  <li><strong><code>ObjectLki</code> snapshot + player fact kind 23 for combat hits (settled default):</strong>
+  Reuses existing <code>lki_matches_predicate</code> and folds former <code>DamageRecipient::CombatPlayer</code>
+  duplicates into one source of truth (<code>TurnState.combat_hit_sources</code>). <em>Invariant:</em> every
+  combat damage source is on the battlefield (CR 510.1, <code>debug_assert!</code>ed in <code>damage.rs</code>),
+  and <code>Fact.source_definition</code> stays separate from effect provenance so duration-0 facts never drop
+  keyword-counter timestamps.</li>
+  <li><strong>Card-pack digest &amp; Academy fixtures:</strong> Adding 44 cards shifts name-ordered definition IDs
+  and <code>ContentPack</code> digest (moving match-state hashes). Five Academy opening fixtures were refreshed
+  with identical offer labels.</li>
+  <li><strong>Security &amp; boundary check:</strong> No auth, credentials, outbound telemetry, untrusted network
+  parsing, or deployment configuration changed in this PR. <code>scripts/refresh_card_fixture.py</code> (which
+  hardcodes a personal contact in its Scryfall User-Agent) was intentionally left untouched; no
+  <code>lf security-review</code> is needed.</li>
 </ul>
 
 <h2>5. Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Fold AddOneColorManaValue.creature_purposes into ManaRestriction" recommendation="File Task (filed as 4f6f08)">
-  <p><code>Effect::AddOneColorManaValue</code> now carries two CR 106.6 spend-restriction fields: the older <code>creature_purposes</code> (bound to chosen creature type) and the new fixed <code>restriction</code> (for <em>Woodland Weavemaster</em>). When both are set, <code>materialize_one_color_mana</code> silently drops <code>restriction</code>:</p>
-  <lf-file path="managym/state/src/card.rs" lines="869-890"></lf-file>
-  <p><strong>Disposition (headless):</strong> Filed as follow-up Task <code>4f6f08</code> in the <code>engine</code> wave (pending <code>lf task sync 4f6f08</code>) because deleting <code>CreatureManaPurpose</code> changes learning tokens for existing chosen-type mana cards, requiring pinned-pilot drift approval (<code>scripts/pinned_pilot.py record --reason</code>) and fresh Academy fixtures outside MTG-705's scope.</p>
+<lf-component name="decision" id="f1" title="Investigate catalog-growth overhead (~1.1% bench_steps per ~20 cards in untouched games)" recommendation="File Task">
+<p>Slice 6 (<code>bf7de09710</code>, 19 colored FIN cards + 2 tokens, zero engine changes) added +1.1% retired
+instructions on curated games containing zero FIN cards, with profiles showing inlining shifts
+(<code>Game::characteristics</code>, <code>object_pt</code>) and extra allocator <code>madvise</code> rather than
+a catalog scan. With ~298 more FIN cards ahead, this compounds across batches.
+<strong>Already filed as Task MTG-776 in the <code>engine</code> wave.</strong></p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. General coupled payment search and layer/rollout cost on large boards" recommendation="Drop (already tracked)">
-  <p>Across sizes 4/8/16, <em>Bolg's Company</em> priority search still expands 755 / 1,566 / 3,802 coupled payment states at a fixed 28 simulations, and <em>Elrond</em> / <em>Key</em> replies widen with legal choice counts. Curated <code>bench_search</code> is within budget (+0.70% wall, 0 digest changes). All five branch-specific redundancies were removed; the remaining shared engine costs belong to existing Tasks <code>MTG-701</code>, <code>MTG-723</code>, and <code>MTG-490</code>. No duplicate Task filed.</p>
+<lf-component name="decision" id="f2" title="Make mana payment search grow linearly with board size on global-grant boards" recommendation="File Task">
+<p>Slices 12&ndash;16 cut size-16 <code>blitzball-legendary-combat-and-realm-reborn</code> instructions by 45%
+(3.08e9 &rarr; 1.69e9) and lowered the 8 &rarr; 16 growth ratio from 2.39&times; to 2.19&times;, but postcombat
+search still expands 6,457 &rarr; 15,620 payment states for the same 7 offers and 28 fixed simulations.
+<code>managym/examples/bench_states/fin.rs</code> provides the checked-in reproduction.
+<strong>Already filed as Task MTG-783 in the <code>coverage</code> wave.</strong></p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Concept-review notes N1–N5 (minor structural polish)" recommendation="Drop">
-  <ul>
-    <li><strong>N1:</strong> <code>ActivatedAbilityDefinition</code> has two mutually exclusive booleans (<code>cycling</code>, <code>equip</code>); converting to an enum is not worth token churn.</li>
-    <li><strong>N2:</strong> Kíli's <code>{0}</code> is chosen at payment rather than announcement (unobservable in the current catalog).</li>
-    <li><strong>N3:</strong> Loyalty activations emit both <code>LoyaltyAbilityActivated</code> and <code>AbilityActivated</code> (avoids loyalty-trigger token drift).</li>
-    <li><strong>N4:</strong> Pre-existing naming asymmetry between observation-only <code>PermanentsDied</code> (SBA deaths) and trigger-only <code>DeathBatch</code> (all deaths).</li>
-    <li><strong>N5:</strong> <code>PutsCountersOn { kind: None }</code> fires once per counter kind per instruction (no catalog card puts two kinds on one Goblin at once).</li>
-  </ul>
+<lf-component name="decision" id="f3" title="Vivi flat combination width at absurd power (concept review N1)" recommendation="Drop">
+<p>At power P with priority floats enabled, Vivi offers P+1 modes (17 at power 16; payment filters to feasible
+splits). Only absurd power above the 64-slot policy action cap or a future 3+&ndash;color combination card would
+require sequential <code>Decision::ManaCombination</code>. <code>bench_states</code> confirmed
+<code>vivi-high-power-payment</code> is linear. Keep flat modes until a multi-color combination card arrives.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Academy enduring-story UI badge, direct pre-storied archive hash, and minor untested card edges" recommendation="Drop">
-  <ul>
-    <li><strong>Academy UI display:</strong> <code>PlayerState.enduring_story</code> is now typed and schema-conformant, though <code>Plate.svelte</code> does not yet render a dedicated "Enduring story" badge (matching <code>no_maximum_hand_size</code>).</li>
-    <li><strong>Archive test matrix:</strong> <code>before_story</code> in <code>archive.rs</code> is exercised transitively by all 9 historical v11 schemas in <code>test_observation_batch_archive.py</code>; only the direct pre-HOB-3 <code>main</code> schema hash parameter is absent (needs a main-built extension to read).</li>
-    <li><strong>Untested card edges:</strong> two stacked attack taxes summing (Dáin is legendary), vigilant mana creature paying its own tax, <em>Gleaming Splendor</em> with one target gaining hexproof, flickered <em>Gollum</em> reset, countered <em>Queen of Dale</em> recruit under <em>Necrodominance</em>, <em>Uncover</em> under a cost reduction (free cast via <em>Omniscience</em> is covered), and the four other <code>hob_tapped_dual</code> sacrifice targets (all five share one helper).</li>
-  </ul>
+<lf-component name="decision" id="f4" title="Speculative abstractions: TriggerSubject::ByThisThisTurn (N2) and typed combat_damage_sources (N3)" recommendation="Drop">
+<p><code>N2</code>: Only two &ldquo;&hellip;by this this turn&rdquo; trigger subjects exist
+(<code>CreatureDamagedByThis</code> and <code>CrewedByThis</code>), already grouped at
+<code>triggers.rs:3464</code>; generalize when a third arrives. <code>N3</code>:
+<code>combat_damage_sources</code> pairs <code>(definition, legendary)</code> for Blitzball today; expand to a
+shown type line only when a future card checks another subtype/type at combat-damage time.</p>
 </lf-component>
 
-<h2>6. Questions</h2>
+<lf-component name="decision" id="f5" title="Repo-wide printings drift, refresh_card_fixture.py contact, and construction-only edge tests" recommendation="Drop">
+<p>Three low-priority leftovers kept outside MTG-711: (a) unrelated Scryfall drift in <code>boosters.tsv</code> /
+<code>reprints.tsv</code> across older sets (already covered by <code>MTG-729</code>); (b)
+<code>scripts/refresh_card_fixture.py</code> hardcoding a personal contact in its Scryfall User-Agent (skipped in
+headless runs; see Question 2); and (c) three edge cases that hold by construction without a FIN 1 catalog
+enabler&mdash;countered crew ability (CR 702.122d), prevented combat damage / nonlegendary becoming legendary
+for Blitzball, and off-battlefield artifact cycling.</p>
+</lf-component>
 
-<div data-choice="q1" data-label="1. Follow-up Task 4f6f08 for AddOneColorManaValue unification">
-  <p><strong>1.</strong> Keep follow-up Task <code>4f6f08</code> (fold <code>creature_purposes</code> into <code>ManaRestriction</code> with a pinned-pilot token update in its own PR), or drop it and live with the two fields?</p>
-  <button data-value="a">1a. Keep Task 4f6f08 (headless default — sync via lf task sync 4f6f08)</button>
-  <button data-value="b">1b. Drop 4f6f08 and keep both fields on AddOneColorManaValue</button>
-</div>
+<h2>6. Questions (still open for Jack Heart)</h2>
 
-<div data-choice="q2" data-label="2. Academy UI badge for enduring_story">
-  <p><strong>2.</strong> Leave <code>Plate.svelte</code> without an "Enduring story" player badge for now (matching <code>no_maximum_hand_size</code>; the field is already in the wire protocol and TypeScript types), or file a small Academy UI Task to render player designations?</p>
-  <button data-value="a">2a. Leave as-is for now (headless default)</button>
-  <button data-value="b">2b. File an Academy UI Task to display player designations (enduring story, no max hand size)</button>
-</div>
+<ol>
+  <li><strong>Basic land station contract for <code>managym::format::basics()</code> (shipped in Slice 10):</strong>
+    <ul>
+      <li><strong>1a (default shipped):</strong> Restrict <code>format::basics()</code> to non-snow
+      basic lands with a basic land type (Plains, Island, Swamp, Mountain, Forest per MTR 7.3), keeping all basic
+      lands including <em>Wastes</em> in <code>unlimited</code> for Constructed copy limits when legal in the
+      format. <em>Effect:</em> Matches MTR 7.3, prevents Limited decks from pulling free Wastes outside their
+      pool, and avoids a second basic-land concept in <code>managym.format</code>.</li>
+      <li><strong>1b:</strong> Keep <code>basics()</code> as &ldquo;all basic lands&rdquo; and add a separate
+      <code>station_basics()</code> mask for Limited / <code>include_basics</code>. <em>Effect:</em> Preserves
+      <code>basics()[wastes] == True</code> for Python callers, at the cost of a second basic-land concept in
+      <code>managym.format</code>.</li>
+    </ul>
+  </li>
+  <li><strong>Scryfall User-Agent in <code>scripts/refresh_card_fixture.py</code>:</strong>
+    <ul>
+      <li><strong>2a (default):</strong> Leave as-is (headless runs fetch via generic client name and leave the
+      script untouched).</li>
+      <li><strong>2b:</strong> Read the contact string from an environment variable (e.g.
+      <code>SCRYFALL_USER_AGENT</code>) in a small follow-up so headless card batches can run the script directly
+      without touching a personal address.</li>
+    </ul>
+  </li>
+</ol>

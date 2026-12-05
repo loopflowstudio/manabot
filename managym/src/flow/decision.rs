@@ -187,6 +187,32 @@ pub enum FrameCompletion {
 }
 
 impl FrameCompletion {
+    /// Whether this completion finishes a whole spell, ability or rule
+    /// batch rather than returning to a caller inside the same resolution.
+    fn ends_instruction(&self) -> bool {
+        match self {
+            Self::Priority
+            | Self::Ability(_)
+            | Self::TurnFaceUp(_)
+            | Self::Continue
+            | Self::PlayLand(_)
+            | Self::EndTurn
+            | Self::Spell { .. } => true,
+            Self::StateBased { .. }
+            | Self::DiscardPayment(_)
+            | Self::DiscardDuringResolution(_)
+            | Self::Paid { .. }
+            | Self::Activated { .. }
+            | Self::ManaOutput(_)
+            | Self::Frame(_)
+            | Self::Selection(_)
+            | Self::Pass(_)
+            | Self::ResolutionPayment(_)
+            | Self::Event { .. }
+            | Self::Decision(_) => false,
+        }
+    }
+
     fn then(&mut self, completion: FrameCompletion) {
         match self {
             Self::Continue => *self = completion,
@@ -757,6 +783,8 @@ pub struct PendingManaBonus {
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub source: ObjectId,
     pub output: crate::state::card::TriggeredManaOutput,
+    #[serde(skip)]
+    pub(crate) printed_index: Option<usize>,
 }
 
 /// The zone a card selection draws from and the predicate its candidates
@@ -1802,6 +1830,9 @@ impl Game {
             }
             self.settle_event_boundary();
             let Some(effect) = frame.queue.pop_front() else {
+                if frame.completion.ends_instruction() {
+                    self.end_instruction_reveals();
+                }
                 match frame.completion {
                     FrameCompletion::Event {
                         event,
@@ -1930,6 +1961,8 @@ impl Game {
                         if let Some(vehicle) = self.state.permanent_of(ability.source_object) {
                             use crate::state::payment::{How, Toward};
                             for object in ability.paid.contributed(How::Tapped, Toward::Crew) {
+                                // CR 702.122d: paying the cost crews the Vehicle.
+                                self.state.turn.record_crew(object, ability.source_object);
                                 if let Some(creature) = self.state.permanent_of(object) {
                                     self.emit_trigger_event(GameEvent::Crews { creature, vehicle });
                                 }
@@ -2076,6 +2109,11 @@ impl Game {
             }
             // A chosen permanent belongs to the one instruction that ran.
             frame.chosen = None;
+        }
+        // An instruction ended the game (Felidar Sovereign's win): the spell
+        // or ability resolved even though its completion never runs.
+        if let Some(coverage) = &mut self.ability_coverage {
+            coverage.resolve(&frame);
         }
         Ok(())
     }
@@ -2926,6 +2964,17 @@ impl Game {
         }
         .map(|source| self.mana_origin(source));
         self.state.mana_pool_mut(player).add(mana, origin);
+        if let Some(sink) = &mut self.ability_coverage {
+            let key = match production {
+                ManaProduction::Output { source, .. } => {
+                    source.and_then(|object| sink.mana_output.remove(&object))
+                }
+                ManaProduction::Bonus { .. } => sink.mana_bonus.take(),
+            };
+            if let Some(key) = key {
+                sink.mana(key);
+            }
+        }
         // The output is produced: its triggered mana abilities
         // trigger now (CR 106.12a) and resolve at once (CR 605.4a).
         let next = match production {
@@ -3648,9 +3697,7 @@ impl Game {
                     top.push(*object_id);
                 }
                 if remaining.is_empty() {
-                    for object in bottom.iter_mut().rev() {
-                        *object = self.reposition_library_object(*player, *object, 0);
-                    }
+                    self.put_on_bottom_of_library_in_order(*player, bottom, true, false);
                     self.put_on_top_of_library(*player, top);
                     self.remember_library_objects(*player, bottom);
                     self.record_public_choice(
@@ -4586,9 +4633,8 @@ impl Game {
                 unreachable!("ordered cards go to an end of the library")
             }
         }
-        for object in objects.iter_mut() {
-            *object = self.put_on_bottom_of_library(*object);
-        }
+        let random = end == LibraryEnd::BottomRandom && objects.len() > 1;
+        self.put_on_bottom_of_library_in_order(player, objects, false, random);
         if end == LibraryEnd::Bottom {
             self.remember_library_objects(player, objects);
         } else if objects.len() > 1 {
@@ -4791,9 +4837,49 @@ impl Game {
         }
     }
 
-    /// Move a library card to the bottom of its owner's library.
-    pub(crate) fn put_on_bottom_of_library(&mut self, object: ObjectId) -> ObjectId {
-        self.reorder_in_library(object, LibraryEnd::Bottom)
+    /// Put library cards on the bottom of `player`'s library, the last of
+    /// `placed` lowest (the first when `first_at_bottom`), then renew the
+    /// revealed ones (CR 701.20d): those the whole operation moved, or all
+    /// of them when it put them in a random order. A revealed card the
+    /// operation shifts without placing keeps its appearance.
+    fn put_on_bottom_of_library_in_order(
+        &mut self,
+        player: PlayerId,
+        placed: &mut [ObjectId],
+        first_at_bottom: bool,
+        random: bool,
+    ) {
+        self.forget_library_order(player);
+        let index_of = |game: &Self, object: ObjectId| {
+            game.state
+                .zones
+                .zone_objects(ZoneType::Library, player)
+                .iter()
+                .position(|card| *card == object)
+        };
+        let before: Vec<_> = placed
+            .iter()
+            .map(|&object| index_of(self, object))
+            .collect();
+        let mut order = placed.to_vec();
+        if first_at_bottom {
+            order.reverse();
+        }
+        for object in order {
+            self.state
+                .zones
+                .reposition(ZoneType::Library, player, object, 0);
+        }
+        for (object, before) in placed.iter_mut().zip(before) {
+            if self.was_revealed_in_library(player, *object)
+                && (random || index_of(self, *object) != before)
+            {
+                *object = self.state.renew_library_appearance(player, *object);
+            }
+        }
+        self.state
+            .library_order_pins_mut(player)
+            .extend(placed.iter().copied());
     }
 
     /// Put a card already in its owner's library at one end: a reorder
@@ -5235,7 +5321,6 @@ mod learn_tests {
                 command_id: "outside-projection".into(),
                 expected_revision: frame.revision,
                 offer_id: frame.offers[index].id.0,
-                answers: vec![],
                 object_preconditions: vec![],
             })
             .unwrap();
@@ -5310,7 +5395,6 @@ mod learn_tests {
             command_id: "take-last-lesson".into(),
             expected_revision: frame.revision,
             offer_id: frame.offers[index].id.0,
-            answers: vec![],
             object_preconditions: vec![],
         };
         game.execute_semantic_command(&command).unwrap();

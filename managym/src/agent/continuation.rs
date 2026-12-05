@@ -19,7 +19,7 @@ use crate::{
     agent::observation::{spell_profile_code, KeywordData, KEYWORD_COUNT},
     flow::{
         decision::{Decision, EffectFrame, ManaProduction, ResolutionRef, SuspendedResolution},
-        game::{ActivationSource, Game, PendingChoice},
+        game::{ActivationSource, DivisionParent, Game, PendingChoice},
         payment::{AnnouncedSpell, CostComponent, Operation},
         selection_sampling::VisibleObjects,
         trigger::{DelayedTrigger, DelayedTriggerEvent},
@@ -251,12 +251,13 @@ pub struct ContinuationFrame {
     pub until_next_turn: bool,
 }
 
-pub const MAX_DELAYED_EVENT_CODE: u8 = 8;
+pub const MAX_DELAYED_EVENT_CODE: u8 = 9;
 
 /// A waiting delayed trigger's event as its frame's `decision`: 1 the watched
 /// object dies, 2 it dies or is exiled, 3 any creature dies, 4 the end
 /// step, 5 its controller casts a matching spell, 6 upkeep,
-/// 7 its controller's end step, 8 a `TriggerCondition` watcher. Frequency is projected separately.
+/// 7 its controller's end step, 8 a `TriggerCondition` watcher, 9 its controller
+/// taps a matching permanent for mana. Frequency is projected separately.
 pub fn delayed_event_code(event: &DelayedTriggerEvent) -> u8 {
     match event {
         DelayedTriggerEvent::Leaves {
@@ -734,8 +735,9 @@ impl Game {
             predicate_program.append(&mut frame.program);
             frame.program = predicate_program;
             if let Some(description) = &mut frame.program_description {
-                let permanent =
-                    super::ability_description::predicate_description(predicate, "a permanent");
+                let permanent = super::ability_description::with_indefinite_article(
+                    &super::ability_description::predicate_description(predicate, "permanent"),
+                );
                 *description = format!("Whenever you tap {permanent} for mana, {description}");
             }
         }
@@ -789,6 +791,24 @@ impl Game {
                 ..ContinuationFrame::default()
             });
             for trigger in self.viewer_pending_triggers(viewer) {
+                let placing = placement
+                    .placing
+                    .as_ref()
+                    .is_some_and(|placing| placing.id == trigger.id);
+                let mut active_clause = trigger.targets.clause;
+                if placing
+                    && matches!(
+                        &self.pending_choice,
+                        Some(PendingChoice::DivideAmount { parent, .. })
+                            if matches!(parent.as_ref(), DivisionParent::Trigger { .. })
+                    )
+                {
+                    // The placement frame keeps its v11 end-of-clauses marker
+                    // during division. The announcement frame carries each target's clause.
+                    if let Some(rule) = self.pending_trigger_rule(trigger) {
+                        active_clause = rule.target_requirements(trigger.final_modes()).len();
+                    }
+                }
                 let mut source = trigger
                     .source_ref()
                     .map(|r| self.visible_reference(r, viewer))
@@ -798,11 +818,7 @@ impl Game {
                     .catalog_id()
                     .map(|id| id.0);
                 let mut frame = ContinuationFrame {
-                    kind: if placement
-                        .placing
-                        .as_ref()
-                        .is_some_and(|t| t.id == trigger.id)
-                    {
+                    kind: if placing {
                         kind::PLACING_TRIGGER
                     } else {
                         kind::WAITING_TRIGGER
@@ -824,10 +840,10 @@ impl Game {
                         trigger.triggering_amount,
                     ),
                     source_transforms: trigger.source_lki.as_ref().map_or(0, |lki| lki.transforms),
-                    active_clause: Some(trigger.requirement_index),
+                    active_clause: Some(active_clause),
                     targets: self.clause_targets(
-                        &trigger.targets,
-                        &trigger.target_req_indices,
+                        &trigger.targets.chosen,
+                        &trigger.targets.clauses,
                         &[],
                         viewer,
                     ),
@@ -953,11 +969,11 @@ impl Game {
             targeting.cast.spell(&self.state[targeting.object]),
             &targeting.chosen_modes,
         );
-        frame.active_clause = Some(targeting.requirement_index);
+        frame.active_clause = Some(targeting.targets.clause);
         frame.targets = self.clause_targets(
-            &targeting.chosen,
-            &targeting.chosen_req_indices,
-            &targeting.target_divisions,
+            &targeting.targets.chosen,
+            &targeting.targets.clauses,
+            &targeting.targets.divisions,
             viewer,
         );
     }
@@ -971,11 +987,11 @@ impl Game {
         frame.source = self.activation_reference(targeting.source, viewer);
         frame.x = targeting.x;
         frame.ability = Some(targeting.ability_index);
-        frame.active_clause = Some(targeting.requirement);
+        frame.active_clause = Some(targeting.targets.clause);
         frame.targets = self.clause_targets(
-            &targeting.chosen,
-            &targeting.target_req_indices,
-            &targeting.target_divisions,
+            &targeting.targets.chosen,
+            &targeting.targets.clauses,
+            &targeting.targets.divisions,
             viewer,
         );
     }
@@ -1034,14 +1050,14 @@ impl Game {
                     .get(slots[*next])
                     .map(|t| self.target_reference(*t, viewer));
                 match parent.as_ref() {
-                    crate::flow::game::DivisionParent::Spell(targeting) => {
+                    DivisionParent::Spell(targeting) => {
                         self.fill_spell_targeting(targeting, viewer, &mut frame);
                     }
-                    crate::flow::game::DivisionParent::Activation(targeting) => {
+                    DivisionParent::Activation(targeting) => {
                         self.fill_activated_targeting(targeting, viewer, &mut frame);
                     }
                     // The placement frame shows the trigger; this frame shows its shares.
-                    crate::flow::game::DivisionParent::Trigger {
+                    DivisionParent::Trigger {
                         chosen, divisions, ..
                     } => {
                         let clauses = self
@@ -1049,7 +1065,7 @@ impl Game {
                             .trigger_placement
                             .as_ref()
                             .and_then(|placement| placement.placing.as_ref())
-                            .map_or(&[][..], |trigger| &trigger.target_req_indices);
+                            .map_or(&[][..], |trigger| &trigger.targets.clauses);
                         frame.targets = self.clause_targets(chosen, clauses, divisions, viewer);
                     }
                 }

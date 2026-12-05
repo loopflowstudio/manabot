@@ -89,11 +89,18 @@ struct CanonicalTurn<'a> {
     casts: &'a crate::flow::turn::TurnCasts,
     #[serde(skip_serializing_if = "crate::flow::turn::DamageHistory::is_empty")]
     damage_pairs: &'a crate::flow::turn::DamageHistory,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    combat_hit_sources: &'a [crate::flow::turn::CombatHitSource],
     #[serde(
         skip_serializing_if = "Vec::is_empty",
         serialize_with = "crate::state::game_object::exact"
     )]
     attacks_this_turn: &'a Vec<(ObjectId, u32)>,
+    #[serde(
+        skip_serializing_if = "Vec::is_empty",
+        serialize_with = "crate::state::game_object::exact"
+    )]
+    crewed_this_turn: &'a Vec<(ObjectId, ObjectId)>,
 
     history: [crate::flow::turn::PlayerTurnHistory; 2],
     #[serde(
@@ -116,6 +123,8 @@ struct CanonicalTurn<'a> {
     resume_with: Option<PlayerId>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     additional_combats: Vec<crate::flow::turn::AdditionalCombat>,
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    additional_end_steps: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     combat_attackers: Option<crate::state::predicate::CardPredicate>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -138,7 +147,9 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             lands_played: turn.lands_played,
             casts: &turn.casts,
             damage_pairs: &turn.damage_pairs,
+            combat_hit_sources: &turn.combat_hit_sources,
             attacks_this_turn: &turn.attacks_this_turn,
+            crewed_this_turn: &turn.crewed_this_turn,
 
             history: turn.history,
             graveyard_arrivals: turn.graveyard_arrivals.clone(),
@@ -157,6 +168,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             beginning: turn.beginning.as_deref(),
             resume_with: turn.resume_with,
             additional_combats: turn.additional_combats.clone(),
+            additional_end_steps: turn.additional_end_steps,
             combat_attackers: turn.combat_attackers.as_deref().cloned(),
             day_night: turn.day_night,
             current_phase: turn.current_phase,
@@ -178,6 +190,8 @@ struct CanonicalCombat {
     attackers: Vec<PermanentId>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     attacker_removed: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    orphaned_blockers: Vec<PermanentId>,
     /// Omitted when every attacker attacks a player, preserving v31 player-only hashes.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     non_player_defenders: Vec<(PermanentId, Option<crate::flow::combat::AttackTarget>)>,
@@ -205,6 +219,7 @@ impl From<&CombatState> for CanonicalCombat {
             regular_damage_step: combat.regular_damage_step,
             attackers: combat.attackers().collect(),
             attacker_removed: combat.attacker_removed,
+            orphaned_blockers: combat.orphaned_blockers.clone(),
             non_player_defenders: combat
                 .attack_targets
                 .iter()
@@ -253,7 +268,7 @@ struct CanonicalMatchState<'a> {
     players: &'a [crate::state::player::Player; 2],
     zones: &'a crate::state::zone::ZoneManager,
     #[serde(skip_serializing_if = "Option::is_none")]
-    library_top_exposure: Option<&'a [super::knowledge::LibraryTopExposure; 2]>,
+    library_top_exposure: Option<&'a [super::knowledge::LibraryExposure; 2]>,
     // The pending operation and current tops already encode the unchanged
     // case. Only the seats whose new top must stay hidden add state.
     #[serde(skip_serializing_if = "Option::is_none")]

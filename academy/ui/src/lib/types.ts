@@ -190,6 +190,8 @@ export interface PermanentState {
   used_abilities?: number[];
   combat_damage_to_players?: number[];
   damaged_permanents?: number[];
+  /** The Vehicles it crewed this turn. */
+  crewed_vehicles?: number[];
   ability_resolutions?: [number, number][];
   /** It was dealt damage this turn. */
   dealt_damage_this_turn?: boolean;
@@ -243,6 +245,8 @@ export interface PlayerTurnHistory {
   combat_damage_taken?: number;
   equip_abilities_activated?: number;
   max_attack_batch_power?: number;
+  combat_phases?: number;
+  end_steps?: number;
 }
 
 export type ManaExpiry = 'step' | 'end_of_combat' | 'end_of_turn';
@@ -255,6 +259,8 @@ export interface PlayerState {
   restricted_mana?: RestrictedMana[];
   /** Player id whose next turn ends this player's hand-only casting. */
   spent_graveyard_types?: [number, string][];
+  /** Each source that dealt this player combat damage this turn, as it was then: registry key (null face down) and legendary. */
+  combat_damage_sources?: [number | null, boolean][];
   hand_only_until?: number;
   hexproof?: boolean;
   no_maximum_hand_size?: boolean;
@@ -293,6 +299,8 @@ export interface PlayerState {
   extra_turns?: number;
   /** Additional combat phases still to come this turn. */
   additional_combats?: number;
+  /** Additional end steps still to come this turn. */
+  additional_end_steps?: number;
   /** Continuous effects on this player, in timestamp order. */
   effects?: ContinuousEffect[];
   hand: CardState[];
@@ -382,7 +390,7 @@ export interface StackEntryView {
   targets?: SubjectRef[];
   /** The announced value of X, when above zero. */
   x?: number;
-  /** A spell cast from a prepared copy; its stack copies are not. */
+  /** A prepare spell, including copies of a prepare spell. */
   from_prepared?: boolean;
   /** A spell cast with flashback, exiled as it leaves the stack. */
   flashback?: boolean;
@@ -407,6 +415,7 @@ export interface ScheduleView {
   resume_with?: number;
   current_combat?: CombatView;
   additional_combats: CombatView[];
+  additional_end_steps?: number;
 }
 
 export interface Observation {
@@ -473,12 +482,14 @@ export const OFFER_VERBS = [
 
 export type OfferVerb = (typeof OFFER_VERBS)[number];
 
+// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 export type CandidateValue =
   | { kind: 'subject'; subject: SubjectRef }
   | { kind: 'mode'; key: string }
   | { kind: 'payment_plan'; id: string }
   | { kind: 'boolean'; value: boolean };
 
+// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 export interface Candidate {
   id: number;
   value: CandidateValue;
@@ -487,12 +498,14 @@ export interface Candidate {
   preview: string | null;
 }
 
+// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 export interface CandidateSource {
   id: number;
   depends_on: number[];
   initial: Candidate[] | null;
 }
 
+// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 export type ChoiceStep =
   | {
       kind: 'select';
@@ -523,6 +536,7 @@ export type ChoiceStep =
       allow_auto: boolean;
     };
 
+// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 export type ChoiceAnswer =
   | { kind: 'candidates'; role: number; candidates: number[] }
   | { kind: 'number'; role: number; value: number }
@@ -987,7 +1001,6 @@ export interface SettingsFitReport {
 }
 
 export interface OpponentCatalog {
-  advice_available?: boolean;
   extension?: string | null;
   watch_players?: string[];
   default_opponent?: string;
@@ -1118,37 +1131,14 @@ export type WorkStatus = {
 export type ServerMessage = (
   | { type: 'work_status'; game: string | null; work: WorkStatus }
 
-  | {
-      type: 'observation';
-      data: Observation;
-      actions: ActionOption[];
-      // ActionSpaceEnum name (PRIORITY, SCRY, PAY_OR_NOT, MODAL, ...) — what
-      // kind of decision the hero is being asked to make.
-      action_space?: string;
-      log?: LogLine[];
-      stops?: StopsConfig;
-      deck_names?: DeckNames;
-      asset_pack?: AssetPackReference | null;
+  | ({
+      recovery: RecoveryEnvelope;
       auto_passed?: number;
       boards?: StepBoardPatch[];
-      frame?: ExperienceFrame;
-      recovery?: RecoveryEnvelope;
-      /** Present while a live analysis is shown in this game. */
-      analysis?: { policy: import('./analysis').AnalysisPolicy };
-    }
-  | {
-      type: 'game_over';
-      data: Observation;
-      winner: number | null;
-      log?: LogLine[];
-      stops?: StopsConfig;
-      deck_names?: DeckNames;
-      asset_pack?: AssetPackReference | null;
-      auto_passed?: number;
-      boards?: StepBoardPatch[];
-      frame?: ExperienceFrame;
-      recovery?: RecoveryEnvelope;
-    }
+    } & (
+      | { type: 'observation'; analysis?: { policy: import('./analysis').AnalysisPolicy } }
+      | { type: 'game_over' }
+    ))
   | ({ type: 'command_outcome' } & (
       | { status: 'accepted'; update: FrameUpdate }
       | {
@@ -1208,7 +1198,6 @@ export type ClientMessage =
   | { type: 'swap_sides'; request_id: string; match_id: string; expected_revision: number }
   | { type: 'command'; command: Command }
   | { type: 'decision_group_command'; command: import('./decision-group').DecisionGroupCommand }
-  | { type: 'action'; index: number }
   | { type: 'pass_turn' }
   | { type: 'retry_mirror'; match_id: string; expected_revision: number }
   | { type: 'set_stops'; stops?: Record<string, string[]> | null; stop_on_stack?: boolean | null; auto_pass?: boolean | null }

@@ -420,9 +420,10 @@ impl Game {
                         .expect("copiable spell has a face")
                         .apply_copy_exceptions(exceptions);
                 }
+                // A copy retains prepare-spell identity (CR 723.3d), but
+                // it was never cast (CR 707.10) and does not inherit flashback's
+                // exit replacement (CR 702.34a).
                 spell.spent = spell.spent.without_mana();
-                // A stack copy was never cast using the original's permission.
-                spell.from_prepared = false;
                 spell.leave_stack = crate::state::permission::LeaveStack::Normal;
                 spell.controller = controller;
             }
@@ -446,7 +447,14 @@ impl Game {
                 );
                 spell.id = id;
             }
-            StackObject::ActivatedAbility(ability) => ability.id = id,
+            StackObject::ActivatedAbility(ability) => {
+                if let Some(sink) = &mut self.ability_coverage {
+                    if let Some(key) = sink.abilities.get(&ability.id).copied() {
+                        sink.abilities.insert(id, key);
+                    }
+                }
+                ability.id = id;
+            }
             StackObject::TriggeredAbility(triggered) => triggered.id = id,
         }
         stacked.targets_mut().copy_from_slice(&targets);

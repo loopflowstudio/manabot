@@ -2308,11 +2308,10 @@ impl Game {
             }
             Effect::Prepare { what } | Effect::Unprepare { what } => {
                 for id in self.selected_permanents(what, frame) {
-                    let source = self.state.permanents[id].as_ref().unwrap().object;
                     if matches!(effect, Effect::Prepare { .. }) {
-                        self.prepare_inset(source);
+                        self.prepare(id);
                     } else {
-                        self.unprepare_inset(source);
+                        self.unprepare(self.live_permanent(id).object);
                     }
                 }
                 None
@@ -2478,6 +2477,7 @@ impl Game {
                             owner: player,
                             definition,
                         });
+                        self.reveal_in_library(&[object_id]);
                         object_ids.push(object_id);
                         if self.object_matches_predicate(object_id, predicate, Asker::Frame(frame))
                         {
@@ -2697,6 +2697,10 @@ impl Game {
                     .push(crate::flow::turn::AdditionalCombat {
                         attackers: attackers.clone(),
                     });
+                None
+            }
+            Effect::AdditionalEndStep => {
+                self.state.turn.additional_end_steps += 1;
                 None
             }
             Effect::TakeExtraTurn { during } => {
@@ -3281,14 +3285,18 @@ impl Game {
                 None
             }
             Effect::ShuffleLibrary => {
-                if frame.selected_from.as_ref().is_some_and(|source| {
-                    source.zone == ZoneType::Library && source.owner == frame.controller
-                }) {
-                    self.shuffle_library_with_selection(frame.controller, &mut frame.selected);
-                } else {
-                    self.shuffle_library(frame.controller);
-                }
+                self.shuffle_library(frame.controller);
                 None
+            }
+            Effect::ShuffleAndPlace { what, end } => {
+                let owner = frame.controller;
+                let placed: Vec<ObjectId> = self
+                    .select(what, frame)
+                    .into_iter()
+                    .filter(|&object| self.state.zones.contains(object, ZoneType::Library, owner))
+                    .collect();
+                self.shuffle_library_excluding(owner, &placed);
+                self.reorder_library_cards(placed, *end, frame)
             }
             Effect::Counter { what, exile_if } => {
                 if let (ObjectSelector::Target(_), Some(Target::StackAbility(ability))) =
@@ -3817,6 +3825,7 @@ impl Game {
                     }
                     self.emit(GameEvent::CardRevealed { owner, definition });
                 }
+                self.reveal_in_library(&revealed);
                 // Choosing every revealed card (or none) leaves nothing to decide.
                 if *count == 0 || *count >= revealed.len() {
                     let (selected, unselected) = if *count == 0 {
@@ -4082,6 +4091,7 @@ impl Game {
                     .reveal_library_top(frame.controller)
                     .into_iter()
                     .collect();
+                self.reveal_in_library(&frame.this_way);
                 None
             }
             Effect::PutTopCardsInHand { count } => {
@@ -4240,7 +4250,9 @@ impl Game {
                 frame.batch = Some(self.event_batch(binding, events));
                 None
             }
-            Effect::AddOneColorManaValue { .. } | Effect::AddManaPerColor { .. } => {
+            Effect::AddOneColorManaValue { .. }
+            | Effect::AddManaCombination { .. }
+            | Effect::AddManaPerColor { .. } => {
                 frame.prepend_effects(
                     self.current_mana_output(
                         effect,
@@ -4682,10 +4694,9 @@ impl Game {
                 [chosen, None]
             }
             Scope::DamagedBySourceInCombat => {
-                let mut hit = source
-                    .into_iter()
-                    .flat_map(|source| self.state.turn.damage_pairs.combat_players(source));
-                [hit.next(), hit.next()]
+                let hit =
+                    source.map_or_else(Vec::new, |source| self.state.turn.combat_players(source));
+                [hit.first().copied(), hit.get(1).copied()]
             }
         };
         seats

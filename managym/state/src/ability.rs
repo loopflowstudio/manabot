@@ -415,8 +415,8 @@ pub enum TriggerCondition {
         condition: Box<TriggerCondition>,
     },
     /// The inner cast trigger only for a prepared spell: one cast from a
-    /// prepared copy ("whenever you cast a prepared spell"). Copies of that
-    /// spell are not prepared spells.
+    /// prepared copy ("whenever you cast a prepared spell"). Stack copies
+    /// retain prepare-spell identity but do not fire cast triggers.
     Prepared {
         condition: Box<TriggerCondition>,
     },
@@ -649,6 +649,10 @@ pub enum Condition {
     },
     YourTurn,
     DuringCombat,
+    /// "If it's the first combat phase / end step of the turn": the
+    /// occurrence is under way and none like it began earlier this turn.
+    /// Skipped phases and steps never began (CR 500.11).
+    FirstOfTurn(TurnOccurrence),
     Always,
     /// "if a graveyard has `count` or more cards in it": any player's
     /// graveyard (Visions of Beyond).
@@ -710,6 +714,14 @@ pub enum Condition {
     },
     /// Whether this exact battlefield incarnation has dealt combat damage.
     SourceDealtCombatDamage,
+    /// "if an opponent was dealt combat damage by a legendary creature this
+    /// turn": a matching player was dealt combat damage this turn by a source
+    /// that matched [source] as it dealt that damage (CR 510.2), whatever it
+    /// has become or wherever it has gone since.
+    DealtCombatDamageBy {
+        who: Actor,
+        source: CardPredicate,
+    },
     /// The spell or the spell that became this permanent was kicked (CR 702.33).
     Kicked,
     /// The entering or resolving spell was cast (not a copy), optionally from
@@ -1042,12 +1054,16 @@ impl Condition {
                 Needs::predicate(attachment).union(Needs::predicate(host))
             }
             Self::ControlsDistinctNamesAtLeast { predicate, .. }
-            | Self::CastThisTurn(predicate) => Needs::predicate(predicate),
+            | Self::CastThisTurn(predicate)
+            | Self::DealtCombatDamageBy {
+                source: predicate, ..
+            } => Needs::predicate(predicate),
             Self::YourTurn
             | Self::HasEnduringStory
             | Self::Always
             | Self::DayNight(_)
             | Self::DuringCombat
+            | Self::FirstOfTurn(_)
             | Self::AnyGraveyardAtLeast { .. }
             | Self::UnspentManaAtLeast { .. }
             | Self::DealtNoncombatDamage { .. }
@@ -1072,6 +1088,10 @@ pub enum Actor {
 }
 
 impl Actor {
+    pub fn is_you(&self) -> bool {
+        *self == Self::You
+    }
+
     pub fn is_any(&self) -> bool {
         *self == Self::AnyPlayer
     }
@@ -1193,6 +1213,8 @@ pub enum TurnCount {
     LifeLost,
     /// Loyalty abilities activated (CR 606), wherever their sources are now.
     LoyaltyActivations,
+    /// Equip abilities whose activation costs were paid (CR 702.6).
+    EquipActivations,
     CardsDiscarded,
     /// Actual moves from the player's library to their graveyard.
     CardsFromLibraryToGraveyard,
@@ -1211,6 +1233,13 @@ pub enum TurnCount {
     /// dealt while their life total can't change counts (CR 119.7);
     /// prevented damage and life loss without damage do not.
     DamageTaken,
+}
+
+/// A phase or step that can occur more than once in a turn (CR 500.8).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum TurnOccurrence {
+    CombatPhase,
+    EndStep,
 }
 
 /// The turn whose completed events a condition reads.
@@ -1299,6 +1328,10 @@ pub enum TriggerSubject {
     Attached,
     /// A creature dealt damage by this exact source this turn.
     CreatureDamagedByThis,
+    /// "a [predicate] crewed by this this turn": a permanent this exact
+    /// source tapped to pay a crew cost this turn (CR 702.122a, d). A new
+    /// appearance of either has no crew history (CR 400.7).
+    CrewedByThis { predicate: Box<CardPredicate> },
     /// "a/another [predicate]" with the specified owner and controller.
     /// `another` excludes the source itself (CR 109.4).
     Matching {
@@ -1469,7 +1502,7 @@ impl PropertyValue {
     }
 
     pub fn basic_land_types(subtypes: &[String]) -> Self {
-        let bits = ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+        let bits = crate::subtype::BASIC_LAND_TYPES
             .iter()
             .enumerate()
             .filter(|(_, name)| {
@@ -2769,6 +2802,8 @@ pub enum Effect {
         #[serde(skip_serializing_if = "Option::is_none")]
         attackers: Option<CardPredicate>,
     },
+    /// "There is an additional end step after this step" (CR 500.8, 513.1).
+    AdditionalEndStep,
     /// Ask all players in APNAP order, then run the program for those accepting.
     EachPlayerMay {
         effects: Vec<Effect>,
@@ -3263,6 +3298,14 @@ pub enum Effect {
         restriction: Option<crate::mana::ManaRestriction>,
     },
 
+    /// "Add X mana in any combination of [colors]" (CR 106.1, 605.1a), X
+    /// read as the mana ability resolves. The controller chooses how many of
+    /// each listed color, totalling X.
+    AddManaCombination {
+        amount: EffectValue,
+        colors: crate::mana::Colors,
+    },
+
     /// `first` fights `second` (CR 701.14); records the excess damage dealt to
     /// `second`. Neither deals damage if either is absent or not a creature.
     Fight {
@@ -3271,6 +3314,14 @@ pub enum Effect {
     },
     /// Shuffle the resolving player's library (CR 701.20).
     ShuffleLibrary,
+    /// "Then shuffle and put that card on top": shuffle the resolving
+    /// player's library except `what`, then put `what` at `end` (CR 701.24b).
+    /// One instruction, so no continuous effect sees the shuffled
+    /// remainder's top before the placement.
+    ShuffleAndPlace {
+        what: ObjectSelector,
+        end: LibraryEnd,
+    },
     /// The named player shuffles these objects into their library (CR 701.24d),
     /// including when the selection is empty.
     ShuffleIntoLibrary {
@@ -4114,7 +4165,8 @@ impl Effect {
             | Self::DrainLife { amount }
             | Self::AddMana { amount, .. }
             | Self::CreateToken { count: amount, .. }
-            | Self::AddOneColorManaValue { amount, .. } => Some(amount),
+            | Self::AddOneColorManaValue { amount, .. }
+            | Self::AddManaCombination { amount, .. } => Some(amount),
             _ => None,
         }
     }
@@ -4240,6 +4292,7 @@ impl Effect {
             }
             | Effect::Sacrifice { what: selector, .. }
             | Effect::Move { what: selector, .. }
+            | Effect::ShuffleAndPlace { what: selector, .. }
             | Effect::ShuffleIntoLibrary { what: selector, .. }
             | Effect::GrantPlay { what: selector, .. }
             | Effect::MayCast(CastWindow {
@@ -4476,6 +4529,7 @@ impl Effect {
             | Effect::SelectTargetRequirement { .. }
             | Effect::ApplyContinuous { .. }
             | Effect::ShuffleLibrary
+            | Effect::ShuffleAndPlace { .. }
             | Effect::OpponentsCastOnlyFromHand
             | Effect::GrantPlay { .. }
             | Effect::Remember { .. }
@@ -4498,6 +4552,7 @@ impl Effect {
             | Effect::EndTheTurn
             | Effect::ControlPlayer { .. }
             | Effect::AdditionalCombatPhase { .. }
+            | Effect::AdditionalEndStep
             | Effect::MayExileTriggeringWithSource
             | Effect::ChooseExiledWithSource { .. }
             | Effect::HaveAbilitiesOf { .. }
@@ -4523,6 +4578,7 @@ impl Effect {
             | Effect::CounterUnlessPays { .. }
             | Effect::AddMana { .. }
             | Effect::AddOneColorManaValue { .. }
+            | Effect::AddManaCombination { .. }
             | Effect::AddManaPerColor { .. }
             | Effect::ForEachTarget { .. }
             | Effect::Simultaneously { .. }
@@ -5010,6 +5066,11 @@ impl Effect {
             linked: None,
             attach_to: None,
         }
+    }
+
+    /// "Then shuffle and put [what] at [end] of your library."
+    pub fn shuffle_and_place(what: ObjectSelector, end: LibraryEnd) -> Self {
+        Effect::ShuffleAndPlace { what, end }
     }
 
     /// "Exile [what]."

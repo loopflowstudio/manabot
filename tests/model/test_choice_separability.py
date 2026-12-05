@@ -30,11 +30,11 @@ from manabot.env.observation import (
 from manabot.infra.config import ModelConfig
 from manabot.policy.prepare import Prepared
 from manabot.policy.readings import Readings, write_numeric_column
-from manabot.verify.action_cases import initial, reach
 from manabot.verify.choice_inputs import encode, reorder_objects
-from manabot.verify.trigger_order import ordering_root
 import managym
+from tests.fixtures.action_cases import initial, reach
 from tests.fixtures.observation_rows import observation_arrays
+from tests.fixtures.trigger_order import ordering_root
 from tests.model.prepared_routes import device_input
 
 ChoiceName = Literal[

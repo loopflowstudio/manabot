@@ -377,6 +377,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CastCreatureSubtype("Wizard".into()),
         CastSpell(creature()),
         ActivateCreatureSubtype("Wizard".into()),
+        ActivateCardType(CardType::Artifact),
+        ActivateEquip,
     );
     witnesses!(out, ManaRestriction;
         Only(SpendPredicates::new(BTreeSet::from([lesson]))),
@@ -545,7 +547,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             ExileIfWouldDie, PreventCombatDamage, ExileIfWouldLeave, KeepUnspentMana,
             MaxHandSize, DamageCantBePrevented, PreventDamageDealtBy, AdditionalLandPlay,
             NextCreatureCastFlash, CantBeCountered, SkipsCombatPhasesNextTurn, LifeTotalCantChange,
-            ProtectionFromEverything, Hexproof, PhasedOut, Control, ModeChosen,
+            ProtectionFromEverything, Hexproof, PhasedOut, Control, ModeChosen, Prepared,
             HasAbilitiesOfSource, AllCreatureTypes, MultiplyTokens,
     );
     witnesses!(out, ReplacementEffect;

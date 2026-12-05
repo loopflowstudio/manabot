@@ -213,7 +213,10 @@ fn known_decklist_keeps_selected_cards_revealed_then_shuffled_in_one_resolution(
     choose(&mut game, |act| matches!(act, Action::SelectCard { .. }));
     choose(&mut game, |act| matches!(act, Action::SelectCard { .. }));
     assert!(game.library_facts(OWNER, VIEWER).is_empty());
-    assert!(game.state.zones.contains(top, ZoneType::Library, OWNER));
+    // Shuffling ends the revealed appearance (CR 701.20d); the card stays.
+    let card = game.state.object_of(game.state.card_id(top).unwrap());
+    assert_ne!(card, top);
+    assert!(game.state.zones.contains(card, ZoneType::Library, OWNER));
     assert_eq!(main(&game), counts(&[("Island", 2)]));
     assert!(matches!(
         game.hypothesize_decklist(&old, &deck, 3),

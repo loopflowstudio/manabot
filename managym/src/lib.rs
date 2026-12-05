@@ -8,7 +8,6 @@ pub mod benchmark_layers;
 pub mod benchmark_payments;
 #[cfg(feature = "benchmark")]
 pub mod benchmark_search;
-pub mod canonical_replay;
 pub mod cards;
 pub mod conformance;
 pub mod decision;
@@ -29,7 +28,6 @@ pub mod possible_worlds;
 mod scene;
 pub mod search_state;
 pub mod state;
-pub mod study;
 pub mod world;
 
 pub use agent::env::Env;

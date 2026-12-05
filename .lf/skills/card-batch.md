@@ -52,11 +52,11 @@ cramped owner.
    one-card slices (unless one card alone exercises a new primitive) and avoid
    oversized multi-primitive slices that saturate context. List the slices in
    build order, riskiest primitive first.
-4. For each slice, list the
-   [card test roots](../../managym/cards/tests/cards/README.md) for changed set
-   files and the focused `cargo test` filters for any engine or state tests.
-   Name the interactions that show its cards working together and any native,
-   Python, LLM-text or learning-token surfaces it changes.
+4. For each slice, search XMage and Forge tests by card and mechanic. For each
+   relevant edge case, cite the upstream test and name the existing or planned
+   Rust test that checks its outcome. Include cross-card interactions. List the
+   [card test roots](../../managym/cards/tests/cards/README.md), focused engine
+   or state filters and changed native, Python, LLM-text or learning-token surfaces.
    Preserve complete offers, replay and fork identity, viewer privacy and
    frozen input versions.
    Under `## Stress shapes`, give each potentially expensive board one line

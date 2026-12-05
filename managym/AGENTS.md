@@ -38,6 +38,10 @@ never remap it again. Player control grants in-game inspection through native
 Use distinguishable objects in fixtures that need a live object choice.
 The engine folds interchangeable objects into one offer, which automatic
 decision skipping can take before the fixture observes it.
+Rust `Scenario::new` fixtures expose forced passes by default. For rules tests
+that use native trivial skipping and need to stop at a combat priority window,
+`tests/support/game.rs::combat_priority_setup` gives the active player an untapped
+basic land and enables mana floats.
 
 A `ForPlayer` instruction changes who performs its effects. The resolving
 spell or ability keeps its controller across that scope and any choice in
@@ -294,7 +298,7 @@ and finalizes activation costs and dynamic mana outputs. Each immutable view is
 shared as an `Arc<Characteristics>`. Whole-board readers use `characteristics_many`
 (or internal `with_layer_board`/`with_layer_view` for non-reentrant borrowed reads
 and `layer_views` when activation finalization is unnecessary), preserving
-their input order and validating the shared board once per immutable scan.
+their input order.
 `Game::state` is a `TrackedState` with
 `Revisions` (`characteristics`, `mana_pools`, `tapped`, `triggers`): `DerefMut`
 advances every counter, and its typed accessors (`tap`, `mark_damage`,
@@ -304,10 +308,12 @@ when no discovered scope, condition or value predicate reads tap state. Removing
 a stun counter also advances `characteristics`. Route a hot write through a typed accessor only when no
 layer, static condition or trigger source reads the field; debug builds
 recompute every cached view and index on read and assert they match, so a
-misclassified accessor fails `cargo test` in debug. A `BoardScan` narrows this
-for the raw layer board only: it validates the board when it begins, and its
-shared borrow excludes writes, so reads inside it skip the repeat. Hold one
-across `&self` code that reads the board per source or per ability. Continuous-effect records
+misclassified accessor fails `cargo test` in debug. Debug `TrackedState` counts
+every mutable access; the raw layer board and trigger index revalidate on the
+first read after a write and trust the cache until the next one. Combat
+declaration queues and declined lists (`next_declarer`, `decline_declarer`)
+are not counted: no layer, static or trigger source may read them.
+Continuous-effect records
 live in `EffectRecords` (indexed by affected object and player); trigger
 sources are looked up per event kind through `TriggerIndex`
 (`flow/triggers.rs`), invalidated by trigger and layer dependencies; departed-object
@@ -323,8 +329,10 @@ changes invalidate that source. Intermediate layer objects detach on writes.
 Conservative characteristic read/write summaries skip impossible dependency
 probes; plausible pairs still compare instructions and generating-ability
 existence. Debug rebuilds source plans independently and checks skipped pairs.
-Static abilities of one source share a timestamp and apply in definition order,
-so a definition lists an ability loss before the grant it keeps (Honest Work).
+Definition-derived statics on one source share a timestamp and apply in
+definition order, so a definition lists an ability loss before the grant it
+keeps (Honest Work). Granted statics keep their acquisition order when an
+attachment renews its timestamp ([Layer 6](../docs/engine.md#layer-6-keyword-timestamps)).
 A change that lasts until end of turn, or for any other duration, is an
 `Effect::ApplyContinuous` record (`state/effect.rs`; expiry in
 `flow/effects.rs`), never a new `Permanent` or `Player` field.

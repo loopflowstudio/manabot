@@ -140,6 +140,7 @@ pub enum OfferVerb {
     Special,
 }
 
+// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields, tag = "kind", rename_all = "snake_case")]
 pub enum CandidateValue {
@@ -149,6 +150,7 @@ pub enum CandidateValue {
     Boolean { value: bool },
 }
 
+// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Candidate {
@@ -161,6 +163,7 @@ pub struct Candidate {
     pub preview: RequiredNullable<String>,
 }
 
+// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct CandidateSource {
@@ -170,6 +173,7 @@ pub struct CandidateSource {
     pub initial: RequiredNullable<Vec<Candidate>>,
 }
 
+// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields, tag = "kind", rename_all = "snake_case")]
 pub enum ChoiceStep {
@@ -234,6 +238,7 @@ pub struct InteractionOffer {
     pub focus: Vec<u32>,
 }
 
+// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields, tag = "kind", rename_all = "snake_case")]
 pub enum ChoiceAnswer {
@@ -582,6 +587,8 @@ pub struct LegacyPermanentView {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub damaged_permanents: Vec<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub crewed_vehicles: Vec<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ability_resolutions: Vec<(u32, u32)>,
     /// It was dealt damage this turn.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -650,6 +657,10 @@ pub struct LegacyPlayerView {
     pub restricted_mana: Vec<LegacyRestrictedManaView>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spent_graveyard_types: Vec<(u32, String)>,
+    /// Each source that dealt this player combat damage this turn, as it was
+    /// then: its shown definition's registry key and whether it was legendary.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub combat_damage_sources: Vec<(Option<u32>, bool)>,
     /// Player id whose next turn ends this player's hand-only casting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hand_only_until: Option<u32>,
@@ -712,6 +723,9 @@ pub struct LegacyPlayerView {
     /// Additional combat phases still to come this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub additional_combats: u32,
+    /// Additional end steps still to come this turn.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub additional_end_steps: u32,
     /// Continuous effects on this player, in timestamp order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<ContinuousEffectView>,
@@ -843,7 +857,7 @@ pub struct StackEntryView {
     /// The announced value of X, when one was announced above zero.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub x: Option<u32>,
-    /// A spell cast from a prepared copy; its stack copies are not.
+    /// A prepare spell, including copies of a prepare spell.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub from_prepared: bool,
     /// A spell cast with flashback, exiled as it leaves the stack.
@@ -967,6 +981,9 @@ pub struct ScheduleView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub current_combat: Option<CombatView>,
     pub additional_combats: Vec<CombatView>,
+    /// Additional end steps to follow the current one (CR 500.8).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub additional_end_steps: u32,
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]

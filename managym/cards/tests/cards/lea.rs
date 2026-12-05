@@ -183,6 +183,42 @@ fn cr_120_5_lightning_bolt_marks_damage_before_state_based_destruction() {
     assert_eq!(zone_of(&s, bear_card), Some(ZoneType::Graveyard));
 }
 
+/// Lightning Bolt deals 3 to whichever player it targets, its caster included.
+#[test]
+fn lightning_bolt_deals_three_to_either_player() {
+    for player in [0, 1] {
+        let mut s = five_color_setup(&["Lightning Bolt"]);
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(player))));
+        settle(&mut s);
+        s.assert_life(player, 17);
+        s.assert_life(1 - player, 20);
+    }
+}
+
+/// Damage stays marked: one Bolt leaves a Craw Wurm (toughness 4) alive and
+/// a second Bolt in the same turn destroys it.
+#[test]
+fn second_lightning_bolt_destroys_a_craw_wurm_the_first_did_not() {
+    let mut s = five_color_setup(&["Lightning Bolt", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let wurm_card = card_of(&s, wurm);
+    for (bolts, survives) in [(1, true), (2, false)] {
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, wurm_card),
+            Some(if survives {
+                ZoneType::Battlefield
+            } else {
+                ZoneType::Graveyard
+            }),
+            "after {bolts} Bolts"
+        );
+    }
+}
+
 #[test]
 fn an_announced_tap_cannot_be_used_to_fund_itself() {
     use managym::state::{
@@ -414,6 +450,69 @@ fn clone_copy_survives_suspended_entry_and_keeps_its_printed_base() {
     assert!(s.game().state[clone].copy().is_none());
 }
 
+/// A Clone of Ravenous Giant has the Giant's upkeep trigger for its own
+/// controller, so each Giant damages its controller in that player's upkeep.
+/// Once the Clone is sacrificed it is a Clone card again and only the
+/// original Giant's trigger remains.
+#[test]
+fn clone_copies_an_upkeep_trigger_until_it_is_sacrificed() {
+    use crate::support::game::move_from_library;
+    for sacrificed in [false, true] {
+        let mut s = five_color_setup(&["Clone", "Ravenous Giant", "Crude Bent Blade"]);
+        let giant = s.force_permanent_on_battlefield(1, "Ravenous Giant");
+        let clone = cast_clone_as(&mut s, giant);
+        assert_eq!(current_object(&s, clone).name, "Ravenous Giant");
+        if sacrificed {
+            move_from_library(&mut s, 1, "Crude Bent Blade", ZoneType::Battlefield);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            crate::support::play::resolve_everything(&mut s);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, clone), Some(ZoneType::Graveyard));
+            assert_eq!(current_object(&s, clone).name, "Clone");
+        }
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::Draw);
+        s.assert_life(1, 19);
+        s.assert_life(0, if sacrificed { 20 } else { 19 });
+    }
+}
+
+/// A Clone of Mirkwood Pathmaker copies its characteristic-defining ability,
+/// which counts the lands of the copy's controller. Returned to hand, the
+/// card is a 0/0 Clone again and the original keeps its own count.
+#[test]
+fn clone_of_a_land_counting_creature_counts_its_controllers_lands() {
+    use crate::support::game::force_lands;
+    let mut s = five_color_setup(&["Clone", "Mirkwood Pathmaker", "Into the Roil"]);
+    force_lands(&mut s, 0, "Forest", 2);
+    force_lands(&mut s, 1, "Forest", 4);
+    let pathmaker = s.force_permanent_on_battlefield(1, "Mirkwood Pathmaker");
+    let original = s.game().characteristics(pathmaker).pt();
+    let clone = cast_clone_as(&mut s, pathmaker);
+    let copy = permanent_of(&s, clone).expect("entered");
+    assert_eq!(
+        (original, s.game().characteristics(copy).pt()),
+        ((4, 4), (2, 2))
+    );
+    force_lands(&mut s, 0, "Forest", 1);
+    assert_eq!(s.game().characteristics(copy).pt(), (3, 3));
+    assert_eq!(s.game().characteristics(pathmaker).pt(), original);
+
+    cast(&mut s, "Into the Roil");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert!(s.choose_target(Target::Permanent(copy)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, clone), Some(ZoneType::Hand));
+    let card = current_object(&s, clone);
+    assert_eq!(card.name, "Clone");
+    assert!(card.copy().is_none());
+    assert_eq!(card.power, Some(0));
+    assert_eq!(s.game().characteristics(pathmaker).pt(), original);
+}
+
 #[test]
 fn departed_clone_creates_joo_dee_before_the_sacrifice_choice() {
     use crate::support::{
@@ -630,7 +729,6 @@ fn fork_publishes_after_restoring_the_choice_to_keep_an_illegal_target() {
             command_id: format!("fork-{}-{offer_id}", frame.revision),
             expected_revision: frame.revision,
             offer_id,
-            answers: vec![],
             object_preconditions: frame
                 .object_candidates
                 .into_iter()
@@ -847,4 +945,40 @@ fn mind_twist_discards_through_necrodominance_into_exile() {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     }
     assert_eq!(s.zone_size(1, ZoneType::Graveyard), 0);
+}
+
+/// Fork's copy of a counterspell may target the original counterspell. The
+/// copy counters it (Force of Negation exiles it), and Lightning Bolt resolves.
+#[test]
+fn fork_copy_of_a_counterspell_counters_the_original() {
+    use crate::support::{game::force_new_card_in_hand, inspect::top_spell, play::target_opponent};
+    for (counter, mana, zone) in [
+        ("Counterspell", "UU", ZoneType::Graveyard),
+        ("Force of Negation", "UUU", ZoneType::Exile),
+    ] {
+        let mut s = five_color_setup(&["Lightning Bolt", "Fork", counter]);
+        s.set_player_mana_pool(1, mana);
+        let counter_card = force_new_card_in_hand(&mut s, 1, counter);
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        let bolt = top_spell(&s).object;
+        s.pass_priority();
+
+        choose(
+            &mut s,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == counter_card),
+        );
+        assert!(s.choose_target(Target::StackSpell(bolt)));
+        let original = top_spell(&s).object;
+
+        cast(&mut s, "Fork");
+        assert!(s.choose_target(Target::StackSpell(original)));
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::StackSpell(original)));
+        settle(&mut s);
+
+        assert_eq!(zone_of(&s, original), Some(zone), "{counter}");
+        s.assert_life(1, 17);
+        s.assert_life(0, 20);
+    }
 }

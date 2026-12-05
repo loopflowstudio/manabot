@@ -46,7 +46,8 @@ words!(EventWord {
     EntersTransformed,
     EntersBackFace,
     TurnsFaceUp,
-    Draw
+    Draw,
+    EntersBlocking
 });
 const FLAG: ValueKind = ValueKind::Flag;
 const NUMBER: ValueKind = ValueKind::Number { scale: 1 };

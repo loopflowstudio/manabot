@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-660 QA: empty combats skip blockers and damage (CR 508.8)</title>
+<title>MTG-780 QA: the guided ability coverage sweep</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,97 +848,59 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-660 QA: empty combats skip blockers and damage (CR 508.8)</h1>
+<h1>MTG-780 QA: the guided ability coverage sweep</h1>
 
-<p>The people this is for: Academy players holding instants (especially with Full control on), and every runner
-(training, search, conformance) that used to get priority windows in Declare blockers and Combat damage after nobody attacked.
-QA rebuilt the release extension from HEAD (<code data-no-check>ee9e16d942</code>, after compress changed <code>tick.rs</code>),
-installed it atomically, and drove the real Python API and the real Academy server in Chromium. The base engine
-(<code data-no-check>23f3098b02</code>) was built in a detached worktree for the before/after and returning-user checks.
-Nothing broke within the change's scope; no code was changed.</p>
+<p>I drove the debug <code>semantic_conformance</code> binary at <code>7894b5ea7e</code> the way CI, the nightly job and a person debugging a receipt use it. The commands were the full sweep, scoped runs, CI's PR steps, forced watchdog failures, replay and resume, and hand-edited receipts. Nothing broke. This pass needed no code fixes. One section of the QA guide was stale and has been rewritten.</p>
 
-<h2>1. The demo through the Python API</h2>
-<pre>Env(seed=1, skip_trivial=False), Mountain vs Island, turn 1 steps:
-['BeginningUntap', 'BeginningUpkeep', 'BeginningDraw', 'PrecombatMainStep', 'CombatBegin',
- 'CombatDeclareAttackers', 'CombatEnd', 'PostcombatMainStep', 'EndingEnd']</pre>
-<p>No <code>CombatDeclareBlockers</code>, no <code>CombatDamage</code>.</p>
+<h2>What was run</h2>
+<table>
+<tr><th>Scenario</th><th>Command (debug, M4 Max)</th><th>Result</th></tr>
+<tr><td>Nightly sweep</td><td><code>coverage --sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000</code></td><td>Exit 0. 1,843 cases and 245,005 commands. <b>2,134/2,330 resolved (91.6%)</b>, 0 failures, empty <code>not_run</code>. 90.1 s wall, 54 MB peak RSS. The JSON apart from <code>elapsed_ms</code> is <b>identical to the Pass 4 report</b>, so the compress commit changed nothing.</td></tr>
+<tr><td>Different seed</td><td>same, <code>--seed 7</code></td><td>Exit 0. 2,135/2,330 (91.6%), 0 failures, 97.4 s, 54 MB. The selector was tuned at seed 24301 but holds its result at seed 7.</td></tr>
+<tr><td>Scope stability</td><td><code>--sets vow</code>, <code>--sets tla</code>, a 9-card <code>--cards</code> list in both orders, a DFC key, resume list</td><td>Every row equals the same row in the full report: 321 + 286 + 9 + 9 + 2 + 4 rows, 0 mismatches. <code>--sets tla</code> took 13.4 s.</td></tr>
+<tr><td>CI PR steps</td><td>PR <code>fuzz</code> (32 cases, 512 cap), <code>--sets jou</code>, four-card canary</td><td>32 cases and 7,207 commands in 6.4 s. jou took 0.25 s and the canary 0.22 s, with 7/7 and 5/5 rated abilities resolved. Both JSON reports equal Pass 4's.</td></tr>
+<tr><td>Watchdog → receipt → replay → resume</td><td><code>--sets jou --case-timeout-ms 1</code></td><td>Exit 1. Banishing Light's receipt was written with a partial report: <code>stopped_at</code> was set and four cards were in <code>not_run</code>. <code>replay</code> printed <code>reproduced timeout at step 0</code>. The resumed four rows equal the full report.</td></tr>
+<tr><td>Mid-game timeout with a real tape</td><td>planeswalkers and Felidar, <code>--case-timeout-ms</code> 2–30</td><td>Watchdogs of 6 ms or more stop at the same heavy step: 26 for Felidar, 28 for Chandra and 35 for Flameshaper (20–30 ms CPU in debug). The receipt replays as <code>reproduced timeout at step 26 (20.56 ms CPU)</code>. With a 30 ms watchdog, Flameshaper replays as <code>no longer times out (slowest step 35 (29.22 ms CPU))</code>, a timing edge the CLI reports honestly.</td></tr>
+</table>
 
-<h2>2. 120 random games with instants, both <code>skip_trivial</code> modes</h2>
-<p>60 seeds of Mountain/Savannah Lions/Lightning Bolt against Plains/Savannah Lions/Razor Rings, random actions. At every decision
-the script read the step and whether any permanent was attacking.</p>
-<pre>decisions in blockers/damage with no attacker seen: [] 0
-skip=False attacked=False reached_blk_or_dmg=False turns=2338
-skip=False attacked=True  reached_blk_or_dmg=True  turns=432
-skip=True  attacked=False reached_blk_or_dmg=False turns=2402
-skip=True  attacked=True  reached_blk_or_dmg=False turns=204   # forced passes skipped as before
-skip=True  attacked=True  reached_blk_or_dmg=True  turns=182</pre>
-<p>Every turn without an attacker skipped both steps; every combat with an attacker still reached them when a choice existed.</p>
+<h2>Hand-edited receipts (replay error paths)</h2>
+<p>Follow-up games never tripped the watchdog, so no organic receipt carries <code>start.post_counters</code>. I edited the Felidar receipt with <code>jq</code> instead.</p>
+<table>
+<tr><th>Edit</th><th>What replay printed</th></tr>
+<tr><td><code>post_counters</code> on Chameleon Colossus (+1/+1 ×3)</td><td><code>reproduced timeout at step 26</code>. The second batch applies and the tape still fits.</td></tr>
+<tr><td><code>post_counters</code> naming a permanent nobody has</td><td>Drift at <code>actual_step=0</code>: <code>post_counters: player 0 controls no permanent named "Nonexistent"</code></td></tr>
+<tr><td><code>reference</code> receipt with <code>post_counters</code></td><td><code>invalid failure receipt bounds or start</code></td></tr>
+<tr><td>Tape action 3 replaced by an absent index</td><td>Drift with <code>actual_error=semantic action is absent from PayOrNot: 999</code> at <code>actual_step=2</code>. Schema v3 keeps the last recorded index for a pre-action failure.</td></tr>
+<tr><td>Tape truncated to 10 actions</td><td><code>no longer times out (slowest step 0 …)</code>. Replay stops at the end of the tape.</td></tr>
+<tr><td>Unknown counter kind</td><td><code>data did not match any variant of untagged enum ReplayReceipt</code>. This message is vague, but it was already there before this branch (<code>#[serde(untagged)]</code> on <code>main</code>).</td></tr>
+</table>
 
-<h2>3. Academy, Full control, nobody attacks</h2>
-<p>Configured launch, hero holding four Lightning Bolts against Passive, auto-pass off. Each priority window has a real choice
-(Cast Lightning Bolt), so Full control stops in every window the engine opens. Six turns, both players' combats:</p>
-<pre>t1 you COMBAT_BEGIN              | To attackers
-t1 you COMBAT_DECLARE_ATTACKERS  | To end of combat
-t1 you COMBAT_END                | To main 2
-t2 opponent COMBAT_BEGIN         | To attackers
-t2 opponent COMBAT_DECLARE_ATTACKERS | To end of combat
-t2 opponent COMBAT_END           | To main 2
-… identical on turns 3–16</pre>
-<div class="lf-before-after">
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">Before</div>
-    <p>Base engine, turn 5: the button promised “To end of combat”, then play stopped in Blockers (“To damage”) and again in Damage with nobody attacking.</p><img src="qa/660-base-phantom-blockers.png" alt="Base engine stopping in Declare blockers during an empty combat" width="100%">
-  </div>
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">After</div>
-    <p>Branch, turn 1: Declare attackers → End of combat. The button's “To end of combat” is now true.</p><img src="qa/660-empty-end.png" alt="Branch engine going from Declare attackers to End of combat" width="100%">
-  </div>
-</div>
+<h2>Bad CLI input</h2>
+<pre>--max-commands 0 | 2001, --case-timeout-ms 0 → coverage requires max_commands in 1..=2000 and a positive case timeout
+--cards ""                 → unknown card "" (expected catalog keys such as lea.lightning_bolt)
+--sets nope                → unknown set "nope" (expected lowercase set codes such as jou)
+--sets jou --cards …       → coverage takes exactly one of --sets or --cards
+--cards X,X                → one row, played once
+--max-commands 1           → 1 case / 1 command, no follow-up (smoke tests unchanged)</pre>
 
-
-<h2>4. Academy, real combats still run</h2>
-<p>MTG-475's Plains/Savannah Lions/Razor Rings mirror against Heuristic, seed 3. Hero attacked on turns 5, 7 and 11 through the board
-draft (“Attack with 3/2/1”); Heuristic attacked on turns 10–16. Every attacked combat reached Declare blockers, the block draft
-(“No blocks”), Combat damage and End of combat, and the hero cast Razor Rings in Declare attackers with an attacker.</p>
-<pre>t10 opponent COMBAT_DECLARE_ATTACKERS | To blockers
-t10 opponent COMBAT_DECLARE_BLOCKERS  | draft: No blocks
-t10 opponent COMBAT_DECLARE_BLOCKERS  | To damage
-t10 opponent COMBAT_DAMAGE            | To end of combat
-t10 opponent COMBAT_END               | To main 2</pre>
-<img src="qa/660-real-blockers.png" alt="Declare blockers during a real attack" width="70%">
-
-<h2>5. Returning player: a game saved before the change</h2>
-<p>Played a game on the base engine to turn 6 and left it parked in an empty-combat Declare blockers window (a position that no
-longer exists). Restarted the server on the branch engine with the same traces directory and opened <code>/?game=&lt;id&gt;</code>.</p>
-<pre>{"type":"error","message":"record_diverged: This game no longer plays as recorded at step 23."}</pre>
-<img src="qa/660-resume-refused.png" alt="Resume refused with a link to the replay" width="70%">
-<p>“Open its Replay” opens the recording: positions verified through the first changed window, later boards as recorded,
-“Stopped · saved recording only”. That is the existing handling for any rules change. Games recorded on the branch replay
-<code>complete</code> through the same reader. Older databases copied from other checkouts stop at step 0 with
-<code>ValueError</code>; they were recorded under other rule revisions, so they say nothing about this change.</p>
-<img src="qa/660-replay-old.png" alt="Replay of the pre-change game" width="70%">
-
-<h2>What works now</h2>
+<h2>Residuals (not bugs)</h2>
 <ul>
-  <li>Empty combats go Declare attackers → End of combat in the engine, the Python API and Academy, with and without <code>skip_trivial</code> and with Full control.</li>
-  <li>Combats with attackers still run blockers and damage, including the board drafts and instant windows.</li>
-  <li>A game saved before the change refuses to resume with a clear message and still replays.</li>
+<li><b>Stacked but never resolved depends on the seed.</b> Seed 24301 leaves Kaito and Koth, matching Pass 4. Seed 7 leaves five others: Chandra, Garruk, Roiling Canopy, Roll Roll Roll Roll and Volatile Arsonist's back face. At <code>--max-commands 192</code>, each of those five resolves. Each stacked late in a capped game, so the cause is the window, not the card.</li>
+<li><b>Reports count faces as definitions.</b> <code>--cards tla.aang_at_the_crossroads</code> reports "2 definitions". This wording predates the branch.</li>
+</ul>
+
+<h2>Changed during QA</h2>
+<ul>
+<li><code>.lf/qa/semantic-conformance.md</code>: updated the timings (tla took 13 s, not 60). Added a second-seed sweep and recipes for a mid-game watchdog and a <code>jq</code>-edited <code>post_counters</code> receipt. Dropped the bullet saying land mana abilities read <code>never_reached</code>. All 38 rated mana abilities now resolve.</li>
 </ul>
 
 <h2>Not reached</h2>
 <ul>
-  <li>An attacker removed from combat during Declare attackers priority (blockers and damage must still run) was not reached in a live game; the directed Rust test covers it.</li>
-  <li>Full Rust debug suite, Academy e2e suites and the Engine Budget run are left to CI, as the plan says.</li>
+<li><code>ubuntu-latest</code> timing for the nightly sweep. Locally it took 90 s against the 60-minute job limit.</li>
+<li>Replaying a receipt written by <code>main</code>'s binary. Schema v3 tapes already held every action, and the Felidar receipt without a <code>post_counters</code> key replays. I did not build <code>main</code> separately to check this.</li>
 </ul>
-
-<h2>Still wrong, worst first (outside this change)</h2>
-<ol>
-  <li><strong>Academy predicts the next step itself.</strong> <code>academy/ui/src/lib/board/prompt.ts</code> labels the Declare attackers button “To end of combat” whenever no permanent is attacking. After an attacker is removed from combat, the engine now enters Declare blockers while the button still says “To end of combat”. The engine has the right answer (<code>Game::step_after_passes</code>); exposing it in the frame would be a protocol change, so it is noted, not fixed.</li>
-  <li><strong>The primary button truncates “To end of combat”</strong> to “To end of co…” at 1440×900 beside its Space key. It was already shown in empty combats before this change.<br><img src="qa/660-empty-attackers.png" alt="Truncated primary button in Declare attackers" width="70%"></li>
-  <li>The resume refusal counts “step 23” while the replay says “through step 17” for the same game: two different counters for one divergence.</li>
-</ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-660"},"directory":"/Users/jack/src/manabot.mtg-660-skip-declare-blockers","base":"23f3098b02dca1fc754ccc0e484e7fc03d4f799d","head":"ee9e16d942","path":".lf/scratch/qa.html","build_id":"7f29e61d88851fbf","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-780"},"directory":"/Users/jack/src/manabot.mtg-780-exercise-the-abilities","base":"0ceae02f9dfd257fbf1172bfbbb8853ce7c01e18","head":"7894b5ea7e","path":".lf/scratch/qa.html","build_id":"e2e24b1b7c51e14d","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

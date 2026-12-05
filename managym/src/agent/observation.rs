@@ -88,6 +88,11 @@ pub struct PlayerData {
     /// Public permanent incarnation and permanent type already played this turn.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spent_graveyard_types: Vec<(u32, crate::state::card::CardType)>,
+    /// Each source that dealt this player combat damage this turn, as it was
+    /// then: its shown definition's registry key (none face down) and
+    /// whether it was legendary (CR 510.2, 608.2h).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub combat_damage_sources: Vec<(Option<i32>, bool)>,
     /// No maximum hand size for the rest of the game (Spirit Water Revival).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_maximum_hand_size: bool,
@@ -142,6 +147,10 @@ pub struct PlayerData {
     /// player's row (CR 500.8).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub additional_combats: u32,
+    /// Additional end steps still to come this turn, on the active player's
+    /// row (CR 500.8).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub additional_end_steps: u32,
     /// Continuous effects on this player, in timestamp order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<ContinuousEffectData>,
@@ -567,8 +576,7 @@ pub struct StackObjectData {
     pub granted_keywords: Option<KeywordData>,
     /// Whether a spell's kicker cost was paid (CR 702.33).
     pub kicked: bool,
-    /// A spell cast from a prepared copy (a "prepared spell"); its stack
-    /// copies are not.
+    /// A prepare spell, including copies of a prepare spell.
     pub from_prepared: bool,
     /// A spell cast with flashback, exiled when it leaves the stack
     /// (CR 702.34a); its stack copies are not.
@@ -708,7 +716,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 51] = [
+pub const MODIFICATION_NAMES: [&str; 52] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -760,6 +768,7 @@ pub const MODIFICATION_NAMES: [&str; 51] = [
     "DamageCantBePrevented",
     "PreventDamageDealtBy",
     "CantCast",
+    "Prepared",
 ];
 
 impl ContinuousEffectData {
@@ -882,6 +891,7 @@ impl ContinuousEffectData {
             Modification::CantBlock => "CantBlock",
             Modification::DoesntUntap => "DoesntUntap",
             Modification::Saddled => "Saddled",
+            Modification::Prepared => "Prepared",
             Modification::CantActivateAbilities => "CantActivateAbilities",
             Modification::MustBeBlocked => "MustBeBlocked",
             Modification::MustBeBlockedByAllAble => "MustBeBlockedByAllAble",
@@ -1039,6 +1049,8 @@ pub struct PermanentData {
     pub used_abilities: Vec<usize>,
     pub combat_damage_to_players: Vec<usize>,
     pub damaged_permanents: Vec<i32>,
+    /// The live Vehicles this exact permanent crewed this turn (CR 702.122a).
+    pub crewed_vehicles: Vec<i32>,
     pub ability_resolutions: Vec<(usize, u32)>,
     /// It was dealt damage this turn, whether or not that damage is still
     /// marked.
@@ -1620,6 +1632,21 @@ impl Observation {
                     _ => None,
                 })
                 .collect(),
+            combat_damage_sources: game
+                .state
+                .turn
+                .combat_hit_sources
+                .iter()
+                .filter(|hit| hit.player == player)
+                .map(|hit| {
+                    let facts = &hit.source.battlefield;
+                    let definition = (!facts.face_down)
+                        .then(|| hit.source.definition_id.catalog_id())
+                        .flatten()
+                        .map(|definition| definition.0 as i32);
+                    (definition, facts.is_legendary)
+                })
+                .collect(),
             hand_only_until: game
                 .hand_only_until(player)
                 .map(|until| game.state.players[until.0].id.0 as i32),
@@ -1660,6 +1687,11 @@ impl Observation {
                 .count() as u32,
             additional_combats: if game.active_player() == player {
                 game.state.turn.additional_combats.len() as u32
+            } else {
+                0
+            },
+            additional_end_steps: if game.active_player() == player {
+                game.state.turn.additional_end_steps
             } else {
                 0
             },
@@ -1891,18 +1923,13 @@ impl Observation {
                     _ => None,
                 }
             }),
-            blocking: (!permanent.attacking)
-                .then(|| game.state.combat.as_ref())
-                .flatten()
-                .filter(|combat| !combat.attacker_to_blockers.is_empty())
-                .and_then(|combat| {
-                    combat
-                        .attacker_to_blockers
-                        .iter()
-                        .find(|(_, blockers)| blockers.contains(&perm_id))
-                        .and_then(|(attacker, _)| game.state.permanents[*attacker].as_ref())
-                        .map(|attacker| attacker.id.0 as i32)
-                }),
+            blocking: if permanent.attacking {
+                None
+            } else {
+                game.attacker_blocked_by(perm_id)
+                    .and_then(|attacker| game.state.permanents[attacker].as_ref())
+                    .map(|attacker| attacker.id.0 as i32)
+            },
             hexproof_from: characteristics
                 .static_abilities
                 .iter()
@@ -1928,16 +1955,13 @@ impl Observation {
             dealt_damage_this_turn: permanent.damage_history.taken_this_turn(),
             attacked_this_turn: game.state.turn.attack_count(permanent.object) > 0,
             entered_this_turn: permanent.entered_this_turn(game.state.turn.turn_number),
-            combat_damage_to_players: if game.state.turn.damage_pairs.is_empty() {
-                Vec::new()
-            } else {
-                game.state
-                    .turn
-                    .damage_pairs
-                    .combat_players(permanent.object)
-                    .map(|p| p.0)
-                    .collect()
-            },
+            combat_damage_to_players: game
+                .state
+                .turn
+                .combat_players(permanent.object)
+                .into_iter()
+                .map(|p| p.0)
+                .collect(),
             damaged_permanents: if game.state.turn.damage_pairs.is_empty() {
                 Vec::new()
             } else {
@@ -1952,6 +1976,18 @@ impl Observation {
                     .collect();
                 targets.sort_unstable();
                 targets
+            },
+            crewed_vehicles: {
+                let mut vehicles: Vec<_> = game
+                    .state
+                    .turn
+                    .crewed_vehicles(permanent.object)
+                    .filter_map(|vehicle| game.state.permanent_of(vehicle))
+                    .filter_map(|id| game.state.permanents[id].as_ref())
+                    .map(|vehicle| vehicle.id.0 as i32)
+                    .collect();
+                vehicles.sort_unstable();
+                vehicles
             },
             ability_resolutions: if game.state.turn.ability_resolutions_this_turn.is_empty() {
                 Vec::new()
@@ -2125,8 +2161,8 @@ impl Observation {
                 StackObject::ActivatedAbility(a) => game
                     .state
                     .turn
-                    .damage_pairs
                     .combat_players(a.source_object())
+                    .into_iter()
                     .map(|p| p.0)
                     .collect(),
                 _ => Vec::new(),
@@ -2510,7 +2546,7 @@ impl Observation {
             | GameEvent::Proliferated { .. }
             | GameEvent::Surveilled { .. }
             | GameEvent::AttackersDeclared { .. }
-            | GameEvent::BlocksAssigned { .. }
+            | GameEvent::BlocksAssigned(_)
             | GameEvent::CardCycled { .. }
             | GameEvent::Crews { .. }
             | GameEvent::StepStarted { .. } => Vec::new(),

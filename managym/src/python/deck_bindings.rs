@@ -650,7 +650,8 @@ impl Limited {
         self.py_cards(py)
     }
 
-    /// Basic lands supported by the world (unlimited by any pool), bool `[cards]`.
+    /// The basic land station: supported non-snow basic lands with a basic land
+    /// type, unlimited by any pool (MTR 7.3), bool `[cards]`. Wastes comes from the pool.
     #[getter(basics)]
     fn py_basics(&self, py: Python<'_>) -> PyResult<PyObject> {
         numpy_bools(py, basics(), &[card_count()])

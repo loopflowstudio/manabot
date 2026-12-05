@@ -1,67 +1,53 @@
-at: fbccf1956f68721dc54b02ebc16246734b265b56
+at: 937a2a9e48c614275855fac175f4d062219f3da7
 first:
   - path: scratch/plan.md
-    why: Scope, payment examples and handoff checks
-  - path: managym/README.md
-    why: When mana sources share a payment offer
-  - path: managym/cards/src/hob.rs
-    why: The 48 cards that use these rules
+    why: FIN cohort, payment measurements and handoff checks
+  - path: managym/cards/src/fin.rs
+    why: Card definitions that exercise the new rules
+  - path: managym/cards/src/ogw.rs
+    why: Wastes lives with its first printing
   - path: managym/state/src/card.rs
-    why: Attack taxes, equip pricing and entry choices
-  - path: managym/state/src/ability.rs
-    why: Which trigger modes read the spell’s mana sources
-  - path: managym/state/src/stack_object.rs
-    why: The payment receipt a departed spell retains
-  - path: managym/state/src/predicate.rs
-    why: Namesake and chosen-parity predicates
+    why: Variable mana production and cycling abilities
+  - path: managym/state/src/mana.rs
+    why: Which activations can spend restricted mana
   - path: managym/src/flow/mana.rs
-    why: How taps and sacrifices reserve and consume permanents
-  - path: managym/src/flow/mana/coupled.rs
-    why: Try each distinct payment and fund the remaining fee
-  - path: managym/src/flow/interchangeable.rs
-    why: Which triggers can distinguish departed mana sources
-  - path: managym/src/flow/enduring_story.rs
-    why: When a controller earns an enduring story
-  - path: managym/src/flow/statics.rs
-    why: Read equip costs and namesakes from the layered board
-  - path: managym/src/flow/combat_actions.rs
-    why: Price attackers and keep remaining declarations payable
+    why: Outstanding costs, source bounds and ordered payment witnesses
+  - path: managym/src/flow/mana/tests.rs
+    why: Restricted fuel, competing taps and exact witness order
+  - path: managym/examples/bench_states/fin.rs
+    why: FIN payment and turn-schedule measurements
+  - path: managym/src/flow/turn.rs
+    why: Step counts, crew history and combat damage
   - path: managym/src/flow/tick.rs
-  - path: managym/src/flow/payment.rs
-  - path: managym/src/flow/play.rs
-    why: Which activation targets leave a payable cost
-  - path: managym/src/flow/event.rs
-  - path: managym/src/flow/triggers.rs
-    why: Match activations, simultaneous deaths and counter placements
-  - path: docs/observation-and-model.md
-    why: How policies see public choices and history
-  - path: managym/src/agent/observation_layout.rs
-  - path: managym/src/agent/observation_encoder.rs
-  - path: managym/src/python/observation_batch/archive.rs
-    why: Read archives from earlier observation layouts
-  - path: managym/src/flow/mana/tests/manual_payment.rs
-    why: Reject stale selections and reserved sacrifices
-  - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
-    why: Preserve green for the enclosing payment
-  - path: managym/cards/tests/cards/stx.rs
-    why: Ward counters the original and preserves the copy
-  - path: managym/cards/tests/cards/hob.rs
+    why: When scheduled steps begin
+  - path: managym/src/flow/damage.rs
+    why: Source characteristics captured when combat damage lands
+  - path: managym/src/flow/interchangeable.rs
+    why: Which histories distinguish otherwise interchangeable permanents
+  - path: managym/cards/tests/cards/fin.rs
     why: Card behavior and cross-card interactions
-  - path: managym/cards/tests/cards/observability.rs
-  - path: managym/examples/bench_states/hob_history.rs
-    why: Reproduce the six measured HOB positions
+  - path: managym/src/format/mod.rs
+    why: Wastes in Constructed and Limited
+  - path: docs/observation-and-model.md
+    why: How turn history reaches policy inputs
+  - path: managym/src/agent/observation_encoder.rs
+    why: Crew relations and combat damage facts
+  - path: managym/src/agent/public_facts.rs
+    why: Which step changes split a public pass sequence
+  - path: managym/src/python/observation_batch/archive.rs
+    why: Earlier writers preserve their observation layout
+  - path: tests/model/test_scene_multiplicity.py
+    why: Stacked and expanded scenes produce equivalent gradients
+  - path: conformance/README.md
+    why: Recorded outcomes and changes in trace digests
 hide:
-  - path: conformance/semantic-kernel-w17-v6/evidence-hob-3-4-skip-empty-combat.json
-    why: Regenerated trace digests
-  - path: conformance/authored-match-w17-v2/
-    why: Regenerated authored-match receipts
-  - path: conformance/authored-match-parity-w17-v2/
-    why: Regenerated parity receipts
+  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-fin-1-core-prepared-phase-in.json
+    why: Regenerated authored match evidence
+  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-fin-1-core-prepared-phase-in.json
+    why: Regenerated live and replay comparison evidence
+  - path: conformance/semantic-kernel-w17-v6/evidence-fin-1-core-prepared-phase-in.json
+    why: Regenerated semantic trace digests
   - path: managym/academy/fixtures/
-    why: Regenerated opening digests and catalog IDs
+    why: Regenerated opening observations and digests
   - path: managym/tests/fixtures/scryfall_cards.json
-    why: Scryfall reference rows
-  - path: protocol/
-    why: Generated schema rows for turn history
-  - path: tests/public_api.json
-    why: Generated public API snapshot
+    why: Reference printing records

@@ -35,6 +35,132 @@ fn ask_text(scene: &Scene) -> &[(u16, i32)] {
 }
 
 #[test]
+fn scene_keeps_the_prepared_designation_on_the_phased_out_source() {
+    use crate::state::player::PlayerConfig;
+    use std::collections::BTreeMap;
+
+    let owner = PlayerId(0);
+    let deck = BTreeMap::from([
+        ("Mountain".into(), 32),
+        ("Goblin Glasswright".into(), 4),
+        ("Gray Ogre".into(), 4),
+    ]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("owner", deck.clone()),
+            PlayerConfig::new("opponent", deck),
+        ],
+        652,
+        false,
+    );
+    game.keep_opening_hands();
+    let glasswright = game
+        .state
+        .latest_objects()
+        .find(|(_, object)| object.owner == owner && object.name == "Goblin Glasswright")
+        .unwrap()
+        .0;
+    let prepared = game.move_object(glasswright, ZoneType::Battlefield);
+    let ogre = game
+        .scenario_force_battlefield(owner, "Gray Ogre", true)
+        .unwrap();
+    let unprepared = game.permanent_object(ogre).unwrap();
+    game.apply_continuous(
+        None,
+        owner,
+        [prepared, unprepared].map(Affected::Object),
+        Modification::PhasedOut,
+        crate::state::effect::EffectDuration::Indefinite,
+    );
+    game.refresh_priority_actions(owner);
+
+    let scene = project(&game).unwrap().admit().unwrap();
+    let affected_by = |name| {
+        scene
+            .edges
+            .iter()
+            .filter(|edge| {
+                edge.kind == EdgeKind::Affects.word()
+                    && scene.nodes[edge.source]
+                        .programs
+                        .iter()
+                        .any(|text| text.contains(&variant(name)))
+            })
+            .map(|edge| scene.nodes[edge.target].definition.unwrap())
+            .collect::<Vec<_>>()
+    };
+    let glasswright = game.state[prepared].definition_id.0;
+    let ogre = game.state[unprepared].definition_id.0;
+    assert_eq!(affected_by("Modification::Prepared"), [glasswright]);
+    let phased = affected_by("Modification::PhasedOut");
+    assert_eq!(phased.len(), 2);
+    assert!(phased.contains(&glasswright) && phased.contains(&ogre));
+}
+
+#[test]
+fn scene_shows_blockerless_attacker_and_blocker_after_its_attacker_leaves() {
+    use crate::{
+        flow::{
+            combat::{AttackTarget, CombatState},
+            turn::PhaseKind,
+        },
+        state::player::PlayerConfig,
+    };
+    use std::collections::BTreeMap;
+
+    let owner = PlayerId(0);
+    let defender = PlayerId(1);
+    let deck = BTreeMap::from([("Mountain".into(), 36), ("Gray Ogre".into(), 4)]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("owner", deck.clone()),
+            PlayerConfig::new("defender", deck),
+        ],
+        652,
+        false,
+    );
+    game.keep_opening_hands();
+    let attacker = game
+        .scenario_force_battlefield(owner, "Gray Ogre", true)
+        .unwrap();
+    game.state.permanents[attacker].as_mut().unwrap().attacking = true;
+    game.state.turn.current_phase = PhaseKind::Combat as usize;
+    game.state.turn.current_step = 2;
+    game.state.turn.turn_based_actions_complete = true;
+    game.state.combat = Some(Box::new(CombatState {
+        attack_targets: vec![(attacker, Some(AttackTarget::Player(defender)))],
+        ..Default::default()
+    }));
+    game.refresh_priority_actions(owner);
+
+    assert!(game.make_attacker_blocked(attacker));
+    let scene = project(&game).unwrap();
+    assert!(scene.nodes.iter().any(|node| matches!(&node.data, NodeData::Object(data) if data.attacking == 1 && data.blocked == 1)));
+    let blocks = variant("Edge::Blocks");
+    assert!(scene.edges.iter().all(|edge| edge.kind != blocks));
+
+    game.create_token_blocking("token.soldier", defender, attacker)
+        .unwrap();
+    let scene = project(&game).unwrap();
+    assert_eq!(
+        scene
+            .edges
+            .iter()
+            .filter(|edge| edge.kind == blocks)
+            .count(),
+        1
+    );
+    assert!(scene.nodes.iter().any(|node| matches!(&node.data, NodeData::Object(data) if data.is_token == 1 && data.blocking == 1)));
+
+    let object = game.permanent_object(attacker).unwrap();
+    game.remove_permanent_from_combat(attacker);
+    game.move_object(object, ZoneType::Graveyard);
+    let scene = project(&game).unwrap();
+    assert!(scene.edges.iter().all(|edge| edge.kind != blocks));
+    assert!(scene.nodes.iter().any(|node| matches!(&node.data, NodeData::Object(data) if data.is_token == 1 && data.blocking == 1)));
+}
+
+#[test]
 fn scene_projects_a_double_faced_permanent_under_a_temporary_token_copy() {
     use crate::{
         flow::decision::EffectFrame,
@@ -273,6 +399,80 @@ fn object_keyword_columns_follow_the_observation_flags() {
             &std::array::from_fn::<_, KEYWORD_COUNT, _>(|flag| i32::from(flag == index)),
         );
     }
+}
+
+#[test]
+fn scene_shows_intervening_flying_grant_when_the_later_removal_expires() {
+    use crate::state::{card::CardType, effect::EffectDuration, player::PlayerConfig};
+    use std::collections::BTreeMap;
+
+    let owner = PlayerId(0);
+    let deck = BTreeMap::from([("Mountain".into(), 36), ("Gray Ogre".into(), 4)]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("owner", deck.clone()),
+            PlayerConfig::new("opponent", deck),
+        ],
+        613,
+        false,
+    );
+    game.keep_opening_hands();
+    let ogre = game
+        .scenario_force_battlefield(owner, "Gray Ogre", true)
+        .unwrap();
+    let affected = game.affected_permanent(ogre).unwrap();
+    let flying = Keywords::of(&[Keyword::Flying]);
+    for (modification, duration) in [
+        (
+            Modification::LoseKeywords(flying),
+            EffectDuration::Indefinite,
+        ),
+        (
+            Modification::AddKeywords(flying),
+            EffectDuration::Indefinite,
+        ),
+        (
+            Modification::LoseKeywords(flying),
+            EffectDuration::EndOfTurn,
+        ),
+    ] {
+        game.apply_continuous(None, owner, [affected], modification, duration);
+    }
+    game.refresh_priority_actions(owner);
+    let flying_index = Keyword::ALL
+        .iter()
+        .position(|&k| k == Keyword::Flying)
+        .unwrap();
+    let check = |game: &Game, expected_keywords: Keywords, expected_records| {
+        let scene = project(game).unwrap().admit().unwrap();
+        let affects = links(&scene, variant("Edge::Affects"));
+        assert_eq!(affects.len(), expected_records);
+        let object = affects[0].1;
+        for (effect, target) in affects {
+            assert_eq!(target, object);
+            assert!(matches!(scene.nodes[effect].data, NodeData::Effect(_)));
+        }
+        let node = &scene.nodes[object];
+        let NodeData::Object(data) = &node.data else {
+            panic!("active effects must point to the Ogre");
+        };
+        assert_eq!(
+            data.frame.as_ref().unwrap().keywords[flying_index],
+            expected_keywords.has(Keyword::Flying)
+        );
+        let mut characteristics = vec![TextTerm::EffectiveCharacteristics.word()];
+        characteristics.extend(
+            program(&(
+                CardTypes::new([CardType::Creature]).types,
+                expected_keywords,
+            ))
+            .unwrap(),
+        );
+        assert!(node.programs.contains(&characteristics));
+    };
+    check(&game, Keywords::default(), 3);
+    game.end_turn_effects();
+    check(&game, flying, 2);
 }
 
 pub(crate) fn check_trigger_causes(scene: &Scene, event_depths: &[i32]) {

@@ -10,10 +10,10 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
+from manabot.env.observation import encode_policy_batch
 from manabot.model.world import validate_agent_setup
 from manabot.policy.protocol import SeededPolicyLoader
 from manabot.semantic.text_observation import TextDecision
-from manabot.verify.util import select_agent_action
 import managym
 
 
@@ -61,7 +61,11 @@ class CheckpointOpponent:
         with self.backend.seeded_inference(
             self.identity.seed + self.decisions, cpu_only=True
         ):
-            index = select_agent_action(self.agent, raw, deterministic=False)
+            prepared = self.agent.prepare(
+                encode_policy_batch(self.agent.observation_space, [raw]),
+                inference=True,
+            )
+            index = int(self.agent.sample(prepared, deterministic=False)[0])
         if not 0 <= index < len(decision.actions):
             raise ValueError("policy selected an unavailable action")
         self.decisions += 1

@@ -30,7 +30,8 @@ class Limited:
         """Legal cards with no format copy limit, bool ``[cards]``."""
     @property
     def basics(self) -> np.ndarray:
-        """Basic lands supported by the world (unlimited by any pool), bool ``[cards]``."""
+        """The basic land station: supported non-snow basic lands with a basic land
+        type, unlimited by any pool (MTR 7.3), bool ``[cards]``. Wastes comes from the pool."""
     @property
     def min_cards(self) -> int: ...
     @property
@@ -110,7 +111,8 @@ class Constructed:
         """Legal cards with no copy limit, including printed exceptions, bool ``[cards]``."""
     @property
     def basics(self) -> np.ndarray:
-        """Basic lands supported by the world, bool ``[cards]``."""
+        """Basic lands ``include_basics`` admits: supported non-snow basic lands with a
+        basic land type, bool ``[cards]``. List Wastes in ``cards`` to admit it."""
     @property
     def min_cards(self) -> int: ...
     @property

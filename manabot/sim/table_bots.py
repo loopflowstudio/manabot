@@ -6,37 +6,19 @@ output types. Heavy model imports happen only when a capability is requested.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from managym.bots import (
     BeliefSummary,
-    BotArtifactError,
     BotDecision,
     VerifiedArena,
 )
 
-if TYPE_CHECKING:
-    from manabot.sim.search.runtime import RetainedCheckpointRegistration
-
 
 class TrainingBots:
-    """Optional historical replay/advice capabilities, independent of players."""
+    """Optional historical replay verification, independent of players."""
 
     name = "manabot"
-
-    def checkpoint_registration(self, seed: int) -> RetainedCheckpointRegistration:
-        from manabot.sim.search.runtime import (
-            RetainedCheckpointMismatchError,
-            RetainedCheckpointUnavailableError,
-            retained_int7_policy_only_checkpoint,
-        )
-
-        try:
-            return retained_int7_policy_only_checkpoint(seed)
-        except RetainedCheckpointUnavailableError as exc:
-            raise BotArtifactError("advisor_artifact_unavailable") from exc
-        except RetainedCheckpointMismatchError as exc:
-            raise BotArtifactError("advisor_artifact_mismatch") from exc
 
     def verify_arena(self, record: dict[str, Any]) -> VerifiedArena:
         from manabot.sim.replay import replay_environment, replay_games

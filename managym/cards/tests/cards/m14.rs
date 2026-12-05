@@ -155,3 +155,89 @@ fn cr_610_3d_banisher_priests_return_both_cards_together() {
     }
     assert_eq!(s.zone_size(1, ZoneType::Hand), hand + 2);
 }
+
+/// A Banisher Priest that leaves before its entry trigger resolves exiles
+/// nothing (CR 610.3c), and a creature returning when Priest dies was not on
+/// the battlefield to see it die (CR 603.10a).
+#[test]
+fn banisher_priest_leaving_early_exiles_nothing_and_the_returned_card_misses_its_death() {
+    use crate::support::{
+        game::inject_ability,
+        inspect::card_of,
+        play::{bolt, enter_until_target},
+    };
+    use managym::state::{
+        ability::{Ability, Effect, TriggerCondition, TriggerSubject},
+        predicate::CardPredicate,
+    };
+
+    for early in [true, false] {
+        let mut s = five_color_setup(&["Banisher Priest", "Gray Ogre", "Lightning Bolt"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        inject_ability(
+            &mut s,
+            ogre_card,
+            Ability::Triggered {
+                condition: TriggerCondition::dies(TriggerSubject::another(
+                    CardPredicate::creature(),
+                )),
+                intervening_if: None,
+                effects: vec![Effect::draw_cards(1.into())],
+            },
+        );
+        let priest_card = enter_until_target(&mut s, "Banisher Priest");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        if !early {
+            settle(&mut s);
+            assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+        }
+        let hand = s.zone_size(1, ZoneType::Hand);
+        let priest = permanent_of(&s, priest_card).unwrap();
+        bolt(&mut s, priest);
+        settle(&mut s);
+        assert!(permanent_of(&s, priest_card).is_none());
+        assert!(permanent_of(&s, ogre_card).is_some());
+        let drawn = if early { 1 } else { 0 };
+        assert_eq!(s.zone_size(1, ZoneType::Hand), hand + drawn);
+    }
+}
+
+/// A token copy of Banisher Priest returns its exiled card when the token is
+/// exiled at the next end step. Splinter Twin stands in for Seance.
+#[test]
+fn banisher_priest_token_returns_its_card_when_the_token_is_exiled() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::card_of,
+        play::{activate, cast},
+    };
+
+    let mut s = five_color_setup(&["Banisher Priest", "Splinter Twin", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let priest = s.force_permanent_on_battlefield(0, "Banisher Priest");
+    clear_summoning_sickness(&mut s, priest);
+    cast(&mut s, "Splinter Twin");
+    assert!(s.choose_target(Target::Permanent(priest)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    activate(&mut s, priest, 0);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Banisher Priest").len(),
+        2
+    );
+
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Banisher Priest").len(),
+        1
+    );
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+}

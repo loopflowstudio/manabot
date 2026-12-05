@@ -269,6 +269,7 @@ def test_encodes_every_observed_permanent_and_card_field() -> None:
     agent.enduring_story = True
     agent.extra_turns = 2
     agent.additional_combats = 1
+    agent.additional_end_steps = 1
     history = agent.turn_history
     history.attacked = history.land_entered = True
     history.permanents_sacrificed, history.cards_drawn = 3, 2
@@ -322,6 +323,7 @@ def test_encodes_every_observed_permanent_and_card_field() -> None:
             1,
             0,
             0,
+            1,
             1,
         ],
     )

@@ -11,6 +11,97 @@ use managym::{
 
 use crate::support::{game::*, inspect::pt_modifications};
 
+#[test]
+fn cr_601_2f_own_reduction_precedes_training_grounds_floor() {
+    use crate::support::{
+        inspect::top_activation,
+        play::{activate, offers_ability, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        permanent::CounterKind,
+    };
+
+    let mut s =
+        five_color_unfunded_setup(&["The Dominion Bracelet", "Gray Ogre", "Training Grounds"]);
+    let bracelet = s.force_permanent_on_battlefield(0, "The Dominion Bracelet");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Training Grounds");
+
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, bracelet, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 11);
+    assert_eq!(s.game().characteristics(ogre).power, 14);
+
+    // The Bracelet's {15} ability drops to {1} before Training Grounds
+    // sees it. Applying Training Grounds first would make it free.
+    assert!(!offers_ability(&mut s, ogre, 0));
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, ogre, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert_eq!(top_activation(&s).paid.total(), 1);
+}
+
+#[test]
+fn cr_601_2f_equip_target_reduction_follows_training_grounds_floor() {
+    use crate::support::{
+        inspect::{card_of, offered_targets, top_activation},
+        play::activate,
+    };
+    use managym::state::{card::CardType, game_object::Target};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Training Grounds",
+        "Goblin Plate Mail",
+        "Dwarven Mauler",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Training Grounds");
+    let equipment = s.force_permanent_on_battlefield(0, "Goblin Plate Mail");
+    let mauler = s.force_permanent_on_battlefield(0, "Dwarven Mauler");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let source = card_of(&s, equipment);
+    s.game_mut().state[source]
+        .types
+        .types
+        .insert(CardType::Creature);
+    s.game_mut().state[source].toughness = Some(1);
+
+    // Training Grounds leaves {2}. Only the Mauler removes the rest.
+    activate(&mut s, equipment, 0);
+    assert_eq!(offered_targets(&s), [Target::Permanent(mauler)]);
+    assert!(s.choose_target(Target::Permanent(mauler)));
+    assert_eq!(top_activation(&s).paid.total(), 0);
+}
+
+#[test]
+fn cr_601_2f_kili_offers_a_free_alternative_only_for_the_first_equip() {
+    use crate::support::{
+        inspect::{mode_labels, top_activation},
+        play::{activate, choose_mode, offers_ability, settle},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_unfunded_setup(&["Kíli the Resourceful", "My Precious", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Kíli the Resourceful");
+    let precious = s.force_permanent_on_battlefield(0, "My Precious");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().state.players[0].enduring_story = true;
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, precious, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert_eq!(mode_labels(&s), ["Pay {2}, Pay 2 life", "Pay {0}"]);
+    choose_mode(&mut s, 1);
+    let paid = &top_activation(&s).paid;
+    assert_eq!((paid.total(), paid.life()), (0, 0));
+    settle(&mut s);
+
+    s.set_player_mana_pool(0, "");
+    assert!(!offers_ability(&mut s, precious, 0));
+}
+
 fn setup_shivan_with_mountains(seed: u64, mountain_count: usize) -> Scenario {
     let mut s = Scenario::new(
         deck_of("Mountain", "Shivan Dragon"),
