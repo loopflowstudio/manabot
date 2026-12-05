@@ -9,8 +9,8 @@
    - Collection-vs-learner parity passes before and after fused Adam for both `encoder in ("gru", "transformer")` × `card_frames in (False, True)` on CPU float32 (`atol=2e-6`) and CUDA BF16 (`atol=2e-3`), with zero nonfinite gradients or rejected steps.
 2. **Controlled 2×2 training on one shared Blackwell (`rp-pro6000-s8`, USD 20 cap):**
    - All 8 runs — `{gru, transformer} × {card_frames=False, card_frames=True} × 2 seeds` — complete on the shared `rp-pro6000-s8` template under USD 20 total paid spend, with verified training health guards (`rejected_steps == 0`, `nonfinite_count == 0`, `behavior_log_ratio_selected_abs_max < 0.2`, `unreadable` rate `< 0.01`). The USD 20 limit covers the paid smoke too. Cleanup means this study's slots are released and the launcher's settled spend is recorded; the shared machine's deletion is checked only once its last tenant (possibly another Task) leaves.
-3. **Replay-verified TLA + FDN zero-shot scoring (local CPU / `mini-r2`, USD 0):**
-   - All 4 arms (both seeds) are scored with zero failed Command replays across 64 deck-disjoint held-out TLA deals (`u200` early + endpoint equal-update & equal-time, H2H and vs `native-v4`, plus own `u50` sanity) and 64 held-out FDN zero-shot deals (`experiments/data/mtg540/pools-v1/corpus.json`).
+3. **Replay-verified TLA + FDN zero-shot scoring (CPU, USD 0):**
+   - All 4 arms (both seeds) are scored with zero failed Command replays across 64 deck-disjoint held-out TLA deals (`u200` early + endpoint equal-update & equal-time, H2H and vs `native-v4`, plus own `u50` sanity) and 64 held-out FDN zero-shot deals (`experiments/data/mtg540/pools-v1/corpus.json`), apart from the named TLA exception below.
 4. **Report, ledger, and architecture recommendation:**
    - `experiments/reports/tla_scene_encoder_2x2.md` commits its pre-scoring hypothesis before any scored run and records full throughput (`s/upd`, `ms/row`, phase medians), 95% whole-deal bootstrap CIs, per-seed and pooled tables, and a clear architecture recommendation for `SceneConfig.encoder` and `SceneConfig.card_frames`.
    - `experiments/ledger.tsv` records the measured Transformer and `card_frames` contrasts and the **directed default (2026-12-05): modernized Transformer, `card_frames=False`** for both `SceneConfig` and direct `ScenePolicy()`, with its supporting evidence and uncertainty. The pre-registered promotion rule is reported only as a historical comparator, as far as its inputs allow; no code selects the default (ml-research direction: no frozen switch rules, bring a best guess for approval).
@@ -183,7 +183,7 @@ class JaggedPrograms[A](NamedTuple):
 
 - **Blackwell (`rp-pro6000-s8`, 16 vCPU, 64 GB RAM, 95 GiB VRAM, 8 slots):** per-slot ceiling ≤ 8 GB host RAM, ≤ 11 GiB VRAM, `workers=2, threads=1`.
 - **Paid budget:** strict USD 20 cap across smoke + 8 runs (`etude limit set tla_scene_encoder_2x2 --max-usd 20`).
-- **Local M4 Max / `mini-r2` scoring:** CPU float32 only (`USD 0`). The four-worker equal-time resume measured 13.88 GiB peak RSS. Check host headroom before resuming and never run full-size training locally.
+- **Scoring is sealed.** The four-worker equal-time resume measured 13.88 GiB peak RSS. Use the sealed readout for review. Do not run `score_endpoint.py` or start `etude.eval.worker` processes. Keep remaining checks lightweight and single-worker, with broad suites left to CI.
 - **Numerical parity:** CPU float32 `atol=2e-6`, CUDA BF16 `atol=2e-3` (accommodating standard BF16 rounding; zero NaN/Inf/rejected steps).
 
 ## Security and privacy
@@ -206,33 +206,37 @@ class JaggedPrograms[A](NamedTuple):
 
 ## Review targets (concept review at fd5fd1fa48, covering 64e7b6478a..44168133ee)
 
-Met and closed: fresh defaults Transformer/frames-off with GRU reopen and stock-Transformer refusal (`c2c4c9334e`); shared `CastPrice` in `play.rs` (`c22bf78058`, Iroh + cast oracle passed; Engine Budget comparison left to CI); main integrated through `64e7b6478a`. The old "finish 40939 at 300 s" target was falsified by the probe and is replaced by the exception above. The next review passes when:
+Met and closed: fresh defaults Transformer/frames-off with GRU reopen and stock-Transformer refusal (`c2c4c9334e`); shared `CastPrice` in `play.rs` (`c22bf78058`, Iroh + cast oracle passed; Engine Budget comparison left to CI); main integrated through `53d535a912`. The old "finish 40939 at 300 s" target was falsified by the probe and is replaced by the exception above. Review against these checks:
 
-1. **Every scheduled deal except 40939 has a scored four-leg result.** Equal time is complete except 40939 and FDN is complete including its separate 40939. From the pinned writer archive, finish equal-update (1,280 entries) and own-u50 (128). Confirm 40939 as the only unscored deal (both TLA occurrences, invalid leg 2). No timeout retries. Record every score's supplying environment and identify any new invalid deals or failed replays.
+1. **Every scheduled deal except 40939 has a scored four-leg result.** Sealed coverage is u200 1,024/1,024, equal time 1,279/1,280, equal update 1,279/1,280, FDN 1,152/1,152, own-u50 128/128. The readout records the supplying run and environment for each score. Only the two TLA entries for 40939 are unscored (same match, timed-out leg 2), with zero failed Command replays. The independent FDN 40939 scored.
 2. **One reading of playing strength.** Closed in `a66880ac14`. Etude shows training curves only, and the study report gives the reader's complete-deal tables, coverage, and source. The test uses a complete deal and the three-leg counterexample that Etude's game-row curve would score at 1/3.
 3. **No active winner selection.** Closed in `a66880ac14`. The reader emits paired estimates, coverage, the historical 98.33% interval and FDN delta, and the equal-time common-opponent contrast (frames off: +3.52 pp [−0.20, +7.43]). Original preregistration and earlier readouts are preserved.
 4. **The report answers the question.** `experiments/reports/tla_scene_encoder_2x2.md` gives per-seed and pooled (where eligible) equal-time and equal-update H2H for all six pairs, vs `native-v4`, frames interaction, FDN zero-shot endpoint and own-u50, with the 40939 exception and its affected cells named; how the historical rule fared; and the directed Transformer/frames-off default with evidence and uncertainty. `experiments/ledger.tsv` matches.
 5. **Synced before publication.** Synced through `53d535a912` in `3779117c0b`, with both the prepared/phased and Iroh Scene tests. Keep the writer archive regardless of later syncs.
 
-## Next pass
+## Handoff to ml-review
 
-**Pass 9** — finish equal-update and own-u50 on the pinned writer archive.
-FDN is complete and recorded in `e22cd8898c`. Run `score_endpoint.py
---stage equal-update --stage own-u50` using the pass 7 scoring command and pass 8 overlay in
-`.lf/scratch/questions.md`. Keep four workers, Torch CPU float32,
-`OMP_NUM_THREADS=1`, USD 0 and the same amended fingerprint. Do not rerun
-the equal-time panel or retry a delivered timeout. Preserve any new invalid
-deal by identity and revisit the exception if it recurs outside 40939.
-Regenerate `readout-300s.json` and `tables-300s.md` via the corrected reader,
-replace the interim tables and finish the equal-update and own-u50 interpretation
-in `experiments/reports/tla_scene_encoder_2x2.md` and the ledger. The final check
-is that every expected score has four replay-verified legs except the
-explicit TLA exception. What remains to learn is the equal-update strength
-and own-u50 progress.
+No implementation pass remains. Review the final tables, interpretation and
+receipts in `experiments/reports/tla_scene_encoder_2x2.md` and the standing
+choices in `experiments/ledger.tsv` against the sealed `readout-300s.json`
+and `tables-300s.md` under `.runs/tla-scene-encoder-2x2/`. The equal-update
+frames-off duel favors the Transformer in both seed point estimates
+(51.76% [48.44, 54.88] pooled), while the equal-time duel is near-even.
+Every arm gained against its own u50 checkpoint on the small panel.
+The directed Transformer/frames-off default is in place. Accepting the
+explicit TLA exception stays with ship-review.
+
+Closeout checks from `d092a8ed97`: the report tables and receipt counts
+match the sealed JSON and Markdown (0.05 s), the public API snapshot matches
+(3.45 s), and nine single-worker docs, package-boundary, Scene checkpoint
+and Etude display checks passed (3.22 s pytest, 6.89 s elapsed). The
+exact-base verifier preview selected a native dev-wheel build for the
+report path. No build was needed for the prose-only closeout. Leave that
+integration gate and Engine Budget to CI.
 
 ## Deferred findings
 
-- **Full-panel demand vs 40939 exception (for ship-review, a person decides):** the original "every scheduled score" requirement cannot be met under the declared environments. Recommended: close with the explicit exception once all other deals finish.
+- **Full-panel demand vs 40939 exception (for ship-review):** every other score is sealed. Recommend closing with the explicit exception rather than changing the declared environments.
 - **Why 40939 runs so long** (same 527-action prefix, unequal wall time; receipts cannot tell a long game from a loop): File Task only if another deal reproduces it; an engine/policy investigation needs separate evidence.
 
 - **Rust exclusion revisited (for ship-review):** the Exclusions bar on `managym` changes is lifted for the Scene cast projection only, because two real arms stopped inside it. Alternative passed over: File Task and wait on MTG-699 — it would leave this study unable to run.
@@ -250,4 +254,4 @@ and own-u50 progress.
 - **Pass 7** (`7307c8724e`…`fdbea6062d`): synced `64e7b6478a`; shared cast terms; Transformer/frames-off defaults; arena-scoped resumable 300 s readout. 300 s probe on 40939: leg 2 timed out at 309.34 s after 527 decisions matching the 120 s prefix; all four recordings replay (772 decisions). Readout coverage: u200 1,024/1,024, equal-time 1,022/1,280, equal-update 127/1,280, FDN 0/1,152, own-u50 0/128.
 - **Pass 8** (`a66880ac14`, `6085c76909`): one complete-deal readout, no automated winner, main synced through `3e8d6020e2` with both native Scene tests; equal-time complete except 40939, with a 49.61% [46.48, 52.54] frames-off duel and +3.52 pp [−0.20, +7.43] against the common opponent. Both comparisons inform the directed default and neither establishes a strength win. FDN sealed 231/1,152 deals (including its separate 40939) and stopped cleanly with 921 still pending. Equal-update and own-u50 remain at 127/1,280 and 0/128.
 - **Pass 9 FDN** (`e22cd8898c`): 1,152/1,152, zero failed Command replays. Frames-off Transformer scored 52.54% [49.02, 56.05] in the direct GRU duel and +2.34 pp [−1.56, +6.05] vs native-v4. With frames on, the common-opponent delta reversed to −5.27 pp [−9.18, −1.56].
-- Scorer path: `.lf/scratch/mtg-737/score_endpoint.py` and `read_comparison.py` (run commands in the pass-6 notes of commit `5dc776d01e`'s plan). For checkpoints from `67a7280ce8`, use that revision's engine and catalog.
+- **Pass 9 closeout:** sealed equal-update run `ab2c84d7f832` supplied 1,152 entries and own-u50 run `2d3e17d3c2f9` supplied 128. Both used the amended TLA environment. The final readout accounts for 4,862 scored and two invalid scheduled entries.
