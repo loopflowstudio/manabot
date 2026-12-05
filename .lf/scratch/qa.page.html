@@ -1,54 +1,61 @@
-<h1>MTG-726 QA: play-from-another-zone permissions</h1>
-<p>QA used the debug extension of <code>ca55b1fdfe</code> to play seeded permission-heavy games through the <code>managym</code> API, play an imported Academy matchup through turn 11 in the browser, cast Quilled Greatwurm in a constructed position, and replay the Academy fixtures.</p>
+<h1>MTG-746 QA: double-faced copy hosts no longer break the policy input</h1>
+<p>I built debug extensions of the branch (<code>dfc860fd68</code>) and of its merge base (<code>31a2adc5c3</code>) and ran the same scripts on both. In a debug build, <code>TokenWriter::into_rules_tokens</code> panics on any program token outside the vocabulary, so every scenario also checks that guard. Every decision went through v11 <code>ActorCritic.prepare</code>. The sweep and the training run also read the Scene rows.</p>
 
-<h2>1. Permission-heavy games through Python (debug build)</h2>
-<p>200 seeded games: one copy of each of the 26 permission cards from the parity driver plus seven of each basic, against Gray Ogre/Mountain. A basic of each color was put onto the battlefield at first main, and a permission offer was chosen 70% of the time.</p>
-<pre>23,958 decisions, 30 s, 0 exceptions, 0 debug_assert panics
-offers by play_route: 1:109 2:157 3:141 4:137 5:176 6:923 7:132 8:512 10:57 11:61 12:404</pre>
-<p>Sample labels a player sees:</p>
-<pre>2  Cast Quilled Greatwurm from hand without paying its mana cost      (Omniscience)
-3  Cast Hama, the Bloodbender from library                           (Vizier)
-4  Cast Think Twice with printed flashback
-5  Cast Firebending Lesson with granted flashback                    (Iroh)
-6  Cast Dwarven Reinforcements using foretell for {1}{R}
-6  Cast Gandalf, Goblins' Bane from exile on an adventure for {2}{R}
-7  Cast Azula, Cunning Usurper using Muldrotha, the Gravetide (object 37, Creature for this turn)
-8  Cast Gray Ogre from exile with a stash counter                    (Tinybones)
-10 Cast Brinebound Gift with disturb for {W}{U}
-11 Cast Muldrotha, the Gravetide from library                        (Cemetery Illuminator)
-12 Play Island from among the cards exiled with Hauken's Insight</pre>
+<h2>1. The reported case: Mirrorhall Mimic copies Stitched Assistant and exploits itself</h2>
+<p>This is a forced board through the public <code>managym</code> API. Mirrorhall Mimic is in hand with six Islands, and the opponent has Stitched Assistant. I cast it, copied the Assistant and sacrificed the copy to its own exploit.</p>
+<pre>== base
+FAIL  'Stitched Assistant': PanicException: runtime program tokens outside the policy vocabulary: (7, 0x0000060e)
+== branch
+OK    'Stitched Assistant': steps=['PriorityCastSpell', 'ChooseTarget', 'SelectCard'] now=Scry
+      mimic_card=[('Mirrorhall Mimic', 'Graveyard')]</pre>
 
-<h2>2. Route 9: Quilled Greatwurm from the graveyard</h2>
-<p>Random games never reached it, so I built the board: eight Greatwurms in hand, a Gray Ogre with six +1/+1 counters and seven Forests. Cleanup discarded one Greatwurm to hand size, and on the next turn:</p>
-<pre>OFFER turn 3 ['Cast Quilled Greatwurm from graveyard by removing 6 counters']
-after: ['Gray Ogre', 'Quilled Greatwurm'] [('Gray Ogre', {})]</pre>
-<p>The discard to maximum hand size and the counter-removal cost both work.</p>
+<h2>2. Other hosts and targets, leaving play by exploit, destruction or the legend rule</h2>
+<pre>== base
+FAIL  Mirrorhall Mimic copies Stitched Assistant (exploit): PanicException: ... (7, 0x0000060e)
+FAIL  Mirrorhall Mimic copies Stitched Assistant (destroy): PanicException: ... (7, 0x0000060e)
+OK    (the other nine)
+== branch
+OK    Mirrorhall Mimic copies Stitched Assistant (exploit): graveyard=['Mirrorhall Mimic']
+OK    Mirrorhall Mimic copies Stitched Assistant (destroy): graveyard=['Mirrorhall Mimic']
+OK    Mirrorhall Mimic copies Delver of Secrets (exploit)
+OK    Mirrorhall Mimic copies Delver of Secrets (destroy): copy=Delver of Secrets -&gt; moved to graveyard
+OK    Mirrorhall Mimic copies Cecil, Dark Knight (exploit)
+OK    Mirrorhall Mimic copies Cecil, Dark Knight (destroy): copy=Cecil, Dark Knight -&gt; moved to graveyard
+OK    Mirrorhall Mimic copies Gray Ogre (destroy): copy=Gray Ogre -&gt; moved to graveyard
+OK    Mirrorhall Mimic copies Glasspool Mimic (destroy)
+OK    Glasspool Mimic copies Stitched Assistant (destroy): copy=Stitched Assistant -&gt; moved to graveyard
+OK    Glasspool Mimic copies Delver of Secrets (destroy): copy=Delver of Secrets -&gt; moved to graveyard
+OK    Glasspool Mimic copies Cecil, Dark Knight (destroy): legend rule put the copy in the graveyard</pre>
+<p>Only the single-faced target failed on base in these forced boards. The DFC targets already passed there, so this run shows they still pass, not that the branch fixed them.</p>
 
-<h2>3. Academy in the browser</h2>
-<p>Ran <code>./scripts/play</code> with the debug module loaded (<code>ACADEMY_PLAY_READY</code> named the checkout's <code>.so</code>). Imported a Think Twice / Recoup / Dwarven Reinforcements / Gandalf / Brine Comber deck against Gray Ogres, then picked Passive and auto mana payment. A Playwright script clicked offer rows, preferring permission offers, for 6 minutes (turn 11). It saw no page errors and no console errors.</p>
-<p>Offers picked, in order: Foretell Dwarven Reinforcements → Gandalf from exile on an adventure for {2}{R} → Dwarven Reinforcements using foretell for {1}{R} → Think Twice → Think Twice with printed flashback → Recoup → Recoup with printed flashback.</p>
-<p>The same Think Twice in the graveyard shows two separate casts: printed flashback, and Gandalf's grant for {1}{U}. Both appear in the tray.</p>
-<img src="qa/offer-4.png" alt="Decision panel offering Think Twice with printed flashback and using Gandalf" width="900">
-<p>After the cast, the stack shows Think Twice with its <em>flashback</em> badge, and the graveyard count drops from 2 to 1:</p>
-<img src="qa/after-4.png" alt="Think Twice on the stack with a flashback badge" width="900">
-<p>Earlier offers (adventure, foretell):</p>
-<img src="qa/offer-1.png" alt="Adventure offer" width="440"> <img src="qa/offer-2.png" alt="Foretell offer" width="440">
+<h2>3. Seeded random games with copy-heavy decks</h2>
+<p>Both seats played 9 Island, 8 Swamp, 4 Mirrorhall Mimic, 4 Glasspool Mimic, 3 Skull Skaab (Zombie tokens), 4 Stitched Assistant, 4 Delver of Secrets, 2 Cecil, Dark Knight and 2 Gray Ogre, with uniform-random actions.</p>
+<table>
+<tr><th>Run</th><th>Base</th><th>Branch</th></tr>
+<tr><td>300 games (seeds 1000–1299), v11 prepare</td><td>68 panics (64 × id <code data-no-check>0x0000060e</code>, 4 × <code data-no-check>0x0000018a</code>)</td><td>0 failures; 67,689 decisions; 96 frames with <code>copy overrides faces</code></td></tr>
+<tr><td>150 games (seeds 2000–2149), v11 prepare + Scene rows</td><td>33 panics</td><td>0 failures; 34,546 decisions; 43 copy frames</td></tr>
+</table>
 
-<h2>4. Academy fixture replay</h2>
-<p><code>uv run --extra dev python scripts/refresh_academy_fixtures.py</code> replayed every recorded Command to its expected decision. All digests held. The only diff was fresh random <code>match_id</code>/<code>frame_hash</code> values in <code>choice-navigation-opening-v1.json</code>, which the script writes on every run. I restored the file.</p>
+<h2>4. Self-play training through <code>etude train</code></h2>
+<p>I copied <code>manabot/recipes/local.py</code> into <code>.runs/qa746/recipes/mimic_local.py</code> with the deck above for both seats. It ran 6 updates on CPU with 4 streams and 64 transitions.</p>
+<pre>branch: outcome {"state":"finished"}; policies 00000000/3/6 written; 24 games
+base:   exit=1
+  File ".../managym/recording.py", line 2150, in _step
+    self.native.step_into_buffers(actions, active)
+pyo3_runtime.PanicException: runtime program tokens outside the policy vocabulary: (7, 0x0000060e)</pre>
 
-<h2>What works now</h2>
-<p>Every play route code (1–12) offers and resolves without debug assertions. Labels read as before. Academy's tray, stack badge and history follow the casts.</p>
+<h2>5. Existing checkpoints</h2>
+<p><code>tests/model/test_pinned_pilot.py</code> and the new <code>tests/model/test_copy_override_vocabulary.py</code> pass on the fresh HEAD debug extension. The pinned pilot reads the fixed engine output with no new vocabulary and no rebinding.</p>
 
-<h2>Not reached</h2>
+<h2>Outcome</h2>
 <ul>
-<li>Disturb, Omniscience, Muldrotha and Hauken's Insight in the Academy browser itself. They were covered through Python on the same engine path.</li>
-<li>Release benches and the 500-seed native parity run. Earlier passes did those (see <code>.lf/scratch/mtg-726-parity/README.md</code>), and the host load average was above 110.</li>
+<li><b>Works now:</b> the reported crash, LKI after exploit and after destruction, the Scene read during random play, and self-play training on copy-heavy decks. The branch had no failures in any run; base failed in each of the reported shapes.</li>
+<li><b>Not reached here:</b>
+  <ul>
+    <li>The <code>fra-vow@40903</code> and <code>curriculum-s2-vow@40902</code> checkpoints are not on this machine. The pinned pilot stands in for them.</li>
+    <li>A duration <code>BecomeCopy</code> of a token, and copies of face-down or renamed creatures, are not reachable from these decks. Only the Rust tests on the branch cover them.</li>
+    <li>I did not play the Academy browser table. Its live decisions go through the same Scene read that the sweep checked.</li>
+  </ul>
+</li>
+<li><b>Still wrong:</b> nothing found. Nothing needed fixing during QA.</li>
 </ul>
-
-<h2>Still wrong, worst first (all pre-existing; the parity runs match the base's labels)</h2>
-<ol>
-<li><strong>"Cast Gray Ogre using permission 1 for {3}"</strong>: a grant with no <code>origin</code> (the linked-exile grants from Hama and Azula) falls back to <code>permission {key+1}</code> in <code>managym/src/flow/action.rs</code>. A player can't tell where it came from. This Task keeps labels unchanged, so I didn't fix it here.</li>
-<li>Labels expose object ids: "using Muldrotha, the Gravetide (object 37, Creature for this turn)" and "Cast Peer Review from Prudent Fateseer (object 48)".</li>
-<li><code>refresh_academy_fixtures.py</code> churns <code>choice-navigation-opening-v1.json</code> with random match ids on every run.</li>
-</ol>
