@@ -47,7 +47,7 @@ from managym.recording import ScalarCapture, read_record
 from managym.replay import walk
 
 if TYPE_CHECKING:
-    from manabot.backends.inference import PolicyEvaluator
+    from manabot.policy.inference import PolicyEvaluator, V11Policy
     from manabot.sim.search.mirror_tree import Leaf
     from managym.search import FloatArray
 
@@ -103,7 +103,7 @@ def filtered(p: FloatArray, rule: Interior) -> FloatArray:
 def choose(
     arm: Arm,
     config: Setting,
-    model: PolicyEvaluator,
+    model: PolicyEvaluator[V11Policy],
     env: managym.Env,
     obs: managym.Observation,
     seed: int,
@@ -133,7 +133,7 @@ def choose(
     def forward(batch: managym.ObservationBatch) -> tuple[np.ndarray, np.ndarray]:
         nonlocal rows, forwards, inference
         start = perf_counter()
-        result = model.forward(model.policy.prepare(batch, inference=True))
+        result = model.forward(model.prepare(batch))
         inference += perf_counter() - start
         rows += batch.batch_size
         forwards += 1
@@ -152,7 +152,7 @@ def choose(
     entropy = float(-(prior @ np.log(prior)) / np.log(len(prior)))
     gate = config.flat_gate if arm == "flat" else "confidence"
     skip = (gate == "confidence" and prior.max() >= 0.98) or (
-        gate == "floor" and np.count_nonzero(prior >= 0.01) <= 1
+        gate == "floor" and np.count_nonzero(prior >= config.flat_floor) <= 1
     )
     floor = config.flat_floor if arm == "flat" else 0
     base, actions = restrict_prior(prior, floor)
@@ -325,8 +325,6 @@ def play_deal(match: Match[ArchitectureDeal], out: Path) -> Result:
         checkpoint.path,
         deal.precision,
         device=device,
-        bucketed_shapes=True,
-        live_tokens=True,
     )
     if (
         model.policy.value_semantic != "signed_outcome"
