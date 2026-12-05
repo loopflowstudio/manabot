@@ -811,6 +811,9 @@ trace driver and counter comparisons are in `.cache/mtg711-perf/slice15/`.
 
 All 121 debug payment tests and the layer binding oracle passed (1.115 s).
 The FIN debug fixture reached its choices at every size (0.167 s).
+On `15c2033f7a`, `uv run --no-sync python scripts/verify_plan.py run --base
+67d23fcc9e` passed in 1,061.623 seconds (3 conformance, 354 rules, 2,596
+card, 40 vector and 235 Python tests).
 
 ## Review targets
 
