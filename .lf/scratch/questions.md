@@ -1641,3 +1641,15 @@ arena-readout fixtures and Transformer save/resume passed 13 tests in
 off/on) passed in 5.09 s. The `experiments.scene_mode_binding` baseline
 fixture ran in 9.26 s at 587 MiB peak RSS. No scoring or test process was
 left running.
+
+## MTG-737 realign after pass 7 (concept review fd5fd1fa48)
+
+- **Open for ship-review (a person decides):** close the study with deal 40939
+  (`gru-frames@73702` vs `native-v4`, leg 2) as an identified unscored deal,
+  since it timed out at both 120 s and 300 s on the same action prefix. Taken
+  in the plan as the recommended direction so the remaining deals finish;
+  alternative passed over: a third, separately declared scoring protocol.
+- **Taken:** remove `promotion()`/`chosen` from the active reader; report the
+  pre-registered rule as a historical comparator only (ml-research direction
+  against frozen switch rules). The directed Transformer/frames-off default
+  stands on its own evidence.
