@@ -35,7 +35,6 @@ use crate::{
         card::{
             ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardType, Keyword,
             PrintedCharacteristics, ProhibitedAction, SpellProfile, StaticAbility,
-            TargetCostReduction,
         },
         effect::{CopyException, Modification},
         game_object::{AbilitySource, CardId, Object, ObjectId, PermanentId, PlayerId, Target},
@@ -706,7 +705,7 @@ impl Game {
     /// The zone `object` is cast from: where it is while its costs are
     /// paid (CR 601.2h precedes the move of CR 601.2i), or the zone a spell
     /// already on the stack left.
-    fn casting_zone(&self, object: ObjectId) -> ZoneType {
+    pub(super) fn casting_zone(&self, object: ObjectId) -> ZoneType {
         match self.state.zones.zone_of(object) {
             Some(ZoneType::Stack) | None => self
                 .spell_on_stack(object)
@@ -795,130 +794,6 @@ impl Game {
             }
         }
         Some(cost)
-    }
-
-    /// CR 601.2f: price the announced obligations. Before targets are chosen,
-    /// a target-dependent reduction applies if a candidate would earn it.
-    pub(crate) fn effective_spell_cost(
-        &self,
-        player: PlayerId,
-        object: ObjectId,
-        cast: CastChoices,
-        targets: Option<&[Target]>,
-    ) -> Option<ManaCost> {
-        let cost = self.unpriced_spell_cost(object, cast)?;
-        let hybrid = cast.hybrid.unwrap_or_default();
-        if cost.hybrid_options(hybrid.count()).is_some() {
-            return None;
-        }
-        let cost = if hybrid.count() > 0 {
-            cost.with_announced_hybrid(hybrid.count(), hybrid.mana)
-        } else {
-            cost
-        };
-        Some(self.price_spell_cost(player, object, cast, targets, cost))
-    }
-
-    pub(super) fn price_spell_cost(
-        &self,
-        player: PlayerId,
-        object: ObjectId,
-        cast: CastChoices,
-        targets: Option<&[Target]>,
-        mut cost: ManaCost,
-    ) -> ManaCost {
-        let card_ref = cast.spell(&self.state[object]);
-        if self.layer_board().static_kinds.spell_cost_increase {
-            self.for_each_functioning_static(None, |source, ability| {
-                if let StaticAbility::SpellsCostMore {
-                    who,
-                    predicate,
-                    mana,
-                } = ability
-                {
-                    if who.includes(source.controller, player)
-                        && cast.matches_spell(self, object, predicate, Asker::Source(source.object))
-                    {
-                        cost = cost.plus(mana);
-                    }
-                }
-            });
-        }
-        for ability in self.functioning_object_statics(object) {
-            let count = match ability {
-                StaticAbility::CostsLess { amount, condition } => {
-                    if condition.as_ref().is_some_and(|condition| {
-                        !self.check_source_condition(condition, player, object)
-                    }) {
-                        continue;
-                    }
-                    self.bound_value(amount, player, Some(object), None).max(0) as usize
-                }
-                _ => continue,
-            };
-            cost = cost.reduced_generic(u8::try_from(count).unwrap_or(u8::MAX));
-        }
-        if let Some(reduction) = card_ref.cost_reduction_if_targets() {
-            let amount = match targets {
-                Some(targets) => {
-                    self.target_reduction(reduction, Asker::Source(object), targets.iter().copied())
-                }
-                None => self.target_reduction(
-                    reduction,
-                    Asker::Source(object),
-                    card_ref
-                        .target_requirements()
-                        .iter()
-                        .flat_map(|requirement| {
-                            self.legal_spell_targets(player, object, card_ref, requirement)
-                        }),
-                ),
-            };
-            cost = cost.reduced_generic(amount);
-        }
-        // CR 601.2h: any-type spending applies to the total cost, once
-        // additional costs and reductions are settled (CR 601.2f): Tinybones's
-        // stash, an exact grant's permission, or a static ability.
-        let mut spending = cast
-            .route
-            .and_then(|route| self.resolve_play_permission(object, route))
-            .and_then(|permission| permission.terms.spending);
-        self.for_each_functioning_static(Some(player), |source, ability| {
-            if let StaticAbility::SpendAnyManaToCast(predicate) = ability {
-                if cast.matches_spell(self, object, predicate, Asker::Source(source.object)) {
-                    spending = Some(ManaSpending::AnyType);
-                }
-                return;
-            }
-            if let StaticAbility::SpellsFromOutsideHandCostLess(amount) = ability {
-                if self.casting_zone(object) != ZoneType::Hand {
-                    cost = cost.reduced_generic(*amount);
-                }
-                return;
-            }
-            if let StaticAbility::SpellsCostLessMana(reduction) = ability {
-                cost = cost.reduced_by(reduction);
-                return;
-            }
-            let StaticAbility::SpellsCostLess(reduction) = ability else {
-                return;
-            };
-            if cast.matches_spell(
-                self,
-                object,
-                &reduction.predicate,
-                Asker::Source(source.object),
-            ) && self.check_source_condition(&reduction.condition, player, source.object)
-            {
-                let generic =
-                    self.spell_cost_value(&reduction.generic, player, source.object, card_ref);
-                cost = cost.reduced_generic(u8::try_from(generic.max(0)).unwrap_or(u8::MAX));
-            }
-        });
-        match spending {
-            Some(spending) => cost.spent_as(spending),
-            None => cost,
-        }
     }
 
     /// The choices of a land play (`land`) or a cast of `profile` through
@@ -1736,87 +1611,6 @@ impl Game {
         }
     }
 
-    pub(crate) fn target_reduction(
-        &self,
-        reduction: &TargetCostReduction,
-        asker: Asker<'_>,
-        targets: impl Iterator<Item = Target>,
-    ) -> u8 {
-        targets
-            .filter_map(|target| match target {
-                Target::Permanent(id)
-                    if self.permanent_matches_predicate(id, &reduction.predicate, asker) =>
-                {
-                    let count = reduction
-                        .per_counter
-                        .map_or(1, |kind| self.live_permanent(id).counters.get(kind));
-                    Some(
-                        reduction
-                            .generic
-                            .saturating_mul(u8::try_from(count).unwrap_or(u8::MAX)),
-                    )
-                }
-                _ => None,
-            })
-            .max()
-            .unwrap_or(0)
-    }
-
-    /// Whether `player`'s activation of `ability` is priced by its targets
-    /// (CR 601.2f, 602.2b): its own "costs less if it targets" reduction, or
-    /// an equip ability while they control a creature that makes equipping
-    /// it cheaper.
-    pub(crate) fn activation_priced_by_targets(
-        &self,
-        player: PlayerId,
-        ability: &ActivatedAbilityDefinition,
-    ) -> bool {
-        ability.target_cost_reduction.is_some()
-            || ability.equip
-                && self.with_layer_board(|board| board.play_rules[player.0].equip_target_reduction)
-    }
-
-    /// The generic mana `player`'s activation of `ability` takes off for
-    /// `targets`: its own target reduction plus, for an equip ability, what
-    /// a targeted creature they control takes off equipping it.
-    pub(crate) fn activation_target_reduction(
-        &self,
-        player: PlayerId,
-        ability: &ActivatedAbilityDefinition,
-        asker: Asker<'_>,
-        targets: impl Iterator<Item = Target> + Clone,
-    ) -> u8 {
-        let own = ability
-            .target_cost_reduction
-            .as_ref()
-            .map_or(0, |reduction| {
-                self.target_reduction(reduction, asker, targets.clone())
-            });
-        if !ability.equip
-            || !self.with_layer_board(|board| board.play_rules[player.0].equip_target_reduction)
-        {
-            return own;
-        }
-        let equip = targets
-            .filter_map(|target| match target {
-                Target::Permanent(id) if self.live_permanent(id).controller == player => {
-                    Some(self.with_layer_view(id, |view| {
-                        view.static_abilities
-                            .iter()
-                            .map(|ability| match ability {
-                                StaticAbility::EquipTargetingThisCostsLess(generic) => *generic,
-                                _ => 0,
-                            })
-                            .fold(0u8, u8::saturating_add)
-                    }))
-                }
-                _ => None,
-            })
-            .max()
-            .unwrap_or(0);
-        own.saturating_add(equip)
-    }
-
     /// With a target-dependent reduction, a choice that would leave the
     /// spell's total cost unpayable is not offered (CR 601.2f-h).
     pub(crate) fn target_leaves_cost_payable(
@@ -1827,12 +1621,7 @@ impl Game {
         chosen: &[Target],
         target: Target,
     ) -> bool {
-        if cast
-            .spell(&self.state[object])
-            .cost_reduction_if_targets()
-            .is_none()
-            && cast.additional_cost.is_none()
-        {
+        if !self.spell_priced_by_targets(object, cast) && cast.additional_cost.is_none() {
             return true;
         }
         let targets: Vec<Target> = chosen.iter().copied().chain([target]).collect();
@@ -2146,40 +1935,6 @@ impl Game {
         }
     }
 
-    /// CR 606.5 combines the printed symbol, additional loyalty costs and
-    /// continuous modifiers into one signed cost. This is its offset at any X.
-    pub(super) fn loyalty_cost_adjustment(
-        &self,
-        player: PlayerId,
-        source: ActivationSource,
-        ability: &ActivatedAbilityDefinition,
-    ) -> i32 {
-        let source_counters = |cost: Option<(CounterKind, u16)>| {
-            cost.filter(|(kind, _)| *kind == CounterKind::Loyalty)
-                .map_or(0, |(_, count)| i32::from(count))
-        };
-        let additional =
-            source_counters(ability.add_counters()) - source_counters(ability.remove_counters());
-        let ActivationSource::Permanent(source) = source else {
-            return additional;
-        };
-        additional
-            + self.with_layer_board(|board| {
-                let adjustment = board.play_rules[player.0].loyalty_adjustment;
-                if adjustment != 0
-                    && board.get(source).is_some_and(|view| {
-                        view.types
-                            .types
-                            .contains(&crate::state::card::CardType::Planeswalker)
-                    })
-                {
-                    adjustment
-                } else {
-                    0
-                }
-            })
-    }
-
     pub(super) fn can_pay_ability_counters(
         &self,
         player: PlayerId,
@@ -2468,13 +2223,7 @@ impl Game {
             ),
             equip: ability.equip,
         };
-        self.price_activation(
-            player,
-            &mut cost,
-            ability.cost_reduction_per.as_ref(),
-            self.state.object_of(card),
-        );
-        cost
+        self.price_card_activation_cost(player, self.state.object_of(card), ability, cost)
     }
 
     fn begin_activation_targets(
@@ -2570,6 +2319,7 @@ impl Game {
             "attached ability grant must carry an Acquired grant key"
         );
         let id = self.state.id_gen_mut().next_id();
+        self.coverage_activated(id, source_object, ability_index, &ability);
         Ok(ActivatedAbilityOnStack {
             target_req_indices: Vec::new(),
             target_divisions: Vec::new(),
@@ -2623,6 +2373,7 @@ impl Game {
             .ok_or_else(|| AgentError("missing activation source identity".into()))?;
         let source_definition_id = self.state[self.state.object_of(card)].definition_id;
         let id = self.state.id_gen_mut().next_id();
+        self.coverage_activated(id, source_object, ability_index, &ability);
         Ok(ActivatedAbilityOnStack {
             target_req_indices: Vec::new(),
             target_divisions: Vec::new(),

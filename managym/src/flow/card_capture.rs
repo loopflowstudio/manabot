@@ -290,6 +290,7 @@ impl Game {
         snapshot.card_capture = self.card_capture.clone();
         snapshot.committed_choices = self.committed_choices.clone();
         snapshot.statistics = self.statistics.clone();
+        snapshot.ability_coverage = self.ability_coverage.clone();
         snapshot.presentation = self.presentation.clone();
         snapshot.capture_originals = self.capture_originals.clone();
         snapshot.capture_drawing = self.capture_drawing;
@@ -359,6 +360,9 @@ impl Game {
     }
 
     pub(crate) fn capture_resolution(&mut self, frame: &EffectFrame) {
+        if let Some(coverage) = &mut self.ability_coverage {
+            coverage.resolve(frame);
+        }
         // Attribute to the captured physical copy's initial definition. Copy/face
         // changes do not turn this into a count of executed mechanic programs.
         let definition = frame.source().and_then(|source| {

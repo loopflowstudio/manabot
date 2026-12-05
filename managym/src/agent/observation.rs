@@ -1778,6 +1778,7 @@ impl Observation {
         let ids = sides
             .into_iter()
             .flat_map(|player| game.iter_battlefield_including_phased_out(player));
+        let _scan = game.board_scan();
         for (perm_id, characteristics) in game.characteristics_many(ids) {
             let permanent = game.state.permanents[perm_id].as_ref().unwrap();
             self.add_permanent(game, perm_id, permanent, &characteristics, viewer);

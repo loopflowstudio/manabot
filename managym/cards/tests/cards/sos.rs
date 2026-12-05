@@ -544,8 +544,7 @@ fn prepared_copy_survives_only_if_cast_before_its_source_leaves() {
 fn spell_cost_modifiers_read_the_prepared_spell() {
     use crate::support::{inspect::top_spell, play::spend_colorless};
     use managym::state::{
-        ability::Condition,
-        card::{SpellCostReduction, StaticAbility},
+        cost_modification::{CostModification, CostSubject},
         mana::Color,
         predicate::CardPredicate,
     };
@@ -581,16 +580,16 @@ fn spell_cost_modifiers_read_the_prepared_spell() {
     reduced.game_mut().skip_trivial = true;
     reduced.allow_priority_floats();
     let source = card_of(&reduced, laureate);
-    reduced.game_mut().state[source]
-        .statics
-        .push(StaticAbility::SpellsCostLess(SpellCostReduction {
-            predicate: CardPredicate {
+    reduced.game_mut().state[source].statics.push(
+        CostModification::reduce(
+            CostSubject::spells(CardPredicate {
                 colors_any: vec![Color::White],
                 ..Default::default()
-            },
-            condition: Condition::Always,
-            generic: 1.into(),
-        }));
+            }),
+            1,
+        )
+        .into(),
+    );
     assert!(castable(&mut reduced, intent));
     cast_card(&mut reduced, intent);
     if reduced.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {

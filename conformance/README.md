@@ -6,11 +6,16 @@ Current-world (w17) corpora with executable consumers:
   traces must match the per-case `trace_sha256` in
   `evidence-fin-1-core.json`.
   Property and Phase-matrix checks run alongside them
-  (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
+  (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing and
+  [ability coverage fuzzing](../managym/README.md#ability-coverage-fuzzing)).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
-  inspect it with `cargo run --manifest-path managym/Cargo.toml --bin
-  semantic_conformance -- replay <file>`, and re-record an accepted change with
+  inspect a drifted case or any `fuzz`/`coverage` `FailureReceipt` with
+  `cargo run --manifest-path managym/Cargo.toml --bin semantic_conformance -- replay <file>`,
+  and re-record an accepted change with
   `... -- record --root <staged-corpus>` using a copy of the manifest and Phase matrix.
+  A timeout receipt replays its recorded actions under the watchdog's
+  process CPU budget on Unix or wall budget elsewhere. Coverage's partial
+  report names the stopped card and lists untouched front-face keys in `not_run`.
 - `authored-match-w17-v2/` — the authored-match authority receipt
   (`conformance.authored_match_receipt`, `scripts/generate_authored_match_receipt.py`).
   Its declared policy uniformly chooses strategic offers and explicitly uses
@@ -26,11 +31,33 @@ recorded them, with no active verifier script):
   historical Academy public-commitment parity receipts.
 
 The active `fin-1-core` receipts bind the catalog with the first Final
-Fantasy cohort and the turn-history fields it reads. All 14 semantic cases
-retain their command counts (2,810 total) and outcomes; only trace, state and
-content digests moved. The authored Academy match retains its 174 Commands and
-winner, and live, headless and persisted replay agree across 1,050 viewer
-comparisons; definition ids shifted with the name-ordered catalog.
+Fantasy cohort and the turn-history fields it reads, on top of the
+`library-reveal-shuffle-boundaries` engine. All 14 semantic cases retain their
+command counts (2,810 total) and outcomes; only trace, state and content
+digests moved. The authored Academy match retains its 174 Commands and winner,
+and live, headless and persisted replay agree across 1,050 viewer comparisons;
+definition ids shifted with the name-ordered catalog.
+
+The `library-reveal-shuffle-boundaries` receipts bind the engine after
+library cards revealed during a resolving instruction became new objects when
+reordered or shuffled (CR 701.20d), and after Cruel Tutor, Campus Guide, Loyal
+Tutor and Old Thrush moved to the excluded-card `Effect::ShuffleAndPlace`
+(CR 701.24b). The 14 semantic cases retain their 2,810 commands and outcomes;
+their trace and terminal state digests move. The authored Academy match
+retains all 174 Commands, offers, presentation events, viewer observation
+digests and its winner; only the rules-state witnesses move. Live, headless
+and persisted replay agree across 1,050 viewer comparisons.
+
+The `unified-cost-modifications` receipts bind the catalog after spell
+and activation costs moved to `CostModification`, on top of the
+`cant-block-static` catalog. Match-state hash version 42
+includes the catalog digest, so the catalog change moves the recorded state
+and trace hashes. The 14 semantic cases retain their 2,810 commands and
+outcomes. The authored Academy match retains all 174 Commands, offers,
+viewer presentation events and its winner. Viewer 0's live observation
+digests change from revision 111 onward, where decision memory captures the
+new cost program on Allies at Last. The parity receipt covers 1,050 viewer
+comparisons across live, headless and persisted replay.
 
 The `cant-block-static` receipts bind the catalog after three Crimson
 Vow creatures that can't block moved to the shared static restriction. All 14

@@ -1397,9 +1397,9 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   each event.
 - A numeric quantity is an `EffectValue` composed from reads, arithmetic and
   aggregates — shared across resolving effects, number comparisons
-  (`Condition::Compare` / `Condition::at_least`), spell cost reductions
-  (`StaticAbility::CostsLess` / `StaticAbility::costs_less`) and continuous
-  effects (`StaticContinuous`). For example, The Great Henge
+  (`Condition::Compare` / `Condition::at_least`), cost modifications
+  (`CostModification`) and continuous effects (`StaticContinuous`).
+  For example, The Great Henge
   ([`managym/cards/src/eld.rs`](../managym/cards/src/eld.rs)), Diligent
   Zookeeper ([`managym/cards/src/tla.rs`](../managym/cards/src/tla.rs)) and
   Elenda, Saint of Dusk
@@ -1409,11 +1409,13 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   ```rust
   // The Great Henge: costs {X} less, where X is the greatest power among
   // creatures you control (5 with a 5/5; clamped to 0 if all have negative power)
-  StaticAbility::costs_less(
+  CostModification::reduce(
+      CostSubject::This,
       ObjectSelector::each_you_control(CardPredicate::creature())
           .property(ObjectProperty::Power, Aggregate::Max)
           .non_negative(),
   )
+  .into()
 
   // Diligent Zookeeper: each non-Human creature you control gets +1/+1
   // for each of its creature types, to a maximum of 10.
@@ -1745,6 +1747,106 @@ Effect::GrantPlay {
   spell's mana cost. The public `flashback` flag on a grant or stack spell
   records exile on leaving the stack. Resolution-time casting uses
   `Effect::MayCast(CastWindow)` with its own timing and `LeaveStack`.
+
+### Cost modifications
+
+A cost modification is one `CostModification` value covering what it applies
+to (`subject`), whose cast or activation it affects (`who`), an optional
+target requirement (`target`), an optional `condition`, and the `change` to
+apply. Use `.into()` to put a modifier in a card's `statics` list. An activated
+ability's own "this ability costs less" text lives in
+`ActivatedAbilityDefinition::cost_modifications`.
+[Cost modification types](../managym/state/src/cost_modification.rs)
+
+Thalia, the Survivor adds `{1}` to noncreature spells cast by opponents.
+
+```rust
+CostModification::increase(
+    CostSubject::spells(CardPredicate::noncreature()),
+    ManaCost::parse("{1}"),
+)
+.who(Actor::Opponent)
+.into()
+```
+
+Training Grounds reduces the cost of activated abilities of creatures you
+control by `{2}`, without reducing the mana in that cost below one mana
+(`{2}{U}` becomes `{U}`; `{2}` becomes `{1}`).
+
+```rust
+CostModification::reduce_with_floor(CostSubject::activated(CardPredicate::creature()), 2, 1)
+    .into()
+```
+
+Warrior's Blades has `Equip {3}` and costs `{1}` less to equip for each
+`+1/+1` counter on the targeted creature. It costs `{1}` with two counters
+and `{0}` with three or more.
+
+```rust
+ActivatedAbilityDefinition {
+    cost_modifications: vec![
+        CostModification::reduce(CostSubject::This, 1).if_targets(CostTarget::Matching {
+            predicate: CardPredicate::creature(),
+            per_counter: Some(CounterKind::PlusOnePlusOne),
+        }),
+    ],
+    ..ActivatedAbilityDefinition::equip(ManaCost::parse("{3}"))
+}
+```
+
+- **Subjects and zones.** `CostSubject::This` names the spell or ability
+  carrying the text. A static on the spell functions in casting zones
+  (CR 113.6f). Use `CostModification::reduce(CostSubject::This, amount).into()`
+  for a spell's own reduction. In an activated ability's `cost_modifications`
+  list, `This` modifies that ability itself. Use `EffectValue` for per-permanent
+  counts (`Objects`) or source power (`Property`).
+  `CostSubject::spells(predicate)`,
+  `CostSubject::activated(source)` and `CostSubject::equip()` function on the
+  battlefield. The actor defaults to `Actor::You`, bound to the static's
+  controller. Set a different actor with `.who(actor)`. `CastOrigin::OutsideHand`
+  restricts a spell modifier to casts from zones other than hand (Bilbo,
+  Thief in the Night).
+- **Changes.** `CostModification::increase` and `reduce` accept a number or
+  `EffectValue` for generic mana and a `ManaCost` for colored and generic
+  pips. Negative values clamp to 0. Excess colored reduction spills over to
+  generic mana (CR 118.7c). Use `reduce_with_floor` to cap what that single
+  reduction removes. A cost already at or below the floor stays as is.
+  `CostModification::alternative` offers the payer a replacement cost on
+  matching equip abilities (CR 118.9). Kíli the Resourceful passes
+  `CostSubject::equip()` and `ManaCost::default()` for a `{0}` alternative.
+  Its `.when(condition)` checks for an enduring story and zero
+  `TurnCount::EquipActivations`. `CostModification::loyalty` adjusts
+  loyalty-ability costs (CR 606.5, Carth the Lion).
+- **Targets.** Use `.if_targets(target)` for a target-dependent reduction.
+  `CostTarget::This` matches abilities targeting the static's own permanent
+  (Dwarven Mauler's `{2}` equip discount). `CostTarget::Matching { predicate,
+  per_counter }` matches a chosen target of the spell or ability, scaling by
+  that counter kind when present. Before targets are announced, cost previews
+  report that a choice is required and castability checks affordability
+  against legal targets. Once targets lock, the reduction applies to the
+  chosen target.
+- **Pricing order (CR 601.2f / 602.2b).** Castability, target filtering,
+  payment preview, characteristic finalization and payment all read one fold:
+  every applicable `Increase` first, then reductions — the object's own
+  (`CostSubject::This`, including `ActivationRestrictions::power_up`), then
+  battlefield reductions (each clamped by its `minimum_mana`), then
+  target-dependent reductions once targets are chosen. With Thalia, Guardian
+  of Thraben (`{1}` tax) and Geist of Saint Thalia (`{1}` generic reduction)
+  on a `{R}` noncreature spell, `{R}` rises to `{1}{R}` and drops back to
+  `{R}`; with Thalia and Aang, Master of Elements (`{W}{U}{B}{R}{G}`
+  reduction), `{R}` rises to `{1}{R}` and drops to `{0}` as the unused colors
+  spill over to `{1}`. On a creature with 14 power, the ability granted by
+  The Dominion Bracelet reduces its own `{15}` cost to `{1}`. Training
+  Grounds leaves that cost at `{1}`.
+- **Boundaries and validation.** Rules outside CR 601.2f / 602.2b / 606.5
+  stay outside `CostModification`: mana-spending permissions
+  (`StaticAbility::SpendAnyManaToCast` and `PlayTerms.spending`, CR 601.2h),
+  attack taxes (`StaticAbility::AttackTax`, CR 508.1d), granted payment
+  keywords (`StaticAbility::SpellsHave`), and the once-per-object
+  `ActivationRestrictions::power_up` keyword. The catalog definition test
+  rejects any `CostModification` combination the pricing fold does not
+  evaluate (such as activation increases, target-dependent spell taxes, or
+  non-equip alternatives).
 
 ### Maximum hand size
 
@@ -2496,11 +2598,48 @@ Decklists and sideboards are outside the game and hold cards alone.
 A continuous library-top reveal keeps one appearance while the same card stays
 public, even when an overlapping grant ends. Revealing it again after it was
 concealed renews its appearance in place (CR 401.6). Both seats retain any
-printing they learned while it was public. A rules shuffle retires revealed
-appearances even when the same physical card returns to the top. An ordered
-placement retires revealed appearances it repositions (CR 701.20d). The
-physical cards stay in the library, and any ensuing top reveal uses the
-current object. A controller-only look provides
+printing they learned while it was public. A card revealed while in a library
+during a resolving spell or ability (such as `Spinner of Souls`, `Reveal`,
+`RevealLibraryTop`, `RevealUntil`, face-up pile splits, opponent-chosen reveals,
+or `MillUntil`) likewise stays marked as revealed until that resolving spell or
+ability completes (CR 701.20a), including across nested payments and
+replacement shuffles, and expires as soon as resolution finishes without adding
+constraints to hidden-world sampling. While a library reveal is live,
+interchangeability keeps revealed and unrevealed copies separate.
+
+Reordering or shuffling a library retires affected revealed appearances in
+place while keeping the physical `CardId` in the library (CR 701.20d). For
+example, when `Spinner of Souls` reveals a `Forest` on top of a multi-card
+library, puts the revealed creature into hand, and puts the `Forest` on the
+bottom, the `Forest`'s rank changes so its `ObjectId` and viewer `PublicId`
+retire while `known_library` keeps it publicly remembered on the bottom;
+putting two or more revealed cards on the bottom in a random order retires
+every revealed card placed that way. By contrast, a private look without a
+reveal, a declined trigger, a placed revealed card whose rank from its
+destination end is unchanged across the whole operation (such as a lone
+remaining card placed on the bottom of a one-card library, or two revealed
+cards placed back on the bottom in their original order), and an unplaced
+revealed card shifted by another card's placement all keep their `ObjectId`. A
+rules shuffle retires every revealed appearance in the shuffled set even when
+the same physical card lands back at its old rank, and any ensuing top reveal
+uses the current object.
+
+"Shuffle and put that card [at an end]" search instructions (CR 701.24b —
+`Cruel Tutor`, `Campus Guide`, `Loyal Tutor`, `Old Thrush`) run as one compound
+operation (`Effect::ShuffleAndPlace`): only the non-selected library cards are
+shuffled (retiring revealed appearances in that remainder), and the selected
+card is placed at the requested end before standing top-of-library visibility
+refreshes. With `Melek, Izzet Paragon` on the battlefield, resolving `Cruel
+Tutor` or `Campus Guide` never exposes or emits `CardRevealed` for an
+intermediate random card from the shuffled remainder, leaves rank 1 beneath the
+placed card unknown and resampleable, and keeps an already-on-top selected
+card's appearance live with no spurious Melek re-reveal. Placing a buried
+revealed card on top (such as the basic land revealed by `Campus Guide`)
+changes its rank and renews its `ObjectId` before Melek reveals the new top
+card; placing an unrevealed buried card on top (as with `Cruel Tutor`) keeps
+its `ObjectId` until Melek reveals it.
+
+A controller-only look provides
 private knowledge. A cast, activation or special action holds a changed top
 out of view until that operation commits (CR 401.5). A mana ability commits
 when its costs are paid, before any choice of output. When it pays for an

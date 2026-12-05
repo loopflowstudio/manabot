@@ -263,39 +263,41 @@ impl Game {
     }
 
     pub(crate) fn shuffle_library(&mut self, player: PlayerId) {
-        self.shuffle_library_with_selection(player, &mut []);
+        self.shuffle_library_excluding(player, &[]);
     }
 
-    pub(super) fn shuffle_library_with_selection(
-        &mut self,
-        player: PlayerId,
-        selected: &mut [ObjectId],
-    ) {
+    /// Shuffle `player`'s library except `excluded`, which keep their ranks
+    /// and appearances for the instruction to place (CR 701.24b).
+    pub(super) fn shuffle_library_excluding(&mut self, player: PlayerId, excluded: &[ObjectId]) {
         self.forget_library_order(player);
         self.state.library_order_pins_mut(player).clear();
-        // CR 701.20d. Retire every affected appearance even if its physical
+        // CR 701.20d. Retire every shuffled appearance even if its physical
         // card comes back to the same rank. The surrounding instruction owns
         // publication of the resulting top, including during announcements.
+        let mut shuffled = Vec::new();
         if let Some(state) = self.state.library_top_exposures_mut().as_mut() {
-            let revealed = std::mem::take(&mut state[player.0].revealed);
-            for object in revealed {
-                // Sampling can deal a previously seen physical card to
-                // another hidden zone without making a rules move.
-                if self.state.zones.zone_of(object) != Some(ZoneType::Library) {
-                    continue;
-                }
-                let renewed = self.state.renew_library_appearance(player, object);
-                // An instruction such as Cruel Tutor still puts the physical
-                // card it found on top after shuffling.
-                for found in selected.iter_mut().filter(|found| **found == object) {
-                    *found = renewed;
-                }
+            let seat = &mut state[player.0];
+            for set in [&mut seat.revealed, &mut seat.instruction] {
+                set.retain(|object| {
+                    let kept = excluded.contains(object);
+                    if !kept {
+                        shuffled.push(*object);
+                    }
+                    kept
+                });
+            }
+        }
+        for object in shuffled {
+            // Sampling can deal a previously seen physical card to another
+            // hidden zone without making a rules move.
+            if self.state.zones.zone_of(object) == Some(ZoneType::Library) {
+                self.state.renew_library_appearance(player, object);
             }
         }
         let state = &mut *self.state;
         state
             .zones
-            .shuffle(ZoneType::Library, player, &mut state.rng);
+            .shuffle_library_excluding(player, excluded, &mut state.rng);
         self.assert_library_knowledge();
     }
 
@@ -903,30 +905,31 @@ impl Game {
         );
         let id = self.state.id_gen_mut().next_id();
         let source_definition_id = self.state[object].definition_id;
-        self.state
-            .stack_objects_mut()
-            .push(StackObject::Spell(SpellOnStack {
-                id,
-                object,
-                controller,
-                cast_from,
-                from_prepared: cast.from_prepared,
-                profile: cast.profile,
-                leave_stack: cast.leave_stack,
-                source_definition_id,
-                targets,
-                target_shares: Vec::new(),
-                target_req_indices,
-                target_divisions: Vec::new(),
-                kicked: cast.kicked,
-                x: cast.x,
-                chosen_modes: Vec::new(),
-                spent: Default::default(),
-            }));
+        self.push_to_stack(StackObject::Spell(SpellOnStack {
+            id,
+            object,
+            controller,
+            cast_from,
+            from_prepared: cast.from_prepared,
+            profile: cast.profile,
+            leave_stack: cast.leave_stack,
+            source_definition_id,
+            targets,
+            target_shares: Vec::new(),
+            target_req_indices,
+            target_divisions: Vec::new(),
+            kicked: cast.kicked,
+            x: cast.x,
+            chosen_modes: Vec::new(),
+            spent: Default::default(),
+        }));
         object
     }
 
     pub(crate) fn push_to_stack(&mut self, stack_object: StackObject) {
+        if self.ability_coverage.is_some() {
+            self.coverage_stack(&stack_object);
+        }
         self.state.stack_objects_mut().push(stack_object);
     }
 

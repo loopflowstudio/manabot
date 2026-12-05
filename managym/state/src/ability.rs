@@ -1088,6 +1088,10 @@ pub enum Actor {
 }
 
 impl Actor {
+    pub fn is_you(&self) -> bool {
+        *self == Self::You
+    }
+
     pub fn is_any(&self) -> bool {
         *self == Self::AnyPlayer
     }
@@ -1209,6 +1213,8 @@ pub enum TurnCount {
     LifeLost,
     /// Loyalty abilities activated (CR 606), wherever their sources are now.
     LoyaltyActivations,
+    /// Equip abilities whose activation costs were paid (CR 702.6).
+    EquipActivations,
     CardsDiscarded,
     /// Actual moves from the player's library to their graveyard.
     CardsFromLibraryToGraveyard,
@@ -3308,6 +3314,14 @@ pub enum Effect {
     },
     /// Shuffle the resolving player's library (CR 701.20).
     ShuffleLibrary,
+    /// "Then shuffle and put that card on top": shuffle the resolving
+    /// player's library except `what`, then put `what` at `end` (CR 701.24b).
+    /// One instruction, so no continuous effect sees the shuffled
+    /// remainder's top before the placement.
+    ShuffleAndPlace {
+        what: ObjectSelector,
+        end: LibraryEnd,
+    },
     /// The named player shuffles these objects into their library (CR 701.24d),
     /// including when the selection is empty.
     ShuffleIntoLibrary {
@@ -4278,6 +4292,7 @@ impl Effect {
             }
             | Effect::Sacrifice { what: selector, .. }
             | Effect::Move { what: selector, .. }
+            | Effect::ShuffleAndPlace { what: selector, .. }
             | Effect::ShuffleIntoLibrary { what: selector, .. }
             | Effect::GrantPlay { what: selector, .. }
             | Effect::MayCast(CastWindow {
@@ -4514,6 +4529,7 @@ impl Effect {
             | Effect::SelectTargetRequirement { .. }
             | Effect::ApplyContinuous { .. }
             | Effect::ShuffleLibrary
+            | Effect::ShuffleAndPlace { .. }
             | Effect::OpponentsCastOnlyFromHand
             | Effect::GrantPlay { .. }
             | Effect::Remember { .. }
@@ -5050,6 +5066,11 @@ impl Effect {
             linked: None,
             attach_to: None,
         }
+    }
+
+    /// "Then shuffle and put [what] at [end] of your library."
+    pub fn shuffle_and_place(what: ObjectSelector, end: LibraryEnd) -> Self {
+        Effect::ShuffleAndPlace { what, end }
     }
 
     /// "Exile [what]."

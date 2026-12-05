@@ -328,6 +328,15 @@ impl ZoneManager {
         })
     }
 
+    /// Number of slots marked as present, independent of the ordered zone lists.
+    pub fn placed_count(&self) -> usize {
+        self.slots
+            .states
+            .iter()
+            .filter(|slot| slot.zone.is_some())
+            .count()
+    }
+
     /// The zone holding this exact appearance; `None` once it has moved.
     #[inline]
     pub fn zone_of(&self, object: ObjectId) -> Option<ZoneType> {
@@ -569,6 +578,31 @@ impl ZoneManager {
         match self.store_mut(zone, player) {
             ZoneStore::Cards(entries) => entries.shuffle(rng),
             ZoneStore::Objects(objects) => objects.shuffle(rng),
+        }
+    }
+
+    /// Shuffle `player`'s library except `excluded`, which keep their ranks
+    /// and stay in the library throughout: "shuffle and put that card on
+    /// top" shuffles only the other cards (CR 701.24b). The remainder draws
+    /// from `rng` exactly as a library of only those cards would.
+    pub fn shuffle_library_excluding<R: rand::Rng + ?Sized>(
+        &mut self,
+        player: PlayerId,
+        excluded: &[ObjectId],
+        rng: &mut R,
+    ) {
+        let library = &mut self.library[player.0];
+        if excluded.is_empty() {
+            library.shuffle(rng);
+            return;
+        }
+        let ranks: Vec<usize> = (0..library.len())
+            .filter(|&rank| !excluded.contains(&library[rank].object))
+            .collect();
+        let mut rest: Vec<CardZoneEntry> = ranks.iter().map(|&rank| library[rank]).collect();
+        rest.shuffle(rng);
+        for (rank, entry) in ranks.into_iter().zip(rest) {
+            library[rank] = entry;
         }
     }
 
