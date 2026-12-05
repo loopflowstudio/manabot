@@ -1,4 +1,4 @@
-at: 7ec1b5a6502246f24e23c62eec273a67893cd90c
+at: 2c5847b63f4cac48a6dd50ab130d10479b40bcc4
 first:
   - path: manabot/eval/tla_control.py
     why: One comparison plan feeds scheduling and endpoint readout
@@ -13,3 +13,5 @@ hide:
     why: Compiled copy of the concept review page
   - path: .lf/scratch/qa.html
     why: Compiled copy of the trial QA page
+  - path: .lf/scratch/ship-review.html
+    why: Compiled copy of the ship review page
