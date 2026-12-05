@@ -1,5 +1,11 @@
-at: a42ff997d46f2bf0363287fd5c8e156c62ec15aa
+at: ac7d5936156c2ef20097a5eed5adb0c3e65ecd78
 first:
+  - path: scratch/plan.md
+    why: FIN outcomes and free tap instruction counts
+  - path: managym/src/flow/mana.rs
+    why: Free taps preserve the first executable payment witness
+  - path: managym/src/flow/mana/tests.rs
+    why: Compare complete witnesses with ordinary activation search
   - path: managym/cards/src/fin.rs
     why: The FIN cohort, grouped by what the cards do
   - path: managym/cards/src/ogw.rs
@@ -26,8 +32,6 @@ first:
     why: Earlier writers retain their observation layout
   - path: conformance/README.md
     why: What stayed stable and why digests changed
-  - path: scratch/plan.md
-    why: Acceptance notes, upstream scenarios, and measured performance
 hide:
   - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-fin-1-core.json
     why: Regenerated authored match evidence

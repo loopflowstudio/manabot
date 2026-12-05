@@ -165,3 +165,9 @@ Use `db10193ce6` for the rejected probe's before-and-after comparison. Its
 engine and semantic inputs match the retained candidate `b852774525`.
 Run the curated release workloads one at a time on the M4 Max. Previous
 measurements put peak RSS below 64 MiB for each executable.
+
+## MTG-711 free tap witness comparison
+
+Use the ordinary activation search as the debug reference by giving each free
+tap a one-use limit. Payment search can only consume untapped sources, so
+this leaves the same concrete choices in the fixture.

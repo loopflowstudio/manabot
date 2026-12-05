@@ -444,24 +444,42 @@ size passed in debug on the retained tree. The curated runs peaked below
 37 MiB RSS (64 MiB expected). The raw comparisons, CPU samples and debug
 logs are in `.cache/mtg711-perf/review-b852774525/`.
 
-**Iterate on the postcombat payment witness.** From size 8 to 16 the same
-seven offers and 28 simulations took 15,589 → 36,631 witness calls. The
-recorded size-16 CPU profile placed 52 of 76 search samples inside
-`PaymentModel::witness`. One bounded candidate in
-`managym/src/flow/mana.rs` is the free tap activation with a choice of
-colors. Today the solver builds a zero-mana payment and an output obligation
-and re-enters search for each. Try advancing those internal transitions
-together. Visit sources and output modes in their existing order, emit the
-same activation, spend and output steps, and retain the ordinary solver for
-other costs. This is an unmeasured hypothesis.
+### Slice 12 — combine the free tap's fee and output transitions
 
-Start with the size-4 postcombat counterexample. All 613 plans must still
-produce witness digest `11047999505237750415`. Compare complete witnesses
-against the existing search in the debug mana tests. Then compare all six
-priority/postcombat digests at sizes 4, 8 and 16, ordered offers and state
-transitions, and release instructions for the whole recipe. Fewer recursive
-calls alone would only show that the calls were combined. Retain the change
-only if it also saves measured work with the curated comparisons intact.
+Slice commit `ac7d593615`, pass start `35ad17d1b7`. In the preceding profile,
+52 of 76 size-16 postcombat search samples
+were inside `PaymentModel::witness`. The pure solver now reserves a free
+tap and tries its output modes in order against the caller's obligations.
+It records the activation, zero-fee Spend and selected mode in the first
+successful witness. Activations with fees, chosen objects, life changes,
+sacrifices or limited uses follow the ordinary search.
+
+Each row measures one complete release `bench_states` invocation for
+`blitzball-legendary-combat-and-realm-reborn --sizes N` on the M4 Max.
+Both builds used `--locked --features benchmark`. The measured processes
+peaked below 48 MiB RSS (64 MiB expected).
+
+| Size | Base instructions | Candidate instructions | Change | Postcombat witness calls | Postcombat plans |
+|---:|---:|---:|---:|---:|---:|
+| 4 | 654,422,548 | 510,148,493 | −22.0% | 9,174 → 4,474 | 613 |
+| 8 | 1,108,329,039 | 948,280,858 | −14.4% | 15,589 → 7,021 | 606 |
+| 16 | 3,080,368,998 | 2,469,586,879 | −19.8% | 36,631 → 16,557 | 622 |
+
+The 613-plan digest was `11047999505237750415` on both builds. All 54
+recipe rows matched on output, plan count and witness digest, including all
+six search rows. Each size reproduced its full recipe digest. All 420
+postcombat trace rows matched on ordered offers, pending choice, skipped
+decisions, chosen action label and resulting state hash. The size-16
+postcombat reply still used seven offers and 28 simulations. Doubling the
+size from 8 to 16 still more than doubles the calls.
+
+Default uninstrumented release `bench_steps` reproduced 115,897 steps and
+digest `3012881727928954212` over 512 uncapped games. Compared with the
+previous review's retained engine, instructions went from 35,604,652,464
+to 35,689,204,385 (+0.24%). `bench_search` reproduced all 120 action
+counts, three score digests, simulation totals and zero cap hits, with
+657,567,970,355 → 657,903,757,070 instructions (+0.05%). Raw results are
+under `.cache/mtg711-perf/slice12/`.
 
 ## Review targets
 
