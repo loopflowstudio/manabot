@@ -170,7 +170,6 @@ def scoring_sources() -> list[Path]:
         "content/semantic/current/setups.json",
         "managym/Cargo.lock",
         "managym/Cargo.toml",
-        "managym/extension.rs",
         "managym/src",
         "managym/state/Cargo.toml",
         "managym/state/src",
