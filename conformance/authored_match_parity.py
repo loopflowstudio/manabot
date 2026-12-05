@@ -640,7 +640,6 @@ def _source_manifest() -> dict[str, Any]:
         "managym/academy/presentation.py",
         "managym/academy/attempts.py",
         "managym/academy/recording.py",
-        "managym/academy/semantic_boundary.py",
         "managym/academy/server.py",
         "managym/academy/trace.py",
         "manabot/semantic/decision_contract.py",

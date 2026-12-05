@@ -434,12 +434,14 @@ impl Game {
     }
 
     /// The untap step (CR 502.3), less permanents a static effect keeps
-    /// from untapping during it.
+    /// from untapping during it. They untap simultaneously, so every
+    /// exemption is read from the board as the step begins.
     pub(crate) fn untap_all_permanents(&mut self, player: PlayerId) {
-        for permanent_id in self.battlefield_permanents(player) {
-            if self.doesnt_untap(permanent_id) {
-                continue;
-            }
+        let untapping: Vec<PermanentId> = self
+            .iter_battlefield_permanents(player)
+            .filter(|&id| !self.doesnt_untap(id))
+            .collect();
+        for permanent_id in untapping {
             self.untap_permanent(permanent_id);
         }
     }
@@ -449,14 +451,16 @@ impl Game {
     /// ability.
     pub(crate) fn untap_during_other_untap_steps(&mut self, active: PlayerId) {
         let other = PlayerId(1 - active.0);
-        for permanent_id in self.battlefield_permanents(other) {
-            if self
-                .layer_view(permanent_id)
-                .static_abilities
-                .contains(&StaticAbility::UntapsDuringOtherUntapSteps)
-            {
-                self.untap_permanent(permanent_id);
-            }
+        let untapping: Vec<PermanentId> = self
+            .layer_views(self.iter_battlefield_permanents(other))
+            .filter(|(_, view)| {
+                view.static_abilities
+                    .contains(&StaticAbility::UntapsDuringOtherUntapSteps)
+            })
+            .map(|(id, _)| id)
+            .collect();
+        for permanent_id in untapping {
+            self.untap_permanent(permanent_id);
         }
     }
 

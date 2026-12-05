@@ -107,9 +107,9 @@ Where classes are valuable here, with the examples to copy:
   timers). The methods exist so no caller can break the invariant; name it
   in the docstring and keep orchestration out.
 - **Interchangeable parts behind one small interface** (the LLM runtimes,
-  the scenario trackers in `verify/scenarios.py`, the loop's `Tracker`
-  protocol). Declare the interface as a `Protocol`; pick an implementation
-  with a table or an argument, not an `isinstance` chain.
+  the loop's `Tracker` protocol). Declare the interface as a `Protocol`;
+  pick an implementation with a table or an argument, not an `isinstance`
+  chain.
 - **Exceptions** callers catch by type or that carry a typed payload.
 
 These are examples, not a closed list. For a class of another kind, ask what
@@ -202,7 +202,7 @@ change already touches it; do not rewrite a module only for style. Rust in
 ### Targeted checks
 
 - After a world or observation-shape change, validate current-world arena
-  admission and monitoring with `uv run --extra dev --extra artifacts --extra reports pytest tests/semantic/test_elemental_world.py tests/eval/test_evaluation_models.py tests/eval/test_mirror_admission.py tests/training/test_monitor_evaluation.py tests/model/test_choice_separability.py -q`.
+  admission and monitoring with `uv run --extra dev --extra artifacts --extra reports pytest tests/semantic/test_elemental_world.py tests/eval/test_evaluation_models.py tests/eval/test_mirror_admission.py tests/eval/test_vector_eval.py tests/model/test_choice_separability.py -q`.
 - Artifact storage and Etude integration tests require the `artifacts` extra.
   Validate dependency changes in an isolated environment so locally installed
   extras cannot hide missing CI dependencies:

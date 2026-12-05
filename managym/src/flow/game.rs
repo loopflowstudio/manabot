@@ -18,7 +18,7 @@ use crate::{
     decision::ObjectCandidateAddress,
     flow::{
         cast_permission::CastPermissions,
-        combat::CombatState,
+        combat::{CombatState, DeclarationKind},
         decision::SuspendedResolution,
         event::{EventLedger, GameEvent},
         knowledge::LibraryTopAnnouncement,
@@ -705,10 +705,17 @@ pub(crate) struct Revisions {
 /// change only through `DerefMut`, which advances every revision (a mutable
 /// borrow that writes nothing still advances them), and the accessors below,
 /// which advance exactly the revisions their field feeds.
+///
+/// Debug builds also count every mutable access in `writes`, including the
+/// accessors that may leave some revision behind. Derived reads revalidate the
+/// cached board and trigger index only when `writes` has moved since they
+/// last did.
 #[derive(Clone)]
 pub struct TrackedState {
     state: GameState,
     revisions: Revisions,
+    #[cfg(debug_assertions)]
+    writes: std::num::NonZeroU32,
 }
 
 impl TrackedState {
@@ -716,6 +723,8 @@ impl TrackedState {
         Self {
             state,
             revisions: Revisions::default(),
+            #[cfg(debug_assertions)]
+            writes: std::num::NonZeroU32::MIN,
         }
     }
 
@@ -723,27 +732,50 @@ impl TrackedState {
         self.revisions
     }
 
+    /// Debug count of mutable accesses: equal counts mean no write came
+    /// between two reads.
+    #[cfg(debug_assertions)]
+    pub(crate) fn writes(&self) -> std::num::NonZeroU32 {
+        self.writes
+    }
+
+    #[inline(always)]
+    fn note_write(&mut self) {
+        #[cfg(debug_assertions)]
+        {
+            self.writes = self
+                .writes
+                .checked_add(1)
+                .unwrap_or(std::num::NonZeroU32::MIN);
+        }
+    }
+
     // Fields no cached derivation reads: writing them keeps every revision.
 
     // Viewer knowledge changes neither legality nor layered characteristics or
     // mana production. Keep rule caches when only these projections change.
     pub(crate) fn known_hand_mut(&mut self, player: PlayerId) -> &mut BTreeMap<CardDefId, u32> {
+        self.note_write();
         &mut self.state.players[player.0].known_hand
     }
 
     pub(crate) fn known_library_mut(&mut self, player: PlayerId) -> &mut LibraryKnowledge {
+        self.note_write();
         &mut self.state.players[player.0].known_library
     }
 
     pub(crate) fn library_order_pins_mut(&mut self, owner: PlayerId) -> &mut BTreeSet<ObjectId> {
+        self.note_write();
         &mut self.state.library_order_pins[owner.0]
     }
 
     pub(super) fn library_top_exposures_mut(&mut self) -> &mut Option<Box<[LibraryExposure; 2]>> {
+        self.note_write();
         &mut self.state.library_top_exposure
     }
 
     pub(super) fn library_top_exposure_mut(&mut self, owner: PlayerId) -> &mut LibraryExposure {
+        self.note_write();
         &mut self
             .state
             .library_top_exposure
@@ -751,6 +783,7 @@ impl TrackedState {
     }
 
     pub(super) fn forget_library_appearance(&mut self, owner: PlayerId, object: ObjectId) {
+        self.note_write();
         if let Some(exposure) = &mut self.state.library_top_exposure {
             let exposure = &mut exposure[owner.0];
             exposure.revealed.remove(&object);
@@ -762,6 +795,7 @@ impl TrackedState {
     }
 
     pub(super) fn library_top_announcement_mut(&mut self) -> &mut Option<LibraryTopAnnouncement> {
+        self.note_write();
         &mut self.state.library_top_announcement
     }
 
@@ -770,6 +804,7 @@ impl TrackedState {
         owner: PlayerId,
         object: ObjectId,
     ) -> ObjectId {
+        self.note_write();
         self.forget_library_appearance(owner, object);
         let renewed = self.state.zones.renew_library_appearance(owner, object);
         self.state.library_order_pins[owner.0].remove(&object);
@@ -778,62 +813,100 @@ impl TrackedState {
     }
 
     pub(crate) fn priority_mut(&mut self) -> &mut PriorityState {
+        self.note_write();
         &mut self.state.priority
     }
 
     pub(crate) fn rng_mut(&mut self) -> &mut ChaCha8Rng {
+        self.note_write();
         &mut self.state.rng
     }
 
     /// Ids are read from the objects and records that carry them, never
     /// from the generator.
     pub(crate) fn id_gen_mut(&mut self) -> &mut IdGenerator {
+        self.note_write();
         &mut self.state.id_gen
     }
 
     pub(crate) fn events_mut(&mut self) -> &mut EventLedger {
+        self.note_write();
         &mut self.state.events
     }
 
     pub(crate) fn pending_events_mut(&mut self) -> &mut Vec<GameEvent> {
+        self.note_write();
         &mut self.state.pending_events
     }
 
     pub(crate) fn observation_events_mut(&mut self) -> &mut Vec<GameEvent> {
+        self.note_write();
         &mut self.state.observation_events
     }
 
     pub(crate) fn stack_objects_mut(&mut self) -> &mut Vec<StackObject> {
+        self.note_write();
         &mut self.state.stack_objects
     }
 
     pub(crate) fn pending_triggers_mut(&mut self) -> &mut Vec<PendingTrigger> {
+        self.note_write();
         &mut self.state.pending_triggers
     }
 
     pub(crate) fn trigger_placement_mut(&mut self) -> &mut Option<Box<TriggerPlacement>> {
+        self.note_write();
         &mut self.state.trigger_placement
     }
 
     pub(crate) fn trigger_enqueue_counter_mut(&mut self) -> &mut u64 {
+        self.note_write();
         &mut self.state.trigger_enqueue_counter
     }
 
     pub(crate) fn delayed_triggers_mut(&mut self) -> &mut Vec<DelayedTrigger> {
+        self.note_write();
         &mut self.state.delayed_triggers
     }
 
     pub(crate) fn cast_caller_mut(&mut self) -> &mut Option<Box<SuspendedResolution>> {
+        self.note_write();
         &mut self.state.cast_caller
     }
 
     pub(crate) fn suspended_decision_mut(&mut self) -> &mut Option<SuspendedResolution> {
+        self.note_write();
         &mut self.state.suspended_decision
+    }
+
+    /// The next creature to answer a declaration (CR 508.1a, 509.1a). Only
+    /// declaration offers read the queue, never a layer, static or trigger
+    /// source, so it does not count as a write; a creature joins combat
+    /// through `DerefMut` once it attacks or blocks.
+    pub(crate) fn next_declarer(&mut self, role: DeclarationKind) -> Option<PermanentId> {
+        let combat = self.state.combat.as_mut()?;
+        match role {
+            DeclarationKind::Attackers => combat.attackers_to_declare.pop(),
+            DeclarationKind::Blockers => combat.blockers_to_declare.pop(),
+        }
+    }
+
+    /// Record a creature that declined to attack or block. Only declaration
+    /// offers read the declined list, to fold interchangeable creatures; like
+    /// `next_declarer` it does not count as a write.
+    pub(crate) fn decline_declarer(&mut self, role: DeclarationKind, id: PermanentId) {
+        if let Some(combat) = self.state.combat.as_mut() {
+            match role {
+                DeclarationKind::Attackers => combat.declined_attackers.push(id),
+                DeclarationKind::Blockers => combat.declined_blockers.push(id),
+            }
+        }
     }
 
     /// At stable priority with an empty stack only delayed instructions can
     /// still refer to a departed form. Pending decisions never reach this point.
     pub(crate) fn release_resolved_forms(&mut self) {
+        self.note_write();
         if self.state.stack_objects.is_empty() {
             let delayed = &self.state.delayed_triggers;
             let still_watched = |object| {
@@ -856,15 +929,18 @@ impl TrackedState {
     }
 
     pub(crate) fn object_lki_mut(&mut self) -> &mut ObjectLkiLog {
+        self.note_write();
         &mut self.state.object_lki
     }
 
     pub(crate) fn spell_lki_mut(&mut self) -> &mut BTreeMap<ObjectId, SpellLki> {
+        self.note_write();
         &mut self.state.spell_lki
     }
 
     /// Life totals feed `life` only.
     pub(crate) fn life_mut(&mut self, player: PlayerId) -> Option<&mut i32> {
+        self.note_write();
         self.revisions.life += 1;
         self.state
             .players
@@ -880,6 +956,7 @@ impl TrackedState {
         old: i32,
         new: i32,
     ) -> Option<u32> {
+        self.note_write();
         if new == old {
             return None;
         }
@@ -896,20 +973,24 @@ impl TrackedState {
 
     /// Step progress flags, which only the game loop reads.
     pub(crate) fn set_step_initialized(&mut self, value: bool) {
+        self.note_write();
         self.state.turn.step_initialized = value;
     }
 
     pub(crate) fn set_turn_based_actions_complete(&mut self, value: bool) {
+        self.note_write();
         self.state.turn.turn_based_actions_complete = value;
     }
 
     pub(crate) fn set_cleanup_priority(&mut self, value: bool) {
+        self.note_write();
         self.state.turn.cleanup_priority = value;
     }
 
     /// Advance to the next step; a new turn changes the active player and
     /// resets the turn histories conditions read.
     pub(super) fn advance_step_from(&mut self, step: usize) {
+        self.note_write();
         let turn_number = self.state.turn.turn_number;
         self.state.turn.current_step = step;
         self.state.turn.advance_step();
@@ -933,6 +1014,7 @@ impl TrackedState {
 
     /// Returns whether the permanent was untapped.
     pub(crate) fn tap(&mut self, permanent_id: PermanentId) -> bool {
+        self.note_write();
         self.revisions.tapped += 1;
         match self.permanent_untracked(permanent_id) {
             Some(permanent) if !permanent.tapped => {
@@ -946,6 +1028,7 @@ impl TrackedState {
     /// Untap (CR 122.1d): a removed stun counter advances `counters`.
     /// Returns whether the permanent went from tapped to untapped.
     pub(crate) fn untap(&mut self, permanent_id: PermanentId) -> bool {
+        self.note_write();
         self.revisions.tapped += 1;
         let Some(permanent) = self.permanent_untracked(permanent_id) else {
             return false;
@@ -960,6 +1043,7 @@ impl TrackedState {
 
     /// Direct tap-state edit without a rules untap or a stun-counter spend.
     pub(super) fn set_tapped(&mut self, permanent: PermanentId, tapped: bool) {
+        self.note_write();
         self.revisions.tapped += 1;
         self.permanent_untracked(permanent)
             .expect("live permanent")
@@ -967,6 +1051,7 @@ impl TrackedState {
     }
 
     pub(super) fn set_damage(&mut self, permanent: PermanentId, damage: i32) {
+        self.note_write();
         let permanent = self.permanent_untracked(permanent).expect("live permanent");
         permanent.damage = damage;
         if damage == 0 {
@@ -980,12 +1065,14 @@ impl TrackedState {
         &mut self,
         player: PlayerId,
     ) -> &mut super::turn::PlayerTurnHistory {
+        self.note_write();
         self.revisions.history += 1;
         &mut self.state.turn.history[player.0]
     }
 
     /// Record a completed draw and return its ordinal for draw triggers.
     pub(super) fn record_draw(&mut self, player: PlayerId) -> u32 {
+        self.note_write();
         if player == self.state.turn.active_player {
             self.state.turn.active_drew_this_step = true;
         }
@@ -995,6 +1082,7 @@ impl TrackedState {
     }
 
     pub(crate) fn record_combat_damage_dealt(&mut self, permanent: PermanentId) {
+        self.note_write();
         if let Some(permanent) = self.permanent_untracked(permanent) {
             if permanent.damage_history.record_dealt_combat() {
                 self.revisions.history += 1;
@@ -1005,6 +1093,7 @@ impl TrackedState {
     /// Trigger matching and resolution read hits directly. Neither the layer
     /// board nor the index of potential trigger sources depends on them.
     pub(crate) fn damage_history_mut(&mut self) -> &mut DamageHistory {
+        self.note_write();
         &mut self.state.turn.damage_pairs
     }
 
@@ -1012,12 +1101,14 @@ impl TrackedState {
     /// player.
     pub(crate) fn record_combat_hit_source(&mut self, hit: super::turn::CombatHitSource) {
         if !self.state.turn.combat_hit_sources.contains(&hit) {
+            self.note_write();
             self.revisions.history += 1;
             self.state.turn.combat_hit_sources.push(hit);
         }
     }
 
     pub(crate) fn mark_damage(&mut self, permanent_id: PermanentId, amount: i32, deathtouch: bool) {
+        self.note_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
             permanent.take_damage(amount);
             if deathtouch {
@@ -1027,6 +1118,7 @@ impl TrackedState {
     }
 
     pub(crate) fn mark_dealt_damage(&mut self, permanent_id: PermanentId) {
+        self.note_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
             permanent.damage_history.record_taken();
         }
@@ -1041,6 +1133,7 @@ impl TrackedState {
         kind: CounterKind,
         delta: i32,
     ) -> Option<i32> {
+        self.note_write();
         let is_keyword = kind.keyword().is_some();
         let timestamp = (delta > 0 && is_keyword).then(|| self.state.id_gen.next_id());
         let permanent = self.permanent_untracked(permanent_id)?;
@@ -1063,18 +1156,21 @@ impl TrackedState {
     }
 
     pub(crate) fn clear_damage(&mut self, permanent_id: PermanentId) {
+        self.note_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
             permanent.clear_damage();
         }
     }
 
     pub(crate) fn clear_summoning_sickness(&mut self, permanent_id: PermanentId) {
+        self.note_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
             permanent.summoning_sick = false;
         }
     }
 
     pub(crate) fn clear_permanent_turn_history(&mut self, permanent_id: PermanentId) {
+        self.note_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
             permanent.clear_turn_history();
         }
@@ -1087,6 +1183,7 @@ impl TrackedState {
         ability_index: usize,
         ability: &ActivatedAbilityDefinition,
     ) {
+        self.note_write();
         if !ability.is_use_limited() {
             return;
         }
@@ -1098,6 +1195,7 @@ impl TrackedState {
     // Mana pools feed `mana_pools` only.
 
     pub(crate) fn mana_pool_mut(&mut self, player: PlayerId) -> &mut ManaPool {
+        self.note_write();
         self.revisions.mana_pools += 1;
         &mut self.state.players[player.0].mana_pool
     }
@@ -1107,6 +1205,7 @@ impl TrackedState {
     /// derivations already saw it; only the entry's generation changes here,
     /// and no cached derivation reads the cast appearance.
     pub(crate) fn name_last_cast(&mut self, player: PlayerId, spell: ObjectId) {
+        self.note_write();
         let cast = self.state.turn.casts_mut().this_turn[player.0]
             .last_mut()
             .expect("a recorded cast");
@@ -1130,6 +1229,7 @@ impl TrackedState {
         to_zone: ZoneType,
         entry_copy: bool,
     ) -> ObjectId {
+        self.note_write();
         let from_zone = self.state.zones.zone_of(object);
         if from_zone == Some(ZoneType::Library) {
             self.forget_library_appearance(self.state.objects[object.slot()].owner, object);
@@ -1186,6 +1286,7 @@ impl DerefMut for TrackedState {
         self.revisions.history += 1;
         self.revisions.hand += 1;
         self.revisions.graveyard_and_exile += 1;
+        self.note_write();
         &mut self.state
     }
 }
@@ -1307,7 +1408,7 @@ const _: () = {
     assert!(size_of::<GameState>() <= 4096);
     assert!(size_of::<TrackedState>() <= 4136);
     assert!(size_of::<Game>() <= 5248);
-    // Debug's scan count fits in the padding after the nine revisions.
+    // Debug's validated write count fits in the padding after the nine revisions.
     assert!(size_of::<DerivedCache>() <= 112);
 };
 

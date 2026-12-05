@@ -9,8 +9,7 @@ load policies through `manabot.eval.agent_loader` and keep them resident in
 `manabot.eval.agents.PolicyCache`. Academy search uses the same inference
 backend to read policy logits and critic values.
 
-Training, belief and hand-prediction models, and local scalar CPU evaluation
-(`manabot/eval/local.py`) run on PyTorch ([backends](README.md)). Model changes
+Training, belief and hand-prediction models run on PyTorch ([backends](README.md)). Model changes
 land in PyTorch (`manabot/backends/torch/policy.py`); changes that should
 evaluate on Metal also land in the MLX forward (`manabot/backends/mlx/policy.py`).
 

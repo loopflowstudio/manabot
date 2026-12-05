@@ -374,38 +374,12 @@ pub(crate) struct DerivedCache {
     /// Indexed by PermanentId, as are the authoritative permanent slots.
     characteristics: Vec<Option<Arc<Characteristics>>>,
     pub(super) trigger_index: Option<Arc<TriggerIndex>>,
-    /// Live `BoardScan`s of this game; a fork starts with none.
+    /// Debug: the state's write count when the cached board and trigger index
+    /// last matched a fresh derivation. Reads between writes skip the repeat;
+    /// scans that read the board per source, event or ability would otherwise
+    /// rebuild it hundreds of times per decision.
     #[cfg(debug_assertions)]
-    scans: ScanCount,
-}
-
-/// Clones to zero: a `BoardScan` borrows one game and says nothing of its forks.
-#[cfg(debug_assertions)]
-#[derive(Default)]
-struct ScanCount(u32);
-#[cfg(debug_assertions)]
-impl Clone for ScanCount {
-    fn clone(&self) -> Self {
-        Self::default()
-    }
-}
-
-/// One immutable scan of the game. Debug recomputes the cached board on read to
-/// catch a write that advanced no revision. The guard's shared borrow excludes
-/// every such write while it lives, so the board is validated when the scan
-/// begins and its reads skip the repeat. Scans that read the board per source or
-/// per ability would otherwise rebuild it hundreds of times per decision.
-pub(crate) struct BoardScan<'a> {
-    #[cfg(debug_assertions)]
-    game: &'a Game,
-    #[cfg(not(debug_assertions))]
-    game: std::marker::PhantomData<&'a Game>,
-}
-#[cfg(debug_assertions)]
-impl Drop for BoardScan<'_> {
-    fn drop(&mut self) {
-        self.game.derived.borrow_mut().scans.0 -= 1;
-    }
+    validated: Option<std::num::NonZeroU32>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -1117,54 +1091,52 @@ impl Game {
         }
     }
 
-    /// Begin an immutable scan; see `BoardScan`. Release builds do nothing.
-    pub(crate) fn board_scan(&self) -> BoardScan<'_> {
-        #[cfg(debug_assertions)]
-        {
-            self.layer_board();
-            self.derived.borrow_mut().scans.0 += 1;
-            BoardScan { game: self }
+    /// Debug check that the board and trigger index cached at the current
+    /// revisions still match a fresh derivation, catching a write that
+    /// advanced no revision. Runs once per write: later reads skip it.
+    #[cfg(debug_assertions)]
+    pub(super) fn validate_derived(&self) {
+        let writes = self.state.writes();
+        if self.derived.borrow().validated == Some(writes) {
+            return;
         }
-        #[cfg(not(debug_assertions))]
-        BoardScan {
-            game: std::marker::PhantomData,
+        let (board, index) = {
+            let mut derived = self.derived.borrow_mut();
+            let derived = derived.at(self.state.revisions());
+            (derived.board.clone(), derived.trigger_index.clone())
+        };
+        if let Some(board) = board {
+            assert_eq!(*board, self.compute_board(None), "stale layer context");
+        }
+        // Building the index reads the board validated just above.
+        self.derived.borrow_mut().validated = Some(writes);
+        if let Some(index) = index {
+            let fresh = self.build_trigger_index();
+            if *index != fresh {
+                self.derived.borrow_mut().validated = None;
+            }
+            assert_eq!(*index, fresh, "stale trigger index");
         }
     }
 
     /// Borrow the cached [`LayerBoard`] without atomic `Arc::clone`/`Arc::drop`
     /// on revision hits. Callers must not invoke `self.derived.borrow_mut()`
-    /// (e.g., `characteristics()`, `board_scan()`, or trigger indexing) inside `f`.
+    /// (e.g., `characteristics()` or trigger indexing) inside `f`.
     #[inline]
     pub(super) fn with_layer_board<R>(&self, f: impl FnOnce(&LayerBoard) -> R) -> R {
         let revisions = self.state.revisions();
         #[cfg(debug_assertions)]
+        self.validate_derived();
         {
-            let needs_populate_or_validate = {
-                let derived = self.derived.borrow();
-                derived.revisions != revisions || derived.board.is_none() || derived.scans.0 == 0
-            };
-            if needs_populate_or_validate {
-                let _ = self.layer_board();
-            }
             let derived = self.derived.borrow();
-            f(derived
-                .board
-                .as_deref()
-                .expect("layer_board populated cache"))
-        }
-        #[cfg(not(debug_assertions))]
-        {
-            {
-                let derived = self.derived.borrow();
-                if derived.revisions == revisions {
-                    if let Some(board) = derived.board.as_deref() {
-                        return f(board);
-                    }
+            if derived.revisions == revisions {
+                if let Some(board) = derived.board.as_deref() {
+                    return f(board);
                 }
             }
-            let board = self.layer_board();
-            f(&board)
         }
+        let board = self.layer_board();
+        f(&board)
     }
 
     #[inline]
@@ -1178,28 +1150,18 @@ impl Game {
 
     pub(super) fn layer_board(&self) -> Arc<LayerBoard> {
         let revisions = self.state.revisions();
+        #[cfg(debug_assertions)]
+        self.validate_derived();
+        // A shared borrow on a hit: `with_layer_board` callers read the board here.
         {
             let derived = self.derived.borrow();
             if derived.revisions == revisions {
                 if let Some(board) = derived.board.as_ref() {
-                    let board = Arc::clone(board);
-                    #[cfg(debug_assertions)]
-                    let should_check = derived.scans.0 == 0;
-                    drop(derived);
-                    #[cfg(debug_assertions)]
-                    if should_check {
-                        assert_eq!(*board, self.compute_board(None), "stale layer context");
-                    }
-                    return board;
+                    return Arc::clone(board);
                 }
             }
         }
-        let cached = self.derived.borrow_mut().at(revisions).board.clone();
-        if let Some(board) = cached {
-            #[cfg(debug_assertions)]
-            if self.derived.borrow().scans.0 == 0 {
-                assert_eq!(*board, self.compute_board(None), "stale layer context");
-            }
+        if let Some(board) = self.derived.borrow_mut().at(revisions).board.clone() {
             return board;
         }
         let mut sources = std::mem::take(&mut self.derived.borrow_mut().sources);
@@ -1369,7 +1331,6 @@ impl Game {
         if let Some(view) = fast {
             #[cfg(debug_assertions)]
             {
-                let _scan = self.board_scan();
                 debug_assert_eq!(
                     view,
                     self.finalize_characteristics(id, self.layer_view(id)),
@@ -1381,8 +1342,8 @@ impl Game {
         self.characteristics_from(id, || self.layer_view(id))
     }
     /// Read several final views at one immutable game state, preserving the
-    /// caller's order. The shared raw board is validated once, and each cached
-    /// finalized view still has its independent debug recomputation.
+    /// caller's order. Each cached finalized view still has its independent
+    /// debug recomputation.
     pub(crate) fn characteristics_many<'a>(
         &'a self,
         ids: impl Iterator<Item = PermanentId> + 'a,
@@ -1394,7 +1355,6 @@ impl Game {
             let view = if !needs_finalization || raw.activated_abilities.is_empty() {
                 #[cfg(debug_assertions)]
                 {
-                    let _scan = self.board_scan();
                     debug_assert_eq!(
                         raw,
                         self.finalize_characteristics(id, raw.clone()),
@@ -1424,7 +1384,6 @@ impl Game {
         } else {
             #[cfg(debug_assertions)]
             if !raw.activated_abilities.is_empty() {
-                let _scan = self.board_scan();
                 debug_assert_eq!(
                     *raw,
                     *self.finalize_characteristics(id, board.view_arc(id)),
@@ -1462,7 +1421,6 @@ impl Game {
         if let Some(view) = cached {
             #[cfg(debug_assertions)]
             {
-                let _scan = self.board_scan();
                 debug_assert_eq!(
                     view,
                     self.finalize_characteristics(id, raw()),
@@ -2795,44 +2753,47 @@ mod cache_tests {
 
     #[cfg(debug_assertions)]
     #[test]
-    fn a_stale_board_is_rejected_by_a_plain_read_and_by_a_new_scan() {
-        let game = scan_fixture();
+    fn a_stale_board_is_trusted_until_the_next_write() {
+        let mut game = scan_fixture();
+        game.layer_board();
         with_stale_board(&game);
+        game.layer_board();
+        game.trigger_index();
+        game.state.priority_mut();
         assert!(rejects_stale_board(|| {
             game.layer_board();
         }));
         assert!(rejects_stale_board(|| {
-            let _scan = game.board_scan();
-        }));
-        assert_eq!(game.derived.borrow().scans.0, 0);
-    }
-
-    #[cfg(debug_assertions)]
-    #[test]
-    fn validation_resumes_only_when_every_nested_scan_ends() {
-        let game = scan_fixture();
-        let outer = game.board_scan();
-        let inner = game.board_scan();
-        with_stale_board(&game);
-        game.layer_board();
-        drop(inner);
-        game.layer_board();
-        drop(outer);
-        assert!(rejects_stale_board(|| {
-            game.layer_board();
+            game.trigger_index();
         }));
     }
 
     #[cfg(debug_assertions)]
     #[test]
-    fn a_fork_taken_during_a_scan_validates_its_own_reads() {
+    fn a_declaration_is_not_a_write() {
+        use crate::flow::combat::DeclarationKind;
+
+        let mut game = scan_fixture();
+        game.state.combat = Some(Box::default());
+        let writes = game.state.writes();
+        game.state.next_declarer(DeclarationKind::Attackers);
+        game.state
+            .decline_declarer(DeclarationKind::Attackers, PermanentId(0));
+        assert_eq!(game.state.writes(), writes);
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn a_fork_validates_its_own_writes() {
         let game = scan_fixture();
-        let _scan = game.board_scan();
-        let fork = game.clone();
+        game.layer_board();
+        let mut fork = game.clone();
         with_stale_board(&fork);
+        fork.state.priority_mut();
         assert!(rejects_stale_board(|| {
             fork.layer_board();
         }));
+        game.layer_board();
     }
 
     #[test]

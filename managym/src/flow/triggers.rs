@@ -2396,7 +2396,6 @@ impl Game {
     /// changing in the same event neither adds nor removes one (CR 603.2d,
     /// 603.10a).
     fn snapshot_lookback_sources(&self, kinds: EventKinds) -> Vec<TriggerSourceSnapshot> {
-        let _scan = self.board_scan();
         let mut sources = self.indexed_sources(kinds);
         for source in &mut sources {
             source.additional_triggers = Some(self.additional_trigger_times(source));
@@ -2415,7 +2414,9 @@ impl Game {
 
     /// Trigger candidates at the current source and characteristic revisions.
     /// Layered grants/conditions can change the event kinds without a zone move.
-    fn trigger_index(&self) -> Arc<TriggerIndex> {
+    pub(super) fn trigger_index(&self) -> Arc<TriggerIndex> {
+        #[cfg(debug_assertions)]
+        self.validate_derived();
         let revisions = self.state.revisions();
         let cached = self
             .derived
@@ -2424,7 +2425,6 @@ impl Game {
             .trigger_index
             .clone();
         if let Some(index) = cached {
-            debug_assert_eq!(*index, self.build_trigger_index(), "stale trigger index");
             return index;
         }
         let index = Arc::new(self.build_trigger_index());
@@ -2432,7 +2432,7 @@ impl Game {
         index
     }
 
-    fn build_trigger_index(&self) -> TriggerIndex {
+    pub(super) fn build_trigger_index(&self) -> TriggerIndex {
         #[cfg(feature = "benchmark")]
         crate::benchmark_layers::record(|m| m.trigger_indexes += 1);
         let mut sources: Vec<TriggerSourceEntry> = self.with_layer_board(|board| {

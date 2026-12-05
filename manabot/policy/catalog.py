@@ -16,8 +16,43 @@ from manabot.policy.prepare import (
     object_ownership,
     record_key,
 )
-from manabot.semantic.policy_catalog import bind_policy_catalog
+from manabot.semantic.learning import (
+    FROZEN_VOCABULARY_LABELS,
+    BoundSemanticPack,
+    ContentPackBindingError,
+)
 import managym
+
+
+def bind_policy_catalog(pack_key: str) -> BoundSemanticPack:
+    """Bind the engine's catalog to the world pool's native descriptor.
+
+    A policy names its vocabulary (``ModelConfig.world``) with an accepted
+    label; every label binds the world's one catalog, whose pool descriptor
+    supplies the transport IDs and content digest the engine's catalog must
+    match before any IDs reach the encoder.
+    """
+    if pack_key not in FROZEN_VOCABULARY_LABELS:
+        raise ValueError(f"unsupported policy semantic pack: {pack_key}")
+    pool = managym.content_pool(managym.WORLD_SETUP)
+    manifest = {
+        "schema_version": 1,
+        "content_digest": pool["content_digest"],
+        "definitions": [
+            {
+                "card_def_id": row["card_def_id"],
+                "key": row["key"],
+                "registry_name": row["registry_name"],
+            }
+            for row in pool["definitions"]
+        ],
+    }
+    pack = BoundSemanticPack.bind(manifest)
+    if len(pack.definition_row_by_card_def_id) != len(manifest["definitions"]):
+        raise ContentPackBindingError(
+            "policy catalog does not cover native definitions"
+        )
+    return pack
 
 
 @dataclass(frozen=True)

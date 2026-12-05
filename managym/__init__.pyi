@@ -508,7 +508,7 @@ class Env:
     def winner_index(self) -> Optional[int]: ...
     def action_count(self) -> int: ...
     # Scenario / state-injection helpers — test & measurement harnesses only
-    # (manabot/verify/competency.py). Bypass the rules engine: no events,
+    # (manabot/env/target_practice.py). Bypass the rules engine: no events,
     # no triggers, no costs. Inject at a priority decision, then call
     # scenario_refresh() once.
     def scenario_naming_vocabulary(self) -> list[NameCandidate]:
