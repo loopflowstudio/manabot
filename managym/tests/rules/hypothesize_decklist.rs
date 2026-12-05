@@ -257,7 +257,6 @@ fn hypothesize_decklist_replaces_hidden_truth_at_every_root() {
                 command_id: "before-hypothesis".into(),
                 expected_revision: frame.revision,
                 offer_id: frame.offers[0].id.0,
-                answers: Vec::new(),
                 object_preconditions: Vec::new(),
             };
             assert!(matches!(

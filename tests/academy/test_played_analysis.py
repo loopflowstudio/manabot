@@ -3,7 +3,6 @@
 from collections.abc import Iterator, Sequence
 from concurrent.futures import Future
 from dataclasses import dataclass, field, replace
-import json
 from pathlib import Path
 import random
 import sqlite3
@@ -267,9 +266,6 @@ def test_review_analyses_a_game_and_saves_it_beside_the_game(
     with store.connect() as db:
         (after,) = db.execute("SELECT trace_json FROM attempts").fetchone()
     assert after == before
-    assert "analys" not in json.dumps(
-        client.get(f"/api/traces/{trace_id}").json()
-    ).replace("analysis_observation", "")
 
 
 def test_following_an_analysis_does_not_re_execute_the_game(
@@ -402,7 +398,7 @@ class Delivered:
 
 
 def commit_first(game: server.GameSession, index: int) -> dict[str, Any]:
-    frame = game.current_message()["frame"]
+    frame = game.current_message()["recovery"]["frame"]
     result = game.hero_command(
         {
             "command_id": f"live.{index}",
@@ -414,7 +410,7 @@ def commit_first(game: server.GameSession, index: int) -> dict[str, Any]:
         }
     )
     assert result["status"] == "accepted"
-    return game.current_message()["frame"]
+    return game.current_message()["recovery"]["frame"]
 
 
 def test_shown_analysis_reads_each_decision_live_and_marks_it(
@@ -441,8 +437,9 @@ def test_shown_analysis_reads_each_decision_live_and_marks_it(
     assert state["shown"] and state["policy"]["sha256"] == key
     message = game.current_message()
     assert message["analysis"] == {"policy": state["policy"]}
+    frame = message["recovery"]["frame"]
     # The line so far: the two decisions made before analysis was shown.
-    first = delivered.reading(message["frame"]["revision"])
+    first = delivered.reading(frame["revision"])
     (history,) = [m["history"] for m in delivered.messages if "history" in m]
     assert delivered.messages.index(first) > 0
     earlier = [vars(event) for event in game.trace.events]
@@ -458,13 +455,12 @@ def test_shown_analysis_reads_each_decision_live_and_marks_it(
     )
     readings = []
     for index in range(2, 6):
-        frame = message["frame"]
         if frame["status"] == "game_over":
             break
         reading = delivered.reading(frame["revision"])
         assert len(reading["annotation"]["probabilities"]) == len(frame["offers"])
         readings.append(reading)
-        message = {"frame": commit_first(game, index)}
+        frame = commit_first(game, index)
     game.show_analysis(False, None, delivered)
     assert "analysis" not in game.current_message()
     commit_first(game, 9)

@@ -205,6 +205,11 @@ jobs:
       - name: Build Python extension
         run: uv run --python 3.13 --extra play maturin develop --release --manifest-path managym/Cargo.toml --features python
 
+      - name: Check Academy protocol drift and compatibility deadlines
+        run: |
+          uv run --no-sync python -m pytest tests/academy/test_academy_drift_gates.py -q
+          uv run --no-sync python -m pytest tests/infra/test_release.py::test_compatibility_removal_deadlines -q
+
       - name: Certify Rust and Python
         run: |
           cargo test --manifest-path managym/Cargo.toml --test experience_protocol_tests
@@ -289,6 +294,11 @@ jobs:
         run: |
           uv run --no-sync maturin develop --release --manifest-path managym/Cargo.toml --features python
           uv pip install --python .venv/bin/python --no-deps --editable .
+
+      - name: Check Academy protocol drift and compatibility deadlines
+        run: |
+          uv run --no-sync python -m pytest tests/academy/test_academy_drift_gates.py -q
+          uv run --no-sync python -m pytest tests/infra/test_release.py::test_compatibility_removal_deadlines -q
 
       - name: Install frontend and Chromium
         working-directory: academy/ui

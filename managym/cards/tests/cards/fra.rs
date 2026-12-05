@@ -3882,7 +3882,6 @@ fn theorists_sanctum_behold_is_private_until_the_selected_card_is_revealed() {
             command_id: "sanctum-behold".into(),
             expected_revision: frame.revision,
             offer_id,
-            answers: vec![],
             object_preconditions: frame
                 .object_candidates
                 .into_iter()
