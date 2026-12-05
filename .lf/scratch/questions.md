@@ -210,3 +210,11 @@ Reuse the archived locked release binaries for the paired curated run on the
 M4 Max. The merge base is 89052b7c38 and the review head has the engine tree
 of 4ffa2b078d. Previous fixtures put peak benchmark RSS below 64 MiB. Run one
 workload at a time and sample separate processes for attribution.
+
+## MTG-711 sync onto `64e7b6478a`
+
+The shared scratch filenames show the active Task's review. Keep the FIN
+plan, notes, tour and paired review pages here. The MTG-732 versions remain
+in the incoming commit. Accept its TLA implementation, tests and QA
+unchanged. The incoming tree changes no engine or catalog inputs, so this
+sync does not regenerate conformance receipts.
