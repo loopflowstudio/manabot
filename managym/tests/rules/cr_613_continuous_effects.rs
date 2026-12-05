@@ -2053,3 +2053,142 @@ fn cr_613_9_white_boost_reads_the_enchanted_color() {
     );
     assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
 }
+
+#[test]
+fn cr_613_4b_base_stats_override_a_characteristic_defining_ability() {
+    use managym::state::{card::StaticScope, predicate::CardPredicate};
+
+    let mut s = response_priority_setup(&["Maro", "Omniscience"]);
+    for basic in ["Mountain", "Island", "Forest"] {
+        s.force_card_in_hand(0, basic);
+    }
+    let creature = s.force_permanent_on_battlefield(0, "Maro");
+    assert_eq!(s.game().characteristics(creature).pt(), (3, 3));
+
+    let enchantment = s.force_permanent_on_battlefield(0, "Omniscience");
+    let humility = card_of(&s, enchantment);
+    s.game_mut().state[humility].statics = vec![continuous(
+        StaticScope::All(CardPredicate::creature()),
+        vec![
+            Modification::LoseAllAbilities,
+            Modification::base_pt(Some(1), Some(1)),
+        ],
+    )];
+    let view = s.game().characteristics(creature);
+    assert!(view.abilities_lost);
+    assert_eq!(view.pt(), (1, 1));
+
+    move_card(&mut s, humility, ZoneType::Graveyard);
+    assert_eq!(s.game().characteristics(creature).pt(), (3, 3));
+}
+
+#[test]
+fn cr_613_6_additive_type_and_base_stats_apply_to_other_creatures() {
+    use managym::state::{card::StaticScope, predicate::CardPredicate};
+
+    let mut s = response_priority_setup(&["Beorn the Fierce", "Llanowar Elves"]);
+    let elves = [0, 1].map(|seat| s.force_permanent_on_battlefield(seat, "Llanowar Elves"));
+    let ruler = s.force_permanent_on_battlefield(0, "Beorn the Fierce");
+    let card = card_of(&s, ruler);
+    s.game_mut().state[card].statics = vec![continuous(
+        StaticScope::Other(CardPredicate::creature()),
+        vec![
+            Modification::AddSubtypes(vec!["Bear".into()]),
+            Modification::base_pt(Some(2), Some(2)),
+        ],
+    )];
+
+    for elf in elves {
+        let view = s.game().characteristics(elf);
+        assert!(view.has_subtype("Bear") && view.has_subtype("Elf") && view.has_subtype("Druid"));
+        assert_eq!(view.pt(), (2, 2));
+    }
+    let view = s.game().characteristics(ruler);
+    assert!(view.has_subtype("Bear"));
+    assert_eq!(view.pt(), (6, 6));
+}
+
+#[test]
+fn cr_613_4c_subtype_anthem_pumps_other_creatures_across_controllers() {
+    use managym::state::{card::StaticScope, predicate::CardPredicate};
+
+    let mut s =
+        response_priority_setup(&["Gnarled Professor", "Llanowar Elves", "Magnigoth Sentry"]);
+    let trees = [0, 1].map(|seat| s.force_permanent_on_battlefield(seat, "Magnigoth Sentry"));
+    let elf = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let anthem = s.force_permanent_on_battlefield(0, "Gnarled Professor");
+    let card = card_of(&s, anthem);
+    s.game_mut().state[card].statics = vec![
+        continuous(
+            StaticScope::Other(CardPredicate::subtype("Treefolk")),
+            vec![Modification::pump(1, 1)],
+        ),
+        continuous(
+            StaticScope::All(CardPredicate::subtype("Saproling")),
+            vec![Modification::pump(1, 1)],
+        ),
+    ];
+
+    assert_eq!(s.game().characteristics(anthem).pt(), (5, 4));
+    for tree in trees {
+        assert_eq!(s.game().characteristics(tree).pt(), (5, 5));
+    }
+    assert_eq!(s.game().characteristics(elf).pt(), (1, 1));
+}
+
+fn cast_subtype_anthem(s: &mut Scenario, subtype: &str) {
+    use crate::support::play::{cast_profile, choose_entry_value, resolve_top};
+    use managym::state::{
+        card::{SpellProfile, StaticScope},
+        predicate::{CardPredicate, SourceRelation},
+    };
+
+    // Keep the printed as-enters choice and apply the penalty to both players.
+    let card = move_to_hand(s, "An Unexpected Party");
+    s.game_mut().state[card].statics = vec![continuous(
+        StaticScope::All(CardPredicate::creature().with_source(SourceRelation::ChosenSubtype)),
+        vec![Modification::pump(-1, -1)],
+    )];
+    cast_profile(s, card, SpellProfile::Front);
+    resolve_top(s);
+    choose_entry_value(s, subtype);
+    assert!(permanent_of(s, card).is_some());
+}
+
+#[test]
+fn cr_611_3a_each_anthem_reads_its_own_chosen_type() {
+    let mut s = response_priority_setup(&[
+        "An Unexpected Party",
+        "Gray Ogre",
+        "Courageous Goblin",
+        "Hill Giant",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let goblin = s.force_permanent_on_battlefield(1, "Courageous Goblin");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+
+    s.set_player_mana_pool(0, "WWWWWWWW");
+    cast_subtype_anthem(&mut s, "Ogre");
+    assert_eq!(s.game().characteristics(ogre).pt(), (1, 1));
+    assert_eq!(s.game().characteristics(goblin).pt(), (2, 2));
+
+    cast_subtype_anthem(&mut s, "Goblin");
+    assert_eq!(s.game().characteristics(ogre).pt(), (1, 1));
+    assert_eq!(s.game().characteristics(giant).pt(), (3, 3));
+    assert_eq!(s.game().characteristics(goblin).pt(), (1, 1));
+}
+
+#[test]
+fn cr_611_3a_chosen_type_anthem_applies_to_later_entrants() {
+    use crate::support::play::play_and_settle;
+
+    let mut s = response_priority_setup(&["An Unexpected Party", "Gray Ogre", "Hill Giant"]);
+    cast_subtype_anthem(&mut s, "Ogre");
+    let ogre = play_and_settle(&mut s, "Gray Ogre");
+    let giant = play_and_settle(&mut s, "Hill Giant");
+
+    let ogre = permanent_of(&s, ogre).unwrap();
+    let giant = permanent_of(&s, giant).unwrap();
+    assert_eq!(s.game().characteristics(ogre).pt(), (1, 1));
+    assert_eq!(s.game().characteristics(giant).pt(), (3, 3));
+}

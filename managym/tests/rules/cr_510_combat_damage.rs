@@ -42,6 +42,69 @@ fn cr_510_1a_blocked_attacker_does_not_damage_player() {
     assert_eq!(s.life(1), life_before);
 }
 
+#[test]
+fn cr_510_1c_double_striker_stays_blocked_when_its_blocker_dies() {
+    use crate::support::inspect::{card_of, zone_of};
+    use managym::state::zone::ZoneType;
+
+    let mut s = combat_priority_setup(&["Fencing Ace", "Llanowar Elves"]);
+    let ace = s.force_permanent_on_battlefield(0, "Fencing Ace");
+    let blocker = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let blocker = card_of(&s, blocker);
+    clear_summoning_sickness(&mut s, ace);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    s.declare_attack();
+    s.advance_to_step(StepKind::DeclareBlockers);
+    s.declare_block();
+
+    s.advance_to_step(StepKind::CombatDamage);
+    assert_eq!(zone_of(&s, blocker), Some(ZoneType::Graveyard));
+    s.advance_to_step(StepKind::EndOfCombat);
+    s.assert_life(1, 20);
+}
+
+#[test]
+fn cr_510_4_zero_power_first_striker_still_creates_two_damage_steps() {
+    use managym::state::effect::Modification;
+
+    let mut s = combat_priority_setup(&["Youthful Knight"]);
+    let knight = s.force_permanent_on_battlefield(0, "Youthful Knight");
+    clear_summoning_sickness(&mut s, knight);
+    until_end_of_turn(
+        &mut s,
+        knight,
+        Modification::SetBasePt {
+            power: Some(0),
+            toughness: None,
+        },
+    );
+    s.advance_to_step(StepKind::DeclareAttackers);
+    s.declare_attack();
+
+    s.advance_to_step(StepKind::CombatDamage);
+    assert!(s
+        .game()
+        .state
+        .combat
+        .as_ref()
+        .unwrap()
+        .in_first_strike_damage_step());
+    s.assert_life(1, 20);
+    until_end_of_turn(&mut s, knight, Modification::pump(1, 1));
+    assert_eq!(s.game().characteristics(knight).pt(), (1, 2));
+    s.pass_priority();
+    assert_eq!(s.current_step(), StepKind::CombatDamage);
+    assert!(!s
+        .game()
+        .state
+        .combat
+        .as_ref()
+        .unwrap()
+        .in_first_strike_damage_step());
+    s.advance_to_step(StepKind::EndOfCombat);
+    s.assert_life(1, 20);
+}
+
 /// Negative: if no attacker is declared, no combat damage is dealt to players.
 #[test]
 fn cr_510_negative_no_attacker_means_no_player_damage() {
