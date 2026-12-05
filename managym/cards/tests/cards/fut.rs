@@ -152,6 +152,38 @@ fn tarmogoyf_counts_distinct_types_across_both_graveyards() {
     );
 }
 
+/// Lightning Bolt's 3 damage does not kill a 2/3 Tarmogoyf: the Bolt reaches
+/// the graveyard as it finishes resolving, adding instant, and state-based
+/// actions then see a 3/4 with 3 damage.
+#[test]
+fn tarmogoyf_survives_the_bolt_that_grows_it() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::card_of,
+        play::{cast, settle},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Tarmogoyf", "Divination", "Lightning Bolt"]);
+    plant_in_graveyard(&mut s, 1, "Forest");
+    plant_in_graveyard(&mut s, 1, "Divination");
+    let goyf = s.force_permanent_on_battlefield(1, "Tarmogoyf");
+    let goyf_card = card_of(&s, goyf);
+    assert_eq!(s.game().characteristics(goyf).pt(), (2, 3));
+    let bolt = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(goyf)));
+    settle(&mut s);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, bolt),
+        Some(ZoneType::Graveyard)
+    );
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, goyf_card),
+        Some(ZoneType::Battlefield)
+    );
+    assert_eq!(s.game().characteristics(goyf).pt(), (3, 4));
+}
+
 #[test]
 fn akroma_s_memorial_grants_abilities_to_its_controllers_creatures_and_detaches_sources() {
     use crate::support::{
