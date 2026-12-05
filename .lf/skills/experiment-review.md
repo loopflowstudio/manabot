@@ -16,10 +16,11 @@ recipe forward when verified wins become the applicable default.
    gives the effect and its uncertainty, with provenance in a closing appendix.
 2. Check that every claim matches the numbers, exploratory numbers aren't
    presented as findings, a finding answers the question committed before its
-   runs, and its recommendation reads the result against the incumbent rather
-   than a pre-set bar. A merged PR, a complete schedule or a tiny update
-   doesn't show learning. An inconclusive result can finish an honest
-   experiment.
+   runs, and the recommendation brings a clear best guess from the whole
+   evidence picture (measurements, trade-offs, intuition, and theory) for the
+   person's final approval
+   ([examples](../../docs/experiments.md#from-a-result-to-a-decision)). A merged
+   PR, a complete schedule or a tiny update doesn't show learning.
 3. Record the person's decision in their own words. Bring each tested lever's
    ledger row up to date with the verdict, tested regime and report. When a
    finding changes the research program, update it in the same delivery.

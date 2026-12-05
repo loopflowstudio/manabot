@@ -16,15 +16,15 @@ win, update the launch command or template people copy for that workload.
 2. **Exploratory:** label the report "Exploratory" and state what was
    learned, the numbers and what changes next. Don't cite exploratory numbers
    as findings.
-3. **Finding:** decide after reading the numbers, not from a pre-set
-   threshold. Compare against the incumbent (what runs today): whether the
-   candidate justifies its cost, where its advantage appears and disappears,
-   the noise floor and what the numbers can't settle. State the
-   recommendation with its reasoning and what would change it. Report
-   whole-deal paired differences with uncertainty, using independent training
-   seeds as the unit of replication. Keep missing games in the denominator as
-   missing—never zero, never dropped. Inconclusive is a valid result. Name
-   the strongest confound and keep refutations.
+3. **Finding:** synthesize the whole picture into a concrete **best-guess
+   recommendation** for human approval, accounting for measurements,
+   uncertainty, practical trade-offs, intuition, and theory rather than leaning
+   on a pre-set bar
+   ([examples](../../docs/experiments.md#from-a-result-to-a-decision)). State
+   your confidence and what would change the call. Report whole-deal paired
+   differences with uncertainty, using independent training seeds as the unit
+   of replication. Keep missing games in the denominator as missing—never zero,
+   never dropped. Name the strongest confound and keep refutations.
 4. Separate learned skill from deck strength, rules changes and exposure, and
    policy-only compute from search-assisted compute.
 5. Write for a reader, not as a process log. Answer each question in plain
