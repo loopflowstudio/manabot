@@ -53,7 +53,10 @@ def test_a_closed_deck_is_named_nowhere_until_the_game_is_over(traces: Path) -> 
         game = start["game"]
         live = server.LIVE_GAMES[game]
 
-        assert start["deck_names"] == {"hero": "Blue", "villain": "Closed decklist"}
+        assert start["recovery"]["frame"]["deck_names"] == {
+            "hero": "Blue",
+            "villain": "Closed decklist",
+        }
         assert "villain_deck" not in start["setup"]
         (row,) = client.get("/api/traces").json()
         assert bot_deck(row["players"])["deck"] == "closed"
@@ -66,7 +69,10 @@ def test_a_closed_deck_is_named_nowhere_until_the_game_is_over(traces: Path) -> 
         finish(live.game)
 
         over = live.game.current_message()
-        assert over["deck_names"] == {"hero": "Blue", "villain": "Red"}
+        assert over["recovery"]["frame"]["deck_names"] == {
+            "hero": "Blue",
+            "villain": "Red",
+        }
         assert server._reply(live, over)["setup"]["deck_import"]["villain"] == MOUNTAINS
         (row,) = client.get("/api/traces", params={"deck": "Red"}).json()
         assert row["status"] == "completed"

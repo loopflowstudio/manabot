@@ -446,10 +446,11 @@ tests/academy/test_academy_drift_gates.py::test_protocol_schemas_and_fixtures_ar
 
 Every HTTP route in `managym/academy/server.py` must have a caller in non-test
 `academy/ui/src/` and every UI `/api/` or `/ws/` path must match a route; every
-`/ws/play` discriminator in `managym/academy/play_protocol.py` (`REQUEST_TYPES`)
-must be sent by `academy/ui/src/`; and every `protocol/*.schema.json` and
-`protocol/fixtures/*.json` must be consumed by live production code or
-three-language conformance tests. Compatibility removal deadlines
+`/ws/play` discriminator in the `PlayRequest` union must have a sender in
+`academy/ui/src/`, and each sender must have a server request type. Every
+`protocol/*.schema.json` must have a production consumer, and every
+`protocol/fixtures/*.json` must have Rust, Python, and TypeScript conformance
+consumers. Compatibility removal deadlines
 (`# compatibility: remove in X.Y.Z (...)`) stay enforced by
 `tests/infra/test_release.py::test_compatibility_removal_deadlines`.
 

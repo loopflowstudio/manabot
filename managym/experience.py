@@ -89,6 +89,7 @@ class BooleanCandidateValue(ProtocolModel):
     value: bool
 
 
+# compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 CandidateValue: TypeAlias = Annotated[
     SubjectCandidateValue
     | ModeCandidateValue
@@ -98,6 +99,7 @@ CandidateValue: TypeAlias = Annotated[
 ]
 
 
+# compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 class Candidate(ProtocolModel):
     id: UInt32
     value: CandidateValue
@@ -106,6 +108,7 @@ class Candidate(ProtocolModel):
     preview: str | None
 
 
+# compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 class CandidateSource(ProtocolModel):
     id: UInt32
     depends_on: list[UInt16]
@@ -156,6 +159,7 @@ class PaymentChoiceStep(ProtocolModel):
     allow_auto: bool
 
 
+# compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 ChoiceStep: TypeAlias = Annotated[
     SelectChoiceStep
     | NumberChoiceStep
@@ -302,6 +306,7 @@ class PaymentChoiceAnswer(ProtocolModel):
     plan: str
 
 
+# compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 ChoiceAnswer: TypeAlias = Annotated[
     CandidatesChoiceAnswer
     | NumberChoiceAnswer
@@ -418,7 +423,9 @@ class PlayerTurnHistoryView(ProtocolModel):
         default=0, exclude_if=lambda value: not value
     )
     searched_library: bool = Field(default=False, exclude_if=lambda value: not value)
-    noncombat_damage_taken: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    noncombat_damage_taken: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
     combat_damage_taken: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     life_lost: UInt32 = Field(default=0, exclude_if=lambda value: not value)
 

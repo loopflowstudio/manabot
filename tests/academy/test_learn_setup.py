@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from conformance.authority_probe import ConformanceGameSession
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace
@@ -21,8 +22,8 @@ from tests.academy.recordings import choices
 
 
 def test_session_reveal_evidence_uses_definition_identity(tmp_path: Path) -> None:
-    session = server.GameSession(trace_dir=tmp_path, capture_authority_evidence=True)
-    frame = session.new_game({"demo": "learn"})["frame"]
+    session = ConformanceGameSession(trace_dir=tmp_path)
+    frame = session.new_game({"demo": "learn"})["recovery"]["frame"]
     offer = next(o for o in frame["offers"] if o["action_type"] == "LEARN_TAKE_LESSON")
     expected_name = next(
         card.name
@@ -151,7 +152,7 @@ def test_closed_decklists_are_recorded_replayed_and_hidden_from_the_viewer(
     session = server.GameSession(trace_dir=tmp_path)
     frame = session.new_game(
         {"seed": 0, "villain_type": "random", "decklists": "closed"}
-    )["frame"]
+    )["recovery"]["frame"]
     assert session.trace.config.decklists == "closed"
     assert "main_counts" in frame["projection"]["agent"]
     assert "main_counts" not in frame["projection"]["opponent"]
@@ -176,17 +177,28 @@ def test_closed_frames_name_only_what_the_viewer_knows(tmp_path: Path) -> None:
     message = json.dumps(payload)
     assert not [name for name in hidden if name in message]
     assert config.villain_deck_name not in message
-    assert payload["deck_names"] == {"hero": "UR Lessons", "villain": "Closed decklist"}
-    assert "asset_pack" not in payload["frame"]
-    assert payload["frame"]["asset_manifest_hash"] == server.ASSET_MANIFEST_HASH
-    names = payload["frame"]["projection"]["definition_names"]
+    assert payload["recovery"]["frame"]["deck_names"] == {
+        "hero": "UR Lessons",
+        "villain": "Closed decklist",
+    }
+    assert "asset_pack" not in payload["recovery"]["frame"]
+    assert (
+        payload["recovery"]["frame"]["asset_manifest_hash"]
+        == server.ASSET_MANIFEST_HASH
+    )
+    names = payload["recovery"]["frame"]["projection"]["definition_names"]
     assert set(config.hero_deck) <= set(names.values())
 
     opened = server.GameSession(trace_dir=tmp_path).new_game(
         {"seed": 0, "villain_type": "random"}
     )
-    assert hidden <= set(opened["frame"]["projection"]["definition_names"].values())
-    assert opened["deck_names"] == {"hero": "UR Lessons", "villain": "GW Allies"}
+    assert hidden <= set(
+        opened["recovery"]["frame"]["projection"]["definition_names"].values()
+    )
+    assert opened["recovery"]["frame"]["deck_names"] == {
+        "hero": "UR Lessons",
+        "villain": "GW Allies",
+    }
 
 
 def test_recorded_named_root_rejects_missing_sideboards_and_old_asset_identity():
@@ -213,7 +225,7 @@ def test_checked_demo_uses_normal_commands_and_viewer_safe_projection(
     tmp_path: Path, kind: str
 ) -> None:
     session = server.GameSession(trace_dir=tmp_path)
-    frame = session.new_game({"demo": "learn"})["frame"]
+    frame = session.new_game({"demo": "learn"})["recovery"]["frame"]
     assert frame["action_space"] == "LEARN"
     assert frame["revision"] == load_play_demo("learn").decision_revision
     ExperienceFrame.model_validate(frame)

@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Sequence
-from concurrent.futures import Future
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 import random
 import threading
-import time
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -35,7 +33,7 @@ from managym.policy import (
     ValueEstimate,
 )
 from tests.academy.socket_messages import settled_message
-from tests.academy.test_played_analysis import ReadingFactory
+from tests.academy.test_played_analysis import Delivered, ReadingFactory
 from tests.academy.test_played_replay import BOLT, play
 
 OTHER_BOLT = {"Mountain": 8, "Lightning Bolt": 12}
@@ -144,32 +142,6 @@ def _play_steps(game: server.GameSession, rng: random.Random, count: int) -> Non
         assert outcome["status"] == "accepted"
 
 
-def _make_publish(
-    delivered: list[dict[str, Any]],
-) -> Callable[[dict[str, Any]], Future[bool]]:
-    def publish(message: dict[str, Any]) -> Future[bool]:
-        delivered.append(message)
-        fut: Future[bool] = Future()
-        fut.set_result(True)
-        return fut
-
-    return publish
-
-
-def _wait_for_reading(
-    delivered: list[dict[str, Any]], revision: int, timeout: float = 5.0
-) -> dict[str, Any]:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        for msg in delivered:
-            if msg.get("revision") == revision:
-                return msg
-        time.sleep(0.01)
-    raise AssertionError(
-        f"Live analysis reading for revision {revision} did not arrive"
-    )
-
-
 def test_swap_sides_end_to_end_with_auto_mana_analysis_and_review(
     tmp_path: Path, registry: PolicyRegistry
 ) -> None:
@@ -198,12 +170,11 @@ def test_swap_sides_end_to_end_with_auto_mana_analysis_and_review(
     original_match_id = game.match_id
 
     # Turn on live analysis before swapping so at least one pre-swap decision has analysis_shown=True.
-    delivered: list[dict[str, Any]] = []
-    publish = _make_publish(delivered)
-    analysis_state = game.show_analysis(True, policy_key, publish)
+    delivered = Delivered()
+    analysis_state = game.show_analysis(True, policy_key, delivered)
     assert analysis_state["shown"] is True
     assert game.published_prompt is not None
-    _wait_for_reading(delivered, game.revision)
+    delivered.reading(game.revision)
 
     rng = random.Random(7)
     _play_steps(game, rng, 3)
@@ -249,11 +220,11 @@ def test_swap_sides_end_to_end_with_auto_mana_analysis_and_review(
     assert after_setup.mana_payment == original_setup.mana_payment
     assert after_setup.mana_floats == original_setup.mana_floats
     assert after_setup.decklists == original_setup.decklists
-    assert swap_msg["frame"]["match_id"] == original_match_id
-    assert swap_msg["frame"]["projection"]["agent"]["player_index"] == 1
-    assert swap_msg["deck_names"] == {
-        "hero": start_msg["deck_names"]["villain"],
-        "villain": start_msg["deck_names"]["hero"],
+    assert swap_msg["recovery"]["frame"]["match_id"] == original_match_id
+    assert swap_msg["recovery"]["frame"]["projection"]["agent"]["player_index"] == 1
+    assert swap_msg["recovery"]["frame"]["deck_names"] == {
+        "hero": start_msg["recovery"]["frame"]["deck_names"]["villain"],
+        "villain": start_msg["recovery"]["frame"]["deck_names"]["hero"],
     }
     recovery = swap_msg["recovery"]
     assert recovery["presentation_cursor"] == (
@@ -263,10 +234,17 @@ def test_swap_sides_end_to_end_with_auto_mana_analysis_and_review(
     )
     # When no immediate bot steps ran after the swap, life and seat 1's hand match exactly.
     if len(game.trace.events) == pre_swap_event_count:
-        assert swap_msg["frame"]["projection"]["agent"]["life"] == pre_swap_life[1]
-        assert swap_msg["frame"]["projection"]["opponent"]["life"] == pre_swap_life[0]
+        assert (
+            swap_msg["recovery"]["frame"]["projection"]["agent"]["life"]
+            == pre_swap_life[1]
+        )
+        assert (
+            swap_msg["recovery"]["frame"]["projection"]["opponent"]["life"]
+            == pre_swap_life[0]
+        )
         assert sorted(
-            c["name"] for c in swap_msg["frame"]["projection"]["agent"]["hand"]
+            c["name"]
+            for c in swap_msg["recovery"]["frame"]["projection"]["agent"]["hand"]
         ) == sorted(seat1_hand_before)
 
     # Pre-swap events kept exact actor, bot_decision, committed_at, and analysis_shown.
@@ -297,7 +275,7 @@ def test_swap_sides_end_to_end_with_auto_mana_analysis_and_review(
     )
     assert game.human_seat == 1
     assert game.trace.seat_swaps == [pre_swap_event_count]
-    assert dup["frame"]["revision"] == game.revision
+    assert dup["recovery"]["frame"]["revision"] == game.revision
 
     # Reusing the same request_id with different bindings raises ValueError.
     with pytest.raises(ValueError, match="already used"):
@@ -311,7 +289,7 @@ def test_swap_sides_end_to_end_with_auto_mana_analysis_and_review(
     if not game.obs.game_over:
         assert game._live_analysis is not None
         assert swap_msg.get("analysis") == {"policy": game._live_analysis.policy}
-        _wait_for_reading(delivered, game.revision)
+        delivered.reading(game.revision)
 
     # Finish the game.
     play(game, random.Random(13))
@@ -420,7 +398,7 @@ def test_swap_sides_end_to_end_with_auto_mana_analysis_and_review(
     assert play_on_game.human_seat == 1
     assert play_on_game.trace is not None
     assert play_on_game.trace.seat_swaps == [pre_swap_event_count]
-    assert play_on_msg["frame"]["projection"]["agent"]["player_index"] == 1
+    assert play_on_msg["recovery"]["frame"]["projection"]["agent"]["player_index"] == 1
 
 
 def test_recurrent_policy_warms_up_from_step_zero_before_choosing(
@@ -573,20 +551,23 @@ def test_websocket_swap_sides_flips_seat_and_resumes_from_stored_record(
         )
         started = settled_message(pilot_ws)
         assert started["type"] == "observation"
-        assert started["frame"]["projection"]["agent"]["player_index"] == 0
+        assert started["recovery"]["frame"]["projection"]["agent"]["player_index"] == 0
         game_id = started["game"]
 
         pilot_ws.send_json(
             {
                 "type": "swap_sides",
                 "request_id": "pilot-swap",
-                "match_id": started["frame"]["match_id"],
-                "expected_revision": started["frame"]["revision"],
+                "match_id": started["recovery"]["frame"]["match_id"],
+                "expected_revision": started["recovery"]["frame"]["revision"],
             }
         )
         swapped_pilot = settled_message(pilot_ws)
         assert swapped_pilot["type"] == "observation"
-        assert swapped_pilot["frame"]["projection"]["agent"]["player_index"] == 1
+        assert (
+            swapped_pilot["recovery"]["frame"]["projection"]["agent"]["player_index"]
+            == 1
+        )
 
     # Evicting from memory and resuming rebuilds in the swapped seat (seat 1).
     server.evict_game(game_id, server.SESSION_EXPIRED_END_REASON)
@@ -596,8 +577,11 @@ def test_websocket_swap_sides_flips_seat_and_resumes_from_stored_record(
         resumed = settled_message(resumed_ws)
         assert resumed["type"] == "observation"
         assert resumed["game"] == game_id
-        assert resumed["frame"]["projection"]["agent"]["player_index"] == 1
-        assert resumed["deck_names"] == swapped_pilot["deck_names"]
+        assert resumed["recovery"]["frame"]["projection"]["agent"]["player_index"] == 1
+        assert (
+            resumed["recovery"]["frame"]["deck_names"]
+            == swapped_pilot["recovery"]["frame"]["deck_names"]
+        )
 
 
 @dataclass
@@ -669,7 +653,9 @@ def test_websocket_swap_sides_commits_flipped_board_before_slow_bot_advances(
             )
             started = settled_message(pilot_ws)
             assert started["type"] == "observation"
-            assert started["frame"]["projection"]["agent"]["player_index"] == 0
+            assert (
+                started["recovery"]["frame"]["projection"]["agent"]["player_index"] == 0
+            )
 
             # Turn on live analysis so we verify the early committed frame does not flicker it off.
             pilot_ws.send_json(
@@ -687,8 +673,8 @@ def test_websocket_swap_sides_commits_flipped_board_before_slow_bot_advances(
                 {
                     "type": "swap_sides",
                     "request_id": "slow-swap",
-                    "match_id": started["frame"]["match_id"],
-                    "expected_revision": started["frame"]["revision"],
+                    "match_id": started["recovery"]["frame"]["match_id"],
+                    "expected_revision": started["recovery"]["frame"]["revision"],
                 }
             )
             # The bot blocks in seat 0's choose() during _advance().
@@ -697,7 +683,10 @@ def test_websocket_swap_sides_commits_flipped_board_before_slow_bot_advances(
             # Client already received the committed flipped board BEFORE the slow bot finished choosing.
             early_pilot = _next_message(pilot_ws)
             assert early_pilot["type"] == "observation"
-            assert early_pilot["frame"]["projection"]["agent"]["player_index"] == 1
+            assert (
+                early_pilot["recovery"]["frame"]["projection"]["agent"]["player_index"]
+                == 1
+            )
             assert (early_pilot.get("work") or {}).get("state") == "running"
             assert (
                 early_pilot.get("analysis", {}).get("policy", {}).get("sha256")
@@ -714,7 +703,12 @@ def test_websocket_swap_sides_commits_flipped_board_before_slow_bot_advances(
             settled_pilot = _next_message(pilot_ws)
             assert settled_pilot["type"] in {"observation", "game_over"}
             assert (settled_pilot.get("work") or {}).get("state") != "running"
-            assert settled_pilot["frame"]["projection"]["agent"]["player_index"] == 1
+            assert (
+                settled_pilot["recovery"]["frame"]["projection"]["agent"][
+                    "player_index"
+                ]
+                == 1
+            )
             assert settled_pilot["recovery"][
                 "presentation_cursor"
             ] >= early_cursor + len(early_tail)

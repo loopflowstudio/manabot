@@ -36,7 +36,7 @@ def _setup(
                 "seed": 347,
                 "auto_pass": False,
             }
-        )["frame"]
+        )["recovery"]["frame"]
     )
     if frame.action_space == "MODAL":
         keep = next(offer for offer in frame.offers if offer.label == "Keep hand")
@@ -49,7 +49,9 @@ def _setup(
         session.env.scenario_force_battlefield(0, land, ready=True)
     session.obs = session.env.scenario_refresh()
     session.published_prompt = None
-    return session, ExperienceFrame.model_validate(session._wire_message()["frame"])
+    return session, ExperienceFrame.model_validate(
+        session._wire_message()["recovery"]["frame"]
+    )
 
 
 def _send_command(
@@ -244,7 +246,7 @@ def test_server_projects_each_recorded_decision_once(
                 "seed": 11,
                 "auto_pass": False,
             }
-        )["frame"]
+        )["recovery"]["frame"]
     )
     # Initial hero prompt computed once; live_decision_group reuses it without re-projecting.
     assert parse_calls == [session.human_seat]

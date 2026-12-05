@@ -30,7 +30,7 @@ def _root(game: server.GameSession) -> ExperienceFrame:
     game.env.scenario_force_battlefield(0, "Tranquil Cove", ready=True)
     game.obs = game.env.scenario_refresh()
     game.published_prompt = None
-    return ExperienceFrame.model_validate(game._wire_message()["frame"])
+    return ExperienceFrame.model_validate(game._wire_message()["recovery"]["frame"])
 
 
 def test_payment_preview_is_authenticated_read_only_and_stale_after_tap(

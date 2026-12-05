@@ -70,11 +70,6 @@ class DecisionGroupCommandMessage(ProtocolModel):
     command: DecisionGroupCommand
 
 
-class ActionMessage(ProtocolModel):
-    type: Literal["action"]
-    index: int
-
-
 class PassTurnMessage(ProtocolModel):
     type: Literal["pass_turn"]
 
@@ -114,7 +109,6 @@ GameMessage: TypeAlias = (
     SwapSidesMessage
     | CommandMessage
     | DecisionGroupCommandMessage
-    | ActionMessage
     | PassTurnMessage
     | RetryMirrorMessage
     | SetStopsMessage

@@ -87,7 +87,7 @@ def test_direct_managym_deck_and_named_deck_preserve_names_in_play_and_watch(
             with client.websocket_connect("/ws/play") as ws:
                 ws.send_json({"type": "new_game", "config": {"launch": launch_id}})
                 msg = settled_message(ws)
-                frame = msg["frame"]
+                frame = msg["recovery"]["frame"]
                 assert frame["deck_names"] == {
                     "hero": "TLA Trophy · UR · aaaa1111",
                     "villain": server.CLOSED_DECK_NAME,

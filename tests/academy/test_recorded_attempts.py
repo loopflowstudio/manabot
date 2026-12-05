@@ -11,7 +11,7 @@ import pytest
 from managym.academy import server, trace
 from managym.academy.append_json import encode_value
 from managym.academy.attempts import AttemptStore, RecordedPlayer
-from tests.academy.socket_messages import settled_message
+from tests.academy.socket_messages import commit_action_index, settled_message
 
 
 def rows(path):
@@ -34,7 +34,10 @@ def test_replacement_preserves_authority_and_records_prefix(tmp_path: Path) -> N
         with pytest.raises(ValueError):
             game.new_game({"villain_type": "random", **invalid})
     assert game.match_id == match
-    assert game.current_recovery("explicit_resync")["frame"] == initial["frame"]
+    assert (
+        game.current_recovery("explicit_resync")["frame"]
+        == initial["recovery"]["frame"]
+    )
     assert len(rows(tmp_path)) == 1
     game.new_game({"villain_type": "random"})
     assert game.match_id != match
@@ -313,7 +316,10 @@ def test_explicit_deal_reproduces_and_recording_failure_is_visible(
     seed = 2**64 - 1
     first = game.new_game({"villain_type": "passive", "seed": seed})
     second = game.new_game({"villain_type": "passive", "seed": seed})
-    assert first["data"] == second["data"]
+    assert (
+        first["recovery"]["frame"]["projection"]
+        == second["recovery"]["frame"]["projection"]
+    )
     saved = rows(tmp_path)[0]
     assert int(saved["deal_seed"], 16) == seed
     assert json.loads(saved["trace_json"])["config"]["seed"] == seed
@@ -325,7 +331,7 @@ def test_explicit_deal_reproduces_and_recording_failure_is_visible(
     # Projecting the saved state again writes nothing; the next move must save.
     game.current_recovery("explicit_resync")
     with pytest.raises(sqlite3.OperationalError, match="disk full"):
-        game.hero_action(0)
+        commit_action_index(game, 0)
 
 
 def test_generated_deal_seed_reproduces_control_opponent_decisions(
@@ -346,8 +352,8 @@ def test_generated_deal_seed_reproduces_control_opponent_decisions(
         ]
         if generated.obs.game_over:
             break
-        generated.hero_action(0)
-        replayed.hero_action(0)
+        commit_action_index(generated, 0)
+        commit_action_index(replayed, 0)
     generated.close("test")
     replayed.close("test")
 

@@ -135,7 +135,7 @@ def main() -> None:
                 )
                 payload = _settled_message(ws)
                 assert payload["launch"] == launch_id
-                assert payload["frame"]["prompt"]
+                assert payload["recovery"]["frame"]["prompt"]
                 ws.send(
                     json.dumps(
                         {
@@ -151,7 +151,7 @@ def main() -> None:
                     )
                 )
                 payload = _settled_message(ws)
-                frame = payload["frame"]
+                frame = payload["recovery"]["frame"]
                 for step in range(300):
                     if frame["projection"]["game_over"]:
                         break

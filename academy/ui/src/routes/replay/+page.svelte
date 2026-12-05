@@ -326,7 +326,7 @@
     if (!index || index.id !== id || index.watch) { analyses = null; analysisChoices = null; return; }
     const path = `/api/traces/${encodeURIComponent(id)}/analyses`;
     try {
-      const choices = opening ? await replayStore.api<AnalysisChoices>(`${path}/policies`) : analysisChoices;
+      const choices = opening ? await replayStore.api<AnalysisChoices>(`/api/traces/${encodeURIComponent(id)}/analyses/policies`) : analysisChoices;
       let list = (await replayStore.api<{ analyses: Analysis[] }>(path)).analyses;
       if (opening && !list.length && choices?.default && played && index.status === 'completed') {
         await replayStore.api(path, { policy: choices.default });

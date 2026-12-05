@@ -21,7 +21,7 @@ from managym.policy import (
     PolicyView,
 )
 from tests.academy.recordings import choice_at, recording_index
-from tests.academy.socket_messages import settled_message
+from tests.academy.socket_messages import play_frame, settled_message
 
 
 @dataclass
@@ -207,7 +207,7 @@ def test_failed_opponent_policy_preserves_commitment_until_explicit_retry(
             for attempt in range(20):
                 if payload.get("mirror_retry"):
                     break
-                frame = payload.get("frame") or payload["update"]["frame"]
+                frame = play_frame(payload)
                 command = {
                     "command_id": f"human.{attempt}",
                     "match_id": frame["match_id"],
@@ -625,7 +625,7 @@ def test_receipt_and_cached_resume_are_published_before_bot_finishes(
                 credentials = {"game": payload["game"]}
                 receipt = None
                 for attempt in range(20):
-                    frame = payload.get("frame") or payload["update"]["frame"]
+                    frame = play_frame(payload)
                     command = {
                         "command_id": f"controlled.{attempt}",
                         "match_id": frame["match_id"],

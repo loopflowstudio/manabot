@@ -60,7 +60,7 @@ def test_a_game_resumes_as_the_same_game_at_its_pending_decision(
 ) -> None:
     game = start(tmp_path, **config)
     identifier = game.match_id
-    pending = game.current_message()["frame"]
+    pending = game.current_message()["recovery"]["frame"]
     digest = game.env.state_digest()
     stored = row(tmp_path, identifier)
     before = json.loads(stored["trace_json"])
@@ -78,7 +78,7 @@ def test_a_game_resumes_as_the_same_game_at_its_pending_decision(
 
     monkeypatch.setattr(managym.Env, "clone_env", capture_clone)
     resumed = server.GameSession(tmp_path)
-    frame = resumed.resume(identifier)["frame"]
+    frame = resumed.resume(identifier)["recovery"]["frame"]
 
     assert resumed.match_id == frame["match_id"] == identifier
     assert resumed.env.state_digest() == digest
@@ -149,7 +149,7 @@ def test_the_opponent_replies_when_the_game_stopped_on_its_turn(
 
     # The person's step is saved before the opponent is asked; stop there.
     for index in range(40):
-        frame = game.current_message()["frame"]
+        frame = game.current_message()["recovery"]["frame"]
         offer = next(o for o in frame["offers"] if "Pass" in o["label"])
         try:
             game.hero_command(
@@ -171,7 +171,7 @@ def test_the_opponent_replies_when_the_game_stopped_on_its_turn(
     assert json.loads(stored["trace_json"])["events"][-1]["actor"] == "hero"
 
     resumed = server.GameSession(tmp_path)
-    frame = resumed.resume(identifier)["frame"]
+    frame = resumed.resume(identifier)["recovery"]["frame"]
 
     assert frame["status"] == "ready" and frame["prompt"] is not None
     events = resumed.trace.events
@@ -186,11 +186,11 @@ def test_stops_changed_during_the_game_are_the_stops_it_resumes_with(
 ) -> None:
     game = start(tmp_path, commands=4, auto_pass=True)
     stops = {"my": ["main1"], "opponent": []}
-    live = game.set_stops(stops, False, True)["frame"]
+    live = game.set_stops(stops, False, True)["recovery"]["frame"]
     stored = row(tmp_path, game.match_id)
     assert stored["revision"] > stored["num_events"]
 
-    frame = server.GameSession(tmp_path).resume(game.match_id)["frame"]
+    frame = server.GameSession(tmp_path).resume(game.match_id)["recovery"]["frame"]
 
     assert frame["revision"] == live["revision"] + 1
     assert frame["stops"] == live["stops"]
@@ -245,7 +245,7 @@ def test_a_missing_opponent_refuses_and_leaves_the_game_unfinished(
     assert dict(row(tmp_path, identifier)) == dict(stored)
     assert resumed.attempt_store.unfinished(identifier)
 
-    assert resumed.resume(identifier)["frame"]["match_id"] == identifier
+    assert resumed.resume(identifier)["recovery"]["frame"]["match_id"] == identifier
 
 
 @pytest.mark.parametrize(
@@ -274,7 +274,7 @@ def test_a_game_an_earlier_build_closed_is_reopened_when_resumed(
 
     resumed = server.GameSession(tmp_path)
     assert resumed.attempt_store.unfinished(identifier)
-    frame = resumed.resume(identifier)["frame"]
+    frame = resumed.resume(identifier)["recovery"]["frame"]
 
     assert frame["status"] == "ready"
     stored = row(tmp_path, identifier)

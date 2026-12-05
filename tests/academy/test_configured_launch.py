@@ -86,9 +86,7 @@ def test_game_launch_preserves_config_pending_decision_and_identity(
     with _play_socket(academy) as ws:
         message = _start_launch(ws, launch_id)
         assert message["type"] == "observation", message
-        frame = (
-            message["recovery"]["frame"] if "recovery" in message else message["frame"]
-        )
+        frame = message["recovery"]["frame"]
         assert frame["prompt"] and frame["offers"]
         assert message["launch_setup"]["hero_deck"] == "gw_allies"
         assert "seed" not in message["launch_setup"]
@@ -98,7 +96,7 @@ def test_game_launch_preserves_config_pending_decision_and_identity(
         assert session.trace.config.villain_type == "passive"
         assert session.trace.config.hero_deck_name == "gw_allies"
         again = _start_launch(ws, launch_id)
-        assert again["frame"]["match_id"] == frame["match_id"]
+        assert again["recovery"]["frame"]["match_id"] == frame["match_id"]
 
 
 def test_a_launch_starts_one_game_however_often_it_is_opened(

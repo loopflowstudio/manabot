@@ -45,7 +45,7 @@ async function show(page: Page, frame: ExperienceFrame) {
   let publish = () => {};
   await page.routeWebSocket('**/ws/play', socket => {
     publish = () => socket.send(JSON.stringify({
-      type: 'observation', data: frame.projection, actions: [], ...game,
+      type: 'observation', ...game,
       recovery: { ...bolt.recovery as RecoveryEnvelope, frame, accepted_commands: [], presentation_tail: [], replay_cursor: frame.revision },
     }));
     socket.onMessage(raw => {

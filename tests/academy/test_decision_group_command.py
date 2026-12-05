@@ -56,14 +56,14 @@ def _advance_session_to_three_ogres_attack(
     game: server.GameSession,
 ) -> ExperienceFrame:
     assert game.env is not None
-    frame = ExperienceFrame.model_validate(game._wire_message()["frame"])
+    frame = ExperienceFrame.model_validate(game._wire_message()["recovery"]["frame"])
     while keep := next((o for o in frame.offers if o.label == "Keep hand"), None):
         frame = _step_command(game, frame, keep.id)
     for _ in range(3):
         game.env.scenario_force_battlefield(0, "Gray Ogre", ready=True)
     game.obs = game.env.scenario_refresh()
     game.published_prompt = None
-    frame = ExperienceFrame.model_validate(game._wire_message()["frame"])
+    frame = ExperienceFrame.model_validate(game._wire_message()["recovery"]["frame"])
     while frame.action_space != "DECLARE_ATTACKER":
         passing = next(o for o in frame.offers if o.verb == "pass_priority")
         frame = _step_command(game, frame, passing.id)
@@ -84,7 +84,7 @@ def _advance_ws_to_surveil(
         frame = (
             pilot_msg["update"]["frame"]
             if pilot_msg["type"] == "command_outcome"
-            else pilot_msg["frame"]
+            else pilot_msg["recovery"]["frame"]
         )
         offers = frame["offers"]
         chosen = next(
@@ -236,7 +236,7 @@ def test_group_preview_is_read_only_hides_steps_and_enforces_staleness(
 
             # On a non-group prompt (mulligan / priority), live_group is None and preview returns 409 no_group.
             assert initial["decision_group"] is None
-            init_frame = ExperienceFrame.model_validate(initial["frame"])
+            init_frame = ExperienceFrame.model_validate(initial["recovery"]["frame"])
             assert init_frame.prompt is not None
             no_group_resp = client.post(
                 endpoint,
@@ -417,7 +417,9 @@ def test_decision_group_refused_menace_and_decision_group_incomplete_leave_game_
         }
     )
     assert menace_game.env is not None
-    frame = ExperienceFrame.model_validate(menace_game._wire_message()["frame"])
+    frame = ExperienceFrame.model_validate(
+        menace_game._wire_message()["recovery"]["frame"]
+    )
     while keep := next((o for o in frame.offers if o.label == "Keep hand"), None):
         frame = _step_command(menace_game, frame, keep.id)
     menace_game.env.scenario_force_battlefield(1, "Boggart Brute", ready=True)
@@ -425,7 +427,9 @@ def test_decision_group_refused_menace_and_decision_group_incomplete_leave_game_
         menace_game.env.scenario_force_battlefield(0, "Llanowar Elves", ready=True)
     menace_game.obs = menace_game.env.scenario_refresh()
     menace_game.published_prompt = None
-    frame = ExperienceFrame.model_validate(menace_game._wire_message()["frame"])
+    frame = ExperienceFrame.model_validate(
+        menace_game._wire_message()["recovery"]["frame"]
+    )
     while frame.action_space != "DECLARE_BLOCKER":
         offer = next(
             (o for o in frame.offers if o.verb == "pass_priority"),
@@ -501,7 +505,9 @@ def test_decision_group_refused_menace_and_decision_group_incomplete_leave_game_
     surveil_game = server.GameSession(tmp_path / "surveil")
     surveil_game.new_game(SURVEIL_CONFIG)
     assert surveil_game.env is not None
-    s_frame = ExperienceFrame.model_validate(surveil_game._wire_message()["frame"])
+    s_frame = ExperienceFrame.model_validate(
+        surveil_game._wire_message()["recovery"]["frame"]
+    )
     for step in range(80):
         active = surveil_game.live_decision_group()
         if active is not None and active["kind"] == "surveil":
@@ -694,7 +700,7 @@ def _advance_session_to_curator_partition(
     game: server.GameSession,
 ) -> ExperienceFrame:
     assert game.env is not None
-    frame = ExperienceFrame.model_validate(game._wire_message()["frame"])
+    frame = ExperienceFrame.model_validate(game._wire_message()["recovery"]["frame"])
     while keep := next((o for o in frame.offers if o.label == "Keep hand"), None):
         frame = _step_command(game, frame, keep.id)
     for _ in range(6):
@@ -703,7 +709,7 @@ def _advance_session_to_curator_partition(
     game.env.scenario_force_card_in_hand(0, "Curator of Destinies")
     game.obs = game.env.scenario_refresh()
     game.published_prompt = None
-    frame = ExperienceFrame.model_validate(game._wire_message()["frame"])
+    frame = ExperienceFrame.model_validate(game._wire_message()["recovery"]["frame"])
     for step in range(40):
         live = game.live_decision_group()
         if live is not None and live["kind"] == "partition_piles":

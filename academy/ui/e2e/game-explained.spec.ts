@@ -294,8 +294,6 @@ test('triggered ability on the stack draws its target arrow and names itself in 
         socket.send(JSON.stringify({
           type: 'observation',
           ...game,
-          data: recovery.frame.projection,
-          actions: [],
           recovery,
         }));
       }
@@ -443,8 +441,6 @@ test('a combat with three or more creatures shows the structured combat table on
         socket.send(JSON.stringify({
           type: 'observation',
           ...game,
-          data: recovery.frame.projection,
-          actions: [],
           recovery,
         }));
       }

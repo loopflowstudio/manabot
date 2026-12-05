@@ -10,6 +10,7 @@ from random import Random
 from tempfile import TemporaryDirectory
 from typing import Any
 
+from conformance.authority_probe import ConformanceGameSession
 from manabot.semantic.learning import PROGRAM_KINDS
 import managym
 from managym.academy.server import DecisionContext, GameSession
@@ -213,9 +214,9 @@ def play_fixed_authored_match(
     seed: int = MATCH_SEED,
     reverse: bool = False,
     max_commands: int | None = None,
-    session: GameSession | None = None,
+    session: ConformanceGameSession | None = None,
     automatic_source_payments: bool = False,
-) -> tuple[GameSession, dict[str, Any]]:
+) -> tuple[ConformanceGameSession, dict[str, Any]]:
     """Return the deterministic authored Game session with its authority evidence."""
 
     hero_policy = DeterministicServerOfferPolicy(
@@ -226,11 +227,10 @@ def play_fixed_authored_match(
     )
     if session is None:
         temporary = TemporaryDirectory()
-        session = GameSession(
+        session = ConformanceGameSession(
             Path(temporary.name),
             id_factory=lambda kind: f"authored-authority-{kind}",
             clock=lambda: FIXED_TIME,
-            capture_authority_evidence=True,
         )
         session._authority_receipt_temporary = temporary  # type: ignore[attr-defined]
     session._villain_offer_policy = villain_policy
@@ -246,7 +246,7 @@ def play_fixed_authored_match(
             "stops": {"my": ["main1", "main2"], "opponent": ["end_step"]},
         }
     )
-    frame = message["frame"]
+    frame = message["recovery"]["frame"]
     for ordinal in range(MAX_HERO_COMMANDS):
         if frame["status"] == "game_over":
             break
@@ -286,7 +286,7 @@ def play_fixed_authored_match(
 
 
 def _ledger(
-    session: GameSession,
+    session: ConformanceGameSession,
     programs_by_definition: dict[int, list[dict[str, Any]]],
 ) -> tuple[list[dict[str, Any]], dict[str, set[int]]]:
     transitions = session.authority_transitions

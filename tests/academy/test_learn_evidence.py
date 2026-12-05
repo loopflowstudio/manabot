@@ -70,7 +70,7 @@ def test_total_command_cap_includes_opponent_turns():
 )
 def test_learn_rejections_preserve_full_root(tmp_path, field, value):
     session = GameSession(trace_dir=tmp_path)
-    frame = session.new_game({"demo": "learn"})["frame"]
+    frame = session.new_game({"demo": "learn"})["recovery"]["frame"]
     command = {
         "command_id": "invalid-learn",
         "match_id": frame["match_id"],

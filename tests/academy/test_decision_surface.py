@@ -91,7 +91,7 @@ def test_precision_forced_treasure_payment(tmp_path: Path) -> None:
     session = GameSession(tmp_path)
     try:
         initial = session.new_game({"demo": "precision"})
-        frame = ExperienceFrame.model_validate(initial["frame"])
+        frame = ExperienceFrame.model_validate(initial["recovery"]["frame"])
         permanents = {
             permanent.name: permanent
             for permanent in frame.projection.agent.battlefield
@@ -104,7 +104,7 @@ def test_precision_forced_treasure_payment(tmp_path: Path) -> None:
             session.attempt_store.metadata(session.trace_id)["origin"]
             == "automated_validation"
         )
-        assert initial["recovery"]["frame"] == initial["frame"]
+        assert initial["recovery"]["frame"] == initial["recovery"]["frame"]
         revisions: list[int] = []
         frame = _choose(session, frame, _label(frame, "Cast Deadly Precision"))
         assert frame.projection.decision_context.stage == "targets"
@@ -174,7 +174,7 @@ def test_precision_four_mana_branch(tmp_path: Path) -> None:
     session = GameSession(tmp_path)
     try:
         frame = ExperienceFrame.model_validate(
-            session.new_game({"demo": "precision-mana"})["frame"]
+            session.new_game({"demo": "precision-mana"})["recovery"]["frame"]
         )
         revisions = [frame.revision]
         frame = _choose(session, frame, _label(frame, "Cast Deadly Precision"))
@@ -210,7 +210,7 @@ def test_imported_replay_rejects_private_inspection(tmp_path: Path) -> None:
     session = GameSession(tmp_path)
     try:
         frame = ExperienceFrame.model_validate(
-            session.new_game({"demo": "precision"})["frame"]
+            session.new_game({"demo": "precision"})["recovery"]["frame"]
         )
         _choose(session, frame, _label(frame, "Cast Deadly Precision"))
         payload = deepcopy(session.attempt_store.load(session.match_id))

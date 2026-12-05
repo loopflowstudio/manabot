@@ -24,6 +24,7 @@ from managym.policy import (
 )
 from managym.search import SearchConfig
 from tests.academy.recordings import choice_at, recording_index
+from tests.academy.socket_messages import commit_action_index
 from tests.academy.test_policy_runtime import IndependentFactory
 from tests.semantic.test_policy_search import Clock, IndependentSession, _runner
 
@@ -106,7 +107,7 @@ def test_independent_adapter_search_plays_watches_and_retains_private_evidence(
             )
             if any(event.bot_decision is not None for event in game.trace.events):
                 break
-            game.hero_action(passive_policy(game.env, game.obs))
+            commit_action_index(game, passive_policy(game.env, game.obs))
         assert game.trace is not None and game.trace.config.opponent is not None
         assert game.trace.config.opponent["sha256"] != key
         assert game.trace.config.opponent["base_sha256"] == key
@@ -193,7 +194,7 @@ def test_play_search_timeout_survives_reconnect_and_stop_changes(
             if game.mirror_retry:
                 break
             assert game.env is not None and game.obs is not None
-            game.hero_action(passive_policy(game.env, game.obs))
+            commit_action_index(game, passive_policy(game.env, game.obs))
         assert game.mirror_retry is not None
         assert game.env is not None and game.trace is not None
         original = game.env.state_digest()
@@ -202,9 +203,8 @@ def test_play_search_timeout_survives_reconnect_and_stop_changes(
         assert game.mirror_retry["code"] == "mirror_deadline_exceeded"
         recovered = game._wire_message(reason="reconnect")
         assert recovered["mirror_retry"] == game.mirror_retry
-        assert recovered["frame"]["prompt"] is None
-        assert recovered["frame"]["offers"] == []
-        assert recovered["actions"] == []
+        assert recovered["recovery"]["frame"]["prompt"] is None
+        assert recovered["recovery"]["frame"]["offers"] == []
         game.set_stops(None, None, None)
         assert len(game.trace.events) == events
         assert game.env.state_digest() == original
@@ -408,7 +408,7 @@ def test_completed_play_search_inspection_needs_no_provider(
             assert game.env is not None and game.obs is not None
             if game.obs.game_over:
                 break
-            game.hero_action(passive_policy(game.env, game.obs))
+            commit_action_index(game, passive_policy(game.env, game.obs))
         else:
             pytest.fail("Fixture did not finish its ordinary native game")
         trace = load_trace(game.match_id)

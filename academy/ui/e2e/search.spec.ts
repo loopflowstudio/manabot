@@ -16,7 +16,7 @@ for (const theme of ['light', 'dark'] as const) {
     const frames: { match_id: string; revision: number }[] = [];
     page.on('websocket', socket => socket.on('framereceived', event => {
       const message = JSON.parse(String(event.payload));
-      const frame = message.update?.frame ?? message.recovery?.frame ?? message.frame;
+      const frame = message.update?.frame ?? message.recovery?.frame;
       if (frame) frames.push(frame);
     }));
     await page.goto(addresses.play);
@@ -94,7 +94,7 @@ test('timeouts retain Play and initial Watch choices across reload and explicit 
   const frames: { match_id: string; revision: number }[] = [];
   page.on('websocket', socket => socket.on('framereceived', event => {
     const message = JSON.parse(String(event.payload));
-    const frame = message.update?.frame ?? message.recovery?.frame ?? message.frame;
+    const frame = message.update?.frame ?? message.recovery?.frame;
     if (frame) frames.push(frame);
   }));
   await page.goto(addresses.timeout);

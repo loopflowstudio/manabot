@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketTestSession
 
 from conformance.authored_match_receipt import AUTHORITY_RECEIPT_PATH, FIXED_TIME
-from conformance.authority_probe import ConformanceGameSession
+from conformance.authority_probe import ConformanceGameSession, semantic_event_payloads
 import managym
 from managym.academy import server, trace as trace_store
 from managym.academy.curated_pack import load_curated_pack
@@ -183,17 +183,6 @@ def _privacy_projection(env: managym.Env, surface: str, checkpoint: int) -> list
     else:
         raise ParityDivergence(surface, checkpoint, "spectator", "rejected", "admitted")
     return digests
-
-
-def _event_payloads(before: Any, after: Any) -> list[dict[str, Any]]:
-    definition_ids = {
-        **server._definition_ids_by_object(before),
-        **server._definition_ids_by_object(after),
-    }
-    return [
-        server._semantic_event_payload(event, definition_ids)
-        for event in after.recent_events
-    ]
 
 
 def _expected_events(row: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -422,7 +411,7 @@ def _run_engine(
             row["command"]["command_id"],
             transition["receipt"]["command_id"],
         )
-        actual_events = _event_payloads(observation, next_observation)
+        actual_events = semantic_event_payloads(observation, next_observation)
         _equal(
             surface,
             revision,
@@ -512,9 +501,9 @@ def _run_live(
                     )
                     payload = _receive_outcome(websocket)
                     hero_rows = iter(row for row in decisions if int(row["actor"]) == 0)
-                    while payload["frame"]["status"] != "game_over":
+                    frame = payload["recovery"]["frame"]
+                    while frame["status"] != "game_over":
                         row = next(hero_rows)
-                        frame = payload["frame"]
                         _equal(
                             "live",
                             frame["revision"],
@@ -533,7 +522,7 @@ def _run_live(
                             "accepted",
                             payload["status"],
                         )
-                        payload = {"frame": payload["update"]["frame"]}
+                        frame = payload["update"]["frame"]
         finally:
             server._new_game_session = original_factory
             server.LIVE_GAMES.clear()

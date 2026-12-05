@@ -49,11 +49,11 @@ def test_open_hands_shows_the_bots_hand_and_changes_nothing_else(
     blind = started(tmp_path / "blind")
     game = started(tmp_path / "open")
     assert game.open_hand() is None
-    dealt = game.current_message()["frame"]
+    dealt = game.current_message()["recovery"]["frame"]
 
     assert game.set_open_hands(True) == {"type": "open_hands_state"}
     # The frame the person decides from is the same frame, hash included.
-    assert game.current_message()["frame"] == dealt
+    assert game.current_message()["recovery"]["frame"] == dealt
     shown = game.open_hand()
     assert shown is not None and shown["revision"] == game.revision
     assert shown["hand"] == bot_hand(game) and len(shown["hand"]) == 7
@@ -65,7 +65,10 @@ def test_open_hands_shows_the_bots_hand_and_changes_nothing_else(
 
     # The same game as one played blind: every board the person decided from,
     # and every observation the person and the bot chose from.
-    frame, same = game.current_message()["frame"], blind.current_message()["frame"]
+    frame, same = (
+        game.current_message()["recovery"]["frame"],
+        blind.current_message()["recovery"]["frame"],
+    )
     assert frame["projection"] == same["projection"]
     assert frame["projection"]["opponent"]["hand"] == []
     assert [d.observation for d in choices(game)] == [
@@ -166,11 +169,11 @@ def test_the_play_socket_carries_the_hand_beside_its_frame(
             state = settled_message(websocket)
             assert state["type"] == "open_hands_state" and "frame" not in state
             hand = state["open_hand"]
-            assert hand["revision"] == first["frame"]["revision"]
+            assert hand["revision"] == first["recovery"]["frame"]["revision"]
             assert {card["name"] for card in hand["hand"]} == {"Forest"}
 
             # Each reply that advances the frame carries the hand at its revision.
-            frame = first["frame"]
+            frame = first["recovery"]["frame"]
             websocket.send_json(
                 {
                     "type": "command",
@@ -191,7 +194,10 @@ def test_the_play_socket_carries_the_hand_beside_its_frame(
             websocket.send_json({"type": "resume", "game": game})
             recovered = settled_message(websocket)
             assert recovered["type"] == "observation"
-            assert recovered["open_hand"]["revision"] == recovered["frame"]["revision"]
+            assert (
+                recovered["open_hand"]["revision"]
+                == recovered["recovery"]["frame"]["revision"]
+            )
             assert {card["name"] for card in recovered["open_hand"]["hand"]} == {
                 "Forest"
             }

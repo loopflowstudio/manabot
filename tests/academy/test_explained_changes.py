@@ -192,7 +192,7 @@ def test_real_game_tracks_stay_private_per_seat(tmp_path: Path) -> None:
     session = GameSession(trace_dir=tmp_path)
     session.new_game({"villain_type": "random", "seed": 11, "auto_pass": False})
     for index in range(40):
-        frame = session.current_message()["frame"]
+        frame = session.current_message()["recovery"]["frame"]
         if frame["status"] != "ready":
             break
         offer = next(
