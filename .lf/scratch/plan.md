@@ -190,9 +190,8 @@ Every production runtime token emitter in `managym/src/` was audited (excluding
   `ChooseEntryValue` and the suspended post-`ChooseValue` sacrifice decision.
 - `managym/cards/tests/cards/mh3.rs`: debug observation + `InputRows::read` +
   `missing_program_tokens` regression for `Necrodominance` at `ChooseEntryValue`
-  and during a post-choice draw replacement that suspends on a scry choice.
-  The fixture substitutes scry for Eruth’s replacement instructions. The draw
-  path applies the first eligible replacement directly.
+  and while choosing between Bard's and Eruth's draw replacements after
+  paying life.
 - `tests/model/test_effect_vocabulary.py`: incident-key regression for
   `(1, 0x6317e6a4)` and `(3, 0x08c00736)` plus live end-to-end v11 policy
   preparation on a suspended `By Invitation Only` game.

@@ -574,14 +574,11 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   battlefield while the villain casts Gray Ogres. Manual-payment `PayOrNot`
   for casts and activations is announced and never writes `owed`. The
   `"cycling"` label needs a decision inside a cycling cost batch (a discard
-  replacement); no world card reached it. Scan encoded `tables()` bytes for a
-  token's u32 little-endian to count reach. `str(action.action_type)` prints
-  `ActionEnum.PriorityCastSpell`, and `ActionEnum` is unhashable: compare with
-  `==`, never string constants or sets. For a guarded build, run
-  `.venv/bin/maturin build --profile dev` from `managym/` directly (77
-  `assertion failed` strings); one `uv run --extra play maturin build
-  --profile dev` here compiled `--profile release`. Never `uv run` inside
-  a checkout without `.venv` (often the main one): uv creates an empty one.
+  replacement). To check which tokens a game emitted, read the fact rows via
+  `batch_layout` and select `FACT_CONTINUATION_PROGRAM`. Compare action types
+  with `== managym.ActionEnum.PRIORITY_CAST_SPELL`. Use the
+  [diff verifier's dev build](../../docs/development.md#verify-a-diff-locally)
+  to exercise the debug vocabulary check from Python.
 - Play-from-another-zone permissions (`flow/cast_permission.rs`, `play.rs`):
   play random seeded games of one copy each of the permission cards named in
   `.lf/scratch/mtg-726-parity/play_permission_parity.rs` (plus seven of each

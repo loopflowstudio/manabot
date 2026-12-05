@@ -261,8 +261,8 @@ are in the [engine guide](../../../../docs/engine.md#program-token-vocabulary).
   per variant in `witnesses!` in `managym/src/agent/record_vocabulary.rs`. For
   example, `Number(1)` registers both `EntryChoice::Number` and its closing
   token. List variants handled outside the serializer under `omit`. The
-  compiler checks coverage. For a struct, supply a complete literal and populate the optional
-  fields that the projection can emit.
+  compiler checks coverage. For a struct, supply a complete literal and
+  populate the optional fields that the projection can emit.
 - For a new label written by `Projection`, add the string to `EXECUTION_TEXT`
   in `managym/src/agent/effect_execution.rs`. The debug writer checks this
   list on every field.
