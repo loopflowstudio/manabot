@@ -1,10 +1,10 @@
 # Jace S2 versus magnetic-mirror search on open-deck TLA
 
-**Vectorizing S2 saved less time than predicted.** Vectorizing Jace S2's selective-search frontier missed the preregistered 25% wall-time cut on both tested checkpoints, saving **10.1%** on width-64 MLX (`0.243 s` vs `0.270 s` per decision) and **4.7%** on width-384 CUDA (`0.633 s` vs `0.665 s`). At default allocations, vector Jace S2 cost **4.25×** Quick flat mirror (`0.057 s`) and **11.00×** the 98%-skipped full mirror tree (`0.022 s`) on width 64, and **3.08×** Quick (`0.206 s`) and **7.09×** the full tree (`0.089 s`) on width 384.
+**Vectorizing S2 saved less time than predicted.** Vectorizing Jace S2's selective-search frontier saved **10.1%** mean decision time on width-64 MLX (`0.243 s` vs `0.270 s`) and **4.7%** on width-384 eager CUDA (`0.633 s` vs `0.665 s`), missing the preregistered 25% cut and leaving too small a gain to justify a second executor. At default allocations, vector Jace S2 cost **4.25×** incumbent Quick flat mirror (`0.057 s`) and **11.00×** the 98%-skipped full mirror tree (`0.022 s`) on width 64, and **3.08×** Quick (`0.206 s`) and **7.09×** the full tree (`0.089 s`) on width 384.
 
-**Loose flat has already won the scheduled champion duel.** On the G4, one-world S2 scored **17/68** against 32-world loose flat on 17 replay-verified champion deals. Even winning the 28 missing games would leave S2 at **45/96 (46.9%)**. On width 64, S2 scored **12/44** across 11 deals, with 13 deals missing. S2 and flat met the ±10% common-position time match independently on both widths. On their actual game trajectories S2 used 1.040× flat’s mean decision time on width 64 and 1.255× on the champion. Keep flat mirror as the default. The complete-panel estimates and final launcher costs remain unavailable.
+**Loose flat mirror has already won the matched-time champion duel; keep flat mirror as the default.** On a shared Blackwell GPU (Colab G4), one-world Jace S2 matched 32-world loose flat within ±10% on common calibration positions at both widths (`1.054×` width 64, `0.977×` width 384). On fresh deals, one-world S2 lost to 32-world loose flat on the width-384 champion by **17 wins, 51 losses, and 28 missing games out of 96 scheduled** (`25.0% [17.6%, 33.8%]` on the 17 delivered deals, `−25.0` points below parity; full-panel bounds **17.7%–46.9%**, so loose flat has already won even if S2 won every missing game) at `1.255×` realized decision time (`112.2` games/worker-hour). On width 64, matched S2 scored **12 wins, 32 losses, and 52 missing out of 96** (`27.3% [15.9%, 38.6%]` on 11 deals; full-panel bounds `12.5%–66.7%`, `1.040×` realized decision time, `158.1` games/worker-hour). Even at default 16 worlds and `3.93×` latency, width-64 S2 trailed 16-world loose flat (`17–23`, 56 missing; `42.5% [27.5%, 60.0%]`), while beating incumbent Quick (`β = 1.0`) `30–10` (56 missing; `75.0% [62.5%, 87.5%]`) at `3.66×` latency. Keep Quick flat mirror as the standing search default and test `β = 0.02` vs `β = 1.0` directly in flat mirror next.
 
-In the exploratory four-deal (16-game) screens, width-64 Jace S2 scored `13/16` against sampled play, `13/16` each in direct duels against Quick and the full tree, and `9/16` against loose flat (`β = 0.02`). The width-384 screen used a common sampled opponent. Against the same sampled opponent on width 384, Quick scored `11/16` (`150 games/h`), the full tree scored `9/16` (`305 games/h`), and both Jace S2 executors scored `8/16` (`45–46 games/h`).
+**Exploratory four-deal screens (16 games per pairing; not strength findings):** on width 64, default Jace S2 scored `13/16` against sampled play, Quick, and the full tree, and `9/16` against loose flat (`β = 0.02`). On width 384 against a common sampled opponent, Quick scored `11/16` (`150 games/h`), the full tree scored `9/16` (`305 games/h`), and both Jace S2 executors scored `8/16` (`45–46 games/h`).
 
 ## Question
 
@@ -106,86 +106,102 @@ Unlike width-384 CUDA (where serial and vector Jace S2 agreed on all 1,493 decis
 2. **Turning off the 4-of-16 two-stage probe cut realized decision time by 14% in the head-to-head screen, which tied at `8/16`.** Across both widths, the probe almost never stopped at 4 worlds — expanding to all 16 worlds on **66/66 (100%)** searched width-64 timing roots, **606/641 (94.5%)** searched width-64 screen roots vs sampled play, **68/72 (94.4%)** searched width-384 timing roots, and **678/721 (94.0%)** searched width-384 screen roots. The two-stage arm had almost half the average batch width (`44.2` vs `81.4` rows/call) and higher mean latency (`0.348` vs `0.300 s/decision`) on its realized trajectory. The duel did not time that contrast on identical roots.
 3. **Backup and prior choices shifted action distribution strongly.** Expectimax beat minimax **11/16 (`68.8%`)**. Adding light prior regularization (`α = 0.02`) tied unregularized `α = 0` at **8/16 (`50.0%`)** while slashing rare-root sub-1% selections from `76/263` (`28.9%`) to `3/246` (`1.2%`) and top-1 overrides from `173/263` to `51/246`. With the probe off for both arms, mirror backup tied expectimax at **8/16**. Mirror backup won 1, 2, 3 and 2 games on deals 28–31. The last two deals used the corrected floating-point normalization.
 
-| Single-factor contrast (row arm vs control; width 64, MLX `fp32`) | Row score (W–D–L; missing) | Row mean s/dec | Control mean s/dec |
-| --- | ---: | ---: | ---: |
-| Vector Jace S2 vs straight argmax tail (0 split plies) | 50.0% (8–0–8) | 0.309 | 0.186 |
-| Vector Jace S2 vs minimax opponent backup | 68.8% (11–0–5) | 0.322 | 0.395 |
-| Vector Jace S2 vs light prior (`α = 0.02`) | 50.0% (8–0–8) | 0.326 | 0.294 |
-| Vector Jace S2 vs min-p filter (`0.1 × max`) | 62.5% (10–0–6) | 0.331 | 0.402 |
-| Vector Jace S2 vs nucleus filter (`0.95` mass) | 43.8% (7–0–9) | 0.343 | 0.426 |
-| Vector Jace S2 vs probe off (all 16 worlds at once) | 50.0% (8–0–8) | 0.348 | 0.300 |
-| Mirror backup vs expectimax (both probe off) | 50.0% (8–0–8) | 0.245 | 0.267 |
-| Loose flat (`β = 0.02`) vs Quick flat (`β = 1.0`) | 56.2% (9–0–7) | 0.074 | 0.067 |
-| Greedy root flat (`β = 0.02`) vs sampled loose flat | 50.0% (8–0–8) | 0.067 | 0.071 |
-| Greedy tail + root flat vs greedy root flat | 43.8% (7–0–9) | 0.071 | 0.064 |
+| Single-factor contrast (row arm vs control; width 64, MLX `fp32`) | Row score (W–D–L / 16) | Row mean s/dec | Control mean s/dec | Verified games/worker-h |
+| --- | ---: | ---: | ---: | ---: |
+| Vector Jace S2 vs straight argmax tail (0 split plies) | 50.0% (8–0–8) | 0.309 | 0.186 | 92.4 |
+| Vector Jace S2 vs minimax opponent backup | 68.8% (11–0–5) | 0.322 | 0.395 | 65.8 |
+| Vector Jace S2 vs light prior (`α = 0.02`) | 50.0% (8–0–8) | 0.326 | 0.294 | 72.4 |
+| Vector Jace S2 vs min-p filter (`0.1 × max`) | 62.5% (10–0–6) | 0.331 | 0.402 | 65.6 |
+| Vector Jace S2 vs nucleus filter (`0.95` mass) | 43.8% (7–0–9) | 0.343 | 0.426 | 59.4 |
+| Vector Jace S2 vs probe off (all 16 worlds at once) | 50.0% (8–0–8) | 0.348 | 0.300 | 64.1 |
+| Mirror backup vs expectimax (both probe off) | 50.0% (8–0–8) | 0.245 | 0.267 | 80.8 |
+| Loose flat (`β = 0.02`) vs Quick flat (`β = 1.0`) | 56.2% (9–0–7) | 0.074 | 0.067 | 309.4 |
+| Greedy root flat (`β = 0.02`) vs sampled loose flat | 50.0% (8–0–8) | 0.067 | 0.071 | 352.0 |
+| Greedy tail + root flat vs greedy root flat | 43.8% (7–0–9) | 0.071 | 0.064 | 380.6 |
 
-### 5. Fresh confirmation at matched common-position cost
+### 5. Does Jace S2 beat flat mirror at matched decision time on fresh deals?
 
-On width-64 MLX, loose flat averaged 0.05630 s/decision on the 178 common roots from deals 28–31. S2 at 1, 2, 4, 8 and 16 worlds averaged 0.04427, 0.05962, 0.08515, 0.16681 and 0.24033 s/decision, respectively. Only two worlds met the ±10% mean-time criterion (1.059×). Its p95 was 0.22675 s against 0.17674 s for loose flat. All 16 replay hashes matched and the 1,068 timing rows had finite, nonnegative latency and finite priors. The fresh CUDA duels use the following independently measured matches on the same shared G4 Blackwell (`cadbcc95923b`). The first pass found one-world S2 already exceeded 16-world loose flat. The second pass held S2 at one world and retimed six mirror allocations. Each row summarizes all four calibration deals. The selection occurred before fresh outcomes were opened.
+**No — matched-time Jace S2 lost decisively to loose flat on the champion, trailed on width 64, and even default 16-world S2 trailed 16-world loose flat at nearly 4× the latency.** Before opening fresh deals (deals 64–87, 96 scheduled games per duel), both widths were independently calibrated on common positions from deals 28–31 on a shared Blackwell GPU (Colab G4): because even 1-world S2 exceeded 16-world loose flat on Blackwell, both widths matched **1-world Jace S2 against 32-world loose flat** within ±10% (`0.133 s` vs `0.126 s`, ratio `1.054` on width 64 `fp32`; `0.213 s` vs `0.218 s`, ratio `0.977` on width 384 `bf16`; full calibration tables, including the MLX width-64 match of 2-world S2 vs 16-world loose flat at `1.059×`, are in the Appendix).
 
-| Frozen checkpoint | Common roots | S2 / loose flat worlds | Mean s/decision, S2 / flat | Mean ratio | p95 s/decision, S2 / flat |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Width 64, update 1000, fp32 | 178 | 1 / 32 | 0.13301 / 0.12620 | 1.054 | 0.41271 / 0.37139 |
-| Width 384, update 800, bf16 | 226 | 1 / 32 | 0.21292 / 0.21804 | 0.977 | 0.66431 / 0.67080 |
+- **Width-384 champion (`bf16`), matched time:** One-world Jace S2 lost to 32-world loose flat by **17 wins, 51 losses, and 28 missing games out of 96 scheduled** (`25.0% [17.6%, 33.8%]` across the 17 delivered deals, `−25.0` points below parity; **full-panel bounds `17.7%–46.9%`**). Because 51 verified losses already exceed half of the 96 scheduled games, loose flat has won the champion duel regardless of the missing 7 deals. S2 also took `1.255×` flat's realized decision time (`0.234 s` vs `0.186 s`, `112.2` verified games/worker-hour).
+- **Width 64 (`fp32`), matched time:** One-world Jace S2 scored **12 wins, 32 losses, and 52 missing games out of 96** against 32-world loose flat (`27.3% [15.9%, 38.6%]` across 11 delivered deals, `−22.7` points below parity; full-panel bounds `12.5%–66.7%`, realized latency `1.040×`, `158.1` games/worker-hour). Against sampled play, 1-world S2 scored `20–24` with 52 missing (`45.5% [31.8%, 59.1%]`) while 32-world loose flat scored `32–16` with 48 missing (`66.7% [56.2%, 77.1%]`); on the five fresh deals delivered for both controls (deals 69, 73, 76, 77, and 82), loose flat beat S2 on every deal (**13/20 vs 6/20**, paired difference **−35.0 points**: `−50, −25, −25, −25, −50` points).
+- **Width 64 (`fp32`), default allocations:** At its full 16-world budget, default Jace S2 beat incumbent Quick (`β = 1.0`) by **30 wins, 10 losses, and 56 missing out of 96** (`75.0% [62.5%, 87.5%]`, full-panel bounds `31.2%–89.6%`) while costing **3.66×** Quick's mean decision time (`0.375 s` vs `0.103 s`, `86.3` games/worker-hour). Against 16-world loose flat (`β = 0.02`, which ran at virtually Quick's speed: `0.110 s` vs `0.103 s`), default S2 scored **17 wins, 23 losses, and 56 missing out of 96** (`42.5% [27.5%, 60.0%]`, full-panel bounds `17.7%–76.0%`) despite spending **3.93×** loose flat's latency (`0.432 s` vs `0.110 s`, `74.2` games/worker-hour).
 
-**Replay-verified fresh games.** Each scheduled duel contains 24 deals and 96 games. The interval in the fourth column resamples only the delivered whole deals 10,000 times (seed 756). The fifth column gives the possible final score across all 96 games when every missing game is a loss or a win. The archives contain no draws.
+Two mechanisms explain the gap. First, matching wall time on Blackwell forces S2 down to one world, starving GPU batch width (`5.7–6.1` rows/call vs `68.7–69.1` rows/call for 32-world loose flat) and cutting simulated throughput by **6.2×–8.1×** (`547` vs `3,410` Commands/s on width 64; `293` vs `2,376` Commands/s on width 384) while evaluating only one hidden-hand determinization against 32. Second, because default 16-world S2 still trailed 16-world loose flat (`17–23`) on width 64 while beating Quick (`30–10`) at nearly identical opponent latency, **Quick's `β = 1.0` sampling** — rather than selective splitting over flat mirror — accounts for S2's advantage over Quick.
 
-| Width and row arm versus opponent | Deals delivered / 24 | Row wins–losses | Delivered score [95% bootstrap] | Possible full score | Mean / p95 s per decision, row vs opponent | Mean s/game including replay |
-| --- | ---: | ---: | ---: | ---: | --- | ---: |
-| 64, matched S2 vs loose flat | 11 | 12–32 | 27.3% [15.9, 38.6] | 12.5–66.7% | 0.142 / 0.365 vs 0.136 / 0.390 | 22.47 |
-| 384, matched S2 vs loose flat | 17 | 17–51 | 25.0% [17.6, 33.8] | 17.7–46.9% | 0.234 / 0.567 vs 0.186 / 0.500 | 31.65 |
-| 64, default S2 vs Quick | 10 | 30–10 | 75.0% [62.5, 87.5] | 31.3–89.6% | 0.375 / 1.159 vs 0.103 / 0.287 | 41.41 |
-| 64, default S2 vs default loose flat | 10 | 17–23 | 42.5% [27.5, 60.0] | 17.7–76.0% | 0.432 / 1.346 vs 0.110 / 0.324 | 48.09 |
-| 64, matched S2 vs sampled | 11 | 20–24 | 45.5% [31.8, 59.1] | 20.8–75.0% | 0.126 / 0.372 vs 0.011 / 0.016 | 10.65 |
-| 64, matched loose flat vs sampled | 12 | 32–16 | 66.7% [56.3, 77.1] | 33.3–83.3% | 0.114 / 0.333 vs 0.009 / 0.015 | 9.63 |
+| Fresh duel (row arm first; shared Blackwell, 96 scheduled games) | Row W–L–missing (/ 96) | Delivered score [95% CI] | Full-panel bounds (/ 96) | Mean (p95) s/dec, row vs opp | Verified games/worker-h (s/game) |
+| --- | ---: | ---: | ---: | --- | ---: |
+| Width 384 (`bf16`): 1-world Jace S2 vs 32-world loose flat | 17–51–28 | 25.0% [17.6, 33.8] | 17.7–46.9% | 0.234 (0.567) vs 0.186 (0.500) | 112.2 (31.65) |
+| Width 64 (`fp32`): 1-world Jace S2 vs 32-world loose flat | 12–32–52 | 27.3% [15.9, 38.6] | 12.5–66.7% | 0.142 (0.365) vs 0.136 (0.390) | 158.1 (22.47) |
+| Width 64 (`fp32`): Default 16-world Jace S2 vs Quick flat | 30–10–56 | 75.0% [62.5, 87.5] | 31.2–89.6% | 0.375 (1.159) vs 0.103 (0.287) | 86.3 (41.41) |
+| Width 64 (`fp32`): Default 16-world Jace S2 vs 16-world loose flat | 17–23–56 | 42.5% [27.5, 60.0] | 17.7–76.0% | 0.432 (1.346) vs 0.110 (0.324) | 74.2 (48.09) |
+| Width 64 (`fp32`): 1-world Jace S2 vs sampled policy | 20–24–52 | 45.5% [31.8, 59.1] | 20.8–75.0% | 0.126 (0.372) vs 0.011 (0.016) | 328.0 (10.65) |
+| Width 64 (`fp32`): 32-world loose flat vs sampled policy | 32–16–48 | 66.7% [56.2, 77.1] | 33.3–83.3% | 0.114 (0.333) vs 0.009 (0.015) | 362.4 (9.63) |
 
-Only five width-64 deals were delivered for *both* sampled-opponent controls (indices 69, 73, 76, 77 and 82). Loose flat won 13/20 on that shared subset and S2 won 6/20. The default width-64 S2 result against Quick costs 3.66× Quick’s mean decision time. Moving to the matched duel changes both the world allocations and the mirror opponent’s beta. These results cannot assign the score change to selective splitting alone.
-
-R2 retained 54 of 120 scheduled width-64 deal blocks and 17 of 24 champion blocks. Every delivered block has four crossed games, complementary seat scores and matching replay hashes. All recorded decision latencies and priors passed finite checks. The last worker tallies were 56/120 and 19/24, both with zero failed blocks. Each tally includes two blocks without delivered game rows. All missing blocks remain outside the observed scores. The partial archives include the full seatings and original attempt receipts so missing blocks can be identified by match key.
-
-| Width | Pairing | Fresh deal indices without delivered games |
-| ---: | --- | --- |
-| 64 | `loose@32` vs `raw` | 64, 68, 70–71, 79–81, 83–87 |
-| 64 | `s2` vs `loose` | 64, 68–72, 74, 76, 79–81, 83–85 |
-| 64 | `s2` vs `quick` | 65, 67, 70, 73–76, 79–80, 82–84, 86–87 |
-| 64 | `s2@1` vs `loose@32` | 64–65, 69–72, 74–75, 77–78, 83, 85–86 |
-| 64 | `s2@1` vs `raw` | 64–68, 71–72, 74–75, 78, 81, 83–84 |
-| 384 | `s2@1` vs `loose@32` | 69–70, 72, 82, 84–85, 87 |
+*(No draws occurred in any delivered game. The 95% confidence interval resamples only delivered whole deals 10,000 times with seed 756; full-panel bounds count every missing game first as a loss and then as a win. Exact missing deal indices and partial-delivery receipts are in the Appendix.)*
 
 ## What they support
 
-- **Settled findings (speed and instrumentation):**
-  - Vectorizing Jace S2's frontier does **not** clear a 25% wall-time cut on either tested backend: it saved **10.1%** on width-64 MLX `fp32` (`0.243` vs `0.270 s/dec`) and **4.7%** on width-384 eager CUDA `bf16` (`0.633` vs `0.665 s/dec`), with the same per-ply inference batch sizes and simulated work.
-  - Default Jace S2 is substantially more expensive than Manabot's mirror searches on identical positions: **4.25×** Quick flat and **11.00×** the 98%-skipped full mirror tree on width 64, and **3.08×** Quick and **7.09×** the full tree on width 384 (yielding `45.9` vs `150.2` and `304.6` verified games/hour against sampled play on L40S).
-  - Jace's 4-of-16 two-stage probe expanded to 16 worlds on **94%–100%** of searched roots across both widths, and the probe arm saw roughly half the forward batch width (`44` vs `81` rows/call on width 64). The no-probe arm spent **14% less** time per decision in their screen.
-  - Serial and Vector Jace S2 agreed on the tested CUDA positions (`0` decision flips across 1,493 width-384 screen decisions; `0.0` max Q delta on 190 timing roots), while width-64 MLX screen trajectories diverged despite matching on the sampled timing roots. The maximum observed common-root Q difference was `~6 × 10⁻⁸`.
-- **Exploratory directional signals (not findings):**
-  - The 4-deal screens gave different rankings against sampled play: default S2 scored `13/16` against sampled play on width 64 versus Quick's `9/16` and the full tree's `8/16`. Its direct scores were `13/16` against Quick and the full tree and `9/16` against loose flat. On width 384, S2 scored `8/16` against sampled play versus Quick's `11/16`, overriding policy top-1 on 58% of rare roots and choosing sub-1% moves on 25%.
-  - On width 64, removing selective 2-ply splitting saved 40% decision time at `8/16`, while adding light prior regularization (`α = 0.02`) tied `α = 0` at `8/16` and eliminated almost all sub-1% rare-root overrides.
+- **Settled findings (speed, throughput, and champion matched-time strength):**
+  - **Champion matched-time strength:** On the width-384 champion (Blackwell CUDA `bf16`), 1-world Jace S2 cannot beat 32-world loose flat on the 24-deal schedule: loose flat already holds **51 verified wins out of 96 scheduled games** (S2 `17–51`, 28 missing; max possible S2 score `45/96 = 46.9%`), while S2 ran `1.255×` slower on realized trajectories.
+  - **Vectorized frontier:** Vectorizing Jace S2's frontier saved only **10.1%** on width-64 MLX `fp32` (`0.243` vs `0.270 s/dec`) and **4.7%** on width-384 eager CUDA `bf16` (`0.633` vs `0.665 s/dec`) with identical per-ply batch sizes and simulated work — missing the preregistered 25% cut and too small a gain to justify a second executor.
+  - **Default allocation cost:** Default Jace S2 is **4.25×** slower than Quick flat and **11.00×** slower than the 98%-skipped full mirror tree on width 64, and **3.08×** and **7.09×** slower on width 384 (yielding `45.9` vs `150.2` and `304.6` verified games/hour against sampled play on L40S).
+  - **Two-stage probe:** Jace's 4-of-16 probe expanded to all 16 worlds on **94%–100%** of searched roots across both widths, roughly halving forward batch width (`44` vs `81` rows/call on width 64) and spending more time per decision (`0.348` vs `0.300 s/dec` in the head-to-head screen, `8/16`).
+  - **GPU batching asymmetry:** On Blackwell, scaling S2 to 1 world drops batch width to `5.7–6.1` rows/call (`293–547` Commands/s) against `68.7–69.1` rows/call (`2,376–3,410` Commands/s) for 32-world loose flat. In calibration on width 384, raising S2 from 1 to 4 worlds added only `6.5%` mean latency (`0.231` vs `0.217 s`) while quadrupling worlds and throughput (`760` vs `200` Commands/s).
+  - **Executor parity:** Serial and Vector Jace S2 agreed on all tested CUDA positions (`0` flips across 1,493 width-384 screen decisions; `0.0` max Q delta on 190 timing roots), while width-64 MLX screen trajectories diverged on 9/16 games despite matching on common timing roots (`~6 × 10⁻⁸` max Q delta), consistent with near ties under unregularized `argmax Q`.
+- **Directional signals (partial fresh deals and 4-deal screens; not complete findings):**
+  - On delivered fresh width-64 deals, default 16-world S2 beat Quick (`β = 1.0`) `30–10` (`75.0% [62.5%, 87.5%]`, 10/24 deals) at `3.66×` latency, but trailed 16-world loose flat (`β = 0.02`) `17–23` (`42.5% [27.5%, 60.0%]`, 10/24 deals) at `3.93×` latency — pointing to Quick's `β = 1.0` sampling rather than flat mirror itself as the gap between Quick and S2.
+  - On width-64 four-deal screens, removing selective 2-ply splitting saved 40% decision time at `8/16`, while adding light prior regularization (`α = 0.02`) tied `α = 0` at `8/16` and cut sub-1% rare-root picks from `28.9%` to `1.2%`. On width-384 four-deal screens vs sampled play, default S2 scored `8/16` against Quick's `11/16`, choosing sub-1% offers on `25%` of rare roots.
 - **What the numbers cannot settle:**
-  - The complete-panel estimates at either width and the final winner on width 64. The champion’s 51 verified loose-flat wins already exceed half of the 96 scheduled games.
+  - Complete 24-deal intervals at either width, and the full-panel winner on width 64 (52–56 of 96 games missing per pairing).
+  - Whether a batch-friendly S2 variant (probe off, 4 worlds on GPU, and `α = 0.02` prior regularization) or compiled CUDA narrows the gap against matched loose flat on width 384.
+  - Whether 16-world or 32-world loose flat (`β = 0.02`) beats incumbent Quick (`β = 1.0`) directly on fresh deals at equal cost.
   - Training-seed variance (only one training seed per width was evaluated).
-  - The effect of the 98% skip in isolation. The full-tree arm had no otherwise identical skip-off control.
-  - Whether regularizing Jace S2 with `α = 0.02` (or running compiled CUDA) reverses its poor width-384 screening score against sampled play.
+  - The isolated effect of the 98% confidence skip on the full mirror tree (no skip-off control ran).
 
 ## Recommendation
 
 **Keep Quick flat mirror (16 worlds, 1% prior floor, depth 12, `α = 0.02`, `β = 1.0`) as the standing search default**, and do not promote Jace S2, its vectorized frontier, or its 4-of-16 two-stage probe into `manabot/`.
 
-Loose flat beat one-world S2 on both delivered matched panels, including a decisive scheduled-game majority on the champion. On width 64, default S2 beat Quick on the delivered games at substantially higher cost. The comparisons support retaining the flat search family. The matched opponent used 32 worlds and β = 0.02. Choosing between that allocation and incumbent Quick would require a fresh direct comparison of the two mirror settings.
+Against the flat-mirror family, Jace S2 did not justify its latency or code complexity: it costs `3.1×–4.3×` Quick at default settings, lost the champion matched-time duel before the last 7 deals even ran (`17–51`, max possible `46.9%`), trailed 16-world loose flat even at 16 worlds and `3.93×` latency on width 64 (`17–23`), and its 4.7%–10.1% vectorization speedup and always-expanding probe do not pay for themselves.
 
-The full 24-deal uncertainty estimates still require the missing games. Evidence that a different S2 allocation can win at the same common-position cost, with acceptable p95 and game time on independent checkpoints, would change the recommendation.
+The sharpest follow-up lever surfaced by these runs is within flat mirror itself: **test loose flat (`β = 0.02`) directly against incumbent Quick (`β = 1.0`) at the same 16-world cost**, since loosening `β` flipped default S2 from `30–10` down to `17–23` on delivered width-64 deals at nearly identical latency (`0.110 s` vs `0.103 s`).
+
+**What would change the Jace S2 recommendation:** fresh multi-seed evidence showing that a batch-friendly S2 setup (probe disabled, 4+ worlds on GPU, light prior regularization `α = 0.02`) beats matched-time loose flat with acceptable p95 and whole-game latency.
 
 ## Caveats
 
-- **Strongest confound — trajectory and skip-rate shifts:** Search changes which states and skip rates a player reaches. Common-position timing on identical raw trajectories isolates per-root cost, while realized-trajectory timings (`0.297–0.345 s` vs `0.243 s` on width 64; `0.802 s` vs `0.633 s` on width 384) include different search trajectories and lower skip rates than the common raw trajectories.
-- **Fresh coverage.** Both G4 widths require 24 complete four-leg deals for a strength conclusion. The screening diagnostics now cover all four planned deals.
-- **Four-deal screening noise floor:** The screening tables have only 4 deals (16 crossed games) per pairing; they have wide deal-level uncertainty and support opponent selection and diagnostic hypotheses only, not strength claims.
+- **Strongest confound — trajectory and skip-rate shifts:** Search changes which states and skip rates a player reaches. Common-position timing on identical raw trajectories isolates per-root cost, while realized-trajectory timings (`0.297–0.345 s` vs `0.243 s` on width 64; `0.802 s` vs `0.633 s` on width 384) reflect different reached states and lower skip rates (`49%–56%` vs `59%–63%`).
+- **Incomplete fresh coverage:** Both Blackwell confirmation runs stopped before all 24 four-leg deals finished (54/120 width-64 blocks and 17/24 champion blocks delivered). Full-panel bounds keep every missing game in the 96-game denominator, and final settled billing for the interrupted shared rentals is unavailable while the launcher host is offline.
+- **GPU batching asymmetry at 1 world:** Matching 1-world S2 against 32-world loose flat on Blackwell placed S2 in its lowest-throughput regime (`5.2–6.1` rows/call vs `62–74` rows/call). On width-384 Blackwell calibration, 4-world S2 cost only 6.5% more than 1-world S2 (`0.231 s` vs `0.217 s`) while quadrupling worlds and throughput (`760` vs `200` Commands/s) — though on width 64, even 16-world S2 trailed 16-world loose flat (`17–23`).
+- **Four-deal screening noise floor:** The screening and ablation tables have only 4 deals (16 crossed games) per pairing; they have wide deal-level uncertainty and support opponent selection and diagnostic hypotheses only, not strength claims.
 - **Single training seed per width:** Both checkpoints represent one training seed (`40902` for width 64, `65501` for width 384).
-- **Eager inference and MLX float32 sensitivity:** Both widths used compact eager inference (`compiled=False`) to keep compilation out of timing; Inductor compilation on CUDA could shift relative GPU/CPU shares between flat and tree search. On MLX `float32`, small Q differences under `α = 0` are enough to change the chosen offer at a near tie.
+- **Eager inference and MLX float32 sensitivity:** Both widths used compact eager inference (`compiled=False`) to keep compilation out of timing; Inductor compilation on CUDA could shift relative GPU/CPU shares between flat and tree search. On MLX `float32`, small Q differences (`~6 × 10⁻⁸`) under `α = 0` are enough to flip near-tied offers.
 - **Open-deck physical worlds:** All games used disclosed decklists and uniform physical-deal sampling. This transfers the S2 search logic, not Jace's opponent belief model or environment. A search branch failure invalidates a deal here instead of backing up only the valid children.
 
 ## Appendix
+
+### Matched-cost calibration and partial-delivery audit
+
+On width-64 MLX (`mini-r2`, `evals-7a3e01cc60e2`), loose flat averaged `0.05630 s/decision` (`p95 0.17674 s`) across the 178 common roots from deals 28–31, while S2 at `1, 2, 4, 8, 16` worlds averaged `0.04427, 0.05962, 0.08515, 0.16681, 0.24033 s/decision`; only `2` worlds met the ±10% target (`1.059×`, `p95 0.22675 s`). All 16 replay hashes matched and all 1,068 timing rows had finite, nonnegative latency and finite priors.
+
+On the shared Blackwell G4 host (`cadbcc95923b` on `colab-g4-s8-1fbbb017ce74`), the first calibration pass found 1-world S2 already exceeded 16-world loose flat on both widths (`0.13967 s` vs `0.10744 s` on width 64; `0.21654 s` vs `0.16931 s` on width 384). Notably, on width 384, S2 at `1, 2, 4, 8, 16` worlds averaged `0.21654, 0.21895, 0.23072, 0.42329, 0.49728 s/decision` (`5.2, 10.2, 20.5, 22.2, 43.6` rows/call), showing flat wall time through 4 worlds before the 4-of-16 probe split the pass in two at 8+ worlds. Holding S2 at 1 world and sweeping loose flat across `16, 24, 32, 48, 64, 96` worlds on the same roots selected 1-world S2 vs 32-world loose flat on both widths before fresh deals opened:
+
+| Frozen checkpoint (Blackwell host `cadbcc95923b`) | Common roots | S2 / loose flat worlds | Mean s/decision, S2 / flat | Mean ratio | p95 s/decision, S2 / flat |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Width 64, update 1000, `fp32` | 178 | 1 / 32 | 0.13301 / 0.12620 | 1.054 | 0.41271 / 0.37139 |
+| Width 384, update 800, `bf16` | 226 | 1 / 32 | 0.21292 / 0.21804 | 0.977 | 0.66431 / 0.67080 |
+
+**Partial-delivery audit (fresh Blackwell confirmations):** R2 retained 54 of 120 scheduled width-64 deal blocks (`evals-f933d05929ba`) and 17 of 24 champion blocks (`evals-80d79eed443f-2`). Every delivered block has four crossed games, complementary seat scores, and matching replay SHA-256 digests, and all recorded latencies and priors passed finite checks. The last worker tallies were `56/120` and `19/24`, both with zero failed blocks; each tally includes two in-flight blocks without delivered game rows. All missing blocks remain in the 96-game denominator as missing, and both partial archives retain the full seatings and original attempt receipts so missing blocks can be resumed by match key.
+
+| Width | Pairing (condition key) | Fresh deal indices without delivered games (of 64–87) |
+| ---: | --- | --- |
+| 64 | 32-world loose flat vs sampled policy (`loose@32` vs `raw`) | 64, 68, 70–71, 79–81, 83–87 |
+| 64 | Default 16-world Jace S2 vs 16-world loose flat (`s2` vs `loose`) | 64, 68–72, 74, 76, 79–81, 83–85 |
+| 64 | Default 16-world Jace S2 vs Quick flat (`s2` vs `quick`) | 65, 67, 70, 73–76, 79–80, 82–84, 86–87 |
+| 64 | 1-world Jace S2 vs 32-world loose flat (`s2@1` vs `loose@32`) | 64–65, 69–72, 74–75, 77–78, 83, 85–86 |
+| 64 | 1-world Jace S2 vs sampled policy (`s2@1` vs `raw`) | 64–68, 71–72, 74–75, 78, 81, 83–84 |
+| 384 | 1-world Jace S2 vs 32-world loose flat (`s2@1` vs `loose@32`) | 69–70, 72, 82, 84–85, 87 |
 
 ### Run ledger
 
