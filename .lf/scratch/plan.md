@@ -272,11 +272,7 @@ Helpers `lands_you_control_pt`, `if_cast_from_graveyard`, `hob_flashback_spell`;
 
 ## Review targets
 
-The next concept-review passes when:
-
-- `grep -rn "shares_card_type\|shares_creature_type\|distinct_card_types\|same_graveyard" managym/src managym/state/src managym/cards/src` finds only `token_renames.rs` (and doc text); `TargetRequirement` carries one `together: Option<TargetsTogether>` checked by one function from announcement, partner pruning and resolution. `hob::burglars_plot_exchange_shared_type_departure_and_same_controller` and the tla/fra/fdn/tdm card roots using the other three relations pass; pinned pilot shows no drift beyond the mapped rename.
-- `additional_trigger_times` has no `unreachable!` and no per-scope match; a constructed `TriggersAdditionalTime(OtherYouControl(..))` source in `target_authority_tests.rs` (beside line ~1251) doubles another matching creature's trigger and not its own, and `hob::wizards_staff_doubles_equipped_prowess_and_dies_triggers_and_equip_routes` still passes.
-- A directed hob test shows Gollum's ETB fizzles when its only target leaves before resolution.
+All met per the second concept review (`35e17c50d6`, at `02d1c64202`): one `together: Option<TargetsTogether>` with one checker (`Game::targets_hold_together`); trigger doubling through `matches_static_scope` with the `OtherYouControl` test; Gollum ETB fizzle test. That review also ran `tests/model/test_pinned_pilot.py` on the post-`93a53cb30a` extension: no drift. No further concept fixes on this Task. Remaining checks go to CI: Engine Budget and the full debug suite. Open for ship-review: finding 3 below (file the named-cost Task now or wait).
 
 ## Deferred findings
 
