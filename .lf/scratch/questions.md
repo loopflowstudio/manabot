@@ -45,3 +45,10 @@ Keep the MTG-770 plan, decisions, review pages and tour at their active scratch
 paths. The MTG-296 versions remain in the incoming parent, and its targeting
 tests and docs carry through unchanged. This sync changes no receipt or catalog
 files.
+
+## Decision-memory Integration repair
+
+Treat the numeric-binding failure as a test-fixture issue. Give the detail map
+a controlled ordinal-and-value readout so the summary assertion tests binding
+without depending on random initialization. Keep the existing tolerance and
+production policy unchanged.
