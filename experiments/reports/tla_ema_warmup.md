@@ -19,3 +19,12 @@ The primary endpoint is EMA's direct score against raw. For each set and seed, p
 The two MEDIUM jobs have USD 6 per seed. Use `colab-g4-s8` if available, with `colab-l4-4x-s2` as fallback and at most two processes per L4. Apply the USD 12 aggregate ceiling across attempts and providers. The December 4 design quotes admitted both seed declarations. The rate for a new Colab assignment was unknown. Record actual launcher cost after settlement. [Experiment declaration](../tla_ema_warmup.py)
 
 2026-12-05 UTC, before scoring. Main moved self-play to a Torch-only trainer at `8dff6fcdab`. The experiment uses that trainer on Colab and the Mac evaluation loader on `mini-r2`. A one-update CPU smoke produced raw and EMA exports at the same 269 learner decisions. Both loaded through the bf16 MLX evaluation path.
+
+2026-12-05 02:16 UTC. Colab refused the G4 request for both seeds at `68f6cc57a634b62614b0996185b5650548e8f5ae` with HTTP 503. Etude closed launch `0dc85f82dae2` with no machine acquired, zero admitted runs and USD 0.00 committed. Submitted the same revision to the declared two-slot L4 fallback.
+
+2026-12-05 02:20 UTC. Immediate L4 placement was busy. Etude admitted both runs to the L4 queue on submission `d995c44c98f6`. The training freeze for both is `68f6cc57a634b62614b0996185b5650548e8f5ae`.
+
+| Training seed | Etude run ID |
+| --- | --- |
+| 40901 | `tla_ema_warmup/w384l8@40901` |
+| 40902 | `tla_ema_warmup/w384l8@40902` |
