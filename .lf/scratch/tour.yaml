@@ -1,42 +1,24 @@
-at: d89ea1117d7a3e6bb165eea81abfcc0c30ab65ba
+at: 9ceaa00641e4d467cb1ff5b92ed00d545e080115
 first:
   - path: managym/README.md
-    why: Clause-order targeting and per-clause division
-  - path: managym/src/flow/targeting.rs
-    why: TargetAnnouncement, TargetStep and the one progression
-  - path: managym/src/flow/game.rs
-    why: Spell and activation state carry one announcement
-  - path: managym/src/flow/trigger.rs
-    why: Pending trigger carries the same announcement
-  - path: managym/src/flow/play.rs
-    why: Cast and activation call the shared progression
-  - path: managym/src/flow/triggers.rs
-    why: Trigger placement calls the shared progression
-  - path: managym/src/flow/action.rs
-    why: One target action space for every producer
-  - path: managym/src/flow/mod.rs
-  - path: managym/src/flow/interchangeable.rs
-    why: Readers moved to the announcement fields
-  - path: managym/src/agent/continuation.rs
-  - path: managym/src/scene/choices.rs
-  - path: managym/src/flow/mana/preview.rs
-  - path: managym/src/benchmark_layers.rs
-  - path: managym/src/flow/target_authority_tests.rs
-    why: v16 bytes, commands, division and replay checks
-  - path: managym/src/flow/resolution_tests.rs
-  - path: managym/cards/tests/cards/hob.rs
-    why: Burglar's Plot needs a shared-type pair to cast
-  - path: .lf/qa/engine.md
-    why: How to name digest-only divergences in QA
+    why: Ledger, census and how to run them
+  - path: scripts/external_census.py
+    why: Pinned whole-file census and stale-row check
+  - path: tests/infra/test_external_census.py
+  - path: managym/tests/rules/external_scenarios_ledger.rs
+    why: Offline ledger guard
+  - path: managym/tests/fixtures/external_scenarios.jsonl
+    why: 437 new triaged upstream scenarios
+  - path: managym/tests/rules/
+    why: New CR witnesses from Forge rules tests
+  - path: managym/cards/tests/cards/
+    why: Ported card scenarios, five ignored MTG witnesses
+  - path: .lf/qa/external-scenarios.md
+    why: How to QA ledger changes
   - path: .lf/scratch/plan.md
-  - path: .lf/scratch/qa.page.html
-    why: Printed-card outcomes against the merge base
-  - path: .lf/scratch/ship-review.page.html
-    why: Ship review, Engine Budget diagnosis, and open choices
+    why: Passes, final report and hit rate
 hide:
   - path: .lf/scratch/qa.html
     why: Compiled copy of the QA page
   - path: .lf/scratch/concept-review.html
     why: Compiled copy of the concept review page
-  - path: .lf/scratch/ship-review.html
-    why: Compiled copy of the ship review page
