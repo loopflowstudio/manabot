@@ -19,9 +19,9 @@ from conformance.authored_match_parity import (
     _source_manifest,
 )
 from conformance.authored_match_receipt import _ledger, play_fixed_authored_match
+from conformance.authority_probe import ConformanceGameSession
 import managym
 from managym.academy.replay_index import CanonicalReplayV1, project_replay
-from managym.academy.server import GameSession
 from managym.academy.trace import GameConfig
 
 MAX_COMMANDS = 10_000
@@ -132,9 +132,8 @@ def verify_attempt(result):
 def attempt(seed, reverse):
     result = {"seed": seed, "reverse": reverse, "status": "failed", "tape": []}
     with TemporaryDirectory() as temporary:
-        session = GameSession(
+        session = ConformanceGameSession(
             Path(temporary),
-            capture_authority_evidence=True,
             id_factory=lambda kind: f"learn-{seed}-{int(reverse)}-{kind}",
         )
         try:
@@ -145,14 +144,12 @@ def attempt(seed, reverse):
             result["tape"] = tape
             result["config"] = asdict(session.trace.config)
             result["replay"] = session.canonical_replay().model_dump(mode="json")
-            result["checkpoints"] = [
-                _checkpoint(session._study_roots[0], "live", 0, [])
-            ]
+            result["checkpoints"] = [_checkpoint(session.checkpoints[0], "live", 0, [])]
             for ordinal, transition in enumerate(session.authority_transitions):
                 root = (
                     session.env
                     if ordinal + 1 == len(tape)
-                    else session._study_roots[ordinal + 1]
+                    else session.checkpoints[ordinal + 1]
                 )
                 result["checkpoints"].append(
                     _checkpoint(root, "live", ordinal + 1, transition.semantic_events)

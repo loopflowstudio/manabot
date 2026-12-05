@@ -49,7 +49,7 @@ jobs:
       - name: Build managym extension
         run: uv run maturin develop --features python --manifest-path managym/Cargo.toml
 
-      - name: World bindings, roster admission and replay/study contracts
+      - name: World bindings, roster admission and replay contracts
         if: matrix.group == 'contracts'
         run: |
           uv run pytest -n logical --dist loadscope --durations=20 \
@@ -61,8 +61,6 @@ jobs:
             tests/academy/test_authored_match_parity.py \
             tests/academy/test_learn_evidence.py \
             tests/academy/test_replay_index.py \
-            tests/academy/test_study_branch.py \
-            tests/academy/test_study_runtime.py \
             tests/academy/test_choice_navigation.py \
             tests/academy/test_stops.py \
             tests/academy/test_play_modes.py
@@ -76,8 +74,6 @@ jobs:
             --ignore=tests/academy/test_authored_match_parity.py \
             --ignore=tests/academy/test_learn_evidence.py \
             --ignore=tests/academy/test_replay_index.py \
-            --ignore=tests/academy/test_study_branch.py \
-            --ignore=tests/academy/test_study_runtime.py \
             --ignore=tests/academy/test_choice_navigation.py \
             --ignore=tests/academy/test_stops.py \
             --ignore=tests/academy/test_play_modes.py \

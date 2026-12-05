@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+import managym
 from managym.academy import server
 from managym.academy.recording import Recording, ReplayedViews
 from tests.academy.test_played_replay import BOLT, play
@@ -54,7 +55,7 @@ def rewrite(tmp_path: Path, game: str, sql: str, *args: Any) -> None:
     ids=["search-with-stops", "second-seat-closed"],
 )
 def test_a_game_resumes_as_the_same_game_at_its_pending_decision(
-    tmp_path: Path, config: dict[str, Any]
+    tmp_path: Path, config: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     game = start(tmp_path, **config)
     identifier = game.match_id
@@ -65,6 +66,16 @@ def test_a_game_resumes_as_the_same_game_at_its_pending_decision(
     decisions = before["canonical_replay"]["decisions"]
     assert stored["status"] == "active" and len(before["events"]) > 8
 
+    cloned_revisions: list[int] = []
+    clone_env = managym.Env.clone_env
+
+    def capture_clone(env: managym.Env) -> managym.Env:
+        cloned_revisions.append(
+            json.loads(env.semantic_decision_frame_json())["revision"]
+        )
+        return clone_env(env)
+
+    monkeypatch.setattr(managym.Env, "clone_env", capture_clone)
     resumed = server.GameSession(tmp_path)
     frame = resumed.resume(identifier)["frame"]
 
@@ -88,8 +99,10 @@ def test_a_game_resumes_as_the_same_game_at_its_pending_decision(
     assert frame["prompt"]["id"] > max(row["prompt_id"] for row in decisions)
     # Nothing was played, so nothing was written.
     assert row(tmp_path, identifier)["trace_json"] == stored["trace_json"]
-    # A Study root for every recorded decision.
-    assert sorted(resumed._study_roots) == list(range(len(decisions)))
+    pending_revision = json.loads(resumed.env.semantic_decision_frame_json())[
+        "revision"
+    ]
+    assert cloned_revisions == [pending_revision]
 
     play(resumed, random.Random(5), commands=1, tag="next")
     after = row(tmp_path, identifier)

@@ -1,4 +1,4 @@
-"""Bot observation over GameSession's existing replay and Study authorities.
+"""Bot observation over GameSession's recorded decisions.
 
 Controllers advance exactly one Command; inspection exposes only one acting
 view. The mixed canonical record and retained roots remain server-private.
@@ -392,7 +392,7 @@ def import_game(game_record: dict[str, Any]) -> dict[str, Any]:
     """Verify a training or evaluation game and bind its choices to Academy Commands.
 
     Source digests and receipt stay in their original namespace; the imported
-    Academy match gets its own identity and retained Study roots.
+    Academy match gets its own identity and recorded choices.
     """
     records = records_from_source(game_record)
     if records is not None:
@@ -528,7 +528,7 @@ def import_record(record: GameRecord) -> dict[str, Any]:
     )
     env, obs = replay.env, replay.observation
     if native_seats:
-        # The projection accepts Commands at either seat, including Study forks.
+        # The projection accepts Commands at either native seat.
         # The separate verifier owns built-in policy state and native settlement.
         env = managym.Env(
             seed=inputs.seed,

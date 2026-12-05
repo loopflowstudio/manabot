@@ -89,7 +89,21 @@ def test_an_unfinished_game_reads_without_credentials_and_survives_restart(
     # A game dropped from memory is still in progress, not interrupted.
     game.release()
     index = client.get(f"/api/traces/{attempt}/recording").json()
-    assert index["status"] == "active" and not index["can_study"]
+    assert index["status"] == "active"
+
+
+def test_retired_advice_and_retry_routes_are_absent() -> None:
+    client = TestClient(server.app)
+    decisions = "/api/traces/game/decisions/choice"
+    assert client.get("/api/advice").status_code == 404
+    assert client.post("/api/advice", json={}).status_code == 404
+    assert client.get(decisions).status_code == 404
+    assert client.post(f"{decisions}/retry", json={}).status_code == 404
+    for operation in ("reveal", "preview", "return"):
+        assert (
+            client.post(f"/api/study-attempts/attempt/{operation}", json={}).status_code
+            == 404
+        )
 
 
 def retained(*, ended=True, winner=0):

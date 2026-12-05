@@ -18,7 +18,7 @@
    *
    * Both hands are ribbons: cards past the plate column, bleeding off the
    * board's top and bottom edges, over one battlefield. `yourHand` says how
-   * yours behaves. `out` (live play, Study): it is out all the time, in
+   * yours behaves. `out` (live play): it is out all the time, in
    * depth the battlefield keeps clear under your rows, and it is where cards
    * are dragged from. `tucked` (a recording): the battlefield is two equal
    * halves, each hand is tucked to its cards' name bars and glides out over
@@ -102,8 +102,8 @@
 
   interface Props {
     frame: ExperienceFrame;
-    /** Play submits live Commands. Study clicks and keys try an isolated branch. */
-    interaction: 'play' | 'study' | 'read-only';
+    /** Play submits live Commands. */
+    interaction: 'play' | 'read-only';
     /** How your hand ribbon behaves: always out in its own depth, or gliding over the rows as a recording's does. */
     yourHand: 'out' | 'tucked';
     status: string;
@@ -137,8 +137,8 @@
     /** The live session is gone; offers are the last recorded decision's. */
     interrupted: boolean;
     /**
-     * The line of play the shown positions belong to (a recording, a Study
-     * attempt, a policy's line). Changing it clears what is pinned for
+     * The line of play the shown positions belong to (a recording or a policy
+     * line). Changing it clears what is pinned for
      * inspection: a branch shares its game's ids for different objects.
      */
     branch?: string;
@@ -224,7 +224,7 @@
     walkPace = 'study', onwalkpace,
   }: Props = $props();
 
-  const live = $derived(interaction !== 'read-only');
+  const live = $derived(interaction === 'play');
   const canDrag = $derived(interaction === 'play');
 
   // Cards read the recorded policy for their own offers.

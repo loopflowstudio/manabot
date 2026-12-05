@@ -212,7 +212,7 @@ test('recorded Watch badges leave the policy percentage visible', async ({ page 
     actor: 0, automatic: false, can_reveal: false, revision: frame.revision };
   await page.route('**/api/traces/badges/recording', route => route.fulfill({ json: {
     id: 'badges', positions: [choice], total: 1, next_offset: null, revision: frame.revision, status: 'completed',
-    can_produce: false, can_study: false, winner: null, players: [], source_kind: null, watch: true,
+    can_produce: false, winner: null, players: [], source_kind: null, watch: true,
   } }));
   await page.route('**/api/traces/badges/positions/**', route => route.fulfill({ json: {
     ...choice, observation: frame.projection, decision: { frame, viewer: 0, offer_id: frame.offers[0].id },

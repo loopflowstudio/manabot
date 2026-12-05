@@ -89,5 +89,6 @@ def test_learn_rejections_preserve_full_root(tmp_path, field, value):
 
 def test_source_identity_includes_relocated_evidence_producer() -> None:
     paths = {row["path"] for row in source_identity()["files"]}
+    assert "conformance/authority_probe.py" in paths
     assert "conformance/learn_lesson_evidence.py" in paths
     assert "managym/academy/server.py" in paths

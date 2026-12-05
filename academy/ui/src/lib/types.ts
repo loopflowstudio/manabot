@@ -981,7 +981,6 @@ export interface SettingsFitReport {
 }
 
 export interface OpponentCatalog {
-  advice_available?: boolean;
   extension?: string | null;
   watch_players?: string[];
   default_opponent?: string;

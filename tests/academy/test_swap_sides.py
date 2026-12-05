@@ -25,7 +25,6 @@ from managym.academy.analysis import (
 from managym.academy.numbers import game_numbers
 from managym.academy.opponent import set_policy_registry
 from managym.academy.recording import Recording, ReplayedViews
-from managym.academy.replay_index import DecisionAddressV2
 from managym.academy.trace import GameConfig, human_seat_at
 from managym.policy import (
     PolicyDecision,
@@ -387,8 +386,7 @@ def test_swap_sides_end_to_end_with_auto_mana_analysis_and_review(
     assert human_row["seat"] == 1
     assert bot_row["seat"] == 0
 
-    # HTTP recording index exposes seat_swaps and starting_human_seat; Study decision restore
-    # authorizes pre-swap and post-swap human decisions and refuses bot decisions.
+    # The active game's Replay includes decisions from both seats piloted by the person.
     client = TestClient(server.app)
     index_res = client.get(f"/api/traces/{original_match_id}/recording")
     assert index_res.status_code == 200
@@ -397,56 +395,19 @@ def test_swap_sides_end_to_end_with_auto_mana_analysis_and_review(
     assert len(index_body["seat_swaps"]) == 1
     assert index_body["seat_swaps"][0]["event"] == pre_swap_event_count
 
-    # GET /api/traces/{id}/decisions exposes every CLIENT decision across both seats,
-    # zero POLICY decisions, and every returned address restores 200.
-    decisions_res = client.get(f"/api/traces/{original_match_id}/decisions")
-    assert decisions_res.status_code == 200
-    decisions_body = decisions_res.json()
-    decision_rows = decisions_body["decisions"]
-    assert {row["viewer"] for row in decision_rows} == {0, 1}
-    assert all(row["source"] == "client" for row in decision_rows)
-    for row in decision_rows:
-        restored_res = client.get(
-            f"/api/traces/{original_match_id}/decisions/{row['address']}",
+    choices = [
+        position for position in index_body["positions"] if position["kind"] == "choice"
+    ]
+    viewers = set()
+    for choice in choices:
+        response = client.get(
+            f"/api/traces/{original_match_id}/positions/{choice['key']}"
         )
-        assert restored_res.status_code == 200
-        assert restored_res.json()["viewer"] == row["viewer"]
-
-    pre_choice = next(
-        pos
-        for pos in recording.positions
-        if pos.kind == "choice" and pos.decision and pos.decision.viewer == 0
-    )
-    post_choice = next(
-        pos
-        for pos in recording.positions
-        if pos.kind == "choice" and pos.decision and pos.decision.viewer == 1
-    )
-    assert (
-        client.get(
-            f"/api/traces/{original_match_id}/decisions/{pre_choice.key}",
-        ).status_code
-        == 200
-    )
-    assert (
-        client.get(
-            f"/api/traces/{original_match_id}/decisions/{post_choice.key}",
-        ).status_code
-        == 200
-    )
-    # Bot decision is refused.
-    bot_row_decision = next(
-        row for row in recording.replay.decisions if row.source.value == "policy"
-    )
-    bot_addr = DecisionAddressV2.from_decision(
-        recording.replay, bot_row_decision
-    ).serialize()
-    assert (
-        client.get(
-            f"/api/traces/{original_match_id}/decisions/{bot_addr}",
-        ).status_code
-        == 404
-    )
+        assert response.status_code == 200
+        decision = response.json()["decision"]
+        assert decision["source"] == "client"
+        viewers.add(decision["viewer"])
+    assert viewers == {0, 1}
 
     # Play on from a post-swap decision lands in seat 1!
     play_on_game = server.GameSession(tmp_path)
@@ -750,9 +711,7 @@ def test_websocket_swap_sides_commits_flipped_board_before_slow_bot_advances(
             settled_pilot = _next_message(pilot_ws)
             assert settled_pilot["type"] in {"observation", "game_over"}
             assert (settled_pilot.get("work") or {}).get("state") != "running"
-            assert (
-                settled_pilot["frame"]["projection"]["agent"]["player_index"] == 1
-            )
+            assert settled_pilot["frame"]["projection"]["agent"]["player_index"] == 1
             assert settled_pilot["recovery"][
                 "presentation_cursor"
             ] >= early_cursor + len(early_tail)

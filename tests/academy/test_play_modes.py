@@ -739,7 +739,7 @@ def finish(game: server.GameSession) -> None:
 
 
 @pytest.mark.parametrize("seat", [0, 1])
-def test_native_seats_complete_record_reconstruct_and_study(
+def test_native_seats_complete_record_and_reconstruct(
     tmp_path: Path, seat: int
 ) -> None:
     game = server.GameSession(tmp_path)
@@ -766,8 +766,6 @@ def test_native_seats_complete_record_reconstruct_and_study(
     assert choices and all(p.decision.viewer == seat for p in choices if p.decision)
     source = recording.read(choices[0].key)
     assert source["observation"]["agent"]["player_index"] == seat
-    restored = game.fork_study(choices[0].key)
-    assert restored is not None
     prepared = trace_store.prepare_trace_payload(payload)
     assert prepared["events"][0]["observation"]["agent"]["player_index"] == seat
 

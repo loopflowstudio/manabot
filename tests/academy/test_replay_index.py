@@ -3,7 +3,6 @@ import json
 from pathlib import Path
 
 from fastapi.testclient import TestClient
-from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 import pytest
 
@@ -21,16 +20,11 @@ from managym.academy.replay_index import (
     restore_decision,
 )
 from managym.academy.server import GameSession, app
-from scripts.generate_replay_fixtures import _play_pinned_match
 
 FIXTURE = json.loads(
     (Path(__file__).parents[2] / "protocol/fixtures/bolt-target.json").read_text(
         encoding="utf-8"
     )
-)
-PROTOCOL_DIR = Path(__file__).parents[2] / "protocol"
-REPLAY_SCHEMA = json.loads(
-    (PROTOCOL_DIR / "canonical-replay-v1.schema.json").read_text(encoding="utf-8")
 )
 
 
@@ -136,19 +130,6 @@ def test_v2_row_address_matches_projection_address_without_reconstruction():
     assert direct.serialize().startswith("ed2.")
 
 
-@pytest.mark.parametrize("viewer", (0, 1))
-def test_shared_viewer_projection_conforms_to_rust_and_python(viewer):
-    payload = json.loads(
-        (
-            PROTOCOL_DIR / "fixtures" / f"canonical-replay-player-{viewer}.json"
-        ).read_text(encoding="utf-8")
-    )
-    Draft202012Validator(REPLAY_SCHEMA).validate(payload)
-    projection = CanonicalReplayProjectionV1.model_validate(payload)
-    assert projection.model_dump(mode="json") == payload
-    assert {row.viewer for row in projection.decisions} == {viewer}
-
-
 def test_missing_drifted_and_malformed_addresses_fail_closed():
     replay = _replay()
     address = ReplayDecisionAddress.from_decision(replay, replay.decisions[0])
@@ -245,29 +226,6 @@ def test_authority_rejects_private_opponent_hand_in_a_decision_frame():
         CanonicalReplayV1.model_validate(replay)
 
 
-def test_pinned_match_is_deterministic_complete_and_exactly_restorable():
-    first = _play_pinned_match()
-    second = _play_pinned_match()
-    assert first.model_dump_json() == second.model_dump_json()
-    assert [row.ordinal for row in first.decisions] == list(range(len(first.decisions)))
-    assert {row.viewer for row in first.decisions} == {0, 1}
-    assert [row.revision for row in first.decisions] == sorted(
-        row.revision for row in first.decisions
-    )
-
-    for viewer in (0, 1):
-        projection = project_replay(first, viewer)
-        restored_events = []
-        for row in projection.decisions:
-            address = ReplayDecisionAddress.from_decision(first, row).serialize()
-            restored = restore_decision(first, address, viewer)
-            assert restored.frame == row.frame
-            assert restored.offer == row.offer
-            assert restored.command == row.command
-            restored_events.extend(restored.continuation)
-        assert restored_events == projection.presentation
-
-
 def test_session_indexes_policy_choices_but_not_automatic_passes(tmp_path):
     session = GameSession(
         tmp_path,
@@ -328,56 +286,6 @@ def test_session_indexes_policy_choices_but_not_automatic_passes(tmp_path):
         if event["from_revision"]
         in {row.revision for row in session.canonical_decisions if row.viewer == 1}
     )
-
-
-def test_http_serves_only_player_zero_projection_and_strips_authority(
-    monkeypatch, tmp_path
-):
-    replay = _play_pinned_match()
-    trace_payload = {
-        "config": {},
-        "events": [],
-        "final_observation": {},
-        "winner": None,
-        "end_reason": "game_over",
-        "timestamp": "2026-07-16T00:00:00+00:00",
-        "canonical_replay": replay.model_dump(mode="json"),
-    }
-    (tmp_path / "canonical.json").write_text(
-        json.dumps(trace_payload), encoding="utf-8"
-    )
-    (tmp_path / "legacy.json").write_text(
-        json.dumps(
-            {
-                key: value
-                for key, value in trace_payload.items()
-                if key != "canonical_replay"
-            }
-        ),
-        encoding="utf-8",
-    )
-    monkeypatch.setattr(trace_store, "TRACES_DIR", tmp_path)
-    server.LIVE_GAMES.clear()
-
-    with TestClient(app) as client:
-        projection_response = client.get("/api/traces/canonical/decisions")
-        assert projection_response.status_code == 200
-        projection = projection_response.json()
-        assert projection["viewer"] == 0
-        assert {row["viewer"] for row in projection["decisions"]} == {0}
-        address = projection["decisions"][0]["address"]
-
-        restored = client.get(f"/api/traces/canonical/decisions/{address}")
-        assert restored.status_code == 200
-        assert restored.json()["frame"] == projection["decisions"][0]["frame"]
-
-        malformed = client.get("/api/traces/canonical/decisions/erd1.invalid!")
-        assert malformed.status_code == 400
-        assert client.get("/api/traces/legacy/decisions").status_code == 409
-
-        ordinary = client.get("/api/traces/canonical?reveal_hidden=true")
-        assert ordinary.status_code == 200
-        assert "canonical_replay" not in ordinary.json()
 
 
 def _terminal_recording() -> dict[str, object]:

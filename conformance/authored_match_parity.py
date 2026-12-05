@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketTestSession
 
 from conformance.authored_match_receipt import AUTHORITY_RECEIPT_PATH, FIXED_TIME
+from conformance.authority_probe import ConformanceGameSession
 import managym
 from managym.academy import server, trace as trace_store
 from managym.academy.curated_pack import load_curated_pack
@@ -489,12 +490,11 @@ def _run_live(
 ) -> tuple[dict[str, Any], CanonicalReplayV1]:
     with TemporaryDirectory() as temporary:
         trace_dir = Path(temporary)
-        session = server.GameSession(
+        session = ConformanceGameSession(
             trace_dir,
             id_factory=lambda kind: f"authored-authority-{kind}",
             clock=lambda: FIXED_TIME,
             villain_offer_policy=_FrozenVillainPolicy(decisions),
-            capture_authority_evidence=True,
         )
         original_factory = server._new_game_session
         server._new_game_session = lambda: session
@@ -593,12 +593,12 @@ def _run_live(
                 },
             )
             if ordinal == 0:
-                root = session._study_roots[0]
+                root = session.checkpoints[0]
                 checkpoints.append(_checkpoint(root, "live", 0, []))
             root_after = (
                 session.env
                 if ordinal == COMMAND_COUNT - 1
-                else session._study_roots[ordinal + 1]
+                else session.checkpoints[ordinal + 1]
             )
             assert root_after is not None
             checkpoints.append(
@@ -649,6 +649,7 @@ def _source_manifest() -> dict[str, Any]:
         "managym/academy/curated_pack.py",
         "conformance/authored_match_parity.py",
         "conformance/authored_match_receipt.py",
+        "conformance/authority_probe.py",
         "managym/experience.py",
         "managym/experience_projection.py",
         "managym/academy/presentation.py",
@@ -662,7 +663,6 @@ def _source_manifest() -> dict[str, Any]:
         "managym/state/Cargo.toml",
         "managym/cards/Cargo.toml",
         "managym/decision.py",
-        "managym/tests/rules/structured_offers.rs",
         "scripts/verify-authored-match-parity",
         "tests/academy/test_authored_match_parity.py",
     }

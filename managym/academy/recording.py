@@ -26,9 +26,7 @@ from managym.academy.replay_index import (
     DecisionAddressV2,
     DecisionSource,
     ReplayDecision,
-    canonical_projection_sha256,
     load_canonical_replay,
-    project_replay,
 )
 from managym.academy.trace import (
     GameConfig,
@@ -448,7 +446,6 @@ class Recording:
             load_canonical_replay(payload) if payload.get("canonical_replay") else None
         )
         self.positions: list[Position] = []
-        self.study_sources: dict[int, dict[str, Any]] = {}
         self.tracks: dict[int, list[PresentationEvent]] = {}
         self.track_revisions: dict[int, list[int]] = {}
         decisions: dict[int, ReplayDecision] = {}
@@ -783,23 +780,6 @@ class Recording:
                         str(kind["stack"]), arrived["spells"][0]
                     )
         return labels
-
-    def study_source(self, key: str) -> dict[str, Any]:
-        position = self.by_key[key]
-        if not self.replay or position.kind != "choice" or not position.decision:
-            raise ValueError("study_source_unavailable")
-        viewer = position.decision.viewer
-        if viewer not in self.study_sources:
-            projection = project_replay(self.replay, viewer)
-            self.study_sources[viewer] = {
-                "replay_id": projection.replay_id,
-                "match_id": projection.match_id,
-                "viewer": viewer,
-                "content_hash": projection.content_hash,
-                "asset_manifest_hash": projection.asset_manifest_hash,
-                "sha256": canonical_projection_sha256(projection),
-            }
-        return dict(self.study_sources[viewer])
 
     def read(
         self,

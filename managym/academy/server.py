@@ -90,13 +90,6 @@ from managym.search import (
 )
 
 from . import trace as trace_store, villain as villain_module
-from .advice import (
-    AdviceRequest,
-    AdvisorUnavailable,
-    advice_meta,
-    request_advice,
-    request_versioned_fixture_advice,
-)
 from .analysis import (
     AnalysedDecision,
     AnalysisChoices,
@@ -169,38 +162,17 @@ from .presentation import PresentationProjector
 from .recording import Recording, person_board, read_cache, record_of, step_matches
 from .replay_index import (
     CANONICAL_REPLAY_VERSION,
-    CanonicalReplayProjectionV1,
     CanonicalReplayUnavailableError,
     CanonicalReplayV1,
     DecisionAddressV2,
-    DecisionNotFoundError,
-    DecisionSource,
-    InvalidAddressError,
     ReplayDecision,
-    RestoredReplayDecision,
     ViewerPresentationTrack,
-    canonical_projection_sha256,
     load_canonical_replay,
-    parse_decision_address,
     play_decisions_with_addresses,
     project_replay,
     projection_with_addresses,
-    restore_decision,
 )
 from .step_boards import MAX_STEP_BOARDS, StepBoard, WireStepBoard, wire_boards
-from .study_branch import StudyBranch, StudyBranchUnavailableError, StudyForkProvider
-from .study_runtime import (
-    HistoricalStudyEvidenceProvider,
-    HistoricalStudyEvidenceRequest,
-    JoinedStudyEvidence,
-    StudyEvidenceMismatchError,
-    StudyEvidenceUnavailableError,
-    StudyPlanKind,
-    StudyPlanUnavailableError,
-    UnavailableHistoricalStudyEvidenceProvider,
-    join_historical_study_evidence,
-    select_study_plan,
-)
 from .trace import GameConfig, PlayedFrom, Trace, TraceEvent
 from .villain import build_villain_policy
 from .work import Work, WorkStatus
@@ -376,16 +348,12 @@ class DecisionContext:
 
 
 @dataclass(frozen=True)
-class PendingCanonicalDecision:
+class PendingDecision:
     """Prompt-level canonical identity and retained root before selection."""
 
     address: DecisionAddressV2
     frame: ExperienceFrame
     root: managym.Env
-
-
-# Transitional name retained for type references in downstream tests.
-PublishedPrompt = DecisionContext
 
 
 @dataclass(frozen=True)
@@ -411,28 +379,6 @@ class AuthorityTransition:
     presentation_events: list[dict[str, Any]]
     viewer_presentation_events: tuple[list[dict[str, Any]], list[dict[str, Any]]]
     encountered_definition_ids: list[int]
-
-
-class StudyAttemptNotFoundError(ValueError):
-    """No live Study attempt exists under this authority session."""
-
-
-class StudyCommandUnavailableError(ValueError):
-    """A canonical replay offer cannot lower through the retained Study fork."""
-
-
-@dataclass
-class StudyAttempt:
-    attempt_id: str
-    trace_id: str
-    address: str
-    projection: CanonicalReplayProjectionV1
-    restored: RestoredReplayDecision
-    branch: StudyBranch
-    retry_command: Command
-    retry_projection: dict[str, Any]
-    retry_presentation: list[dict[str, Any]]
-    evidence: JoinedStudyEvidence | None = None
 
 
 def _definition_ids_by_object(obs: managym.Observation) -> dict[int, int]:
@@ -1000,7 +946,7 @@ def replay_stored_steps(
     projectors: tuple[PresentationProjector, PresentationProjector],
     *,
     seat_swaps: Sequence[int] = (),
-) -> tuple[managym.Observation, dict[int, managym.Env]]:
+) -> managym.Observation:
     """Step `env` (in place) through a played game's stored steps, recording nothing.
 
     Each step must be the stored one (`step_matches`: the same seat acts and
@@ -1009,24 +955,21 @@ def replay_stored_steps(
     decisions, asked at each of its own, so it holds the history it had.
     `projectors` consume each step's presentation facts and are left at each
     viewer's next address, with the ancestry a later step's events refer to.
-    Returns the observation after the last step and a Study root per
-    deliberate decision, by decision ordinal: the position before it.
+    Returns the observation after the last recorded step.
     """
-    roots: dict[int, managym.Env] = {}
     final_bot_seat = 1 - (human_seat ^ (len(seat_swaps) & 1))
     for index, event in enumerate(events):
         step_human_seat = human_seat ^ (sum(1 for s in seat_swaps if s <= index) & 1)
         if not step_matches(obs, event, step_human_seat):
             raise RecordDiverged(index)
         try:
-            if not event.get("auto"):
-                if (
-                    int(obs.agent.player_index) == final_bot_seat
-                    and isinstance(policy, PolicyRunner)
-                    and policy.base_descriptor.recurrent
-                ):
-                    choose_bot(policy, env, obs)
-                roots[len(roots)] = env.clone_env()
+            if (
+                not event.get("auto")
+                and int(obs.agent.player_index) == final_bot_seat
+                and isinstance(policy, PolicyRunner)
+                and policy.base_descriptor.recurrent
+            ):
+                choose_bot(policy, env, obs)
             obs = env.step(int(event["action"]))[0]
         except (ValueError, managym.AgentError) as exc:
             raise RecordDiverged(index) from exc
@@ -1039,7 +982,7 @@ def replay_stored_steps(
             )
         env.take_presentation_positions()
         observe_policies((policy,), env, obs)
-    return obs, roots
+    return obs
 
 
 class PendingBotDecision(TypedDict):
@@ -1058,8 +1001,6 @@ class GameSession:
         clock: Callable[[], str] | None = None,
         villain_offer_policy: Callable[[DecisionContext], int] | None = None,
         capture_authority_evidence: bool = False,
-        historical_evidence_provider: HistoricalStudyEvidenceProvider | None = None,
-        allow_fixture_study_evidence: bool = False,
         watch_mode: bool = False,
     ) -> None:
         self.trace_dir = trace_dir or trace_store.TRACES_DIR
@@ -1083,10 +1024,6 @@ class GameSession:
         self.record_players: list[RecordedPlayer] | None = None
         self._villain_offer_policy = villain_offer_policy
         self._capture_authority_evidence = capture_authority_evidence
-        self._historical_evidence_provider = (
-            historical_evidence_provider or UnavailableHistoricalStudyEvidenceProvider()
-        )
-        self._allow_fixture_study_evidence = allow_fixture_study_evidence
         self.env: managym.Env | None = None
         self.obs: managym.Observation | None = None
         self.villain_policy: BotPolicy | None = None
@@ -1135,7 +1072,7 @@ class GameSession:
         self.match_id = self._id_factory("match")
         self.revision = 0
         self._next_prompt_id = 1
-        self.published_prompt: PublishedPrompt | None = None
+        self.published_prompt: DecisionContext | None = None
         self._live_decision_group_cache: (
             tuple[tuple[int, int, str], dict[str, Any] | None] | None
         ) = None
@@ -1150,9 +1087,7 @@ class GameSession:
             1: [],
         }
         self._authority_command_seq = 0
-        self._study_roots: dict[int, managym.Env] = {}
-        self._pending_decision: PendingCanonicalDecision | None = None
-        self._study_provider: StudyForkProvider | None = None
+        self._pending_decision: PendingDecision | None = None
         self.authority_transitions: list[AuthorityTransition] = []
         self.authority_fallback_counters = {
             "legacy_fixed_action": 0,
@@ -1160,8 +1095,6 @@ class GameSession:
             "candidate_cap": 0,
             "client_legality": 0,
         }
-        self._study_attempts: dict[str, StudyAttempt] = {}
-        self._study_attempt_seq = 0
 
     def new_game(self, raw_config: Any) -> dict[str, Any]:
         """Deal the game `raw_config` asks for and play it to its first
@@ -1208,7 +1141,7 @@ class GameSession:
         self._demo_name = demo_name
         self._persist_attempt()
         # A checked demo prefix is setup, not a sequence of surfaced human
-        # decisions. Retain every Command and Study root in memory, then persist
+        # decisions. Retain every Command in memory, then persist
         # its complete final snapshot once instead of rewriting the growing
         # replay at each internal setup step.
         self._preparing_demo = demo is not None or played_from is not None
@@ -1380,9 +1313,7 @@ class GameSession:
         self.canonical_decisions = []
         self.canonical_presentation = {0: [], 1: []}
         self._authority_command_seq = 0
-        self._study_roots = {}
         self._pending_decision = None
-        self._study_provider = None
         self.authority_transitions = []
         self.authority_fallback_counters = {
             "legacy_fixed_action": 0,
@@ -1390,7 +1321,6 @@ class GameSession:
             "candidate_cap": 0,
             "client_legality": 0,
         }
-        self._study_attempt_seq = 0
 
     def resume(self, game: str) -> dict[str, Any]:
         """Take up an unfinished played game from its stored record.
@@ -1433,7 +1363,7 @@ class GameSession:
         }
         projectors = (PresentationProjector(), PresentationProjector())
         try:
-            obs, roots = replay_stored_steps(
+            obs = replay_stored_steps(
                 env,
                 obs,
                 source["events"],
@@ -1442,7 +1372,9 @@ class GameSession:
                 projectors,
                 seat_swaps=seat_swaps,
             )
-            if len(roots) != len(replay["decisions"]) or any(
+            if sum(not event.get("auto") for event in source["events"]) != len(
+                replay["decisions"]
+            ) or any(
                 projector.next_seq != len(tracks.get(viewer, []))
                 for viewer, projector in enumerate(projectors)
             ):
@@ -1503,7 +1435,6 @@ class GameSession:
         self.presentation_events = list(
             self.canonical_presentation[self.human_seat][-MAX_PRESENTATION_EVENTS:]
         )
-        self._study_roots = roots
         # Taking a game up is a new revision, stored with the reopening, so a
         # Command held from before it is stale wherever the game was rebuilt.
         self.revision = store.reopen(game)
@@ -1788,10 +1719,6 @@ class GameSession:
             raise ValueError(
                 "swap_unavailable: Resolve the pending bot decision before swapping sides."
             )
-        if self._study_attempts:
-            raise ValueError(
-                "swap_unavailable: Return from Study before swapping sides."
-            )
         if match_id != self.match_id or expected_revision != self.revision:
             raise ValueError(
                 "swap_unavailable: The game changed; recover before swapping sides."
@@ -1880,7 +1807,7 @@ class GameSession:
 
     def _validate_submission_header(
         self, raw: Any
-    ) -> tuple[str, PublishedPrompt] | dict[str, Any]:
+    ) -> tuple[str, DecisionContext] | dict[str, Any]:
         """Validate session, command_id, duplicate receipt, match, revision and prompt."""
         if self.env is None or self.obs is None or self.trace is None:
             raise ValueError("No active game session. Send new_game first.")
@@ -1952,7 +1879,7 @@ class GameSession:
     ) -> dict[str, Any]:
         """Validate and apply one revision-bound protocol-v1 command.
 
-        Offer IDs are lowered through ``PublishedPrompt``. The client never
+        Offer IDs are lowered through ``DecisionContext``. The client never
         chooses or replays a raw engine action index on this path.
         """
         validated = self._validate_submission_header(raw)
@@ -2334,6 +2261,7 @@ class GameSession:
         recorded_command = (
             native_command.to_json() if native_command is not None else None
         )
+        row = None
         if not auto:
             row = ReplayDecision.model_validate(
                 {
@@ -2353,7 +2281,6 @@ class GameSession:
                     "native_command": recorded_command,
                 }
             )
-            retained_root = self.env.clone_env()
             if actor_index == self.human_seat:
                 pending = self._pending_decision
                 if pending is None:
@@ -2369,8 +2296,6 @@ class GameSession:
                     raise RuntimeError(
                         "Committed decision identity drifted from live prompt."
                     )
-                retained_root = pending.root.clone_env()
-            self._study_roots[int(row.ordinal)] = retained_root
             self.canonical_decisions.append(row)
         action_description = actions[action_index]["description"]
         from_revision = self.revision
@@ -2388,8 +2313,8 @@ class GameSession:
             offer_id=int(command["offer_id"]),
             answers=tuple(command["answers"]),
         )
-        # A recorded native random choice consumed the rules RNG. Keep the
-        # Study root before that draw, at the decision shown to the viewer.
+        self._observe_step(self.env, row)
+        # Reproduce the recorded draw from the rules RNG before committing.
         if native_random and self.env.random_action_index() != action_index:
             raise ValueError("recorded native random action differs")
         transition_json, next_obs, reward, _, _, _ = self.env.step_semantic_command(
@@ -2501,6 +2426,11 @@ class GameSession:
         finally:
             if next_obs.game_over:
                 self._close_policies()
+
+    def _observe_step(
+        self, env_before: managym.Env, decision: ReplayDecision | None
+    ) -> None:
+        """Conformance can capture the engine before a validated command steps."""
 
     def _choose_bot(self, policy: BotPolicy) -> BotDecision | None:
         """Retain failed proposals on the same native decision and policy session.
@@ -2801,7 +2731,7 @@ class GameSession:
         del self._step_boards[:-MAX_STEP_BOARDS]
         return kept
 
-    def _publish_current_prompt(self) -> PublishedPrompt | None:
+    def _publish_current_prompt(self) -> DecisionContext | None:
         if self.obs is None or self.obs.game_over:
             self.published_prompt = None
             return None
@@ -2821,7 +2751,7 @@ class GameSession:
             frame=frame,
             presentation_cursor=len(self.canonical_presentation[self.human_seat]),
         )
-        self._pending_decision = PendingCanonicalDecision(
+        self._pending_decision = PendingDecision(
             address=address,
             frame=frame,
             root=self.env.clone_env(),
@@ -3162,9 +3092,6 @@ class GameSession:
             return
 
         canonical = self._canonical_replay_snapshot()
-        study_provider = (
-            StudyForkProvider(canonical, self._study_roots) if finished else None
-        )
         retained = replace(
             self.trace,
             final_observation=decision_surface_view(self.env, self.human_seat),
@@ -3203,7 +3130,6 @@ class GameSession:
         )
         self._persisted = written
         if finished:
-            self._study_provider = study_provider
             self._trace_saved = True
             if not self.watch_mode:
                 save_game_numbers(
@@ -3282,235 +3208,6 @@ class GameSession:
                 "presentation_tracks": "[" + ", ".join(tracks) + "]",
             },
         )
-
-    def study_fork_provider(self) -> StudyForkProvider:
-        """Expose Game's validated retained-root capability to consumers.
-
-        The provider owns replay lookup and isolated root cloning. Callers do
-        not receive or inspect ``GameSession``'s retained-root storage.
-        """
-
-        if self._study_provider is not None:
-            return self._study_provider
-        return StudyForkProvider(self.canonical_replay(), self._study_roots)
-
-    def fork_study(self, raw_address: str) -> StudyBranch:
-        """Fork an authorized acting-player decision for ephemeral Study."""
-        provider = self.study_fork_provider()
-        viewer = _authorized_decision_viewer(
-            self._canonical_replay_snapshot(),
-            raw_address,
-            watch_mode=self.watch_mode,
-            fallback_seat=self.human_seat,
-        )
-        return provider.fork(raw_address, viewer)
-
-    def retry_study(
-        self,
-        *,
-        trace_id: str,
-        replay: CanonicalReplayV1,
-        raw_address: str,
-        raw_command: Any,
-    ) -> dict[str, Any]:
-        """Commit one canonical command on an exact retained Study fork. A
-        game has one Study attempt at a time."""
-        live_trace_id = self.trace_id or f"live.{self.match_id}"
-        if live_trace_id != trace_id:
-            raise StudyBranchUnavailableError(
-                "Study roots are unavailable for this recording."
-            )
-        if self._study_attempts:
-            raise StudyCommandUnavailableError("study_attempt_active")
-        viewer = _authorized_decision_viewer(
-            replay,
-            raw_address,
-            watch_mode=self.watch_mode,
-            fallback_seat=self.human_seat,
-        )
-        projection = project_replay(replay, viewer)
-        restored = restore_decision(replay, raw_address, viewer)
-        command = Command.model_validate(raw_command)
-        prompt = restored.frame.prompt
-        if (
-            not command.command_id
-            or prompt is None
-            or command.match_id != restored.frame.match_id
-            or command.expected_revision != restored.revision
-            or command.prompt_id != prompt.id
-            or not any(offer.id == command.offer_id for offer in restored.frame.offers)
-        ):
-            raise StudyCommandUnavailableError("study_command_identity_mismatch")
-
-        branch = self.fork_study(raw_address)
-        try:
-            retry_projection, presentation = self._execute_study_command(
-                branch,
-                restored,
-                command,
-            )
-        except Exception:
-            with suppress(StudyBranchUnavailableError):
-                branch.return_to_recorded()
-            raise
-
-        self._study_attempt_seq += 1
-        attempt_id = self._id_factory(f"study-attempt-{self._study_attempt_seq}")
-        while not attempt_id or attempt_id in self._study_attempts:
-            attempt_id = secrets.token_urlsafe(18)
-        attempt = StudyAttempt(
-            attempt_id=attempt_id,
-            trace_id=trace_id,
-            address=raw_address,
-            projection=projection,
-            restored=restored,
-            branch=branch,
-            retry_command=command,
-            retry_projection=retry_projection,
-            retry_presentation=presentation,
-        )
-        self._study_attempts[attempt_id] = attempt
-        return {
-            "attempt_id": attempt_id,
-            "trace_id": trace_id,
-            "address": raw_address,
-            "retry": {
-                "command": command.model_dump(mode="json"),
-                "projection": deepcopy(retry_projection),
-                "presentation": deepcopy(presentation),
-            },
-            "return_to": {
-                "address": raw_address,
-                "ordinal": restored.ordinal,
-                "presentation_cursor": restored.presentation_cursor,
-            },
-        }
-
-    def reveal_study(self, attempt_id: str) -> dict[str, Any]:
-        """Release evidence only after the attempt owns an accepted Retry."""
-        attempt = self._require_study_attempt(attempt_id)
-        request = HistoricalStudyEvidenceRequest(
-            projection=attempt.projection.model_copy(deep=True),
-            source_replay_sha256=canonical_projection_sha256(attempt.projection),
-            address=attempt.address,
-            restored=attempt.restored.model_copy(deep=True),
-        )
-        raw_artifact = self._historical_evidence_provider.artifact_for(request)
-        joined = join_historical_study_evidence(
-            request,
-            raw_artifact,
-            allow_fixture_evidence=self._allow_fixture_study_evidence,
-        )
-        attempt.evidence = joined
-        return {
-            "attempt_id": attempt_id,
-            "artifact": joined.artifact.model_dump(mode="json"),
-        }
-
-    def preview_study_plan(
-        self,
-        attempt_id: str,
-        kind: StudyPlanKind,
-    ) -> dict[str, Any]:
-        """Project one labelled plan without reusing the player's Retry fork."""
-        attempt = self._require_study_attempt(attempt_id)
-        if attempt.evidence is None:
-            raise StudyEvidenceUnavailableError("study_evidence_not_revealed")
-        selection = select_study_plan(attempt.evidence.landmark, kind)
-
-        if kind == "played":
-            projection = self._recorded_continuation_projection(attempt)
-            presentation = [
-                event.model_dump(mode="json") for event in attempt.restored.continuation
-            ]
-        else:
-            preview = self.fork_study(attempt.address)
-            try:
-                projection, presentation = self._execute_study_command(
-                    preview,
-                    attempt.restored,
-                    selection.command,
-                )
-            finally:
-                with suppress(StudyBranchUnavailableError):
-                    preview.return_to_recorded()
-
-        return {
-            "attempt_id": attempt_id,
-            "plan": kind,
-            "alternative_id": selection.alternative_id,
-            "command": selection.command.model_dump(mode="json"),
-            "offer": selection.offer.model_dump(mode="json"),
-            "projection": deepcopy(projection),
-            "presentation": deepcopy(presentation),
-            "return_to": {
-                "address": attempt.address,
-                "ordinal": attempt.restored.ordinal,
-                "presentation_cursor": attempt.restored.presentation_cursor,
-            },
-        }
-
-    def return_from_study(self, attempt_id: str) -> dict[str, Any]:
-        """Close one branch and restore the exact canonical decision."""
-        attempt = self._require_study_attempt(attempt_id)
-        self._study_attempts.pop(attempt_id)
-        receipt = attempt.branch.return_to_recorded()
-        restored = RestoredReplayDecision.model_validate(
-            receipt.model_dump(mode="python", exclude={"source_digest", "execution"})
-        )
-        if restored != attempt.restored:
-            raise RuntimeError("Study return identity drifted.")
-        return restored.model_dump(mode="json")
-
-    def has_study_attempt(self, attempt_id: str) -> bool:
-        return attempt_id in self._study_attempts
-
-    def _require_study_attempt(self, attempt_id: str) -> StudyAttempt:
-        attempt = self._study_attempts.get(attempt_id)
-        if attempt is None:
-            raise StudyAttemptNotFoundError("study_attempt_not_found")
-        return attempt
-
-    def _execute_study_command(
-        self,
-        branch: StudyBranch,
-        restored: RestoredReplayDecision,
-        command: Command,
-    ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-        if not any(offer.id == command.offer_id for offer in restored.frame.offers):
-            raise StudyCommandUnavailableError("study_command_offer_missing")
-        try:
-            branch.submit_semantic(command)
-        except (managym.AgentError, StudyBranchUnavailableError) as exc:
-            raise StudyCommandUnavailableError("study_command_rejected") from exc
-        presentation = PresentationProjector().project(
-            branch.presentation_facts(),
-            from_revision=restored.revision,
-            to_revision=restored.revision + 1,
-            caused_by=command.command_id,
-        )
-        return branch.current_projection(), presentation
-
-    @staticmethod
-    def _recorded_continuation_projection(
-        attempt: StudyAttempt,
-    ) -> dict[str, Any]:
-        later = next(
-            (
-                row
-                for row in attempt.projection.decisions
-                if row.ordinal > attempt.restored.ordinal
-            ),
-            None,
-        )
-        frame = attempt.restored.frame if later is None else later.frame
-        return deepcopy(frame.projection.model_dump(mode="json"))
-
-    def _close_study_attempts(self) -> None:
-        for attempt in self._study_attempts.values():
-            with suppress(StudyBranchUnavailableError):
-                attempt.branch.return_to_recorded()
-        self._study_attempts = {}
 
     def _observe_policies(self) -> None:
         if self.env is not None and self.obs is not None:
@@ -3628,7 +3325,6 @@ class GameSession:
     def close(self, end_reason: str) -> None:
         """End the game with `end_reason` and release it."""
         try:
-            self._close_study_attempts()
             self._persist_attempt(end_reason=end_reason)
         finally:
             self.release()
@@ -3637,40 +3333,16 @@ class GameSession:
         """Free the Env and policies, ending nothing: the record is already
         saved, and a played game is taken up again from it (`resume`)."""
         try:
-            self._close_study_attempts()
             self._close_policies()
         finally:
             self._live_analysis_publish = None
+            self._pending_decision = None
             self.env = None
             self.obs = None
             self.villain_policy = None
             self.watch_policies = None
             self._bot_decision = None
             self.mirror_retry = None
-
-
-def _authorized_decision_viewer(
-    replay: CanonicalReplayV1,
-    raw_address: str,
-    *,
-    watch_mode: bool,
-    fallback_seat: int,
-) -> int:
-    """Resolve the authorized viewer seat for restoring one decision address.
-
-    In Watch mode every acting viewer is authorized; in Play mode every
-    client-sourced decision (`DecisionSource.CLIENT`) of the game is authorized
-    in whichever seat the person piloted when they made it.
-    """
-    address = parse_decision_address(raw_address)
-    if watch_mode:
-        return int(address.viewer)
-    if 0 <= address.ordinal < len(replay.decisions):
-        row = replay.decisions[address.ordinal]
-        if row.source == DecisionSource.CLIENT:
-            return int(row.viewer)
-        raise DecisionNotFoundError("decision not found")
-    return fallback_seat
 
 
 def _error_message(message: str) -> dict[str, str]:
@@ -4161,7 +3833,7 @@ async def play_socket(websocket: WebSocket) -> None:
                     if previous != attached:
                         # The game left behind stays as it is, in memory until
                         # it idles out: unfinished and resumable, or finished
-                        # and still open to Study.
+                        # and still readable in Replay.
                         _detach_websocket(previous, websocket)
                     continue
 
@@ -4486,24 +4158,13 @@ def _load_trace_replay(trace_id: str) -> CanonicalReplayV1:
 
 
 def _live_game_for_trace(trace_id: str) -> LiveGame:
-    """The game in memory, which holds the Study roots its forks start from."""
+    """Find and touch the game held in memory."""
     _cleanup_expired_games()
     live = LIVE_GAMES.get(trace_id)
     if live is None:
-        raise HTTPException(status_code=409, detail="study_branch_unavailable")
+        raise HTTPException(status_code=409, detail="watch_stopped")
     live.touch()
     return live
-
-
-def _live_game_for_attempt(attempt_id: str) -> LiveGame:
-    _cleanup_expired_games()
-    matches = [
-        live for live in LIVE_GAMES.values() if live.game.has_study_attempt(attempt_id)
-    ]
-    if len(matches) != 1:
-        raise HTTPException(status_code=404, detail="study_attempt_not_found")
-    matches[0].touch()
-    return matches[0]
 
 
 def _recording_read(trace_id: str) -> tuple["Recording", dict[str, Any]]:
@@ -4571,7 +4232,7 @@ def get_recording_index(
     _cleanup_expired_games()
     recording, metadata = _recording_read(trace_id)
     payload = recording.payload
-    # Study forks and a watched game's next step need the game in memory.
+    # A watched game's next step needs the game in memory.
     producer = LIVE_GAMES.get(trace_id)
     finished = payload.get("end_reason") == "game_over" and bool(
         payload["final_observation"].get("game_over")
@@ -4632,7 +4293,6 @@ def get_recording_index(
         "can_produce": available,
         "mirror": _recorded_mirrors(players),
         "mirror_retry": producer.game.mirror_retry if available and producer else None,
-        "can_study": producer is not None,
         "winner": payload.get("winner") if finished else None,
         "players": players,
         "starting_human_seat": int(payload["config"].get("human_seat", 0)),
@@ -4665,7 +4325,6 @@ def get_recording_position(
     trace_id: str,
     key: str,
     reveal: bool = False,
-    study: bool = False,
     before: int | None = None,
 ) -> dict[str, Any]:
     recording, _ = _recording_read(trace_id)
@@ -4674,10 +4333,7 @@ def get_recording_position(
     if before is not None and before < 0:
         raise HTTPException(400, "invalid_history_cursor")
     try:
-        position = recording.read(key, reveal=reveal, before=before)
-        if study:
-            position["study_source"] = recording.study_source(key)
-        return position
+        return recording.read(key, reveal=reveal, before=before)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
 
@@ -4849,93 +4505,6 @@ async def get_trace_decisions(trace_id: str) -> dict[str, Any]:
     return play_decisions_with_addresses(replay, viewer)
 
 
-@app.get("/api/traces/{trace_id}/decisions/{address}")
-async def get_trace_decision(trace_id: str, address: str) -> dict[str, Any]:
-    replay = _load_trace_replay(trace_id)
-    payload = trace_store.load_trace(trace_id)
-    watch_mode = bool(payload["config"].get("watch_players"))
-    try:
-        viewer = _authorized_decision_viewer(
-            replay,
-            address,
-            watch_mode=watch_mode,
-            fallback_seat=trace_store.human_seat_at(payload),
-        )
-        restored = restore_decision(replay, address, viewer)
-    except InvalidAddressError as exc:
-        raise HTTPException(status_code=400, detail="invalid_address") from exc
-    except DecisionNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="decision_not_found") from exc
-    return restored.model_dump(mode="json")
-
-
-@app.post("/api/traces/{trace_id}/decisions/{address}/retry")
-async def retry_trace_decision(
-    trace_id: str,
-    address: str,
-    payload: dict[str, Any],
-) -> dict[str, Any]:
-    replay = _load_trace_replay(trace_id)
-    live = _live_game_for_trace(trace_id)
-    try:
-        return live.game.retry_study(
-            trace_id=trace_id,
-            replay=replay,
-            raw_address=address,
-            raw_command=payload.get("command"),
-        )
-    except InvalidAddressError as exc:
-        raise HTTPException(status_code=400, detail="invalid_address") from exc
-    except DecisionNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="decision_not_found") from exc
-    except StudyBranchUnavailableError as exc:
-        raise HTTPException(status_code=409, detail="study_branch_unavailable") from exc
-    except StudyCommandUnavailableError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail="study_command_invalid") from exc
-
-
-@app.post("/api/study-attempts/{attempt_id}/reveal")
-async def reveal_study_attempt(attempt_id: str) -> dict[str, Any]:
-    live = _live_game_for_attempt(attempt_id)
-    try:
-        return live.game.reveal_study(attempt_id)
-    except StudyEvidenceUnavailableError as exc:
-        raise HTTPException(
-            status_code=409,
-            detail="study_evidence_unavailable",
-        ) from exc
-    except StudyEvidenceMismatchError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-
-
-@app.post("/api/study-attempts/{attempt_id}/preview")
-async def preview_study_attempt(
-    attempt_id: str,
-    payload: dict[str, Any],
-) -> dict[str, Any]:
-    raw_plan = payload.get("plan")
-    if raw_plan not in {"played", "policy", "search"}:
-        raise HTTPException(status_code=400, detail="study_plan_invalid")
-    live = _live_game_for_attempt(attempt_id)
-    try:
-        return live.game.preview_study_plan(attempt_id, raw_plan)
-    except StudyEvidenceUnavailableError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except (StudyPlanUnavailableError, StudyCommandUnavailableError) as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-
-
-@app.post("/api/study-attempts/{attempt_id}/return")
-async def return_from_study_attempt(attempt_id: str) -> dict[str, Any]:
-    live = _live_game_for_attempt(attempt_id)
-    try:
-        return live.game.return_from_study(attempt_id)
-    except StudyAttemptNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="study_attempt_not_found") from exc
-
-
 @app.get("/api/traces/{trace_id}")
 async def get_trace(trace_id: str, reveal_hidden: bool = False) -> dict[str, Any]:
     try:
@@ -4951,38 +4520,6 @@ async def get_trace(trace_id: str, reveal_hidden: bool = False) -> dict[str, Any
         AttemptStore(trace_store.TRACES_DIR / "play.sqlite").metadata(trace_id)
     )
     return payload
-
-
-@app.get("/api/advice")
-async def get_advice_meta() -> dict[str, Any]:
-    """Bootstrap for the shared decision-advice surface.
-
-    Returns the compatibility bootstrap plus the checked advice-v1 comparison
-    request consumed by both live play and Study.
-    """
-    try:
-        return advice_meta().model_dump(mode="json")
-    except AdvisorUnavailable as exc:
-        raise HTTPException(404, "advice_unavailable") from exc
-
-
-@app.post("/api/advice", response_model=None)
-async def post_advice(payload: AdviceRequest) -> dict[str, Any] | Response:
-    """Serve legacy GAM-6 or canonical advice-v1 through one endpoint.
-
-    Versioned success bytes are returned from the provider serializer without
-    framework re-encoding. Domain incompatibilities remain typed unavailable;
-    malformed request bodies use ordinary transport validation.
-    """
-    if not payload.is_legacy:
-        return Response(
-            content=request_versioned_fixture_advice(payload),
-            media_type="application/json",
-        )
-    assert payload.scenario_id is not None
-    assert payload.identity is not None
-    response = request_advice(payload.address, payload.scenario_id, payload.identity)
-    return response.model_dump(mode="json")
 
 
 @app.post("/api/watch")
@@ -5181,7 +4718,7 @@ async def get_payment_preview(
 
 
 def _pending_decision_address(
-    context: DecisionContext, pending: PendingCanonicalDecision
+    context: DecisionContext, pending: PendingDecision
 ) -> DecisionAddress:
     native = SemanticDecisionFrame.from_json(
         pending.root.semantic_decision_frame_json()

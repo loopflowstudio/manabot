@@ -70,7 +70,6 @@ export interface RecordingIndex {
   mirror_retry?: PendingSearch | null;
   /** An unfinished played game: `/?game=<id>` takes it up again. */
   resumable?: boolean;
-  can_study: boolean;
   winner: number | null;
   players: RecordedPlayer[];
   /** Native seat the human started in (0 or 1); absent in older payloads. */

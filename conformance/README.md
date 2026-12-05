@@ -16,7 +16,8 @@ Current-world (w17) corpora with executable consumers:
   Its declared policy uniformly chooses strategic offers and explicitly uses
   automatic payment at source-only decisions; directed payment tests cover manual taps.
 - `authored-match-parity-w17-v2/` — Academy live/headless replay parity
-  (`scripts/verify-authored-match-parity`).
+  (`scripts/verify-authored-match-parity`). The live check captures engine
+  checkpoints through `conformance/authority_probe.py`.
 
 Frozen historical w17 receipts retained unchanged (bound to the revision that
 recorded them, with no active verifier script):

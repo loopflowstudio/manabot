@@ -216,7 +216,7 @@ def play_fixed_authored_match(
     session: GameSession | None = None,
     automatic_source_payments: bool = False,
 ) -> tuple[GameSession, dict[str, Any]]:
-    """Return the deterministic authored Game session with retained Study roots."""
+    """Return the deterministic authored Game session with its authority evidence."""
 
     hero_policy = DeterministicServerOfferPolicy(
         seed, max_commands, automatic_source_payments=automatic_source_payments

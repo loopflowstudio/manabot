@@ -1,4 +1,4 @@
-"""Watch records choices once, preserves actor privacy, and forks either seat."""
+"""Watch records choices once and preserves the privacy of each acting seat."""
 
 from collections.abc import Iterator
 from contextlib import closing
@@ -11,11 +11,6 @@ import pytest
 
 from managym.academy import server
 from managym.academy.recording import Recording
-from managym.academy.replay_index import (
-    canonical_projection_sha256,
-    project_replay,
-    restore_decision,
-)
 from managym.academy.watch import (
     WatchCreated,
     WatchRequest,
@@ -110,7 +105,7 @@ def test_watch_steps_are_exact_and_actor_safe(watch: WatchCreated) -> None:
             )
     assert actors == {0, 1}
     address = row["decision"]["address"]
-    assert client.get(f"/api/traces/{trace_id}/decisions/{address}").status_code == 200
+    assert client.get(f"/api/traces/{trace_id}/positions/{address}").status_code == 200
     response = client.post(
         f"/api/watch/{trace_id}/step",
         json={"revision": 0},
@@ -223,43 +218,6 @@ def test_watch_shows_both_hands_at_every_position(watch: WatchCreated) -> None:
         older.read("latest", reveal=True)
 
 
-def test_watch_roots_fork_both_seats_without_mutating_match(
-    watch: WatchCreated,
-) -> None:
-    game = server._live_game_for_trace(watch["id"]).game
-    for revision in range(12):
-        step_watch(watch["id"], revision)
-    original = game.env.state_digest()
-    actors: set[int] = set()
-    for index in range(12):
-        row = inspect_watch(watch["id"], index)
-        actor = row["decision"]["viewer"]
-        address = row["decision"]["address"]
-        branch = game.fork_study(address)
-        actors.add(branch.viewer)
-        assert branch.viewer == actor
-        receipt = branch.return_to_recorded()
-        expected = restore_decision(game.canonical_replay(), address, actor)
-        assert receipt.frame == expected.frame
-        assert receipt.command == expected.command
-        command = row["decision"]["command"] | {"command_id": f"try.{index}"}
-        result = game.retry_study(
-            trace_id=watch["id"],
-            replay=game.canonical_replay(),
-            raw_address=address,
-            raw_command=command,
-        )
-        assert result["retry"]["projection"]["agent"]["player_index"] == actor
-        assert (
-            game.return_from_study(result["attempt_id"])["command"]
-            == row["decision"]["command"]
-        )
-        assert game.env.state_digest() == original
-
-    assert actors == {0, 1}
-    assert game.env.state_digest() == original
-
-
 def test_search_captures_actual_scores(watch: WatchCreated) -> None:
     from managym.bots import FlatSearchPolicy, choose_bot
 
@@ -320,7 +278,7 @@ def test_arena_import_keeps_source_and_rejects_tampering(
     revealed = inspect_watch(result["id"], 0, reveal=True)
     assert revealed["revealed"]
     assert revealed["observation"]["opponent"]["hand"]
-    # Saved acting-seat inspection outlives the controllers and retained roots.
+    # Saved acting-seat inspection outlives the controllers.
     server.end_game(result["id"], "test")
     second_seat = next(
         index
@@ -329,7 +287,7 @@ def test_arena_import_keeps_source_and_rejects_tampering(
     )
     saved = inspect_watch(result["id"], second_seat)
     response = TestClient(server.app).get(
-        f"/api/traces/{result['id']}/decisions/{saved['decision']['address']}"
+        f"/api/traces/{result['id']}/positions/{saved['decision']['address']}"
     )
     assert response.status_code == 200
     assert response.json()["viewer"] == 1
@@ -525,12 +483,6 @@ def test_unified_watch_reads_are_bounded_and_do_not_produce(
     after = client.get(f"{url}/positions/after:0").json()
     assert index["positions"][1]["label"] == after["description"]
     assert isinstance(index["positions"][1]["revision"], int)
-    source = client.get(f"{url}/positions/{key}?study=true").json()["study_source"]
-
-    assert source["sha256"] == canonical_projection_sha256(
-        project_replay(game.canonical_replay(), choice["viewer"])
-    )
-    assert "decisions" not in source and "presentation" not in source
     reveal = client.get(f"{url}/positions/{key}?reveal=true").json()
     assert reveal["revealed"]
     assert reveal["history"] == choice["history"]
@@ -544,5 +496,5 @@ def test_unified_watch_reads_are_bounded_and_do_not_produce(
     server.end_game(trace_id, "expired")
     interrupted = client.get(f"{url}/recording").json()
     assert interrupted["status"] == "stopped"
-    assert not interrupted["can_produce"] and not interrupted["can_study"]
+    assert not interrupted["can_produce"]
     assert client.get(f"{url}/positions/{key}").json()["decision"] == choice["decision"]

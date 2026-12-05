@@ -251,7 +251,7 @@ def test_native_vector_game_replay_keeps_both_acting_views(
     assert spectator["presentation"] == native["presentation"]
     assert (
         client.get(
-            f"/api/traces/{trace_id}/decisions/{native['decision']['address']}"
+            f"/api/traces/{trace_id}/positions/{native['decision']['address']}"
         ).json()["viewer"]
         == 1 - agent
     )

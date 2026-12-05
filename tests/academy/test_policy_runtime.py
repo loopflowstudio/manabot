@@ -501,14 +501,10 @@ def test_historical_extension_selection_has_no_named_provider_preference(
     from types import SimpleNamespace
 
     from managym.academy import extensions
-    from managym.academy.extensions import CheckpointRegistration
     from managym.bots import VerifiedArena
 
     class Extension:
         name = "Independent replay tools"
-
-        def checkpoint_registration(self, seed: int) -> CheckpointRegistration:
-            raise NotImplementedError
 
         def verify_arena(self, record: dict[str, object]) -> VerifiedArena:
             raise NotImplementedError

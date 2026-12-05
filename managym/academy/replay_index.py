@@ -8,13 +8,11 @@ viewer-bound ``erd1`` address.
 
 from __future__ import annotations
 
-import argparse
 import base64
 from copy import deepcopy
 from enum import Enum
 import hashlib
 import json
-from pathlib import Path
 import re
 from typing import Any, Literal, TypeAlias
 
@@ -80,15 +78,6 @@ def decision_payload_sha256(
         "presentation_cursor": presentation_cursor,
     }
     return hashlib.sha256(_canonical_json(payload)).hexdigest()
-
-
-def canonical_projection_sha256(
-    projection: "CanonicalReplayProjectionV1",
-) -> str:
-    """Hash the closed semantic viewer projection, independent of formatting."""
-    return hashlib.sha256(
-        _canonical_json(projection.model_dump(mode="json"))
-    ).hexdigest()
 
 
 class ReplayDecision(ProtocolModel):
@@ -757,56 +746,3 @@ def load_canonical_replay(payload: dict[str, Any]) -> CanonicalReplayV1:
     if raw is None:
         raise CanonicalReplayUnavailableError("canonical replay unavailable")
     return CanonicalReplayV1.model_validate(deepcopy(raw))
-
-
-def _load_trace(path: Path) -> CanonicalReplayV1:
-    return load_canonical_replay(json.loads(path.read_text(encoding="utf-8")))
-
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Inspect a canonical replay index")
-    parser.add_argument("trace", type=Path, nargs="?")
-    parser.add_argument(
-        "--pinned-match",
-        action="store_true",
-        help="generate the deterministic curated authority fixture in memory",
-    )
-    parser.add_argument("--list-authority", action="store_true")
-    parser.add_argument("--viewer", type=int, choices=(0, 1))
-    parser.add_argument("--list", action="store_true")
-    parser.add_argument("--restore")
-    args = parser.parse_args(argv)
-
-    if args.pinned_match:
-        from scripts.generate_replay_fixtures import _play_pinned_match
-
-        generated = _play_pinned_match()
-        # ``python -m`` loads this module as ``__main__`` while the generator
-        # imports its package name. Re-validate the wire value so Pydantic does
-        # not see two nominal copies of the same model class.
-        replay = CanonicalReplayV1.model_validate(generated.model_dump(mode="json"))
-    elif args.trace is not None:
-        replay = _load_trace(args.trace)
-    else:
-        parser.error("provide a trace path or --pinned-match")
-    if args.list_authority:
-        print(json.dumps(replay.metadata(), indent=2))
-        return 0
-    if args.viewer is None:
-        parser.error("--viewer is required for projection or restoration")
-    if args.restore:
-        restored = restore_decision(replay, args.restore, args.viewer)
-        print(json.dumps(restored.model_dump(mode="json", exclude_none=True), indent=2))
-        return 0
-    if args.list:
-        print(
-            json.dumps(
-                projection_with_addresses(project_replay(replay, args.viewer)), indent=2
-            )
-        )
-        return 0
-    parser.error("choose --list-authority, --list, or --restore")
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
