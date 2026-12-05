@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 import math
 from typing import Any, Literal
 
@@ -407,19 +408,19 @@ OBSERVATION_ONLY_KINDS = frozenset(
 
 
 def require_open_decklists(
-    decklists: DecklistDisclosure, registrations: list[PlayerRegistration]
+    decklists: DecklistDisclosure, kinds: Mapping[str, str]
 ) -> None:
     """Refuse search players in a closed-decklist match before any game starts.
 
-    Native sampling would refuse at the first decision anyway; this names the
-    player instead of failing mid-game.
+    `kinds` maps each player to the kind it runs. Native sampling would refuse
+    at the first decision anyway; this names the player instead of failing
+    mid-game.
     """
     if decklists == "open":
         return
-    for registration in registrations:
-        kind = registration.player_spec.get("kind")
+    for player, kind in kinds.items():
         if kind not in OBSERVATION_ONLY_KINDS:
             raise ValueError(
-                f"player {registration.player_id} ({kind}) samples hidden cards "
+                f"player {player} ({kind}) samples hidden cards "
                 "from the opponent's decklist and cannot play a closed-decklist match"
             )

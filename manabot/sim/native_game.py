@@ -224,7 +224,10 @@ def execute_game(
             else None
         )
         if match is not None:
-            require_open_decklists(match.decklists, registrations)
+            require_open_decklists(
+                match.decklists,
+                {r.player_id: r.player_spec.get("kind") for r in registrations},
+            )
         for registration in registrations:
             responsible = registration.player_id
             send(("phase", responsible))

@@ -42,6 +42,7 @@ from manabot.policy.prepare import Prepared
 from manabot.scene.checkpoint import read_scene_checkpoint, scene_family
 from manabot.scene.rows import SceneSpace
 from manabot.sim.agent import GameChoice, GamePlayer
+from manabot.sim.anchors import RandomMatchupPlayer, ScriptedGreedyPlayer
 from manabot.sim.heuristic import HeuristicPlayer, require_heuristic_version
 from manabot.sim.players import CodePlayer, build_code_player
 from manabot.sim.registration import (
@@ -438,23 +439,19 @@ def checkpoint_player_spec(player: CheckpointPlayer) -> Mapping[str, object]:
     return spec if isinstance(spec, dict) else {}
 
 
-def checkpoint_sampler(
-    player: CheckpointPlayer,
-    forward: ResidentPolicy,
-    *,
-    registration: PlayerRegistration | None = None,
-) -> Sampler:
+def checkpoint_sampler(player: CheckpointPlayer, forward: ResidentPolicy) -> Sampler:
+    """Seat a checkpoint; a `local_update` config makes it a pooled-search seat."""
     spec = checkpoint_player_spec(player)
     blank = blank_decision_memory(player)
     if blank and isinstance(forward.inputs.space, SceneSpace):
         raise ValueError("Scene does not support decision-memory ablation")
     search = None
-    if registration is not None and registration.player_spec["kind"] == "local_update":
+    if "local_update" in player.config:
         if not forward.active.supports_search:
             raise ValueError(
                 "local-update seats require observation-only signed values"
             )
-        search = LocalSearchConfig.model_validate(registration.player_spec["config"])
+        search = LocalSearchConfig.model_validate(player.config["local_update"])
     return Sampler(
         checkpoint_key=player.checkpoint.key,
         policy=forward,
@@ -466,15 +463,29 @@ def checkpoint_sampler(
 
 
 def code_seat(player: Player) -> CodeSeat | NativeHeuristic:
+    """Seat a code player by name; a retained registration blob still seats one."""
     if not isinstance(player, Code):
         raise TypeError(f"unsupported Manabot player {type(player).__name__}")
     if "registration" in player.config:
         registration = PlayerRegistration.model_validate(player.config["registration"])
         return CodeSeat(lambda seed: build_code_player(registration, seed=seed))
+    if player.name == "random":
+        return CodeSeat(lambda seed: RandomMatchupPlayer(seed=seed))
+    if player.name == "scripted_greedy":
+        return CodeSeat(lambda seed: ScriptedGreedyPlayer())
     if player.name != "heuristic":
         raise TypeError(f"Code player {player.name} has no Manabot builder")
     require_heuristic_version(player.config.get("version"))
     return NativeHeuristic(player.config.get("max_actions"))
+
+
+def seat_kind(player: Player) -> str:
+    """The player kind a seat runs, as `OBSERVATION_ONLY_KINDS` names it."""
+    if isinstance(player, CheckpointPlayer):
+        return "local_update" if "local_update" in player.config else "checkpoint"
+    if isinstance(player, Code) and "registration" in player.config:
+        return str(player.config["registration"]["player_spec"]["kind"])
+    return player.name if isinstance(player, Code) else type(player).__name__
 
 
 def scalar_players(

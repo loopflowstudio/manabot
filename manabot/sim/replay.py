@@ -38,6 +38,7 @@ from manabot.verify.games import INTERACTIVE_DECK
 from manabot.verify.scenario_validation import scenario_identity
 from manabot.verify.scenarios import SCENARIOS, build_scenario_env
 import managym
+from managym.card_capture import CapturedCards
 from managym.experience import Command
 from managym.recording import GameInputs, GameRecord, read_record
 from managym.replay import (
@@ -299,6 +300,57 @@ def replay_game(
         return receipt, captured
     finally:
         env.close()
+
+
+def verify_record(
+    record: GameRecord, *, failed: bool, reduction: Reduction | None = None
+) -> tuple[ReplayReceipt, CapturedCards]:
+    """Re-execute an in-memory record once, capturing cards and feeding `reduction`.
+
+    `failed` says the runner voided the game; its prefix must still replay,
+    but it need not end. Statistics admit only passing, complete, unfailed games.
+    """
+    counts = asdict(ReplayReceipt(games=1))
+    (game,) = record.games
+    walker = walk(record, capture_cards=True)
+    if reduction is not None:
+        reduction.start(walker.game.players)
+    for decision in walker.run():
+        annotation = (
+            game.annotations[decision.index]
+            if decision.index < len(game.annotations)
+            else None
+        )
+        expected = (
+            annotation.extra.get("evaluation") if annotation is not None else None
+        )
+        if (
+            isinstance(expected, dict)
+            and expected.get("actor") != decision.observation.agent.player_index
+        ):
+            counts["actor_mismatches"] += 1
+        counts["decisions"] += 1
+        if reduction is not None:
+            reduction.decision(decision)
+    stop = walker.stop
+    assert stop is not None
+    if stop.status == "diverged":
+        counts["state_mismatches"] += 1
+    complete = stop.status == "complete"
+    if not complete and not failed:
+        counts["missing_decisions"] += 1
+    end = game.end
+    if not failed and (
+        end is None
+        or complete != (end.status == "complete")
+        or (complete and stop.winner != end.winner)
+    ):
+        counts["outcome_mismatches"] += 1
+    receipt = ReplayReceipt(**counts)
+    cards = walker.cards()
+    if reduction is not None and receipt.passed and complete and not failed:
+        reduction.end(stop, cards)
+    return receipt, cards
 
 
 def _replay_record(
