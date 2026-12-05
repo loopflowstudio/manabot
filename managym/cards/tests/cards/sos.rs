@@ -130,6 +130,44 @@ fn joined_researchers_rechecks_hand_sizes_and_both_players_draw_three() {
 }
 
 #[test]
+fn joined_researchers_checks_the_opponents_end_step_after_the_draw() {
+    use crate::support::{
+        game::{combat_priority_setup, force_new_card_in_hand},
+        inspect::hand,
+    };
+    use managym::flow::turn::StepKind;
+
+    let setup = combat_priority_setup(&["Joined Researchers"]);
+    for (starting_hand, expected_copies) in [(2, 1), (3, 0)] {
+        let mut s = setup.clone();
+        s.force_permanent_on_battlefield(0, "Joined Researchers");
+        for _ in 0..starting_hand {
+            force_new_card_in_hand(&mut s, 0, "Plains");
+        }
+        for _ in 0..2 {
+            force_new_card_in_hand(&mut s, 1, "Island");
+        }
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        s.assert_zone_size(0, ZoneType::Exile, 0);
+
+        s.advance_to_active_step(1, StepKind::End);
+        assert_eq!(hand(&s, 1).len(), 3);
+        settle(&mut s);
+        s.assert_zone_size(0, ZoneType::Exile, expected_copies);
+        for &object in s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Exile, PlayerId(0))
+            .iter()
+        {
+            assert_eq!(s.game().state[object].name, "Secret Rendezvous");
+        }
+    }
+}
+
+#[test]
 fn copying_a_prepared_creature_and_removing_its_abilities_preserve_one_cast() {
     use crate::support::{game::move_from_library, play::cast};
     use managym::flow::turn::StepKind;
