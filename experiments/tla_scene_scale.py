@@ -1175,8 +1175,7 @@ def endpoint_scores(
             (item.match for item in resolved.schedule()),
             key=lambda match: held_out_index(match.config),
         )
-    storage = source.storage if isinstance(source, RunListing) else source
-    with statsdb(state.experiment, storage) as db:
+    with statsdb(state.experiment, source) as db:
         deliveries = {
             deal.match.key: deal
             for deal in read_endpoint_deals(
