@@ -1,3 +1,4 @@
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::{
     ability::{
         Ability, Actor, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
@@ -69,13 +70,12 @@ fn training_grounds() -> CardDefinition {
             name: "Training Grounds".into(),
             mana_cost: Some(ManaCost::parse("{U}")),
             types: CardTypes::new([CardType::Enchantment]),
-            statics: vec![StaticAbility::ActivatedAbilitiesCostLess {
-                predicate: CardPredicate {
-                    card_type: Some(CardType::Creature),
-                    ..Default::default()
-                },
-                generic: 2,
-            }],
+            statics: vec![CostModification::reduce_with_floor(
+                CostSubject::activated(CardPredicate::creature()),
+                2,
+                1,
+            )
+            .into()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -183,9 +183,7 @@ fn pelakka_wurm() -> CardDefinition {
                 Ability::when_enters(TriggerSubject::This, vec![Effect::gain_life(7)]),
                 Ability::Triggered {
                     intervening_if: None,
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::This,
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::This),
                     effects: vec![Effect::draw_cards(1.into())],
                 },
             ],

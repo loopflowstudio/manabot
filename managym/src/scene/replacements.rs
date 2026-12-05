@@ -109,6 +109,7 @@ impl Projection<'_> {
                 self.edge(node, opponent, answer(AnswerLabel::Opponent));
                 return Ok(());
             }
+            EntryChoice::Parity(parity) => (EntryChoiceKind::Parity, program(parity)?),
             EntryChoice::Number(_) => return Ok(()),
         };
         let mut terms = program(&kind)?;
@@ -211,6 +212,13 @@ impl Projection<'_> {
         {
             let node = self.target(defender);
             self.context.push(((EdgeKind::Attacks, None), node));
+        }
+        if let Some(attacker) = entry.blocked_attacker {
+            terms.push(EventWord::EntersBlocking.word());
+            if let Ok(attacker) = self.game.lookup_current_permanent(attacker) {
+                let node = self.target(Target::Permanent(attacker));
+                self.context.push(((EdgeKind::Blocks, None), node));
+            }
         }
         if let Some(node) = entry
             .attached_to
@@ -498,6 +506,9 @@ impl Projection<'_> {
                     number(i32::from(min) + row as i32)
                 }
                 (EntryChoiceKind::LifeToPay, Some(NameOption::Name(row))) => number(row as i32),
+                (EntryChoiceKind::Parity, Some(NameOption::Name(row))) => {
+                    program(&crate::state::permanent::Parity::ALL[row])?
+                }
                 (EntryChoiceKind::LifeToPay, Some(NameOption::Group(group))) => literal(
                     Some(TextTerm::Group.word()),
                     [number(group.start as i32), number((group.end - 1) as i32)].concat(),

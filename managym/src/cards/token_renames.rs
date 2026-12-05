@@ -9,6 +9,58 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};
 use crate::agent::record_vocabulary::content_names;
 
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
+    // Cost changes share one subject, optional target and amount.
+    (Variant, "StaticAbility::SpellsCostLess", None),
+    (Structure, "/StaticAbility::SpellsCostLess", None),
+    (Variant, "StaticAbility::SpellsCostMore", None),
+    (Structure, "/StaticAbility::SpellsCostMore", None),
+    (Variant, "StaticAbility::CostsLess", None),
+    (Structure, "/StaticAbility::CostsLess", None),
+    (Variant, "StaticAbility::CostsLessIfTargets", None),
+    (Structure, "/StaticAbility::CostsLessIfTargets", None),
+    (Variant, "StaticAbility::ActivatedAbilitiesCostLess", None),
+    (
+        Structure,
+        "/StaticAbility::ActivatedAbilitiesCostLess",
+        None,
+    ),
+    (
+        Variant,
+        "StaticAbility::LoyaltyAbilitiesCostAdditional",
+        None,
+    ),
+    (
+        Structure,
+        "/StaticAbility::LoyaltyAbilitiesCostAdditional",
+        None,
+    ),
+    (Variant, "StaticAbility::EquipTargetingThisCostsLess", None),
+    (
+        Structure,
+        "/StaticAbility::EquipTargetingThisCostsLess",
+        None,
+    ),
+    (Variant, "StaticAbility::FirstEquipZeroCost", None),
+    (Structure, "/StaticAbility::FirstEquipZeroCost", None),
+    (Variant, "StaticAbility::SpellsCostLessMana", None),
+    (Structure, "/StaticAbility::SpellsCostLessMana", None),
+    (
+        Variant,
+        "StaticAbility::SpellsFromOutsideHandCostLess",
+        None,
+    ),
+    (
+        Structure,
+        "/StaticAbility::SpellsFromOutsideHandCostLess",
+        None,
+    ),
+    (Structure, "SpellCostReduction", None),
+    (Structure, "/SpellCostReduction", None),
+    (Structure, "TargetCostReduction", None),
+    (Structure, "/TargetCostReduction", None),
+    (Field, "cost_reduction_per", None),
+    (Field, "reduce_by_source_power", None),
+    (Field, "target_cost_reduction", None),
     // Scene projects remembered cards as zone objects with count and rank.
     (Variant, "Scene::PlayerFact::KnownHand", None),
     (Variant, "Scene::PlayerFact::KnownLibrary", None),
@@ -573,6 +625,9 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         None,
     ),
     (Variant, "TriggerCondition::OpponentSearchesLibrary", None),
+    // One counter-placement trigger names its subject and optional kind.
+    (Variant, "TriggerCondition::PutsCounters", None),
+    (Structure, "/TriggerCondition::PutsCounters", None),
     (Variant, "TriggerCondition::PlayerCastsSpell", None),
     (Variant, "TriggerCondition::YouBend", None),
     (Variant, "TriggerCondition::YouCastNthSpellThisTurn", None),

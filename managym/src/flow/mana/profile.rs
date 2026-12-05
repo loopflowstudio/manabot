@@ -3,7 +3,11 @@
 use super::*;
 use crate::flow::layers::{mana_ability_reads, ReadSet, StateReads};
 use crate::state::card::{DamageTransform, Keyword, StaticAbility};
-use crate::state::{effect::Modification, predicate::CardPredicate};
+use crate::state::{
+    cost_modification::{CostChange, CostSubject},
+    effect::Modification,
+    predicate::CardPredicate,
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(in crate::flow) struct BoardArithmeticProfile {
@@ -82,8 +86,23 @@ impl BoardArithmeticProfile {
                 reads.scope(scope, None);
                 profile.writes_non_pt = true;
             }
-            GrantsAnyColorManaAbility(predicate) | ActivatedAbilitiesCostLess { predicate, .. } => {
+            GrantsAnyColorManaAbility(predicate) => {
                 reads.predicate(predicate);
+                profile.writes_non_pt = true;
+            }
+            CostModification(modifier) => {
+                let CostSubject::Activated { source, equip } = &modifier.subject else {
+                    return None;
+                };
+                if matches!(modifier.change, CostChange::Loyalty(_)) {
+                    return None;
+                }
+                // An equip ability is never a mana ability, so no payment
+                // step reads its price or the state that gates it.
+                if !equip {
+                    reads.predicate(source);
+                    reads.cost_modification(modifier);
+                }
                 profile.writes_non_pt = true;
             }
             HasActivatedAbilitiesOf { predicate, .. } => {
@@ -110,11 +129,8 @@ impl BoardArithmeticProfile {
             | CantBeBlockedIf(_)
             | CantAttackOrBlockUnlessYouControlAnother(_)
             | BlockRestriction(_)
-            | SpellsCostLess(_)
-            | SpellsCostMore { .. }
             | Prohibit { .. }
             | CantBeCountered
-            | CostsLess { .. }
             | FlashIf(_)
             | Flashback { .. }
             | Foretell(_)
@@ -128,17 +144,14 @@ impl BoardArithmeticProfile {
             | RevealLibraryTop
             | OpponentsRevealHands
             | CantCast { .. }
-            | LoyaltyAbilitiesCostAdditional(_)
             | SpendAnyManaToCast(_)
-            | CostsLessIfTargets(_)
             | Restriction(_)
             | CombatRule { .. }
+            | AttackTax { .. }
             | SuppressEntersTriggers(_)
             | EntersTapped { .. }
             | TriggersAdditionalTime(_)
             | TriggeredGrant(_)
-            | SpellsCostLessMana(_)
-            | SpellsFromOutsideHandCostLess(_)
             | UntapsDuringOtherUntapSteps
             | SpellsHave { .. }
             | Disturb(_) => return None,
@@ -326,8 +339,8 @@ pub(super) fn ability_reads_board(ability: &ActivatedAbilityDefinition) -> bool 
     ability.has_dynamic_mana_output()
         || ability.restrictions.condition.is_some()
         || ability.tap_cost().is_some()
-        || ability.cost_reduction_per.is_some()
-        || ability.reduce_by_source_power
+        || ability.sacrifice().is_some()
+        || !ability.cost_modifications.is_empty()
 }
 
 impl Game {

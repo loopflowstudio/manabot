@@ -206,6 +206,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "entering card",
     "entering definition",
     "enters attached to",
+    "enters blocking",
     "enters back face up",
     "enters face down",
     "enters tapped",
@@ -574,7 +575,7 @@ impl<'a> Projection<'a> {
         self.field("last known definition", &spell.definition_id);
         self.field(
             "last known spell",
-            &(spell.mana_value, &spell.colors, spell.spent),
+            &(spell.mana_value, &spell.colors, spell.spent.total()),
         );
         if !spell.profile.is_front() {
             self.field("last known spell profile", &spell.profile);
@@ -603,7 +604,7 @@ impl<'a> Projection<'a> {
                 name,
                 spell.mana_value,
                 spell.colors.len(),
-                spell.spent
+                spell.spent.total()
             )
         });
     }
@@ -1211,6 +1212,9 @@ impl<'a> Projection<'a> {
         }
         if entry.tapped {
             self.field("enters tapped", &true);
+        }
+        if let Some(attacker) = entry.blocked_attacker {
+            self.object("enters blocking", attacker);
         }
         if !entry.counters.is_empty() {
             let counters: Vec<_> = entry.counters.iter().collect();
@@ -2902,9 +2906,7 @@ mod tests {
             .instantiate("Cecil, Dark Knight", viewer, PublicId(0))
             .unwrap();
         let inherited = CopyException::GrantTriggered(Box::new(Ability::Triggered {
-            condition: TriggerCondition::Dies {
-                subject: TriggerSubject::This,
-            },
+            condition: TriggerCondition::dies(TriggerSubject::This),
             intervening_if: None,
             effects: vec![Effect::gain_life(2)],
         }));

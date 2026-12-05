@@ -1039,3 +1039,30 @@ pub fn assert_raid(s: &Scenario, attacker: Option<usize>) {
         );
     }
 }
+
+/// The source of each "can't block" restriction Academy shows on `id`
+/// (`None` for the creature's own), as viewer 0 sees it.
+pub fn cant_block_sources(s: &Scenario, id: PermanentId) -> Vec<Option<String>> {
+    use managym::experience::PermanentRestriction;
+    let key = s.game().state.permanents[id].as_ref().unwrap().id.0;
+    s.game()
+        .permanent_details(managym::state::game_object::PlayerId(0))[&key]
+        .restrictions
+        .iter()
+        .filter(|view| view.kind == PermanentRestriction::CantBlock)
+        .map(|view| view.source.clone())
+        .collect()
+}
+
+/// Player 0 attacks with `attacker`; walk player 1's block declaration and
+/// return each asked blocker with the attackers it was offered.
+pub fn blocks_against(
+    s: &mut Scenario,
+    attacker: PermanentId,
+) -> Vec<(PermanentId, Vec<PermanentId>)> {
+    use managym::flow::turn::StepKind;
+    crate::game::clear_summoning_sickness(s, attacker);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    crate::play::attack_with(s, attacker);
+    walk_block_declaration(s)
+}

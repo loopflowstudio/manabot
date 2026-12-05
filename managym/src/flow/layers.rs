@@ -2,6 +2,7 @@
 //! instructions, not final values, when determining dependencies. A context is
 //! private derived data; it never calls `Game::characteristics`.
 
+use crate::state::cost_modification::{CostChange, CostModification, CostTarget, ManaAmount};
 use crate::{
     flow::{
         combat::AttackTarget,
@@ -450,6 +451,38 @@ impl<'a> EvaluatedBoard<'a> {
     }
 }
 
+impl Game {
+    /// Look up the printed source of an effective replacement or prevention
+    /// ability. Only coverage needs to retain the layer node's attribution.
+    pub(super) fn coverage_static_source(
+        &self,
+        object: ObjectId,
+        index: usize,
+    ) -> Option<(ObjectId, usize)> {
+        let Some(permanent) = self.state.permanent_of(object) else {
+            return Some((object, index));
+        };
+        evaluate_board(self, None, |board| {
+            let row = board.objects.get(permanent.0)?.as_ref()?;
+            let seed = board.seeds.get(permanent.0)?.as_deref()?;
+            let entry = row
+                .statics_override
+                .as_deref()
+                .unwrap_or(&seed.statics)
+                .get(index)?;
+            match *entry.key.as_slice() {
+                [usize::MAX, slot, ..] => match entry.origin {
+                    AbilityOrigin::Object(source) => Some((source, slot)),
+                    _ => None,
+                },
+                [_, usize::MAX, ..] => None,
+                [source, slot, ..] => Some((self.permanent_object(PermanentId(source))?, slot)),
+                _ => None,
+            }
+        })
+    }
+}
+
 /// The proposed appearance and its permanent row. Neither belongs to a zone
 /// or to the game's permanent slots until the simultaneous batch commits.
 pub(super) struct EnteringPermanent {
@@ -756,7 +789,9 @@ impl ReadSet {
             }
             Some(SourceRelation::ChosenColor) => COLORS,
             Some(SourceRelation::SharesCardTypeWithExiledWithSource) => CARD_TYPES,
-            None => 0,
+            // Mana value is not a layered field; `reads_mana_value` covers it.
+            Some(SourceRelation::ChosenParity) | None => 0,
+            Some(SourceRelation::NamesakeOfLegendaryYouControl) => NAME | SUPERTYPES,
         };
         if p.named.is_some() {
             fields |= NAME;
@@ -885,6 +920,28 @@ impl ReadSet {
         }
     }
 
+    pub(super) fn cost_modification(&mut self, modifier: &CostModification) {
+        if let Some(condition) = &modifier.condition {
+            self.condition(condition);
+        }
+        if let Some(CostTarget::Matching {
+            predicate,
+            per_counter,
+        }) = &modifier.target
+        {
+            self.predicate(predicate);
+            self.state.counters |= per_counter.is_some();
+        }
+        match &modifier.change {
+            CostChange::Increase(ManaAmount::Generic(amount))
+            | CostChange::Reduce {
+                amount: ManaAmount::Generic(amount),
+                ..
+            } => self.value(amount),
+            _ => {}
+        }
+    }
+
     pub(super) fn value(&mut self, value: &EffectValue) {
         match value {
             EffectValue::Arithmetic { left, right, .. } => {
@@ -903,6 +960,9 @@ impl ReadSet {
             }
             EffectValue::SharedCardTypesWithExiledWithSource => {
                 self.zone(ZoneType::Exile);
+            }
+            EffectValue::GraveyardsAtLeast { .. } => {
+                self.zone(ZoneType::Graveyard);
             }
             EffectValue::Player {
                 quantity: PlayerQuantity::CardsInHand,
@@ -1069,8 +1129,11 @@ pub(super) fn mana_ability_reads(ability: &ActivatedAbilityDefinition) -> Option
     if let Some(tap) = ability.tap_cost() {
         reads.predicate(&tap.predicate);
     }
-    if let Some(reduction) = &ability.cost_reduction_per {
-        reads.predicate(reduction);
+    if let Some(sacrifice) = ability.sacrifice() {
+        reads.predicate(&sacrifice.predicate);
+    }
+    for modifier in &ability.cost_modifications {
+        reads.cost_modification(modifier);
     }
     for effect in &ability.effects {
         effect_reads(&mut reads, effect);
@@ -3171,6 +3234,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 chosen: self.input.permanent(id).chosen.as_deref(),
                 exiled_name: None,
                 exiled_card_types: None,
+                legendary_name_you_control: None,
             });
         }
         let asker = Asker::if_present(source.map(|source| source.object));
@@ -4265,6 +4329,7 @@ impl CharacteristicView<'_> {
                     |c| self.colors.contains(&c),
                     |s| self.has_subtype(s),
                     |t| self.types.types.contains(&t),
+                    || self.derived.mana_value(),
                 )
         })
     }

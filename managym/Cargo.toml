@@ -15,7 +15,7 @@ members = ["src", "state", "cards", "cards/shared", "cards/tokens", "cards/sets/
 default-members = [".", "src", "state", "cards"]
 
 [workspace.package]
-version = "0.3.1"
+version = "0.3.2"
 edition = "2021"
 license = "MIT"
 

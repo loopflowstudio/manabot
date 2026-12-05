@@ -795,36 +795,37 @@ impl Game {
         source: ObjectId,
         ability: &ActivatedAbilityDefinition,
     ) -> bool {
-        self.nonmana_parts_payable(
-            player,
-            source,
-            ability
-                .costs
-                .iter()
-                .filter(|cost| {
-                    // Loyalty costs are checked together with the printed
-                    // symbol, and {T} with the source's untapped state.
-                    !matches!(
-                        cost,
-                        PaymentCost::Object {
-                            what: ObjectSelector::This,
-                            how: How::Tapped,
-                        }
-                    ) && (ability.loyalty_cost().is_none()
-                        || !matches!(
+        self.activation_has_free_alternative(player, Some(source), ability)
+            || self.nonmana_parts_payable(
+                player,
+                source,
+                ability
+                    .costs
+                    .iter()
+                    .filter(|cost| {
+                        // Loyalty costs are checked together with the printed
+                        // symbol, and {T} with the source's untapped state.
+                        !matches!(
                             cost,
-                            PaymentCost::RemoveCounters {
-                                from: ObjectSelector::This,
-                                kind: Some(CounterKind::Loyalty),
-                                ..
+                            PaymentCost::Object {
+                                what: ObjectSelector::This,
+                                how: How::Tapped,
                             }
-                        ))
-                })
-                .flat_map(CostComponent::resolving),
-            // A hand ability may discard its own card to a matching discard
-            // cost unless another part of the cost already discards it.
-            (ability.discards_source() || ability.source_leaves()).then_some(source),
-        )
+                        ) && (ability.loyalty_cost().is_none()
+                            || !matches!(
+                                cost,
+                                PaymentCost::RemoveCounters {
+                                    from: ObjectSelector::This,
+                                    kind: Some(CounterKind::Loyalty),
+                                    ..
+                                }
+                            ))
+                    })
+                    .flat_map(CostComponent::resolving),
+                // A hand ability may discard its own card to a matching discard
+                // cost unless another part of the cost already discards it.
+                (ability.discards_source() || ability.source_leaves()).then_some(source),
+            )
     }
 
     /// Whether `player` can pay every nonmana part `source` announces, before
@@ -1497,13 +1498,14 @@ impl Game {
                         owed.push(component);
                     }
                 }
-                if let Some(reduction) = &ability.target_cost_reduction {
-                    cost = cost.reduced_generic(self.target_reduction(
-                        reduction,
-                        Asker::if_present(self.payment_source_object(operation)),
-                        targets.iter().copied(),
-                    ));
-                }
+                let source_object = self.payment_source_object(operation);
+                let cost = self.price_activation_targets(
+                    player,
+                    source_object,
+                    ability,
+                    targets.iter().copied(),
+                    cost,
+                );
                 let help = Help {
                     waterbend: if ability.waterbend { cost.generic() } else { 0 },
                     ..Default::default()
@@ -1542,6 +1544,17 @@ impl Game {
                     if ability.pays_with(&ObjectSelector::This, how) {
                         owed.push(CostComponent::Source(how));
                     }
+                }
+                // "Pay {0} rather than pay the equip cost" (CR 118.9) is
+                // the payer's first choice; either branch keeps the mana
+                // step the payment completes through.
+                if let Some(alternative) =
+                    self.activation_alternative_cost(player, source_object, ability)
+                {
+                    owed = vec![
+                        CostComponent::AnyOf(vec![owed, vec![CostComponent::mana(alternative)]]),
+                        CostComponent::mana(ManaCost::default()),
+                    ];
                 }
             }
         }
@@ -1690,8 +1703,7 @@ impl Game {
         predicate: &CardPredicate,
         asker: Asker<'_>,
     ) -> Vec<PermanentId> {
-        self.battlefield_permanents(player)
-            .into_iter()
+        self.iter_battlefield_permanents(player)
             .filter(|id| {
                 self.state.permanents[*id]
                     .as_ref()
@@ -2030,13 +2042,25 @@ impl Game {
             .cloned()
             .ok_or_else(|| AgentError("unpayable alternative".into()))?;
         payment.owed.remove(0);
-        for component in branch.into_iter().rev() {
-            if let CostComponent::Mana { cost, .. } = component {
-                payment.owe_mana(&cost);
-            } else {
-                payment.owed.insert(0, component);
-            }
+        // The branch's parts before its mana are paid first, its mana joins
+        // the mana step, and the parts after it (life, the source's own
+        // costs) are paid as the payment completes.
+        let split = branch
+            .iter()
+            .position(|component| matches!(component, CostComponent::Mana { .. }));
+        let mut before = branch;
+        let after = split.map_or_else(Vec::new, |index| before.split_off(index));
+        let mana_step = payment
+            .owed
+            .iter()
+            .position(|component| matches!(component, CostComponent::Mana { .. }))
+            .expect("a payment has its mana component");
+        let mut after = after.into_iter();
+        if let Some(CostComponent::Mana { cost, .. }) = after.next() {
+            payment.owe_mana(&cost);
         }
+        payment.owed.splice(mana_step + 1..mana_step + 1, after);
+        payment.owed.splice(0..0, before);
         self.advance_payment(player, payment)
     }
 
@@ -2140,6 +2164,11 @@ impl Game {
                 x,
             } => {
                 let cycling = ability.cycling;
+                if ability.equip {
+                    self.state
+                        .turn_history_mut(player)
+                        .equip_abilities_activated += 1;
+                }
                 let mut ability = match source {
                     ActivationSource::Permanent(permanent) => self.prepare_activated_ability(
                         player,

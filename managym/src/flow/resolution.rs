@@ -842,7 +842,7 @@ impl Game {
                         Some(PropertyValue::Number(i32::from(spell.mana_value)))
                     }
                     ObjectProperty::ManaSpent => {
-                        Some(PropertyValue::Number(i32::from(spell.spent)))
+                        Some(PropertyValue::Number(i32::from(spell.spent.total())))
                     }
                     ObjectProperty::Colors => Some(PropertyValue::colors(&spell.colors)),
                     ObjectProperty::CardTypes => Some(PropertyValue::card_types(
@@ -1772,13 +1772,19 @@ impl Game {
                 Some(Target::Player(player)) => Some(player),
                 _ => None,
             },
+            // Every still-legal player target of the clause, in APNAP order
+            // (CR 101.4, 608.2b): "two target players each draw a card".
             PlayerSelector::TargetClause(index) => {
-                frame?.targets.iter().find_map(|slot| match slot.target {
-                    Target::Player(player) if slot.requirement == *index && slot.legal => {
-                        Some(player)
-                    }
-                    _ => None,
-                })
+                let frame = frame?;
+                let targeted = |seat: PlayerId| {
+                    frame.targets.iter().any(|slot| {
+                        slot.requirement == *index
+                            && slot.legal
+                            && slot.target == Target::Player(seat)
+                    })
+                };
+                let seats = both().map(|seat| targeted(seat).then_some(seat));
+                return Some(seats.into_iter().flatten());
             }
             PlayerSelector::EnchantedPlayer => self.frame_enchanted_player(frame?),
             PlayerSelector::SourceOwner => self.object_owner(frame?.source()?),
@@ -2472,6 +2478,7 @@ impl Game {
                             owner: player,
                             definition,
                         });
+                        self.reveal_in_library(&[object_id]);
                         object_ids.push(object_id);
                         if self.object_matches_predicate(object_id, predicate, Asker::Frame(frame))
                         {
@@ -3275,14 +3282,18 @@ impl Game {
                 None
             }
             Effect::ShuffleLibrary => {
-                if frame.selected_from.as_ref().is_some_and(|source| {
-                    source.zone == ZoneType::Library && source.owner == frame.controller
-                }) {
-                    self.shuffle_library_with_selection(frame.controller, &mut frame.selected);
-                } else {
-                    self.shuffle_library(frame.controller);
-                }
+                self.shuffle_library(frame.controller);
                 None
+            }
+            Effect::ShuffleAndPlace { what, end } => {
+                let owner = frame.controller;
+                let placed: Vec<ObjectId> = self
+                    .select(what, frame)
+                    .into_iter()
+                    .filter(|&object| self.state.zones.contains(object, ZoneType::Library, owner))
+                    .collect();
+                self.shuffle_library_excluding(owner, &placed);
+                self.reorder_library_cards(placed, *end, frame)
             }
             Effect::Counter { what, exile_if } => {
                 if let (ObjectSelector::Target(_), Some(Target::StackAbility(ability))) =
@@ -3811,6 +3822,7 @@ impl Game {
                     }
                     self.emit(GameEvent::CardRevealed { owner, definition });
                 }
+                self.reveal_in_library(&revealed);
                 // Choosing every revealed card (or none) leaves nothing to decide.
                 if *count == 0 || *count >= revealed.len() {
                     let (selected, unselected) = if *count == 0 {
@@ -4076,6 +4088,7 @@ impl Game {
                     .reveal_library_top(frame.controller)
                     .into_iter()
                     .collect();
+                self.reveal_in_library(&frame.this_way);
                 None
             }
             Effect::PutTopCardsInHand { count } => {

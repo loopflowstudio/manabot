@@ -1,6 +1,7 @@
 //! Constructed boards where one payment step changes the next step's rules.
 
 use super::{counter_replacement_mana_setup, only_card_in_main, payment_game, step_action};
+use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::{
     agent::action::Action,
     flow::{
@@ -456,15 +457,17 @@ fn check_counter_discount(tap_source: bool, life_cost: u32) {
     let kind = CounterKind::PlusOnePlusOne;
     game.state.change_counters(source, kind, 1);
     game.state[discount_object].activated_abilities.clear();
-    game.state[discount_object]
-        .statics
-        .push(StaticAbility::ActivatedAbilitiesCostLess {
-            predicate: CardPredicate {
+    game.state[discount_object].statics.push(
+        CostModification::reduce_with_floor(
+            CostSubject::activated(CardPredicate {
                 with_counter: Some(CounterKind::PlusOnePlusOne),
                 ..CardPredicate::creature()
-            },
-            generic: 1,
-        });
+            }),
+            1,
+            1,
+        )
+        .into(),
+    );
     game.state[source_object].activated_abilities = vec![
         ActivatedAbilityDefinition {
             mana_cost: ManaCost::parse("1R"),
@@ -513,7 +516,13 @@ fn per_permanent_fee_discount_uses_each_asking_source() {
         let object = game.live_permanent(id).object;
         game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
             mana_cost: ManaCost::parse("3"),
-            cost_reduction_per: Some(CardPredicate::excluding(CardPredicate::namesake())),
+            cost_modifications: vec![CostModification::reduce(
+                CostSubject::This,
+                ObjectSelector::each_you_control(CardPredicate::excluding(
+                    CardPredicate::namesake(),
+                ))
+                .count(),
+            )],
             effects: vec![Effect::add_mana(Mana::parse("G"))],
             ..Default::default()
         }];
@@ -540,11 +549,15 @@ fn coupled_per_permanent_fee_discount_reads_tapped_lands() {
             once_only: true,
             ..Default::default()
         },
-        cost_reduction_per: Some(CardPredicate {
-            named: Some("Forest".into()),
-            tapped: true,
-            ..Default::default()
-        }),
+        cost_modifications: vec![CostModification::reduce(
+            CostSubject::This,
+            ObjectSelector::each_you_control(CardPredicate {
+                named: Some("Forest".into()),
+                tapped: true,
+                ..Default::default()
+            })
+            .count(),
+        )],
         effects: vec![Effect::add_mana(Mana::parse("GG"))],
         ..Default::default()
     }];
@@ -754,6 +767,37 @@ fn coupled_resolution_payment_keeps_choice_taps_beside_pay() {
     choose_mana(&mut game, "G");
     finish_payment(&mut game);
     assert!(game.state.permanents[choice].as_ref().unwrap().tapped);
+}
+
+#[test]
+fn coupled_upfront_fee_can_use_another_source_to_save_pooled_green() {
+    let mut game = payment_game(364, [("Mountain", 39), ("Gray Ogre", 1)]);
+    game.keep_opening_hands();
+    let mountain = put(&mut game, "Mountain");
+    let source = put(&mut game, "Gray Ogre");
+    let object = game.permanent_object(source).unwrap();
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("1"),
+        costs: vec![
+            PaymentCost::source(How::Tapped),
+            PaymentCost::AddCounters {
+                kind: CounterKind::Charge,
+                count: 1,
+            },
+        ],
+        effects: vec![Effect::add_mana(Mana::parse("B"))],
+        ..Default::default()
+    }];
+    game.state.mana_pool_mut(PAYER).add(&Mana::parse("G"), None);
+    pay_during_resolution(&mut game, "BG", 0);
+
+    // The pool can pay {1}, but only the Mountain leaves {G} for the caller.
+    step_action(&mut game, activate(source, 0)).unwrap();
+    step_action(&mut game, Action::PayCost { player: PAYER }).unwrap();
+    choose_mana(&mut game, "B");
+    finish_payment(&mut game);
+    assert!(game.state.permanents[mountain].as_ref().unwrap().tapped);
+    assert_eq!(game.pooled_mana(PAYER).total(), 0);
 }
 
 #[test]

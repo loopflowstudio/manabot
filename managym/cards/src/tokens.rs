@@ -12,7 +12,7 @@ use managym_state::{
     card::{
         default_token_name, ActivatedAbilityDefinition, BlockRestriction, CardType, CardTypes,
         Keyword, Keywords, ManaAbility, PrintedCharacteristics, Restriction, StaticAbility,
-        StaticRestriction, StaticScope, TokenDefinition,
+        StaticScope, TokenDefinition,
     },
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
@@ -66,6 +66,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         dragon_5_5_r_flying(),
         dragon_6_6_r_flying(),
         dwarf_2_2_r(),
+        bear_2_2_g(),
         stone_boulder(),
         soldier_1_1_w(),
         elf_warrior_1_1_g(),
@@ -432,11 +433,10 @@ fn rat() -> TokenDefinition {
         "token.rat",
         "1e0205f2-25c1-403b-b408-56e3f2d63b4d",
         PrintedCharacteristics {
-            statics: vec![StaticAbility::Restriction(StaticRestriction {
-                kind: Restriction::CantBlock,
-                scope: StaticScope::This,
-                unless: None,
-            })],
+            statics: vec![StaticAbility::restriction(
+                StaticScope::This,
+                Restriction::CantBlock,
+            )],
             ..creature(base, 1, 1, [Color::Black])
         },
     )
@@ -1485,6 +1485,20 @@ fn dwarf_2_2_r() -> TokenDefinition {
             2,
             2,
             [Color::Red],
+        ),
+    )
+}
+
+/// Dancing from Dark to Dawn's 2/2 green Bear, beside the 4/4 `token.bear`.
+fn bear_2_2_g() -> TokenDefinition {
+    token(
+        "token.bear_2_2_g",
+        "c879d4a6-cef5-48f1-8c08-f5b59ec850de",
+        creature(
+            face([CardType::Creature], &["Bear"], ""),
+            2,
+            2,
+            [Color::Green],
         ),
     )
 }

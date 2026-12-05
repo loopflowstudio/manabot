@@ -19,7 +19,7 @@ use crate::{
     agent::observation::{spell_profile_code, KeywordData, KEYWORD_COUNT},
     flow::{
         decision::{Decision, EffectFrame, ManaProduction, ResolutionRef, SuspendedResolution},
-        game::{ActivationSource, Game, PendingChoice},
+        game::{ActivationSource, DivisionParent, Game, PendingChoice},
         payment::{AnnouncedSpell, CostComponent, Operation},
         selection_sampling::VisibleObjects,
         trigger::{DelayedTrigger, DelayedTriggerEvent},
@@ -789,6 +789,24 @@ impl Game {
                 ..ContinuationFrame::default()
             });
             for trigger in self.viewer_pending_triggers(viewer) {
+                let placing = placement
+                    .placing
+                    .as_ref()
+                    .is_some_and(|placing| placing.id == trigger.id);
+                let mut active_clause = trigger.targets.clause;
+                if placing
+                    && matches!(
+                        &self.pending_choice,
+                        Some(PendingChoice::DivideAmount { parent, .. })
+                            if matches!(parent.as_ref(), DivisionParent::Trigger { .. })
+                    )
+                {
+                    // The placement frame keeps its v11 end-of-clauses marker
+                    // during division. The announcement frame carries each target's clause.
+                    if let Some(rule) = self.pending_trigger_rule(trigger) {
+                        active_clause = rule.target_requirements(trigger.final_modes()).len();
+                    }
+                }
                 let mut source = trigger
                     .source_ref()
                     .map(|r| self.visible_reference(r, viewer))
@@ -798,11 +816,7 @@ impl Game {
                     .catalog_id()
                     .map(|id| id.0);
                 let mut frame = ContinuationFrame {
-                    kind: if placement
-                        .placing
-                        .as_ref()
-                        .is_some_and(|t| t.id == trigger.id)
-                    {
+                    kind: if placing {
                         kind::PLACING_TRIGGER
                     } else {
                         kind::WAITING_TRIGGER
@@ -824,10 +838,10 @@ impl Game {
                         trigger.triggering_amount,
                     ),
                     source_transforms: trigger.source_lki.as_ref().map_or(0, |lki| lki.transforms),
-                    active_clause: Some(trigger.requirement_index),
+                    active_clause: Some(active_clause),
                     targets: self.clause_targets(
-                        &trigger.targets,
-                        &trigger.target_req_indices,
+                        &trigger.targets.chosen,
+                        &trigger.targets.clauses,
                         &[],
                         viewer,
                     ),
@@ -953,11 +967,11 @@ impl Game {
             targeting.cast.spell(&self.state[targeting.object]),
             &targeting.chosen_modes,
         );
-        frame.active_clause = Some(targeting.requirement_index);
+        frame.active_clause = Some(targeting.targets.clause);
         frame.targets = self.clause_targets(
-            &targeting.chosen,
-            &targeting.chosen_req_indices,
-            &targeting.target_divisions,
+            &targeting.targets.chosen,
+            &targeting.targets.clauses,
+            &targeting.targets.divisions,
             viewer,
         );
     }
@@ -971,11 +985,11 @@ impl Game {
         frame.source = self.activation_reference(targeting.source, viewer);
         frame.x = targeting.x;
         frame.ability = Some(targeting.ability_index);
-        frame.active_clause = Some(targeting.requirement);
+        frame.active_clause = Some(targeting.targets.clause);
         frame.targets = self.clause_targets(
-            &targeting.chosen,
-            &targeting.target_req_indices,
-            &targeting.target_divisions,
+            &targeting.targets.chosen,
+            &targeting.targets.clauses,
+            &targeting.targets.divisions,
             viewer,
         );
     }
@@ -1034,14 +1048,14 @@ impl Game {
                     .get(slots[*next])
                     .map(|t| self.target_reference(*t, viewer));
                 match parent.as_ref() {
-                    crate::flow::game::DivisionParent::Spell(targeting) => {
+                    DivisionParent::Spell(targeting) => {
                         self.fill_spell_targeting(targeting, viewer, &mut frame);
                     }
-                    crate::flow::game::DivisionParent::Activation(targeting) => {
+                    DivisionParent::Activation(targeting) => {
                         self.fill_activated_targeting(targeting, viewer, &mut frame);
                     }
                     // The placement frame shows the trigger; this frame shows its shares.
-                    crate::flow::game::DivisionParent::Trigger {
+                    DivisionParent::Trigger {
                         chosen, divisions, ..
                     } => {
                         let clauses = self
@@ -1049,7 +1063,7 @@ impl Game {
                             .trigger_placement
                             .as_ref()
                             .and_then(|placement| placement.placing.as_ref())
-                            .map_or(&[][..], |trigger| &trigger.target_req_indices);
+                            .map_or(&[][..], |trigger| &trigger.targets.clauses);
                         frame.targets = self.clause_targets(chosen, clauses, divisions, viewer);
                     }
                 }
@@ -1222,12 +1236,19 @@ impl Game {
                 ability_index,
                 activation,
                 tap_remaining,
+                sacrifice_remaining,
                 ..
             } => {
                 frame.source = self.target_reference(Target::Permanent(*permanent), viewer);
                 frame.ability = Some(*ability_index);
-                if *tap_remaining > 0 {
-                    frame.mode = Some(*tap_remaining);
+                // Taps are chosen before sacrifices; the count is the current one.
+                let remaining = if *tap_remaining > 0 {
+                    *tap_remaining
+                } else {
+                    *sacrifice_remaining
+                };
+                if remaining > 0 {
+                    frame.mode = Some(remaining);
                 }
                 frame.cost(&activation.mana_cost);
             }
@@ -1757,6 +1778,7 @@ mod tests {
                     },
                 )),
                 tap_remaining: 0,
+                sacrifice_remaining: 0,
                 resume: None,
             },
             Decision::ManaChoice {

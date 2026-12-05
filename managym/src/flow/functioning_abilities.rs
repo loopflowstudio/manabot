@@ -113,9 +113,15 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         StaticAbility::BeginOnBattlefield | StaticAbility::Foretell(_) => {
             FunctionZones::InZone(ZoneType::Hand)
         }
-        StaticAbility::CostsLess { .. }
-        | StaticAbility::CostsLessIfTargets(_)
-        | StaticAbility::FlashIf(_)
+        StaticAbility::CostModification(modifier)
+            if matches!(
+                modifier.subject,
+                crate::state::cost_modification::CostSubject::This
+            ) =>
+        {
+            FunctionZones::Casting
+        }
+        StaticAbility::FlashIf(_)
         | StaticAbility::Prohibit {
             what: crate::state::card::ProhibitedAction::CastSource,
             ..
@@ -132,20 +138,17 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::PlayersCantGainLife
         | StaticAbility::CantAttackOrBlockUnlessYouControlAnother(_)
         | StaticAbility::BlockRestriction(_)
-        | StaticAbility::SpellsCostLess(_)
-        | StaticAbility::SpellsCostMore { .. }
+        | StaticAbility::CostModification(_)
         | StaticAbility::Prohibit { .. }
         | StaticAbility::SkipStep(_)
         | StaticAbility::OpponentsCastOnlyFromHand
         | StaticAbility::AdditionalLandPlayEachPlayer
         | StaticAbility::CantLoseAndOpponentsCantWin
-        | StaticAbility::ActivatedAbilitiesCostLess { .. }
         | StaticAbility::Ward(_)
         | StaticAbility::Vanishing(_)
         | StaticAbility::RevealLibraryTop
         | StaticAbility::OpponentsRevealHands
         | StaticAbility::CantCast { .. }
-        | StaticAbility::LoyaltyAbilitiesCostAdditional(_)
         | StaticAbility::LookAtLibraryTop
         | StaticAbility::SpendAnyManaToCast(_)
         | StaticAbility::AttachedHas(_)
@@ -155,13 +158,12 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::TypeGrant(_)
         | StaticAbility::ReuseExhaustOnceEachTurn
         | StaticAbility::CombatRule { .. }
+        | StaticAbility::AttackTax { .. }
         | StaticAbility::SuppressEntersTriggers(_)
         | StaticAbility::EntersTapped { .. }
         | StaticAbility::SetsLandType(_)
         | StaticAbility::TriggersAdditionalTime(_)
         | StaticAbility::TriggeredGrant(_)
-        | StaticAbility::SpellsCostLessMana(_)
-        | StaticAbility::SpellsFromOutsideHandCostLess(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
         | StaticAbility::SpellsHave { .. }
         | StaticAbility::HasChosenCreatureType
@@ -215,7 +217,6 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::Chapter { .. }
         | TriggerCondition::NthCounter { .. }
         | TriggerCondition::LastCounterRemoved { .. }
-        | TriggerCondition::PutsCounters { .. }
         | TriggerCondition::PutsCountersOn { .. }
         | TriggerCondition::Casts { .. }
         | TriggerCondition::Draws { .. }
@@ -225,6 +226,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::Performs { .. }
         | TriggerCondition::Discards { .. }
         | TriggerCondition::ActivatesLoyaltyAbility { .. }
+        | TriggerCondition::ActivatesAbility { .. }
         | TriggerCondition::PutIntoGraveyard { .. }
         | TriggerCondition::DealsCombatDamage { .. }
         | TriggerCondition::LeavesGraveyard { .. }
@@ -338,7 +340,6 @@ impl Game {
             && self.object_ability_functions(object, FunctionZones::Default)
     }
 
-    #[cfg(any(debug_assertions, test))]
     pub(super) fn static_ability_functions(
         &self,
         object: ObjectId,

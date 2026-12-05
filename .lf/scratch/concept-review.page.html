@@ -1,211 +1,104 @@
-<h1>MTG-660 concept review 2 (built): the rule and the code line up; nothing to change in the engine</h1>
+<h1>MTG-296 concept review 1 (plan): "another" is one flag read by one filter; the plan's tests are the remaining work</h1>
 
-<p><strong>Area taken.</strong> How the engine decides which steps of a turn are played and how a combat
-remembers that it had attackers, with the whole CR 508.8 change in it, read against its base
-<code>23f3098b02</code>. The use is ordinary training, search and Academy games on <code>managym</code>, where
-many combats have no attackers. I also followed the change out to its consumers: Scene's
-<code>step_after_passes</code>, the public fact log, Academy stops and fixtures, and the conformance receipts.</p>
+<p><strong>Area taken.</strong> How <code>managym</code> decides whether an activated ability may target its own
+source (CR 115, 602.2b, 608.2b, 115.7): <code>TargetRequirement.another</code> in <code>state/src/ability.rs</code>,
+the clause filter in <code>flow/resolution.rs</code>, its callers in <code>flow/targeting.rs</code> and
+<code>flow/retarget.rs</code>, and the catalog cards that print "another target". The use is ordinary training,
+search and Academy games on one laptop plus rented collectors. The branch holds only the plan; no code exists yet.</p>
 
-<p><strong>Verdict.</strong> The built change is the design review 1 asked for: one stored fact with one writer,
-one skip predicate with one owner. Review targets 1 to 3 hold. Target 4 holds for the focused suites and is
-open for the full suites, which have not run because the branch has no PR yet. The two findings are about
-the conformance directory this change had to re-record, not about the rule; both are separate outcomes.</p>
+<p><strong>Verdict: advance to implement.</strong> The domain and code concepts line up on <code>main</code>, and a
+test-only pass is the right size. Three small corrections went into <code>plan.md</code>. One below-bar finding
+(ability text never says "another") is deferred with a reason.</p>
 
-<h2>Review targets</h2>
-
-<table>
-  <thead><tr><th>Target</th><th>Met?</th><th>What I saw</th></tr></thead>
-  <tbody>
-    <tr>
-      <td>1. One fact, <code>attacker_removed</code>, one writer; same field in the hash; hash version 42</td>
-      <td>yes</td>
-      <td>The only write is in <code>CombatState::remove_from_combat</code>, inside the branch that deletes an
-      attacker row. Nothing writes it at the declaration commit or in <code>install_permanent</code>.
-      <code>CanonicalCombat</code> carries the same name with the same skip rule.
-      <code>MATCH_STATE_HASH_VERSION</code> is 42.</td>
-    </tr>
-    <tr>
-      <td>2. One predicate in <code>skipped_step</code> returning <code>Some(step)</code> for both steps; doc names CR 508.8</td>
-      <td>yes</td>
-      <td><code>skipped_without_attackers</code> covers both steps and the doc comment names CR 614.10 and
-      CR 508.8.</td>
-    </tr>
-    <tr>
-      <td>3. Directed tests that would fail if the feature broke</td>
-      <td>yes</td>
-      <td>All seven cases are present. The public-fact test runs both <code>skip_trivial</code> modes with a
-      castable Lightning Bolt and asserts the cast is offered at every visited step. The Teferi's Protection
-      test checks the removed attacker's combat, the hash difference and the reset in the additional combat
-      in one walk. The entering-attacking test checks the damage landed (life 19).</td>
-    </tr>
-    <tr>
-      <td>4. Full Rust debug suite, re-records, public API check, targeted Python suites</td>
-      <td>partly</td>
-      <td>Focused Rust and Python suites, the semantic and authored re-records and the public API check
-      passed (plan, Passes). Not run: the full Rust workspace and the Academy browser suites, left for CI,
-      and there is no PR for this branch yet. Clippy with warnings denied stops on seven lints in
-      <code>managym/state</code> whose sources match the base. The plan's
-      <code>public_commitment_parity verify</code> line cannot pass on the base or on this branch
-      (finding 1).</td>
-    </tr>
-  </tbody>
-</table>
-
-<h2>Walking it</h2>
-
-<p>A person plays a turn with no attack. They pass in beginning of combat and in declare attackers, and the
-game is in end of combat. Nothing to configure and nothing new to learn. With an instant in hand the two
-empty windows no longer appear, in either <code>skip_trivial</code> mode.</p>
-
-<p>The failure real play meets is an attacker that stops attacking before blockers. Death and bounce keep the
-row, so the combat is visibly non-empty. Phasing out and control change delete the row, and that is where
-the flag is set:</p>
-
-<lf-diff path="managym/src/flow/combat.rs"></lf-diff>
-
-<p>The rule has one owner, shared by turn progression and by the policy input:</p>
-
-<lf-diff path="managym/src/flow/tick.rs"></lf-diff>
-
-<h2>Do the concepts line up?</h2>
+<h2>Domain vs code concepts</h2>
 
 <table>
-  <thead><tr><th>What a person knows</th><th>Code concept (built)</th><th>Lines up?</th><th>Comment</th></tr></thead>
-  <tbody>
-    <tr>
-      <td>"Nobody attacked, so combat goes straight to its end"</td>
-      <td><code>Game::skipped_step</code>, read by <code>skip_steps_if_required</code> and <code>step_after_passes</code></td>
-      <td>yes</td>
-      <td>One authority. Scene's column and the step actually entered agree in the Rust and Python tests.</td>
-    </tr>
-    <tr>
-      <td>"This combat had an attacker"</td>
-      <td><code>CombatState::had_attackers()</code> = rows present or <code>attacker_removed</code></td>
-      <td>yes</td>
-      <td>One derived question over one stored fact. The rows stay the record of who attacked.</td>
-    </tr>
-    <tr>
-      <td>"A creature came in attacking" (CR 508.4)</td>
-      <td>the <code>attack_targets</code> row pushed by <code>install_permanent</code></td>
-      <td>yes</td>
-      <td>No extra code; the directed test goes through the row.</td>
-    </tr>
-    <tr>
-      <td>Players still get a window in declare attackers (CR 508.2)</td>
-      <td>unchanged priority and <code>AttackersDeclared</code> fact</td>
-      <td>yes</td>
-      <td>The public-fact test asserts the fact is still recorded.</td>
-    </tr>
-    <tr>
-      <td>Academy stops hold only "while attacking"</td>
-      <td><code>ACTIVE_COMBAT_STOP_STEPS</code> + <code>_has_attackers(obs)</code></td>
-      <td>yes</td>
-      <td>A different question from the engine's (attacking now, not attacked this combat), and
-      <code>docs/academy.md</code> says which is which. Still needed for declare attackers and for a blockers
-      step whose attackers all left.</td>
-    </tr>
-    <tr>
-      <td>Skipping a step costs nothing</td>
-      <td><code>TrackedState::advance_step_from</code></td>
-      <td>yes</td>
-      <td>One caller. It also covers the CR 614.10 skips, which used to invalidate derived caches.</td>
-    </tr>
-    <tr>
-      <td>"The conformance checks say the engine still plays the recorded games"</td>
-      <td>semantic and authored receipts (re-recorded here); <code>conformance/public_commitment_parity.py</code></td>
-      <td>no</td>
-      <td>The first two are live. The third is a verifier that nothing runs and that stops at its first
-      check on the base and on this branch. (Finding 1)</td>
-    </tr>
-    <tr>
-      <td>"The receipt is what the engine does today"</td>
-      <td>38 files in <code>conformance/authored-match-w17-v2/</code>, one read</td>
-      <td>no</td>
-      <td>One current record sits among 37 superseded ones. (Finding 2)</td>
-    </tr>
-  </tbody>
+<thead><tr><th>Domain (CR)</th><th>Code on this branch</th><th>Aligned?</th></tr></thead>
+<tbody>
+<tr><td>"target X" may be the ability's own source; "another target X" may not (115.1, 602.2b)</td>
+<td><code>TargetRequirement.another</code>, default <code>false</code></td><td>Yes: one flag, no second spelling on <code>TargetSpec</code></td></tr>
+<tr><td>The same legality question at announcement, at resolution (608.2b) and on a target change (115.7)</td>
+<td><code>target_clause_filter</code> is the only reader of the flag. Announcement reaches it through <code>clause_candidates</code>, resolution and retargeting through <code>target_fits_clause</code></td><td>Yes</td></tr>
+<tr><td>"The source" after it changes zones</td>
+<td><code>target_is_source</code>: the permanent's object, the graveyard card itself, or the graveyard arrival of a departed source</td><td>Yes</td></tr>
+<tr><td>A pending spell has no source object that could be its own target</td>
+<td><code>target_fits_pending_spell_clause</code> passes <code>None</code>; CR 115.5 is a separate stack-object check</td><td>Yes</td></tr>
+<tr><td>Each "target" instance is chosen independently (115.3)</td>
+<td>Diaochan's two <code>TargetClause</code>s, the second with <code>opponent_chooses</code></td><td>Unproven for the same object in both clauses; the planned sole-creature test is the first check</td></tr>
+<tr><td>The printed word "another" in what a player or model reads</td>
+<td>Generic ability text ignores the flag</td><td>No (finding 2, deferred)</td></tr>
+</tbody>
 </table>
 
-<h2>Biggest mismatch: a verifier that cannot verify</h2>
+<lf-file path="managym/src/flow/resolution.rs" lines="5074-5088"></lf-file>
+<lf-file path="managym/src/flow/resolution.rs" lines="5111-5125"></lf-file>
 
-<p>The plan's acceptance list runs <code>python -m conformance.public_commitment_parity verify</code>. It
-fails before it touches the engine: it expects the authority receipt to hash to a value starting
-<code data-no-check>39ec3796</code>, and the file it reads hashes to <code data-no-check>48f7a851</code> on both the base
-and this branch. No workflow runs it. This branch handled that by rewording the README:</p>
+<h2>What I checked</h2>
+<ul>
+<li><code>requirement.another</code> has exactly one rules reader (grep over <code>managym/src</code>, <code>managym/state/src</code>). The other <code>.another</code> hits are cost predicates.</li>
+<li>No production caller reaches <code>target_is_legal</code> without the clause filter; the one bypass, <code>legal_targets_for_spec</code>, is <code>#[cfg(test)]</code>.</li>
+<li>Existing card tests already pin the <code>another: true</code> side for three TLA cards and for a graveyard activation (<code>theoretical_necromancer_exiles_itself_and_recovers_another_card</code> asserts the offer is only the other card).</li>
+<li>I did not re-run the plan's 161-definition audit or build anything.</li>
+</ul>
 
-<lf-diff path="conformance/README.md" lines="17-22"></lf-diff>
+<h2>Biggest mismatch and recommendation</h2>
 
-<lf-file path="conformance/public_commitment_parity.py" lines="83-86"></lf-file>
+<p>The rules read the flag; the engine-written sentence for a targeting clause does not. Only the bounded-return
+template reads it.</p>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Today</strong></p>
-<ul>
-  <li><code>conformance/public_commitment_parity.py</code> (705 lines) and
-  <code>scripts/verify-public-commitment-parity</code> are in the tree.</li>
-  <li>The README lists the script as runnable "at its recording revision".</li>
-  <li>A person who runs it at <code>HEAD</code> gets an SHA mismatch and has to work out that it is not
-  their change.</li>
-</ul>
+<p><strong>Today.</strong> The generic <code>TargetClause</code> sentence prints the spec, togetherness, relation,
+mana-value bound and division, and skips <code>another</code>.</p>
+<lf-file path="managym/src/agent/ability_description.rs" lines="2570-2581"></lf-file>
 </slot>
 <slot name="after">
-<p><strong>Proposed</strong> (separate outcome)</p>
-<ul>
-  <li>Keep the receipt directory as frozen evidence.</li>
-  <li>Delete the verifier module and its script, and say in the README that the receipt is read-only
-  evidence from its recording commit.</li>
-  <li>Or, if public-commitment parity is still a property worth holding, re-record it against the current
-  authority and run it in CI beside authored-match parity.</li>
-</ul>
+<p><strong>Proposed, separate outcome.</strong> One helper words a requirement's target ("another target creature")
+and both templates call it, as the bounded-return template already does on its own.</p>
+<lf-file path="managym/src/agent/ability_description.rs" lines="1417-1423"></lf-file>
 </slot>
 </lf-component>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Retire or revive the public-commitment verifier" recommendation="File Task">
-<p>Separate outcome. The diff neither adds to nor edits this mechanism; it only reworded one README line.
-The fix is a deletion of the module and script with the receipts kept, or a re-record plus a CI job. It
-needs someone to say whether the property still matters. For this Task, the plan's acceptance step 2 should
-drop the <code>public_commitment_parity verify</code> line so the stated checks are ones that can pass.</p>
+<lf-component name="decision" id="f1" title="1. Sole-creature Diaochan is a real rules probe, not a formality" recommendation="Fix here">
+<p><em>This work.</em> The plan asserts that with only Diaochan on the battlefield her ability is offered and both
+players choose her. That holds only if announcement lets a second clause pick an object the first clause already
+picked (CR 115.3). Nothing on <code>main</code> tests that. If the assertion fails, the failure is an engine defect
+inside this Task's rule, and the plan stops being test-only. <code>plan.md</code> now says so and forbids weakening
+the test.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Keep one current receipt per conformance corpus" recommendation="File Task">
-<p>Separate outcome. This change is about 1,000 lines of code, tests, docs and fixtures, plus 60,084 lines of
-new receipts in a 61,149-line diff. The authored authority directory now holds 38 files and 46 MB; code reads
-only the newest (nothing references <code>hob-2-play-permissions</code> after this branch). Overwriting one
-receipt per corpus would leave history in git, make an engine change's diff show what moved, and stop every
-rules PR from looking 60 times its size. It changes an established convention across three corpora, which is
-why it is not folded in here.</p>
+<lf-component name="decision" id="f2" title="2. Ability text never says &quot;another&quot; for a generic targeting clause" recommendation="File Task">
+<p><em>Separate outcome, about half a day plus fixture refresh.</em> Legality is correct, and offers already omit
+the source, so no game goes wrong. The text that Academy labels and LLM prompts show can read "target creature"
+where the card prints "another target creature". The plan already excludes this. I agree with deferring: this diff
+neither adds to nor edits the description mechanism, and changing those sentences moves recorded offer labels. It
+is worth a Task because every mechanic is meant to be visible in model-facing text. I confirmed the formatter
+ignores the flag by reading it; I did not render a specific card's sentence.</p>
 </lf-component>
 
-<h3>Notes (no action)</h3>
+<lf-component name="decision" id="f3" title="3. The graveyard engine test should add only what Theoretical Necromancer does not" recommendation="Fix here">
+<p><em>This work.</em> The <code>another: true</code> graveyard case is already pinned by a catalog card. The new
+engine test needs the <code>another: false</code> polarity (the source card is offered and chosen) with one
+<code>another: true</code> contrast on the same fixture. No catalog card prints the permissive graveyard form, so
+a granted synthetic ability is the right fixture there. <code>plan.md</code> updated.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. Reuse the in-file activation fixtures" recommendation="Fix here">
+<p><em>This work.</em> <code>target_authority_tests.rs</code> already grants activated abilities with
+<code>Modification::GrantActivated</code> (<code>chandra_with_granted_ability</code>) and reads retarget offers with
+<code>retarget_offer(&amp;Retargeted::Stack(..), &amp;[], true)</code>. The plan now names both so the pass does
+not grow a second fixture family.</p>
+</lf-component>
+
+<h2>Notes (speculative, no action)</h2>
 <ul>
-  <li>Attacker rows are pushed as each attacker is declared, so during the declaration choices
-  <code>step_after_passes</code> reads end of combat until the first "attack" and declare blockers after it.
-  That is true to the state at each choice.</li>
-  <li>Frozen Scene checkpoints now meet one pair they never saw in training (step declare attackers,
-  <code>step_after_passes</code> end of combat) and no longer get the two empty-combat windows. No column,
-  token or vocabulary changed.</li>
-  <li>Accepted from review 1 and unchanged: an Academy state edit that removes a partly declared attacker
-  while declaration is open sets the flag, so that combat runs blockers and damage with no attackers. Only an
-  edit reaches it.</li>
-  <li><code>managym/README.md</code> and <code>docs/engine.md</code> each describe the rule. They overlap in
-  three sentences; the README adds the public-fact and <code>step_after_passes</code> consequences and links
-  to the guide. Left as is.</li>
-  <li>Review 1's finding 4 (keep removed attackers as rows) stays dropped for the reason given there.</li>
+<li><code>target_is_source</code> returns <code>false</code> for stack and player targets. An "another target spell"
+ability whose source is itself a spell on the stack would rely on CR 115.5 alone. No catalog card reaches it.</li>
+<li>The departed-source graveyard branch serves dies-triggers ("return another target creature card"), not
+activated abilities; it is outside this Task and already has its own tests.</li>
 </ul>
 
-<h2>Questions</h2>
-
-<div data-choice="q1" data-label="1. Public-commitment verifier">
-  <p>1. What happens to the public-commitment verifier?</p>
-  <button data-value="a">1a. Delete the verifier and script, keep the receipts as evidence (recommended)</button>
-  <button data-value="b">1b. Re-record it and run it in CI</button>
-  <button data-value="c">1c. Leave it</button>
-</div>
-
-<div data-choice="q2" data-label="2. Superseded conformance receipts">
-  <p>2. Should each conformance corpus keep only its current receipt, with earlier ones in git history?</p>
-  <button data-value="a">2a. Yes, file it as its own Task (recommended)</button>
-  <button data-value="b">2b. No, keep accumulating named receipts</button>
-</div>
+<h2>Open questions</h2>
+<p>None that block. Nothing here is irreversible: no schema, wire, public API or digest moves in a test-only pass.</p>

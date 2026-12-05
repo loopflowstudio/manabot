@@ -130,6 +130,9 @@ impl PyGameStateEdit {
                 literal(ready)?,
                 literal(tapped)?
             ),
+            // There is no Python constructor for the native conformance edit.
+            GameStateEdit::MoveCard { .. } => serde_json::to_string(&self.0)
+                .expect("native card edit serializes"),
             GameStateEdit::MoveToBattlefield {
                 player,
                 name,
@@ -978,6 +981,8 @@ pub struct PyPlayer {
     #[pyo3(get, set)]
     pub no_maximum_hand_size: bool,
     #[pyo3(get, set)]
+    pub enduring_story: bool,
+    #[pyo3(get, set)]
     pub hexproof: bool,
     #[pyo3(get, set)]
     pub combat_mana: i32,
@@ -1239,6 +1244,7 @@ impl From<PlayerData> for PyPlayer {
             additional_combats: value.additional_combats,
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
+            enduring_story: value.enduring_story,
             combat_mana: value.combat_mana,
             mana: value.mana,
             lesson_mana: value.lesson_mana,
@@ -1286,6 +1292,7 @@ impl From<PyPlayer> for PlayerData {
             additional_combats: value.additional_combats,
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
+            enduring_story: value.enduring_story,
             combat_mana: value.combat_mana,
             mana: value.mana,
             lesson_mana: value.lesson_mana,
@@ -1945,6 +1952,10 @@ impl PyPermanent {
             EntryChoice::CardName(s) => format!("card name {s}"),
             EntryChoice::Opponent(player) => format!("opponent (seat {})", player.0 + 1),
             EntryChoice::Number(number) => format!("number {number}"),
+            EntryChoice::Parity(parity) => match parity {
+                crate::state::permanent::Parity::Odd => "odd".into(),
+                crate::state::permanent::Parity::Even => "even".into(),
+            },
         })
     }
     #[getter]
@@ -3373,7 +3384,6 @@ impl PySelectedBranchRuntime {
         };
         let submission = DecisionSubmission {
             offer_id: DecisionOptionId(command.offer_id.0),
-            answers: Vec::new(),
         };
         #[cfg(feature = "benchmark")]
         drop(validation_timer);

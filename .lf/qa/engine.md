@@ -103,6 +103,10 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   the authored decks. Remove the worktree afterwards. Include the TLA pool
   human builds too: in MTG-320, 138 authored and Azula games matched while 33
   of 120 pool games exposed a regression (Kyoshi Battle Fan's token attach).
+  When only `state_digest()` differs, no Python call dumps the canonical
+  state; name the decision by `semantic_decision_frame_json()` offer labels
+  (divided amounts are kind 8 `Assign N to … (k remaining)` offers). A cold
+  `from_replay_json` restore drops `recent_events`; compare the rest.
   When games diverge, replay one to the first differing decision on both
   engines and diff the parsed `toJSON()`; permanents' `attached_to`, `power`
   and the cast action's `focus` names locate the card.
@@ -189,6 +193,25 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   base wheel unzipped to `.runs/base-site` with `PYTHONPATH` as the control:
   in MTG-486, 100 games took about 2 s per engine, with 625 self-exiles on base
   and 0 after the fix.
+- Intervening-if triggers that read their triggering object (`Except::Triggering`):
+  force the trigger's source, the other permanents and Goblin Firebomb (flash
+  artifact, `{7}, {T}, sacrifice: destroy target permanent`) onto the battlefield
+  with `scenario_force_battlefield` (each named card must be in that deck), put the
+  entering card in hand, play it, then activate Firebomb while the trigger is on
+  the stack to destroy the entering object or another one. In paired random games
+  against base, the first difference is usually an unfold, where the branch
+  offers the entering object as its own target or mana-tap choice (MTG-768:
+  134 of 300 games). An unfold ends the comparison for that game.
+- Trigger doublers and look-back triggers (CR 603.2d, 603.10a): with automatic
+  payment, reach the hero's main-phase priority, then use `scenario_force_battlefield` to put
+  Katara, the Fearless and Pretending Poxbearers on the battlefield (plus four
+  Plains), force Day of Judgment into hand, cast it and pass until the stack
+  is empty at the hero's priority. Count the hero's `is_token` permanents. Read the board
+  by `obs.agent.player_index`, because the viewer alternates. Expect 2 tokens, or 4
+  with two Poxbearers. Controls: Poxbearers alone (1), and Bolt on Poxbearers
+  while Katara survives (2), choosing the target whose `Action.focus` holds
+  the permanent's `id`. Semantic offer labels are a bare `ChooseTarget`. In MTG-766, debug
+  wheels took about 2 s per seeded random game.
 - To exercise inherited triggers, give the hero 14 `Swamp`, 10 of the
   inherited card's land, 12 Koh and 12 of the inherited card. Give the
   opponent 24 `Mountain` and 16 `Gray Ogre`. In MTG-614, 20,000 uniform-random
@@ -478,7 +501,15 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   `-E 'test(cr_examples)'`: a typo in a `test` path, `unreviewed` in a reviewed
   section, a `bug` row relabelled `tested`, and deleting a `bug` test's
   `#[ignore = "MTG-…"]` (expects "change this row to `tested`"). Confirm `bug`
-  rows still fail with `--run-ignored only`. New cards: build a debug wheel to
+  rows still fail with `--run-ignored only`. For the external scenarios ledger,
+  run `-E 'test(external_scenarios)'` with a mistyped witness, a swapped or
+  duplicated row, an invalid slug, `out-of-scope`, a trailing blank line and
+  a bare `#[ignore]` on a witness. Verify the upstream names separately. Fetch
+  each distinct `source_file` with `gh api -H 'Accept: application/vnd.github.raw'
+  'repos/<repo>/contents/<path>?ref=<pin>'` and look up each `source_test` in
+  that file. Run the cited `cards::<set>::<fn>` witnesses
+  with `-p managym-cards -E 'test(=<set>::<fn>)'`; nextest names omit the
+  `cards::` prefix. New cards: build a debug wheel to
   `.runs/<dir>/wheels`, unzip to `site`, and play biased random games
   (85 % land/cast/activate) between two decks of the new cards, tracking each
   name's zones from both viewers and walking `semantic_decision_frame_json()`
@@ -526,6 +557,16 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   steps (6/6 seeds in MTG-616). The Scryfall fixture refresh and online check
   scripts contact Scryfall; compare pool names against
   `managym/tests/fixtures/scryfall_cards.json` (a name-keyed object) offline instead.
+- Activated-ability source targeting (`TargetRequirement.another`, CR 115):
+  pair a card without "another" (Diaochan, Artful Beauty) with one that has it
+  (Goblin Smuggler). Use `scenario_clear_hand` and `scenario_force_battlefield`
+  at the hero's first-main priority. Alone, Diaochan offers its activation and
+  destroys itself; the single-target choices are skipped as trivial. Smuggler
+  offers no activation. Next to Gray Ogres, read target names from
+  `decision_offer_subjects_json(seat)` (`object.label`); offer labels are a
+  bare `ChooseTarget`. Diaochan lists itself for both choosers, and Smuggler
+  never does. In MTG-296 five such boards ran in
+  about 1 s on a debug wheel.
 - State triggers (CR 603.8, Emperor Crocodile, Mazemind Tome, Olivia's granted
   trigger): the real-play transient is **Stroke of Midnight** on your own Gray
   Ogre beside a lone Crocodile (destroy, then a Human token in one
@@ -579,6 +620,21 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   with `== managym.ActionEnum.PRIORITY_CAST_SPELL`. Use the
   [diff verifier's dev build](../../docs/development.md#verify-a-diff-locally)
   to exercise the debug vocabulary check from Python.
+- Cost modifications (`flow/cost_modification.rs`, `CostModification` statics
+  and ability `cost_modifications`): list the cards that carry them from the
+  wheel itself, `json.loads(managym.card_definitions_json())` entries whose
+  JSON contains `CostModification`, `cost_modifications` or `power_up`
+  (64 at MTG-757). Pair seeded random games on the branch and its merge base:
+  5 of each basic plus 3 copies of 12 sampled cost cards per seat, every fourth
+  seed an authored setup, alternating `mana_payment` manual/auto, hashing
+  `obs.toJSON()` per decision. 1,200 games per engine took about two minutes
+  with two processes each and cast 60 of the 64 cards. Manual payment is the
+  sensitive half: an opponent's Kíli the Resourceful made the payment profile
+  read turn history, so Voldaren Estate's pay-1-life mana ability turned the
+  payment coupled and the branch offered every land toward a {R} spell. A
+  diverging game shows up as different `tap_for_mana` offers in
+  `env.decision()`; rebuild the board with `scenario_force_battlefield` for
+  both seats to isolate the source.
 - Play-from-another-zone permissions (`flow/cast_permission.rs`, `play.rs`):
   play random seeded games of one copy each of the permission cards named in
   `.lf/scratch/mtg-726-parity/play_permission_parity.rs` (plus seven of each
@@ -604,6 +660,21 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   it one. Eight games give about 270 such decisions in 7 s on a debug wheel.
   Encode every decision with `managym.encode_observation_batch(views,
   ObservationSpace().layout)` on the debug wheel to exercise the token guards.
+- Library reveals, reorders and shuffles (CR 701.20d, 701.24b; Spinner of
+  Souls, Fact or Fiction, Curator of Destinies, Riddles in the Dark, Cruel Tutor,
+  Campus Guide, Old Thrush, Loyal Tutor): random-play decks mixing them with
+  four basics each, `mana_payment=("auto","auto")`, and every 7th decision
+  `from_replay_json(snapshot().to_replay_json())`, `restore()` and
+  `clone_env()` step the same offer and must match `state_digest()`; the pass
+  offer's verb is `pass_priority`. 600 release games take 35 s, 200 debug
+  games 6 min. For what viewers see, `edit_game_state` puts Melek, Izzet
+  Paragon and three lands on seat 0's battlefield at its first Priority, then
+  cast the tutor and try every `select_card` offer on a `clone_env()` and on a
+  cold replay of the search position. Read `presentation_facts_json(1)` lines
+  of kind `revealed` (call it once before choosing to drain older facts):
+  the card already on top adds no Melek reveal, a buried one adds exactly one,
+  and no other library card is ever named. Loyal Tutor needs a planeswalker
+  in the deck (Vivien Reid) and Plains.
 - Copy effects and runtime program tokens (copy rows, LKI, pending token
   copies): build debug wheels of the branch and of its merge base
   (`uv run --no-sync maturin build -i .venv/bin/python -m <tree>/managym/Cargo.toml
@@ -637,3 +708,15 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   60 seeds of `Mountain/Savannah Lions/Lightning Bolt` against
   `Plains/Savannah Lions/Razor Rings` take seconds in release and cover both
   empty and real combats.
+- Block triggers and effect-added blockers (CR 509.3, `make_creature_block`,
+  `make_attacker_blocked`, `create_token_blocking`): no card reaches the
+  effect verbs yet, so drive them from a temporary `tests/rules/` file
+  (registered in `tests/rules/mod.rs`, deleted before commit) with the printed
+  block-trigger cards: Wall of Tears (blocks a creature; the attacker returns
+  at end of combat), Tetsuko Umezawa, Pursuer (an opponent's ≤1 creature
+  blocks; 1 damage) against Llanowar Elves, and Dorothea, Vengeful Victim.
+  Use `five_color_unfunded_setup`, decline the block, then call the verb; the
+  trigger sits in `pending_triggers` until the next priority. For regressions,
+  seeded random games of those cards (Hill Giant vs Wall of Tears/Llanowar
+  Elves, Tetsuko vs Elves) plus the authored setups, hashing `obs.toJSON()`
+  against the merge-base extension, reach blockers in ~10% of decisions.

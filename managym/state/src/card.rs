@@ -1,4 +1,5 @@
 use crate::ability::Modes;
+use crate::cost_modification::CostModification;
 use std::{borrow::Cow, collections::BTreeSet, fmt, sync::Arc};
 
 use super::{
@@ -241,6 +242,10 @@ macro_rules! for_each_keyword {
             /// CR 702.145e — Transforms as it becomes day, and transforms no
             /// other way.
             Nightbound => nightbound,
+            /// CR 702.195a — If its controller controls three or more
+            /// artifacts, legendaries and/or Sagas, they have an enduring
+            /// story for the rest of the game.
+            Storied => storied,
         }
     };
 }
@@ -491,15 +496,6 @@ pub struct StaticTriggeredGrant {
     pub ability: Box<Ability>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub struct TargetCostReduction {
-    pub predicate: CardPredicate,
-    pub generic: u8,
-    /// Multiply the reduction by the number of these counters on the target.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub per_counter: Option<CounterKind>,
-}
-
 /// A static rule-changing restriction: "[scope] can't attack or block",
 /// "[scope] doesn't untap during its controller's untap step". Applies only
 /// while the source is on the battlefield.
@@ -528,7 +524,9 @@ pub enum Restriction {
     /// "Attacks each combat if able" (CR 508.1d): a requirement on the
     /// attack declaration, obeyed whenever the creature can attack.
     AttacksEachCombat,
-    /// Use for "[scope] can't block" without an attacker predicate (CR 509.1b).
+    /// "[scope] can't block" without an attacker predicate (CR 509.1b). Author
+    /// "This creature can't block" as `StaticAbility::restriction(StaticScope::This,
+    /// Restriction::CantBlock)`.
     CantBlock,
     /// "Blocks each combat if able" (CR 509.1c).
     BlocksEachCombat,
@@ -711,6 +709,8 @@ pub enum EntryChoiceKind {
     /// the chooser can pay, paid as it is chosen. Positive amounts need a
     /// life total that can change (CR 119.8).
     LifeToPay,
+    /// "Choose odd or even" (CR 107.1b).
+    Parity,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -833,6 +833,9 @@ pub enum ReplacementEffect {
 /// An instruction a mana ability may carry beyond its output without
 /// becoming a stack ability (CR 605.1a): untargeted life changes, and
 /// counters on the source itself (Foreboding Statue's omen counter).
+/// What a mana ability may do after adding its mana. None of these moves a
+/// card to or from a library, so an activation that would (draw, mill,
+/// search, put into a library) uses the stack (CR 605.1a).
 fn is_mana_suffix_effect(effect: &Effect) -> bool {
     matches!(
         effect,
@@ -853,6 +856,7 @@ pub fn materialize_one_color_mana(
     amount: i32,
     chosen_color: bool,
     creature_purposes: &[crate::mana::CreatureManaPurpose],
+    restriction: Option<&crate::mana::ManaRestriction>,
     chosen: Option<&crate::permanent::EntryChoice>,
 ) -> Effect {
     use crate::{
@@ -863,7 +867,7 @@ pub fn materialize_one_color_mana(
     if amount == 0 {
         return Effect::add_mana(Mana::default());
     }
-    let restriction = (!creature_purposes.is_empty()).then(|| {
+    let chosen_type = (!creature_purposes.is_empty()).then(|| {
         let mut purposes = BTreeSet::new();
         if let Some(EntryChoice::CreatureType(t)) = chosen {
             for p in creature_purposes {
@@ -879,6 +883,7 @@ pub fn materialize_one_color_mana(
         }
         ManaRestriction::only_predicates(purposes)
     });
+    let restriction = chosen_type.or_else(|| restriction.cloned());
     let output = |color: Color| {
         let mut amounts = [0; 6];
         amounts[color as usize] = amount.min(u8::MAX as usize) as u8;
@@ -999,6 +1004,7 @@ impl ActivatedAbilityDefinition {
     /// Equip attaches the Equipment to a creature its controller controls (CR 702.6).
     pub fn equip(mana_cost: ManaCost) -> Self {
         Self {
+            equip: true,
             restrictions: ActivationRestrictions::sorcery(),
             mana_cost,
             effects: vec![Effect::attach(ObjectSelector::Target(
@@ -1011,15 +1017,16 @@ impl ActivatedAbilityDefinition {
     /// Output and later instructions of a mana activation supported by the
     /// payment engine. Each activation consumes a resource even if it adds
     /// no usable mana. A counter-only activation cannot replenish counters.
-    /// The payment engine does not pay graveyard-exile costs, so an
-    /// activation with one goes on the stack.
+    /// The payment engine does not pay graveyard-exile costs, or a chosen
+    /// tap together with a chosen sacrifice, so such an activation goes on
+    /// the stack.
     pub fn mana_parts(&self) -> Option<(&Effect, &[Effect])> {
         let (output, suffix) = self.effects.split_first()?;
         if self.zone != ActivationZone::Battlefield
             || !is_mana_output(output)
             || self.waterbend
             || self.loyalty_cost().is_some()
-            || self.sacrifice().is_some()
+            || self.tap_cost().is_some() && self.sacrifice().is_some()
             || self.has_graveyard_exile_cost()
             || self.pays_with(&ObjectSelector::This, How::Exiled)
             || self.pays_with(&ObjectSelector::This, How::Returned)
@@ -1035,6 +1042,7 @@ impl ActivatedAbilityDefinition {
             || self.taps_source()
             || self.is_use_limited()
             || self.tap_cost().is_some_and(|cost| cost.count > 0)
+            || self.sacrifice().is_some_and(|cost| cost.count > 0)
             || self.remove_counters().is_some_and(|(_, count)| count > 0)
                 && self.add_counters().is_none();
         (finite && suffix.iter().all(is_mana_suffix_effect)).then_some((output, suffix))
@@ -1069,14 +1077,20 @@ impl ActivatedAbilityDefinition {
                 amount: EffectValue::Fixed(amount),
                 chosen_color,
                 creature_purposes,
+                restriction,
             },
             _,
         )) = self.mana_parts()
         else {
             return;
         };
-        self.effects[0] =
-            materialize_one_color_mana(*amount, *chosen_color, creature_purposes, chosen);
+        self.effects[0] = materialize_one_color_mana(
+            *amount,
+            *chosen_color,
+            creature_purposes,
+            restriction.as_ref(),
+            chosen,
+        );
     }
 
     /// The concrete outputs of a mana ability: a leading effect adding one of
@@ -1411,19 +1425,19 @@ pub struct ActivatedAbilityDefinition {
     /// order `Game::cost_components` pays them in.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub costs: Vec<PaymentCost>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub target_cost_reduction: Option<TargetCostReduction>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cost_modifications: Vec<CostModification>,
     /// Omitted for battlefield abilities so existing definition digests hold.
     #[serde(skip_serializing_if = "is_battlefield")]
     pub zone: ActivationZone,
     /// This activation is cycling or a typecycling variant (CR 702.29).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub cycling: bool,
-    /// "Costs {1} less to activate for each [predicate] you control."
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cost_reduction_per: Option<CardPredicate>,
+    /// This activation is an equip ability (CR 702.6a), which effects such as
+    /// "equip abilities you activate cost less" read. Other abilities that
+    /// attach their source are not.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub reduce_by_source_power: bool,
+    pub equip: bool,
     pub mana_cost: ManaCost,
     /// Waterbend cost (CR-style alternative payment): the generic part of
     /// `mana_cost` may be paid by tapping untapped artifacts/creatures the
@@ -1511,28 +1525,6 @@ impl ActivationRestrictions {
     /// or "activate only once").
     pub fn once_per_object(&self) -> bool {
         self.once_only || self.exhaust || self.power_up
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub struct SpellCostReduction {
-    pub predicate: CardPredicate,
-    pub condition: Condition,
-    /// Generic mana less, read as the spell's cost is determined: a fixed
-    /// amount, or one relative to the reducing permanent ("{X} less, where X
-    /// is equipped creature's power"). A fixed amount serializes as its
-    /// number, as before amounts could vary.
-    #[serde(serialize_with = "fixed_as_number")]
-    pub generic: EffectValue,
-}
-
-fn fixed_as_number<S: serde::Serializer>(
-    value: &EffectValue,
-    serializer: S,
-) -> Result<S::Ok, S::Error> {
-    match value {
-        EffectValue::Fixed(amount) => serializer.serialize_i32(*amount),
-        value => serde::Serialize::serialize(value, serializer),
     }
 }
 
@@ -1672,6 +1664,40 @@ pub enum EntersUnder {
     EnchantedPlayer,
 }
 
+/// Which triggered abilities trigger an additional time (CR 603.2d), with
+/// an optional condition such as "as long as you have an enduring story".
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AdditionalTriggers {
+    pub scope: StaticScope,
+    pub condition: Option<crate::ability::Condition>,
+}
+
+impl AdditionalTriggers {
+    pub fn of(scope: StaticScope) -> Self {
+        Self {
+            scope,
+            condition: None,
+        }
+    }
+}
+
+/// Preserve the learned program for unconditional "you control" statics.
+impl serde::Serialize for AdditionalTriggers {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let Some(condition) = &self.condition else {
+            return match &self.scope {
+                StaticScope::YouControl(predicate) => predicate.serialize(serializer),
+                scope => scope.serialize(serializer),
+            };
+        };
+        let mut state = serializer.serialize_struct("AdditionalTriggers", 2)?;
+        state.serialize_field("scope", &self.scope)?;
+        state.serialize_field("condition", condition)?;
+        state.end()
+    }
+}
+
 /// Where a static ability finds the cards whose activated abilities it has.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum InheritedAbilitySource {
@@ -1732,15 +1758,8 @@ pub enum StaticAbility {
     CantAttackOrBlockUnlessYouControlAnother(CardPredicate),
     /// A blocking restriction on this creature (CR 509.1b).
     BlockRestriction(BlockRestriction),
-    /// "[predicate] spells you cast cost {generic} less" while its condition
-    /// holds.
-    SpellsCostLess(SpellCostReduction),
-    /// CR 601.2f: apply increases before reductions, including to free casts.
-    SpellsCostMore {
-        who: crate::ability::Actor,
-        predicate: CardPredicate,
-        mana: ManaCost,
-    },
+    /// An increase, reduction or alternative applied during announcement.
+    CostModification(Arc<CostModification>),
     Prohibit {
         who: crate::ability::Actor,
         what: ProhibitedAction,
@@ -1750,14 +1769,6 @@ pub enum StaticAbility {
     /// counter it does nothing to it; it may still be targeted, and still
     /// leaves the stack when all its targets are illegal (CR 608.2b).
     CantBeCountered,
-    /// "This spell costs {amount} less to cast [if condition]" (CR 601.2f):
-    /// generic mana only, floor 0, read as total cost is determined, before
-    /// targets would change it.
-    CostsLess {
-        amount: EffectValue,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        condition: Option<Condition>,
-    },
     /// "If [condition], you may cast this spell as though it had flash";
     /// functions from hand (see `Game::has_instant_timing`).
     FlashIf(Condition),
@@ -1782,14 +1793,6 @@ pub enum StaticAbility {
     /// (CR 305.2): one more land play per such permanent, for every player.
     AdditionalLandPlayEachPlayer,
     CantLoseAndOpponentsCantWin,
-    /// "Activated abilities of [predicate] you control cost {generic} less to
-    /// activate. This effect can't reduce the mana in that cost to less than
-    /// one mana" (Training Grounds); applies to the generic part, mana
-    /// abilities included.
-    ActivatedAbilitiesCostLess {
-        predicate: CardPredicate,
-        generic: u8,
-    },
     /// Ward (CR 702.21): registration expands it into its "becomes the
     /// target" trigger, "counter it unless that player pays [cost]".
     Ward(PaymentCost),
@@ -1808,17 +1811,12 @@ pub enum StaticAbility {
         who: crate::ability::Actor,
         spells: CardPredicate,
     },
-    /// Add this signed number to the cost of each loyalty ability you activate (CR 606.5).
-    LoyaltyAbilitiesCostAdditional(i32),
     SpendAnyManaToCast(CardPredicate),
     /// "Equipped creature has \"...\"": an activated ability the creature
     /// this is attached to has, listed after its own in printed order.
     AttachedHas(ActivatedAbilityDefinition),
     /// Characteristics this Aura sets on the creature it enchants.
     AttachedSetsCharacteristics(SetCharacteristics),
-    /// "This spell costs {N} less to cast if it targets a [predicate]"
-    /// (Swampsnare Trap), read once targets are chosen (CR 601.2f).
-    CostsLessIfTargets(TargetCostReduction),
     /// A keyword grant this card projects while on the battlefield.
     KeywordGrant(StaticKeywordGrant),
     /// An attack, block or untap restriction this card projects while on the
@@ -1832,6 +1830,16 @@ pub enum StaticAbility {
     CombatRule {
         scope: StaticScope,
         rule: CombatRule,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        condition: Option<Condition>,
+    },
+    /// "Creatures can't attack you unless their controller pays [cost] for
+    /// each of those creatures" (CR 508.1d, 508.1h): a cost to attack this
+    /// ability's controller, never a planeswalker or battle they control
+    /// (CR 506.2). Paying it is optional, so it exempts the attack from
+    /// attack requirements.
+    AttackTax {
+        cost: ManaCost,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
     },
@@ -1853,15 +1861,10 @@ pub enum StaticAbility {
     /// ability triggers an additional time" (CR 603.2d): "a [predicate] you
     /// control" (`YouControl`) or "equipped creature" (`Attached`). Each
     /// such ability adds one occurrence.
-    TriggersAdditionalTime(StaticScope),
+    TriggersAdditionalTime(AdditionalTriggers),
     /// A triggered ability this card grants while on the battlefield
     /// ("Other Allies you control have prowess").
     TriggeredGrant(StaticTriggeredGrant),
-    /// "Spells you cast cost [mana] less to cast" (CR 118.7c): each colored
-    /// symbol reduces that color, or generic mana when the cost has none of
-    /// it ("This can reduce generic costs").
-    SpellsCostLessMana(ManaCost),
-    SpellsFromOutsideHandCostLess(u8),
     /// "Untap this during each other player's untap step" (CR 502.3): it
     /// untaps in its controller's opponents' untap steps as well as theirs.
     UntapsDuringOtherUntapSteps,
@@ -1918,13 +1921,63 @@ impl StateBasedActions {
     }
 }
 
+/// The rules boundary at which a printed static can be counted in coverage.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AbilityRating {
+    Application,
+    Resolution,
+    Listed,
+}
+
 impl StaticAbility {
+    pub fn coverage_rating(&self) -> AbilityRating {
+        use crate::effect::Modification;
+        match self {
+            Self::EntersTapped { .. } | Self::Protection(_) => AbilityRating::Application,
+            Self::AttachedHas(_)
+            | Self::GrantsAnyColorManaAbility(_)
+            | Self::HasActivatedAbilitiesOf { .. }
+            | Self::SetsLandType(_)
+            | Self::Ward(_)
+            | Self::Vanishing(_)
+            | Self::TriggeredGrant(_) => AbilityRating::Resolution,
+            Self::Continuous(effect) => {
+                let mut rating = AbilityRating::Listed;
+                for modification in &effect.modifications {
+                    match modification {
+                        Modification::GrantStatic(ability) => match ability.coverage_rating() {
+                            AbilityRating::Application => return AbilityRating::Application,
+                            AbilityRating::Resolution => rating = AbilityRating::Resolution,
+                            AbilityRating::Listed => {}
+                        },
+                        Modification::GrantActivated(_)
+                        | Modification::GrantTriggered(_)
+                        | Modification::Firebending(_) => rating = AbilityRating::Resolution,
+                        _ => {}
+                    }
+                }
+                rating
+            }
+            _ => AbilityRating::Listed,
+        }
+    }
+
     /// "You have [modification]", unconditionally.
     pub fn controller_has(modification: crate::effect::Modification) -> Self {
         Self::ControllerHas {
             modification: Box::new(modification),
             condition: None,
         }
+    }
+
+    /// "[scope] [kind]", unconditionally: `restriction(StaticScope::This,
+    /// Restriction::CantBlock)` is "This creature can't block."
+    pub fn restriction(scope: StaticScope, kind: Restriction) -> Self {
+        Self::Restriction(StaticRestriction {
+            kind,
+            scope,
+            unless: None,
+        })
     }
 
     /// "You may cast [predicate] spells as though they had flash."
@@ -1986,13 +2039,6 @@ impl StaticAbility {
         }
     }
 
-    pub fn costs_less(amount: impl Into<EffectValue>) -> Self {
-        Self::CostsLess {
-            amount: amount.into(),
-            condition: None,
-        }
-    }
-
     pub fn protects_from(&self, matches: impl Fn(SourceQuality) -> bool) -> bool {
         matches!(self, Self::Protection(quality) if *quality == SourceQuality::Everything || matches(*quality))
     }
@@ -2036,7 +2082,9 @@ impl StaticAbility {
 /// Which blocks a creature's blocking restriction forbids (CR 509.1b).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum BlockRestriction {
-    /// "This creature can't block [predicate] creatures" with a nonempty attacker predicate (CR 509.1b).
+    /// "This creature can't block [predicate] creatures" with a nonempty attacker
+    /// predicate (CR 509.1b). An unconditional "can't block" is
+    /// `StaticAbility::restriction(StaticScope::This, Restriction::CantBlock)`.
     CantBlock(CardPredicate),
     /// "This creature can't be blocked by [predicate] creatures."
     CantBeBlockedBy(CardPredicate),
@@ -2808,13 +2856,6 @@ impl PrintedCharacteristics {
     pub fn attached_grants(&self) -> impl Iterator<Item = &ActivatedAbilityDefinition> {
         self.statics.iter().filter_map(|ability| match ability {
             StaticAbility::AttachedHas(granted) => Some(granted),
-            _ => None,
-        })
-    }
-
-    pub fn cost_reduction_if_targets(&self) -> Option<&TargetCostReduction> {
-        self.statics.iter().find_map(|ability| match ability {
-            StaticAbility::CostsLessIfTargets(reduction) => Some(reduction),
             _ => None,
         })
     }

@@ -446,7 +446,14 @@ impl Game {
                 );
                 spell.id = id;
             }
-            StackObject::ActivatedAbility(ability) => ability.id = id,
+            StackObject::ActivatedAbility(ability) => {
+                if let Some(sink) = &mut self.ability_coverage {
+                    if let Some(key) = sink.abilities.get(&ability.id).copied() {
+                        sink.abilities.insert(id, key);
+                    }
+                }
+                ability.id = id;
+            }
             StackObject::TriggeredAbility(triggered) => triggered.id = id,
         }
         stacked.targets_mut().copy_from_slice(&targets);

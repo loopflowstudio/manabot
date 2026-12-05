@@ -1,6 +1,6 @@
 //! Proofs for MTG-487: indistinguishable-object predicate, permanent/card/selection
 //! offer folding, combat symmetry breaking and normalization, alias storage and
-//! published-decision seam, compound lowering, and a debug-build soundness oracle.
+//! published-decision seam, and a debug-build soundness oracle.
 
 use managym::state::permission::{PlayDuration, PlayTerms};
 
@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use managym::{
     agent::{
         action::{Action, ActionSpaceKind, ActionType},
-        decision_surface::{ChoiceAnswer, ChoiceStep, DecisionSubmission, DecisionVerb},
+        decision_surface::{DecisionSubmission, DecisionVerb},
         env::{Env, RestoreOptions},
     },
     flow::{
@@ -587,7 +587,7 @@ fn discard_one_from_two_identical_cards_folds_and_skips_when_trivial() {
 }
 
 #[test]
-fn target_three_identical_opponent_tokens_folds_to_one_and_compound_lowers_alias() {
+fn target_three_identical_opponent_tokens_share_one_candidate_address() {
     let entries = [("Mountain", 24), ("Lightning Bolt", 16)];
     let mut game = position(&["Mountain", "Mountain"], &entries, "Lightning Bolt");
     let opponent = PlayerId(1);
@@ -598,51 +598,15 @@ fn target_three_identical_opponent_tokens_folds_to_one_and_compound_lowers_alias
     }
     game.scenario_refresh_priority().unwrap();
 
-    // Compound offer deduplicates the 3 identical Ally tokens to 1 candidate.
-    let offers = game.compound_offers().unwrap();
-    let bolt_offer = offers
-        .projection()
-        .offers
+    let frame = game.semantic_decision_frame().unwrap();
+    let addresses: Vec<_> = frame
+        .object_candidates
         .iter()
-        .find(|o| o.label.contains("Lightning Bolt") && !o.choices.is_empty())
-        .expect("single-target Bolt compound offer");
-    let ChoiceStep::Select {
-        role, candidates, ..
-    } = &bolt_offer.choices[0];
-    let token_candidates: Vec<_> = candidates
-        .initial
-        .as_ref()
-        .unwrap()
-        .iter()
-        .filter(|c| c.label == "Ally Token")
+        .map(|address| (address.offer_id, address.role, address.candidate_id))
         .collect();
-    assert_eq!(token_candidates.len(), 1);
-    let submission = DecisionSubmission {
-        offer_id: bolt_offer.id,
-        answers: vec![ChoiceAnswer::Candidates {
-            role: *role,
-            candidates: vec![token_candidates[0].id],
-        }],
-    };
-    let mut compound_game = game.clone();
-    compound_game
-        .apply_offer_submission(&offers, &submission)
-        .unwrap();
-    let remaining_tokens = compound_game
-        .state
-        .permanents
-        .iter()
-        .flatten()
-        .filter(|p| p.controller == opponent)
-        .count();
-    assert_eq!(
-        remaining_tokens, 2,
-        "compound Lightning Bolt on folded alias resolves and removes one opponent token"
-    );
-    let cmds = game.compound_commands(&offers, &submission).unwrap();
-    assert_eq!(cmds.len(), 2);
+    assert_eq!(addresses, [(0, 1, 2)]);
 
-    // Direct sequential cast: ChooseTarget folds the 3 identical opponent tokens to 1.
+    // The announcement still folds the same permanent aliases.
     cast_first(&mut game);
     assert_eq!(
         game.action_space().unwrap().kind,
@@ -1230,173 +1194,6 @@ fn select_card_decision_and_zone_gates_block_disallowed_folding() {
     assert!(lib_game.action_aliases().is_empty());
 }
 
-#[test]
-fn compound_waterbend_lowers_folded_aliases_under_both_skip_trivial_modes() {
-    for skip_trivial in [false, true] {
-        let entries = [
-            ("Forest", 16),
-            ("Water Tribe Rallier", 16),
-            ("Gray Ogre", 8),
-        ];
-
-        // 1. Coupled multi-class Waterbend (1 Rallier + 3 Gray Ogre with {2} floating ->
-        // min=3, max=4, total_legal=4): independent roles would admit schema-valid answers
-        // with < 3 taps, so compound_offers() falls back to the folded sequential space.
-        let mut coupled = position(
-            &["Water Tribe Rallier", "Gray Ogre", "Gray Ogre", "Gray Ogre"],
-            &entries,
-            "Forest",
-        );
-        coupled.skip_trivial = skip_trivial;
-        coupled.state.players[0]
-            .mana_pool
-            .add(&Mana::parse("GG"), None);
-        coupled.scenario_refresh_priority().unwrap();
-        let activate = coupled
-            .action_space()
-            .unwrap()
-            .actions
-            .iter()
-            .position(|a| matches!(a, Action::ActivateAbility { .. }))
-            .unwrap();
-        coupled.step(activate).unwrap();
-        assert_eq!(
-            coupled.action_space().unwrap().kind,
-            ActionSpaceKind::Waterbend
-        );
-        let coupled_offers = coupled.compound_offers().unwrap();
-        assert_eq!(
-            coupled_offers.projection().offers.len(),
-            coupled.action_space().unwrap().actions.len()
-        );
-        assert_eq!(coupled_offers.projection().offers.len(), 2);
-        assert!(coupled_offers
-            .projection()
-            .offers
-            .iter()
-            .all(|o| o.verb == DecisionVerb::WaterbendTap && o.choices.is_empty()));
-
-        // 2. Unconstrained multi-class Waterbend (1 Rallier + 3 Gray Ogre with {5} floating ->
-        // min=0, max=4, total_legal=4): every schema-valid combination (2 × 4 = 8) is legal,
-        // so compound_offers() emits 2 independent roles and lowers folded aliases cleanly.
-        let mut game = position(
-            &["Water Tribe Rallier", "Gray Ogre", "Gray Ogre", "Gray Ogre"],
-            &entries,
-            "Forest",
-        );
-        game.skip_trivial = skip_trivial;
-        game.state.players[0]
-            .mana_pool
-            .add(&Mana::parse("GGGGG"), None);
-        game.scenario_refresh_priority().unwrap();
-        let activate = game
-            .action_space()
-            .unwrap()
-            .actions
-            .iter()
-            .position(|a| matches!(a, Action::ActivateAbility { .. }))
-            .unwrap();
-        game.step(activate).unwrap();
-        assert_eq!(
-            game.action_space().unwrap().kind,
-            ActionSpaceKind::Waterbend
-        );
-
-        let offers = game.compound_offers().unwrap();
-        let offer = &offers.projection().offers[0];
-        assert_eq!(offer.verb, DecisionVerb::PayWaterbend);
-        assert_eq!(offer.choices.len(), 2);
-        let ChoiceStep::Select {
-            role: rallier_role,
-            min: r_min,
-            max: r_max,
-            candidates: r_cands,
-            ..
-        } = &offer.choices[0];
-        let ChoiceStep::Select {
-            role: ogre_role,
-            min: o_min,
-            max: o_max,
-            candidates: o_cands,
-            ..
-        } = &offer.choices[1];
-        assert_eq!((*r_min, *r_max), (0, 1));
-        assert_eq!((*o_min, *o_max), (0, 1));
-        let r_list = r_cands.initial.as_ref().unwrap();
-        let o_list = o_cands.initial.as_ref().unwrap();
-        assert_eq!(r_list.len(), 1);
-        assert_eq!(o_list.len(), 3);
-        assert_eq!(o_list[0].label, "Gray Ogre");
-        assert_eq!(o_list[1].label, "2 × Gray Ogre");
-        assert_eq!(o_list[2].label, "3 × Gray Ogre");
-
-        // Every schema-valid combination in the Cartesian product decodes cleanly.
-        for r_pick in [vec![], vec![r_list[0].id]] {
-            for o_pick in [
-                vec![],
-                vec![o_list[0].id],
-                vec![o_list[1].id],
-                vec![o_list[2].id],
-            ] {
-                let sub = DecisionSubmission {
-                    offer_id: offer.id,
-                    answers: vec![
-                        ChoiceAnswer::Candidates {
-                            role: *rallier_role,
-                            candidates: r_pick.clone(),
-                        },
-                        ChoiceAnswer::Candidates {
-                            role: *ogre_role,
-                            candidates: o_pick,
-                        },
-                    ],
-                };
-                offers
-                    .decode(&sub)
-                    .expect("every schema-valid unconstrained waterbend combination must decode");
-            }
-        }
-
-        // Select Rallier + 2 Gray Ogres (3 taps total), paying remaining {2} mana via PayCost.
-        let submission = DecisionSubmission {
-            offer_id: offer.id,
-            answers: vec![
-                ChoiceAnswer::Candidates {
-                    role: *rallier_role,
-                    candidates: vec![r_list[0].id],
-                },
-                ChoiceAnswer::Candidates {
-                    role: *ogre_role,
-                    candidates: vec![o_list[1].id],
-                },
-            ],
-        };
-        let cmds = game.compound_commands(&offers, &submission).unwrap();
-        assert!(!cmds.is_empty());
-        let mut applied = game.clone();
-        applied
-            .apply_offer_submission(&offers, &submission)
-            .unwrap();
-        assert!(!matches!(
-            applied.action_space().map(|s| s.kind),
-            Some(ActionSpaceKind::Waterbend)
-        ));
-        // Exactly 3 creatures were tapped (Rallier + 2 Ogres), leaving 1 Ogre untapped.
-        let tapped_ogres = applied
-            .state
-            .permanents
-            .iter()
-            .flatten()
-            .filter(|p| applied.state[p.object].name == "Gray Ogre" && p.tapped)
-            .count();
-        assert_eq!(
-            tapped_ogres, 2,
-            "skip_trivial={skip_trivial}: expected 2 tapped ogres + 2 mana spent"
-        );
-    }
-}
-
-// ---------------------------------------------------------------------------
 // Debug-build behavioral soundness oracle over seeded Academy-matchup games.
 
 fn curated_players() -> Vec<PlayerConfig> {
@@ -2235,7 +2032,6 @@ fn published_decision_seam_clears_aliases_with_action_space() {
         &offers,
         &DecisionSubmission {
             offer_id: play_offer.id,
-            answers: Vec::new(),
         },
     )
     .unwrap();
@@ -2248,7 +2044,7 @@ fn published_decision_seam_clears_aliases_with_action_space() {
 }
 
 #[test]
-fn combat_preview_and_compound_lowering_normalize_combat_plans() {
+fn combat_preview_normalizes_combat_plans() {
     use managym::flow::decision_group::{
         DecisionAddress, DecisionChoice, DecisionOutcome, PlannedBlock,
     };
@@ -2317,33 +2113,12 @@ fn combat_preview_and_compound_lowering_normalize_combat_plans() {
         };
         assert_eq!(dec_two.len(), 2);
 
-        // Compound DeclareAttackers with 3 identical tokens folds to 1 count-based role (counts 1..=3).
-        let offers = game.compound_offers().unwrap();
-        let offer = &offers.projection().offers[0];
-        assert_eq!(offer.verb, DecisionVerb::DeclareAttackers);
-        let ChoiceStep::Select {
-            role,
-            candidates,
-            min,
-            max,
-            ..
-        } = &offer.choices[0];
-        assert_eq!((*min, *max), (0, 1));
-        let first_cand = candidates.initial.as_ref().unwrap()[0].id;
-        let submission = DecisionSubmission {
-            offer_id: offer.id,
-            answers: vec![ChoiceAnswer::Candidates {
-                role: *role,
-                candidates: vec![first_cand],
-            }],
-        };
-        let mut lowered = game.clone();
-        lowered
-            .apply_offer_submission(&offers, &submission)
-            .unwrap();
-        assert_eq!(declared_attacker_count(&lowered, events_from), 1);
-        let cmds = game.compound_commands(&offers, &submission).unwrap();
-        assert_eq!(cmds.len(), if skip_trivial { 2 } else { 3 });
+        let addresses: Vec<_> = frame
+            .object_candidates
+            .iter()
+            .map(|address| (address.offer_id, address.role, address.candidate_id))
+            .collect();
+        assert_eq!(addresses, [(0, 1, 0), (0, 1, 1), (0, 1, 2)]);
 
         // 2. Blocker normalization: 2 identical attackers, 3 identical blockers.
         let mut bgame = position(&["Mountain"], &entries, "Gray Ogre");
@@ -2425,60 +2200,6 @@ fn combat_preview_and_compound_lowering_normalize_combat_plans() {
             vec![0, 2],
             "double block on folded attacker must stay paired on one canonical attacker"
         );
-
-        // Compound DeclareBlockers: blocker 0 sees 1 deduplicated attacker candidate,
-        // blockers 1 and 2 see 2 attacker candidates so split-block [1, 1] stays expressible.
-        let boffers = bgame.compound_offers().unwrap();
-        let boffer = &boffers.projection().offers[0];
-        assert_eq!(boffer.verb, DecisionVerb::DeclareBlockers);
-        assert_eq!(boffer.choices.len(), 3);
-        let ChoiceStep::Select {
-            role: r0,
-            candidates: c0,
-            ..
-        } = &boffer.choices[0];
-        let ChoiceStep::Select {
-            role: r1,
-            candidates: c1,
-            ..
-        } = &boffer.choices[1];
-        let ChoiceStep::Select {
-            role: r2,
-            candidates: c2,
-            ..
-        } = &boffer.choices[2];
-        assert_eq!(c0.initial.as_ref().unwrap().len(), 1);
-        let c1_list = c1.initial.as_ref().unwrap();
-        let c2_list = c2.initial.as_ref().unwrap();
-        assert_eq!(c1_list.len(), 2);
-        assert_eq!(c2_list.len(), 2);
-        let split_sub = DecisionSubmission {
-            offer_id: boffer.id,
-            answers: vec![
-                ChoiceAnswer::Candidates {
-                    role: *r0,
-                    candidates: vec![],
-                },
-                ChoiceAnswer::Candidates {
-                    role: *r1,
-                    candidates: vec![c1_list[1].id],
-                },
-                ChoiceAnswer::Candidates {
-                    role: *r2,
-                    candidates: vec![c2_list[0].id],
-                },
-            ],
-        };
-        let mut compound_split = bgame.clone();
-        compound_split
-            .apply_offer_submission(&boffers, &split_sub)
-            .unwrap();
-        assert_eq!(
-            declared_blocker_counts(&compound_split, bevents_from, 2),
-            vec![1, 1]
-        );
-        let bcmds = bgame.compound_commands(&boffers, &split_sub).unwrap();
-        assert_eq!(bcmds.len(), 3);
     }
 
     // 3. Two identical Menace attackers + 2 identical blockers: drafting a
@@ -2941,4 +2662,55 @@ fn combat_describe_respects_committed_declines_for_blockers_and_attackers() {
             after.spec
         );
     }
+}
+
+#[test]
+fn lands_that_paid_a_resolved_spell_stay_interchangeable() {
+    let entries = [("Mountain", 24), ("Forest", 8), ("Gray Ogre", 8)];
+    let mut game = position(
+        &[
+            "Mountain", "Mountain", "Mountain", "Mountain", "Mountain", "Mountain", "Mountain",
+            "Mountain", "Forest",
+        ],
+        &entries,
+        "Gray Ogre",
+    );
+    game.scenario_force_card_in_hand(PlayerId(0), "Gray Ogre")
+        .unwrap();
+    game.scenario_refresh_priority().unwrap();
+    cast_first(&mut game);
+    while game
+        .action_space()
+        .is_some_and(|space| space.kind != ActionSpaceKind::Priority)
+    {
+        game.step(0).unwrap();
+    }
+    pass_until(&mut game, |game| game.state.stack_objects.is_empty());
+    assert!(
+        game.state
+            .spell_lki
+            .values()
+            .any(|spell| !spell.spent.mana().is_empty()),
+        "the resolved spell keeps its receipt"
+    );
+    // The paying Mountains untap as if a new turn began; nothing still
+    // refers to the resolved spell, so they fold with those that never paid.
+    for permanent in game.state.permanents.iter_mut().flatten() {
+        permanent.tapped = false;
+    }
+    game.scenario_refresh_priority().unwrap();
+    cast_first(&mut game);
+    let actions = &game.action_space().unwrap().actions;
+    let tap_names: Vec<String> = actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::TapForMana { permanent, .. } => {
+                let obj = game.permanent_object(*permanent).unwrap();
+                Some(game.state[obj].name.clone())
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(tap_names, ["Mountain", "Forest"]);
+    assert_eq!(game.action_aliases().len(), 7);
 }

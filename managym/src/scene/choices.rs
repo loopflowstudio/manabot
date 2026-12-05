@@ -212,9 +212,9 @@ impl<'game> Projection<'game> {
         self.bind(
             node,
             &text,
-            &t.chosen,
-            &t.chosen_req_indices,
-            TargetAmounts::divisions(&t.target_divisions),
+            &t.targets.chosen,
+            &t.targets.clauses,
+            TargetAmounts::divisions(&t.targets.divisions),
         )?;
         Ok(text)
     }
@@ -230,9 +230,9 @@ impl<'game> Projection<'game> {
         self.bind(
             node,
             &text,
-            &t.chosen,
-            &t.target_req_indices,
-            TargetAmounts::divisions(&t.target_divisions),
+            &t.targets.chosen,
+            &t.targets.clauses,
+            TargetAmounts::divisions(&t.targets.divisions),
         )?;
         Ok(text)
     }
@@ -258,8 +258,8 @@ impl<'game> Projection<'game> {
         self.bind(
             node,
             &text,
-            &trigger.targets,
-            &trigger.target_req_indices,
+            &trigger.targets.chosen,
+            &trigger.targets.clauses,
             TargetAmounts::divisions(divisions),
         )?;
         Ok(text)
@@ -368,12 +368,11 @@ impl<'game> Projection<'game> {
                     Some(TextTerm::CastSpell.word())
                 };
                 let (mut operands, focus) = view.play_offer(*object, profile, role, None)?;
-                let face = cast.spell(&game.state[*object]);
                 // Only quote mana that is fixed before announcement. The
                 // payment prompt prices the choices made in the meantime.
                 let fixed = (!cast.free
                     && !game.cast_needs_x_announcement(*object, cast)
-                    && face.cost_reduction_if_targets().is_none()
+                    && !game.spell_priced_by_targets(*object, cast)
                     && game.spell_cost_branches(*object, cast).len() <= 1
                     && game.hybrid_options(*object, cast).is_none())
                 .then(|| game.fixed_cast_cost_choices(player, *object, cast))
@@ -651,6 +650,9 @@ impl<'game> Projection<'game> {
         if activation.sacrifice_source {
             costs.push(PaymentCost::source(How::Sacrificed));
         }
+        if let Some(sacrifice) = &activation.sacrifice {
+            costs.push(PaymentCost::Sacrifice(sacrifice.clone()));
+        }
         let terms = ActivatedAbilityDefinition {
             mana_cost: activation.mana_cost.clone(),
             costs,
@@ -678,17 +680,34 @@ impl<'game> Projection<'game> {
             permanent,
             activation,
             tap_remaining,
+            sacrifice_remaining,
             resume,
             ..
         } = &suspended.decision
         else {
             unreachable!("expected a mana activation fee");
         };
-        self.upfront_subject(*player, *permanent, activation)?;
+        let node = self.upfront_subject(*player, *permanent, activation)?;
         self.interrupted_payment(*player, suspended, resume.as_deref())?;
         if *tap_remaining > 0 {
             let tap = activation.tap_cost.as_ref().expect("counted tap cost");
             return self.tap_cost(actions, &tap.predicate, *tap_remaining, Toward::Printed);
+        }
+        if *sacrifice_remaining > 0 {
+            let cost = activation.sacrifice.as_ref().expect("chosen sacrifice");
+            for object in activation.sacrificed() {
+                self.object_edge(node, object, answer(AnswerLabel::Sacrificed));
+            }
+            self.ask_term = Some(AskTerm::Sacrifice);
+            self.ask_text = program(&(&cost.predicate, cost.another, Toward::Printed))?;
+            self.remaining = Some(*sacrifice_remaining as i32);
+            return self.offers(actions, |view, action| match action {
+                Action::SelectCard { object, .. } => Ok((
+                    literal(Some(TextTerm::Sacrifice.word()), Vec::new()),
+                    Some(view.card(*object)?),
+                )),
+                _ => Err(unsupported(action)),
+            });
         }
 
         self.ask_term = Some(AskTerm::Mana);
@@ -1132,11 +1151,11 @@ impl<'game> Projection<'game> {
             self.bind(
                 node,
                 &text,
-                &trigger.targets,
-                &trigger.target_req_indices,
+                &trigger.targets.chosen,
+                &trigger.targets.clauses,
                 TargetAmounts::default(),
             )?;
-            return self.choose_target(actions, &text, trigger.requirement_index);
+            return self.choose_target(actions, &text, trigger.targets.clause);
         }
         self.ask_term = Some(AskTerm::Triggers);
         self.offers(actions, |_, action| {
@@ -1902,11 +1921,11 @@ impl<'game> Projection<'game> {
             }
             (Some(PendingChoice::ChooseTargets { targeting: t, .. }), _) => {
                 let text = self.spell_targeting(t)?;
-                self.choose_target(actions, &text, t.requirement_index)
+                self.choose_target(actions, &text, t.targets.clause)
             }
             (Some(PendingChoice::ActivatedTarget(t)), _) => {
                 let text = self.activation_targeting(t)?;
-                self.choose_target(actions, &text, t.requirement)
+                self.choose_target(actions, &text, t.targets.clause)
             }
             (Some(PendingChoice::DivideAmongTargets { player, spell }), _) => {
                 let (_, text) = self.announced_spell(*player, spell)?;
@@ -1931,8 +1950,10 @@ impl<'game> Projection<'game> {
                 _,
             ) => {
                 let (text, requirement) = match parent.as_ref() {
-                    DivisionParent::Spell(t) => (self.spell_targeting(t)?, t.requirement_index),
-                    DivisionParent::Activation(t) => (self.activation_targeting(t)?, t.requirement),
+                    DivisionParent::Spell(t) => (self.spell_targeting(t)?, t.targets.clause),
+                    DivisionParent::Activation(t) => {
+                        (self.activation_targeting(t)?, t.targets.clause)
+                    }
                     DivisionParent::Trigger {
                         requirement,
                         divisions,

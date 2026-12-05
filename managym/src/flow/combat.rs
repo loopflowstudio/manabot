@@ -65,6 +65,9 @@ pub struct CombatState {
     /// CR 508.8 still counts an attacker whose row was removed from combat.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub attacker_removed: bool,
+    /// CR 509.1g. Blockers whose attacker left are still blocking this combat.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub orphaned_blockers: Vec<PermanentId>,
     pub attacker_to_blockers: BTreeMap<PermanentId, Vec<PermanentId>>,
     /// Prefix already in combat before declaration (CR 508.4).
     pub already_attacking: usize,
@@ -84,6 +87,10 @@ pub struct CombatState {
     /// Already answered this step, but an edit detached the declaration.
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub detached_declarers: BTreeSet<PermanentId>,
+    /// This declaration's attack tax payment has begun (CR 508.1h); cleared
+    /// once the declaration finishes.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub attack_tax_charged: bool,
 }
 
 impl CombatState {
@@ -130,6 +137,32 @@ impl CombatState {
         self.blocked.contains(&attacker)
     }
 
+    /// CR 509.1h. Return whether this attacker changed from unblocked to blocked.
+    pub(super) fn mark_blocked(&mut self, attacker: PermanentId) -> bool {
+        if self.is_blocked(attacker) {
+            return false;
+        }
+        self.blocked.push(attacker);
+        true
+    }
+
+    pub(super) fn assign_blocker(&mut self, blocker: PermanentId, attacker: PermanentId) -> bool {
+        self.attacker_to_blockers
+            .entry(attacker)
+            .or_default()
+            .push(blocker);
+        self.mark_blocked(attacker)
+    }
+
+    /// Whether a live permanent is recorded as a blocking creature.
+    pub fn is_blocking(&self, blocker: PermanentId) -> bool {
+        self.orphaned_blockers.contains(&blocker)
+            || self
+                .attacker_to_blockers
+                .values()
+                .any(|blockers| blockers.contains(&blocker))
+    }
+
     pub fn remove_from_combat(&mut self, id: PermanentId) {
         if let Some(index) = self.attack_targets.iter().position(|&(p, _)| p == id) {
             self.attack_targets.remove(index);
@@ -140,7 +173,14 @@ impl CombatState {
         self.blockers_to_declare.retain(|&p| p != id);
         self.declined_attackers.retain(|&p| p != id);
         self.declined_blockers.retain(|&p| p != id);
-        self.attacker_to_blockers.remove(&id);
+        if let Some(blockers) = self.attacker_to_blockers.remove(&id) {
+            for blocker in blockers {
+                if !self.is_blocking(blocker) {
+                    self.orphaned_blockers.push(blocker);
+                }
+            }
+        }
+        self.orphaned_blockers.retain(|&p| p != id);
         self.blocked.retain(|&p| p != id);
         for blockers in self.attacker_to_blockers.values_mut() {
             blockers.retain(|&p| p != id);

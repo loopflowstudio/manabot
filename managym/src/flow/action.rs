@@ -459,6 +459,10 @@ impl Game {
                         Decision::ManaUpfront { tap_remaining, .. } if *tap_remaining > 0 => {
                             Some(format!("Tap {} to pay", self.state[*object_id].name))
                         }
+                        Decision::ManaUpfront {
+                            sacrifice_remaining,
+                            ..
+                        } if *sacrifice_remaining > 0 => Some(format!("Sacrifice {name}")),
                         Decision::ChooseObject { effect, .. } => Some(format!(
                             "{} {}",
                             choice_verb(effect),
@@ -719,6 +723,12 @@ impl Game {
                     }
                     (EntryChoiceKind::LifeToPay, NameOption::Name(row)) => {
                         format!("Pay {row} life")
+                    }
+                    (EntryChoiceKind::Parity, NameOption::Name(row)) => {
+                        match crate::state::permanent::Parity::ALL[row] {
+                            crate::state::permanent::Parity::Odd => "Choose odd".into(),
+                            crate::state::permanent::Parity::Even => "Choose even".into(),
+                        }
                     }
                     (EntryChoiceKind::LifeToPay, NameOption::Group(group)) => {
                         format!("Pay {} through {} life", group.start, group.end - 1)
@@ -1101,7 +1111,7 @@ impl Game {
                     self.has_legal_activation_x(player, permanent_id, ability_index, ability)
                 } else {
                     // The target check above priced each candidate after its reduction.
-                    ability.target_cost_reduction.is_some()
+                    self.activation_priced_by_targets(player, ability)
                         || self.activation_payable(
                             player,
                             source,
@@ -1286,26 +1296,7 @@ impl Game {
                 Some(self.payment_action_space(*player, payment))
             }
             PendingChoice::ActivatedTarget(targeting) => {
-                let clause = targeting.target_requirement()?;
-                let chooser = targeting.chooser(&clause);
-                let mut actions: Vec<_> = self
-                    .activated_ability_targets(targeting)
-                    .into_iter()
-                    .map(|target| Action::ChooseTarget {
-                        player: chooser,
-                        target,
-                    })
-                    .collect();
-                let in_clause = targeting.clause_slots(targeting.requirement).count();
-                if in_clause >= clause.min_for(targeting.x, false) {
-                    actions.push(Action::Decline { player: chooser });
-                }
-                Some(ActionSpace {
-                    player: Some(chooser),
-                    kind: ActionSpaceKind::ChooseTarget,
-                    actions,
-                    focus: Vec::new(),
-                })
+                self.activation_target_action_space(targeting)
             }
             PendingChoice::DivideAmongTargets { player, spell } => {
                 let target = spell.targets[spell.target_shares.len()];
@@ -1448,40 +1439,7 @@ impl Game {
             PendingChoice::ChooseTargets {
                 targeting,
                 legal_targets,
-            } => {
-                let mut actions: Vec<Action> = legal_targets
-                    .iter()
-                    .copied()
-                    .map(|target| Action::ChooseTarget {
-                        player: targeting.player,
-                        target,
-                    })
-                    .collect();
-                let requirements = targeting
-                    .cast
-                    .spell(&self.state[targeting.object])
-                    .target_requirements_for_modes(&targeting.chosen_modes);
-                let chosen_in_req = targeting.clause_slots(targeting.requirement_index).count();
-                let x = i32::from(targeting.cast.x);
-                let kicked = targeting.cast.kicked;
-                let min_met = requirements
-                    .get(targeting.requirement_index)
-                    .is_some_and(|req| {
-                        let min = req.min_for(x, kicked);
-                        chosen_in_req >= min && req.max_for(x, kicked) > min
-                    });
-                if min_met {
-                    actions.push(Action::Decline {
-                        player: targeting.player,
-                    });
-                }
-                Some(ActionSpace {
-                    player: Some(targeting.player),
-                    kind: ActionSpaceKind::ChooseTarget,
-                    actions,
-                    focus: vec![self.state[targeting.object].id],
-                })
-            }
+            } => self.spell_target_action_space(targeting, legal_targets),
         }
     }
 
@@ -1765,21 +1723,13 @@ impl Game {
                 self.foretell(*player, self.chosen_card(*object)?)
             }
             Action::ChooseTarget { player, target } => {
-                let target = *target;
                 if matches!(
                     self.pending_choice,
-                    Some(PendingChoice::ChooseTargets { .. })
+                    Some(PendingChoice::ChooseTargets { .. } | PendingChoice::ActivatedTarget(_))
                 ) {
-                    self.choose_target_action(*player, target)
-                } else if matches!(self.pending_choice, Some(PendingChoice::ActivatedTarget(_))) {
-                    self.choose_activated_target(*player, target)
-                } else if self
-                    .state
-                    .trigger_placement
-                    .as_ref()
-                    .is_some_and(|p| p.placing.is_some())
-                {
-                    self.choose_trigger_target(*player, target)
+                    self.announcement_target_action(*player, Some(*target))
+                } else if self.placing_trigger().is_some() {
+                    self.trigger_target_action(*player, Some(*target))
                 } else if self.state.suspended_decision.is_some() {
                     self.execute_decision_action(action)
                 } else {
@@ -1894,23 +1844,13 @@ impl Game {
                     return self.execute_decision_action(action);
                 }
                 match self.pending_choice {
-                    Some(PendingChoice::ActivatedTarget(_)) => {
-                        self.decline_activated_target(*player)
-                    }
+                    Some(
+                        PendingChoice::ActivatedTarget(_) | PendingChoice::ChooseTargets { .. },
+                    ) => self.announcement_target_action(*player, None),
                     Some(PendingChoice::KickerChoice { .. }) => {
                         self.kicker_choice_action(*player, false)
                     }
-                    Some(PendingChoice::ChooseTargets { .. }) => {
-                        self.finish_targets_action(*player)
-                    }
-                    _ if self
-                        .state
-                        .trigger_placement
-                        .as_ref()
-                        .is_some_and(|p| p.placing.is_some()) =>
-                    {
-                        // "Up to one target" triggered ability: decline
-                        // choosing a target.
+                    None if self.placing_trigger().is_some() => {
                         self.decline_trigger_target(*player)
                     }
                     _ => Err(AgentError("nothing to decline".to_string())),

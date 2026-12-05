@@ -230,8 +230,7 @@ export async function startCombat(
       };
       if (message.type === 'new_game' || message.type === 'resume') {
         socket.send(JSON.stringify({
-          type: 'observation', ...game, data: current.projection, actions: [],
-          decision_group: liveDecisionGroupFor(current, moreTigers),
+          type: 'observation', ...game, decision_group: liveDecisionGroupFor(current, moreTigers),
           recovery: {
             ...structuredClone(boltFixture.recovery),
             reason: 'initial_connect',

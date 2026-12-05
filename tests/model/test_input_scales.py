@@ -172,7 +172,7 @@ def test_player_mana_is_scalar_and_combat_stats_keep_their_thresholds() -> None:
     space = ObservationSpace()
     readings = fresh_readings(space)
     columns = published_columns(space)
-    for key, width, pools in (("agent_player", 103, 31), ("player_turn_state", 37, 6)):
+    for key, width, pools in (("agent_player", 104, 31), ("player_turn_state", 39, 6)):
         mana = [
             r
             for col, r in zip(columns[key], readings[key], strict=True)

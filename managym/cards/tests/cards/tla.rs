@@ -9,11 +9,11 @@ use crate::support::inspect::{
 };
 use crate::support::{
     game::{
-        animate, clear_hand, clear_summoning_sickness, deck, enter_battlefield,
-        enters_battlefield_with_triggers, five_color_setup, five_color_unfunded_setup, force_lands,
-        force_new_card_in_hand, move_from_library, move_to_hand, pin_top, plant_in_graveyard,
-        put_onto_battlefield, ready, set_counters, until_end_of_turn, ur_lessons_deck,
-        ur_lessons_setup, Scenario,
+        animate, clear_hand, clear_summoning_sickness, combat_priority_setup, deck,
+        enter_battlefield, enters_battlefield_with_triggers, five_color_setup,
+        five_color_unfunded_setup, force_lands, force_new_card_in_hand, move_from_library,
+        move_to_hand, pin_top, plant_in_graveyard, put_onto_battlefield, ready, set_counters,
+        until_end_of_turn, ur_lessons_deck, ur_lessons_setup, Scenario,
     },
     inspect::{
         assert_choice_contract, can_activate, can_activate_card, can_cast, card_of, counters,
@@ -58,6 +58,7 @@ use managym::{
         mana::{Color, Mana, ManaCost, ManaExpiry, ManaRestriction, SpendingContext},
         payment::{Contribution, How, Toward},
         permanent::CounterKind,
+        player::ManaPayment,
         stack_object::StackObject,
         zone::ZoneType,
     },
@@ -3547,6 +3548,27 @@ fn dai_li_targets_same_land_twice_then_drains_for_creatures_with_counters() {
 }
 
 #[test]
+fn dai_li_agents_can_earthbend_two_distinct_lands() {
+    let mut s = combat_priority_setup(&["Dai Li Agents"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let swamp = s.force_permanent_on_battlefield(0, "Swamp");
+    cast(&mut s, "Dai Li Agents");
+    for land in [swamp, forest] {
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(land)));
+    }
+    settle(&mut s);
+    for land in [swamp, forest] {
+        let characteristics = s.game().characteristics(land);
+        assert!(characteristics.is_animated);
+        assert!(characteristics.types.is_land());
+        assert!(characteristics.types.is_creature());
+        assert_eq!(counters(&s, land), 1);
+    }
+}
+
+#[test]
 fn precision_has_a_real_four_mana_alternative() {
     let mut s = five_color_setup(&["Deadly Precision", "Callous Inspector"]);
     let victim = play_and_settle(&mut s, "Callous Inspector");
@@ -5683,6 +5705,44 @@ fn flexible_waterbender_sets_base_pt_under_counters_until_end_of_turn() {
 }
 
 #[test]
+fn flexible_waterbender_can_pay_with_mana_taps_or_both() {
+    for used_lands in [0, 2, 3] {
+        let mut s = five_color_unfunded_setup(&[
+            "Flexible Waterbender",
+            "Prophetic Prism",
+            "Swiftfoot Boots",
+        ]);
+        s.game_mut().skip_trivial = true;
+        s.allow_priority_floats();
+        s.force_permanent_on_battlefield(1, "Mountain");
+        let bender = s.force_permanent_on_battlefield(0, "Flexible Waterbender");
+        force_lands(&mut s, 0, "Island", used_lands);
+        let lands = s.battlefield_permanents_named(0, "Island");
+        let helpers = (used_lands == 0).then(|| {
+            ["Prophetic Prism", "Swiftfoot Boots"]
+                .map(|name| s.force_permanent_on_battlefield(0, name))
+        });
+        activate(&mut s, bender, 0);
+        if used_lands < 3 && s.action_space().kind == ActionSpaceKind::Waterbend {
+            assert!(s.choose_waterbend_tap(bender));
+        }
+        for helper in helpers.into_iter().flatten() {
+            if s.action_space().kind == ActionSpaceKind::Waterbend {
+                assert!(s.choose_waterbend_tap(helper));
+            }
+            assert!(tapped(&s, helper));
+        }
+        if s.action_space().kind == ActionSpaceKind::Waterbend {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(bender).pt(), (5, 2));
+        assert_eq!(tapped(&s, bender), used_lands < 3);
+        assert!(lands.into_iter().all(|land| tapped(&s, land)));
+    }
+}
+
+#[test]
 fn turtle_duck_sets_base_power_and_gains_trample_until_end_of_turn() {
     let mut s = five_color_unfunded_setup(&["Turtle-Duck"]);
     let duck = s.force_permanent_on_battlefield(0, "Turtle-Duck");
@@ -6584,16 +6644,38 @@ fn the_mechanist_makes_clues_and_flies_them_until_end_of_turn() {
     assert!(s.choose_target(Target::Permanent(clue)));
     settle(&mut s);
     assert!(tapped(&s, mechanist));
-    assert!(is_creature(&s, clue));
-    assert_eq!(s.game().characteristics(clue).pt(), (3, 1));
+    let view = s.game().characteristics(clue);
+    assert!(view.types.is_artifact() && view.types.is_creature());
+    assert!(view.has_subtype("Clue") && view.has_subtype("Construct"));
+    assert_eq!(view.pt(), (3, 1));
     assert!(observed_keywords(&s, clue).has(Keyword::Flying));
     assert!(observed(&s, clue)
         .temp_subtypes
-        .contains(&"Construct".to_owned()));
+        .contains(&"Construct".into()));
 
     s.advance_to_active_step(1, StepKind::Main);
     assert!(!is_creature(&s, clue), "until end of turn");
     assert!(!observed_keywords(&s, clue).has(Keyword::Flying));
+}
+
+#[test]
+#[ignore = "MTG-767: animation keeps the token's prior creature type"]
+fn the_mechanist_replaces_the_creature_type_of_a_thopter() {
+    let mut s = combat_priority_setup(&["The Mechanist, Aerial Artisan"]);
+    let mechanist = s.force_permanent_on_battlefield(0, "The Mechanist, Aerial Artisan");
+    clear_summoning_sickness(&mut s, mechanist);
+    let thopter = s
+        .game_mut()
+        .create_token("token.thopter_1_1_c_flying", PlayerId(0))
+        .unwrap();
+    activate(&mut s, mechanist, 0);
+    settle(&mut s);
+    let view = s.game().characteristics(thopter);
+    assert!(view.types.is_artifact() && view.types.is_creature());
+    assert_eq!(view.pt(), (3, 1));
+    assert!(view.keywords.has(Keyword::Flying));
+    assert!(view.has_subtype("Construct"));
+    assert!(!view.has_subtype("Thopter"));
 }
 
 #[test]
@@ -6848,6 +6930,35 @@ fn katara_waterbends_x_to_set_your_creatures_base_pt() {
     assert!(!offers_ability(&mut s, katara, 0), "only during your turn");
 }
 
+#[test]
+fn katara_announces_x_before_paying_with_mana_and_artifact_taps() {
+    let mut s = five_color_unfunded_setup(&[
+        "Katara, Water Tribe's Hope",
+        "Prophetic Prism",
+        "Swiftfoot Boots",
+    ]);
+    s.game_mut().skip_trivial = true;
+    s.allow_priority_floats();
+    s.force_permanent_on_battlefield(1, "Mountain");
+    let katara = s.force_permanent_on_battlefield(0, "Katara, Water Tribe's Hope");
+    let island = s.force_permanent_on_battlefield(0, "Island");
+    let helpers = ["Prophetic Prism", "Swiftfoot Boots"]
+        .map(|name| s.force_permanent_on_battlefield(0, name));
+    activate(&mut s, katara, 0);
+    choose_mode(&mut s, 4);
+    for payer in [katara, helpers[0], helpers[1]] {
+        if s.action_space().kind == ActionSpaceKind::Waterbend {
+            assert!(s.choose_waterbend_tap(payer));
+        }
+        assert!(tapped(&s, payer));
+    }
+    if s.action_space().kind == ActionSpaceKind::Waterbend {
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    }
+    settle(&mut s);
+    assert!(tapped(&s, island));
+    assert_eq!(s.game().characteristics(katara).pt(), (4, 4));
+}
 fn block_with(s: &mut Scenario, blocker: PermanentId, attacker: PermanentId) {
     s.advance_until(
         |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
@@ -6895,24 +7006,42 @@ fn razor_rings_gains_life_equal_to_excess_damage_to_a_creature_in_combat() {
     );
 }
 
+fn agni_kai_fight_setup(other_cards: &[&str]) -> (Scenario, PermanentId, PermanentId) {
+    let mut names = vec![
+        "The Last Agni Kai",
+        "Felidar Savior",
+        "Joined Researchers",
+        "Gray Ogre",
+    ];
+    names.extend_from_slice(other_cards);
+    let mut s = combat_priority_setup(&names);
+    let fighter = s.force_permanent_on_battlefield(0, "Felidar Savior");
+    let victim = s.force_permanent_on_battlefield(1, "Joined Researchers");
+    // Distinct legal targets keep both announced choices available.
+    for player in [0, 1] {
+        s.force_permanent_on_battlefield(player, "Gray Ogre");
+    }
+    add_counters(&mut s, fighter, CounterKind::PlusOnePlusOne, 3);
+    (s, fighter, victim)
+}
+
+fn cast_agni_kai(s: &mut Scenario, fighter: PermanentId, victim: PermanentId) {
+    s.set_player_mana_pool(0, "1R");
+    cast(s, "The Last Agni Kai");
+    pass_until(s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(fighter)));
+    assert!(s.choose_target(Target::Permanent(victim)));
+    settle(s);
+}
+
 #[test]
 fn the_last_agni_kai_adds_red_for_excess_fight_damage_and_keeps_red_mana() {
-    let mut s = five_color_unfunded_setup(&["The Last Agni Kai", "Gray Ogre", "Wind Drake"]);
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let drake = s.force_permanent_on_battlefield(1, "Wind Drake");
-    add_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 3);
-    s.set_player_mana_pool(0, "1R");
-    cast(&mut s, "The Last Agni Kai");
-    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert!(s.choose_target(Target::Permanent(ogre)));
-    assert!(s.choose_target(Target::Permanent(drake)));
-    settle(&mut s);
-    assert!(s.game().state.permanents[drake].is_none());
-    assert_eq!(
-        s.game().state.permanents[ogre].as_ref().unwrap().damage,
-        2,
-        "the drake fights back"
-    );
+    let (mut s, fighter, victim) = agni_kai_fight_setup(&[]);
+    let prey = card_of(&s, victim);
+    cast_agni_kai(&mut s, fighter, victim);
+    s.assert_life(0, 25);
+    assert_eq!(zone_of(&s, prey), Some(ZoneType::Graveyard));
+    assert_eq!(permanent(&s, fighter).damage, 2, "the creature fights back");
     assert_eq!(*pool(&s), Mana::parse("RRR"), "5 power - 2 lethal");
 
     s.set_player_mana_pool(0, "RRRG");
@@ -6920,6 +7049,41 @@ fn the_last_agni_kai_adds_red_for_excess_fight_damage_and_keeps_red_mana() {
     assert_eq!(*pool(&s), Mana::parse("RRR"), "green is lost");
     s.advance_to_active_step(1, StepKind::Upkeep);
     assert_eq!(pool(&s).total(), 0, "the effect ends with the turn");
+}
+
+#[test]
+fn the_last_agni_kai_adds_no_mana_for_fully_prevented_damage() {
+    let (mut s, fighter, victim) = agni_kai_fight_setup(&["Crystal Barricade"]);
+    s.force_permanent_on_battlefield(1, "Crystal Barricade");
+    cast_agni_kai(&mut s, fighter, victim);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(0, 20);
+    assert_eq!(permanent(&s, victim).damage, 0);
+    assert_eq!(pool(&s).total(), 0);
+}
+
+#[test]
+fn the_last_agni_kai_counts_only_damage_after_partial_prevention() {
+    let (mut s, fighter, victim) = agni_kai_fight_setup(&["Daunting Defender"]);
+    s.force_permanent_on_battlefield(1, "Daunting Defender");
+    let prey = card_of(&s, victim);
+    cast_agni_kai(&mut s, fighter, victim);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(0, 24);
+    assert_eq!(zone_of(&s, prey), Some(ZoneType::Graveyard));
+    assert_eq!(*pool(&s), Mana::parse("RR"));
+}
+
+#[test]
+fn the_last_agni_kai_counts_doubled_fight_damage() {
+    let (mut s, fighter, victim) = agni_kai_fight_setup(&["Twinflame Tyrant"]);
+    s.force_permanent_on_battlefield(0, "Twinflame Tyrant");
+    let prey = card_of(&s, victim);
+    cast_agni_kai(&mut s, fighter, victim);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(0, 30);
+    assert_eq!(zone_of(&s, prey), Some(ZoneType::Graveyard));
+    assert_eq!(*pool(&s), Mana::parse("RRRRRRRR"));
 }
 
 #[test]
@@ -7577,6 +7741,37 @@ fn spirit_water_revival_waterbends_its_additional_cost() {
     assert_ne!(zone_of(&s, binned), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, second), Some(ZoneType::Exile));
     assert!(s.game().has_no_maximum_hand_size_effect(PlayerId(0)));
+}
+
+#[test]
+fn spirit_water_revival_reduces_both_ordinary_mana_and_waterbend() {
+    let mut s =
+        five_color_unfunded_setup(&["Spirit Water Revival", "Archmage of Runes", "Gray Ogre"]);
+    s.game_mut().skip_trivial = true;
+    for _ in 0..2 {
+        let reducer = s.force_permanent_on_battlefield(0, "Archmage of Runes");
+        s.game_mut().state.permanents[reducer]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+    }
+    let helper = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    force_lands(&mut s, 0, "Island", 6);
+    let lands = s.battlefield_permanents_named(0, "Island");
+    let before = s.zone_size(0, ZoneType::Hand);
+    cast(&mut s, "Spirit Water Revival");
+    choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+    if s.action_space().kind == ActionSpaceKind::Waterbend {
+        assert!(s.choose_waterbend_tap(helper));
+    }
+    if s.action_space().kind == ActionSpaceKind::Waterbend {
+        choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+    }
+    settle(&mut s);
+    assert!(tapped(&s, helper));
+    assert!(lands.into_iter().all(|land| tapped(&s, land)));
+    // Seven from the waterbent spell and one from each Archmage.
+    s.assert_zone_size(0, ZoneType::Hand, before + 9);
 }
 
 #[test]
@@ -11375,7 +11570,6 @@ fn cr_401_5_yue_cast_keeps_the_next_top_hidden_through_sacrifice() {
         command_id: "wrong-cast-object".into(),
         expected_revision: frame.revision,
         offer_id: frame.offers[index].id.0,
-        answers: Vec::new(),
         object_preconditions: vec![ObjectCandidateAddress {
             decision_fingerprint: frame.fingerprint,
             offer_id: frame.offers[index].id.0,
@@ -11984,7 +12178,6 @@ fn revised_forty_card_deck_completes_and_replays_every_command_exactly() {
                     command_id: format!("etu88-{step}"),
                     expected_revision: frame.revision,
                     offer_id: frame.offers[i].id.0,
-                    answers: vec![],
                     object_preconditions: vec![],
                 };
                 game.execute_semantic_command(&command).unwrap();
@@ -12325,6 +12518,32 @@ fn benevolent_river_spirit_requires_waterbend_five_and_scries_on_entry() {
     let permanent = permanent_named(&s, "Benevolent River Spirit");
     assert!(keywords(&s, permanent).has(Keyword::Flying));
     assert!(current_object(&s, spirit).ward().is_some());
+}
+
+#[test]
+fn benevolent_river_spirit_combines_islands_and_artifacts_for_its_cost() {
+    let artifacts = ["Prophetic Prism", "Swiftfoot Boots", "Crystal Barricade"];
+    let mut names = artifacts.to_vec();
+    names.push("Benevolent River Spirit");
+    let mut s = five_color_unfunded_setup(&names);
+    s.game_mut().skip_trivial = true;
+    let helpers = artifacts.map(|name| s.force_permanent_on_battlefield(0, name));
+    force_lands(&mut s, 0, "Island", 4);
+    let lands = s.battlefield_permanents_named(0, "Island");
+    cast(&mut s, "Benevolent River Spirit");
+    for helper in helpers {
+        if s.action_space().kind == ActionSpaceKind::Waterbend {
+            assert!(s.choose_waterbend_tap(helper));
+        }
+        assert!(tapped(&s, helper));
+    }
+    if s.action_space().kind == ActionSpaceKind::Waterbend {
+        choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+    }
+    settle(&mut s);
+    let spirit = permanent_named(&s, "Benevolent River Spirit");
+    assert!(!tapped(&s, spirit));
+    assert!(lands.into_iter().all(|land| tapped(&s, land)));
 }
 
 /// "They" is the caster, whichever player that is; creature spells do not
@@ -12866,12 +13085,9 @@ fn assert_unavailable_wan_x_unchanged(s: &mut Scenario, values: &[usize]) {
     let command = offers
         .decode(&DecisionSubmission {
             offer_id: offers.projection().offers[0].id,
-            answers: vec![],
         })
         .unwrap();
-    let AtomicCommand::SearchAction { binding, .. } = command else {
-        panic!("expected action-aligned command");
-    };
+    let AtomicCommand::SearchAction { binding, .. } = command;
     let player = s.action_space().player.unwrap();
     let before = witness(s.game());
     for &mode in values {
@@ -14185,6 +14401,30 @@ fn destined_confrontation_each_player_keeps_total_power_four() {
     assert!(s.battlefield_permanents_named(1, "Craw Wurm").is_empty());
 }
 
+#[test]
+fn destined_confrontation_sacrifices_the_unchosen_creatures() {
+    let mut s = combat_priority_setup(&["Destined Confrontation", "Gray Ogre", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let keep = [0, 1].map(|seat| s.force_permanent_on_battlefield(seat, "Gray Ogre"));
+    let sacrifice = [0, 1].map(|seat| s.force_permanent_on_battlefield(seat, "Hill Giant"));
+    let discarded = sacrifice.map(|permanent| card_of(&s, permanent));
+    cast(&mut s, "Destined Confrontation");
+    for (seat, creature) in keep.into_iter().enumerate() {
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        assert_eq!(s.action_space().player, Some(PlayerId(seat)));
+        let object = card_of(&s, creature);
+        select_card(&mut s, object);
+    }
+    settle(&mut s);
+    for (seat, card) in discarded.into_iter().enumerate() {
+        assert_eq!(
+            s.battlefield_permanents_named(seat, "Gray Ogre"),
+            [keep[seat]]
+        );
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+}
+
 /// The budget is the signed total of the picks so far: after negative-power
 /// Loot, Craw Wurm fits (-2 + 6 = 4). Finishing after Loot sacrifices the
 /// Wurm; either way the opponent chooses before anything is sacrificed.
@@ -15006,6 +15246,58 @@ fn boiling_rock_rioter_exiles_with_itself_and_casts_your_exiled_allies() {
     assert_eq!(zone_of(&s, theirs), Some(ZoneType::Exile));
 }
 
+#[test]
+fn boiling_rock_rioter_pays_for_the_only_eligible_ally_with_firebending() {
+    let mut s = five_color_unfunded_setup(&[
+        "Boiling Rock Rioter",
+        "Earth Kingdom Protectors",
+        "Avatar Enthusiasts",
+        "Gray Ogre",
+        "Glider Kids",
+    ]);
+    s.game_mut().skip_trivial = true;
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.allow_priority_floats();
+    let plains = [(); 2].map(|_| s.force_permanent_on_battlefield(0, "Plains"));
+    let rioter = s.force_permanent_on_battlefield(0, "Boiling Rock Rioter");
+    clear_summoning_sickness(&mut s, rioter);
+    let eligible = plant_in_graveyard(&mut s, 0, "Avatar Enthusiasts");
+    let non_ally = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let not_owned = plant_in_graveyard(&mut s, 1, "Glider Kids");
+    for card in [eligible, non_ally, not_owned] {
+        let payer = s.force_permanent_on_battlefield(0, "Earth Kingdom Protectors");
+        activate(&mut s, rioter, 0);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::GraveyardCard(now(&s, card))));
+        }
+        let payer_card = card_of(&s, payer);
+        select_card(&mut s, payer_card);
+        settle(&mut s);
+        assert!(tapped(&s, payer));
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, rioter);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    let cast_trigger = offer_labels(&s)
+        .iter()
+        .position(|label| label.contains("exile"))
+        .expect("put the linked cast trigger on the stack first");
+    s.step_action(cast_trigger);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert_eq!(offered_cards(&s), [now(&s, eligible)]);
+    select_card(&mut s, eligible);
+    settle(&mut s);
+    assert!(plains.into_iter().all(|land| tapped(&s, land)));
+    assert_eq!(zone_of(&s, eligible), Some(ZoneType::Battlefield));
+    for card in [non_ally, not_owned] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 17);
+}
+
 // ---------------------------------------------------------------------------
 // T6: Sagas (CR 714) and transforming double-faced cards (CR 712).
 
@@ -15143,7 +15435,6 @@ fn leaves_from_the_vine_counter_choices_keep_both_targets_in_one_event() {
                 command_id: format!("leaves-counter-{mode}-{index}"),
                 expected_revision: frame.revision,
                 offer_id: frame.offers[action].id.0,
-                answers: vec![],
                 object_preconditions: vec![],
             };
             let mut replay = game.clone();
@@ -17345,11 +17636,7 @@ fn secret_of_bloodbending_controls_only_the_next_combat_in_either_seat() {
             Some(PlayerId(victim))
         );
         assert_eq!(
-            s.game()
-                .structured_attacker_offers()
-                .unwrap()
-                .projection()
-                .actor,
+            s.game().semantic_decision_frame().unwrap().actor,
             caster as u8
         );
         choose(&mut s, |a| {
@@ -17512,7 +17799,6 @@ fn secret_of_bloodbending_delegated_spell_uses_victims_mana_and_replays_atomical
         command_id: "delegated-cast".into(),
         expected_revision: frame.revision,
         offer_id: frame.offers[action].id.0,
-        answers: vec![],
         object_preconditions: vec![],
     };
     let mut replay = s.game().clone();
@@ -17844,7 +18130,6 @@ fn combustion_man_uses_departed_source_power_across_a_choice_and_reentry() {
         command_id: "departed-power".into(),
         expected_revision: frame.revision,
         offer_id: frame.offers[index].id.0,
-        answers: vec![],
         object_preconditions: vec![],
     };
     s.game_mut().execute_semantic_command(&command).unwrap();
@@ -17939,7 +18224,6 @@ fn doubled_battle_fan_tokens_offer_either_attachment_without_an_implicit_choice(
             command_id: format!("fan-attach-{}", object.slot()),
             expected_revision: frame.revision,
             offer_id: frame.offers[action].id.0,
-            answers: vec![],
             object_preconditions: vec![],
         };
         branch.execute_semantic_command(&command).unwrap();

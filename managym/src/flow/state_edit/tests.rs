@@ -1143,3 +1143,58 @@ fn scalar_edits_preserve_turn_facts_and_validate_the_entire_batch() {
         .0
         .contains("phased out"));
 }
+
+#[test]
+fn card_edits_move_a_known_library_card_to_hand_or_graveyard() {
+    use super::CardDestination;
+
+    let mut game = game();
+    let top = game.state.zones.top(ZoneType::Library, HERO).unwrap();
+    let card = game.state.card_of(top).unwrap();
+    let definition = game.state[top].definition_id;
+    let name = game.state[top].name.clone();
+    game.state
+        .known_library_mut(HERO)
+        .public
+        .insert(0, definition);
+    let mut to_hand = game.clone();
+    let edit = |to| MoveCard {
+        player: HERO.0,
+        name: name.clone(),
+        zone: Some(SourceZone::Library),
+        to,
+    };
+    // Request the marked card by leaving only one copy of its name in the
+    // library. The edit prefers unmarked copies when there is a choice.
+    let matching = game
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, HERO)
+        .iter()
+        .filter(|&&object| game.state[object].definition_id == definition)
+        .count();
+    for _ in 1..matching {
+        game.edit_game_state(&[edit(CardDestination::Graveyard)])
+            .unwrap();
+        to_hand
+            .edit_game_state(&[edit(CardDestination::Graveyard)])
+            .unwrap();
+    }
+    game.edit_game_state(&[edit(CardDestination::Graveyard)])
+        .unwrap();
+    to_hand
+        .edit_game_state(&[edit(CardDestination::Hand)])
+        .unwrap();
+    assert_eq!(
+        game.state.zones.zone_of(game.state.object_of(card)),
+        Some(ZoneType::Graveyard)
+    );
+    assert_eq!(
+        to_hand.state.zones.zone_of(to_hand.state.object_of(card)),
+        Some(ZoneType::Hand)
+    );
+    assert!(!game.state.players[HERO.0]
+        .known_hand
+        .contains_key(&definition));
+    assert_eq!(to_hand.state.players[HERO.0].known_hand[&definition], 1);
+}

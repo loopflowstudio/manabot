@@ -1,3 +1,4 @@
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::{
     ability::{Ability, Effect, LibraryEnd, ObjectSelector, TriggerCondition, TriggerSubject},
     card::{CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics},
@@ -68,7 +69,6 @@ fn vile_entomber() -> CardDefinition {
 }
 
 fn carth_the_lion() -> CardDefinition {
-    use managym_state::card::StaticAbility;
     let planeswalker = CardPredicate::card_type(CardType::Planeswalker);
     let text_box = "Whenever Carth enters or a planeswalker you control dies, look at the top seven cards of your library. You may reveal a planeswalker card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.\nPlaneswalkers' loyalty abilities you activate cost an additional [+1] to activate.";
     CardDefinition {
@@ -82,14 +82,16 @@ fn carth_the_lion() -> CardDefinition {
             subtypes: vec!["Human".into(), "Warrior".into()],
             power: Some(3),
             toughness: Some(5),
-            statics: vec![StaticAbility::LoyaltyAbilitiesCostAdditional(1)],
+            statics: vec![CostModification::loyalty(
+                CostSubject::activated(planeswalker.clone()),
+                1,
+            )
+            .into()],
             abilities: [
                 TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                TriggerCondition::Dies {
-                    subject: TriggerSubject::you_control(planeswalker.clone()),
-                },
+                TriggerCondition::dies(TriggerSubject::you_control(planeswalker.clone())),
             ]
             .into_iter()
             .map(|condition| Ability::Triggered {

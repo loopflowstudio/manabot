@@ -91,6 +91,10 @@ pub struct PlayerData {
     /// No maximum hand size for the rest of the game (Spirit Water Revival).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_maximum_hand_size: bool,
+    /// The enduring story designation (CR 702.195a), held for the rest of
+    /// the game.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub enduring_story: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hexproof: bool,
     pub known_hand: BTreeMap<u32, u32>,
@@ -1624,6 +1628,7 @@ impl Observation {
             // A later "maximum hand size is N" overrides an earlier record.
             no_maximum_hand_size: game.has_no_maximum_hand_size_effect(player)
                 && game.maximum_hand_size(player).is_none(),
+            enduring_story: game.state.players[player.0].enduring_story,
             known_library: viewer
                 .into_iter()
                 .flat_map(|viewer| game.library_facts(player, viewer))
@@ -1742,6 +1747,7 @@ impl Observation {
         let ids = sides
             .into_iter()
             .flat_map(|player| game.iter_battlefield_including_phased_out(player));
+        let _scan = game.board_scan();
         for (perm_id, characteristics) in game.characteristics_many(ids) {
             let permanent = game.state.permanents[perm_id].as_ref().unwrap();
             self.add_permanent(game, perm_id, permanent, &characteristics, viewer);
@@ -1886,18 +1892,13 @@ impl Observation {
                     _ => None,
                 }
             }),
-            blocking: (!permanent.attacking)
-                .then(|| game.state.combat.as_ref())
-                .flatten()
-                .filter(|combat| !combat.attacker_to_blockers.is_empty())
-                .and_then(|combat| {
-                    combat
-                        .attacker_to_blockers
-                        .iter()
-                        .find(|(_, blockers)| blockers.contains(&perm_id))
-                        .and_then(|(attacker, _)| game.state.permanents[*attacker].as_ref())
-                        .map(|attacker| attacker.id.0 as i32)
-                }),
+            blocking: if permanent.attacking {
+                None
+            } else {
+                game.attacker_blocked_by(perm_id)
+                    .and_then(|attacker| game.state.permanents[attacker].as_ref())
+                    .map(|attacker| attacker.id.0 as i32)
+            },
             hexproof_from: characteristics
                 .static_abilities
                 .iter()
@@ -2483,6 +2484,8 @@ impl Observation {
             // activation is its stack row and the player's turn-state count.
             GameEvent::CardDrawn { .. }
             | GameEvent::LoyaltyAbilityActivated { .. }
+            | GameEvent::AbilityActivated { .. }
+            | GameEvent::DeathBatch { .. }
             | GameEvent::PermanentTapped { .. }
             | GameEvent::PermanentUntapped { .. }
             | GameEvent::PermanentTransformed { .. }
@@ -2503,7 +2506,7 @@ impl Observation {
             | GameEvent::Proliferated { .. }
             | GameEvent::Surveilled { .. }
             | GameEvent::AttackersDeclared { .. }
-            | GameEvent::BlocksAssigned { .. }
+            | GameEvent::BlocksAssigned(_)
             | GameEvent::CardCycled { .. }
             | GameEvent::Crews { .. }
             | GameEvent::StepStarted { .. } => Vec::new(),

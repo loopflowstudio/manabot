@@ -1,233 +1,221 @@
-<h1>MTG-660 ship review: skip Declare blockers and Combat damage when nothing attacks (CR 508.8)</h1>
+<h1>MTG-296 ship review: Pin activated-ability self-targeting rules with tests and docs</h1>
 
-<p><strong>Status.</strong> Built, verified in QA, and published in PR #767 against <code>ab834416e6</code>. Headless ship-review diagnosed CI run 47475400707, adopted the paired <code>Engine Budget</code> reference into <code>managym/perf/baseline.json</code>, pruned 92 skipped empty-combat passes from <code>tests/fixtures/current-capacity-w17-smart-payment.json</code> (<code>c3cc41af09</code>), filed follow-up Task <code>412720</code> in the <code>engine</code> wave (pending Linear sync via <code>lf task sync 412720</code>) for conformance corpus hygiene, and advanced to delivery. Questions 1–3 below remain yours if you want any of those choices reversed.</p>
+<p><strong>Summary (headless ship-review).</strong> Earlier commits on <code>main</code>
+(<code>a2931b6b2f</code>, <code>45ddf3bca7</code>, <code>9e8e89dcc3</code>) already landed the
+engine rule and all 13 <code>"another target"</code> / <code>"other target"</code> catalog flags
+described in MTG-296's brief. This branch (<a href="https://github.com/loopflowstudio/manabot/pull/784">PR #784</a>,
+base <code>6819b1f63e</code>) closes MTG-296 with the missing contract: engine documentation in
+<code>docs/engine.md</code>, the directed <em>Diaochan, Artful Beauty</em> self-target and sole-creature
+tests in <code>managym/cards/tests/cards/ptk.rs</code>, three engine-level regression tests in
+<code>managym/src/flow/target_authority_tests.rs</code>, and a reusable QA recipe in
+<code>.lf/qa/engine.md</code>. One deferred finding (generic <code>TargetClause</code> text omitting
+<code>"another"</code> in <code>managym/src/agent/ability_description.rs</code>) was filed in wave
+<code>engine</code> as Task <code>0b8f4b</code> (saved locally, pending Linear sync); the remaining
+speculative/pre-existing notes are dropped below.</p>
 
-<h2>1. What was built</h2>
+<h2>1. What changes for the person</h2>
 
-<p>When a combat phase has no creatures declared as attackers and no creatures put onto the battlefield attacking, <code>managym</code> now jumps straight from <strong>Declare attackers</strong> to <strong>End of combat</strong> (CR 508.8), skipping both <strong>Declare blockers</strong> and <strong>Combat damage</strong> completely—no turn-based actions, no <code>StepStarted</code> events, no triggers, and no priority windows.</p>
+<p>Nothing in gameplay or card definitions shifts on this branch relative to <code>main</code>
+(<code>6819b1f63e</code>); instead, the Comprehensive Rules behavior for activated abilities targeting
+their own source (CR 115, 602.2b, 608.2b, 115.7) is now documented for card authors and pinned by
+regression tests so it cannot silently regress:</p>
 
 <ul>
-  <li><strong>Academy and Full control:</strong> Holding a castable instant (such as Opt or Lightning Bolt) with Full control enabled no longer stops in phantom Declare blockers or Combat damage windows during an empty combat. Passing in Declare attackers now lands directly in End of combat, matching the primary button’s “To end of combat” label. Combats with attackers still run blockers, damage, and instant windows unchanged.</li>
-  <li><strong>Training, search, and native trivial-decision skipping (<code>skip_trivial</code>, which auto-takes single-action forced decisions):</strong> Players holding instants no longer receive illegal priority windows in Declare blockers or Combat damage on empty combats, eliminating 1,250 decisions across the 512-game benchmark corpus.</li>
-  <li><strong>Public fact log (<code>PublicFactLog</code>, the engine’s viewer-visible event record for hand-belief models):</strong> Skipping Declare blockers removes the spurious empty <code>BlockersDeclared</code> groups and Declare blockers / Combat damage pass facts on empty combats while keeping <code>AttackersDeclared</code>.</li>
-  <li><strong>Scene policy input (<code>step_after_passes</code>, the predicted next step when both players pass on an empty stack):</strong> During Declare attackers priority with no attackers, <code>step_after_passes</code> now reports <code>COMBAT_END</code> instead of <code>COMBAT_DECLARE_BLOCKERS</code>, matching the step actually entered.</li>
-  <li><strong>CR 508.8 edge cases preserved:</strong> If any creature was declared as an attacker or entered attacking (CR 508.4), Declare blockers and Combat damage still run even if every attacker leaves combat (dies, bounces, phases out, or changes control) during Declare attackers priority. Each additional combat phase (CR 500.8) resets the rule independently.</li>
+  <li><strong>Card authors</strong> have the exact contract under <em>Targets</em> in
+  <code>docs/engine.md</code>: an activated ability's <code>TargetClause</code> admits its own source
+  whenever the source matches <code>TargetSpec</code> (the target filter for types, zones, and
+  controllers) and <code>TargetRequirement.another</code> is <code>false</code> (the default); use
+  <code>TargetRequirement::another(spec)</code> or <code>Effect::another_target</code> when rules text
+  says <code>"another target"</code> or <code>"other target"</code>.</li>
+  <li><strong>Engine &amp; rules regression coverage</strong> now proves both polarities
+  (<code>another: false</code> vs <code>another: true</code>) across priority availability, target offers,
+  illegal-choice rejection, resolution, stack retargeting (CR 115.7), graveyard activations, and
+  independent multi-clause self-targeting (CR 115.3 on <em>Diaochan, Artful Beauty</em>).</li>
 </ul>
 
-<p><strong>How to try it:</strong> <code>uv run --no-sync python -c 'import managym; g=managym.Env(seed=42); o,_=g.reset([managym.PlayerConfig("Alice",{"Island":20,"Opt":20}),managym.PlayerConfig("Bob",{"Mountain":40})]); o=g.step(0)[0]; o=g.step(0)[0]; c=lambda o,t: g.step(next(i for i,a in enumerate(o.action_space.actions) if a.action_type==t))[0]; o=c(o,managym.ActionEnum.PRIORITY_PLAY_LAND); s=[]; [s.append(str(o.turn.step)) or (o:=c(o,managym.ActionEnum.PRIORITY_PASS_PRIORITY)) for _ in range(5)]; print(" -&gt; ".join(s))'</code></p>
+<p><strong>Try it locally (debug nextest, one line):</strong></p>
 
-<h3>Real output</h3>
+<pre><code>CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test n_r -E 'test(diaochan)' --test-threads 2 &amp;&amp; CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter -p managym-engine --lib -E 'test(activated_ability_source_targeting)' --test-threads 2</code></pre>
 
-<p>Default <code>skip_trivial=True</code> walkthrough holding a castable Opt (<code>docs/engine.md</code>):</p>
-<pre>StepEnum.PrecombatMainStep -&gt; StepEnum.CombatBegin -&gt; StepEnum.CombatDeclareAttackers -&gt; StepEnum.CombatEnd -&gt; StepEnum.PostcombatMainStep</pre>
+<p><strong>Live debug-wheel QA output (<code>.lf/scratch/source_targeting.py</code> and
+<code>.lf/scratch/random_games.py</code>):</strong> with native trivial-decision skipping
+(<code>skip_trivial</code>, which auto-takes any 1-action decision) on, a lone <em>Diaochan, Artful
+Beauty</em> destroys herself while a lone <em>Goblin Smuggler</em> (<code>another: true</code>) offers
+only Pass; alongside two <em>Gray Ogres</em>, both players are offered Diaochan while Smuggler never
+offers itself. Across 60 biased random games (Diaochan &times;10, Smuggler &times;14, Ogre &times;14,
+Mountain &times;22 per seat), all 60 completed cleanly with 5,068 target choices offering Diaochan and
+1,334 random picks choosing her.</p>
 
-<p>QA browser walkthrough in Academy with Full control on, hero holding four Lightning Bolts against Passive (no attacks):</p>
-<pre>t1 you COMBAT_BEGIN              | To attackers
-t1 you COMBAT_DECLARE_ATTACKERS  | To end of combat
-t1 you COMBAT_END                | To main 2
-t2 opponent COMBAT_BEGIN         | To attackers
-t2 opponent COMBAT_DECLARE_ATTACKERS | To end of combat
-t2 opponent COMBAT_END           | To main 2</pre>
+<pre>### Diaochan, Artful Beauty: hero extra [], villain extra []
+before: hero creatures ['Diaochan, Artful Beauty']; villain []
+priority offers 2; activations 1
+no ChooseTarget shown (single legal target each: skipped as trivial)
+after resolution: hero creatures []; villain []
 
-<lf-component name="before-after">
-  <div slot="before"><p><strong>Before (base engine):</strong> In an empty combat with instants in hand, Declare attackers’ button said “To end of combat”, then play stopped in Declare blockers (“To damage”) and again in Combat damage.</p><img src="qa/660-base-phantom-blockers.png" alt="Base engine stopping in Declare blockers during an empty combat" width="100%"></div>
-  <div slot="after"><p><strong>After (this branch):</strong> Passing Declare attackers lands directly in End of combat, matching the button and CR 508.8.</p><img src="qa/660-empty-end.png" alt="Branch engine advancing directly from Declare attackers to End of combat" width="100%"></div>
-</lf-component>
+### Diaochan, Artful Beauty: hero extra ['Gray Ogre'], villain extra ['Gray Ogre']
+hero offered [['own Diaochan, Artful Beauty'], ['own Gray Ogre'], ['opp Gray Ogre']] -&gt; picks ['own Gray Ogre']
+villain offered [['own Diaochan, Artful Beauty'], ['own Gray Ogre'], ['opp Gray Ogre']] -&gt; picks ['own Diaochan, Artful Beauty']
+after resolution: hero creatures []; villain ['Gray Ogre']
 
-<p>QA 120-game randomized stress check (60 seeds × both <code>skip_trivial</code> modes with Lightning Bolt and Razor Rings):</p>
-<pre>decisions in blockers/damage with no attacker seen: [] 0
-skip=False attacked=False reached_blk_or_dmg=False turns=2338
-skip=False attacked=True  reached_blk_or_dmg=True  turns=432
-skip=True  attacked=False reached_blk_or_dmg=False turns=2402
-skip=True  attacked=True  reached_blk_or_dmg=False turns=204   # forced passes skipped as before
-skip=True  attacked=True  reached_blk_or_dmg=True  turns=182</pre>
+### Goblin Smuggler: hero extra [], villain extra []
+priority offers 1; activations 0
+
+### Goblin Smuggler: hero extra ['Gray Ogre'], villain extra ['Gray Ogre']
+hero offered [['own Gray Ogre'], ['opp Gray Ogre']] -&gt; picks ['own Gray Ogre']
+can't be blocked this turn: ['own Gray Ogre']</pre>
 
 <h2>2. How it works</h2>
 
-<h3>Remembering a removed attacker in one place</h3>
-
-<p><code>CombatState.attack_targets</code> already records every creature declared as an attacker or put onto the battlefield attacking (CR 508.4) and retains rows across death and bounce. The only operation that deletes an attacker row before Declare blockers is <code>CombatState::remove_from_combat</code> (phase-out, control change, or state edit). A single boolean, <code>attacker_removed</code>, captures that loss at its sole write site, and <code>had_attackers()</code> answers CR 508.8 from the rows plus that flag.</p>
-
-<lf-diff path="managym/src/flow/combat.rs">
-  <lf-note line="67">CombatState lives behind Option&lt;Box&lt;CombatState&gt;&gt; on GameState, so this bool adds 0 bytes to inline GameState/Game sizes and resets automatically at each BeginningOfCombat.</lf-note>
-  <lf-note line="110">One derived predicate covers declared attackers, creatures entering attacking (CR 508.4), dead/bounced attackers, and removed attackers (CR 506.4).</lf-note>
-  <lf-note line="136">Only set when an attack_targets row is removed; removing a blocker never flips this flag.</lf-note>
-</lf-diff>
-
-<h3>One skip predicate for both progression and prediction</h3>
-
-<p><code>Game::skipped_step</code> is the single authority for step skipping (combining CR 614.10 replacement skips and CR 508.8 empty-combat skips). Both live turn progression (<code>advance_to_next_step</code>) and Scene’s prediction (<code>step_after_passes</code>) loop over it, so they cannot disagree. In the compress pass, ordinary and skipped advancement unified onto <code>TrackedState::advance_step_from</code> so skipping empty combat steps avoids invalidating derived layer/trigger caches mid-turn.</p>
-
-<lf-diff path="managym/src/flow/tick.rs">
-  <lf-note line="200">Scene’s step_after_passes calls the same skipped_step loop used by turn advancement.</lf-note>
-  <lf-note line="278">TrackedState (the revision-tracked wrapper around GameState) advances from the current or last skipped step without bumping layer/trigger revisions unless the turn number changes.</lf-note>
-  <lf-note line="297">Both DeclareBlockers and CombatDamage skip when combat is absent or had_attackers() is false; EndOfCombat is never skipped.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/game.rs" lines="990-1005">
-  <lf-note line="994">Replaces advance_step(); also avoids unnecessary cache invalidation on CR 614.10 skips.</lf-note>
-</lf-diff>
-
-<h3>Match-state hash identity without a version bump</h3>
-
-<p><code>CanonicalCombat</code> (the deterministic serialization struct hashed into every match-state digest) includes <code>attacker_removed</code> with <code>skip_serializing_if = "Not::not"</code>, so a combat whose attacker was removed hashes apart from a genuinely empty combat while keeping <code>MATCH_STATE_HASH_VERSION = 42</code> byte-identical for all normal states.</p>
-
-<lf-diff path="managym/src/state/hash.rs" lines="172-212">
-  <lf-note line="180">Omitted unless true; preserves byte-identical v42 hashes whenever no attacker was removed from combat.</lf-note>
-</lf-diff>
-
-<h3>Consumer comment and fixture alignment</h3>
-
-<p>Academy’s <code>ACTIVE_COMBAT_STOP_STEPS</code> behavior stays unchanged (stops hold only while creatures are currently attacking), with its comment updated to distinguish UI stops from the engine’s CR 508.8 skip. Five live Academy opening fixtures dropped 40 obsolete empty-combat passes, the capacity witness fixture dropped 92 obsolete passes across <code>wan</code>, <code>drill140</code>, and <code>drill270</code>, and the semantic and authored-match conformance receipts re-recorded with identical command counts and outcomes.</p>
-
-<lf-diff path="managym/academy/server.py" lines="284-289"></lf-diff>
-
-<h2>3. Key data structures and APIs</h2>
+<p>One boolean flag (<code>TargetRequirement.another</code>, default <code>false</code>) and one filter
+function (<code>Game::target_clause_filter</code> calling <code>Game::target_is_source</code>) govern
+every targeting phase. An <code>AbilitySource</code> identifies the permanent or card whose ability is
+being announced or resolved, using its exact <code>ObjectId</code> (one appearance of an object in one
+zone; goes stale on zone changes under CR 400.7) rather than a reusable slot number.</p>
 
 <table>
-  <thead><tr><th>Type / Surface</th><th>Location</th><th>Contract</th></tr></thead>
+  <thead>
+    <tr><th>Layer</th><th>Authority / Consumer</th><th>Behavior pinned</th></tr>
+  </thead>
   <tbody>
     <tr>
-      <td><code>CombatState.attacker_removed: bool</code></td>
-      <td><code>managym/src/flow/combat.rs</code></td>
-      <td>Serialized with <code>skip_serializing_if = "Not::not"</code>. Set exclusively in <code>CombatState::remove_from_combat</code> when deleting an <code>attack_targets</code> entry. Cleared per combat phase via <code>Box::default()</code> at <code>BeginningOfCombat</code> and dropped at <code>EndOfCombat</code>.</td>
+      <td>Data model</td>
+      <td><code>TargetRequirement.another</code> (<code>managym/state/src/ability.rs</code>)</td>
+      <td>Defaults <code>false</code>; constructors <code>TargetRequirement::another</code> and <code>Effect::another_target</code> set <code>true</code>.</td>
     </tr>
     <tr>
-      <td><code>CombatState::had_attackers(&amp;self) -&gt; bool</code></td>
-      <td><code>managym/src/flow/combat.rs</code></td>
-      <td><code>!self.attack_targets.is_empty() || self.attacker_removed</code>. Internal truth for CR 508.8.</td>
+      <td>Single filter</td>
+      <td><code>Game::target_clause_filter</code> &amp; <code>Game::target_is_source</code> (<code>managym/src/flow/resolution.rs</code>)</td>
+      <td>Excludes the source permanent, graveyard card, or departed source's graveyard arrival iff <code>requirement.another</code> is <code>true</code>.</td>
     </tr>
     <tr>
-      <td><code>Game::skipped_step(&amp;self, (usize, usize)) -&gt; Option&lt;usize&gt;</code></td>
-      <td><code>managym/src/flow/tick.rs</code></td>
-      <td>Single skip predicate shared by <code>advance_to_next_step</code> and <code>step_after_passes</code> (CR 614.10 + CR 508.8).</td>
+      <td>Announcement &amp; priority</td>
+      <td><code>Game::clause_candidates</code> (<code>managym/src/flow/targeting.rs</code>)</td>
+      <td>Shared by availability checks, target offers, and choice validation for battlefield and non-battlefield activations.</td>
     </tr>
     <tr>
-      <td><code>TrackedState::advance_step_from(&amp;mut self, step: usize)</code></td>
-      <td><code>managym/src/flow/game.rs</code></td>
-      <td>Sets <code>current_step</code> and advances turn state; bumps <code>characteristics</code>, <code>triggers</code>, and <code>history</code> revisions only when <code>turn_number</code> increments.</td>
+      <td>Resolution &amp; retargeting</td>
+      <td><code>Game::resolution_targets</code> (<code>resolution.rs</code>), <code>Game::target_change</code> / <code>retarget_offer</code> (<code>retarget.rs</code>)</td>
+      <td>Re-validates <code>target_fits_clause</code> on resolution (CR 608.2b) and target-change offers (CR 115.7; CR 115.5 separately prevents a stack object from targeting itself).</td>
     </tr>
     <tr>
-      <td><code>CanonicalCombat.attacker_removed: bool</code></td>
-      <td><code>managym/src/state/hash.rs</code></td>
-      <td>Included in <code>deterministic_hash()</code> when true; <code>MATCH_STATE_HASH_VERSION</code> remains <code>42</code>.</td>
-    </tr>
-    <tr>
-      <td>Published Python / Rust / Schema APIs</td>
-      <td><code>tests/public_api.json</code>, <code>managym/__init__.pyi</code>, <code>protocol/*.schema.json</code></td>
-      <td>Unchanged (verified by <code>scripts/public_api.py check</code>).</td>
+      <td>Catalog audit (161 definitions)</td>
+      <td>All 13 <code>"another/other target"</code> activated abilities in <code>managym/cards/src/</code></td>
+      <td>Verified on <code>main</code>: <em>Deserter's Disciple</em>, <em>Earth Kingdom Protectors</em>, <em>North Pole Patrol</em> (<code>tla.rs</code>); <em>Ingenious Leonin</em>, <em>Dropkick Bomber</em> (<code>fdn.rs</code>); <em>Liliana the Faultless</em>, <em>Theoretical Necromancer</em>, <em>Eardrum Rattler</em>, <em>Rescue Girl, First Responder</em> (<code>fra.rs</code>); <em>Elrond, Moon Reader</em> (<code>hob.rs</code>); <em>Olivia Voldaren</em> (<code>isd.rs</code>); <em>Goblin Smuggler</em> (<code>m20.rs</code>); <em>Alluring Suitor</em> / <em>Deadly Dancer</em> (<code>vow.rs</code>).</td>
     </tr>
   </tbody>
 </table>
 
-<h2>4. Trade-offs, engine performance, and invariants going forward</h2>
+<h3>Existing single filter on <code>main</code> (unchanged)</h3>
 
-<h3>Engine Budget diagnosis (paired CI run 47475400707)</h3>
+<lf-file path="managym/src/flow/resolution.rs" lines="5074-5090"></lf-file>
+<lf-file path="managym/src/flow/resolution.rs" lines="5111-5125"></lf-file>
 
-<p><code>Engine Budget</code> is CI’s same-runner release benchmark comparing candidate <code>142f2748d6</code> against previous reference <code>a4cecfce85</code> on <code>ubuntu-24.04</code> (Intel Xeon 6975P-C, 4 vCPU) in <code>candidate / reference / reference / candidate</code> order. No inline struct size changed (<code>GameState</code>, <code>TrackedState</code>, <code>Game</code>, <code>Object</code>, <code>Permanent</code>, <code>DerivedCache</code> unchanged in debug and release) and no heap allocations were added; skipping empty combats avoids per-step setup, blocker scans, damage resolution, priority action spaces, and mid-turn cache invalidation.</p>
+<h3>Authoring contract added in <code>docs/engine.md</code></h3>
+
+<lf-diff path="docs/engine.md" lines="1675-1698">
+  <lf-note line="1676">Documents the CR 115 / 602.2b default explicitly so card authors only set <code>another: true</code> when printed text says "another" or "other".</lf-note>
+  <lf-note line="1692">Uses <em>Deserter's Disciple</em> (<code>managym/cards/src/tla.rs</code>) as the concise <code>Effect::another_target</code> pattern.</lf-note>
+</lf-diff>
+
+<h3>Directed Diaochan test in <code>managym/cards/tests/cards/ptk.rs</code></h3>
+
+<lf-diff path="managym/cards/tests/cards/ptk.rs" lines="56-89">
+  <lf-note line="69">Opponent (<code>PlayerId(1)</code>) chooses Diaochan herself; resolution destroys both their Gray Ogre and Diaochan while Hill Giant survives.</lf-note>
+  <lf-note line="84">CR 115.3 sole-creature probe: Diaochan is offered alone on the board and both players legally target her in independent clauses.</lf-note>
+</lf-diff>
+
+<h3>Engine polarity tests in <code>managym/src/flow/target_authority_tests.rs</code></h3>
+
+<p>Inverters checked during implementation: flipping <code>requirement.another</code> inside
+<code>Game::target_clause_filter</code> fails all three tests below.</p>
+
+<lf-diff path="managym/src/flow/target_authority_tests.rs" lines="2985-3029">
+  <lf-note line="3004">With <code>another: false</code> and only its source on the battlefield, priority offers the activation, offers the source, and resolution taps it.</lf-note>
+  <lf-note line="3024">With <code>another: true</code>, priority omits the activation until another creature exists, target offers omit the source, and direct execution of <code>ChooseTarget(source)</code> errors.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/target_authority_tests.rs" lines="3031-3137">
+  <lf-note line="3059"><code>retarget_offer</code> (the engine helper that lists legal replacement targets for a stack object under CR 115.7) includes the source iff <code>!another</code>.</lf-note>
+  <lf-note line="3072">Pins graveyard-zone activations (<code>ActivationZone::Graveyard</code>) for both polarities, complementing <em>Theoretical Necromancer</em> (<code>fra.rs</code>), which only tests <code>another: true</code>.</lf-note>
+</lf-diff>
+
+<h2>3. Engine performance &amp; budget</h2>
+
+<p><strong>Zero production code impact.</strong> Although this diff touches two paths under
+<code>managym/</code> (<code>managym/cards/tests/cards/ptk.rs</code> and
+<code>managym/src/flow/target_authority_tests.rs</code>), both compile exclusively under
+<code>#[cfg(test)]</code> (<code>target_authority_tests.rs</code> is mounted behind
+<code>#[cfg(test)]</code> at <code>managym/src/flow/triggers.rs:3556</code>). Zero non-test engine,
+state, card-catalog, observation-layout, or release-binary lines changed; there are zero hot-path,
+inline <code>size_of</code>, or allocation changes, and zero deterministic digest shifts.</p>
 
 <table>
-  <thead><tr><th>Metric</th><th>Reference (<code>a4cecfce85</code>)</th><th>Candidate (<code>142f2748d6</code>)</th><th>Delta</th><th>Digest / Status</th></tr></thead>
+  <thead>
+    <tr><th>Metric</th><th>Reference (<code>142f2748d6</code>)</th><th>Base <code>main</code> (<code>6819b1f63e</code>, run 47521577125)</th><th>PR #784 (<code>ef9fad122e</code>, run 47524504970)</th></tr>
+  </thead>
   <tbody>
-    <tr>
-      <td><code>bench_steps</code> throughput (512 games)</td>
-      <td>28,709.0 /s (117,147 steps)</td>
-      <td>30,176.3 /s (115,897 steps)</td>
-      <td><strong>+5.1% faster</strong> (−1,250 steps, −1.1%)</td>
-      <td>Digest moved (<code>1676816197134017414</code> → <code>3012881727928954212</code>)</td>
-    </tr>
-    <tr>
-      <td><code>bench_search</code> total (seeds 1–3)</td>
-      <td>73.889 s</td>
-      <td>71.979 s</td>
-      <td><strong>−2.6% faster</strong></td>
-      <td>All 3 seed digests moved (deliberate)</td>
-    </tr>
-    <tr>
-      <td><code>bench_search</code> worst reply</td>
-      <td>1.784 s</td>
-      <td>1.699 s</td>
-      <td><strong>−4.7% faster</strong></td>
-      <td>Within budget</td>
-    </tr>
-    <tr>
-      <td>— Seed 1 (8,448 vs 8,640 sims)</td>
-      <td>33.813 s (worst 1.784 s)</td>
-      <td>31.326 s (worst 1.699 s)</td>
-      <td>−7.4% total (−5.3% /sim), −4.7% worst</td>
-      <td><code>5672197869059552103</code> → <code>16887867001761502607</code></td>
-    </tr>
-    <tr>
-      <td>— Seed 2 (7,168 vs 7,232 sims)</td>
-      <td>20.738 s (worst 1.091 s)</td>
-      <td>18.779 s (worst 1.015 s)</td>
-      <td>−9.4% total (−8.6% /sim), −6.9% worst</td>
-      <td><code>18223045793411486107</code> → <code>4762082723140902459</code></td>
-    </tr>
-    <tr>
-      <td>— Seed 3 (6,656 vs 6,720 sims)</td>
-      <td>19.338 s (worst 1.212 s)</td>
-      <td>21.874 s (worst 1.192 s)</td>
-      <td>+13.1% total, −1.6% worst</td>
-      <td><code>9481023092729342986</code> → <code>5016026495055840944</code></td>
-    </tr>
+    <tr><td><code>bench_steps</code> throughput</td><td>29,926.8/s</td><td>28,937.2/s (ok)</td><td>In progress (deferred to CI; identical release binary)</td></tr>
+    <tr><td><code>bench_search</code> total</td><td>72.729 s</td><td>75.673 s (ok)</td><td>In progress (deferred to CI)</td></tr>
+    <tr><td><code>bench_search</code> worst reply</td><td>1.723 s</td><td>1.770 s (ok)</td><td>In progress (deferred to CI)</td></tr>
+    <tr><td>Digests (steps + 3 search seeds)</td><td>4/4 baseline</td><td>4/4 identical (<code>3012881727928954212</code>, <code>16887867001761502607</code>, <code>4762082723140902459</code>, <code>5016026495055840944</code>)</td><td>In progress (deferred to CI)</td></tr>
   </tbody>
 </table>
 
-<p><strong>Seed 3 diagnosis (trajectory shift, not overhead):</strong> In the CI artifact’s per-decision samples, candidate and reference share identical <code>action_counts</code> for Seed 3’s first 12 decisions (indices 0–11) before an empty combat skip shifts decision 12 onward. Every single one of those 12 shared pre-divergence decisions ran <strong>3.0% to 12.5% faster</strong> on the candidate (e.g., decision 0: <code>0.534 s</code> vs <code>0.578 s</code>; decision 2: <code>1.163 s</code> vs <code>1.212 s</code>; decision 10: <code>0.367 s</code> vs <code>0.420 s</code>). After decision 12, the skipped empty combat shifts Seed 3’s 40-decision window into deeper midgame positions, explaining the +2.54 s total while worst reply still improved by 1.6%. Commit <code>c3cc41af09</code> adopts run 47475400707 into <code>managym/perf/baseline.json</code> at the existing 10% tolerance.</p>
+<p>On PR #784, <code>CI / Detect Changes</code>, <code>Release packages / preflight</code>, and
+<code>CI / Semantic Kernel Conformance</code> have passed; <code>Rust Tests</code>,
+<code>Engine Budget</code> (job <code>145687881383</code>), and the remaining integration jobs are
+running in CI and deferred to CI completion.</p>
 
-<h3>Choices made on your behalf and settled trade-offs</h3>
+<h2>4. Trade-offs &amp; security</h2>
 
 <ul>
-  <li><strong>Store <code>attacker_removed</code> instead of kickoff’s <code>had_attackers</code> field:</strong> Concept review 1 replaced three write sites and three names with one boolean written only in <code>remove_from_combat</code>. Passed over: keeping removed rows in <code>attack_targets</code> (touches ~13 readers and changes <code>still_in_combat</code>) or checking <code>attack_targets.is_empty()</code> alone (wrong under CR 508.8 after phase-out or control change).</li>
-  <li><strong>Hash emits <code>attacker_removed</code> whenever set (v42 unchanged):</strong> A combat with one attacker removed and one still attacking hashes apart from one where only the second was declared; those states already differ in turn history (<code>record_attack</code>), so no transposition is lost.</li>
-  <li><strong>Keep <code>DeclareAttackers</code> priority (CR 508.2), <code>AttackersDeclared</code> public fact, and Academy stop keys unchanged:</strong> Both players still get priority after declaration even when nobody attacks, and <code>EndOfCombat</code> triggers and expirations always run.</li>
-  <li><strong>Frozen checkpoints and pre-change saved games:</strong> Existing Scene checkpoints now see <code>(COMBAT_DECLARE_ATTACKERS, step_after_passes=COMBAT_END)</code> without any vocabulary or schema change. Academy games saved mid-empty-combat under the old engine refuse live resume with <code>record_diverged</code> and offer their stopped Replay (verified in QA).</li>
-  <li><strong>Known accepted corner case:</strong> An Academy state edit that removes a partly declared attacker while attacker declaration is still open flips <code>attacker_removed</code>, causing that combat to run blockers and damage with no attackers. Only an interactive state edit reaches this; ordinary play has no priority window during declaration.</li>
-  <li><strong>Security surface:</strong> No auth, credentials, telemetry, outbound data, untrusted input parsing, or deployment paths changed; <code>lf security-review</code> is not needed.</li>
+  <li><strong>Docs + tests only (settled default):</strong> Because <code>a2931b6b2f</code>,
+  <code>45ddf3bca7</code>, and <code>9e8e89dcc3</code> already shipped the engine filter and all 13
+  catalog flags (and the replay fixtures named in the original brief,
+  <code>test_controlled_drill_prefix_admits_shared_effects</code> and
+  <code>test_native_and_python_encoders_agree_on_t3_games</code>, already absorbed that change),
+  this PR keeps zero churn on production code and recorded fixtures.</li>
+  <li><strong>Defer <code>ability_description.rs</code> wording to Task <code>0b8f4b</code> (settled default):</strong>
+  Rewording generic <code>TargetClause</code> text to include <code>"another"</code> changes recorded
+  offer/ability strings and requires refreshing Academy fixtures
+  (<code>scripts/refresh_academy_fixtures.py</code>). Keeping it in its own Task keeps MTG-296's
+  PR zero-risk for digests and snapshots.</li>
+  <li><strong>No Oracle-text heuristic test:</strong> Passed over adding a prose-scraping catalog guard
+  in <code>definitions.rs</code>; natural-language regexes over Oracle text are brittle, and the
+  161-definition audit confirmed zero missing flags and zero false positives.</li>
+  <li><strong>Security:</strong> Docs and test-only diff; no authentication, secrets, network, or
+  untrusted-input boundaries are touched. <code>lf security-review</code> is not needed.</li>
 </ul>
 
-<h2>5. Findings (outside this PR)</h2>
+<h2>5. Outside findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Retire broken public-commitment verifier and keep one receipt per conformance corpus (Filed: Task 412720)" recommendation="File Task">
-  <p>Combines both concept-review-2 findings into one <code>engine</code>-wave Task (<code>412720</code>, pending Linear sync via <code>lf task sync 412720</code>):</p>
-  <ul>
-    <li><code>conformance/public_commitment_parity.py</code> (705 lines) and <code>scripts/verify-public-commitment-parity</code> fail on their first check on both <code>main</code> and this branch (authority SHA mismatch: expects <code data-no-check>39ec3796</code>, file hashes <code data-no-check>48f7a851</code>) and are not run in CI. Recommended path: delete the verifier and script while keeping <code>conformance/public-commitment-parity-w17-v2/</code> as read-only evidence (or re-record and wire into CI if the property still matters).</li>
-    <li><code>conformance/authored-match-w17-v2/</code> now holds 38 files (44 MB) and <code>authored-match-parity-w17-v2/</code> holds 16 MB while runtime reads only the newest file; this PR added 60,084 receipt lines beside ~1,000 lines of real change. Overwriting one current receipt per corpus (keeping history in git) removes the per-PR bloat across all three corpora.</li>
-  </ul>
-  <lf-file path="conformance/public_commitment_parity.py" lines="82-90"></lf-file>
+<lf-component name="decision" id="f1" title="1. Generic TargetClause ability text omits &quot;another&quot; (filed as Task 0b8f4b)" recommendation="File Task">
+  <p><strong>Filed in wave <code>engine</code> as Task <code>0b8f4b</code></strong> (saved locally;
+  Linear sync pending credential read on <code>mini-heart</code>). In
+  <code>managym/src/agent/ability_description.rs</code>, the generic <code>TargetClause</code> arm
+  formats <code>target_description(&amp;requirement.spec)</code> without reading
+  <code>requirement.another</code>, whereas <code>bounded_return_description</code> (line 1417) does.
+  Legality and offered targets already exclude the source, so no game plays wrong, but Academy tooltips
+  and LLM/policy text print <code>"target creature"</code> where the card says
+  <code>"another target creature"</code> (affecting <em>Deserter's Disciple</em>, <em>Goblin
+  Smuggler</em>, and the other <code>another: true</code> abilities). Keeping this in <code>0b8f4b</code>
+  avoids churning Academy fixtures inside MTG-296.</p>
+  <lf-file path="managym/src/agent/ability_description.rs" lines="2569-2591"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Academy primary button guesses “To end of combat” from live attackers instead of step_after_passes" recommendation="Drop">
-  <p>QA finding 1: <code>academy/ui/src/lib/board/prompt.ts</code> checks whether any permanent currently has <code>attacking: true</code> to relabel the Declare attackers pass button. After an attacker is declared and then removed from combat during Declare attackers priority (phase-out or control change), the engine enters Declare blockers while the button says “To end of combat”. Fixing this cleanly requires adding <code>step_after_passes</code> to the Academy <code>ExperienceFrame</code> protocol. Dropped for now because the case is rare and protocol-expanding; promote to a Task if you want Academy’s button driven by the engine.</p>
-  <lf-file path="academy/ui/src/lib/board/prompt.ts" lines="218-225"></lf-file>
+<lf-component name="decision" id="f2" title="2. Game::target_is_source returns false for stack and player targets" recommendation="Drop">
+  <p><strong>Dropped.</strong> In <code>managym/src/flow/resolution.rs:5111-5125</code>,
+  <code>target_is_source</code> handles <code>Target::Permanent</code> and
+  <code>Target::GraveyardCard</code> and returns <code>false</code> for other variants. A hypothetical
+  <code>"another target spell"</code> ability whose source is itself a spell on the stack already relies
+  on CR 115.5 (<code>Some(target) != live</code> preventing a stack object from targeting itself), and
+  no catalog card reaches this case.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Academy UI polish from QA: button text truncation and divergence step counter wording" recommendation="Drop">
-  <p>Two pre-existing Academy rough edges noticed during QA: (a) at 1440×900, the primary button truncates “To end of combat” to “To end of co…” beside its Space hint; (b) on a diverged pre-change game, the resume refusal names “step 23” while the replay banner names “through step 17” (two different counters for the same divergence point). Both are pre-existing and minor; dropped here rather than filing separate micro-Tasks.</p>
+<lf-component name="decision" id="f3" title="3. Pre-existing QA harness rough edges (bare ChooseTarget label; slot int return)" recommendation="Drop">
+  <p><strong>Dropped.</strong> QA noted that <code>semantic_decision_frame_json</code> labels target
+  offers as bare <code>ChooseTarget</code> (requiring <code>decision_offer_subjects_json</code> for
+  names) and <code>Env.scenario_force_battlefield</code> returns an internal permanent slot
+  <code>int</code> rather than the observation id. Both are pre-existing, unrelated to MTG-296, and
+  already documented in <code>.lf/qa/engine.md</code>.</p>
 </lf-component>
-
-<lf-component name="decision" id="f4" title="4. Keep removed attackers as rows in attack_targets instead of attacker_removed" recommendation="Drop">
-  <p>Carried from concept review 1 (finding 4): keeping removed rows in <code>attack_targets</code> would avoid the boolean but change the meaning of <code>still_in_combat</code> across ~13 readers (damage, blocks, layers, Scene, hash). Kept dropped.</p>
-</lf-component>
-
-<h2>6. Questions</h2>
-
-<div data-choice="q1" data-label="1. Public-commitment verifier in Task 412720">
-  <p>1. When Task <code>412720</code> cleans up <code>conformance/public_commitment_parity.py</code>, which path should it take?</p>
-  <button data-value="a">1a. Delete the verifier and script, keep the receipts as read-only evidence (recommended; avoids maintaining an unrun 705-line verifier)</button>
-  <button data-value="b">1b. Re-record against the current authority and wire it into CI (costs one extra CI parity check and future receipt refreshes)</button>
-  <button data-value="c">1c. Keep only the single-receipt corpus cleanup in <code>412720</code> and leave the verifier untouched</button>
-</div>
-
-<div data-choice="q2" data-label="2. Conformance corpus receipt convention in Task 412720">
-  <p>2. Should Task <code>412720</code> switch the three conformance corpora to overwrite one current receipt file (history in git) and delete superseded named receipts?</p>
-  <button data-value="a">2a. Yes — one current receipt per corpus, reclaim ~60 MB and stop 60k-line PR diffs (recommended)</button>
-  <button data-value="b">2b. No — keep accumulating named receipt files in the tree</button>
-</div>
-
-<div data-choice="q3" data-label="3. Expose step_after_passes to Academy UI">
-  <p>3. Should we file an Academy protocol follow-up to expose <code>step_after_passes</code> in <code>ExperienceFrame</code> so the Declare attackers button stays accurate after a mid-step attacker removal?</p>
-  <button data-value="a">3a. Leave dropped — the phase-out/control-change edge case is too rare to justify a wire schema change (recommended)</button>
-  <button data-value="b">3b. File an Academy Task to wire <code>step_after_passes</code> into the frame (and optionally fix the “To end of co…” truncation alongside it)</button>
-</div>

@@ -268,6 +268,8 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "searched_library": history.searched_library,
         "noncombat_damage_taken": history.noncombat_damage_taken,
         "combat_damage_taken": history.combat_damage_taken,
+        "equip_abilities_activated": history.equip_abilities_activated,
+        "max_attack_batch_power": history.max_attack_batch_power,
         "life_lost": history.life_lost,
     }
     return {key: value for key, value in values.items() if value}
@@ -462,7 +464,9 @@ def _serialize_player(
             else {}
         ),
         **(
-            {"noncombat_damage_taken_last_turn": player.noncombat_damage_taken_last_turn}
+            {
+                "noncombat_damage_taken_last_turn": player.noncombat_damage_taken_last_turn
+            }
             if player.noncombat_damage_taken_last_turn
             else {}
         ),
@@ -473,6 +477,7 @@ def _serialize_player(
         ),
         **({"hexproof": True} if player.hexproof else {}),
         **({"no_maximum_hand_size": True} if player.no_maximum_hand_size else {}),
+        **({"enduring_story": True} if player.enduring_story else {}),
         **({"effects": _effects(player.effects)} if player.effects else {}),
         "hand": grouped_cards["HAND"],
         "graveyard": grouped_cards["GRAVEYARD"],
@@ -564,7 +569,7 @@ def _definitions_known_to_viewer(observation: managym.Observation) -> set[int]:
 
 
 def decision_surface_view(env: managym.Env, viewer: int) -> dict[str, Any]:
-    """Current viewer projection for play, recorded decisions and Study roots.
+    """Current viewer projection for play and recorded decisions.
 
     The native fixed-viewer observation owns inspection visibility; the native
     continuation owns explanatory context. Default historical serialization is

@@ -38,7 +38,7 @@ use crate::{
     },
     state::{
         ability::{Effect, LibraryEnd},
-        card::{ActivatedAbilityDefinition, TapCost},
+        card::{ActivatedAbilityDefinition, SacrificeCost, TapCost},
         effect::CopyException,
         game_object::{CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
         knowledge::LibraryKnowledge,
@@ -62,6 +62,13 @@ pub struct ManaUpfrontActivation {
     pub(crate) add_counters: Option<(CounterKind, u16)>,
     pub(crate) life_cost: u32,
     pub(crate) sacrifice_source: bool,
+    /// "Sacrifice [another] [predicate]": permanents chosen before the fee
+    /// and sacrificed with the other costs (CR 601.2h, 605.3b).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) sacrifice: Option<SacrificeCost>,
+    /// The permanents chosen so far for `sacrifice`, owed until it commits.
+    #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
+    pub(crate) chosen: PaymentReceipt,
     pub(crate) output: Effect,
     pub(crate) suffix: Vec<Effect>,
 }
@@ -77,9 +84,16 @@ impl ManaUpfrontActivation {
             add_counters: raw.add_counters(),
             life_cost: raw.life_cost(),
             sacrifice_source: raw.sacrifices_source(),
+            sacrifice: raw.sacrifice().cloned(),
+            chosen: PaymentReceipt::default(),
             output: output.clone(),
             suffix: suffix.to_vec(),
         }
+    }
+
+    /// The permanents chosen to be sacrificed, in choice order.
+    pub(crate) fn sacrificed(&self) -> impl Iterator<Item = ObjectId> + '_ {
+        self.chosen.paid_as(How::Sacrificed)
     }
 }
 
@@ -173,6 +187,32 @@ pub enum FrameCompletion {
 }
 
 impl FrameCompletion {
+    /// Whether this completion finishes a whole spell, ability or rule
+    /// batch rather than returning to a caller inside the same resolution.
+    fn ends_instruction(&self) -> bool {
+        match self {
+            Self::Priority
+            | Self::Ability(_)
+            | Self::TurnFaceUp(_)
+            | Self::Continue
+            | Self::PlayLand(_)
+            | Self::EndTurn
+            | Self::Spell { .. } => true,
+            Self::StateBased { .. }
+            | Self::DiscardPayment(_)
+            | Self::DiscardDuringResolution(_)
+            | Self::Paid { .. }
+            | Self::Activated { .. }
+            | Self::ManaOutput(_)
+            | Self::Frame(_)
+            | Self::Selection(_)
+            | Self::Pass(_)
+            | Self::ResolutionPayment(_)
+            | Self::Event { .. }
+            | Self::Decision(_) => false,
+        }
+    }
+
     fn then(&mut self, completion: FrameCompletion) {
         match self {
             Self::Continue => *self = completion,
@@ -743,6 +783,8 @@ pub struct PendingManaBonus {
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub source: ObjectId,
     pub output: crate::state::card::TriggeredManaOutput,
+    #[serde(skip)]
+    pub(crate) printed_index: Option<usize>,
 }
 
 /// The zone a card selection draws from and the predicate its candidates
@@ -942,6 +984,10 @@ pub enum Decision {
         activation: Box<ManaUpfrontActivation>,
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         tap_remaining: usize,
+        /// Permanents still to choose for the activation's sacrifice cost,
+        /// after its taps.
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        sacrifice_remaining: usize,
         resume: Option<Box<Decision>>,
     },
     /// A choice of mana to add during a mana production: the mana ability's
@@ -1784,6 +1830,9 @@ impl Game {
             }
             self.settle_event_boundary();
             let Some(effect) = frame.queue.pop_front() else {
+                if frame.completion.ends_instruction() {
+                    self.end_instruction_reveals();
+                }
                 match frame.completion {
                     FrameCompletion::Event {
                         event,
@@ -1887,6 +1936,7 @@ impl Game {
                         source_after_cost,
                         cycling,
                     } => {
+                        let activated_from = ability.source_object;
                         // CR 400.7j: a cost that discarded the source finds
                         // the object it became.
                         if let Some(source) =
@@ -1924,6 +1974,7 @@ impl Game {
                         if let Some(event) = loyalty {
                             self.emit(event);
                         }
+                        self.emit_ability_activated(controller, activated_from);
                         if let Some(event) = cycled {
                             self.emit_trigger_event(event);
                         }
@@ -2363,12 +2414,13 @@ impl Game {
             Decision::ManaUpfront {
                 player,
                 tap_remaining,
+                sacrifice_remaining,
                 ..
             } => {
-                let (kind, actions) = if *tap_remaining > 0 {
+                let (kind, actions) = if *tap_remaining > 0 || *sacrifice_remaining > 0 {
                     (
                         ActionSpaceKind::LookAndSelect,
-                        self.mana_tap_cost_actions(*player),
+                        self.mana_chosen_cost_actions(*player, None),
                     )
                 } else {
                     (
@@ -2905,6 +2957,17 @@ impl Game {
         }
         .map(|source| self.mana_origin(source));
         self.state.mana_pool_mut(player).add(mana, origin);
+        if let Some(sink) = &mut self.ability_coverage {
+            let key = match production {
+                ManaProduction::Output { source, .. } => {
+                    source.and_then(|object| sink.mana_output.remove(&object))
+                }
+                ManaProduction::Bonus { .. } => sink.mana_bonus.take(),
+            };
+            if let Some(key) = key {
+                sink.mana(key);
+            }
+        }
         // The output is produced: its triggered mana abilities
         // trigger now (CR 106.12a) and resolve at once (CR 605.4a).
         let next = match production {
@@ -3009,6 +3072,7 @@ impl Game {
             Decision::ManaUpfront {
                 player,
                 tap_remaining: 0,
+                sacrifice_remaining: 0,
                 ..
             },
             Action::PayCost { .. },
@@ -3017,15 +3081,19 @@ impl Game {
             return self.pay_mana_upfront(*player);
         }
         if let (
-            Decision::ManaUpfront { tap_remaining, .. },
+            Decision::ManaUpfront {
+                tap_remaining,
+                sacrifice_remaining,
+                ..
+            },
             Action::SelectCard {
                 player,
                 object: object_id,
             },
         ) = (&suspended.decision, action)
         {
-            if *tap_remaining > 0 {
-                return self.pay_mana_tap_cost(*player, *object_id);
+            if *tap_remaining > 0 || *sacrifice_remaining > 0 {
+                return self.pay_mana_chosen_cost(*player, *object_id);
             }
         }
         if let (Decision::ManaSpend { .. }, Action::ChooseMode { mode, .. }) =
@@ -3167,6 +3235,9 @@ impl Game {
                                     self.change_life(*player, -(life as i32));
                                 }
                                 EntryChoice::Number(life)
+                            }
+                            EntryChoiceKind::Parity => {
+                                EntryChoice::Parity(crate::state::permanent::Parity::ALL[row])
                             }
                             EntryChoiceKind::CardName => {
                                 unreachable!("card naming has its own vocabulary")
@@ -3619,9 +3690,7 @@ impl Game {
                     top.push(*object_id);
                 }
                 if remaining.is_empty() {
-                    for object in bottom.iter_mut().rev() {
-                        *object = self.reposition_library_object(*player, *object, 0);
-                    }
+                    self.put_on_bottom_of_library_in_order(*player, bottom, true, false);
                     self.put_on_top_of_library(*player, top);
                     self.remember_library_objects(*player, bottom);
                     self.record_public_choice(
@@ -4557,9 +4626,8 @@ impl Game {
                 unreachable!("ordered cards go to an end of the library")
             }
         }
-        for object in objects.iter_mut() {
-            *object = self.put_on_bottom_of_library(*object);
-        }
+        let random = end == LibraryEnd::BottomRandom && objects.len() > 1;
+        self.put_on_bottom_of_library_in_order(player, objects, false, random);
         if end == LibraryEnd::Bottom {
             self.remember_library_objects(player, objects);
         } else if objects.len() > 1 {
@@ -4762,9 +4830,49 @@ impl Game {
         }
     }
 
-    /// Move a library card to the bottom of its owner's library.
-    pub(crate) fn put_on_bottom_of_library(&mut self, object: ObjectId) -> ObjectId {
-        self.reorder_in_library(object, LibraryEnd::Bottom)
+    /// Put library cards on the bottom of `player`'s library, the last of
+    /// `placed` lowest (the first when `first_at_bottom`), then renew the
+    /// revealed ones (CR 701.20d): those the whole operation moved, or all
+    /// of them when it put them in a random order. A revealed card the
+    /// operation shifts without placing keeps its appearance.
+    fn put_on_bottom_of_library_in_order(
+        &mut self,
+        player: PlayerId,
+        placed: &mut [ObjectId],
+        first_at_bottom: bool,
+        random: bool,
+    ) {
+        self.forget_library_order(player);
+        let index_of = |game: &Self, object: ObjectId| {
+            game.state
+                .zones
+                .zone_objects(ZoneType::Library, player)
+                .iter()
+                .position(|card| *card == object)
+        };
+        let before: Vec<_> = placed
+            .iter()
+            .map(|&object| index_of(self, object))
+            .collect();
+        let mut order = placed.to_vec();
+        if first_at_bottom {
+            order.reverse();
+        }
+        for object in order {
+            self.state
+                .zones
+                .reposition(ZoneType::Library, player, object, 0);
+        }
+        for (object, before) in placed.iter_mut().zip(before) {
+            if self.was_revealed_in_library(player, *object)
+                && (random || index_of(self, *object) != before)
+            {
+                *object = self.state.renew_library_appearance(player, *object);
+            }
+        }
+        self.state
+            .library_order_pins_mut(player)
+            .extend(placed.iter().copied());
     }
 
     /// Put a card already in its owner's library at one end: a reorder
@@ -5206,7 +5314,6 @@ mod learn_tests {
                 command_id: "outside-projection".into(),
                 expected_revision: frame.revision,
                 offer_id: frame.offers[index].id.0,
-                answers: vec![],
                 object_preconditions: vec![],
             })
             .unwrap();
@@ -5281,7 +5388,6 @@ mod learn_tests {
             command_id: "take-last-lesson".into(),
             expected_revision: frame.revision,
             offer_id: frame.offers[index].id.0,
-            answers: vec![],
             object_preconditions: vec![],
         };
         game.execute_semantic_command(&command).unwrap();

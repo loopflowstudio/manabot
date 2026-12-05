@@ -178,3 +178,21 @@ fn cr_613_6_act_of_treason_changes_control_and_grants_haste() {
     assert_eq!(permanent(&s, ogre).controller, PlayerId(1));
     assert!(!keywords(&s, ogre).has(Keyword::Haste));
 }
+
+/// CR 704.3: after Pyroclasm kills Elvish Archdruid, state-based actions
+/// check again and the Elf it was holding at 3/3 dies with 2 damage.
+/// Wildborn Preserver stands in for Nettle Sentinel.
+#[test]
+fn elvish_archdruid_dying_drops_a_damaged_elf_below_lethal() {
+    use crate::support::play::{cast, spend_colorless};
+
+    let mut s = five_color_setup(&["Elvish Archdruid", "Wildborn Preserver", "Pyroclasm"]);
+    let druid = s.force_permanent_on_battlefield(0, "Elvish Archdruid");
+    let elf = s.force_permanent_on_battlefield(0, "Wildborn Preserver");
+    assert_eq!(s.game().characteristics(elf).pt(), (3, 3));
+    cast(&mut s, "Pyroclasm");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[druid].is_none());
+    assert!(s.game().state.permanents[elf].is_none());
+}

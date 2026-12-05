@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-660 QA: empty combats skip blockers and damage (CR 508.8)</title>
+<title>MTG-296 QA: activated abilities targeting their own source</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,97 +848,74 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-660 QA: empty combats skip blockers and damage (CR 508.8)</h1>
+<h1>MTG-296 QA: activated abilities targeting their own source</h1>
+<p>The branch changes only docs and tests, so QA drove the engine that ships on it: a debug wheel built from this checkout (<code>maturin build</code> into <code>.runs/wheels</code>, installed into <code>.runs/venv</code>). It played constructed boards and random games through <code>managym.Env</code>. Nothing was mocked.</p>
 
-<p>The people this is for: Academy players holding instants (especially with Full control on), and every runner
-(training, search, conformance) that used to get priority windows in Declare blockers and Combat damage after nobody attacked.
-QA rebuilt the release extension from HEAD (<code data-no-check>ee9e16d942</code>, after compress changed <code>tick.rs</code>),
-installed it atomically, and drove the real Python API and the real Academy server in Chromium. The base engine
-(<code data-no-check>23f3098b02</code>) was built in a detached worktree for the before/after and returning-user checks.
-Nothing broke within the change's scope; no code was changed.</p>
-
-<h2>1. The demo through the Python API</h2>
-<pre>Env(seed=1, skip_trivial=False), Mountain vs Island, turn 1 steps:
-['BeginningUntap', 'BeginningUpkeep', 'BeginningDraw', 'PrecombatMainStep', 'CombatBegin',
- 'CombatDeclareAttackers', 'CombatEnd', 'PostcombatMainStep', 'EndingEnd']</pre>
-<p>No <code>CombatDeclareBlockers</code>, no <code>CombatDamage</code>.</p>
-
-<h2>2. 120 random games with instants, both <code>skip_trivial</code> modes</h2>
-<p>60 seeds of Mountain/Savannah Lions/Lightning Bolt against Plains/Savannah Lions/Razor Rings, random actions. At every decision
-the script read the step and whether any permanent was attacking.</p>
-<pre>decisions in blockers/damage with no attacker seen: [] 0
-skip=False attacked=False reached_blk_or_dmg=False turns=2338
-skip=False attacked=True  reached_blk_or_dmg=True  turns=432
-skip=True  attacked=False reached_blk_or_dmg=False turns=2402
-skip=True  attacked=True  reached_blk_or_dmg=False turns=204   # forced passes skipped as before
-skip=True  attacked=True  reached_blk_or_dmg=True  turns=182</pre>
-<p>Every turn without an attacker skipped both steps; every combat with an attacker still reached them when a choice existed.</p>
-
-<h2>3. Academy, Full control, nobody attacks</h2>
-<p>Configured launch, hero holding four Lightning Bolts against Passive, auto-pass off. Each priority window has a real choice
-(Cast Lightning Bolt), so Full control stops in every window the engine opens. Six turns, both players' combats:</p>
-<pre>t1 you COMBAT_BEGIN              | To attackers
-t1 you COMBAT_DECLARE_ATTACKERS  | To end of combat
-t1 you COMBAT_END                | To main 2
-t2 opponent COMBAT_BEGIN         | To attackers
-t2 opponent COMBAT_DECLARE_ATTACKERS | To end of combat
-t2 opponent COMBAT_END           | To main 2
-… identical on turns 3–16</pre>
-<div class="lf-before-after">
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">Before</div>
-    <p>Base engine, turn 5: the button promised “To end of combat”, then play stopped in Blockers (“To damage”) and again in Damage with nobody attacking.</p><img src="qa/660-base-phantom-blockers.png" alt="Base engine stopping in Declare blockers during an empty combat" width="100%">
-  </div>
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">After</div>
-    <p>Branch, turn 1: Declare attackers → End of combat. The button's “To end of combat” is now true.</p><img src="qa/660-empty-end.png" alt="Branch engine going from Declare attackers to End of combat" width="100%">
-  </div>
-</div>
-
-
-<h2>4. Academy, real combats still run</h2>
-<p>MTG-475's Plains/Savannah Lions/Razor Rings mirror against Heuristic, seed 3. Hero attacked on turns 5, 7 and 11 through the board
-draft (“Attack with 3/2/1”); Heuristic attacked on turns 10–16. Every attacked combat reached Declare blockers, the block draft
-(“No blocks”), Combat damage and End of combat, and the hero cast Razor Rings in Declare attackers with an attacker.</p>
-<pre>t10 opponent COMBAT_DECLARE_ATTACKERS | To blockers
-t10 opponent COMBAT_DECLARE_BLOCKERS  | draft: No blocks
-t10 opponent COMBAT_DECLARE_BLOCKERS  | To damage
-t10 opponent COMBAT_DAMAGE            | To end of combat
-t10 opponent COMBAT_END               | To main 2</pre>
-<img src="qa/660-real-blockers.png" alt="Declare blockers during a real attack" width="70%">
-
-<h2>5. Returning player: a game saved before the change</h2>
-<p>Played a game on the base engine to turn 6 and left it parked in an empty-combat Declare blockers window (a position that no
-longer exists). Restarted the server on the branch engine with the same traces directory and opened <code>/?game=&lt;id&gt;</code>.</p>
-<pre>{"type":"error","message":"record_diverged: This game no longer plays as recorded at step 23."}</pre>
-<img src="qa/660-resume-refused.png" alt="Resume refused with a link to the replay" width="70%">
-<p>“Open its Replay” opens the recording: positions verified through the first changed window, later boards as recorded,
-“Stopped · saved recording only”. That is the existing handling for any rules change. Games recorded on the branch replay
-<code>complete</code> through the same reader. Older databases copied from other checkouts stop at step 0 with
-<code>ValueError</code>; they were recorded under other rule revisions, so they say nothing about this change.</p>
-<img src="qa/660-replay-old.png" alt="Replay of the pre-change game" width="70%">
-
-<h2>What works now</h2>
+<h2>What works</h2>
 <ul>
-  <li>Empty combats go Declare attackers → End of combat in the engine, the Python API and Academy, with and without <code>skip_trivial</code> and with Full control.</li>
-  <li>Combats with attackers still run blockers and damage, including the board drafts and instant windows.</li>
-  <li>A game saved before the change refuses to resume with a clear message and still replays.</li>
+<li><b>Diaochan alone</b> (no "another"): the activation is offered. Each player's only legal target is Diaochan, so both choices are skipped as trivial, and Diaochan destroys herself. The plan's sole-creature case holds.</li>
+<li><b>Diaochan beside two Gray Ogres</b>: both choosers are offered Diaochan, the hero's Ogre and the villain's Ogre. When the hero picks its Ogre and the opponent picks Diaochan, both die. When both pick Diaochan, Diaochan alone dies (CR 115.3: the same object targeted twice).</li>
+<li><b>Goblin Smuggler alone</b> (<code>another: true</code>): priority shows only Pass.</li>
+<li><b>Smuggler beside Ogres</b>: target offers list only the two Ogres and never Smuggler. The chosen Ogre gets <code>cant_be_blocked_this_turn</code>.</li>
+<li><b>60 biased random games</b> (Diaochan ×10, Smuggler ×14, Ogre ×14, Mountain ×22 on each side): all 60 finished with no engine errors. 5,068 target choices offered Diaochan, and 1,334 random picks named her. The run took 30 s on the debug wheel.</li>
+<li>Acceptance tests from the plan: <code>ptk::diaochan_*</code> (2) and <code>activated_ability_source_targeting_*</code> (3) pass.</li>
+</ul>
+
+<h2>Transcript (constructed boards)</h2>
+<p>Names are from the hero's viewpoint: "own Diaochan" in the villain's line is still the hero's Diaochan.</p>
+<pre>### Diaochan, Artful Beauty: hero extra [], villain extra []
+before: hero creatures ['Diaochan, Artful Beauty']; villain []
+priority offers 2; activations 1
+no ChooseTarget shown (single legal target each: skipped as trivial)
+stack after targeting: []
+after resolution: hero creatures []; villain []
+
+### Diaochan, Artful Beauty: hero extra ['Gray Ogre'], villain extra ['Gray Ogre']
+before: hero creatures ['Diaochan, Artful Beauty', 'Gray Ogre']; villain ['Gray Ogre']
+priority offers 2; activations 1
+hero offered [['own Diaochan, Artful Beauty'], ['own Gray Ogre'], ['opp Gray Ogre']] -> picks ['own Gray Ogre']
+villain offered [['own Diaochan, Artful Beauty'], ['own Gray Ogre'], ['opp Gray Ogre']] -> picks ['own Diaochan, Artful Beauty']
+stack after targeting: []
+after resolution: hero creatures []; villain ['Gray Ogre']
+
+### Diaochan, Artful Beauty: hero extra ['Gray Ogre'], villain extra ['Gray Ogre']
+before: hero creatures ['Diaochan, Artful Beauty', 'Gray Ogre']; villain ['Gray Ogre']
+priority offers 2; activations 1
+hero offered [['own Diaochan, Artful Beauty'], ['own Gray Ogre'], ['opp Gray Ogre']] -> picks ['own Diaochan, Artful Beauty']
+villain offered [['own Diaochan, Artful Beauty'], ['own Gray Ogre'], ['opp Gray Ogre']] -> picks ['own Diaochan, Artful Beauty']
+stack after targeting: []
+after resolution: hero creatures ['Gray Ogre']; villain ['Gray Ogre']
+
+### Goblin Smuggler: hero extra [], villain extra []
+before: hero creatures ['Goblin Smuggler']; villain []
+priority offers 1; activations 0
+can't be blocked this turn: []
+
+### Goblin Smuggler: hero extra ['Gray Ogre'], villain extra ['Gray Ogre']
+before: hero creatures ['Goblin Smuggler', 'Gray Ogre']; villain ['Gray Ogre']
+priority offers 2; activations 1
+hero offered [['own Gray Ogre'], ['opp Gray Ogre']] -> picks ['own Gray Ogre']
+stack after targeting: []
+after resolution: hero creatures ['Goblin Smuggler', 'Gray Ogre']; villain ['Gray Ogre']
+can't be blocked this turn: ['own Gray Ogre']</pre>
+
+<h2>Rough edges seen (not fixed, outside this scope)</h2>
+<ul>
+<li>The semantic frame labels every target offer with a bare <code>ChooseTarget</code>. A person can tell the targets apart only through <code>decision_offer_subjects_json</code>, where the labels read "Diaochan, Artful Beauty" and "Gray Ogre". This was already documented and does not come from this branch.</li>
+<li><code>Env.scenario_force_battlefield</code> returns an internal permanent slot (<code>0</code>), not the observation id (<code>122</code>) that target <code>focus</code> uses. <code>__init__.pyi</code> types it only as <code>int</code>, so a QA script that maps focus ids through the return value matches nothing. The engine QA guide already says to read ids from <code>agent_permanents</code>. The binding is a pre-existing scenario harness, so it was left alone.</li>
+<li>The deferred finding in the plan still applies: generic ability text omits "another". Legality is correct.</li>
 </ul>
 
 <h2>Not reached</h2>
 <ul>
-  <li>An attacker removed from combat during Declare attackers priority (blockers and damage must still run) was not reached in a live game; the directed Rust test covers it.</li>
-  <li>Full Rust debug suite, Academy e2e suites and the Engine Budget run are left to CI, as the plan says.</li>
+<li>The Academy browser table was not checked. The branch has no UI or runtime change, and the offers it would render are the ones checked above.</li>
+<li>The other eleven cards with <code>another: true</code> were covered by the catalog audit and engine tests, not by live boards.</li>
 </ul>
 
-<h2>Still wrong, worst first (outside this change)</h2>
-<ol>
-  <li><strong>Academy predicts the next step itself.</strong> <code>academy/ui/src/lib/board/prompt.ts</code> labels the Declare attackers button “To end of combat” whenever no permanent is attacking. After an attacker is removed from combat, the engine now enters Declare blockers while the button still says “To end of combat”. The engine has the right answer (<code>Game::step_after_passes</code>); exposing it in the frame would be a protocol change, so it is noted, not fixed.</li>
-  <li><strong>The primary button truncates “To end of combat”</strong> to “To end of co…” at 1440×900 beside its Space key. It was already shown in empty combats before this change.<br><img src="qa/660-empty-attackers.png" alt="Truncated primary button in Declare attackers" width="70%"></li>
-  <li>The resume refusal counts “step 23” while the replay says “through step 17” for the same game: two different counters for one divergence.</li>
-</ol>
+<h2>Recorded</h2>
+<p>A reusable recipe for this check was added to <code>.lf/qa/engine.md</code> under "Activated-ability source targeting". The scripts are in <code>.lf/scratch/source_targeting.py</code> and <code>.lf/scratch/random_games.py</code>.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-660"},"directory":"/Users/jack/src/manabot.mtg-660-skip-declare-blockers","base":"23f3098b02dca1fc754ccc0e484e7fc03d4f799d","head":"ee9e16d942","path":".lf/scratch/qa.html","build_id":"7f29e61d88851fbf","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-296"},"directory":"/Users/jack/src/manabot.mtg-296-activated-abilities-may","base":"6819b1f63e276aabde23dd344063ed66fa6ecc45","head":"3cf9a77026","path":".lf/scratch/qa.html","build_id":"1eabfb06f212fd30","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

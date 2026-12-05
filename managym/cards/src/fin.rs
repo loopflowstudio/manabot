@@ -1,5 +1,6 @@
 //! Final Fantasy.
 use managym_state::ability::{CompareOp, PlayerQuantity};
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::payment::How;
 use managym_state::{
     ability::{
@@ -9,8 +10,8 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        MeldResultDefinition, PrintedCharacteristics, SpellCostReduction, StaticAbility,
-        StaticKeywordGrant, StaticScope,
+        MeldResultDefinition, PrintedCharacteristics, StaticAbility, StaticKeywordGrant,
+        StaticScope,
     },
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost},
@@ -219,9 +220,7 @@ pub fn ragnarok() -> MeldResultDefinition {
             Keyword::Haste,
         ]),
         abilities: vec![Ability::Triggered {
-            condition: TriggerCondition::Dies {
-                subject: TriggerSubject::This,
-            },
+            condition: TriggerCondition::dies(TriggerSubject::This),
             intervening_if: None,
             effects: vec![
                 Effect::TargetClause {
@@ -368,14 +367,14 @@ fn the_fire_crystal() -> CardDefinition {
             types: CardTypes::new([CardType::Artifact]),
             supertypes: vec!["Legendary".into()],
             statics: vec![
-                StaticAbility::SpellsCostLess(SpellCostReduction {
-                    predicate: CardPredicate {
+                CostModification::reduce(
+                    CostSubject::spells(CardPredicate {
                         colors_any: vec![Color::Red],
                         ..Default::default()
-                    },
-                    condition: Condition::Always,
-                    generic: 1.into(),
-                }),
+                    }),
+                    1,
+                )
+                .into(),
                 StaticAbility::KeywordGrant(StaticKeywordGrant {
                     scope: StaticScope::YouControl(CardPredicate::creature()),
                     condition: None,

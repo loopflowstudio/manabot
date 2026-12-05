@@ -5,8 +5,9 @@ use managym_state::ability::{
     TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
-    CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics, StaticAbility,
+    CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
 };
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::mana::{Color, ManaCost};
 use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
@@ -46,9 +47,9 @@ fn predator_ooze() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Indestructible]),
             abilities: vec![
                 grow(TriggerCondition::attacks(TriggerSubject::This, Per::Object)),
-                grow(TriggerCondition::Dies {
-                    subject: TriggerSubject::CreatureDamagedByThis,
-                }),
+                grow(TriggerCondition::dies(
+                    TriggerSubject::CreatureDamagedByThis,
+                )),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -233,11 +234,12 @@ fn thalia_guardian_of_thraben() -> CardDefinition {
             power: Some(2),
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::FirstStrike]),
-            statics: vec![StaticAbility::SpellsCostMore {
-                who: Actor::AnyPlayer,
-                predicate: CardPredicate::noncreature(),
-                mana: ManaCost::parse("{1}"),
-            }],
+            statics: vec![CostModification::increase(
+                CostSubject::spells(CardPredicate::noncreature()),
+                ManaCost::parse("{1}"),
+            )
+            .who(Actor::AnyPlayer)
+            .into()],
             text_box: "First strike\nNoncreature spells cost {1} more to cast.".into(),
             ..Default::default()
         },
