@@ -62,6 +62,9 @@ pub struct CombatState {
     /// Attacking creatures and their current defender (`None` once a
     /// non-player defender has left combat, CR 506.4c).
     pub attack_targets: Vec<(PermanentId, Option<AttackTarget>)>,
+    /// CR 508.8 still counts an attacker whose row was removed from combat.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub attacker_removed: bool,
     pub attacker_to_blockers: BTreeMap<PermanentId, Vec<PermanentId>>,
     /// Prefix already in combat before declaration (CR 508.4).
     pub already_attacking: usize,
@@ -108,6 +111,10 @@ impl CombatState {
         self.attack_targets.iter().map(|&(attacker, _)| attacker)
     }
 
+    pub(super) fn had_attackers(&self) -> bool {
+        !self.attack_targets.is_empty() || self.attacker_removed
+    }
+
     pub fn remove_defender(&mut self, object: ObjectId) {
         for (_, target) in &mut self.attack_targets {
             if *target == Some(AttackTarget::Permanent(object)) {
@@ -130,6 +137,7 @@ impl CombatState {
     pub fn remove_from_combat(&mut self, id: PermanentId) {
         if let Some(index) = self.attack_targets.iter().position(|&(p, _)| p == id) {
             self.attack_targets.remove(index);
+            self.attacker_removed = true;
             self.already_attacking -= usize::from(index < self.already_attacking);
         }
         self.attackers_to_declare.retain(|&p| p != id);

@@ -51,7 +51,7 @@ first:
   - path: managym/examples/bench_states/hob_history.rs
     why: Reproduce the six measured HOB positions
 hide:
-  - path: conformance/semantic-kernel-w17-v6/evidence-hob-3-4.json
+  - path: conformance/semantic-kernel-w17-v6/evidence-hob-3-4-skip-empty-combat.json
     why: Regenerated trace digests
   - path: conformance/authored-match-w17-v2/
     why: Regenerated authored-match receipts

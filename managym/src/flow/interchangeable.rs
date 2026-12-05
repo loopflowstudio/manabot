@@ -499,6 +499,7 @@ impl<'a> ReferenceCensus<'a> {
             first_strikers,
             regular_damage_step: _,
             attack_targets,
+            attacker_removed: _,
             attacker_to_blockers,
             already_attacking,
             blocked,
