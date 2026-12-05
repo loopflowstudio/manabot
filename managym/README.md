@@ -1866,6 +1866,11 @@ reports `EndOfCombat` during `DeclareAttackers` priority on an empty stack.
 The public fact log omits `BlockersDeclared` and passes in the skipped blockers
 and damage steps. [Empty combat steps (CR 508.8)](../docs/engine.md#empty-combat-steps)
 
+After declaration, effects can make a creature block, put a creature onto the
+battlefield blocking, or make an attacker blocked without a blocker. Each
+route sets the combat state used by damage, observations and block triggers.
+[Block triggers and effect-added blockers (CR 509.3)](../docs/engine.md#block-triggers-and-effect-added-blockers)
+
 ### Reading creature types and counted bonuses
 
 Taurean Mauler has every creature type in every zone. Master Piandao can

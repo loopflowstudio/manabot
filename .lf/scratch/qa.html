@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-734 QA: Academy after the protocol retirements</title>
+<title>MTG-652 QA: block triggers when effects add blockers</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,113 +848,73 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-734 QA: Academy after the protocol retirements</h1>
+<h1>MTG-652 QA: block triggers when effects add blockers</h1>
 
-<p>The people this is for: Academy players and researchers who play, watch, replay and analyse games, including
-everyone with games saved before this change. QA rebuilt the release extension from HEAD
-(<code data-no-check>778bce4829</code>; compress had changed <code>decision_surface.rs</code> and
-<code>decision.rs</code> after the last build), installed it atomically, built the static SPA, and drove the real
-server (<code>.venv/bin/python -m uvicorn managym.academy.server:app</code> + <code>npm run preview</code>) in
-Chromium with Playwright. The base engine (<code data-no-check>df32d944ee</code>) was built in a detached worktree
-to record games in the old trace format. Nothing broke within the change's scope; no product code was changed.</p>
+<p>Who this is for: whoever authors the first card that makes a creature block, puts a creature onto the battlefield
+blocking, or makes an attacker "become blocked" — and every runner (training, search, Academy) that must see no change
+in ordinary declared combat. No printed card reaches the new verbs yet, so QA drove them with the printed block-trigger
+cards already in the catalog (Wall of Tears, Tetsuko Umezawa, Pursuer, Dorothea, Vengeful Victim), and checked declared
+combat through the real Python engine against the merge-base build. Nothing broke; no code was changed.</p>
 
-<h2>1. Fresh player: Deal &amp; Play, leave, come back, finish</h2>
-<p>Fresh profile, <code>/?setup=1</code>, imported <code>20 Mountain / 40 Lightning Bolt</code> against
-<code>40 Plains</code>, Passive, automatic payment, <b>Deal &amp; Play</b>. Eight decisions, close the browser, reopen
-<code>/</code> in the same profile: it returned to the pending decision and played on to game over (the driver
-Bolted its own face, so You lost, 21 damage taken; the game record is honest about it).</p>
-<img src="qa/play-start.png" alt="Opening decisions of the fresh game" />
-<p>What the browser saw on <code>/ws/play</code> (real frames captured by Playwright):</p>
-<pre>observation keys: decision_group, game, mirror, mirror_retry, open_hand, opponent, opponent_label,
-                  recovery, setup, type, work          (no top-level data / frame / actions)
-command_outcome.update keys: base_revision, frame, presentation, receipt[, boards, auto_passed]
-sent: new_game ×1, command ×8 (then resume ×1, command ×10) — never "action"</pre>
-<p>Each Command gets two <code>command_outcome</code> messages with the same receipt: the early commitment
-(<code>work.state: running</code>) and the settled reply (<code>complete</code>). That is the documented envelope,
-not a duplicate.</p>
-<p>The saved row (<code>attempts.trace_json</code>, 30 events, 255,544 bytes):</p>
-<pre>keys: config, end_reason, events, final_observation, frame_identity, mana_floats, mana_payment,
-      presentation_tracks, timestamp, winner        (no canonical_replay)
-event keys: action, …, decision, observation, …    (no per-event presentation)
-decision keys: command, frame, presentation_cursor, source
-decision.frame: protocol, frame_hash, status, prompt, offers, winner, action_space, stops, deck_names
-               (no projection — it is the event's observation)
-presentation_tracks: {"0": 59, "1": 59}</pre>
+<h2>1. Printed cards on every route (debug build, HEAD <code data-no-check>d7ca40a42a</code>)</h2>
+<p>A temporary <code>tests/rules/</code> driver (deleted afterwards) put the real cards on the battlefield, attacked,
+then either declared the block through the normal offer or declined it and called the verb a future card would call.
+Board columns are what <code>Observation::for_player</code> reports to the defending seat.</p>
+<pre>[wall/declared after block]    stack=1 board=["179 blocking=Some(178)", "178 attacking blocked"]
+[wall/declared]                Hill Giant zone = Hand
+[wall/effect after block]      pending=1 board=["179 blocking=Some(178)", "178 attacking blocked"]
+[wall/effect]                  Hill Giant zone = Hand
+[wall/blockerless after block] pending=0 board=["178 attacking blocked"]
+[wall/blockerless]             Hill Giant zone = Battlefield</pre>
+<p>Wall of Tears' "blocks a creature" fires on the effect-made block exactly as on a declared one and bounces the
+right attacker at end of combat. A blockerless block fires nothing and bounces nothing (CR 509.3b needs a blocker).</p>
+<pre>[tetsuko/declared end of combat]       life=[20, 19]
+[tetsuko/effect end of combat]         life=[20, 19]
+[tetsuko/token-entering after block]   board=["181 blocking=Some(178)", "178 attacking blocked"]
+[tetsuko/token-entering end of combat] life=[20, 20]
+[tetsuko/blockerless end of combat]    life=[20, 20]</pre>
+<p>Tetsuko's generic "blocks" trigger hits the Elves' controller for a declared or effect-made block, not for a 1/1
+Soldier token put onto the battlefield blocking (CR 509.3a excludes entering blocking), though the token still shows as
+blocking. A blocked attacker with no blocker deals no damage to the defender.</p>
+<pre>[dorothea/declared]   Dorothea zone = Graveyard
+[dorothea/effect]     Dorothea zone = Graveyard
+[dorothea/second]     declared blocking Hill Giant; make_creature_block(Dorothea, Gray Ogre) = false</pre>
+<p>Dorothea's "attacks or blocks" sacrifice fires on an effect-made block. Asking a creature already blocking a live
+attacker to block a second is refused, as the plan's one-attacker model says.</p>
+<p>One thing a card author will notice: after a verb, the trigger sits in <code>pending_triggers</code> and reaches the
+stack at the next priority (stack=0, pending=1 above), while a declared block's trigger is already on the stack when
+the next decision appears. Both resolve before damage; this matches the plan.</p>
 
-<h2>2. Returning player: games saved by the base build</h2>
-<p>On the base build: one finished game (31 events) and one left mid-game after 6 decisions. Their rows hold
-<code>canonical_replay</code> and per-event presentation; the finished one is <b>3,628,206 bytes</b> for 31
-events (this branch: 255,544 bytes for 30). This branch then served the same traces directory.</p>
+<h2>2. Declared combat is unchanged: 1,000 seeded games, both engines</h2>
+<p>Release extensions for HEAD and the merge-base <code data-no-check>7bd946a171</code> were unpacked side by side and the same
+script ran under each (<code>PYTHONPATH</code> switch, <code>managym.__file__</code> printed). Each game steps a seeded random
+legal action and hashes <code>obs.toJSON()</code> at every decision.</p>
+<pre>suite                    games decisions  decisions with a blocker  errors  digest (base = head)
+elemental-world-v2         200    40,969     1,003                  0       fbfe74f865b7cd69
+ur-lessons-vs-gw-allies    200    43,678       778                  0       ce0041ec5fe43dbd
+Hill Giant v Wall of Tears 200    30,178     4,901                  0       f735be0ff68b79af
+Tetsuko v Llanowar Elves   200    39,624     2,279                  0       69d2bfa5fb1641e8
+Hill Giant v Dorothea      200    12,924         0                  0       dc3ad0fa5c70bca8</pre>
+<p>Every offer, tap, event and blocker link the policy and Academy read is byte-identical, including 8,961 decisions with
+a declared blocker on the board. (Dorothea never got cast in the random Plains/Swamp deck; section 1 covers her.)</p>
+
+<h2>Housekeeping</h2>
+<p>The checkout's <code>managym/_managym.cpython-313-darwin.so</code> predated the compress commits; it was replaced
+atomically with the HEAD release build. The QA route is now in <code>.lf/qa/engine.md</code>.</p>
+
+<h2>Where it stands</h2>
 <ul>
-  <li><b>History</b> lists both; the unfinished one is resumable.</li>
-  <li><b>Replay</b> of the finished legacy game opens and steps (status "Finished · You wins"); no
-  "Try another line" or "Reveal plans" anywhere.</li>
-  <li><b>Analyse with…</b> the hosted policy (Manabot · TLA Trophies u1000), then <b>See its line</b>: one
-  play-out to the end of the next turn, then <b>Return to the game</b>.</li>
-  <li><b>Play on from here</b> (<code>/?played_from=…&amp;event=9</code> → <b>Start</b>) opens a new game at the
-  same position: Turn 3 main, Passive at 17, Cast Lightning Bolt / Pass offered.</li>
-  <li><b>Resume</b> the unfinished legacy game (<code>/?game=…</code>, fresh browser): its old history is shown,
-  three more decisions play.</li>
+  <li>The directed rules tests cover all four CR 509.3 trigger forms. Wall of Tears and Tetsuko verify the two
+  blocker-side forms with printed cards, and Dorothea verifies the compound "attacks or blocks" trigger.</li>
+  <li>Declared combat observations matched across 1,000 seeded games against the QA base.</li>
+  <li><b>Not reached:</b> Academy in a browser. No card offers these routes there, and the parity digests cover the
+  observation fields Academy renders. A nontoken card entering blocking has no public verb; it was covered by the
+  branch's directed tests, not here.</li>
+  <li><b>Still open (not bugs):</b> the three headless ship-review choices in the plan — one live attacker per blocker,
+  <code>MATCH_STATE_HASH_VERSION = 42</code>, no pre-declaration blocks.</li>
 </ul>
-<div class="lf-before-after">
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">Before</div>
-
-  </div>
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">After</div>
-
-  </div>
-</div>
-
-<img src="qa/legacy-resume.png" alt="Legacy game resumed on the branch with its old history" />
-<p>What the rows did:</p>
-<pre>id                       status     events  bytes      canonical_replay  presentation_tracks
-daJPHi7vzEtt1N6fOWiVSw   completed  31      3,628,206  True              False   ← read only, untouched
-dUtfLGIj_ojckPEhXm7REw   active     17        135,614  False             True    ← was 143,523 / 11 events
-A9CYgQkxSe9Afu5zIr3kjA   active      9        584,173  False             True    ← Play on from here</pre>
-<p>Reading never rewrote a row; the first save after resuming rewrote the old row once in the new shape.</p>
-
-<h2>3. Watch</h2>
-<p><code>/?watch=1</code> → <b>Start watching</b> (Heuristic UR Lessons vs Manabot GW Allies), 25 presses of
-Next. Only <code>GET/POST /api/watch/setups/{handle}</code>, <code>POST /api/watch/{id}/step</code> and
-<code>/api/traces/{id}/positions/{key}</code> were called, all 200, no page errors.</p>
-<img src="qa/watch.png" alt="Watch at position 17 of 19" />
-
-<h2>4. The wire and the retired routes</h2>
-<pre>GET /api/advice → 404        POST /api/advice → 404       POST /api/watch → 404
-GET /api/traces/x → 404      GET /api/traces/x/decisions → 404
-POST /api/study-attempts/x/reveal → 404                   GET /api/watch/x/decisions/0 → 404
-@app routes remaining: 24 HTTP + /ws/play
-
-/ws/play {"type":"action"}             → control_error unsupported_message
-command, expected_revision + 7         → rejected stale_revision, recovery.frame present
-command with answers [{"x":1}]         → control_error invalid_message
-command                                 → accepted
-same command again                      → duplicate, recovery.frame present</pre>
-<p>The drift gate (<code>tests/academy/test_academy_drift_gates.py</code>) passes, and fails as it should when a
-throwaway <code>@app.get("/api/qa-orphan")</code> is appended:
-<code>AssertionError: Server routes without UI paths: [('get', '/api/qa-orphan')]</code> (reverted).</p>
-
-<h2>What works, what wasn't reached, what's still wrong</h2>
-<p><b>Works:</b> fresh Play, leave-and-return, game over, History, Replay, analysis, See its line, Play on from
-here, Watch, and every one of those on games saved before this change. Live frames come once, under
-<code>recovery.frame</code> / <code>update.frame</code>.</p>
-<p><b>Not reached:</b> imported Arena/game files, Swap sides, Search opponents and grouped combat drafts were not
-driven this round (the change does not touch their code paths beyond the shared frame envelope, which every
-game above exercised). Watched games and opponent decisions have no fork now, as the plan states.</p>
-<p><b>Still wrong, worst first (both predate this branch):</b></p>
-<ol>
-  <li>Every Play on from here observation stores a ~55 KB <code>definition_names</code> map, so a 9-event forked
-  game is 584 KB (ordinary game: ~6 KB per observation). The base build does the same, at 1,179,056 bytes for
-  the same fork. Worth its own small Task.</li>
-  <li>Replay's status reads "Finished · You wins" (<code>academy/ui/src/routes/replay/+page.svelte:276</code>).</li>
-</ol>
-<p>A fresh browser opening an imported-deck game shows the opponent as "Closed decklist" while the tab that
-started it shows "Imported deck". That is the closed-decklist rule (<code>_deck_names_for</code>, unchanged here)
-seen without the starting tab's setup; noted, not a regression.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-734"},"directory":"/Users/jack/src/manabot.mtg-734-retire-academy-s","base":"df32d944eeb97c990abbfb79847457a9f9d4bcf0","head":"778bce4829","path":".lf/scratch/qa.html","build_id":"2c518721abeaa47a","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-652"},"directory":"/Users/jack/src/manabot.mtg-652-emit-block-triggers","base":"origin/main","head":"f540a5e977","path":".lf/scratch/qa.html","build_id":"4193bf86a779abd1","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

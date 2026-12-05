@@ -1,51 +1,36 @@
-at: 95c206753fbbf0ba54ad2c6abc4fccfb0ea539f7
+at: 076ce28c45c03fafa524d61fd745752e72365b28
 first:
-  - path: docs/academy.md
-    why: Replay, resume and which decisions a player can fork
-  - path: protocol/experience-protocol-v1.md
-    why: One submitted offer through acceptance and recovery
-  - path: managym/src/agent/decision_surface.rs
-    why: Action order and frozen object candidate addresses
-  - path: managym/src/decision.rs
-    why: Fingerprints and revision-bound command execution
-  - path: managym/academy/trace.py
-    why: One board per event and two viewer tracks
-  - path: managym/academy/attempts.py
-    why: Older SQLite rows upgrade during reads
-  - path: managym/academy/recording.py
-    why: Reconstruct recorded positions from the acting seat
-  - path: managym/academy/play_protocol.py
-    why: The eleven-type WebSocket request union
-  - path: managym/academy/server.py
-    why: Single recovery frame, previews, commands and trace writes
-  - path: academy/ui/src/lib/socket.svelte.ts
-    why: Require recovery envelope and reconcile pending command
-  - path: academy/ui/src/routes/replay/+page.svelte
-    why: Replay without Study Retry and fixed You win status
-  - path: conformance/authority_probe.py
-    why: Checkpoint capture for frozen parity receipts
-  - path: tests/academy/test_academy_drift_gates.py
-    why: Two-way browser-to-server route, WS and protocol checks
-  - path: tests/semantic/test_elemental_world.py
-    why: Elemental pack Academy session reads recovery.frame
-  - path: .github/workflows/ci.yml
-    why: Run drift checks on Academy and protocol changes
+  - path: docs/engine.md
+    why: Which block triggers fire for each route
+  - path: managym/README.md
+  - path: managym/src/flow/event.rs
+    why: One row names both combatants and their transitions
+  - path: managym/src/flow/combat.rs
+    why: Assign blockers and retain blocking after attackers leave
+  - path: managym/src/flow/combat_actions.rs
+    why: Validate effect assignments, mark blockerless attackers, look up live attacker
+  - path: managym/src/flow/tick.rs
+    why: Emit declared pairs in combat order
+  - path: managym/src/flow/proposed_event.rs
+    why: Resolve entering blockers on the completed battlefield
+  - path: managym/src/flow/zones.rs
+  - path: managym/src/flow/triggers.rs
+    why: Bind each matching combatant and its controller
+  - path: managym/src/agent/observation.rs
+    why: Show the live attacker for each blocker
+  - path: managym/src/agent/decision_memory.rs
+  - path: managym/src/scene/mod.rs
+    why: Reflect blocking and entering-blocking in Scene
+  - path: managym/src/scene/nodes.rs
+  - path: managym/src/scene/replacements.rs
+  - path: managym/src/state/hash.rs
+    why: Hash orphaned blockers when present
+  - path: managym/tests/rules/cr_509_blockers.rs
+    why: Verify trigger counts, bindings, reassignment and damage
+  - path: managym/src/scene/tests.rs
+    why: Check combat links after an attacker leaves
+  - path: .lf/scratch/qa.page.html
+    why: Printed-card outcomes and seeded observation comparisons
 hide:
-  - path: protocol/fixtures/
-    why: Retired Advice, Study-v1 and canonical-replay JSON fixtures removed
-  - path: protocol/advice-v1.schema.json
-    why: Retired Advice schema removed
-  - path: protocol/canonical-replay-v1.schema.json
-    why: Retired canonical-replay schema removed
-  - path: protocol/study-v1.schema.json
-    why: Retired Study-v1 schema removed
-  - path: protocol/study-index-v1.schema.json
-    why: Retired Study-index schema removed
-  - path: protocol/study-recorded-decisions-v1.schema.json
-    why: Retired Study recorded-decisions schema removed
-  - path: managym/cards/tests/
-    why: Mechanical Command.answers field removal across card tests
-  - path: managym/tests/rules/structured_offers.rs
-    why: Retired compound-offer lowering tests removed
-  - path: managym/tests/rules/structured_attacker_offers.rs
-    why: Retired compound-offer attacker tests removed
+  - path: .lf/scratch/qa.html
+    why: Compiled copy of the QA page
