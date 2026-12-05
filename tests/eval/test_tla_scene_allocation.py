@@ -6,12 +6,18 @@ from decimal import Decimal
 from hashlib import sha256
 import json
 from pathlib import Path
+from shlex import split
 
 from etude.checkpoints import CheckpointRecord, PolicyKey
 from etude.controller.declarations import read_training_jobs
 from etude.eval.records import Match
 from etude.eval.result import Emit
-from etude.jobs import Checkpoints, ExperimentState, TrainingRunSummary
+from etude.jobs import (
+    Checkpoints,
+    ExperimentState,
+    TrainingRunSummary,
+    evaluation_group,
+)
 from etude.records import ArtifactRef
 import pytest
 
@@ -26,9 +32,15 @@ FDN_POOLS = "experiments/data/mtg540/pools-v1/corpus.json"
 
 
 @pytest.mark.experiment_data(POOLS)
-def test_paid_grid_resolves_standing_learning_and_safe_update_five() -> None:
+def test_paid_grid_resolves_standing_learning_and_safe_update_five(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(study, "SCORING_SELECTION", tmp_path / "scoring.json")
     jobs = read_training_jobs(
-        Path(study.__file__), given=("--training-hours", "11.75"), local=True
+        Path(study.__file__),
+        given=("--training-hours", "11.75"),
+        function=study.training_jobs,
+        local=True,
     )
     assert [(request.job.name, request.seed) for request in jobs] == [
         (arm, 40902) for arm in study.ARMS
@@ -338,3 +350,52 @@ def test_scoring_pins_a_retry_without_splicing_old_learner_milestones(
         for seat in job.tournament.seatings
         for match in seat.matches()
     )
+
+
+def test_paid_scoring_lowers_to_the_frozen_worker_and_refuses_local_play(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert not read_training_jobs(Path(study.__file__), local=True)
+    state = closed_cohort()
+    selection = study.scoring_selection()
+    assert selection.runs is not None
+    assert selection.revision == study.PAID_REVISION
+    assert len(selection.runs) == 4
+    (primary,) = study.eval_jobs(state)
+    assert len(primary.tournament.seatings) == 10 * 64
+    environment = primary.tournament.environment
+    assert environment.files == study.PAID_SCORER_FILES[study.TLA_ARENA]
+    assert environment.config["card_digest"] == study.PAID_CARDS
+    match = next(iter(primary.tournament.seatings[0].matches()))
+    native = match.players[1]
+    assert isinstance(native, study.Code)
+    assert native.version.commit == study.PAID_REVISION
+    assert native.version.source == study.PAID_NATIVE_FILES
+    lowered = primary.lower(state, matches=(match,))
+    assert lowered.revision == study.PAID_REVISION and lowered.setup == primary.setup
+    (evaluation,) = evaluation_group(lowered).evaluations
+    assert (
+        evaluation.play.module == study.__name__ and evaluation.play.name == "play_tla"
+    )
+    with pytest.raises(RuntimeError, match="launcher for the paid scoring cohort"):
+        study.play_tla((match,), lambda *_: None)
+
+    calls = []
+    monkeypatch.setattr(study, "certify_tla_panel", lambda: calls.append("certified"))
+    monkeypatch.setattr(study, "trophy_heuristic", lambda _: native)
+    monkeypatch.setattr(
+        study, "scoring_sources", lambda: [Path("not-in-the-archive.rs")]
+    )
+    monkeypatch.setattr(study, "source_bundle_sha256", lambda _: environment.files)
+    check = split(study.paid_scoring_setup(environment))[-1]
+    for card_digest in ("wrong-world", study.PAID_CARDS):
+        monkeypatch.setattr(
+            study.managym, "world_identity", lambda: {"card_digest": card_digest}
+        )
+        if card_digest == study.PAID_CARDS:
+            exec(check, {})
+        else:
+            with pytest.raises(SystemExit, match="paid scoring mismatch"):
+                exec(check, {})
+            assert not calls
+    assert calls == ["certified"]

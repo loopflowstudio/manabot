@@ -49,14 +49,24 @@ three Scene finalists and v11 on 64 frozen FDN deals. After the primary
 readout, keep the same roster and pin every roster member's checkpoint hash,
 the Scene finalists, and the selection rationale. Etude
 0.5.3 reserves the sum of compatible evaluation jobs, so declare one stage
-per quote. With no selection file the runner declares `equal-time`. Select
-the next stage with `{"stage": "equal-update"}`, `{"stage": "trajectory-native"}`,
-or `{"stage": "fdn-top", "finalists": [...], "checkpoints": {...}, "rationale": "..."}` in
-`tla_scene_allocation_scoring.json` beside the experiment module. Use the
-same file to set `max_hours` and `max_usd` when a later-stage quote needs
-different limits. The file selects work without changing TLA match identities.
-All scoring uses CUDA
-BF16 and four replay-verified legs per scored deal.
+per quote. `tla_scene_allocation_scoring.json` pins the four paid run addresses
+and their scoring revision. Change `stage` in that file to `equal-update`,
+`trajectory-native` or `fdn-top`, retaining `runs` and `revision`. For FDN,
+add `finalists`, `checkpoints` and `rationale`. Use `max_hours` and `max_usd`
+when a later-stage quote needs different limits. Stage changes leave the TLA
+environment identity stable. All scoring uses CUDA BF16 and four replay-verified
+legs per scored deal.
+
+Once the four pinned runs have ended and delivered trained milestones, quote
+the selected stage. The paid selection declares no new training jobs. Use
+the launcher for this cohort. Local `etude eval` does not switch revision or
+execute the scorer's setup check.
+
+```sh
+uv run --extra artifacts --extra evaluation --with etude-sdk==0.5.3 etude launch \
+  experiments/tla_scene_allocation.py --quote \
+  --rent colab-g4-s8 --source r2://manabot/jobs/tla_scene_allocation
+```
 
 ## Local gate and launch status
 
@@ -174,3 +184,24 @@ primary has 10 pairings instead of 28 and cannot test the predicted w256l8-p4
 lead or either isolated p2/p6 contrast. At the 21:29 UTC storage read the four
 arms still had only u0 raw milestones. No strength ranking, FDN finalist
 selection or u4000 recommendation is available yet.
+
+### Paid scorer verification and checkpoint availability
+
+Both archived scoring callbacks and the native extension were rebuilt from
+`d753675b26cf` locally. With the staged corpora, the setup check matched the
+paid card digest, the native-v4 source digest and the TLA (`a4b83e7a12b4…`)
+and FDN (`a026d5eeadb96…`) scorer file digests. The callbacks admitted all 64
+TLA and 64 FDN deal definitions and resolved four legs, BF16, a 300-second
+limit and two replay workers. This checked pairings without playing games.
+The first paid evaluation worker must pass the same identity check in setup.
+
+At 22:39 UTC on December 5, the experiment store had delivered a positive
+raw milestone only for v11. Its u100 checkpoint used 2,070.23 active training
+seconds and has SHA-256
+`25ddd4658373633c7fc13c89d8f77b63bfba304e4c392e8dd35ff009fd75c49b`.
+The three Scene runs still had only u0. Their last delivered game-journal
+markers showed u78 (w160l8-p2), u87 (w160l12-p4) and u86 (w384l8-p2-m4).
+Those markers are progress, not closure receipts. `etude status` timed out
+connecting to the selected launcher on `mini-heart`, so live state, lease
+closure and cost settlement could not be confirmed. No scoring or replacement
+was submitted. The prediction, rankings and recommendation remain unread.

@@ -1,0 +1,10 @@
+{
+  "stage": "equal-time",
+  "revision": "d753675b26cfed77d819617a5b7582aeeb0bcd18",
+  "runs": {
+    "scene-w160l8-p2": "tla_scene_allocation/scene-w160l8-p2@40902",
+    "scene-w160l12-p4": "tla_scene_allocation/scene-w160l12-p4@40902",
+    "scene-w384l8-p2-m4": "tla_scene_allocation/scene-w384l8-p2-m4@40902",
+    "v11-w384l8-control": "tla_scene_allocation/v11-w384l8-control@40902"
+  }
+}
