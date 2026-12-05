@@ -637,8 +637,10 @@ The offline guard checks row order, source uniqueness, status fields, test
 references, and that every engine has at least one tested row.
 [Ledger guard](tests/rules/external_scenarios_ledger.rs)
 After adding a card batch, `scripts/external_census.py` checks that every
-`@Test` in whole-file scope has a row; it prints each missing `(engine,
-source_file, source_test)` and exits nonzero. It is stdlib only and not part of
+`@Test` in whole-file scope has a row and that no row is stale. It prints
+each missing `(engine, source_file, source_test)`, each XMage or Forge row
+whose test no longer exists at the pin and each `needs` slug that is now a
+catalog card, and exits nonzero if any are listed. It is stdlib only and not part of
 CI. Its first run makes gitignored sparse checkouts at the pinned commits under
 `.cache/external/` (network once) and later runs read them offline. Selected
 topic-file and Phase rows stay curated by hand.
@@ -680,6 +682,7 @@ cards with dedicated XMage files: 71 (3.9%)
 dedicated XMage subjects with only out-of-scope rows: 4
 whole-file ledger rows: 59 needs, 51 out-of-scope, 281 tested
 missing ledger rows: 0
+stale ledger rows: 0
 ```
 
 ### Native allocator

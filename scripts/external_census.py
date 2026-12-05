@@ -192,11 +192,16 @@ def java_tests(source: str, path: str) -> list[str]:
     return tests
 
 
-def census(root: Path, faces: dict[str, str]) -> tuple[set[SourceTest], dict[str, str]]:
+def census(
+    root: Path, faces: dict[str, str]
+) -> tuple[set[SourceTest], dict[str, str], dict[str, Path]]:
     tests = set()
     subjects = {}
+    checkouts = {}
     for upstream in (XMAGE, FORGE):
-        local = checkout(root / ".cache/external", upstream)
+        local = checkouts[upstream.engine] = checkout(
+            root / ".cache/external", upstream
+        )
         files = {f"{upstream.directory}/{path}" for path in upstream.suites}
         if upstream == XMAGE:
             paths = git(
@@ -214,14 +219,27 @@ def census(root: Path, faces: dict[str, str]) -> tuple[set[SourceTest], dict[str
             if not methods:
                 raise ValueError(f"{path}: no @Test methods in a covered file")
             tests.update((upstream.engine, path, method) for method in methods)
-    return tests, subjects
+    return tests, subjects, checkouts
+
+
+def pinned_tests(local: Path, path: str, cache: dict[str, set[str]]) -> set[str]:
+    if path not in cache:
+        source = local / path
+        cache[path] = (
+            set(java_tests(source.read_text(encoding="utf-8"), path))
+            if source.is_file()
+            else set()
+        )
+    return cache[path]
 
 
 def check(root: Path) -> bool:
     faces = catalog_faces(root)
     owners = set(faces.values())
-    tests, subjects = census(root, faces)
+    tests, subjects, checkouts = census(root, faces)
     rows = {}
+    stale = []
+    sources: dict[str, set[str]] = {}
     lines = (root / LEDGER).read_text(encoding="utf-8").splitlines()
     for number, line in enumerate(lines, 1):
         try:
@@ -232,6 +250,16 @@ def check(root: Path) -> bool:
         if key in rows:
             raise ValueError(f"Duplicate ledger row: {' '.join(key)}")
         rows[key] = row["status"]
+        engine, path, method = key
+        if engine in checkouts and method not in pinned_tests(
+            checkouts[engine], path, sources
+        ):
+            stale.append(f"{' '.join(key)}: no such test at the pin")
+        stale.extend(
+            f"{' '.join(key)}: needs {slug}, now a catalog card"
+            for slug in row.get("needs", ())
+            if name_key(slug) in faces
+        )
 
     files = {(engine, path) for engine, path, _ in tests}
     counts = Counter(engine for engine, _, _ in tests)
@@ -261,7 +289,10 @@ def check(root: Path) -> bool:
     print(f"missing ledger rows: {len(missing)}")
     for key in sorted(missing):
         print("\t".join(key))
-    return not missing
+    print(f"stale ledger rows: {len(stale)}")
+    for line in stale:
+        print(line)
+    return not missing and not stale
 
 
 def main() -> int:

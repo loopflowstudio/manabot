@@ -131,7 +131,34 @@ def test_census_requires_a_row_for_each_method_at_the_pins(
                 + "\n"
             )
     assert external_census.check(tmp_path)
-    assert "missing ledger rows: 0" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "missing ledger rows: 0" in output
+    assert "stale ledger rows: 0" in output
+
+    rows = ledger.read_text()
+    for row in [
+        {
+            "engine": "xmage",
+            "source_file": f"{xmage.directory}/cards/OtherSpellTest.java",
+            "source_test": "checksCompanionSpell",
+            "status": "needs",
+            "needs": ["reverse-face"],
+        },
+        {
+            "engine": "forge",
+            "source_file": f"{forge.directory}/{forge_file}",
+            "source_test": "renamedUpstream",
+            "status": "tested",
+        },
+    ]:
+        with ledger.open("a") as entries:
+            entries.write(json.dumps(row) + "\n")
+    assert not external_census.check(tmp_path)
+    output = capsys.readouterr().out
+    assert "stale ledger rows: 2" in output
+    assert "needs reverse-face, now a catalog card" in output
+    assert "renamedUpstream: no such test at the pin" in output
+    ledger.write_text(rows)
 
     with ledger.open("a") as entries:
         entries.write('{"engine":\n')
