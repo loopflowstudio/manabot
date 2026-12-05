@@ -1648,13 +1648,13 @@ permanents with hexproof or protection from the source.
 
 `TargetRequirement` sets the count, dynamic bounds, division, and relations to
 earlier clauses. A minimum of zero offers a decline. Alesha's reanimation
-trigger bounds mana value by her power. The engine checks dynamic bounds
-(`max_mana_value`) and `division` through one announcement frame that binds the
-announced `X` at casting/activation, copying, retargeting, and resolution,
-using live power, last known battlefield power for a departed source, or
+trigger bounds mana value by her power. The engine reads `max_mana_value`
+at announcement, copying, retargeting, and resolution, using the bound
+`X` and live power, last known battlefield power for a departed source, or
 printed power for a pending spell. An arithmetic expression in the bound uses
-the same property read. For a single target moved directly from a graveyard to
-the battlefield, the ability description includes the bound in the move
+the same property read. The division total is set at announcement and is not
+recalculated at resolution. For a single target moved directly from a graveyard
+to the battlefield, the ability description includes the bound in the move
 instruction.
 
 ```rust

@@ -796,9 +796,10 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   ids, not `stack_objects`: `skip_trivial` resolves most spells with no
   decision while they are on the stack. Decks over 60 cards hit
   `ObservationCapacity` in `encode_observation_batch`; skip those encodes
-  rather than reading them as engine errors.
+  rather than reading them as engine errors. For an encoding pass, use 24 basics
+  instead of 25 to keep those decks at 60 cards.
   For resolution casts (CR 608.2g/m), put four Mountains on the battlefield and
-  Solstice Revelations in hand against a Quench-heavy library: the free cast
+  Solstice Revelations in hand with Quench in the caster's library: the free cast
   is a `LookAndSelect` `SelectCard` offer and the lone target, the still-
   resolving Solstice, is skipped as trivial. Quench must end in the graveyard
   with Solstice in the graveyard (or exile after Flashback, with eight

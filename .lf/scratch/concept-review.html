@@ -932,7 +932,7 @@ authored cross-clause damage or counter amount is fixed), so catalog identity di
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
-    
+
 <p><strong><code>a5d1928c68</code>:</strong> <code>GameValueEnv.slot</code> meant "the recipient" for amounts and
 also "the target" for every singular property read.</p>
 <pre>if let (ObjectSelector::Target(_), Some(slot)) = (targets, self.slot) {
@@ -942,7 +942,7 @@ also "the target" for every singular property read.</p>
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
-    
+
 <p><strong>HEAD:</strong> the recipient stands in for <code>Target(_)</code> only inside the active clause.</p>
 <div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:606-621</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
 <tr class="lf-code-row" data-line="606"><td class="lf-ln lf-ln-single">606</td><td>            | ObjectSelector::Targets(_)</td></tr>
