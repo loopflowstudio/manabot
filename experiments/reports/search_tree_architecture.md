@@ -41,7 +41,7 @@ Predefine tactical opportunities as nonforced blocker declarations, or priority 
 
 ## Results
 
-Calibration covers the four held-out deals 28–31 with the w64 raw checkpoint from seed 40902 at update 1,000. No calibration block has delivered and confirmation has played 0 of 128 blocks (0 of 512 games). The four playing-strength comparisons remain open.
+Calibration covers the four held-out deals 28–31 with the w64 raw checkpoint from seed 40902 at update 1,000. Etude delivered all four initial L4 calibration deals, with 16 replayed games and 2,702 common decisions per arm. Confirmation has played 0 of 128 blocks (0 of 512 games). The four playing-strength comparisons remain open.
 
 The job times all five arms on the same raw-policy decisions. The resulting mean seconds per decision determine the whole-world allocations for the next pass. Confirmation has 32 fresh deals per duel, with four crossed games per deal. Its decision times and outcome intervals will determine whether any change qualifies.
 
