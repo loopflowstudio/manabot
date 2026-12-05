@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Which Scene encoder should a fresh policy use?</title>
+<title>Which Scene policy should a fresh run train?</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,126 +848,107 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Which Scene encoder should a fresh policy use?</h1>
-<p>This review follows a researcher from creating a private Torch Scene policy to reopening it and comparing it on held-out deals. The setup is two training seeds per arm on one shared Blackwell, followed by replay-checked CPU play. The reviewed revision is <code>0fa603c7b2</code>, with branch base <code>53d535a912</code>.</p>
-<p><strong>Keep the modernized Transformer with card frames off.</strong> At equal training time it scored 49.61% against GRU and gained 3.52 percentage points against the common opponent. At equal update it led the direct duel in both seeds on both TLA and FDN. Those intervals still allow an even matchup. The choice costs 4.5% more warm seconds per update. The remaining handoff is to make the sealed evidence retrievable and carry both branches’ stacking checks through sync.</p>
+<h1>Which Scene policy should a fresh run train?</h1>
+<p>This review follows a researcher choosing a Scene policy, training it on a shared Blackwell, and reopening the checkpoint for paired CPU play. The first choice is simple. <strong>Use the modernized Transformer with card frames off.</strong> Both fresh constructors do this. The study supports that choice at width 160 and depth eight, with considerable uncertainty about the size of a playing-strength advantage.</p>
+<p>Reviewed <code>353e45e9b8</code> against <code>7ecaa35f17</code>, the main-branch tip at review. The previous findings on evidence access and stacking coverage are closed. One correction belongs in the setup guide.</p>
 
 <h2>Review targets</h2>
-<table><thead><tr><th>Target</th><th>Assessment</th><th>What the reviewer can verify</th></tr></thead><tbody>
-<tr><td>1. Account for every scheduled deal except the named timeout</td><td>Met under the proposed exception</td><td>Scored / scheduled entries are 1,024/1,024 at u200, 1,279/1,280 at equal time, 1,279/1,280 at u300, 1,152/1,152 on FDN and 128/128 against own u50. Each scored entry names its source environment and run. Both invalid entries point to the same TLA match, same run and same leg. All recorded Commands replayed. The separate FDN match scored.</td></tr>
-<tr><td>2. Give one reading of strength</td><td>Met</td><td><code>report()</code> in <code>experiments/tla_scene_encoder_2x2.py:465</code> supplies training curves. The experiment index links directly to the report’s four-leg tables. The fixture supplies three terminal legs and one timeout. The reader withholds the cell.</td></tr>
-<tr><td>3. Keep winner selection out of the reader</td><td>Met</td><td><code>read_comparison.py</code> emits estimates, coverage, 98.33% historical intervals and FDN deltas. The earlier rule would retain GRU. Every challenger lost at least one equal-time seed and all three lower bounds fell below 50%. The report records the directed choice separately.</td></tr>
-<tr><td>4. Answer the architecture question</td><td>Met</td><td>The report includes all six TLA head-to-head pairs at both budgets, the four heuristic matchups, early learning, the eligible interaction, transfer and own-u50. All generated table rows appear in the report. Ledger rows <code>tla-scene-program-transformer</code> and <code>tla-scene-card-frames</code> agree with the measurements and fresh defaults.</td></tr>
-<tr><td>5. Sync before publication and retain the writer</td><td>Met through the named base. Current-main sync outstanding.</td><td><code>3779117c0b</code> integrated <code>53d535a912</code> and retained the prepared/phased and Iroh cases. At review, <code>origin/main</code> is <code>7ecaa35f17</code>. Both sides edited the same multiplicity oracle. Main also changed activation spending and added a Scene keyword-expiry test. The frozen scoring writer has a separate identity.</td></tr>
+<table><thead><tr><th>Target</th><th>Result</th><th>What survived the handoff</th></tr></thead><tbody>
+<tr><td>Account for every scheduled deal</td><td>Met under the proposed 40939 exception</td><td>Scored/scheduled entries are 1,024/1,024 at u200, 1,279/1,280 at equal time, 1,279/1,280 at u300, 1,152/1,152 on FDN and 128/128 against own u50. One TLA match supplies both unavailable entries. Its leg 2 timed out and its recorded Commands replayed.</td></tr>
+<tr><td>One reading of playing strength</td><td>Met</td><td>The Etude page shows training curves. The report takes its estimates from the complete-deal reader. Four distinct valid legs must score for each deal. An incomplete seed cell withholds the pooled estimate.</td></tr>
+<tr><td>Keep default selection with the architecture decision</td><td>Met</td><td>The reader returns estimates and historical intervals. The report explains why the directed default differs from the preregistered rule’s result. The rule would have kept GRU.</td></tr>
+<tr><td>Answer the architecture question in the report and ledger</td><td>Met</td><td>The two ledger entries match the report, the constructors and the sealed estimates. The own-u50 panel measures progress against each arm’s own earlier policy.</td></tr>
+<tr><td>Look up any scheduled entry from a fresh checkout</td><td>Met</td><td>The command in the report fetches the published JSON. Pass 10 verified an empty-cache R2 fetch. The fetched file matches the manifest at 1,097,626 bytes with SHA-256 <code data-no-check>fd9ae1df1ffb1767463b2f1340ef97da6663f0e88fae2e598ff2e1435673f5db</code>. It lists 4,862 scored deliveries. The frames-off direct u300 duel for seed 73701, deal 40939 points to run ending <code data-no-check>ab2c84d7f832</code>. Both unavailable entries identify the same match, environment, supplying run and leg.</td></tr>
+<tr><td>Integrate main and preserve the scoring writer</td><td>Met</td><td>The synced stacking fixture at <code>tests/model/test_scene_multiplicity.py:96</code> covers both encoders, both layouts and both source zones in float64. The sync record reports all eight cases passing. Main’s activation-spending and keyword-expiry changes coexist with the shared cast price and Iroh test. The original scoring environments retain their writer identities.</td></tr>
 </tbody></table>
 
-<h2>Can someone inspect one deal from a fresh checkout?</h2>
+<h2>Does the setup guide describe the gate this policy passed?</h2>
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
-    <h3>The report links to the calculation</h3>
-<div class="lf-codeblock" data-path="experiments/reports/tla_scene_encoder_2x2.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/reports/tla_scene_encoder_2x2.md:632-642</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,787 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="632"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">632</td><td class="lf-sign">+</td><td>## Endpoint readout</td></tr>
-<tr class="lf-add lf-code-row" data-line="633"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">633</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="634"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">634</td><td class="lf-sign">+</td><td>The Etude page shows training curves only. The strength tables here come</td></tr>
-<tr class="lf-add lf-code-row" data-line="635"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">635</td><td class="lf-sign">+</td><td>from the study&#39;s [complete-deal reader](../../.lf/scratch/mtg-737/read_comparison.py).</td></tr>
-<tr class="lf-add lf-code-row" data-line="636"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">636</td><td class="lf-sign">+</td><td>An entry is one scheduled deal in one comparison and seed. It counts only</td></tr>
-<tr class="lf-add lf-code-row" data-line="637"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">637</td><td class="lf-sign">+</td><td>after all four legs score and pass Command replay. One delivered deal can</td></tr>
-<tr class="lf-add lf-code-row" data-line="638"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">638</td><td class="lf-sign">+</td><td>supply more than one panel in the same arena. The readout records its Etude</td></tr>
-<tr class="lf-add lf-code-row" data-line="639"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">639</td><td class="lf-sign">+</td><td>run and environment for each scored entry. A comparison with an unscored</td></tr>
-<tr class="lf-add lf-code-row" data-line="640"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">640</td><td class="lf-sign">+</td><td>deal has no estimate for that seed, and pooling requires both seeds.</td></tr>
-<tr class="lf-add lf-code-row" data-line="641"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">641</td><td class="lf-sign">+</td><td>Scores are percentages for the first policy, with 95% whole-deal intervals</td></tr>
-<tr class="lf-add lf-code-row" data-line="642"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">642</td><td class="lf-sign">+</td><td>unless marked otherwise. Contrasts are in percentage points.</td></tr>
+    <h3>What a researcher reads</h3>
+<div class="lf-codeblock" data-path="manabot/README.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/README.md:1431-1433</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1431"><td class="lf-ln lf-ln-single">1431</td><td>The original w64l2 L4 run passed the collection-to-learner parity gate.</td></tr>
+<tr class="lf-code-row" data-line="1432"><td class="lf-ln lf-ln-single">1432</td><td>CUDA BF16 on-policy critic parity remains open at w160l8 (MTG-744).</td></tr>
+<tr class="lf-code-row" data-line="1433"><td class="lf-ln lf-ln-single">1433</td><td>[Scene throughput report](../experiments/reports/tla_scene_throughput.md#december-4-l4-optimization)</td></tr>
 </tbody></table></div></div>
-<p>Opening that link leads to a program requiring a local Etude track, the writer catalog and the training source. The final JSON already contains the answer. It lives in the ignored <code>.runs/tla-scene-encoder-2x2/</code> directory. The report and data manifest give no fetch address for its bytes.</p>
+<p>A researcher following the new default reaches a general w160l8 CUDA caveat and a link to the L4 run. Which device passed changes whether they can use an existing receipt for this setup.</p>
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
-    <h3>Proposed read-only fetch</h3>
-<div class="lf-codeblock" data-path="manabot/data.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/data.py:16-22</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="16"><td class="lf-ln lf-ln-single">16</td><td>``fetch`` restores manifest paths byte-for-byte and never overwrites a local file</td></tr>
-<tr class="lf-code-row" data-line="17"><td class="lf-ln lf-ln-single">17</td><td>whose bytes differ. ``publish`` is the only command that uploads. AWS</td></tr>
-<tr class="lf-code-row" data-line="18"><td class="lf-ln lf-ln-single">18</td><td>credentials come from the standard SDK chain.</td></tr>
-<tr class="lf-code-row" data-line="19"><td class="lf-ln lf-ln-single">19</td><td></td></tr>
-<tr class="lf-code-row" data-line="20"><td class="lf-ln lf-ln-single">20</td><td>    uv run --extra artifacts python -m manabot.data fetch</td></tr>
-<tr class="lf-code-row" data-line="21"><td class="lf-ln lf-ln-single">21</td><td>    uv run --extra artifacts python -m manabot.data fetch experiments/data/etu126</td></tr>
-<tr class="lf-code-row" data-line="22"><td class="lf-ln lf-ln-single">22</td><td>    uv run --extra artifacts python -m manabot.data publish experiments/data/new-run</td></tr>
+    <h3>What the Blackwell gate measured</h3>
+<div class="lf-codeblock" data-path="experiments/reports/tla_scene_encoder_2x2.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/reports/tla_scene_encoder_2x2.md:373-383</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,796 @@</td></tr>
+<tr class="lf-add lf-code-row" data-line="373"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">373</td><td class="lf-sign">+</td><td>Launch `96bae50f6d8d` ran both smokes from `b04e36250e`. Both workers passed the</td></tr>
+<tr class="lf-add lf-code-row" data-line="374"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">374</td><td class="lf-sign">+</td><td>four Blackwell cases and reported identical maxima across the 12 comparisons</td></tr>
+<tr class="lf-add lf-code-row" data-line="375"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">375</td><td class="lf-sign">+</td><td>per arm. The largest critic difference came from the frames-off Transformer</td></tr>
+<tr class="lf-add lf-code-row" data-line="376"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">376</td><td class="lf-sign">+</td><td>after fused Adam with the five-row learner group.</td></tr>
+<tr class="lf-add lf-code-row" data-line="377"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">377</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="378"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">378</td><td class="lf-sign">+</td><td>| Arm | Max legal log-probability difference | Max critic difference |</td></tr>
+<tr class="lf-add lf-code-row" data-line="379"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">379</td><td class="lf-sign">+</td><td>| --- | ---: | ---: |</td></tr>
+<tr class="lf-add lf-code-row" data-line="380"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">380</td><td class="lf-sign">+</td><td>| GRU, frames off | 0.00003564 | 0.00065398 |</td></tr>
+<tr class="lf-add lf-code-row" data-line="381"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">381</td><td class="lf-sign">+</td><td>| GRU, frames on | 0.00004041 | 0.00069094 |</td></tr>
+<tr class="lf-add lf-code-row" data-line="382"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">382</td><td class="lf-sign">+</td><td>| Transformer, frames off | 0.00007391 | 0.00185013 |</td></tr>
+<tr class="lf-add lf-code-row" data-line="383"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">383</td><td class="lf-sign">+</td><td>| Transformer, frames on | 0.00004601 | 0.00023365 |</td></tr>
 </tbody></table></div></div>
-<p>Give the existing <code>readout-300s.json</code> a path in the experiment data manifest and link the fetch command from “Endpoint readout”. Someone checking <code>equal-update-tf-base-vs-gru-base-73701-deal-40939</code> can then see the supplying run ending in <code data-no-check>ab2c84d7f832</code>. The adjacent GRU-frames/heuristic entry identifies the interrupted leg. Preserve the raw Etude track and writer for replay-level inspection.</p>
+<p><strong>Recommended wording.</strong> At w160l8, all four Blackwell arms passed the BF16 collection-to-learner gate before and after fused Adam. The largest critic difference was 0.00185013 against a tolerance of 0.002. The earlier L4 run missed that tolerance at w160l8. Link each result to its hardware-specific receipt.</p>
   </div>
 </div>
 
 
-<h2>From configuration to comparison</h2>
-<table><thead><tr><th>Researcher’s action</th><th>Code and record</th><th>Do they line up?</th></tr></thead><tbody>
-<tr><td>Create a policy or reproduce a frozen arm</td><td><code>SceneConfig.encoder</code>, <code>ScenePolicy.__init__</code>, explicit recipe arms</td><td>Yes. Both fresh constructors share <code>DEFAULT_ENCODER</code> and default frames off. The frontier pins GRU and the grid specifies every arm. Old recipes retain their declared model.</td></tr>
-<tr><td>Declare the architecture for training</td><td><code>tla_scene_encoder_2x2.settings</code> constructs a v11 <code>ModelConfig</code> and a <code>SceneConfig</code></td><td>No. A Scene author must supply a second representation of the same dimensions, including choices used only by v11. MTG-699 owns the training API change.</td></tr>
-<tr><td>Choose a legal action on a visible board</td><td><code>SceneRows</code>, <code>ProgramCatalog</code>, native ordered offers, <code>CastPrice</code>, Command</td><td>Yes. Printed cards and runtime text use shared program words. The actor sees the chooser’s offers, including the price when two routes lead to the same card. The frame switch adds visible characteristics on the existing node. This experiment adds no history or belief input.</td></tr>
-<tr><td>Update the policy that collected a rollout</td><td><code>SceneInference</code>, <code>PreparedScene</code>, <code>ScenePolicy.forward_distribution</code></td><td>Yes within the tested precision bounds. A worker owns its fixed-weight printing cache. The learner rebuilds the printing vectors with gradients. Both execute the same policy with deterministic attention. The collector can close its cache when weights change.</td></tr>
-<tr><td>Reopen a checkpoint after the default changes</td><td><code>scene_architecture</code> and <code>read_scene_checkpoint</code></td><td>Yes. A missing historical encoder means GRU. Saved columns recover an omitted frame layout. A rotary Transformer carries its computation in <code>program_encoder="rope_qk_norm"</code>. The prior stock Transformer raises <code>UnsupportedPolicy</code> with its writer revision before loading weights.</td></tr>
-<tr><td>Compare strength under one budget</td><td><code>equal_time</code>, four crossed seat/deck legs, complete-deal reader</td><td>Yes. Each seed has one active-time budget across opponents. Each estimate uses complete deals and both seed rows for pooling. A timed-out recording can replay successfully and still have an unknown outcome.</td></tr>
-<tr><td>Look up a published number’s source</td><td>Report tables, <code>score_deliveries</code>, per-arena Etude blocks</td><td>No for per-deal lookup from a fresh checkout. Aggregate tables travel with the branch. Finding the delivering run for an arbitrary entry currently requires the local readout or reconstructing it from the writer and track.</td></tr>
+<h2>From a fresh policy to an inspectable result</h2>
+<table><thead><tr><th>Researcher’s action</th><th>Code or record</th><th>Do they line up?</th></tr></thead><tbody>
+<tr><td>Start a policy or reproduce one of the controls</td><td><code>SceneConfig</code>, <code>ScenePolicy()</code>, <code>DEFAULT_ENCODER</code></td><td>Yes. Both constructors select Transformer and frames off. The frozen frontier explicitly requests GRU and the four study arms declare their factors.</td></tr>
+<tr><td>Declare one architecture to the trainer</td><td><code>SelfPlay.model</code> and <code>SelfPlay.scene</code></td><td>No. The study creates a v11 config to validate dimensions and passes both records. MTG-699 owns the change to one architecture per run.</td></tr>
+<tr><td>Pick one of the legal actions visible to the chooser</td><td><code>SceneRows</code>, <code>ProgramCatalog</code>, <code>CastPrice</code>, ordered offers, Command</td><td>Yes. The viewer’s graph supplies the card text, action order and visible terms. Definition references expand into public programs. Turning frames on adds visible characteristics to the same node. This work introduces neither a history stream nor a belief input.</td></tr>
+<tr><td>Train the policy that collected the rollout</td><td><code>SceneInference</code>, <code>prepare_admitted</code>, <code>forward_distribution</code></td><td>Yes within the recorded precision bound. A fixed-weight collection scope owns its printing cache. The learner encodes the same printings with gradients. Both evaluate deterministic attention. The Blackwell gate compares legal log probabilities and critic values through cold, partial and warm caches, including a regrouped learner batch.</td></tr>
+<tr><td>Check whether that training path was validated</td><td>Package guide and Blackwell receipt</td><td>No. The guide leaves the device out of its outstanding w160l8 caveat. The two receipts above support a precise answer.</td></tr>
+<tr><td>Reopen an older policy</td><td><code>scene_architecture</code> and <code>read_scene_checkpoint</code></td><td>Yes. Older hypers that omit the encoder resolve to GRU. Saved columns identify an omitted frame layout. The modern Transformer writes <code>program_encoder="rope_qk_norm"</code>. The earlier stock Transformer gets <code>UnsupportedPolicy</code> naming its writing revision before any tensors are loaded.</td></tr>
+<tr><td>Compare two checkpoints and inspect a missing score</td><td>Per-seed time budget, four crossed seat/deck legs, <code>score_deliveries</code> and <code>unscored_deals</code></td><td>Yes. One active-time budget applies to all arms in a seed. The published JSON identifies each scored delivery and records the timed-out leg separately. Deal 40939 in the independent FDN arena scored.</td></tr>
 </tbody></table>
 
-<h2>What the four arms actually compare</h2>
-<p><strong>Intentional differences.</strong> V11 projects object rows and encodes semantic card programs (<code>torch/policy.py:229</code>, <code>semantic_cards.py:133</code>, <code>observation_layout.rs</code>). Scene expands a definition reference through the catalog to printed content, then projects the viewer’s graph. Within Scene, the only selected factors are the long-program encoder and the visible frame layout. GRU has 154,560 encoder parameters. The rotary Transformer has 413,440 including final normalization. Frames add 4,320 in either arm. The experiment measures that whole encoder choice, including capacity, initialization, position and normalization.</p>
-<p><code>ProgramRanges.table</code> packs programs longer than two tokens. <code>ScenePolicy</code> applies two pre-norm <code>ProgramBlock</code> layers with Xavier QKV, per-head FP32 QK normalization, split-half RoPE and a 2×-width ReLU MLP. Host lengths bound jagged attention and positions restart per program. One sequence uses dense SDPA, and MPS splits at sequence boundaries. The study’s five heads are 32 wide. Both encoding paths pool the same content spans.</p>
-<p><strong>Controlled within Scene.</strong> All arms share per-kind projections, normalized text streams, an eight-block board trunk, separate offered/committed message degrees, a gain-0.01 actor output and a nonlinear count-weighted critic with viewer and turn context. The frontier’s damped learning-rate bounds, training pools, 32 streams, row budgets, raw checkpoints and update schedule are common. Directed checks exercise initially zero message outputs and compare stacked and expanded logits, values and gradients in both frame layouts.</p>
-<p><strong>Corrected confounds.</strong> A packed-GRU cuDNN TF32 discrepancy, short worker deadlines and missing cast-price information affected earlier attempts. The replacement cohort used one precision policy, fresh weights, corrected offers and eight slots on Blackwell. Its four-arm BF16 check covered cold, partial and warm printing caches before and after fused Adam. The largest absolute differences were 0.00007391 in legal log probability and 0.00185013 in value against a 0.002 tolerance. All eight runs reached u300. The maximum selected behavior log-ratio was 0.039094, with zero rejected updates, nonfinite counts or unreadable games. The study settled at USD 5.31.</p>
-<p>With Iroh on the battlefield, Inspiration from Beyond offers flashback at seven or three mana. Revenge of the Rats has one distinct offer at four. The test at <code>managym/src/scene/tests.rs:164</code> checks native offer order and focus, both layouts, price, Command equivalence and the exile instruction on the next Scene. Route comparison and price display share permission terms in <code>flow/play.rs:254</code>. Timing and alternative-cost eligibility belong to route comparison. Display also includes printed payments and the applicable surcharge. Phase represents alternative casting and payment context. Forge and XMage implement the Iroh grant with card-cost and one-generic Lesson variants. <a href="https://raw.githubusercontent.com/phase-rs/phase/main/crates/engine/src/game/casting.rs">Phase casting</a> · <a href="https://raw.githubusercontent.com/Card-Forge/forge/master/forge-gui/res/cardsfolder/i/iroh_grand_lotus.txt">Forge Iroh</a> · <a href="https://raw.githubusercontent.com/magefree/mage/master/Mage.Sets/src/mage/cards/i/IrohGrandLotus.java">XMage Iroh</a></p>
+<h2>What the comparison isolates</h2>
+<p><strong>Intentional hypotheses.</strong> The two factors are the contextual encoder for programs longer than two tokens and the visible card-frame columns. The GRU has 154,560 encoder parameters. The two Transformer blocks and final normalization have 413,440. Frames add 4,320 parameters in either arm. These duels measure the whole encoder package. Capacity, initialization, position handling and normalization move together.</p>
+<p><strong>Held constant.</strong> V11 projects object rows in <code>manabot/backends/torch/policy.py:229</code> and encodes semantic card text in <code>semantic_cards.py</code>. Its native field layout lives in <code>managym/src/agent/observation_layout.rs</code>. The four Scene arms instead share the same viewer graph, per-kind projections, normalized text streams, gain-0.01 actor output, and nonlinear count-weighted critic. The board trunk has eight blocks and five heads of width 32. The study uses the frontier’s learning-rate bounds of 0.000005 to 0.0001. Its damping scale of 0.1 and 2,000-update horizon apply to every arm. The frontier recipe uses 0.05 and a size-dependent horizon. Absolute cross-recipe strength is outside this comparison.</p>
+<p>Long programs share a packed layout through preparation and attention. Each program restarts its rotary positions at zero. The attention path uses FP32 QK normalization and rotary math, jagged attention for multiple sequences on CUDA, ordinary SDPA for one sequence and per-sequence SDPA on MPS. All arms pool the same content spans. Message weights normalize offered and committed edges separately in each direction. Directed tests check gradients through the message outputs and compare stacked and expanded logits, values and gradients.</p>
+<p><strong>Corrected confounds.</strong> Packed-GRU cuDNN TF32, deadlines derived from solo throughput and a missing cast-price projection affected earlier attempts. The replacement cohort started all arms from fresh weights under the same precision and scheduling settings. All eight reached u300 on the shared Blackwell. Maximum selected behavior log-ratio was 0.039094, with zero rejected updates, nonfinite counts or unreadable games. Paid cost including earlier attempts was USD 5.31.</p>
+<p>Two graveyard cards pin down the cast-price change. With Iroh on the battlefield, Inspiration from Beyond offers seven- and three-mana flashback routes. Revenge of the Rats offers one distinct four-mana route. <code>managym/src/scene/tests.rs:164</code> checks both frame layouts, native offer order, visible focus and price, Command equivalence and exile on the next Scene. Route comparison and display read the same permission terms from <code>managym/src/flow/play.rs:254</code>. Display also includes printed additional costs and an applicable flash surcharge. Phase represents alternative casts and their payment context. Forge and XMage give Iroh separate printed-cost and one-generic Lesson grants. <a href="https://raw.githubusercontent.com/phase-rs/phase/main/crates/engine/src/game/casting.rs">Phase casting</a> · <a href="https://raw.githubusercontent.com/Card-Forge/forge/master/forge-gui/res/cardsfolder/i/iroh_grand_lotus.txt">Forge Iroh</a> · <a href="https://raw.githubusercontent.com/magefree/mage/master/Mage.Sets/src/mage/cards/i/IrohGrandLotus.java">XMage Iroh</a></p>
 
-<h2>Playing strength with frames off</h2>
-<table><thead><tr><th>Transformer compared with GRU</th><th>Seed 73701</th><th>Seed 73702</th><th>Pooled [95%]</th></tr></thead><tbody>
-<tr><td>TLA direct duel, u200</td><td>47.27%</td><td>50.78%</td><td>49.02% [45.90, 52.15]</td></tr>
-<tr><td>TLA direct duel, equal time</td><td>50.39%</td><td>48.83%</td><td>49.61% [46.48, 52.54]</td></tr>
-<tr><td>TLA delta against native-v4, equal time</td><td>+5.47 pp</td><td>+1.56 pp</td><td>+3.52 pp [−0.20, +7.43]</td></tr>
-<tr><td>TLA direct duel, u300</td><td>50.78%</td><td>52.73%</td><td>51.76% [48.44, 54.88]</td></tr>
-<tr><td>FDN direct duel, u300</td><td>53.12%</td><td>51.95%</td><td>52.54% [49.02, 56.05]</td></tr>
-<tr><td>FDN delta against native-v4, u300</td><td>+3.12 pp</td><td>+1.56 pp</td><td>+2.34 pp [−1.56, +6.05]</td></tr>
+<h2>How strong is the default?</h2>
+<table><thead><tr><th>Frames-off Transformer against GRU</th><th>Seed 73701</th><th>Seed 73702</th><th>Pooled [95% whole-deal interval]</th></tr></thead><tbody>
+<tr><td>TLA direct, u200</td><td>47.27%</td><td>50.78%</td><td>49.02% [45.90, 52.15]</td></tr>
+<tr><td>TLA direct, equal time</td><td>50.39%</td><td>48.83%</td><td>49.61% [46.48, 52.54]</td></tr>
+<tr><td>TLA difference against native-v4, equal time</td><td>+5.47 pp</td><td>+1.56 pp</td><td>+3.52 pp [−0.20, +7.43]</td></tr>
+<tr><td>TLA direct, u300</td><td>50.78%</td><td>52.73%</td><td>51.76% [48.44, 54.88]</td></tr>
+<tr><td>FDN direct, u300</td><td>53.12%</td><td>51.95%</td><td>52.54% [49.02, 56.05]</td></tr>
+<tr><td>FDN difference against native-v4, u300</td><td>+3.12 pp</td><td>+1.56 pp</td><td>+2.34 pp [−1.56, +6.05]</td></tr>
 </tbody></table>
-<p>The common time budgets were 3,061.11 and 2,776.34 seconds. Saving every 50 updates left up to 477.57 seconds unused. Frames-off Transformer took 1.045× the GRU’s warm seconds/update and 1.056× its milliseconds/learner row, with 1.24–1.61 GiB of reserved GPU memory versus 0.80–1.17 GiB. Earlier MTG-699 evidence for the stock Transformer also favored that family. These results support the directed default while leaving the size of a strength gain uncertain.</p>
-<p>At equal time frames on scored 46.68% against frames off for GRU and 47.46% for Transformer, trailing in all four seed comparisons. At equal update GRU’s point estimate reversed to 51.76%, while Transformer frames scored 46.48% [42.97, 49.80]. With frames on, the Transformer’s FDN delta against native-v4 fell to −5.27 pp [−9.18, −1.56] versus its matched GRU. Keep frames opt-in. FDN tested 257 main-deck names absent from the training mains out of 262, with zero new embedding keys. Every arm improved against its own u50 on the preliminary 16-deal panel. Different early opponents make that a within-arm learning check.</p>
-<p>I joined the sealed provenance to the local Etude records by supplying environment, run, trained seats, checkpoint updates and deal. All 4,862 entries matched four distinct valid scored legs. I reproduced the six pooled estimates above from seat-zero scores with 2,000 whole-deal bootstrap draws, pairing deals across arms and averaging the two seeds within each deal. The intervals describe deal variation conditional on those two training seeds. The API snapshot, package boundaries, program and checkpoint fixtures, stack gradients, CPU rollout/learner parity and scoring fixtures passed in a single pytest worker using this checkout’s modules and native extension. CUDA and native cast receipts come from the retained runs. Engine Budget and exact-base integration remain CI checks.</p>
+<p>The main panels used 64 held-out deals per seed and checkpoint. Whole-deal intervals preserve the four legs and condition on these two training seeds. The equal-time direct duel was close. Positive point estimates against the common opponent in both seeds and the direct u300 transfer results favor the Transformer. It took 4.5% more warm seconds per update and used 1.24–1.61 GiB of reserved VRAM against 0.80–1.17 GiB for GRU. Checkpoint spacing left up to 477.57 seconds of the common training budget unused.</p>
+<p>At equal time, frames on scored 46.68% against frames off for GRU and 47.46% for Transformer. All four seed comparisons favored frames off. At u300 the GRU estimate reversed to 51.76%, while Transformer frames scored 46.48% [42.97, 49.80]. FDN had 257 of 262 main-deck names absent from training mains and zero new embedding keys. Every arm’s pooled estimate favored its u300 policy over its own u50. That 16-deal-per-seed panel is preliminary, with a different opponent for each arm.</p>
 
 <h2>Findings for realignment</h2>
-<div class="lf-decision" data-decision-id="evidence">
+<div class="lf-decision" data-decision-id="parity">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Make the sealed per-deal provenance retrievable</span>
+    <span class="lf-decision-title">Give each CUDA parity result its hardware and receipt</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><strong>This work.</strong> The report promises run and environment for each score at lines 632–640. <code>read_comparison.py:546</code> writes the provenance, but the final 1,097,626-byte JSON has no entry in <code>experiments/data.manifest.json</code>. Make the existing file fetchable through the repository’s data store, or point to a verified durable copy if one exists. Put that exact read-only path beside the strength tables. Verify the digest <code data-no-check>fd9ae1df1ffb1767463b2f1340ef97da6663f0e88fae2e598ff2e1435673f5db</code> and one valid and one unavailable entry after fetching. A new chart, scorer or writer build adds no information to this lookup.</p>
+<p><strong>This work.</strong> At <code>manabot/README.md:1432</code>, scope the outstanding w160l8 result to the earlier L4 measurement and link the four-arm Blackwell gate alongside it. The numerical bound stays 0.002. Replacing the caveat with a blanket CUDA pass would extend the evidence beyond the tested device and batch shapes.</p>
 </div>
-  <div data-choice="evidence" data-label="Make the sealed per-deal provenance retrievable">
+  <div data-choice="parity" data-label="Give each CUDA parity result its hardware and receipt">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
 
-<div class="lf-decision" data-decision-id="sync">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Preserve both sides of the stacking test at publication</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p><strong>This work, at sync.</strong> Main’s <code>7ecaa35f17</code> runs the oracle in float64 because a catalog change can move a ReLU onto its kink. This branch at <code>tests/model/test_scene_multiplicity.py:96,167</code> runs both encoders and both layouts. Combine the dtype-controlled preparation with that parameterization and run the eight battlefield/sideboard cases on the synced engine. Preserve main’s activation spending and Scene expiry coverage alongside the shared cast price and the Iroh test. The original scoring environments remain bound to their writer.</p>
-</div>
-  <div data-choice="sync" data-label="Preserve both sides of the stacking test at publication">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-<p><strong>Separate outcome.</strong> MTG-699 changes the single-architecture training API. Converting <code>experiments/tla_scene_encoder_2x2.py:131–158</code> belongs with that integration. The companion v11 config was constant across the four arms. Keep the frozen writer declaration available. <a href="https://github.com/loopflowstudio/manabot/pull/774">MTG-699 PR</a></p>
-<p><strong>Note.</strong> On the 300-second probe the same 527-action prefix matched the earlier attempt. That establishes reproducibility up to the interruption. The eventual result and the cause of the long game are unknown.</p>
+<p><strong>Separate outcome, MTG-699.</strong> Its open implementation already rejects two architectures in <code>SelfPlay.valid_settings</code>. When integrating it, update the live declaration at <code>experiments/tla_scene_encoder_2x2.py:147</code> to pass only the Scene config, preserve explicit GRU in frozen controls, and retain the historical writer for reconstruction. The companion config was identical across this study’s arms. Adopting that other branch’s general training API here would create competing owners. <a href="https://github.com/loopflowstudio/manabot/pull/774">MTG-699 training API</a></p>
+<p><strong>Note.</strong> The 120- and 300-second attempts share a 527-action prefix. The cause and eventual outcome are unknown. The public API snapshot matched and the package-boundary suite passed in one worker. The encoder stays in the private Scene modules. Engine Budget and exact-base integration remain for CI. The review used the sealed CPU results and recorded Blackwell gate.</p>
 
 <h2>Question for ship-review</h2>
-<ol><li>Accept the named exception for TLA deal 40939, leg 2, GRU with frames against native-v4 at seed 73702? <strong>Recommend acceptance.</strong> The 120- and 300-second deliveries leave that match unscored. Its two 63/64 cells, their pooled estimates and dependent contrasts stay unavailable, including the pooled equal-update frames interaction. Every scheduled frames-off duel and the entire FDN panel scored. A third timeout protocol would answer a different question and has no demonstrated path to a terminal result.</li></ol>
+<ol><li>Accept TLA deal 40939, leg 2, GRU with frames against native-v4 at seed 73702 as the named exception? <strong>Recommend acceptance.</strong> Keep its two 63/64 cells, their pooled estimates and dependent contrasts unavailable, including the pooled equal-update frames interaction. The complete frames-off comparisons support the default independently. A third timeout protocol has no demonstrated route to a terminal result.</li></ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-737"},"directory":"/Users/jack/src/manabot.mtg-737-modernize-scene-program","base":"53d535a912","head":"0fa603c7b2","path":".lf/scratch/concept-review.html","build_id":"9f0077657b0dd3b8","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-737"},"directory":"/Users/jack/src/manabot.mtg-737-modernize-scene-program","base":"7ecaa35f17","head":"353e45e9b8","path":".lf/scratch/concept-review.html","build_id":"90c2d4348b946c0f","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
