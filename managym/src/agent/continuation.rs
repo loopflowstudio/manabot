@@ -29,7 +29,7 @@ use crate::{
             single_mode, DelayedExpiry, DelayedFrequency, TriggerCondition, TriggerEvent,
             TriggerProgram, TriggerRuleBody,
         },
-        game_object::{ObjectId, PlayerId, Target},
+        game_object::{ObjectId, PlayerId, PublicId, Target},
         mana::ManaCost,
         payment::{How, PaymentReceipt, Toward},
         stack_object::StackObject,
@@ -456,6 +456,24 @@ impl<'a> VisibleObjects<'a> {
                 .map(|id| id.0),
             player: None,
         }
+    }
+
+    /// Use the observed object ID (including a face-down alias) for a visible focus row.
+    pub(crate) fn focus_id(&self, object: ObjectId) -> Option<PublicId> {
+        self.reference(object)
+            .object
+            .map(|_| self.game.observed_object_id(object))
+    }
+
+    /// A resolving ability keeps its stack row after its source leaves view (CR 113.7a).
+    pub(crate) fn source_focus(&self, source: Option<ObjectId>) -> Vec<PublicId> {
+        source
+            .and_then(|object| {
+                self.focus_id(object)
+                    .or_else(|| self.game.resolving_abilities().next_back())
+            })
+            .into_iter()
+            .collect()
     }
 
     pub(crate) fn object_reference(&self, object_id: ObjectId) -> VisibleReference {

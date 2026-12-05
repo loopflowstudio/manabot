@@ -1633,8 +1633,6 @@ impl Game {
     pub(super) fn retire_permanent(&mut self, mut lki: ObjectLki) -> Option<ObjectId> {
         let meld_partner = self.state.zones.separate_melded_card(lki.object);
         lki.meld_partner = meld_partner;
-        lki.copiable =
-            default_content_pack().retain_copiable_values(&self.copiable_object(lki.object));
         self.state.object_to_permanent[lki.object.slot()] = None;
         self.state.permanents[lki.permanent] = None;
         self.record_object_lki(lki);

@@ -1513,7 +1513,7 @@ impl Game {
                     object_id,
                     from: Some(ZoneType::Battlefield),
                     ..
-                } => self.snapshot_current_permanent(*object_id),
+                } => self.snapshot_departing_permanent(*object_id),
                 _ => None,
             })
             .collect();

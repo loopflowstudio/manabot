@@ -2452,7 +2452,13 @@ read the ability, and its source reference still names the departed Clone.
 Copy exceptions become part of the new token’s copiable characteristics. A Rite
 of Replication copy of an Electroduplicate Koma’s Coil inherits haste and its own
 end-step sacrifice trigger. A temporary death ability granted to the first Coil
-triggers only when that Coil dies.
+triggers only when that Coil dies. Adding the `Lesson` subtype to a Gray Ogre
+copy changes its departure record and therefore the canonical state hash.
+
+When two Boiling Rock Rioter activations target the same graveyard card,
+the first to resolve exiles it. The remaining activation still targets the
+graveyard appearance and fails to resolve under CR 608.2b.
+[Stack target and focus rows](observation-and-model.md#input-v11-one-row-per-game-thing)
 
 A stale id is an ordinary outcome, not a bug: a spell whose target left fizzles
 on it, and a delayed trigger watching one creature retires on it. Code picks
@@ -2463,12 +2469,16 @@ the id for what its rules text means:
 - **"That card", an owner, a decklist entry, "return it to its owner's hand"
   after it has already moved** is a `CardId`; `object_of` finds where it is.
 - **What something was when it left** (power when it died, its controller,
-  its counters) is `Game::object_lki(old_id)`, the `ObjectLkiLog` entry
-  recorded as the object departs. Its name and supertypes come from the face
-  it last showed (`Game::lki_face_printing`, a copy's or back face's when they
-  changed) and its mana value from its front face
-  (`Game::lki_mana_printing`, CR 712.8e); the entry stores a name only when an
-  effect changed it (`renamed`).
+  its counters) is `Game::object_lki(old_id)`. Before a simultaneous batch
+  moves its first member, the engine records each departing permanent's
+  effective battlefield facts, last shown definition and any copiable values
+  the catalog cannot reconstruct. This preserves copy exceptions even if
+  another member's departure ends the copy effect.
+  `Game::object_mana_value(id)` reads the live or entering object. After
+  departure it reads the battlefield value (front face for a transformed
+  permanent under CR 712.8e, both cards for meld under CR 712.8g, zero face
+  down under CR 708.2), the spell value including announced X, or the retained
+  printing's mana cost.
 
 An `ObjectId` is opaque. It cannot be built from a number, and tests take ids
 from the game (a permanent's `object`, a zone list, a move's return value)

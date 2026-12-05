@@ -314,16 +314,18 @@ impl Game {
         if space.actions.len() <= 1 {
             return None;
         }
+        let chooser = space.player.expect("published chooser");
+        let visible = self.visible_objects(chooser);
         Some(ExposureChoice {
             revision: self.decision_epoch,
-            actor: space.player.expect("published chooser").0,
+            actor: chooser.0,
             kind: space.kind,
             selected,
             options: space
                 .actions
                 .iter()
                 .map(|action| {
-                    let objects = Observation::action_focus(self, action)
+                    let objects = Observation::action_focus(&visible, action)
                         .into_iter()
                         .filter_map(|id| {
                             self.state

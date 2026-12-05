@@ -242,3 +242,12 @@ Headless kickoff choices (reversible, recorded for ship-review):
 - Keep MTG-625's plan, decisions, review pages and tour at the shared scratch
   paths. MTG-601's versions remain in the incoming commit `bc31efaaa8`.
   Keep the cleanly merged announced-target changes from that commit.
+- On `6c5e6527ea`, keep the same MTG-625 scratch paths. MTG-631's plan and
+  review remain in that incoming commit. Keep both QA recipes and combine
+  the trigger provenance and chooser-visible focus imports.
+- Use a single active semantic receipt for the combined tree. Retire the
+  branch-only semantic receipt and preserve main's `pending-ability-focus`
+  receipt unchanged. All 14 cases retain their 2,810 commands, outcomes and
+  MTG-625 terminal hashes. Only `elemental-163` changes trace hash.
+- The authored Academy authority and parity receipts still verify unchanged.
+  Both retained Retarget frame orders passed against the rebuilt extension.

@@ -60,7 +60,7 @@
       "commands": 120,
       "outcome": "terminal",
       "final_state_hash": "v42:cada0dd213ad6fb4a08d74535b425e8e6b2b750257502c413c5e620a7841a3bf",
-      "trace_sha256": "ad92080fae0416eaf2753eafa0228be6c93b53eead32913c0546c185edf09364"
+      "trace_sha256": "eb35741315daa59deda06363fa9cd7c040ed36609ce9ad4e8a93523180a05654"
     },
     {
       "case_id": "elemental-164",

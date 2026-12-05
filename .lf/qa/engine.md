@@ -258,6 +258,17 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   `<Name> — <effects>`; only genuinely delayed ones (unearth exile, earthbend
   return) read `delayed ability`. To see a cast trigger on the stack, hold an
   instant (Lightning Bolt plus a Mountain) so priority is not skipped.
+- Pending abilities after their target leaves (CR 608.2b): `skip_trivial`
+  resolves straight through the state unless the chooser keeps a real
+  choice. With Boiling Rock Rioter and three `token.ally` tokens on the
+  battlefield and two Gray Ogres in graveyards (`move_to_battlefield` then
+  `move_permanent(id, "graveyard")`), activate twice at the same Ogre and
+  pass once. The hero then holds priority with one activation pending,
+  the spare Ally and the other Ogre keep the offer, and both viewers'
+  `stack_objects[].targets` are empty while the LLM text reads
+  `targets clause 1: unavailable or expired object`. Scene
+  (`managym._managym._scene(env)`) has hashed labels and no word text from
+  Python; rely on `scene::tests` for its joins.
 - `tests/env/test_skip_forced_decisions.py::test_no_runner_turns_skipping_off`
   greps every `.rs`/`.py` line under `managym/src`, `manabot`, `academy`,
   `scripts` and `experiments` for `skip_trivial=false`/`False`, comments
@@ -435,6 +446,15 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   while the opponent is casting or activating. Rust tests in
   `managym/tests/rules/hypothesize_decklist.rs` cover `InfeasibleHypothesis`
   and `SamplingExhausted` with foretell and retained selections.
+- For suspended decisions, use `manabot.verify.choice_inputs.encode(obs,
+  ObservationSpace())` to check that each offer's `action_focus` records are
+  nonnegative up to its focus length. The encoder includes looked-at cards,
+  sideboard candidates and stack objects. Compare the same seeded decisions
+  on branch and base debug wheels. Record focus IDs, the observation JSON
+  with focus removed, and `env.semantic_decision_frame_json()`. At each
+  changed focus, check the source's zone and the ability's stack row.
+  Run each wheel with `uv run --no-sync python -I` and put the extracted
+  site directory first on `sys.path`, followed by the checkout.
 - Continuation frames and effect-execution tokens (`agent/effect_execution.rs`,
   `agent/continuation.rs`, `decision_context.rs`): the readers are the policy
   encoder, `capture_decision` → `manabot.semantic.text_observation.render_decision`
