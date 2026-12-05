@@ -10302,3 +10302,232 @@ fn cartographers_survey_lands_let_the_next_slow_land_enter_untapped() {
         assert_eq!(tapped(&s, pass), chosen < 2, "{chosen} surveyed lands");
     }
 }
+
+#[test]
+fn disturb_cost_is_modified_before_payment() {
+    use managym::state::{ability::Condition, card::SpellCostReduction, mana::ManaCost};
+    let mut s = five_color_unfunded_setup(&["Drogskol Infantry", "Gray Ogre"]);
+    let host = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = move_from_library(&mut s, 0, "Drogskol Infantry", ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "CCCW");
+    assert!(castable(&mut s, card));
+
+    let mut taxed = s.clone();
+    taxed.game_mut().skip_trivial = true;
+    let source = taxed.force_permanent_on_battlefield(1, "Forest");
+    let source = card_of(&taxed, source);
+    taxed.game_mut().state[source]
+        .statics
+        .push(StaticAbility::SpellsCostMore {
+            who: Actor::Opponent,
+            predicate: CardPredicate::default(),
+            mana: ManaCost::parse("{1}"),
+        });
+    assert!(!castable(&mut taxed, card));
+
+    s.set_player_mana_pool(0, "CCW");
+    assert!(!castable(&mut s, card));
+    s.force_permanent_on_battlefield(1, "Island");
+    s.game_mut().skip_trivial = true;
+    s.allow_priority_floats();
+    let source = card_of(&s, host);
+    s.game_mut().state[source]
+        .statics
+        .push(StaticAbility::SpellsCostLess(SpellCostReduction {
+            predicate: CardPredicate::default(),
+            condition: Condition::Always,
+            generic: 1.into(),
+        }));
+    assert!(castable(&mut s, card));
+    cast_card(&mut s, card);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(host)));
+    }
+    let spell = top_spell(&s);
+    assert_eq!(spell.spent.mana().len(), 3);
+    assert_eq!(s.game().state[spell.object].mana_value_with_x(0), 2);
+    settle(&mut s);
+    assert_eq!(current_object(&s, card).name, "Drogskol Armaments");
+}
+
+#[test]
+fn disturbed_sinners_judgment_triggers_for_noncreature_spells() {
+    let mut s = game::response_priority_setup(&["Faithbound Judge", "Firebrand Archer"]);
+    s.force_permanent_on_battlefield(0, "Firebrand Archer");
+    let card = move_from_library(&mut s, 0, "Faithbound Judge", ZoneType::Graveyard);
+    let before = s.life(1);
+    cast_card(&mut s, card);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+    }
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let curse = permanent_of(&s, card).expect("the Curse resolves");
+    assert_eq!(current_object(&s, card).name, "Sinner's Judgment");
+    assert_eq!(permanent(&s, curse).attached_player(), Some(PlayerId(1)));
+    s.assert_life(1, before - 1);
+}
+
+#[test]
+fn ghastly_mimicry_resolves_attached_and_is_exiled_after_its_host_dies() {
+    let mut s = game::response_priority_setup(&["Mirrorhall Mimic", "Gray Ogre", "Lightning Bolt"]);
+    let host = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = move_from_library(&mut s, 0, "Mirrorhall Mimic", ZoneType::Graveyard);
+    cast_card(&mut s, card);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(host)));
+    }
+    settle(&mut s);
+    let aura = permanent_of(&s, card).expect("the Aura resolves");
+    assert_eq!(current_object(&s, card).name, "Ghastly Mimicry");
+    assert_eq!(
+        permanent(&s, aura).attached_object(),
+        Some(card_of(&s, host))
+    );
+
+    bolt(&mut s, host);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(current_object(&s, card).name, "Mirrorhall Mimic");
+}
+
+#[test]
+fn twinblade_invocation_requires_a_target_and_its_host_hits_twice() {
+    let mut s = game::response_priority_setup(&["Twinblade Geist", "Gray Ogre"]);
+    let card = move_from_library(&mut s, 0, "Twinblade Geist", ZoneType::Graveyard);
+    assert!(!castable(&mut s, card));
+    let host = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, host);
+    assert!(castable(&mut s, card));
+    cast_card(&mut s, card);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(host)));
+    }
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let aura = permanent_of(&s, card).expect("the Aura resolves");
+    assert_eq!(
+        permanent(&s, aura).attached_object(),
+        Some(card_of(&s, host))
+    );
+    assert!(s
+        .game()
+        .characteristics(host)
+        .keywords
+        .has(Keyword::DoubleStrike));
+    let before = s.life(1);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, host);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, before - 4);
+}
+
+#[test]
+fn disturb_cost_predicates_read_the_back_face_and_front_mana_value() {
+    use managym::state::{
+        ability::Condition,
+        card::{CardType, SpellCostReduction},
+        mana::ManaCost,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Faithbound Judge", "Gray Ogre"]);
+    let card = move_from_library(&mut s, 0, "Faithbound Judge", ZoneType::Graveyard);
+    let local = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let opponent = s.force_permanent_on_battlefield(1, "Forest");
+    let local = card_of(&s, local);
+    let opponent = card_of(&s, opponent);
+    s.game_mut().skip_trivial = true;
+    s.allow_priority_floats();
+    s.game_mut().state[opponent]
+        .statics
+        .push(StaticAbility::SpellsCostMore {
+            who: Actor::Opponent,
+            predicate: CardPredicate {
+                none_of: vec![CardPredicate::creature()],
+                min_mana_value: Some(4),
+                ..Default::default()
+            },
+            mana: ManaCost::parse("{2}"),
+        });
+    s.set_player_mana_pool(0, "CCCWW");
+    assert!(!castable(&mut s, card));
+    for predicate in [
+        CardPredicate {
+            subtype: Some("Aura".into()),
+            ..Default::default()
+        },
+        CardPredicate {
+            colors_any: vec![Color::White],
+            ..Default::default()
+        },
+    ] {
+        s.game_mut().state[local]
+            .statics
+            .push(StaticAbility::SpellsCostLess(SpellCostReduction {
+                predicate,
+                condition: Condition::Always,
+                generic: 1.into(),
+            }));
+    }
+    assert!(castable(&mut s, card));
+    cast_card(&mut s, card);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+    }
+    spend_colorless(&mut s);
+    let spell = top_spell(&s);
+    let face = &s.game().state[spell.object];
+    assert_eq!(face.types.types, [CardType::Enchantment].into());
+    assert_eq!(face.mana_value_with_x(0), 3);
+    assert_eq!(spell.spent.mana().len(), 5);
+    settle(&mut s);
+    assert_eq!(current_object(&s, card).name, "Sinner's Judgment");
+}
+
+#[test]
+fn copy_of_disturbed_aura_is_a_double_faced_token() {
+    use managym::state::game_object::ObjectKind;
+    let mut s = game::response_priority_setup(&["Drogskol Infantry", "Gray Ogre"]);
+    let host = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let source = s.force_permanent_on_battlefield(0, "Mountain");
+    let source = card_of(&s, source);
+    inject_ability(
+        &mut s,
+        source,
+        Ability::Triggered {
+            condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
+            intervening_if: None,
+            effects: vec![Effect::CopyTriggeringObject],
+        },
+    );
+    let card = move_from_library(&mut s, 0, "Drogskol Infantry", ZoneType::Graveyard);
+    cast_card(&mut s, card);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(host)));
+    }
+    resolve_top(&mut s);
+    let spells: Vec<_> = s
+        .game()
+        .state
+        .stack_objects
+        .iter()
+        .filter_map(|stack| match stack {
+            StackObject::Spell(spell) => Some(&s.game().state[spell.object]),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(spells.len(), 2);
+    assert!(spells
+        .iter()
+        .all(|face| face.name == "Drogskol Armaments" && face.is_transformed()));
+    settle(&mut s);
+    let auras = s.battlefield_permanents_named(0, "Drogskol Armaments");
+    assert_eq!(auras.len(), 2);
+    let token = auras
+        .iter()
+        .map(|&aura| permanent(&s, aura))
+        .find(|aura| s.game().state[aura.object].kind() == ObjectKind::Token)
+        .expect("the copy resolves as a token");
+    assert_eq!(token.attached_object(), Some(card_of(&s, host)));
+    assert!(s.game().state[token.object].is_transformed());
+}
