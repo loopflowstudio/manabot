@@ -7,13 +7,13 @@ Absorbs child Tasks `MTG-359`, `MTG-354`, and `MTG-387` as one contract: once a 
 - **Outcome:**
   1. **Visible focus after source departure (`MTG-359`):** `ActionSpace.focus` and `ActionOption.focus` never emit an unmatched or hidden `PublicId`. When a suspended decision’s source is no longer visible (sacrificed Food token, departed manifest, hidden card, or unplaced token entrant), focus names the resolving ability's own stack row (`FrameCompletion::Ability(stack_id)`, CR 113.7a: the ability exists independently of its source) if one is on the stack, or is empty off-stack. Focus therefore reads "the source while the chooser can see it, otherwise the ability"; naming the ability row on every resolving decision is a policy-input change outside this Task (`questions.md` 5).
   2. **Departed-source copy, face, token, and mana-value LKI (`MTG-354`):** `Game::object_mana_value` is total over any `ObjectId` (live, entering or departed) instead of panicking on a stale one; simultaneous-batch departures capture `ObjectLki.copiable` before any batch member commits (CR 603.10a); and regression witnesses lock down departed copy exceptions (`AddSubtypes(["Lesson"])`), distinct canonical state hashes, transformed front-face mana value (CR 712.8e), token status, and `source_face` isolation after card re-entry.
-  3. **Departed graveyard target observation and resolution (`MTG-387`):** `Observation::stack_target_data` (already fixed in `2ae692ac787`), v11 encoding, Scene projection, and CR 608.2b resolution are locked down with the directed Boiling Rock Rioter regression test in `managym/cards/tests/cards/tla.rs`.
+  3. **Departed graveyard target observation and resolution (`MTG-387`):** The directed Boiling Rock Rioter regressions in `managym/cards/tests/cards/tla.rs` and `managym/src/scene/tests.rs` cover both viewers. `Observation::stack_target_data` (fixed in `2ae692ac787`) drops the stale target, v11 and Scene retain the clause without a live target join, and the pending ability fizzles under CR 608.2b.
 - **Demo (concrete headless acceptance check):**
   ```bash
   CARGO_BUILD_JOBS=1 cargo test --manifest-path managym/Cargo.toml -p managym-engine --lib \
     -- --test-threads=1 pending_ability_focus departed_copy_with_exception departed_spell_keeps \
     departed_transformed_token simultaneous_departure_keeps quiet_removal_keeps \
-    heuristic_builtin_steps_retain_live_event_parity && \
+    heuristic_builtin_steps_retain_live_event_parity scene_boiling_rock_rioter_departed_graveyard_target && \
   CARGO_BUILD_JOBS=1 cargo test --manifest-path managym/Cargo.toml -p managym-cards --test tla \
     boiling_rock_rioter_departed_graveyard_target
   ```
@@ -47,7 +47,7 @@ Absorbs child Tasks `MTG-359`, `MTG-354`, and `MTG-387` as one contract: once a 
 
 - **Departed graveyard target (`MTG-387`):**
   - Canonical record: `GameState::object(object)` (`Err(Stale)` after departure). `Observation::stack_target_data` (`managym/src/agent/observation.rs:2264`) already projects departed `Target::GraveyardCard` as `None`; `Scene::target`, `VisibleObjects::target`, `DecisionContext::decision_target`, `PolicyHistory`, `DecisionMemory`, `PresentationLines`, and `target_is_present` all handle stale graveyard targets safely.
-  - Directed regression witness lives in `managym/cards/tests/cards/tla.rs` alongside existing Boiling Rock Rioter tests.
+  - The directed card witness lives alongside the other Boiling Rock Rioter tests in `managym/cards/tests/cards/tla.rs`. A private Scene test in `managym/src/scene/tests.rs` checks both layouts without adding a public Scene entry point.
 
 ## Boundaries & security
 
@@ -71,10 +71,7 @@ Absorbs child Tasks `MTG-359`, `MTG-354`, and `MTG-387` as one contract: once a 
 
 2. **Pass 2 complete (`12417259ef`, MTG-354).** Pre-batch copy capture and total mana value keep departures exact, including a quietly removed token whose generation is still latest. Four cases reproduced on the pass base. Seven final debug witnesses and nine cascade checks passed (receipts in `questions.md`).
 
-3. **Pass 3 — Departed graveyard target witness (`MTG-387`) & cross-suite verification:**
-   - Add the directed Boiling Rock Rioter test in `managym/cards/tests/cards/tla.rs` (two activations targeting the same graveyard card; top resolves and exiles it; `Observation::for_player` for both seats, v11 encoding, and Scene projection omit the departed target without panicking; second activation fizzles under CR 608.2b).
-   - Run directed debug checks, including the `managym-engine` lib witnesses and card roots `--test tla --test a_c` (Boiling Rock Rioter and the existing `cmr::cascade_uses_last_known_mana_value_when_its_spell_is_countered`), then focused `rules_tests`, `match_state_hash_tests` and `semantic_conformance_tests`. Build serially. Check formatting and the public API. Leave the broad verifier and Python observation tests to CI if Maturin and pytest are still absent.
-   - Compare `bench_search` and `bench_steps` digests with `managym/perf/baseline.json`. A departed-source focus is part of the action space the state digest covers; if a digest moves, confirm the moved step is a departed-source decision and adopt it with `scripts/engine_budget.py record --reason`.
+3. **Pass 3 complete (`6704d5b45d`, MTG-387).** Both viewers lose the live target join after exile, while the pending activation keeps its exact rules target and fizzles. The focused card, Scene, engine, rules, hash and conformance checks passed. Leave the broad verifier, Python/API checks and release Engine Budget comparison to CI (receipts in `questions.md`). If a budget digest moves, trace the moved decision before adopting a new baseline.
 
 ## Shared mechanisms
 
