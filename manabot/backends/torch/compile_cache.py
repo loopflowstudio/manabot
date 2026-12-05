@@ -231,7 +231,6 @@ def cache_key(
         "bucketed_shapes": obs is not None and obs.bucket_needs is not None,
         "live_tokens": obs is not None and obs.live_index is not None,
         "attention_columns": obs is not None and obs.attention_columns is not None,
-        "packed_attention": obs is not None and obs.packed_attention is not None,
         "compact_facts": obs is not None and obs.facts.compact,
         "object_encoder": bool(agent._object_encoder),
         "belief_binding": (
