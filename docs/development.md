@@ -215,16 +215,18 @@ subprocesses, including benchmarks, debugging and demos.
 
 ```bash
 cd managym
+export CARGO_BUILD_JOBS=2
 cargo fmt --all -- --check
 cargo clippy --all-targets --all-features -- -D warnings
-cargo nextest run   # or cargo test
+cargo nextest run --test-threads 2   # or cargo test -- --test-threads 2
 ```
 
 For a card edit, run these from `managym/`.
 
 ```bash
+export CARGO_BUILD_JOBS=2
 cargo check -p managym-cards
-CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test h_l lea::ancestral_recall_draws_three -- --exact
+cargo test -p managym-cards --test h_l lea::ancestral_recall_draws_three -- --exact
 ```
 
 Pass every affected `--test <root>` in one invocation. Add directed rules,
@@ -240,12 +242,12 @@ The dev profile builds at opt-level 1, keeping debug assertions and overflow
 checks while running the suite about 3x faster; release-only passes are not
 enough. `cargo nextest run` runs every binary's tests in parallel, where
 `cargo test` runs binaries one after another; `--profile ci` adds CI's 5-minute
-per-test limit (`managym/.config/nextest.toml`). Use `CARGO_BUILD_JOBS=2` and
-`--test-threads 2` for nextest on shared hosts (`-j` is its test-thread alias),
-and select a binary while iterating
-(`cargo nextest run -E 'binary(rules_tests)'`). Keep one Cargo operation per
-build directory. `--all-features` builds the PyO3 bindings; if the default `python3`
-is newer than PyO3 supports, set `PYO3_PYTHON=../.venv/bin/python`. A failure of
+per-test limit (`managym/.config/nextest.toml`). Select a binary while iterating
+(`cargo nextest run --test-threads 2 -E 'binary(rules_tests)'`). On a shared
+host, finish one checkout's builds and tests, including Maturin wheel builds,
+before starting the other checkout's checks. `--all-features` builds the PyO3
+bindings. If the default `python3` is newer than PyO3 supports, set
+`PYO3_PYTHON=../.venv/bin/python`. A failure of
 `cargo test --all-features` for missing Python dev/link symbols is environment
 setup, not engine correctness. Record unavailable tooling in the gate summary.
 

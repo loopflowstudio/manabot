@@ -233,3 +233,6 @@ Headless kickoff choices (reversible, recorded for ship-review):
   and non-catalog trigger-event tokens (pilot decision). Kept the `inline_effects`
   wire key unchanged per the serialized-key spelling rule and left it as Open
   Question 1 on `ship-review.page.html`. Decision: advance to `deliver`.
+
+- Reflect scoped the local concurrency limits to manual engine QA. The diff
+  verifier already sequences its commands and supplies the requested limits.
