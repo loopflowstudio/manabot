@@ -3034,7 +3034,6 @@ impl Game {
                     self.reveal_hand(owner);
                 } else {
                     self.reveal_cards(&objects);
-                    self.reveal_in_library(&objects);
                 }
                 // Revealing shows identity (CR 701.20a). Its library position
                 // becomes public only where the instruction names one: the top
@@ -4020,7 +4019,6 @@ impl Game {
                 let opponent = self.next_player(owner);
                 if *public {
                     self.reveal_cards(&looked);
-                    self.reveal_in_library(&looked);
                     self.reveal_library_objects(owner, &looked);
                 } else {
                     self.remember_library_objects(owner, &looked);

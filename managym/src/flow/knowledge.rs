@@ -209,6 +209,8 @@ impl Game {
         Some(object)
     }
 
+    /// Reveal these cards; those in a library stay revealed until the
+    /// resolving instruction finishes (CR 701.20a).
     pub(super) fn reveal_cards(&mut self, objects: &[ObjectId]) {
         self.remember_revealed_decklists(objects);
         for &object in objects {
@@ -217,6 +219,7 @@ impl Game {
                 definition: self.state[object].definition_id,
             });
         }
+        self.reveal_in_library(objects);
     }
 
     /// Both seats learn the positions of revealed library cards.

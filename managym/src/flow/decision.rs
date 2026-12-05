@@ -3988,7 +3988,6 @@ impl Game {
                     face_up.sort_unstable_by_key(|id| (self.state[*id].definition_id, *id));
                     if !*public {
                         self.reveal_cards(face_up);
-                        self.reveal_in_library(face_up);
                     }
                     suspended.decision = Decision::ChoosePile {
                         player: chooser,
@@ -4912,7 +4911,6 @@ impl Game {
             .inspect(|&object| revealed.push(object))
             .find(|&object| self.object_matches_predicate(object, predicate, asker));
         self.reveal_cards(&revealed);
-        self.reveal_in_library(&revealed);
         self.reveal_library_objects(player, &revealed);
         self.remember_library_objects(player, &revealed);
         if found.is_some() {

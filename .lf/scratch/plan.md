@@ -90,13 +90,14 @@ Rebuilt cp313 extension (atomic swap); Academy fixtures moved digests/match ids 
 
 None open. Concept review 2 (built, at `fb7ad9d5fe`) found all five targets from review 1 met: no reveal set on `EffectFrame`, one predicate, one clearing site with the priority assert, a frame-less replacement shuffle test, no ordering branch in `Effect::ShuffleAndPlace`, shifted bystanders stay live. Page: `.lf/scratch/concept-review.page.html`.
 
+## Compress
+
+`reveal_cards` now records library reveals itself; `ShuffleAndPlace` description reads its placement once; `ZoneManager::shuffle_library_excluding` shuffles in place when nothing is excluded (same RNG draws).
+
 ## Deferred findings
 
 For `ship-review`:
 
-- **Fold recording into `reveal_cards`** (this work, ~10 lines). All four `reveal_cards` callers follow it with `reveal_in_library` on the same slice (`decision.rs:3990`, `decision.rs:4914`, `resolution.rs:3036`, `resolution.rs:4022`). `reveal_library_top` stays separate: the continuous reveal in `knowledge.rs` calls it and must not enter the instruction set.
-- **`ShuffleAndPlace` description** (this work, small). `ability_description.rs:2826` builds the text with `"p{}"` and `[1..]` and repeats the selector. Printed wording is "shuffle and put that card on top".
-- **Shuffle allocation** (note). `ZoneManager::shuffle_library_excluding` allocates two vectors on every library shuffle. Digests match the baseline; Engine Budget timing is left to CI. An empty-exclusion fast path fixes it if it shows.
 - **`library_top_exposure` name** (separate outcome, for a person). The field, accessors and serialized key keep the old name so `MATCH_STATE_HASH_VERSION` stays `42`. Rename with the next hash-version bump.
 - **Nested `Continue` frame** (speculative note). `ends_instruction` counts `Continue` as a root completion. No `Continue` frame runs inside a resolution today.
 - **Reference engines.** XMage (`SearchLibraryPutOnLibraryEffect`) and Forge (`ChangeZone` with `LibraryPosition$ 0`) each model the tutor as one effect and shuffle the found card before moving it. Phase was not read.

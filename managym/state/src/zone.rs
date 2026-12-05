@@ -583,6 +583,10 @@ impl ZoneManager {
         rng: &mut R,
     ) {
         let library = &mut self.library[player.0];
+        if excluded.is_empty() {
+            library.shuffle(rng);
+            return;
+        }
         let ranks: Vec<usize> = (0..library.len())
             .filter(|&rank| !excluded.contains(&library[rank].object))
             .collect();
