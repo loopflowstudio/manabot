@@ -697,7 +697,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             setup=machine_setup(" --extra artifacts --extra evaluation --extra mlx"),
             extras=("artifacts", "evaluation", "mlx"),
             max_hours=8,
-            max_usd=Decimal(15),
+            max_usd=Decimal(14),
             max_attempts=1,
             # One slot of a packed machine; both arms share this limit. Eager
             # CUDA forwards avoid the compiled bucketed-batch guard failure (c59c67).
