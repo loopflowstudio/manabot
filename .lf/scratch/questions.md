@@ -23,3 +23,5 @@ Headless kickoff choices (reversible, recorded for ship-review):
 6. **Extend the existing counter-before-Codie Scene fixture for last-known information.** It already drives real priority and counter actions, so it now checks both the Scene flag and the native observation's zero mana spent on the resulting copy. The restored Craft with Pride scenario covers chaining with Fork, and Twinned Vision covers the flashback exit separately. The flashback fixture measures its draw count after Fork moves from the library to hand, so the count excludes setup.
 
 7. **Use a scenario clone to try the Fork continuation.** The external Craft with Pride scenario checks that the original and copy make two Treasures. Cloning at priority also lets the test verify that copying the copy makes a third. Snapshot serialization has its own tests.
+
+8. **Check a fresh replay without rewriting older recordings.** `from_prepared` is part of the canonical state digest, so a replay saved under the old rules can diverge if its final state contains a copied prepare spell or retains its last-known state. The replay format and check stay unchanged.

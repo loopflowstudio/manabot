@@ -87,6 +87,12 @@ Tested commit `7d0b77a9d8`. The Craft with Pride scenario checks both spells dir
 - `cargo check --locked -p managym-cards` passed. One nextest build with `CARGO_BUILD_JOBS=2` passed all 51 selected tests. These included the 12 acceptance tests above, all 3 conformance tests, all 12 catalog `scryfall::` tests and all 24 engine `state_edit` tests.
 - The Python acceptance cases, text label and observed-field checks, and full input-scale file passed together (47 tests). They used the extension built for `2e52b8499a`. The only subsequent changes outside scratch were to card tests and engine documentation.
 
+## Publication checks
+
+- After syncing to `main` at `7779223640`, 17 focused Rust checks passed, including the re-enabled XMage scenario, the upstream phasing witnesses, catalog conformance, and native Experience schema parity.
+- With the extension rebuilt from the synced code, all 44 focused Python tests passed (Scene, text, Experience, and v11 named layout). The published API snapshot still matches. All 122 Academy board tests passed.
+- A fresh seed-3 Craft with Pride replay cold-restored to its saved digest. Both viewers saw the copy and original with `from_prepared` set and mana spent of 0 and 1 respectively. Forking the copy in the live continuation made a third Treasure. This does not verify old replays recorded with the previous rules value.
+
 ## Deferred findings
 
 - **Field name reads as a cast fact.** After this change `SpellOnStack.from_prepared` and its projections mean "is a prepare spell", while `CastChoices.from_prepared` still means "this cast uses the preparation grant". Renaming the published field is a `0.4.0` break (public API, v11 column, Scene node, Experience wire key); not approved here.
