@@ -14,7 +14,6 @@ use crate::{
         },
         payment::Operation,
         resolution::TargetingSource,
-        statics::Asker,
         trigger::PendingTrigger,
     },
     state::{
@@ -295,7 +294,11 @@ impl Game {
                 index,
                 ability,
             } if self.activation_priced_by_targets(player, ability)
-                && !self.equip_cost_waivable(player, ability) =>
+                && !self.activation_has_free_alternative(
+                    player,
+                    Some(identity.object()),
+                    ability,
+                ) =>
             {
                 let mana = ability
                     .mana_cost
@@ -335,20 +338,15 @@ impl Game {
                         )
                     }))
                 && pricing.as_ref().is_none_or(|(operation, ability, mana)| {
-                    let reduction = self
-                        .activation_target_reduction(
-                            player,
-                            ability,
-                            Asker::Source(identity.object()),
-                            targets.chosen.iter().copied().chain([target]),
-                        )
-                        .min(mana.generic());
-                    *payable.entry(reduction).or_insert_with(|| {
-                        self.can_pay_announced_activation(
-                            player,
-                            &mana.reduced_generic(reduction),
-                            operation,
-                        )
+                    let cost = self.price_activation_targets(
+                        player,
+                        Some(identity.object()),
+                        ability,
+                        targets.chosen.iter().copied().chain([target]),
+                        mana.clone(),
+                    );
+                    *payable.entry(cost.generic()).or_insert_with(|| {
+                        self.can_pay_announced_activation(player, &cost, operation)
                     })
                 })
         });

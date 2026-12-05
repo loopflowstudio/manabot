@@ -1,5 +1,6 @@
 //! The Hobbit cards, expressed in the engine's shared rules vocabulary.
 use managym_state::ability::{CastFrom, CastWindow, SpellTargetFilter, TurnCount};
+use managym_state::cost_modification::{CastOrigin, CostModification, CostSubject, CostTarget};
 use managym_state::permission::{LeaveStack, PlayCost, PlayDuration, PlayTerms};
 use managym_state::{
     ability::{
@@ -12,9 +13,8 @@ use managym_state::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
         AdditionalTriggers, BlockRestriction, CardDefinition, CardType, CardTypes, EntryChoiceKind,
         EntryUnless, GiftKind, InheritedAbilitySource, InsetSpell, Keyword, Keywords, ManaAbility,
-        PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, SpellCostReduction,
-        StaticAbility, StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope,
-        StaticTriggeredGrant, TargetCostReduction,
+        PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, StaticAbility,
+        StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope, StaticTriggeredGrant,
     },
     effect::{CopyException, EffectDuration, Modification},
     mana::{Mana, ManaCost, ManaRestriction},
@@ -319,7 +319,13 @@ fn bilbo_thief_in_the_night() -> CardDefinition {
             supertypes: vec!["Legendary".into()],
             subtypes: vec!["Halfling".into(), "Rogue".into()],
             power: Some(2), toughness: Some(2),
-            statics: vec![StaticAbility::SpellsFromOutsideHandCostLess(1)],
+            statics: vec![CostModification::reduce(
+                CostSubject::Spells {
+                    predicate: CardPredicate::default(),
+                    origin: CastOrigin::OutsideHand,
+                },
+                1,
+            ).into()],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 intervening_if: None,
@@ -486,11 +492,12 @@ fn radagast_of_rhosgobel() -> CardDefinition {
         PrintedCharacteristics {
             supertypes: vec!["Legendary".into()],
             statics: vec![
-                StaticAbility::SpellsCostLess(SpellCostReduction {
-                    predicate: CardPredicate::creature(),
-                    condition: first.clone(),
-                    generic: EffectValue::Fixed(2),
-                }),
+                CostModification::reduce(
+                    CostSubject::spells(CardPredicate::creature()),
+                    EffectValue::Fixed(2),
+                )
+                .when(first.clone())
+                .into(),
                 StaticAbility::CastSpellsAsThoughFlash {
                     predicate: CardPredicate::creature(),
                     condition: Some(first),
@@ -1447,16 +1454,14 @@ fn glamdring_foe_hammer() -> CardDefinition {
             subtypes: vec!["Equipment".into()],
             supertypes: vec!["Legendary".into()],
             text_box: text.into(),
-            statics: vec![StaticAbility::SpellsCostLess(
-                managym_state::card::SpellCostReduction {
-                    predicate: spells(),
-                    condition: Condition::Always,
-                    generic: ObjectSelector::Attached
-                        .matching(CardPredicate::creature())
-                        .property(ObjectProperty::Power, Aggregate::Sum)
-                        .non_negative(),
-                },
-            )],
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(spells()),
+                ObjectSelector::Attached
+                    .matching(CardPredicate::creature())
+                    .property(ObjectProperty::Power, Aggregate::Sum)
+                    .non_negative(),
+            )
+            .into()],
             activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],
             inset: Some(InsetSpell::Adventure(inset.into())),
             ..Default::default()
@@ -2444,15 +2449,16 @@ fn uneasy_partings() -> CardDefinition {
         }],
     );
     card.printed.targeting = vec![TargetRequirement::one(TargetSpec::creature())];
-    card.printed.statics = vec![StaticAbility::CostsLessIfTargets(TargetCostReduction {
-        per_counter: None,
-        predicate: CardPredicate {
-            attacking: true,
-            card_type: Some(CardType::Creature),
-            ..CardPredicate::nontoken()
-        },
-        generic: 1,
-    })];
+    card.printed.statics = vec![CostModification::reduce(CostSubject::This, 1)
+        .if_targets(CostTarget::Matching {
+            predicate: CardPredicate {
+                attacking: true,
+                card_type: Some(CardType::Creature),
+                ..CardPredicate::nontoken()
+            },
+            per_counter: None,
+        })
+        .into()];
     card
 }
 
@@ -2740,9 +2746,11 @@ fn cantankerous_keepers() -> CardDefinition {
         &["Elf", "Soldier"],
         (4, 3),
         PrintedCharacteristics {
-            statics: vec![StaticAbility::costs_less(
+            statics: vec![CostModification::reduce(
+                CostSubject::This,
                 ObjectSelector::each_you_control(elf()).count(),
-            )],
+            )
+            .into()],
             abilities: vec![Ability::enters(vec![
                 Effect::MillCards {
                     count: EffectValue::Fixed(4),
@@ -4518,7 +4526,9 @@ fn dwarven_mauler() -> CardDefinition {
         &["Dwarf", "Warrior"],
         (2, 1),
         PrintedCharacteristics {
-            statics: vec![StaticAbility::EquipTargetingThisCostsLess(2)],
+            statics: vec![CostModification::reduce(CostSubject::equip(), 2)
+                .if_targets(CostTarget::This)
+                .into()],
             text_box:
                 "Equip abilities you activate that target this creature cost {2} less to activate."
                     .into(),
@@ -4540,9 +4550,18 @@ fn kili_the_resourceful() -> CardDefinition {
         (1, 2),
         PrintedCharacteristics {
             text_box: text_box.into(),
-            statics: vec![StaticAbility::FirstEquipZeroCost {
-                condition: Some(Condition::HasEnduringStory),
-            }],
+            statics: vec![
+                CostModification::alternative(CostSubject::equip(), ManaCost::default())
+                    .when(Condition::AllOf(vec![
+                        Condition::not(Condition::this_turn_at_least(
+                            PlayerSelector::You,
+                            TurnCount::EquipActivations,
+                            1,
+                        )),
+                        Condition::HasEnduringStory,
+                    ]))
+                    .into(),
+            ],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::OnceEachTurn {
                     condition: Box::new(TriggerCondition::EntersTheBattlefield {
@@ -5433,14 +5452,15 @@ fn magnificent_end() -> CardDefinition {
         )],
     );
     card.printed.targeting = vec![TargetRequirement::one(TargetSpec::creature())];
-    card.printed.statics = vec![StaticAbility::CostsLessIfTargets(TargetCostReduction {
-        per_counter: None,
-        predicate: CardPredicate {
-            tapped: true,
-            ..CardPredicate::creature()
-        },
-        generic: 3,
-    })];
+    card.printed.statics = vec![CostModification::reduce(CostSubject::This, 3)
+        .if_targets(CostTarget::Matching {
+            predicate: CardPredicate {
+                tapped: true,
+                ..CardPredicate::creature()
+            },
+            per_counter: None,
+        })
+        .into()];
     card
 }
 
@@ -5501,14 +5521,15 @@ fn the_lord_of_the_eagles() -> CardDefinition {
         PrintedCharacteristics {
             supertypes: vec!["Legendary".into()],
             keywords: Keywords::of(&[Keyword::Flash, Keyword::Flying]),
-            statics: vec![StaticAbility::CostsLess {
-                amount: ObjectSelector::each_you_control(CardPredicate {
+            statics: vec![CostModification::reduce(
+                CostSubject::This,
+                ObjectSelector::each_you_control(CardPredicate {
                     keyword: Some(Keyword::Flying),
                     ..CardPredicate::creature()
                 })
                 .property(ObjectProperty::Power, Aggregate::Sum),
-                condition: None,
-            }],
+            )
+            .into()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -5581,14 +5602,13 @@ fn dreaded_bat_cloud() -> CardDefinition {
         (4, 2),
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Flying, Keyword::Deathtouch]),
-            statics: vec![StaticAbility::CostsLess {
-                amount: 3.into(),
-                condition: Some(Condition::this_turn_at_least(
+            statics: vec![CostModification::reduce(CostSubject::This, 3)
+                .when(Condition::this_turn_at_least(
                     PlayerSelector::EachPlayer,
                     TurnCount::CreaturesDied,
                     1,
-                )),
-            }],
+                ))
+                .into()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -6005,7 +6025,10 @@ fn the_lonely_mountain() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{4}{R}"),
                 costs: vec![PaymentCost::source(How::Tapped)],
-                cost_reduction_per: Some(equipment),
+                cost_modifications: vec![CostModification::reduce(
+                    CostSubject::This,
+                    ObjectSelector::each_you_control(equipment).count(),
+                )],
                 restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![Effect::create_tokens("token.dwarf_2_2_r", 1)],
                 ..Default::default()

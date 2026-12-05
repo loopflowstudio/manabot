@@ -3,6 +3,7 @@
 //! (CR 613.7), each duration ends at its boundary (CR 514.2, CR 400.7), and
 //! the records are hashed and forked like the rest of the match state.
 
+use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::{ability::PaymentCost, payment::How};
 use std::sync::Arc;
 
@@ -1380,7 +1381,10 @@ fn cr_613_granted_activation_retains_program_after_sacrificing_source_and_suspen
         Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Sacrificed)],
             mana_cost: ManaCost::parse("{2}"),
-            reduce_by_source_power: true,
+            cost_modifications: vec![CostModification::reduce(
+                CostSubject::This,
+                ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+            )],
             effects: vec![Effect::discard_draw(1, 1)],
             ..Default::default()
         })),
