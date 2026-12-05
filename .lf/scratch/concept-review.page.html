@@ -3,12 +3,12 @@
 <p><strong>Area:</strong> managym's delayed "when it dies or is exiled" watcher: object identity
 (<code>state/src/zone.rs</code>), the leave-the-battlefield hook (<code>flow/zones.rs</code>) and earthbend's
 resolution (<code>flow/resolution.rs</code>), as every game runner, search fork and Academy session plays it on one
-engine build. <strong>Stage:</strong> plan review; no code exists on this branch yet.</p>
+engine build. <strong>Stage:</strong> built review of two passes; the branch changes tests and one comment.</p>
 
-<p><strong>Verdict: the plan's premise holds, and it was one rule short.</strong> The engine already tracks the right
-object. The ignored audit passes on this checkout when run with <code>--ignored</code>. The check that sits beside the
-tracking, <em>did it die</em>, is looser than the rules, and one planned test step could not be played. Both are now
-fixed in <code>.lf/scratch/plan.md</code>.</p>
+<p><strong>Verdict: advance.</strong> The domain and code concepts line up on every row this Task touches, and all
+four review targets hold. The one mismatch the plan review claimed was this review's own error: it read CR 700.4 as
+"a creature dies". Pass 2 tested that reading with real cards, watched it break the rules, and left the engine
+alone.</p>
 
 <h2>Domain concepts against code concepts</h2>
 
@@ -21,20 +21,21 @@ fixed in <code>.lf/scratch/plan.md</code>.</p>
       <td>Yes</td>
     </tr>
     <tr>
-      <td>A zone-change trigger finds the object it became, and nothing later (CR 400.7e, 603.7c)</td>
-      <td><code>ZoneManager::successor</code>: exactly generation + 1, and only while that appearance is still in a
+      <td>A zone-change trigger finds the object it became, and nothing later (CR 400.7e, 603.6)</td>
+      <td><code>ZoneManager::successor</code>: exactly generation + 1, only while that appearance is still in a
         zone; <code>departure_arrivals</code> narrows to graveyard or exile</td>
-      <td>Yes</td>
+      <td>Yes, now pinned by three active tests</td>
     </tr>
     <tr>
-      <td>The watcher belongs to one battlefield stint</td>
-      <td><code>DelayedTriggerEvent::Leaves { watched }</code>, removed on any departure</td>
-      <td>Yes</td>
+      <td>The watcher belongs to one battlefield stint and follows that permanent through characteristic changes
+        (CR 603.7c)</td>
+      <td><code>DelayedTriggerEvent::Leaves { watched }</code>, removed on any departure, with no type check</td>
+      <td>Yes, now pinned by two active tests</td>
     </tr>
     <tr>
-      <td>"Dies": a <em>creature</em> is put into a graveyard from the battlefield (CR 700.4)</td>
-      <td><code>to_zone == Graveyard</code>, creature or not</td>
-      <td><strong>No</strong></td>
+      <td>"Dies": put into a graveyard from the battlefield (CR 700.4), whatever its types</td>
+      <td><code>to_zone == Graveyard</code></td>
+      <td>Yes (the plan review said no, wrongly)</td>
     </tr>
     <tr>
       <td>"It" in "return it"</td>
@@ -49,101 +50,101 @@ fixed in <code>.lf/scratch/plan.md</code>.</p>
   </tbody>
 </table>
 
-<p>The one-step successor is the whole mechanism, and it is small enough to read in place:</p>
+<p>The whole mechanism is still these two excerpts, unchanged by the branch:</p>
 
-<lf-file path="managym/state/src/zone.rs" lines="350-356"></lf-file>
-<lf-file path="managym/src/flow/resolution.rs" lines="4797-4807"></lf-file>
+<lf-file path="managym/state/src/zone.rs" lines="353-356"></lf-file>
+<lf-file path="managym/src/flow/resolution.rs" lines="4796-4806"></lf-file>
 
-<p>Walked by hand against the four planned sequences: graveyard then exile leaves generation + 2 (not found);
-exile, then Banisher Priest's link returns it, leaves + 2 on the battlefield (not found); graveyard, battlefield,
-graveyard leaves + 3 in the expected zone (not found, which is the case a zone-only check would get wrong); a
-bounce to hand removes the watcher outright.</p>
+<h2>Biggest mismatch: the review's, not the engine's</h2>
 
-<h2>Biggest mismatch: a land that is not a creature does not die</h2>
-
-<p>Play it: earthbend a Forest with Badgermole Cub. The opponent enchants it with Imprisoned in the Moon
-(implemented in <code>managym/cards/src/emn.rs</code>), so it is a colorless land and no longer a creature. Then it is
-destroyed. It went to the graveyard without dying, so earthbend's trigger has nothing to respond to and the Forest
-stays there. The engine returns it. This is read from the code and not yet reproduced; Pass 2 opens with the
-probe.</p>
+<p>The plan review proposed gating the graveyard branch on <code>lki.was_creature()</code>, borrowing the spelling
+<code>zones.rs</code> uses for "whenever a <em>creature</em> dies" abilities. Those abilities name a creature in their
+own text. Earthbend's trigger names "it", one specific permanent, and CR 603.7c keeps that reference when the
+permanent stops being a creature. Two questions that look alike and are not.</p>
 
 <lf-component name="before-after">
   <div slot="before">
-    <p>Today: any trip to the graveyard counts.</p>
-    <lf-file path="managym/src/flow/zones.rs" lines="1655-1665"></lf-file>
-  </div>
-  <div slot="after">
-    <p>Proposed (not written): the last-known information already fetched on line 1655 answers the question.</p>
+    <p>Proposed by the plan review, tried in Pass 2 and reverted. With it, a Forest earthbent by Badgermole Cub,
+    turned into a plain land by Imprisoned in the Moon and destroyed by Meteor Sword stays in the graveyard: the
+    new test fails at its stack assertion.</p>
     <pre><code>if (to_zone == ZoneType::Graveyard
         &amp;&amp; lki.is_some_and(|lki| lki.was_creature()))
-    || (or_exiled &amp;&amp; to_zone == ZoneType::Exile)
-{
-    self.fire_delayed_trigger(&amp;trigger, departed, player);
-}</code></pre>
+    || (or_exiled &amp;&amp; to_zone == ZoneType::Exile)</code></pre>
+  </div>
+  <div slot="after">
+    <p>What the engine does and keeps doing: the zone alone decides.</p>
+    <lf-file path="managym/src/flow/zones.rs" lines="1693-1700"></lf-file>
   </div>
 </lf-component>
 
-<p>The same file already spells "died" this way forty lines of control flow earlier, so the fix removes a second
-definition and adds none:</p>
+<p>The test that holds the line, using only catalog cards and real casts:</p>
 
-<lf-file path="managym/src/flow/zones.rs" lines="1296-1299"></lf-file>
-
-<p>The condition also serves <code>DelayedEvent::Dies</code> ("when that creature dies this turn": Fatal Fissure and
-one Born of the Gods card), which gets the same correction for free. No serialized field changes. A recorded
-digest moves only if a recorded game sends a watched non-creature permanent to the graveyard; the plan says to
-stop and report that game if it happens.</p>
+<lf-diff path="managym/tests/rules/cr_603_triggers.rs" lines="20-49"></lf-diff>
 
 <h2>Review targets</h2>
 
-<p>The plan carried none. This pass adds four for the built review: test name prefixes match their rule files; the
-Unsummon branch never claims to kill a non-creature land; a non-creature earthbent land put into the graveyard
-stays there while an exiled one returns; <code>managym/tests/rules/</code> has no <code>#[ignore]</code>.</p>
+<table>
+  <thead><tr><th>Target</th><th>State</th><th>Evidence</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>Every new test's name prefix matches its rule file</td>
+      <td>Met</td>
+      <td>Three <code>cr_400_7e_earthbend_*</code> in <code>cr_400_identity.rs</code>, two
+        <code>cr_603_7c_earthbend_*</code> in <code>cr_603_triggers.rs</code></td>
+    </tr>
+    <tr>
+      <td>The Unsummon branch never claims to kill a non-creature land</td>
+      <td>Met</td>
+      <td>It asserts the watcher list is empty in hand, replays the Forest with <code>Action::PlayLand</code>, then
+        moves it with <code>move_object</code> and asserts an empty stack</td>
+    </tr>
+    <tr>
+      <td>Watcher survives loss of the creature type; exile still returns; a second zone change still breaks the
+        link</td>
+      <td>Met</td>
+      <td>Meteor Sword test; Banisher Priest test; Scavenging Ooze and same-graveyard tests</td>
+    </tr>
+    <tr>
+      <td><code>managym/tests/rules/</code> has zero <code>#[ignore]</code> attributes</td>
+      <td>Met</td>
+      <td><code>grep '#\[ignore'</code> finds only the format string in <code>ledger_guard.rs</code></td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Rerun for this review, from <code>managym/</code>: the plan's nextest filter ran five tests, all passing, the
+slowest at 0.078s.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. The watcher fires for a non-creature going to the graveyard (CR 700.4)" recommendation="Fix here">
-  <p><strong>This work.</strong> One condition in the function this Task's tests pin down, a fact
-  (<code>ObjectLki::was_creature</code>) that already exists, reachable with implemented cards. Added as Pass 2, probe
-  first. Reversible: if the Task should stay test-only, drop Pass 2 and file it; the assumption is recorded in
-  <code>.lf/scratch/questions.md</code>.</p>
+<lf-component name="decision" id="f1" title="1. A creature-only dies check (withdrawn)" recommendation="Drop">
+  <p><strong>This work, closed.</strong> The earlier finding was wrong about CR 700.4. The same condition serves
+  <code>DelayedEvent::Dies</code> ("when that creature dies this turn"), which is right for the same reason: "that
+  creature" names a permanent, not a type requirement.</p>
 </lf-component>
 
 <lf-component name="decision" id="f2" title="2. The return uses the owner, the rules say &quot;your control&quot; (CR 701.66a)" recommendation="File Task">
   <p><strong>Separate outcome.</strong> Changing <code>under</code> moves serialized <code>DelayedTrigger</code> bytes
   in every Badgermole Cub game, an Engine Budget and conformance re-recording nobody has approved. It differs from
   the rules only when a player earthbends a land they control and do not own. Cost: one field, one re-recording.
-  The stale <code>CR 702.182a</code> citation in <code>flow/effects.rs</code> is a comment and is folded into
-  Pass 2.</p>
+  The branch neither adds to nor edits that field.</p>
 </lf-component>
 
 <lf-component name="decision" id="f3" title="3. Two ways to say &quot;the watched object&quot; in a delayed trigger" recommendation="Drop">
   <p><strong>Note.</strong> Earthbend makes the land the trigger's source so <code>This</code> walks departure to
   arrival; <code>CreateDelayedTrigger</code> keeps its object in <code>remembered</code>, whose selector reads live
-  objects only. A card saying "when that creature dies, return it" would need the first path generalised. No
-  implemented card does, and the change moves trigger bytes. Recorded in the plan's out-of-scope list.</p>
+  objects only. No implemented card needs "when that creature dies, return it", and unifying them moves trigger
+  bytes.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Planned test step that cannot be played" recommendation="Fix here">
-  <p><strong>This work, applied to the plan.</strong> "Unsummon the land, replay it, kill it": a replayed Forest
-  is not a creature. The branch now asserts the watcher list is empty once the land reaches the hand, then moves
-  the replayed land to the graveyard directly. Re-earthbending it would create a new watcher and prove nothing.</p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="5. A cr_603_7c test planned for the cr_400 file" recommendation="Fix here">
-  <p><strong>This work, applied to the plan.</strong> The delayed-trigger tests go in
-  <code>cr_603_triggers.rs</code>; the three <code>cr_400_7e</code> tests stay in <code>cr_400_identity.rs</code>.
-  The existing <code>cr_603_7c_delayed_exile_tracks_an_object_across_type_changes_only</code> covers the end-step
-  watcher; the new one covers the leave watcher, so they do not duplicate.</p>
-</lf-component>
-
-<lf-component name="decision" id="f6" title="6. Tests that pass today need proof they can fail" recommendation="Fix here">
-  <p><strong>This work, applied to the plan.</strong> Pass 1 changes no engine code, so every new test is green on
-  arrival. Verification now includes loosening <code>successor</code> to the slot's current appearance once and
-  watching the three identity tests fail.</p>
+<lf-component name="decision" id="f4" title="4. A test helper lives in one rule file and is imported by another" recommendation="Drop">
+  <p><strong>Deferred to ship-review.</strong> <code>earthbend_forest</code> is <code>pub(super)</code> in
+  <code>cr_400_identity.rs</code> and used from <code>cr_603_triggers.rs</code>. <code>support/play.rs</code> is the
+  usual home for a shared cast sequence. Two callers, no behavior at stake.</p>
 </lf-component>
 
 <h2>Not checked</h2>
 
-<p>No comparison against Phase, Forge or XMage: the plan adds and reshapes no shared mechanism, and the successor
-rule was reviewed when MTG-341 introduced it. The external-scenarios ledger holds two XMage earthbend rows; neither
-is about the return's identity.</p>
+<p>No comparison against Phase, Forge or XMage: the branch adds and reshapes no shared mechanism. Engine Budget and
+the broader semantic fuzz run in CI; the plan records the local <code>verify_plan.py</code> run and the fourteen
+frozen replay digests as passing with no baseline regenerated.</p>

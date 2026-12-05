@@ -59,7 +59,9 @@ All active earthbend incarnation regressions pass in debug with zero ignored tes
 
 ## Review targets
 
-- Every new test's name prefix matches the rule file it lives in.
-- The Unsummon branch never claims to kill a non-creature land.
-- Earthbend's watcher survives loss of the creature type and returns the land from the graveyard. Exile still returns it, and a second zone change still breaks the association.
-- `managym/tests/rules/` has zero `#[ignore]` attributes.
+All four targets from the plan review hold at `a54e3da089` (name prefixes match rule files; the Unsummon branch moves the replayed land directly; the watcher survives creature-type loss, returns from exile and loses a twice-moved land; `managym/tests/rules/` has no `#[ignore]`). The five earthbend regressions pass, slowest 0.078s. Nothing open.
+
+## Deferred findings
+
+- `Effect::Earthbend` returns under the owner's control, not the controller's (CR 701.66a). Separate Task: the fix moves serialized `DelayedTrigger` bytes and needs an approved re-recording. The branch does not touch the field.
+- `earthbend_forest` is `pub(super)` in `cr_400_identity.rs` and imported by `cr_603_triggers.rs`; `tests/support/play.rs` is the usual home for a shared cast sequence. Cosmetic.
