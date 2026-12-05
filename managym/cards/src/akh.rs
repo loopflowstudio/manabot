@@ -160,9 +160,7 @@ fn doomed_dissenter() -> CardDefinition {
             power: Some(1),
             toughness: Some(1),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::This),
                 intervening_if: None,
                 effects: vec![Effect::create_tokens("token.zombie", 1)],
             }],

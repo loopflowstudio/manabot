@@ -1,338 +1,182 @@
-<h1>MTG-707 ship review: HOB 4 — Adventures, casting permissions and layered attachments</h1>
+<h1>MTG-705 ship review: HOB 3, event history and payment provenance</h1>
 
-<p><strong>Headless review note.</strong> No one was available at <code>ship-review</code>, so this page is the
-post-hoc record and <a href="https://github.com/loopflowstudio/manabot/pull/766">PR #766</a> (<code>db2cebc3e9</code>,
-synced base <code>0bd39f924b</code>) is advancing to delivery. Standing in for you, this pass updated
-<code>.lf/scratch/tour.yaml</code> to <code>db2cebc3e9</code>, verified the paired CI
-<a href="https://github.com/loopflowstudio/manabot/actions/runs/47474349853/job/145530191454">Engine Budget</a> run
-(PASS: zero digest changes, −2.82% steps throughput, +0.99% search total, +0.79% worst reply; no baseline update
-needed), kept the settled defaults under Trade-offs, and filed one untracked follow-up Task locally in the
-<code>engine</code> wave: <code data-no-check>8a5d96</code> (replace <code>CastPermissionData</code> cost booleans
-with a named <code>PlayCostData</code>; pending Linear sync via <code>lf task sync 8a5d96</code>). Shared-engine hot
-paths noted in profiling already belong to existing Tasks (<code>MTG-490</code>, <code>MTG-664</code>,
-<code>MTG-721</code>), so no duplicate performance Task was filed. Questions 1–4 below remain yours to confirm or
-reverse.</p>
+<p><strong>Status.</strong> Built and published in PR #769 against <code>ab834416e6</code>. Headless ship-review fixed two small CI omissions in <code>fbccf1956f</code> (<code>enduring_story</code> on Academy's <code>PlayerState</code> and in <code>test_native_observation_contract.py</code>), verified paired CI <strong>Engine Budget</strong> passed within budget with zero digest drift, kept all settled defaults, filed follow-up Task <code>4f6f08</code> (in the <code>engine</code> wave, pending Linear sync via <code>lf task sync 4f6f08</code>) to fold <code>AddOneColorManaValue.creature_purposes</code> into <code>ManaRestriction</code>, and advanced to delivery. Questions 1–2 remain open for your confirmation or reversal.</p>
 
 <h2>1. What was built</h2>
 
-<p>All 32 cards in the HOB 4 cohorts of <em>The Hobbit</em>—14 in <code>faces-permissions</code> and 18 in
-<code>layers-attachments</code>—are now playable in <code>managym</code>, registered in
-<code>managym/tests/fixtures/scryfall_cards.json</code>, and cleared from <code>.lf/wave/coverage/review.jsonl</code>.
-Sixteen cards compose directly from existing native rules types, and sixteen sit on twelve shared engine unifications
-(<code>M1</code>–<code>M12</code>) covering hone counters, Gift optional costs, turn-long casting locks,
-life-equal-to-mana-value casting grants, conditional counterspell exile, shared card-type targeting, control exchange,
-conditional flash and cost-reduction unification, permanent-host Aura returns, attack-only restrictions, conditional
-extra land plays, scoped trigger doubling, <em>CR 611.2e</em> entry continuous modifications (effects that already apply
-as an object enters the battlefield), optional/actual attachment tracking, and unified graveyard/exile activated-ability
-inheritance with <em>CR 607.5</em> linked-ability lifetime.</p>
+<p>This PR makes 48 more <em>The Hobbit</em> (<code>HOB</code>) cards playable (bringing the HOB catalog to 161 cards, plus the 2/2 green Bear token <code>token.bear_2_2_g</code>) by adding six shared Comprehensive Rules mechanisms rather than card-specific branches:</p>
 
 <ul>
-  <li><strong>Direct-composition cards (16):</strong> <em>An Unexpected Party // At the Door</em>, <em>Beorn's
-  Hospitality</em>, <em>Down in the Valley</em>, <em>Dwarven Mattock</em>, <em>Enchanted River's Grasp</em>,
-  <em>Galion, Elvenking's Butler</em>, <em>Gollum the Abandoned</em>, <em>Great Ugly-Looking Goblin // Clap! Snap!</em>,
-  <em>Gundabad Opportunist</em>, <em>Iron Hills Stalwart</em>, <em>Mirkwood Pathmaker</em>, <em>Moment of Glory</em>,
-  <em>Plunder the Trollshaws</em>, <em>Snowslope Hunter</em>, <em>The Notary Hobbits</em>, and
-  <em>Tidings of War</em>.</li>
-  <li><strong>Shared-mechanism cards (16):</strong> <em>Dwalin, Weaponmaster</em> &amp; <em>Sting, Bilbo's Sword</em>
-  (<code>M1</code>); <em>Bilbo's Gambit</em> (<code>M2</code>); <em>Inside Information</em> (<code>M3</code>);
-  <em>Thranduil's Decree</em> (<code>M4</code>); <em>Bilbo, Luckwearer // Burglar's Plot</em> (<code>M5</code>);
-  <em>Radagast of Rhosgobel</em> (<code>M6</code>); <em>Eagle's Rescue</em> (<code>M7</code>); <em>Chief Warg's
-  Company</em> &amp; <em>Thranduil's Company</em> (<code>M8</code>); <em>Wizard's Staff</em> (<code>M9</code>);
-  <em>Supper for Spiders</em> &amp; <em>Tom, Bert, and William</em> (<code>M10</code>); <em>Thorin, Mountain-king</em>
-  &amp; <em>Vow to Erebor</em> (<code>M11</code>); and <em>Thranduil, the Elvenking</em> (<code>M12</code>).</li>
+  <li><strong>Storied and the enduring story designation (CR 702.195):</strong> 7 storied Dwarves (<em>Ori</em>, <em>Bombur</em>, <em>Óin</em>, <em>Fíli</em>, <em>Thorin</em>, <em>Balin</em>, <em>Bifur</em>) latch <code>Player.enduring_story</code> as soon as their controller controls three or more artifacts, legendaries and/or Sagas — reconciled before state-based actions (legend rule) and before entry triggers (so <em>Bifur, Melodic Rider</em> doubles its own entry trigger). Projected to v11 (<code>player::ENDURING_STORY</code>, column 78), protocol schemas, Academy <code>PlayerState</code>, and LLM text.</li>
+  <li><strong>Attack taxes and joint combat payment (CR 508.1d/h/i):</strong> <em>Dáin, Lord of the Iron Hills</em> imposes a conditional attack tax against the defending player (never against planeswalkers). Attack declaration offers keep the cumulative tax payable across non-vigilant attackers and verify on a lookahead fork that required future attackers or <code>CantAttackAlone</code> partners remain legal; once declared, the player pays the total tax through the standard <code>Decision::Payment</code> path.</li>
+  <li><strong>Mana provenance and chosen-sacrifice mana abilities (CR 106.6, 601.2h, 605.1a):</strong> <code>SpellLki.spent</code> now carries a full <code>PaymentReceipt</code> so triggers like <em>Smaug, Wicked Worm</em> read actual Treasure-produced mana even after the spell leaves the stack (and without conflating sacrifice history). <em>Woodland Weavemaster</em> uses fixed <code>ManaRestriction</code> on dynamic one-color mana. <em>Bolg's Company</em> activates as a CR 605.1a mana ability whose chosen Goblin sacrifice shares tap/sacrifice planning in <code>PaymentModel</code> and <code>CoupledSearch</code> (the coupled-board mana solver that forks when paying one cost can alter another).</li>
+  <li><strong>Equip identity and turn history (CR 702.6a, 118.9):</strong> <code>ActivatedAbilityDefinition.equip</code> identifies equip abilities for <em>Dwarven Mauler</em> (target-dependent reduction shared with <code>CostsLessIfTargets</code>) and <em>Kíli the Resourceful</em> (optional <code>{0}</code> alternative replacing the entire cost — including life — on the first equip each turn). Tracked in <code>PlayerTurnHistory.equip_abilities_activated</code> (v11 turn column 29).</li>
+  <li><strong>Event-history triggers and counter unification:</strong> Trigger-only <code>GameEvent::AbilityActivated</code> (emitted only while <code>TriggerIndex</code> — the per-event trigger lookup cache — watches it, including mana abilities for <em>Elrond, Moon-Reader</em>), trigger-only <code>GameEvent::DeathBatch</code> with <code>Dies { per: Per::Batch }</code> (<em>Great Fierce Bee</em>), unified <code>PutsCountersOn { kind: Option&lt;CounterKind&gt; }</code> deleting <code>PutsCounters</code> (<em>The Great Goblin</em>, token retirement classified with zero pinned-pilot drift), and stamped <code>AttackersDeclared.{total_power, earlier_max_power}</code> + <code>PlayerTurnHistory.max_attack_batch_power</code> (v11 turn column 30) for <em>Desert Were-Worm</em>.</li>
+  <li><strong>Entry parity, namesake discard, graveyard threshold, multi-player targets, and 26 composing cards:</strong> <code>EntryChoice::Parity</code> / <code>FactKind::ChosenParity</code> (fact kind 22, <em>Gollum, Riddle Master</em>), <code>SourceRelation::NamesakeOfLegendaryYouControl</code> (<em>Key to the Side-Door</em>), <code>EffectValue::GraveyardsAtLeast</code> (<em>Master's Councillors</em>, <em>The Master of Lake-town</em>), multi-target APNAP <code>PlayerSelector::TargetClause</code> (<em>Gleaming Splendor</em>), and 26 cards composing directly on existing rules types (including <em>Uncover the Moon-Letters</em> honoring CR 118.12 zero-draw discard and <em>Desolation of Smaug</em>'s four sequential Dragon-only color picks).</li>
 </ul>
 
-<p><strong>What you will do and see differently:</strong></p>
+<p><strong>How to try it:</strong> <code>cargo test --manifest-path managym/Cargo.toml -p managym-cards --test hob &amp;&amp; uv run --no-sync python -m pytest tests/verify/test_native_observation_contract.py tests/env/test_observation_batch_archive.py tests/semantic/test_text_observation.py -q</code></p>
+
+<h3>Real output</h3>
+
+<p>Live catalog, v11 layout tail columns, and rendered text decision with <em>Ori</em>, <em>Key to the Side-Door</em>, and <em>Bifur</em> on the battlefield:</p>
+
+<pre>HOB catalog cards: 161
+agent_player: [1, 79] tail: ('enduring_story', 'uint8', 78)
+player_turn_state: [2, 31] tail: [('equip_abilities_activated', 'int32', 29), ('max_attack_batch_power', 'int32', 30)]
+facts chosen_parity: 22
+enduring_story: True
+  Has an enduring story for the rest of the game.
+  P1 (Ori, Keeper of Songs) [D5]: ... power/toughness 4/3; ... effective keywords vigilance, storied; ...
+  P3 (Bifur, Melodic Rider) [D1]: ... power/toughness 4/5; ... effective keywords storied; ...</pre>
+
+<h3>Engine Budget and performance diagnosis</h3>
+
+<p>Paired CI <strong>Engine Budget</strong> (run <a href="https://github.com/loopflowstudio/manabot/actions/runs/47479437916">47479437916</a>, job <code>145546667527</code>, GitHub-hosted <code>ubuntu-24.04</code> Intel Xeon 6975P-C 4 vCPU, release) compared candidate <code>c96a358176</code> against reference <code>a4cecfce8</code> rebuilt on the same runner (10% budget tolerance; <code>fbccf1956f</code> touches only TypeScript and a Python test):</p>
+
+<table>
+  <thead>
+    <tr><th>Metric</th><th>Reference (<code>a4cecfce8</code>)</th><th>Candidate (<code>c96a358176</code>)</th><th>Delta</th><th>Digest / verdict</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>bench_steps</code> throughput (512 games, 117,147 steps)</td><td>28,705.2/s</td><td>28,723.4/s</td><td><strong>+0.06%</strong></td><td><code>1676816197134017414</code> (identical)</td></tr>
+    <tr><td><code>bench_search</code> total (3 seeds)</td><td>73.970 s</td><td>74.486 s</td><td><strong>+0.70%</strong></td><td><strong>PASS</strong> (0 digest changes)</td></tr>
+    <tr><td><code>bench_search</code> worst reply</td><td>1.784 s</td><td>1.796 s</td><td><strong>+0.67%</strong></td><td>ok</td></tr>
+    <tr><td>&nbsp;&nbsp;Seed 1 (total / worst)</td><td>33.863 s / 1.784 s</td><td>34.092 s / 1.796 s</td><td>+0.68% / +0.63%</td><td><code>5672197869059552103</code> (identical)</td></tr>
+    <tr><td>&nbsp;&nbsp;Seed 2 (total / worst)</td><td>20.763 s / 1.094 s</td><td>20.915 s / 1.099 s</td><td>+0.73% / +0.44%</td><td><code>18223045793411486107</code> (identical)</td></tr>
+    <tr><td>&nbsp;&nbsp;Seed 3 (total / worst)</td><td>19.344 s / 1.216 s</td><td>19.479 s / 1.225 s</td><td>+0.70% / +0.75%</td><td><code>9481023092729342986</code> (identical)</td></tr>
+  </tbody>
+</table>
+
+<p><strong>Hot-path diagnosis (per-step overhead vs trajectory shift):</strong> All four behavior digests, 117,147 step counts, and 120 ordered search action counts match reference identically — <strong>zero trajectory shift</strong>. The +0.70% search wall delta (+1.02% game / +1.45% search retired instructions on M4 Max, reduced from +1.79% / +3.30% before optimization) is pure per-step overhead on curated decks, primarily <code>sync_enduring_story</code> consulting <code>LayerBoard.storied</code> (the cached layered-characteristics table) at event and stabilization boundaries; an omission control bounded the net cost of the entire storied check to ~0.6% because later readers reuse most triggered board builds. Five profile-backed optimization passes eliminated the branch's own hot-path and allocation regressions:</p>
+
 <ul>
-  <li><strong>Card coverage:</strong> Running <code>uv run python scripts/cards/coverage.py report --set hob --missing</code>
-  now lists only the 48 remaining <em>The Hobbit</em> cards in <code>event-history</code> and
-  <code>payment-provenance</code> (belonging to <code>MTG-705</code> / HOB 3); zero <code>faces-permissions</code> or
-  <code>layers-attachments</code> cards remain unbuilt.</li>
-  <li><strong>Card authoring:</strong> Authors compose shared verbs—<code>TargetsTogether</code>,
-  <code>Effect::Move.entry_modifications</code>, <code>AttachHost</code>,
-  <code>StaticAbility::HasActivatedAbilitiesOf</code>, <code>TriggersAdditionalTime(StaticScope)</code>,
-  <code>ControllerHas { condition }</code>, and <code>CastSpellsAsThoughFlash { condition }</code>—instead of one-off
-  booleans or duplicated static variants.</li>
-  <li><strong>Academy &amp; policy observations:</strong> Exiled grants from <em>Inside Information</em> render
-  <code>paying life equal to its mana value instead of its mana cost</code> (via <code>pay_life</code>), and permanents
-  restricted by <em>Chief Warg's Company</em> carry a <code>Can't attack</code> badge
-  (<code>PermanentRestriction::CantAttack</code>). All five live Academy opening fixtures were regenerated against the
-  expanded catalog and replay at the same commands, choices, and decision revisions. Existing v11 checkpoints load with
-  zero pinned-pilot drift through five compatible renames and four retirements in <code>token_renames.rs</code>.</li>
+  <li><strong>Empty attack declarations (<code>0cc244f6fa</code>):</strong> short-circuit <code>declared_attack_tax()</code> on empty declarations (−9,431 board builds across 512 games; −0.43% game / −0.74% search instructions).</li>
+  <li><strong>Selected mana costs (<code>6fae952a6b</code>):</strong> execute a chosen Bolg sacrifice with one witness search instead of re-enumerating all offers (−30.35% Bolg instructions across N=4/8/16; 1,037 → 77 plans at N=16).</li>
+  <li><strong>Activation target availability (<code>71b0680ffc</code>):</strong> stop scanning targets once clause minimum is met (−46.90% Kíli / −15.48% Bifur instructions; 561 → 17 target checks at N=16).</li>
+  <li><strong>Storied reconciliation &amp; ward census (<code>09bbf83285</code>, <code>75884cd375</code>):</strong> avoid per-check player-list <code>Vec</code> allocation on non-storied boards and restrict departed-spell mana-source pinning in <code>ReferenceCensus</code> (the interchangeability walker that folds equivalent objects into one offer) to triggers whose rule actually reads mana origins (−0.25% game / −0.22% search instructions).</li>
+  <li><strong>Bolg sacrifice scan, deferred model &amp; funding fork (<code>4c3a0186b9</code>, <code>1a659e8388</code>, <code>8f1a282a0f</code>):</strong> reuse the open <code>LayerBoard</code> (−1.81%), defer source-model scans until a fork needs sources (−12.73%; 560 → 0 visits at N=16), and consume the owned game instead of cloning when only zero-fee funding remains (−5.52%; 28 → 0 extra <code>Game::clone</code> calls).</li>
 </ul>
 
-<p><strong>How to try it:</strong> <code>CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test hob</code></p>
-
-<p><strong>Real output (remaining HOB audit &amp; six-board benchmark summary):</strong></p>
-<pre>== uv run python scripts/cards/coverage.py report --set hob --missing
-48 missing cards remaining — all in event-history / payment-provenance (MTG-705);
-0 remaining in faces-permissions or layers-attachments.
-
-== cargo run -j2 --release --locked --features benchmark --example bench_states \
-     --manifest-path managym/Cargo.toml -- hone-equipment inside-information \
-     burglars-plot staff-prowess thorin-equipment thranduil-elves
-357 deterministic rows, digest be118ac37387d0cff9f066784d1a65be5e52b0fadb11b61e9518fb000c1c2571 (peak RSS 42 MiB)</pre>
+<p><strong>Small fixes applied in ship-review (<code>fbccf1956f</code>):</strong> CI caught two missed fields from Slice 1's <code>enduring_story</code> addition: <code>PlayerState</code> in <code>academy/ui/src/lib/types.ts</code> lacked <code>enduring_story?: boolean</code> (failing <code>Academy UI</code> and <code>Protocol v1 Conformance</code>), and <code>test_encodes_every_observed_permanent_and_card_field</code> in <code>tests/verify/test_native_observation_contract.py</code> still asserted the 19-column player tail instead of 20 (failing <code>Integration (experiment)</code>). Both are fixed and verified locally (<code>protocol-conformance.test.ts</code> 5/5, <code>svelte-check</code> 0 errors, <code>test_native_observation_contract.py</code> 24/24).</p>
 
 <h2>2. How it works</h2>
 
-<p><strong>1. One enum for within-clause target relations and atomic control exchange.</strong>
-Concept review flagged four separate target-clause booleans checked in three places. Slice 7 replaced them with one
-<code>TargetsTogether</code> enum and one reader, <code>Game::targets_hold_together</code>, shared by announcement,
-partner pruning, and resolution (reading each permanent live or from battlefield <em>LKI</em>—last known information,
-CR 608.2h). <code>Effect::ExchangeControl</code> validates both targets and distinct controllers before emitting two
-indefinite <code>Modification::Control</code> records.</p>
-
-<lf-diff path="managym/state/src/ability.rs" lines="3641-3695">
-  <lf-note line="3643">Explicit <code>AttachHost</code> enum replaces <code>Option&lt;PlayerSelector&gt;</code> on <code>Effect::Move.attach_to</code> so Aura returns can target either a player or a permanent through the same CR 303.4g entry gate.</lf-note>
-  <lf-note line="3661">All four within-clause relations share one enum and one checker (<code>Game::targets_hold_together</code>).</lf-note>
+<h3>Storied reconciliation before SBAs and triggers</h3>
+<p><code>sync_enduring_story</code> runs at event-batch, resolution-instruction, and stabilization boundaries so the third historic permanent grants the designation before legend-rule SBAs or entry triggers fire, while short-circuiting immediately when <code>board.storied == [false; 2]</code>:</p>
+<lf-diff path="managym/src/flow/enduring_story.rs" lines="1-47">
+  <lf-note line="28">Fast path on boards without Storied avoids scanning battlefield permanents or allocating a player Vec.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/src/flow/resolution.rs" lines="2898-2920">
-  <lf-note line="2905">CR 701.10b: targeting two permanents with the same controller resolves legally as a no-op (so <em>Burglar's Plot</em> still exiles itself on an Adventure).</lf-note>
+<h3>Attack-tax affordability and lookahead</h3>
+<p><code>attack_affordable</code> prices the cumulative declared tax plus the candidate target (reserving a non-vigilant attacker's tap before CR 508.1h payment), and <code>leaves_payable_attack_declaration</code> forks only when a tax interacts with <code>CantAttackAlone</code> or a mandatory future attacker:</p>
+<lf-diff path="managym/src/flow/combat_actions.rs" lines="326-408">
+  <lf-note line="331">Presence gate <code>static_kinds.attack_tax</code> keeps untaxed combats zero-cost.</lf-note>
+  <lf-note line="385">Lookahead fork runs only when an active tax meets a partner or mandatory-attack obligation.</lf-note>
 </lf-diff>
 
-<p><strong>2. Life-equal-to-mana-value casting grants and conditional counterspell exile.</strong>
-<code>PlayCost::PayLifeManaValue</code> plugs into the unified <em>PlayPermission</em> (the engine's single owner for
-cast-from-zone grants and alternative costs): <code>mana_cost</code> returns <code>{0}</code> (forcing X = 0 under
-CR 107.3b while letting additional costs and taxes stack) and <code>life_cost</code> charges the selected face's mana
-value. <code>Effect::Counter</code> evaluates <code>exile_if</code> on the stack and records only the spells the
-instruction itself sent to exile in <code>EventBinding::Countered.exiled</code>, so an Adventure instant/sorcery on the
-stack is never treated as a permanent spell and an unrelated replacement like <em>Rest in Peace</em> cannot trigger
-<em>Thranduil's Decree</em>'s free-cast grant.</p>
-
-<lf-diff path="managym/src/flow/cast_permission.rs" lines="184-210">
-  <lf-note line="188">Zero mana cost fixes X = 0 while preserving mandatory additional costs and taxes such as Thalia's.</lf-note>
-  <lf-note line="202">Charges life equal to the cast face's mana value; land plays bypass spell pricing and cost zero life.</lf-note>
+<h3>Departed-spell mana provenance without breaking land folding</h3>
+<p><code>SpellLki.spent</code> holds a <code>PaymentReceipt</code> (8-byte <code>Option&lt;Arc&lt;Paid&gt;&gt;</code>) rather than a bare integer, and <code>ReferenceCensus</code> pins those mana-producing objects only while a live or resolving trigger's selected rule reads <code>ContextRead::TriggeringSpellManaSources</code> — preserving <em>Smaug, Wicked Worm</em> while letting equivalent Forests fold after a countered spell with <em>Teach by Example</em> waiting:</p>
+<lf-diff path="managym/state/src/stack_object.rs" lines="86-96"></lf-diff>
+<lf-diff path="managym/src/flow/interchangeable.rs" lines="679-702">
+  <lf-note line="693">Only triggers whose intervening-if or selected modes read <code>TriggeringSpellManaSources</code> distinguish departed payers.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/src/flow/resolution.rs" lines="1187-1211">
-  <lf-note line="1200">Captures which spells this instruction itself proposes to exile before external replacements run (CR 614.1a).</lf-note>
+<h3>Unified tap/sacrifice upfront payment and zero-clone funding</h3>
+<p>After compressing <code>Obligation::Choose</code> across tap and sacrifice choices, <code>CoupledSearch::expand</code> defers building the full source model until sources are actually needed and moves the owned <code>game</code> directly into <code>fund_upfront</code> when the activation fee is zero:</p>
+<lf-diff path="managym/src/flow/mana/coupled.rs" lines="718-755">
+  <lf-note line="736">When fee is zero or prefix taps are spent, <code>fund_upfront</code> consumes <code>game</code> directly with no extra <code>Game::clone</code>.</lf-note>
 </lf-diff>
 
-<p><strong>3. Layer-7c hone counters, unified ability inheritance, and CR 607.5 link pruning.</strong>
-<em>LayerBoard</em> (the cached evaluation of CR 613 continuous effects) applies <code>CounterKind::Hone</code> in
-Layer 7c directly to the creature an Equipment equips—after Layer-6 ability loss—so hone counters survive
-<em>Enchanted River's Grasp</em> and move immediately on re-attachment. <code>Operation::InheritedActivated</code>
-unifies exiled-with (<em>Patchwork Crawler</em>) and graveyard (<em>Thranduil, the Elvenking</em>) donors, filters to
-<code>ActivationZone::Battlefield</code> plus mana abilities (CR 605.1a), tags each acquired set with its donor's
-<code>ObjectId</code>, and lets <code>Game::release_lost_acquired_links</code> drop links at stabilization once a
-permanent loses that acquired ability set (CR 607.5).</p>
+<h3>Equip pricing and early-stop target availability</h3>
+<p>Target-dependent equip discounts (<em>Dwarven Mauler</em>) share the same path as <code>CostsLessIfTargets</code>, and <code>activation_targets_available</code> stops iterating once the clause's minimum target count is found:</p>
+<lf-diff path="managym/src/flow/play.rs" lines="2028-2082"></lf-diff>
+<lf-diff path="managym/src/flow/play.rs" lines="2912-2946"></lf-diff>
 
-<lf-diff path="managym/src/flow/layers.rs" lines="1931-1949">
-  <lf-note line="1935">Requires the Equipment subtype after Layer 4, ignores Layer-6 ability loss, and skips phased-out Equipment.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/layers.rs" lines="3412-3459">
-  <lf-note line="3436">Donor-scoped <code>GrantKey</code> prevents cross-linking between two graveyard Elves and breaks the link if the donor leaves and returns.</lf-note>
-  <lf-note line="3442">Excludes graveyard-only activations such as cycling or <em>Gollum the Abandoned</em>'s return ability.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/stabilization.rs" lines="70-113">
-  <lf-note line="83">Zero extra state on <code>Game</code> or <code>Permanent</code>; normal boards hold no acquired exile links and return immediately.</lf-note>
-</lf-diff>
-
-<p><strong>4. Scoped trigger doubling and the two search-snapshot optimizations.</strong>
-<code>additional_trigger_times</code> delegates every scope to <code>matches_static_scope</code>, whose
-<code>StaticScope::Attached</code> arm now resolves a just-departed host through LKI until state-based actions unattach
-the Equipment (CR 603.10a). During <code>card-perf</code> / <code>engine-measure</code>, two targeted optimizations cut
-search work on the new boards: <code>snapshot_current_permanent</code> reads <code>layer_view</code> instead of full
-ability-priced <code>characteristics</code> (<code>d186233c04</code>), and <code>TriggerSourceSnapshot</code> /
-<code>PendingTrigger</code> / <code>TriggeredAbilityOnStack</code> share one <code>Arc&lt;ObjectLki&gt;</code> from
-event capture across doubled occurrences and search forks (<code>b869eb871c</code>).</p>
-
-<lf-diff path="managym/src/flow/triggers.rs" lines="2095-2131">
-  <lf-note line="2116">Reuses <code>matches_static_scope</code> across both seats; eliminates the old per-scope match and <code>unreachable!</code> arms.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/identity.rs" lines="188-198">
-  <lf-note line="194">Avoids pricing every inherited graveyard activation when capturing LKI; saved 4.65–4.92% search instructions on 16-donor Thranduil boards.</lf-note>
-</lf-diff>
-
-<h3>Engine performance impact</h3>
-
-<p><strong>Paired CI Engine Budget</strong> (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47474349853/job/145530191454">run 47474349853 / job 145530191454</a>,
-GitHub-hosted <code>ubuntu-24.04</code> AMD EPYC 7763 4 vCPU, candidate <code>db2cebc3e9</code> vs. reference
-<code>a4cecfce8</code> rebuilt on the same runner, 10% tolerance) — <strong>PASS</strong> (no baseline update
-needed):</p>
-
-<table>
-  <thead>
-    <tr><th>Metric</th><th>Reference (<code>a4cecfce8</code>)</th><th>Candidate (<code>db2cebc3e9</code>)</th><th>Change / Result</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>Steps throughput</td><td>15,448.7/s</td><td>15,013.3/s</td><td><strong>−2.82%</strong> (ok)</td></tr>
-    <tr><td>Search total</td><td>135.136 s</td><td>136.477 s</td><td><strong>+0.99%</strong> (ok)</td></tr>
-    <tr><td>Search worst reply</td><td>3.279 s</td><td>3.305 s</td><td><strong>+0.79%</strong> (ok)</td></tr>
-    <tr><td>Steps games / count / digest</td><td>512 / 117,147 / <code data-no-check>1676816197134017414</code></td><td>512 / 117,147 / <code data-no-check>1676816197134017414</code></td><td><strong>0 changes</strong> (ok)</td></tr>
-    <tr><td>Search seed 1 / 2 / 3 digests</td><td><code data-no-check>5672197869059552103</code> / <code data-no-check>18223045793411486107</code> / <code data-no-check>9481023092729342986</code></td><td>Identical across all 3 seeds</td><td><strong>0 changes</strong> (ok)</td></tr>
-  </tbody>
-</table>
-
-<p>Because all four digests and the 117,147 decision count are identical, the −2.82% steps throughput and +0.99% search
-total deltas reflect pure per-step overhead rather than any trajectory shift, matching the paired M4 Max
-retired-instruction readings (+1.06% steps, +0.64% search) below.</p>
-
-<p><strong>Paired local release measurements (Apple M4 Max, workspace defaults, uninstrumented):</strong>
-Comparing final optimized engine <code>b869eb871c</code> against its synced base <code>23f3098b02</code> (identical
-curated drivers on both revisions, zero behavior changes):</p>
-
-<table>
-  <thead>
-    <tr><th>Curated workload</th><th>Whole-branch retired instructions</th><th>Behavior / digest check</th></tr>
-  </thead>
-  <tbody>
-    <tr><td><code>bench_steps</code></td><td>37,265,678,550 (<strong>+1.06%</strong> vs. base)</td><td>512 games, 117,147 decisions, 0 capped, identical digest <code data-no-check>1676816197134017414</code></td></tr>
-    <tr><td><code>bench_search</code></td><td>666,223,811,510 (<strong>+0.64%</strong> vs. base)</td><td>All 120 action counts, 8,640 / 7,232 / 6,720 sims, and all 3 BLAKE3 score digests identical</td></tr>
-  </tbody>
-</table>
-
-<p><strong>Profiled optimization gains on the new HOB stress boards</strong> (each measured against its synced pass
-start; all 357 deterministic rows and 15 ordered-offer witnesses identical):</p>
-
-<table>
-  <thead>
-    <tr><th>Optimization &amp; board</th><th>Small</th><th>Medium</th><th>Large</th><th>Allocations saved</th></tr>
-  </thead>
-  <tbody>
-    <tr><td><code>layer_view</code> LKI (<code>d186233c04</code>) — Thranduil priority (4 / 8 / 16 donors)</td><td>−4.26%</td><td>−4.36%</td><td>−4.92%</td><td>Avoids per-snapshot activation pricing</td></tr>
-    <tr><td><code>layer_view</code> LKI (<code>d186233c04</code>) — Thranduil after donor exile</td><td>−3.57%</td><td>−3.89%</td><td>−4.65%</td><td>Avoids per-snapshot activation pricing</td></tr>
-    <tr><td>Shared <code>Arc&lt;ObjectLki&gt;</code> (<code>b869eb871c</code>) — Staff capture (4 / 8 / 16 triggers)</td><td>−7.46%</td><td>−12.69%</td><td>−10.46%</td><td>23 / 46 / 92 calls (10.8 / 20.6 / 40.3 KiB)</td></tr>
-    <tr><td>Shared <code>Arc&lt;ObjectLki&gt;</code> (<code>b869eb871c</code>) — Staff fork while ordering</td><td>−38.03%</td><td>−34.78%</td><td>−57.21%</td><td>24 / 48 / 96 calls</td></tr>
-    <tr><td>Shared <code>Arc&lt;ObjectLki&gt;</code> (<code>b869eb871c</code>) — Staff search from trigger order</td><td>−11.12%</td><td>−4.16%</td><td>−16.77%</td><td>696 / 1,728 / 6,528 calls</td></tr>
-  </tbody>
-</table>
-
-<p><strong>Hot-path / allocation notes:</strong> Ordinary moves keep <code>ZoneEntry.entry_modifications</code> as
-<code>Option&lt;Arc&lt;EntryModifications&gt;&gt;</code> (<code>None</code> with zero allocation);
-<code>release_lost_acquired_links</code> returns in one slice check when no acquired exile link exists;
-<code>CounterKind::Hone</code> only runs inside the existing <code>has_pt_counters</code> branch;
-<code>GrantKey</code> grew 12 → 24 bytes (within existing <code>size_of</code> ceilings). Fresh CPU samples on
-<code>bdabeba344</code> showed observation construction (716 / 1,874 step samples) and shared priority/layer playout
-work (2,236 / 2,259 search samples), matching the ordinary-Equipment control already observed on the base; those shared
-engine paths are tracked in <code>MTG-490</code>, <code>MTG-664</code>, and <code>MTG-721</code>, with the six HOB
-recipes kept in <code>managym/examples/bench_states/hob.rs</code>.</p>
+<h3>Append-only v11 columns and archive backward compatibility</h3>
+<p>New observation fields append at the end of existing tables, and <code>archive.rs</code> truncates/drops them when loading pre-HOB-3 archives:</p>
+<lf-diff path="managym/src/agent/observation_layout.rs" lines="262-304"></lf-diff>
+<lf-diff path="managym/src/python/observation_batch/archive.rs" lines="123-146"></lf-diff>
 
 <h2>3. Key data structures and APIs</h2>
 
 <table>
   <thead>
-    <tr><th>Location</th><th>Type / schema / surface</th><th>What callers and future cards rely on</th></tr>
+    <tr><th>Surface</th><th>Addition / change</th><th>Contract &amp; compatibility</th></tr>
   </thead>
   <tbody>
-    <tr><td><code>managym/state/src/permission.rs</code></td><td><code>PlayCost::PayLifeManaValue</code></td><td>Replaces mana cost with <code>{0}</code> + <code>PaymentCost::Life(face.mana_value)</code>; X is 0 (CR 107.3b); additional costs/taxes stack; land plays pay 0 life.</td></tr>
-    <tr><td><code>managym/state/src/permanent.rs</code></td><td><code>CounterKind::Hone</code>, <code>modifies_pt()</code></td><td>Layer-7c <code>+1/+0</code> to equipped creature on any phased-in Equipment, surviving ability loss; registered in <code>CounterKind::ALL</code> (36 variants).</td></tr>
-    <tr><td><code>managym/state/src/ability.rs</code></td><td><code>TargetsTogether</code>, <code>AttachHost</code>, <code>Effect::Counter { exile_if }</code>, <code>Effect::ExchangeControl</code>, <code>Effect::Move.entry_modifications</code>, <code>Effect::Attach.optional</code>, <code>GrantKey.donor</code></td><td>Unified within-clause target relation, permanent/player Aura return target, stack-evaluated counterspell exile predicate, CR 611.2e entry modifications, optional/actual attachment result, and donor-scoped acquired ability identity.</td></tr>
-    <tr><td><code>managym/state/src/card.rs</code></td><td><code>AdditionalCost::Gift(GiftKind)</code>, <code>CastOption::Gift</code>, <code>HasActivatedAbilitiesOf { source, predicate }</code>, <code>TriggersAdditionalTime(StaticScope)</code>, <code>CastSpellsAsThoughFlash { predicate, condition }</code>, <code>ControllerHas { modification, condition }</code>, <code>Restriction::CantAttack</code></td><td>Unified optional gift announcement, graveyard/exile ability inheritance, scoped trigger doubling, live-conditioned flash/player rules (replacing <code>StaticAbility::AdditionalLandPlay</code> and <code>SpellCostReduction.first_on_own_turn</code>), and attack-only combat restriction.</td></tr>
-    <tr><td><code>managym/state/src/effect.rs</code></td><td><code>Modification::CantCast(Box&lt;CardPredicate&gt;)</code></td><td>Turn-long casting lock folded into <code>PlayerPlayRules::cast_prohibitions</code>; registered in <code>MODIFICATION_NAMES</code> (51 variants).</td></tr>
-    <tr><td><code>managym/src/flow/proposed_event.rs</code></td><td><code>ZoneEntry.entry_modifications</code>, <code>EventBinding::Countered.exiled</code></td><td><code>Option&lt;Arc&lt;EntryModifications&gt;&gt;</code> projected on <code>EnteringPermanent</code> and installed at entrant's timestamp; exact instruction-exiled spells tracked before external replacements.</td></tr>
-    <tr><td><code>managym/src/flow/trigger.rs</code>, <code>managym/state/src/stack_object.rs</code></td><td><code>PendingTrigger.source_lki</code>, <code>TriggeredAbilityOnStack.source_lki</code></td><td><code>Option&lt;Arc&lt;ObjectLki&gt;&gt;</code> shared across doubled trigger occurrences and search forks from event capture through stack resolution.</td></tr>
-    <tr><td><code>managym/__init__.pyi</code>, <code>managym/experience.py</code>, <code>managym/src/experience.rs</code>, <code>protocol/*-v1.schema.json</code>, <code>academy/ui/src/lib/types.ts</code>, <code>tests/public_api.json</code></td><td><code>CastPermission.pay_life: bool</code>, <code>PermanentRestriction::CantAttack</code> (<code>"cant_attack"</code>)</td><td>Additive patch-compatible extension on the published Python/protocol/Academy surfaces; <code>public_api.py check</code> passes.</td></tr>
-    <tr><td><code>managym/src/cards/token_renames.rs</code></td><td>5 compatible renames, 4 retired tokens</td><td>Maps <code>HasActivatedAbilitiesOfExiled → HasActivatedAbilitiesOf</code>, <code>add_type → entry_modifications</code>, <code>exile → exile_if</code>, <code>shares_creature_type → together</code>, and retires <code>AdditionalLandPlay</code>, <code>first_on_own_turn</code>, <code>distinct_card_types</code>, <code>same_graveyard</code> so existing v11 checkpoints stay valid.</td></tr>
+    <tr><td><code>managym/state/src/card.rs</code></td><td><code>Keyword::Storied</code>; <code>StaticAbility::{AttackTax, EquipTargetingThisCostsLess, FirstEquipZeroCost}</code>; <code>StaticAbility::TriggersAdditionalTime(AdditionalTriggers { predicate, condition })</code>; <code>ActivatedAbilityDefinition.equip: bool</code>; <code>EntryChoiceKind::Parity</code></td><td>Append-only keyword; custom <code>Serialize</code> on <code>AdditionalTriggers</code> keeps existing tokens unchanged; <code>equip</code> omits when <code>false</code>.</td></tr>
+    <tr><td><code>managym/state/src/ability.rs</code></td><td><code>Condition::{HasEnduringStory, TriggeringSpellManaFrom}</code>; <code>TriggerCondition::{ActivatesAbility, Dies { per }, PutsCountersOn { kind: Option&lt;CounterKind&gt; }}</code>; <code>AttackSize::TotalPowerAtLeast(u32)</code>; <code>EffectValue::GraveyardsAtLeast { cards }</code>; <code>Effect::AddOneColorManaValue.restriction</code>; <code>ContextRead::TriggeringSpellManaSources</code></td><td><code>TriggerCondition::PutsCounters</code> deleted and classified in <code>token_renames.rs</code> (0 pinned-pilot drift); <code>Dies.per</code> omits <code>Per::Object</code>.</td></tr>
+    <tr><td><code>managym/state/src/stack_object.rs</code>, <code>permanent.rs</code>, <code>predicate.rs</code></td><td><code>SpellLki.spent: PaymentReceipt</code>; <code>Parity { Even, Odd }</code> &amp; <code>EntryChoice::Parity</code>; <code>SourceRelation::{NamesakeOfLegendaryYouControl, ChosenParity}</code></td><td><code>PaymentReceipt</code> is <code>Option&lt;Arc&lt;Paid&gt;&gt;</code> (8 bytes inline, O(1) clone).</td></tr>
+    <tr><td><code>managym/src/state/player.rs</code>, <code>flow/turn.rs</code>, <code>flow/event.rs</code></td><td><code>Player.enduring_story: bool</code>; <code>PlayerTurnHistory.{equip_abilities_activated, max_attack_batch_power}</code>; trigger-only <code>GameEvent::{AbilityActivated, DeathBatch}</code>; <code>AttackersDeclared.{total_power, earlier_max_power}</code></td><td><code>enduring_story</code> fits in existing <code>Player</code> padding; trigger-only events stay out of observation history.</td></tr>
+    <tr><td>v11 policy input &amp; <code>archive.rs</code></td><td><code>agent_player</code>/<code>opponent_player</code> width 78 → 79 (<code>ENDURING_STORY</code> = 78); <code>player_turn_state</code> width 29 → 31 (<code>EQUIP_ABILITIES_ACTIVATED</code> = 29, <code>MAX_ATTACK_BATCH_POWER</code> = 30); <code>FactKind::ChosenParity</code> = 22</td><td>Append-only; <code>earlier_archive_layout</code> strips all four for pre-HOB-3 writers. Model input widths in <code>test_input_scales.py</code> updated to 104 / 39.</td></tr>
+    <tr><td>Public Python API, protocol schemas &amp; Academy TS</td><td><code>managym/__init__.pyi</code> &amp; <code>tests/public_api.json</code> add <code>Keywords.storied</code>, <code>Player.enduring_story</code>, <code>PlayerTurnHistory.{equip_abilities_activated, max_attack_batch_power}</code>; all six <code>protocol/*.schema.json</code> and <code>academy/ui/src/lib/types.ts</code> updated</td><td>Patch-compatible additive fields (<code>scripts/public_api.py check</code> passes); conformance receipts regenerated under <code>hob-3-event-history-ability-resolution</code>.</td></tr>
   </tbody>
 </table>
 
 <h2>4. Trade-offs and invariants going forward</h2>
 
 <ul>
-  <li><strong><code>pay_life</code> boolean on <code>CastPermissionData</code> (settled for this PR; follow-up filed as <code data-no-check>8a5d96</code>).</strong>
-  Kept additive on the <code>0.Y.x</code> patch line so this card batch does not break the published observation or
-  protocol schemas. The cost of waiting is that <code>WithoutPayingManaCost</code> grants (<em>Thranduil's Decree</em>)
-  and fixed-mana grants still lack a dedicated field on the permission row until <code data-no-check>8a5d96</code>
-  migrates to a named <code>PlayCostData</code>.</li>
-  <li><strong>Live evaluation of conditional flash and player rules.</strong> <code>CastSpellsAsThoughFlash.condition</code>
-  and <code>ControllerHas.condition</code> are checked at read time rather than baked into <code>LayerBoard</code>,
-  avoiding cast-history invalidation and <code>ReadSet</code> growth. Invariant: consumers reading
-  <code>play_rules.flash_spells</code> or <code>static_player_rules</code> must evaluate the rule's optional condition
-  against its source.</li>
-  <li><strong><code>GrantKey</code> size and CR 607.5 link pruning point.</strong> Carrying <code>donor: Option&lt;ObjectId&gt;</code>
-  grew <code>GrantKey</code> from 12 to 24 bytes (within existing <code>size_of</code> ceilings). Acquired links are
-  pruned in <code>stabilize_before_priority</code> rather than every layer rebuild, so a set lost and regained within
-  one unbroken resolution keeps its link (requires two effects inside one resolution).</li>
-  <li><strong><code>AdditionalCost::Gift</code> rides <code>KickerChoice</code> / <code>SpellOnStack.kicked</code>.</strong>
-  Preserves <code>SpellOnStack</code> footprint and CR 707.10 copy inheritance with zero new decision variants; callers
-  must read <code>CastOption</code> (never raw <code>kicked</code>) to name the optional cost.</li>
-  <li><strong><code>ExchangeControl</code> uses two consecutive timestamps.</strong> Both records target distinct
-  permanents, so layer ordering is identical to one shared timestamp without adding a shared-timestamp write path.</li>
-  <li><strong><code>targets_hold_together</code> and <code>additional_trigger_times</code> readings.</strong>
-  <code>targets_hold_together</code> skips targets with neither live nor battlefield-LKI readings (making
-  <code>ShareCreatureType</code> ignore non-permanents where it previously failed; every clause using it targets
-  permanents only). <code>additional_trigger_times</code> ignores non-permanent sources with no battlefield LKI; no
-  doubled trigger has such a source today.</li>
-  <li><strong>Security check:</strong> This diff touches rules state, card definitions, benchmarks, and local Academy UI/protocol
-  types only—no auth, credentials, telemetry, external network input, or deployment paths changed, so no
-  <code>lf security-review</code> is needed.</li>
+  <li><strong>Settled defaults kept:</strong>
+    <ul>
+      <li><strong>Kíli's <code>{0}</code> at payment time:</strong> modeled as a leading <code>CostComponent::AnyOf([printed, {0}])</code> after targeting rather than an announcement-time branch (CR 118.9 / 601.2b). No card in the catalog can distinguish the timing because <code>{0}</code> ignores target discounts either way.</li>
+      <li><strong>Single stored max attack power:</strong> <code>AttackersDeclared</code> stamps <code>total_power</code> and <code>earlier_max_power</code> rather than keeping a per-declaration vector. Supports <code>nth: Some(1)</code> (debug-asserted); a future "second time each turn you attack with total power &ge; N" card would need a per-declaration log.</li>
+      <li><strong>Desolation of Smaug mana:</strong> uses <code>Effect::Repeat</code> of 4 sequential 5-way color picks with <code>ManaRestriction::spell(["Dragon"])</code> instead of a 70-mode modal choice — identical outcome space with 5-way branching.</li>
+      <li><strong>Uncover the Moon-Letters zero draw:</strong> accepting the optional draw commits the discard-2 even when X = 0 (CR 118.12 and the <em>Sanctum of Calm Waters</em> ruling), verified via an Omniscience free-cast test.</li>
+      <li><strong><code>AddOneColorManaValue.restriction</code> left beside <code>creature_purposes</code> for now:</strong> avoids moving learning tokens for existing chosen-type mana cards inside a card-coverage PR; follow-up Task <code>4f6f08</code> tracks unifying them.</li>
+    </ul>
+  </li>
+  <li><strong>Invariants that must hold:</strong>
+    <ul>
+      <li><code>LayerBoard.storied</code> and <code>static_kinds.attack_tax</code> presence gates must remain cheap and exact; debug builds recompute caches on every read.</li>
+      <li><code>ReferenceCensus::walk_trigger_mana_sources</code> must check <code>reads_for_modes(ContextRead::TriggeringSpellManaSources, ...)</code> so settled or copy-only triggers never break land interchangeability.</li>
+      <li>Any future v11 column addition must chain above <code>before_story</code> in <code>managym/src/python/observation_batch/archive.rs</code>.</li>
+      <li><code>managym/src/cards/token_renames.rs</code> keeps <code>PutsCounters</code> classified so pinned-pilot drift remains zero.</li>
+    </ul>
+  </li>
+  <li><strong>Security surface:</strong> No auth, credentials/secrets, telemetry/outbound data, untrusted network input, or deployment code changed. No <code>lf security-review</code> needed.</li>
 </ul>
 
 <h2>5. Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. CastPermissionData names its cost by per-variant booleans instead of PlayCostData" recommendation="File Task">
-<p><strong>Filed locally as <code data-no-check>8a5d96</code> (<code>engine</code> wave; sync with
-<code>lf task sync 8a5d96</code>).</strong> <code>CastPermissionData</code> mirrors <code>PlayCost</code> with
-individual flags (<code>waterbend</code>, <code>foretold</code>, <code>pay_life</code>), leaving
-<code>WithoutPayingManaCost</code> (<em>Thranduil's Decree</em>) and <code>PlayCost::Mana</code> invisible on the
-permission row until cast-offer pricing runs. Migrating to a named <code>cost: PlayCostData</code> enum (with
-deprecated boolean readers on <code>0.Y.x</code>) touches the published observation surface, six protocol schemas,
-Academy UI, and <code>tests/public_api.json</code>, so it belongs in its own approved Task.</p>
+<lf-component name="decision" id="f1" title="1. Fold AddOneColorManaValue.creature_purposes into ManaRestriction" recommendation="File Task (filed as 4f6f08)">
+  <p><code>Effect::AddOneColorManaValue</code> now carries two CR 106.6 spend-restriction fields: the older <code>creature_purposes</code> (bound to chosen creature type) and the new fixed <code>restriction</code> (for <em>Woodland Weavemaster</em>). When both are set, <code>materialize_one_color_mana</code> silently drops <code>restriction</code>:</p>
+  <lf-file path="managym/state/src/card.rs" lines="869-890"></lf-file>
+  <p><strong>Disposition (headless):</strong> Filed as follow-up Task <code>4f6f08</code> in the <code>engine</code> wave (pending <code>lf task sync 4f6f08</code>) because deleting <code>CreatureManaPurpose</code> changes learning tokens for existing chosen-type mana cards, requiring pinned-pilot drift approval (<code>scripts/pinned_pilot.py record --reason</code>) and fresh Academy fixtures outside MTG-705's scope.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Shared-engine cost in observation construction, Equipment priority scans, and layers" recommendation="Drop">
-<p><strong>Already tracked in existing Tasks (<code>MTG-490</code>, <code>MTG-664</code>, <code>MTG-721</code>).</strong>
-CPU profiles and the ordinary-Equipment control confirmed that large-board scaling on <code>hone-equipment</code> and
-the dominant curated step/search hotspots are pre-existing shared-engine costs rather than HOB 4 regressions. The six
-new board recipes stay in <code>managym/examples/bench_states/hob.rs</code> for those Tasks.</p>
+<lf-component name="decision" id="f2" title="2. General coupled payment search and layer/rollout cost on large boards" recommendation="Drop (already tracked)">
+  <p>Across sizes 4/8/16, <em>Bolg's Company</em> priority search still expands 755 / 1,566 / 3,802 coupled payment states at a fixed 28 simulations, and <em>Elrond</em> / <em>Key</em> replies widen with legal choice counts. Curated <code>bench_search</code> is within budget (+0.70% wall, 0 digest changes). All five branch-specific redundancies were removed; the remaining shared engine costs belong to existing Tasks <code>MTG-701</code>, <code>MTG-723</code>, and <code>MTG-490</code>. No duplicate Task filed.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. CR 603.10a static look-back when Wizard's Staff and its creature leave simultaneously" recommendation="Drop">
-<p><strong>Dropped.</strong> <code>additional_trigger_times</code> finds a just-departed equipped creature through
-<code>attached_permanent_or_departed</code> until SBAs unattach the Equipment, so single-target destruction of the
-equipped creature doubles its dies trigger accurately. If a board wipe removes both <em>Wizard's Staff</em> and the
-equipped creature simultaneously, the Staff's static is no longer on the battlefield to double the trigger. Modeling
-general pre-event static look-back is out of scope here.</p>
+<lf-component name="decision" id="f3" title="3. Concept-review notes N1–N5 (minor structural polish)" recommendation="Drop">
+  <ul>
+    <li><strong>N1:</strong> <code>ActivatedAbilityDefinition</code> has two mutually exclusive booleans (<code>cycling</code>, <code>equip</code>); converting to an enum is not worth token churn.</li>
+    <li><strong>N2:</strong> Kíli's <code>{0}</code> is chosen at payment rather than announcement (unobservable in the current catalog).</li>
+    <li><strong>N3:</strong> Loyalty activations emit both <code>LoyaltyAbilityActivated</code> and <code>AbilityActivated</code> (avoids loyalty-trigger token drift).</li>
+    <li><strong>N4:</strong> Pre-existing naming asymmetry between observation-only <code>PermanentsDied</code> (SBA deaths) and trigger-only <code>DeathBatch</code> (all deaths).</li>
+    <li><strong>N5:</strong> <code>PutsCountersOn { kind: None }</code> fires once per counter kind per instruction (no catalog card puts two kinds on one Goblin at once).</li>
+  </ul>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Gift on permanent spells (CR 702.174j)" recommendation="Drop">
-<p><strong>Dropped.</strong> <code>AdditionalCost::Gift</code> currently prepends gift creation at instant/sorcery
-resolution (<em>Bilbo's Gambit</em>). Permanent spells with Gift deliver their gift via an ETB trigger; no HOB card
-needs that path (Bloomburrow / BLB will add it when a permanent Gift card is authored).</p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="5. Inherited once-each-turn activation usage keyed by effective ability index" recommendation="Drop">
-<p><strong>Dropped.</strong> <code>Permanent::activated_this_turn</code> and <code>spent_abilities</code> index the
-effective activated-ability list, so a graveyard reorder can shift a later donor's limited ability onto an earlier
-index. Pre-existing for all granted abilities; no HOB Elf donor has a limited activation.</p>
+<lf-component name="decision" id="f4" title="4. Academy enduring-story UI badge, direct pre-storied archive hash, and minor untested card edges" recommendation="Drop">
+  <ul>
+    <li><strong>Academy UI display:</strong> <code>PlayerState.enduring_story</code> is now typed and schema-conformant, though <code>Plate.svelte</code> does not yet render a dedicated "Enduring story" badge (matching <code>no_maximum_hand_size</code>).</li>
+    <li><strong>Archive test matrix:</strong> <code>before_story</code> in <code>archive.rs</code> is exercised transitively by all 9 historical v11 schemas in <code>test_observation_batch_archive.py</code>; only the direct pre-HOB-3 <code>main</code> schema hash parameter is absent (needs a main-built extension to read).</li>
+    <li><strong>Untested card edges:</strong> two stacked attack taxes summing (Dáin is legendary), vigilant mana creature paying its own tax, <em>Gleaming Splendor</em> with one target gaining hexproof, flickered <em>Gollum</em> reset, countered <em>Queen of Dale</em> recruit under <em>Necrodominance</em>, <em>Uncover</em> under a cost reduction (free cast via <em>Omniscience</em> is covered), and the four other <code>hob_tapped_dual</code> sacrifice targets (all five share one helper).</li>
+  </ul>
 </lf-component>
 
 <h2>6. Questions</h2>
 
-<div data-choice="q1" data-label="1. CastPermissionData named cost (Task 8a5d96)">
-  <p><strong>1.</strong> Headless review filed <code data-no-check>8a5d96</code> in the <code>engine</code> wave to
-  replace <code>CastPermissionData</code>'s cost booleans (<code>waterbend</code>, <code>foretold</code>,
-  <code>pay_life</code>) with a named <code>PlayCostData</code> enum (exposing <em>Thranduil's Decree</em>'s free
-  cast on the permission row). What should happen to it?</p>
-  <button data-value="1a">1a. Keep Task 8a5d96 filed (Recommended — additive PR now, planned 0.Y.x migration separately)</button>
-  <button data-value="1b">1b. Fold PlayCostData into this PR (breaks/deprecates published surface here)</button>
-  <button data-value="1c">1c. Close 8a5d96 and wait until another cost variant needs a view</button>
+<div data-choice="q1" data-label="1. Follow-up Task 4f6f08 for AddOneColorManaValue unification">
+  <p><strong>1.</strong> Keep follow-up Task <code>4f6f08</code> (fold <code>creature_purposes</code> into <code>ManaRestriction</code> with a pinned-pilot token update in its own PR), or drop it and live with the two fields?</p>
+  <button data-value="a">1a. Keep Task 4f6f08 (headless default — sync via lf task sync 4f6f08)</button>
+  <button data-value="b">1b. Drop 4f6f08 and keep both fields on AddOneColorManaValue</button>
 </div>
 
-<div data-choice="q2" data-label="2. Wizard's Staff simultaneous-departure look-back (CR 603.10a)">
-  <p><strong>2.</strong> When <em>Wizard's Staff</em> and its equipped creature leave the battlefield simultaneously
-  (e.g., an artifact+creature wipe), the creature's dies trigger is not doubled because static-ability look-back is not
-  modeled. Keep dropped or track separately?</p>
-  <button data-value="2a">2a. Keep dropped (Recommended — narrow edge case; single-creature deaths already double)</button>
-  <button data-value="2b">2b. File an engine Task for general CR 603.10a static look-back</button>
-</div>
-
-<div data-choice="q3" data-label="3. TargetsTogether naming and non-permanent skip">
-  <p><strong>3.</strong> Slice 7 named the within-clause relation enum <code>TargetsTogether</code> and had
-  <code>targets_hold_together</code> skip targets with neither live nor battlefield-LKI readings. Keep as built?</p>
-  <button data-value="3a">3a. Keep TargetsTogether and current skip behavior (Recommended — all clauses target permanents)</button>
-  <button data-value="3b">3b. Fail the check on any target lacking a reading, or rename the enum</button>
-</div>
-
-<div data-choice="q4" data-label="4. Inherited once-each-turn activation keying">
-  <p><strong>4.</strong> <code>Permanent::activated_this_turn</code> stays indexed by effective ability position rather
-  than <code>(GrantKey, donor_ability_index)</code> (pre-existing for every grant; no HOB Elf has a limited
-  activation). Keep dropped until a limited-activation donor arrives?</p>
-  <button data-value="4a">4a. Keep dropped until a donor card needs it (Recommended)</button>
-  <button data-value="4b">4b. File an engine Task to key acquired usage by (GrantKey, donor_ability_index) now</button>
+<div data-choice="q2" data-label="2. Academy UI badge for enduring_story">
+  <p><strong>2.</strong> Leave <code>Plate.svelte</code> without an "Enduring story" player badge for now (matching <code>no_maximum_hand_size</code>; the field is already in the wire protocol and TypeScript types), or file a small Academy UI Task to render player designations?</p>
+  <button data-value="a">2a. Leave as-is for now (headless default)</button>
+  <button data-value="b">2b. File an Academy UI Task to display player designations (enduring story, no max hand size)</button>
 </div>

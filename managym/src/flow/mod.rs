@@ -10,6 +10,7 @@ mod day_night;
 pub mod decision;
 pub mod decision_group;
 pub mod effects;
+mod enduring_story;
 pub mod event;
 pub mod functioning_abilities;
 pub mod game;

@@ -420,6 +420,12 @@ class PlayerTurnHistoryView(ProtocolModel):
     searched_library: bool = Field(default=False, exclude_if=lambda value: not value)
     noncombat_damage_taken: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     combat_damage_taken: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    equip_abilities_activated: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
+    max_attack_batch_power: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
     life_lost: UInt32 = Field(default=0, exclude_if=lambda value: not value)
 
 
@@ -665,6 +671,7 @@ class LegacyPlayerView(ProtocolModel):
     no_maximum_hand_size: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    enduring_story: bool = Field(default=False, exclude_if=lambda value: not value)
     combat_mana: Int32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -724,6 +731,7 @@ class LegacyPlayerView(ProtocolModel):
     no_maximum_hand_size: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    enduring_story: bool = Field(default=False, exclude_if=lambda value: not value)
     effects: list[ContinuousEffectView] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )

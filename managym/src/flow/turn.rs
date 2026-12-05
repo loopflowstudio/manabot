@@ -239,6 +239,14 @@ pub struct PlayerTurnHistory {
     /// this player this turn (CR 120.3).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub combat_damage_taken: u32,
+    /// Equip abilities this player activated (CR 702.6a, 602.2i), counted
+    /// as each is put on the stack.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub equip_abilities_activated: u32,
+    /// The greatest total power of the creatures this player declared as
+    /// attackers in one declaration this turn (CR 508.1a).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub max_attack_batch_power: u32,
 }
 
 impl PlayerTurnHistory {

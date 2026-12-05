@@ -1,71 +1,82 @@
-<h1>MTG-731 QA: one trajectory boundary record for learner credit</h1>
+<h1>MTG-660 QA: empty combats skip blockers and damage (CR 508.8)</h1>
 
-<p>I used the change the way its users do. Recipe authors train with <code>etude train</code>
-across every collection layout. Loop authors call the guide's <code>rl</code>
-estimators directly. Probe users run <code>scripts/credit_assignment_probe.py</code>.
-Every scenario ran on CPU twice, once on this branch and once on a detached worktree of the merge base
-<code>879aee0a37</code>, which has the same engine and no Rust changes. I then compared the outputs.</p>
+<p>The people this is for: Academy players holding instants (especially with Full control on), and every runner
+(training, search, conformance) that used to get priority windows in Declare blockers and Combat damage after nobody attacked.
+QA rebuilt the release extension from HEAD (<code data-no-check>ee9e16d942</code>, after compress changed <code>tick.rs</code>),
+installed it atomically, and drove the real Python API and the real Academy server in Chromium. The base engine
+(<code data-no-check>23f3098b02</code>) was built in a detached worktree for the before/after and returning-user checks.
+Nothing broke within the change's scope; no code was changed.</p>
+
+<h2>1. The demo through the Python API</h2>
+<pre>Env(seed=1, skip_trivial=False), Mountain vs Island, turn 1 steps:
+['BeginningUntap', 'BeginningUpkeep', 'BeginningDraw', 'PrecombatMainStep', 'CombatBegin',
+ 'CombatDeclareAttackers', 'CombatEnd', 'PostcombatMainStep', 'EndingEnd']</pre>
+<p>No <code>CombatDeclareBlockers</code>, no <code>CombatDamage</code>.</p>
+
+<h2>2. 120 random games with instants, both <code>skip_trivial</code> modes</h2>
+<p>60 seeds of Mountain/Savannah Lions/Lightning Bolt against Plains/Savannah Lions/Razor Rings, random actions. At every decision
+the script read the step and whether any permanent was attacking.</p>
+<pre>decisions in blockers/damage with no attacker seen: [] 0
+skip=False attacked=False reached_blk_or_dmg=False turns=2338
+skip=False attacked=True  reached_blk_or_dmg=True  turns=432
+skip=True  attacked=False reached_blk_or_dmg=False turns=2402
+skip=True  attacked=True  reached_blk_or_dmg=False turns=204   # forced passes skipped as before
+skip=True  attacked=True  reached_blk_or_dmg=True  turns=182</pre>
+<p>Every turn without an attacker skipped both steps; every combat with an attacker still reached them when a choice existed.</p>
+
+<h2>3. Academy, Full control, nobody attacks</h2>
+<p>Configured launch, hero holding four Lightning Bolts against Passive, auto-pass off. Each priority window has a real choice
+(Cast Lightning Bolt), so Full control stops in every window the engine opens. Six turns, both players' combats:</p>
+<pre>t1 you COMBAT_BEGIN              | To attackers
+t1 you COMBAT_DECLARE_ATTACKERS  | To end of combat
+t1 you COMBAT_END                | To main 2
+t2 opponent COMBAT_BEGIN         | To attackers
+t2 opponent COMBAT_DECLARE_ATTACKERS | To end of combat
+t2 opponent COMBAT_END           | To main 2
+… identical on turns 3–16</pre>
+<lf-component name="before-after">
+  <div slot="before"><p>Base engine, turn 5: the button promised “To end of combat”, then play stopped in Blockers (“To damage”) and again in Damage with nobody attacking.</p><img src="qa/660-base-phantom-blockers.png" alt="Base engine stopping in Declare blockers during an empty combat" width="100%"></div>
+  <div slot="after"><p>Branch, turn 1: Declare attackers → End of combat. The button's “To end of combat” is now true.</p><img src="qa/660-empty-end.png" alt="Branch engine going from Declare attackers to End of combat" width="100%"></div>
+</lf-component>
+
+<h2>4. Academy, real combats still run</h2>
+<p>MTG-475's Plains/Savannah Lions/Razor Rings mirror against Heuristic, seed 3. Hero attacked on turns 5, 7 and 11 through the board
+draft (“Attack with 3/2/1”); Heuristic attacked on turns 10–16. Every attacked combat reached Declare blockers, the block draft
+(“No blocks”), Combat damage and End of combat, and the hero cast Razor Rings in Declare attackers with an attacker.</p>
+<pre>t10 opponent COMBAT_DECLARE_ATTACKERS | To blockers
+t10 opponent COMBAT_DECLARE_BLOCKERS  | draft: No blocks
+t10 opponent COMBAT_DECLARE_BLOCKERS  | To damage
+t10 opponent COMBAT_DAMAGE            | To end of combat
+t10 opponent COMBAT_END               | To main 2</pre>
+<img src="qa/660-real-blockers.png" alt="Declare blockers during a real attack" width="70%">
+
+<h2>5. Returning player: a game saved before the change</h2>
+<p>Played a game on the base engine to turn 6 and left it parked in an empty-combat Declare blockers window (a position that no
+longer exists). Restarted the server on the branch engine with the same traces directory and opened <code>/?game=&lt;id&gt;</code>.</p>
+<pre>{"type":"error","message":"record_diverged: This game no longer plays as recorded at step 23."}</pre>
+<img src="qa/660-resume-refused.png" alt="Resume refused with a link to the replay" width="70%">
+<p>“Open its Replay” opens the recording: positions verified through the first changed window, later boards as recorded,
+“Stopped · saved recording only”. That is the existing handling for any rules change. Games recorded on the branch replay
+<code>complete</code> through the same reader. Older databases copied from other checkouts stop at step 0 with
+<code>ValueError</code>; they were recorded under other rule revisions, so they say nothing about this change.</p>
+<img src="qa/660-replay-old.png" alt="Replay of the pre-change game" width="70%">
 
 <h2>What works now</h2>
 <ul>
-  <li>Training is bit-identical to the merge base for complete games (scalar and WDL), packed two-seat exact quota (PPO), and snapshot self-play with horizon-8 cuts and sibling roots (WDL damped and scalar PPO). Every saved policy tensor and every logged numeric metric matches.</li>
-  <li>Rectangular one-seat exact-quota WDL, the expected case (plan decision 3), drifts only at float32 rounding. Weights move by at most 1.19e-7, metrics by at most 2e-7 absolute, and every discrete metric (games, rows, terminals, cuts) is identical.</li>
-  <li>The credit-assignment probe's <code>filter-replay</code> and <code>branch-probe</code> summaries are identical to the base on the real <code>tla_fdn_champion/w384l8@65501</code> u400 parent.</li>
-  <li>Well-formed calls to the documented <code>rl.transition_gae(rewards, values, ends, next_value, gamma, lam)</code> and <code>rl.categorical_lambda_returns</code> return the same values as before. An open column's final WDL row now equals its bootstrap exactly; before, it was off by about 3e-8.</li>
+  <li>Empty combats go Declare attackers → End of combat in the engine, the Python API and Academy, with and without <code>skip_trivial</code> and with Full control.</li>
+  <li>Combats with attackers still run blockers and damage, including the board drafts and instant windows.</li>
+  <li>A game saved before the change refuses to resume with a clear message and still replays.</li>
 </ul>
 
-<h2>Scenario 1: six training layouts, branch vs merge base</h2>
-<p>One <code>.runs/</code> recipe over <code>baseline.settings</code> (4 streams, 16 transitions, 1 worker, 3 updates; snapshot arms 5). It has switches for layout, value kind and learning rule. All six arms ran through <code>etude train</code> per revision, about 5.5 minutes each. The comparison covers every <code>out/policies/*.safetensors</code> tensor and every numeric metric except time, RSS and host load:</p>
-<pre>complete-scalar: 12 policies, 12 identical, max |Δw|=0;   differing metrics: host_load only
-complete-wdl:    12 policies, 12 identical, max |Δw|=0;   differing metrics: host_load only
-quota-one-wdl:   12 policies,  3 identical, max |Δw|=1.19e-07; differing=159 (all float rounding)
-quota-both-ppo:   8 policies,  8 identical, max |Δw|=0;   differing metrics: host_load only
-snapshot-wdl:    12 policies, 12 identical, max |Δw|=0;   differing metrics: host_load only
-snapshot-ppo:     8 policies,  8 identical, max |Δw|=0;   differing metrics: host_load only</pre>
-<p>Largest relative drift in the rectangular WDL arm:</p>
-<pre>1.97e-03 abs=4.75e-08 selection_groups/5/censored/advantage_quantiles/2
-2.53e-04 abs=1.84e-07 selection_groups/10/censored/advantage_quantiles/0
-integer-valued metrics differing: ['coordinates/rss_bytes']</pre>
-
-<h2>Scenario 2: a loop author calling the <code>rl</code> estimators</h2>
-<p>A driver called both estimators the way <code>docs/training-loop.md</code> and <code>minimal.py</code> do, then with the usual mistakes. On the base and on the branch as I found it:</p>
-<lf-component name="before-after">
-<div slot="before"><pre>merge base
-gae 1-D ends -> ValueError transition_gae requires rewards, values and ends [T,E]
-                and next_value [E]; got (6,), (6,), (6,) and (1,)
-gae T=0      -> ValueError ... got (0, 3), (0, 3), (0, 3) and (3,)
-gae wrong next_value -> ValueError ... got (6, 3), (6, 3), (6, 3) and (4,)</pre></div>
-<div slot="after"><pre>branch before QA
-gae 1-D ends -> ValueError terminals must be nonempty boolean [T,E] rows
-gae T=0      -> ValueError terminals must be nonempty boolean [T,E] rows
-gae wrong next_value -> ValueError transition_gae requires ends [T,E]
-                        and one next value per column</pre></div>
-</lf-component>
-<p>The branch named an internal record the caller never passed and dropped the shapes. <strong>Fixed:</strong> both wrappers now check <code>ends</code> first through <code>column_boundaries</code> and report shapes:</p>
-<pre>gae 1-D ends -> ValueError ends must be nonempty [T,E] rows; got (6,)
-gae T=0      -> ValueError ends must be nonempty [T,E] rows; got (0, 3)
-gae wrong next_value -> ValueError transition_gae requires one next value per column of ends [T,E]; got (6, 3) and (4,)
-wdl wrong bootstrap  -> ValueError categorical_lambda_returns requires ends [T,E] and bootstrap [E,3]; got (6, 3) and (2, 3)
-open final rows equal bootstrap: True max diff 0.0</pre>
-<lf-diff path="manabot/backends/torch/rl.py"></lf-diff>
-<p>A new parametrized test in <code>tests/training/test_returns.py</code> fails on the old message.</p>
-<p>The removed <code>bootstrap_indexes=</code> and <code>counter=</code> keywords now raise <code>TypeError</code>. <code>manabot.backends.torch.rl</code> is not a published module, and <code>scripts/public_api.py check</code> passes, so this is as planned.</p>
-
-<h2>Scenario 3: the guide's <code>minimal.py</code></h2>
-<p><code>uv run etude train manabot/training/loops/minimal.py</code> trains and writes <code>state/current.json</code> and <code>checkpoints/updates-00000003/policy.pt</code> as the guide says. Its weights differ from the base by up to 6e-8. Three runs of the branch also differ from each other by the same amount, so the loop is not bit-reproducible. That predates this change, and it is why Scenario 1 uses <code>self_play</code>.</p>
-
-<h2>Scenario 4: credit-assignment probe on the real parent</h2>
-<pre>filter-replay --streams 4 --transitions 16   base 6.4 s / 2.9 GB   branch 8.5 s / 2.9 GB   summary identical
-branch-probe  --roots 6 --rollouts 3         base 62 s  / 2.3 GB   branch 45 s  / 2.3 GB   summary identical</pre>
-<p>Timings ran on a host with load average around 100, so they don't measure speed.</p>
-
-<h2>What I couldn't reach</h2>
+<h2>Not reached</h2>
 <ul>
-  <li>CUDA and MPS were not exercised. This change touches only host-side NumPy estimators and learner bookkeeping, and the plan excludes GPU runs.</li>
-  <li>Multi-worker collection was not exercised, because the change doesn't touch collection.</li>
+  <li>An attacker removed from combat during Declare attackers priority (blockers and damage must still run) was not reached in a live game; the directed Rust test covers it.</li>
+  <li>Full Rust debug suite, Academy e2e suites and the Engine Budget run are left to CI, as the plan says.</li>
 </ul>
 
-<h2>Still wrong</h2>
-<ul>
-  <li>None found in scope. The open ship-review decisions (sibling credit's span reads, exact <code>p</code> at cuts) are unchanged; this run confirms decision 3's drift stays at float rounding through real training.</li>
-</ul>
+<h2>Still wrong, worst first (outside this change)</h2>
+<ol>
+  <li><strong>Academy predicts the next step itself.</strong> <code>academy/ui/src/lib/board/prompt.ts</code> labels the Declare attackers button “To end of combat” whenever no permanent is attacking. After an attacker is removed from combat, the engine now enters Declare blockers while the button still says “To end of combat”. The engine has the right answer (<code>Game::step_after_passes</code>); exposing it in the frame would be a protocol change, so it is noted, not fixed.</li>
+  <li><strong>The primary button truncates “To end of combat”</strong> to “To end of co…” at 1440×900 beside its Space key. It was already shown in empty combats before this change.<br><img src="qa/660-empty-attackers.png" alt="Truncated primary button in Declare attackers" width="70%"></li>
+  <li>The resume refusal counts “step 23” while the replay says “through step 17” for the same game: two different counters for one divergence.</li>
+</ol>

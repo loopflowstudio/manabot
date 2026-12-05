@@ -673,7 +673,8 @@ expenditure in `stack.mana_spent`.
 
 Entry choices are public. A permanent's chosen opponent appears as a
 `chosen_opponent` fact with a viewer-relative player token, and the text
-observation names the seat. Protection from a chosen color appears under
+observation names the seat. A chosen odd or even (Gollum, Riddle Master) is a
+`chosen_parity` fact with a `Parity::Odd` or `Parity::Even` token. Protection from a chosen color appears under
 that color in `protection_from`. Arbiter of the Ideal's manifestation counter
 is a counter fact, and its entrant's added enchantment type is a shared
 continuous-effect record.
@@ -750,7 +751,12 @@ caster's own turn. The `was_active_last_turn` flag marks the active seat of
 that turn. Both seats read zero on the opening turn and in v11 archives from
 before these turn-history columns. The `exhaust_abilities_activated` column
 counts each seat's exhaust announcements from the start of activation,
-including an ability whose cost is still being paid. The model appends each seat's
+including an ability whose cost is still being paid. The
+`equip_abilities_activated` column counts each seat's equip abilities (CR
+702.6a) put on the stack this turn; the first one may be free under Kíli the
+Resourceful. The `max_attack_batch_power` column holds the greatest total power
+a seat has declared as attackers at once this turn, so a policy can tell whether
+Desert Were-Worm's first 12-power attack has already happened. The model appends each seat's
 `player_turn_state` row to its player row and each `card_turn_state` value to
 its card row before embedding them.
 

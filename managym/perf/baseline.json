@@ -1,37 +1,37 @@
 {
   "tolerance": 0.1,
   "reference": {
-    "commit": "a4cecfce8515d6cd74a6acca23131915c48062b3",
+    "commit": "142f2748d6f382073d608b9b61bdb28c162f91f1",
     "date": "2026-12-05",
-    "run": "https://github.com/loopflowstudio/manabot/actions/runs/47462060668",
-    "runner": "GitHub-hosted ubuntu-24.04, AMD EPYC 9V45 96-Core Processor (4 vCPU), release",
-    "reason": "expired spell copy records no longer distinguish their payments and targets"
+    "run": "https://github.com/loopflowstudio/manabot/actions/runs/47475400707",
+    "runner": "GitHub-hosted ubuntu-24.04, Intel(R) Xeon(R) 6975P-C (4 vCPU), release",
+    "reason": "skip DeclareBlockers and CombatDamage when no attackers are declared (CR 508.8)"
   },
   "bench_search": {
-    "worst_s": 1.5622855455,
-    "total_s": 64.086,
+    "worst_s": 1.6990588770000001,
+    "total_s": 71.979,
     "seeds": {
       "1": {
-        "worst_s": 1.5622855455,
-        "total_s": 29.538866624,
-        "digest": 5672197869059552103
+        "worst_s": 1.6990588770000001,
+        "total_s": 31.325804769,
+        "digest": 16887867001761502607
       },
       "2": {
-        "worst_s": 0.9722921975000001,
-        "total_s": 18.029771542,
-        "digest": 18223045793411486107
+        "worst_s": 1.0152603055,
+        "total_s": 18.778958034499997,
+        "digest": 4762082723140902459
       },
       "3": {
-        "worst_s": 1.0424875545,
-        "total_s": 16.517261989,
-        "digest": 9481023092729342986
+        "worst_s": 1.1918568665,
+        "total_s": 21.8741086475,
+        "digest": 5016026495055840944
       }
     }
   },
   "bench_steps": {
-    "steps_per_s": 33423.85174550332,
-    "steps": 117147,
+    "steps_per_s": 30176.28674456444,
+    "steps": 115897,
     "games": 512,
-    "digest": 1676816197134017414
+    "digest": 3012881727928954212
   }
 }
