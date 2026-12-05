@@ -9,11 +9,12 @@ import pytest
 import torch
 
 import manabot.backends.torch as torch_backend
-from manabot.backends.torch import precision as torch_precision
+from manabot.backends.torch import precision as torch_precision, runtime
 from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
 from manabot.backends.torch.learner import Learner
+from manabot.backends.torch.placement import torch_forward_context
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace
@@ -25,20 +26,59 @@ from manabot.training.updates.damped_policy import update_damped_iteration
 
 def test_tf32_sets_both_switches_and_float32_restores_the_process_defaults() -> None:
     before = (torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32)
+    cuda = torch.device("cuda")
     try:
-        torch_precision.apply_matmul_precision("tf32")
+        torch_precision.apply_matmul_precision("tf32", cuda)
         assert torch.backends.cuda.matmul.allow_tf32
         assert torch.backends.cudnn.allow_tf32
-        torch_precision.apply_matmul_precision("bf16")
+        torch_precision.apply_matmul_precision("bf16", cuda)
+        assert (
+            torch.backends.cuda.matmul.allow_tf32,
+            torch.backends.cudnn.allow_tf32,
+        ) == (
+            before[0],
+            False,
+        )
+        torch_precision.apply_matmul_precision("bf16", torch.device("mps"))
         assert (
             torch.backends.cuda.matmul.allow_tf32,
             torch.backends.cudnn.allow_tf32,
         ) == before
     finally:
-        torch_precision.apply_matmul_precision("float32")
+        torch_precision.apply_matmul_precision("float32", cuda)
     assert (
         torch.backends.cuda.matmul.allow_tf32,
         torch.backends.cudnn.allow_tf32,
+    ) == before
+
+
+def test_training_and_nested_evaluation_restore_tf32_on_exception(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    cuda = torch.device("cuda")
+    before = (
+        torch.get_float32_matmul_precision(),
+        torch.backends.cudnn.allow_tf32,
+        torch.get_num_threads(),
+    )
+    with runtime.scoped(1, "tf32", "cuda"):
+        with pytest.raises(RuntimeError, match="training failed"):
+            with runtime.scoped(1, "bf16", "cuda"):
+                assert not torch.backends.cudnn.allow_tf32
+                with pytest.raises(RuntimeError, match="evaluation failed"):
+                    with torch_forward_context("tf32", cuda):
+                        assert torch.backends.cuda.matmul.allow_tf32
+                        assert torch.backends.cudnn.allow_tf32
+                        raise RuntimeError("evaluation failed")
+                assert not torch.backends.cudnn.allow_tf32
+                raise RuntimeError("training failed")
+        assert torch.backends.cuda.matmul.allow_tf32
+        assert torch.backends.cudnn.allow_tf32
+    assert (
+        torch.get_float32_matmul_precision(),
+        torch.backends.cudnn.allow_tf32,
+        torch.get_num_threads(),
     ) == before
 
 

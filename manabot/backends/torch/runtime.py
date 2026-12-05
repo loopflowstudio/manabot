@@ -13,7 +13,7 @@ import torch
 
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
-from manabot.backends.torch.precision import apply_matmul_precision
+from manabot.backends.torch.precision import apply_matmul_precision, matmul_precision
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.observation import FACT_KINDS, ObservationSpace
 from manabot.infra.config import ModelConfig
@@ -39,9 +39,9 @@ def require_device(device: str) -> None:
 
 
 def configure(threads: int, precision: Precision, device: str) -> None:
-    torch.set_num_threads(threads)
-    apply_matmul_precision(precision)
     require_device(device)
+    torch.set_num_threads(threads)
+    apply_matmul_precision(precision, torch.device(device))
 
 
 def threads() -> int:
@@ -112,15 +112,11 @@ def prepare_teacher(
 def scoped(threads: int, precision: Precision, device: str) -> Iterator[None]:
     require_device(device)
     previous_threads = torch.get_num_threads()
-    previous_precision = torch.get_float32_matmul_precision()
-    previous_cudnn = torch.backends.cudnn.allow_tf32
     try:
         torch.set_num_threads(threads)
-        apply_matmul_precision(precision)
-        yield
+        with matmul_precision(precision, torch.device(device)):
+            yield
     finally:
-        torch.set_float32_matmul_precision(previous_precision)
-        torch.backends.cudnn.allow_tf32 = previous_cudnn
         torch.set_num_threads(previous_threads)
 
 

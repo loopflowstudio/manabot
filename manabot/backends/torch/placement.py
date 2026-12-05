@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
@@ -12,8 +12,8 @@ import numpy as np
 import torch
 
 from manabot.backends.torch.precision import (
-    apply_matmul_precision,
     forward_precision,
+    matmul_precision,
     validate_precision,
 )
 from manabot.infra.profiler import ForwardMetrics, ForwardProfiler
@@ -63,9 +63,10 @@ def clear_cache(device: Literal["cuda", "mps"]) -> None:
 def torch_forward_context(
     precision: EvalPrecision, device: torch.device
 ) -> Iterator[None]:
-    if device.type == "cuda":
-        apply_matmul_precision(precision)
-    with torch.inference_mode(), forward_precision(precision, device):
+    stage = (
+        matmul_precision(precision, device) if device.type == "cuda" else nullcontext()
+    )
+    with stage, torch.inference_mode(), forward_precision(precision, device):
         yield
 
 
@@ -104,7 +105,11 @@ def load_torch_policy(
     from manabot.backends.torch.policy import ActorCritic
 
     model = _load_placed_policy(
-        path, precision, device, bucketed_shapes=bucketed_shapes, live_tokens=live_tokens
+        path,
+        precision,
+        device,
+        bucketed_shapes=bucketed_shapes,
+        live_tokens=live_tokens,
     )
     if not isinstance(model, ActorCritic):
         raise ValueError("This forward requires a v11 checkpoint.")
