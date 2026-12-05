@@ -2,7 +2,7 @@
 
 Would a different distribution of hands or library orders improve a frozen policy's game score at the same mean decision time? This finding compares each change head-to-head with its own physical-deal mirror incumbent on held-out TLA trophy pools. The strongest confound is that replacing duplicate hands also replaces independent future draws, and an expensive sampler can afford fewer worlds. We first measure the estimators on identical positions, then play fresh four-game blocks at calibrated budgets. The cumulative Etude ceiling is **USD 15**, including setup, retries and any replication. Width 64 runs on the free mini-r2. The unit of inference is the deal for this checkpoint.
 
-**Unrun (blocked on prerequisite PRs):** No games have been played yet (`$0.00` spent) because the batched-search and unified-inference prerequisites ([MTG-677 / PR #723](https://github.com/loopflowstudio/manabot/pull/723) and [MTG-693 / PR #736](https://github.com/loopflowstudio/manabot/pull/736)) are still open. No verdict is issued and no lever was added to the [experiment ledger](../ledger.tsv).
+**Calibration queued.** Etude accepted four deal blocks on the owned `mini-r2` pool after the search and inference prerequisites merged. No matched world counts or head-to-head scores are available yet.
 
 ## Question
 
@@ -50,62 +50,27 @@ Earlier uniform mirror search gained 12.5–17.4 points against a raw w13 policy
 
 ## Results
 
-**No empirical results exist yet.** All four comparisons remain completely unrun (`0` Etude runs recorded, `0` games played, `$0.00` spent) because calibration could not launch on commit `e298c6ab63` or `8456684fb5`: the batched search API (`managym.search.Root`, `physical_search_worlds`, `rollout_values`, `policy_probabilities`, `restrict_prior`, `sample_search_target`) and observation encoder (`managym.policy.encode_policy_observations`) reside in open prerequisite PRs [MTG-677 / PR #723](https://github.com/loopflowstudio/manabot/pull/723) and [MTG-693 / PR #736](https://github.com/loopflowstudio/manabot/pull/736).
+Calibration run `search_world_sampling/evals-837b52be8046` is waiting for the owned worker. The four Etude matches each contain four crossed games. All six search modes use the same raw-policy trajectory within each game.
 
-1. **Exact hand strata vs. uniform physical deals:** Unmeasured (`0 / 4` calibration deals, `0 / 4` screen deals, `0 / 32` confirmation deals). Both variance reduction on 0–3 unknown opposing cards and matched-time head-to-head strength remain open.
-2. **Shared vs. independent library order in flat search:** Unmeasured (`0 / 4` calibration deals, `0 / 4` screen deals, `0 / 32` confirmation deals). Variance ratio and paired score remain open.
-3. **Refreshed vs. frozen interior library order in two-ply trees:** Unmeasured (`0 / 4` calibration deals, `0 / 4` screen deals, `0 / 32` confirmation deals). Two-ply score gain and decision latency remain open.
-4. **One-pass behavioral weights vs. uniform physical deals:** Unmeasured (`0 / 4` calibration deals, `0 / 4` screen deals, `0 / 32` confirmation deals). Pass-root availability, effective sample size, zero-survivor rate, and head-to-head score remain open.
+| Stage | Intended deals | Completed blocks | Planned games |
+| --- | --- | ---: | ---: |
+| Calibration | 200–203 | 0 / 4 | 16 |
+| Screen | 200–203 for each of four contrasts | 0 / 16 | 64 |
+| Confirmation, conditional on the screen | 240–271 or 240–263 | 0 | 128 or 96 |
 
-| Comparison (plain-word arm vs. incumbent) | Calibration deals | Screen deals | Confirmation deals | Score vs. incumbent (95% deal CI) | Seconds per decision | Games per hour | Status |
-| --- | ---: | ---: | ---: | --- | --- | --- | --- |
-| Exact hand strata (0–3 unknown cards) vs. uniform physical deals, 16 shuffles | `0 / 4` | `0 / 4` | `0 / 32` | unmeasured | unmeasured | unmeasured | Blocked on PR #723, PR #736 |
-| Independent library order per action vs. shared library order, 16 shuffles | `0 / 4` | `0 / 4` | `0 / 32` | unmeasured | unmeasured | unmeasured | Blocked on PR #723, PR #736 |
-| Refreshed interior library order vs. frozen-order two-ply tree, 4 worlds | `0 / 4` | `0 / 4` | `0 / 32` | unmeasured | unmeasured | unmeasured | Blocked on PR #723, PR #736 |
-| One-pass behavioral weights vs. uniform physical deals, 16 shuffles | `0 / 4` | `0 / 4` | `0 / 32` | unmeasured | unmeasured | unmeasured | Blocked on PR #723, PR #736 |
+The checkpoint is the raw update 1000 of `tla_trophies_floor/tau-x2@40902`. The four calibration deals resolve to seeds 41100–41103. On the integrated revision, a one-world CPU check at the opening decision of deal 200 returned a finite action-value gap for each of the six modes. This exercised the worker's search entry point without scoring a game.
 
-All planned games remain explicitly accounted for as unrun (`0` completed out of `16` planned calibration games, `64` planned screen games across four arms, and `96–128` planned finalist confirmation games).
+## Interpretation
 
-## What they support
+World counts, timing ratios, estimator variances and paired scores await calibration and subsequent play. The incumbent remains the standing physical-deal search. The planned inference applies to one checkpoint. In the pass-weight comparison, the raw policy supplies the pass likelihood even though the head-to-head opponent uses search.
 
-- **Pre-registration and fixture checks:** The question, numeric predictions, refutation rules, cost cap (`$15.00`), and calibration declaration are committed before any scored run. Prior fixtures exercised the expected MTG-677 API, both four-leg worker paths, and the pinned width-64 forward. A single-card-name library gave identical two-ply values under both backups. An empty unknown hand gave hand-level ESS `1` with two library samples. The worker still needs an integration check after both prerequisites land.
-- **Nothing about playing strength, variance, or latency:** Zero games ran, so none of the four predictions is supported or refuted, no noise floor is measured, no calibrated world counts are known, and no candidate justifies changing the incumbent.
-- **No ledger verdicts:** Per [experiment ledger rules](../../docs/experiments.md#experiment-ledger), unrun protocols teach nothing and are never recorded as `inconclusive` or `unrun` rows in [`experiments/ledger.tsv`](../ledger.tsv).
+## Run ledger
 
-## Recommendation
+| Stage | Commit | Etude run ID | Machine | Launcher cost |
+| --- | --- | --- | --- | ---: |
+| Calibration | `778a1e37b00af0ccd4167646e50ad3941c0ee269` | `search_world_sampling/evals-837b52be8046` | mini-r2 (owned), queued | $0.00 |
 
-1. **Keep the standing physical-deal mirror incumbents unchanged** for both flat search and `mirror_tree.py`, and leave [`experiments/ledger.tsv`](../ledger.tsv) unchanged until scored runs finish.
-2. **Wait for [MTG-677 / PR #723](https://github.com/loopflowstudio/manabot/pull/723) and [MTG-693 / PR #736](https://github.com/loopflowstudio/manabot/pull/736) to merge into `main`, then sync and execute calibration on free `mini-r2`:**
-   - Run `lf sync main` in this checkout once both PRs land.
-   - Verify the integrated symbols (`managym.search.Root`, `physical_search_worlds`, `rollout_values`, `policy_probabilities`, `restrict_prior`, `sample_search_target`, and `managym.policy.encode_policy_observations`) and run `uv run etude check experiments/search_world_sampling.py`.
-   - Launch calibration on `mini-r2` under `--max-usd 15`, record matched ±10% world counts in `MATCHED`, run the four-deal screen (`200–203`), freeze `FINALIST`, and run the 24–32 fresh confirmation deals (`240–271` or `240–263`).
-   - Consider paid width-384 GPU replication only if a candidate delivers a confirmed matched-time gain on width-64.
-3. **What would change this recommendation:** If PR #723 or PR #736 alters the batched search or observation-encoding signatures before merging, adapt [`experiments/search_world_sampling.py`](../search_world_sampling.py) and add a dated change line in the appendix before launching calibration (preserving the pre-play question). If either PR is cancelled or redesigned around a different search architecture, re-scope this study before spending evaluation compute.
-
-## Caveats
-
-- **Zero empirical evidence:** This report documents a blocked pre-registered study, not a finding. No number here may be cited as experimental evidence.
-- **Strongest confound (pre-declared):** Replacing duplicate hands also changes independent future library draws, and a slower sampler affords fewer worlds at matched mean decision time.
-- **Single training seed and model width (`w64`, seed `40902`, `u1000`):** Once run, the width-64 study supports a checkpoint-specific finding rather than a multi-seed method generalization; a width-384 replication also changes the policy and requires separate compact-CUDA calibration.
-- **Opponent-model mismatch in behavioral weighting:** The pass-weight arm scores opponent passes using the raw checkpoint while playing head-to-head against a searching opponent, which can attenuate or erase a real behavioral signal.
-- **Unverified integration against merged prerequisites:** [`experiments/search_world_sampling.py`](../search_world_sampling.py) cannot import the missing batched-search symbols on commit `8456684fb5`; end-to-end checks must be rerun after syncing with merged PR #723 and PR #736.
-
----
-
-## Appendix: run ledger, prerequisite checks, receipts, and dated change log
-
-### Run ledger and costs
-
-Checked `~/.etude/launcher.sqlite` on `2026-12-04`: `0` rows in `runs` and `0` rows in `experiment_limits` for `search_world_sampling`. No machine was rented and no games were played.
-
-| Stage | Commit | Etude run ID | Machine | Matches completed | Launcher cost |
-| --- | --- | --- | --- | ---: | ---: |
-| Calibration (deals 200–203) | `e298c6ab63` / `8456684fb5` | none (blocked before launch) | none | `0 / 4` | `$0.00` |
-| Screen (deals 200–203) | — | none | none | `0 / 16` | `$0.00` |
-| Confirmation (deals 240–271) | — | none | none | `0 / 32` | `$0.00` |
-| **Total** | | **0 runs** | | **`0` matches (`0` games)** | **`$0.00` / `$15.00` cap** |
-
-### Prerequisite and admission check (2026-12-04)
+### Before the prerequisite merges (2026-12-04)
 
 - **Integrated on `main` / current branch (`8456684fb5`):** `manabot/sim/search/mirror_tree.py` (from PR #750) and scalar `managym.search.regularized_update`.
 - **Missing on current branch (`8456684fb5`):** `managym.search.Root`, `managym.search.physical_search_worlds`, `managym.search.rollout_values`, `managym.search.policy_probabilities`, `managym.search.restrict_prior`, `managym.search.sample_search_target`, and `managym.policy.encode_policy_observations`.
@@ -126,3 +91,5 @@ Checked `~/.etude/launcher.sqlite` on `2026-12-04`: `0` rows in `runs` and `0` r
 - **2026-12-04 (`e298c6ab63`):** Added the eval-only Etude module [`experiments/search_world_sampling.py`](../search_world_sampling.py) exposing calibration on held-out deals `200–203` under the USD 15 cap.
 - **2026-12-04 (`8456684fb5`):** At `e298c6ab63`, Etude listed zero runs for `search_world_sampling`. Calibration could not start because this revision lacks `managym.search.Root`, `physical_search_worlds`, and `rollout_values`. PR #723 and PR #736 were both open at the launch check. No games were played and no machine was rented.
 - **2026-12-04:** Structured the report into the standard reader-first finding format (question, method, results, what they support, recommendation, caveats, closing appendix), re-verified zero Etude runs (`$0.00` spent) and open prerequisite PRs #723 and #736, and left [`experiments/ledger.tsv`](../ledger.tsv) unchanged because unrun levers carry no verdict.
+
+- **2026-12-04:** After syncing PRs #723 and #736, all required symbols imported and Etude validated four calibration matches. The worker installs the MLX extra. Etude queued calibration behind other work on the owned pool under the stored USD 15 ceiling.
