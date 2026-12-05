@@ -113986,6 +113986,18 @@
    "sha256": "85b258d7f2f1e8977c4a6526342ab53f4824c699d7d43725f63c5156fccd9f31",
    "bytes": 3007
   },
+  "experiments/data/tla_fdn_value_head/strength/66901/u400/deals.json": {
+   "sha256": "e6e8095320f77f24bcd2ab05358c466bd97fa5f7cc5aee0ccba224602c6affd9",
+   "bytes": 945368
+  },
+  "experiments/data/tla_fdn_value_head/strength/66901/u400/paired-anchors.json": {
+   "sha256": "2079f73b53cefc707c036d6a4ea3e4516923a4514ad76b0a74d954a3e86b1d7d",
+   "bytes": 227
+  },
+  "experiments/data/tla_fdn_value_head/strength/66901/u400/scores.json": {
+   "sha256": "1955d388a7bd54dc7ba471f38486ffe64dfa430cc1aa28c79675b5fef1f0ebd3",
+   "bytes": 3011
+  },
   "experiments/data/tla_fdn_value_head/wdl@66901/00000200-raw.safetensors": {
    "sha256": "49f97a20410bb0487e0af5dd5fb43f56f5423ed3e83a794096cbe6a9f56d7c74",
    "bytes": 113211554

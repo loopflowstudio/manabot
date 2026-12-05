@@ -25,13 +25,21 @@ Each seat independently draws Foundations (FDN) or Avatar (TLA) with equal proba
 - **Critic calibration:** A separate policy-only diagnostic plays each update-200 and update-400 checkpoint against `native-v4` on the same 32 crossed deals per set (2,048 scheduled games across 8 checkpoints × 2 sets × 128 games). At each acting decision, it compares the expected game score—scalar `(1 + V)/2` clipped to `[0, 1]`, or WDL `P(win) + P(draw)/2`—against the realized game score (`1` win, `½` draw, `0` loss), reporting Brier score and 20-bin equal-width ECE separately for Foundations and Avatar on each policy's own play.
 - **Replication, uncertainty, and missing games:** Independent training seeds (`66901` and `66902`) are the unit of replication. Within each seed, whole-deal paired bootstrap resampling (carrying all four legs, decision rows, and both arms together) produces 95% intervals averaged equally over Foundations and Avatar. Missing games remain in the denominator as missing—never zero, never dropped.
 
-## Interim results through 00:25 UTC on December 5
+## Results for seed 66901
 
-**Retain scalar.** At u200 on seed 66901, WDL scored 52.3% against scalar (95% whole-deal interval 46.9–57.4%). Its Brier score was 0.0221 higher, indicating worse calibration (95% interval −0.0002 to +0.0445). At u400 on the same seed, WDL improved Brier by 0.0102 (WDL minus scalar −0.0102, 95% interval −0.0278 to +0.0068). Strength evaluation is running. Both arms on seed 66902 stopped for budget before u200, leaving the registered replication unavailable.
+**Retain scalar.** At the primary update-400 checkpoint, WDL won 133 of 256 head-to-head games (52.0%, whole-deal 95% interval 47.3–56.6%). Its mean Brier score was 0.0102 lower (WDL minus scalar 95% interval −0.0278 to +0.0068), while its mean calibration error was 1.08 percentage points higher. The observed playing score matches the 52% prediction on this seed. Both intervals include no difference. Both runs on seed 66902 exhausted their training budgets before update 200, leaving the registered two-seed comparison and promotion criterion unresolved.
 
 ### Playing strength
 
-All 1,280 scheduled u200 games on seed 66901 scored and passed replay. Each row comprises 32 four-leg deals per set. WDL won 68 of 128 head-to-head games on Foundations and 66 of 128 on Avatar. All 1,280 games ended in a win or loss. The two u400 policies on seed 66901 are now in the owned evaluation queue for a further 1,280 games. Seed 66902 lacks both checkpoint pairs required for its 2,560 games.
+All 2,560 scheduled strength games for seed 66901 scored and passed replay, with no draws or missing games. Each matchup uses 32 four-leg deals per set and update. At u400 WDL won 66/128 against scalar on Foundations and 67/128 on Avatar. At u200 the corresponding results were 68/128 and 66/128. Seed 66902 lacks both checkpoint pairs required for its 2,560 scheduled strength games.
+
+| Seed 66901, u400 | Foundations score | Avatar score | Equal-set score (95% whole-deal CI) |
+| --- | ---: | ---: | ---: |
+| WDL vs. scalar | 51.6% | 52.3% | 52.0% (47.3–56.6%) |
+| Scalar vs. native-v4 | 48.4% | 48.4% | 48.4% (42.6–54.3%) |
+| WDL vs. native-v4 | 54.7% | 46.1% | 50.4% (44.9–56.2%) |
+| Scalar vs. joint teacher | 38.3% | 35.9% | 37.1% (32.8–41.4%) |
+| WDL vs. joint teacher | 44.5% | 40.6% | 42.6% (37.1–48.0%) |
 
 | Seed 66901, u200 | Foundations score | Avatar score | Equal-set score (95% whole-deal CI) |
 | --- | ---: | ---: | ---: |
@@ -41,7 +49,7 @@ All 1,280 scheduled u200 games on seed 66901 scored and passed replay. Each row 
 | Scalar vs. joint teacher | 30.5% | 34.4% | 32.4% (28.5–36.3%) |
 | WDL vs. joint teacher | 39.1% | 35.2% | 37.1% (32.4–41.8%) |
 
-On the same deals, WDL gained 3.1 percentage points against native-v4 (paired 95% interval −2.7 to +9.0) and 4.7 against the teacher (−0.4 to +10.2). These intervals reflect the 64 held-out deals on one training seed.
+At u400, WDL gained 2.0 percentage points over scalar against native-v4 (paired 95% interval −3.9 to +7.4) and 5.5 against the teacher (−0.4 to +11.3). At u200 the respective gains were 3.1 points (−2.7 to +9.0) and 4.7 (−0.4 to +10.2). All intervals reflect deal variation within one training seed.
 
 ### Critic calibration
 
@@ -75,16 +83,16 @@ At the matched u200 checkpoint, WDL processed 2.47% more learner decisions and 0
 
 ### Run inventory and costs
 
-Etude reported the following states and cumulative costs at 00:25 UTC on December 5. Every training attempt used commit `0c2590dd62201186b45606f6e008ee0dbcfb3ed3`.
+Etude reported the following states and cumulative costs at 02:25 UTC on December 5. Every training attempt used commit `0c2590dd62201186b45606f6e008ee0dbcfb3ed3`.
 
 | Etude run ID | Released updates in R2 metrics | Latest rolling save | Raw updates in R2 | Launcher cost |
 | --- | ---: | ---: | --- | ---: |
 | `tla_fdn_value_head/scalar@66901` | 400 | 400 | 0, 100, 200, 300, 400 | ~$1.45 |
 | `tla_fdn_value_head/wdl@66901` | 400 | 400 | 0, 100, 200, 300, 400 | ~$1.42 |
-| `tla_fdn_value_head/scalar@66902` | 152 | 150 | 0, 100 | ~$1.59 |
-| `tla_fdn_value_head/wdl@66902` | 166 | 166 | 0, 100 | ~$1.33 |
+| `tla_fdn_value_head/scalar@66902` | 152 | 150 | 0, 100 | ~$1.64 |
+| `tla_fdn_value_head/wdl@66902` | 166 | 166 | 0, 100 | ~$1.36 |
 
-The launcher showed **~$5.79 committed against $6.00**. Both runs on seed 66901 succeeded. Both seed 66902 runs finished with Etude outcome `over_budget`. The launcher reported u153 for scalar, R2 delivered numerical telemetry through u152, and its recoverable save is u150. The launcher charged scalar on seed 66902 above its $1.50 per-run setting. Scalar on seed 66901 finished on its fifth attempt, which joined an already priced L4. Owned evaluation on `mini-r2` cost $0 in rentals. [Cumulative budget enforcement (EXP-63)](loopflow://etude/task/EXP-63)
+The launcher showed **~$5.87 committed against $6.00**. Both runs on seed 66901 succeeded. Both seed 66902 runs finished with Etude outcome `over_budget`. The launcher reported u153 for scalar, R2 delivered numerical telemetry through u152, and its recoverable save is u150. The launcher charged scalar on seed 66902 above its $1.50 per-run setting. Scalar on seed 66901 finished on its fifth attempt, which joined an already priced L4. Owned evaluation on `mini-r2` cost $0 in rentals. [Cumulative budget enforcement (EXP-63)](loopflow://etude/task/EXP-63)
 
 Etude confirmed deletion of the three earlier L4 allocations, the G4, and the shared Blackwell. All four study runs have ended. The L4 used for the final scalar resume is still serving other experiments.
 
@@ -117,6 +125,8 @@ Etude confirmed deletion of the three earlier L4 allocations, the G4, and the sh
 - **2026-12-05 00:04 UTC.** Etude resumed scalar seed 66901 from the u393 save on an existing two-slot L4, `colab-l4-4x-s2-04298059f100`. Two direct admissions encountered a busy supply lock before starting a worker. The fifth attempt used the original spending limits and an 11.88-hour cumulative time limit.
 
 - **2026-12-05 00:25 UTC.** Both raw u400 policies from seed 66901 arrived. The two final scalar calibration panels completed all 256 games on the Mini. Etude started the paired endpoint strength evaluation.
+
+- **2026-12-05 02:25 UTC.** Etude completed `value-head-fdn-66901-u400-0b402cb45fff` and `value-head-tla-66901-u400-a2173d576ad0` on the Mini. Both tournaments delivered all 160 four-leg matches. All 1,280 endpoint games scored and passed replay.
 
 ### Training ledgers, numerical health, failed-game replays, and action cutoffs
 
