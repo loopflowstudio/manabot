@@ -1,88 +1,82 @@
-<h1>MTG-631 concept review: the built change</h1>
+<h1>MTG-631 concept review: after compress and the CI repair</h1>
 
-<p>Area: what a mid-resolution decision points at (<code>ActionSpace.focus</code>, <code>ActionOption.focus</code>) and what the engine remembers about an object that has left its zone (<code>ObjectLki</code>, <code>SpellLki</code>, retained base), for one engine whose v11 observation, Scene projection and native heuristic all read the chooser's seat. Reviewed at <code data-no-check>9ae9e3a6d2</code> against <code>origin/main</code>, after all three implementation passes.</p>
+<p>Area: what a mid-resolution decision points at (<code>ActionSpace.focus</code>, <code>ActionOption.focus</code>) and what the engine remembers about an object that has left its zone (<code>ObjectLki</code>, <code>SpellLki</code>, retained base), for one engine whose v11 observation, Scene projection, decision memory and native heuristic all read the published chooser's seat. Reviewed at <code data-no-check>7c935a14e6</code> against <code>origin/main</code>. The previous review covered <code data-no-check>9ae9e3a6d2</code>; since then compress reshaped the focus readers and Pass 4 repaired four CI failures.</p>
 
-<p><strong>Result: advance. The code matches the reviewed plan on every authority it named. Nothing found blocks the outcome. Four items wait for ship-review.</strong></p>
+<p><strong>Result: advance. Compress closed the remaining ownership split: the chooser's <code>VisibleObjects</code> is now the one thing focus is read through. Pass 4 changed tests and one receipt, no engine code. Nothing found blocks the outcome. The plan has no open review targets.</strong></p>
 
-<h2>What the last pass set out to do, and what happened</h2>
+<h2>What the work since the last review set out to do, and what happened</h2>
 
 <table>
-<tr><th>Plan review finding</th><th>Built</th><th>Evidence</th></tr>
-<tr><td>1. Focus takes its viewer from the decision</td><td>Yes</td><td><code>decision_source_focus(source, player)</code> derives the chooser itself; the <code>ChooseTrigger</code> arm now does too. The player-control test reads an opponent's hand card as empty from the controlled seat and as the card from the controller's.</td></tr>
-<tr><td>2. One reader of the resolving ability</td><td>Yes</td><td><code>Game::resolving_abilities()</code>; Scene's <code>link_resolving_ability</code> is three lines on top of it. No Spell arm.</td></tr>
-<tr><td>3. Replacement-order options keep their own source</td><td>Yes</td><td>Food test: the two options focus the two replacement permanents, the space focuses the ability row.</td></tr>
-<tr><td>4. <code>object_mana_value</code> total; <code>target_mana_value</code> untouched</td><td>Yes</td><td>Cascade's hand-written chain is one call. Three of four new tests hit <code>retired entry appearance</code> on the base.</td></tr>
-<tr><td>5. Pre-batch copy capture needs a failing witness</td><td>Yes</td><td><code>simultaneous_departure_keeps_copiable_values_before_source_leaves</code> lost Lesson from the copiable values on the base. No catalog card has a source-bound <code>BecomeCopy</code>, so the fixture constructs the effect.</td></tr>
-<tr><td>6. Focus means two things</td><td>Open, as recorded</td><td><code>questions.md</code> 5. Not built, by design.</td></tr>
+<tr><th>Intent</th><th>Result</th><th>Evidence</th></tr>
+<tr><td>Compress: one chooser view across all focus reads</td><td>Done</td><td><code>Game::visible_focus_id</code> and <code>Game::decision_source_focus</code> are gone from <code>flow/identity.rs</code>. <code>VisibleObjects::focus_id</code> and <code>source_focus</code> replace them, and <code>Observation::action_focus</code> takes the view instead of deriving a chooser per arm.</td></tr>
+<tr><td>Compress: name the announcement's subject once</td><td>Done</td><td><code>PendingChoice::focus_object</code> replaces an 85-line inline match. Same arms, same results.</td></tr>
+<tr><td>Pass 4: repair four CI failures without engine edits</td><td>Done locally</td><td>Clone token and Voice of All tests now assert empty focus for an unplaced token entrant. <code>elemental-163</code> has a new named receipt; only the checkpoint after command 76 moved (Eyetwitch 11 to its Learn trigger 146). Both Retarget orders focus Teach by Example's delayed trigger.</td></tr>
+<tr><td>Ship-review: decide the four deferred findings</td><td>Done</td><td>Findings 1, 3, 4 dropped. Finding 2 and <code>questions.md</code> 5 filed together as MTG-789.</td></tr>
 </table>
 
-<p>Re-run here: the plan's demo command, ten engine tests and four Rioter card tests, all pass in debug. Earlier results that are still missing: the broad verifier, the Python and public API checks against a rebuilt extension, and the release Engine Budget comparison. All three wait for CI.</p>
+<p>Re-run here at HEAD: the plan's demo command. Ten engine tests and the Rioter card test pass in debug. Still missing: full CI on PR #799 at this head (all jobs pending when read), including the release Engine Budget comparison. The Pass 4 verifier receipt (462 Rust, 369 Python tests) is recorded in <code>questions.md</code> 15 and was not repeated.</p>
 
 <h2>Domain concepts and code concepts</h2>
 
 <table>
 <tr><th>Domain</th><th>Code at HEAD</th><th>Fit</th></tr>
-<tr><td>An ability on the stack exists apart from its source (CR 113.7a)</td><td><code>decision_source_focus</code> falls back to the innermost <code>FrameCompletion::Ability</code> row</td><td>Matches, with one loose edge: the row is the enclosing resolution, which is not always the asking frame's own ability (deferred 1).</td></tr>
-<tr><td>What the chooser can see</td><td><code>visible_focus_id</code> asks <code>VisibleObjects::reference</code> before naming an id</td><td>Matches for sources and entrants. Candidate lists (<code>object_focus</code>, combat damage) are unchecked and rely on being offered to the chooser; the Elemental sweep asserts every emitted id has a row.</td></tr>
-<tr><td>How a permanent was before a simultaneous event (CR 603.10a)</td><td><code>snapshot_departing_permanent</code> builds the whole <code>ObjectLki</code> once, before any member commits</td><td>Matches. Both callers of <code>retire_permanent</code> (event batch, quiet state edit) pass a departing snapshot; <code>retire_permanent</code> only adds the meld partner.</td></tr>
-<tr><td>A departed object's mana value (CR 608.2h, 712.8e, 202.3e)</td><td><code>object_mana_value</code>: live, then battlefield LKI, spell LKI, entrant, retained printing</td><td>Matches. One read for layers, cascade and predicates.</td></tr>
+<tr><td>What the chooser can see</td><td><code>VisibleObjects</code> for the published chooser; <code>focus_id</code> asks <code>reference</code> before naming an id</td><td>Matches, and now has a single owner. Every caller passes the chooser's view: <code>Observation::new</code> (<code>agent_player</code> is <code>space.player</code>), <code>for_player</code> (actions exposed only to <code>space.player</code>), offer subjects (returns early for any other viewer), decision memory and exposure capture.</td></tr>
+<tr><td>An ability on the stack exists apart from its source (CR 113.7a)</td><td><code>source_focus</code> falls back to <code>resolving_abilities().next_back()</code></td><td>Matches, with the known loose edge: the row is the enclosing resolution, not always the asking frame's own ability. Dropped at ship-review; no card reaches it.</td></tr>
+<tr><td>What an announcement step is about</td><td><code>PendingChoice::focus_object</code></td><td>Matches. It lives in <code>agent/observation.rs</code> as an <code>impl</code> on a <code>flow</code> type; that is where its only caller is, and it reads nothing private.</td></tr>
+<tr><td>How a permanent was before a simultaneous event (CR 603.10a)</td><td><code>snapshot_departing_permanent</code></td><td>Unchanged since the last review. Matches.</td></tr>
+<tr><td>A departed object's mana value (CR 608.2h, 712.8e, 202.3e)</td><td><code>object_mana_value</code></td><td>Compress reordered the departed branch to read LKI first; same answers, witnesses pass.</td></tr>
 <tr><td>A departed graveyard target (CR 608.2b)</td><td>Unchanged runtime; card and Scene witnesses</td><td>Matches.</td></tr>
+<tr><td>A frozen conformance receipt</td><td><code>evidence-pending-ability-focus.json</code> beside the untouched <code>evidence-fin-1-core-prepared-phase-in.json</code></td><td>Matches the repository rule: old evidence keeps its bytes, the active consumer points at a new named receipt, and the README says exactly which checkpoint moved.</td></tr>
 </table>
 
 <h2>Biggest mismatch and recommendation</h2>
 
-<p>The plan's largest split is closed. Before, two producers each guessed a viewer and named an id nobody checked. Now there is one calculation:</p>
+<p>The owner is right now. The view that knows what the chooser sees also answers "which row does this decision point at":</p>
 
-<lf-diff path="managym/src/flow/identity.rs" lines="119-145"></lf-diff>
+<lf-file path="managym/src/agent/continuation.rs" lines="441-455"></lf-file>
 
-<lf-diff path="managym/src/flow/decision.rs" lines="1541-1556"></lf-diff>
+<lf-diff path="managym/src/flow/decision.rs" lines="2312-2318"></lf-diff>
 
-<p>What remains is smaller: one <code>match</code> in <code>action_focus</code> still names a visible row two ways.</p>
+<p>The one mismatch left is the one already filed. Inside <code>action_focus</code>, two arms still name a visible row by the id <code>reference</code> returns, while every other arm uses <code>focus_id</code>.</p>
 
 <lf-component name="before-after">
 <slot name="before">
 <p><strong>At HEAD</strong></p>
 <pre>ChooseTrigger, OrderReplacement option:
-  visible_reference(source, chooser).object   // permanent id
+  visible.reference(source).object   // permanent id
 entry choices, source focus:
-  visible_focus_id(object, chooser)           // object id</pre>
-<p>Both ids index the same v11 row, so encoded focus is right. The raw <code>Observation</code> carries whichever the arm picked.</p>
+  visible.focus_id(object)           // observed object id</pre>
+<p>Both ids index one v11 row, so encoded focus is right. Raw <code>Observation</code> carries whichever the arm picked.</p>
 </slot>
 <slot name="after">
-<p><strong>Proposed, not built</strong></p>
+<p><strong>Proposed in MTG-789, not built</strong></p>
 <pre>every arm:
-  visible_focus_id(object, chooser)</pre>
-<p>Moves raw focus ids on trigger-order and replacement-order options. Same digest decision as <code>questions.md</code> 5, so it travels with that approval.</p>
+  visible.focus_id(object)</pre>
+<p>Moves raw focus ids on trigger-order and replacement-order options, so it needs the same pilot-break approval as naming the ability row on every resolving decision. One recording for both.</p>
 </slot>
 </lf-component>
 
-<h2>Shared mechanisms, checked against the other engines</h2>
+<lf-file path="managym/src/agent/observation.rs" lines="2751-2760"></lf-file>
 
-<ul>
-<li><strong>Copiable facts at departure.</strong> Phase: <code>capture_exit_lki</code> stores <code>compute_current_copiable_values</code> by incarnation, and <code>mark_simultaneous_departures</code> stamps <code>co_departed</code> on the zone-change record. Forge: <code>CardZoneTable</code> carries <code>lastStateBattlefield</code>. XMage: <code>rememberLKI</code> does <code>object.copy()</code> and fills <code>lkiExtended</code> for permanents. The plan's note describes all three correctly. None captures a source-bound copy duration in a way that settles managym's batch boundary; the directed test does that, and it drives the real <code>Effect::BecomeCopy</code>, the real <code>Destroy</code> batch with the duration source first, and asserts the copy effect is gone while the LKI keeps Lesson.</li>
-<li><strong>Mana value at departure.</strong> Phase: <code>mana_value: obj.effective_mana_value()</code> inside the exit snapshot. Forge: <code>newCopy.setLKICMC(copyFrom.getCMC())</code> with the comment naming Scrap Trawler and transformed Harvest Hand. XMage cascade: <code>getSpellOrLKIStack(...).getManaValue()</code>. The note is accurate. Managym's tests cover the transformed token (front-face value 1 with no back-face cost) and announced X (4 on the departed spell, 1 on its other appearances).</li>
-<li><strong>Focus fallback.</strong> An observation rule, not a rules mechanism; no engine has a precedent to compare.</li>
-</ul>
+<h2>Shared mechanisms</h2>
 
-<h2>Findings</h2>
+<p>No rules mechanism was added or reshaped since the last review. The copiable-facts and mana-value notes in <code>plan.md</code> were checked against Phase, Forge and XMage then and still describe the code. Focus fallback is an observation rule with no precedent in those engines to compare.</p>
 
-<lf-component name="decision" id="d1" title="1. The fallback names the enclosing ability, and a resolving spell gets none" recommendation="Drop">
-<p><em>Note; deferred.</em> <code>resolving_abilities().next_back()</code> is the innermost ability being resolved, whether or not the asking frame belongs to it. A decision from a departed source inside an ability's resolution points at that ability; the same decision inside a spell's resolution points at nothing. Scene has the same reading ("a cast or replacement can own the prompt while the ability resolves"). No card reaches the spell case with an invisible source, and the skill drops machinery whose only caller is hypothetical. Add the Spell arm with the first witness.</p>
+<h2>Findings and open questions</h2>
+
+<lf-component name="decision" id="d1" title="1. An unplaced token entrant has empty focus" recommendation="Drop">
+<p><em>Note; open question Q1 on the ship-review page.</em> Pass 4 made two tests assert this instead of an id that had no row. Falling back to the creating ability's stack row would be new behavior and would move more receipts. It belongs with MTG-789's decision about what focus means on a resolving decision, not here.</p>
+<lf-file path="managym/src/flow/decision.rs" lines="2852-2861"></lf-file>
 </lf-component>
 
 <lf-component name="decision" id="d2" title="2. Two ids for one visible row in action_focus" recommendation="File Task">
-<p><em>Separate outcome, with <code>questions.md</code> 5.</em> Shown above. Needs the same pilot-break approval as listing the ability row on every resolving decision; fold both into one recording. Cost: a few lines plus one digest and heuristic-lookup check.</p>
+<p><em>Separate outcome; already filed as MTG-789 (engine wave).</em> Shown above. Cost: a few lines plus one digest recording.</p>
 </lf-component>
 
-<lf-component name="decision" id="d3" title="3. An invisible entrant empties focus instead of falling back to the frame source" recommendation="Drop">
-<p><em>Note; deferred.</em> <code>question.object.map(entry_focus).unwrap_or(source_focus)</code> uses the source only when the question has no entrant. An unplaced token's entry choice has empty focus even when the ability creating it is on the stack. Before this change that focus was an unmatched id the encoder turned into <code>-1</code>, so nothing was lost. Falling back is new behavior, not a fix.</p>
-<lf-file path="managym/src/flow/decision.rs" lines="2855-2864"></lf-file>
-</lf-component>
-
-<lf-component name="decision" id="d4" title="4. Candidate focus stays unchecked" recommendation="Drop">
-<p><em>Note; deferred.</em> <code>object_focus</code>, <code>AssignCombatDamage</code> and <code>PartitionPiles</code> call <code>observed_object_id</code> directly. Those are cards the decision offers to the chooser, so they are visible by construction, and the sweep asserts it on real play. The outcome's "never emit an unmatched id" is proven for sources and entrants and tested, not proven, for candidates.</p>
+<lf-component name="decision" id="d3" title="3. Chooser identity is derived twice" recommendation="Drop">
+<p><em>Note.</em> <code>suspended_decision_action_space</code> builds its view from <code>decision_controller(decision.player())</code> before the space is published; every later reader uses <code>space.player</code>. They agree by construction and the player-control witness checks both seats. Passing the view in would thread a parameter through <code>action_space()</code> for no caller that needs it.</p>
 </lf-component>
 
 <h2>Not reviewed</h2>
 
-<p>No history is added to policy input. No Command, token kind, decision shape or public API changed; <code>managym/__init__.pyi</code>, <code>tests/public_api.json</code> and the protocol schemas are untouched in the diff.</p>
+<p>No history is added to policy input. No Command, token kind, decision shape, layout width, hash contract or public API changed; <code>managym/__init__.pyi</code>, <code>tests/public_api.json</code> and the protocol schemas are untouched in the diff.</p>

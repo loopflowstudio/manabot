@@ -71,11 +71,11 @@ After merge, complete child Tasks `MTG-359`, `MTG-354`, and `MTG-387` with this 
 
 ## Deferred findings
 
-Built concept review at `9ae9e3a6d2` found nothing that blocks the outcome. For `ship-review`:
+Built concept review at `7c935a14e6` (after compress and Pass 4) found nothing that blocks the outcome and no open review targets. The chooser's `VisibleObjects` is the single owner of focus visibility (`focus_id`, `source_focus`); every `Observation::action_focus` caller passes the published chooser's view. For `ship-review`:
 
-1. **Fallback names the enclosing ability; a resolving spell gets none.** `VisibleObjects::source_focus` takes the innermost `FrameCompletion::Ability` row whether or not the asking frame belongs to it. Deferred: no card reaches a resolving-spell decision with an invisible source. Add the `FrameCompletion::Spell` arm with the first directed witness.
-2. **Two ids for one visible row in `action_focus`.** `ChooseTrigger` and `OrderReplacement` options use the ID from `VisibleObjects::reference`. Source and entry focus use `VisibleObjects::focus_id`. Both index one v11 row. Filed together with `questions.md` 5 as **`MTG-789`** (`engine` wave).
-3. **An invisible entrant empties focus rather than falling back to the frame source** (`decision.rs` `question.object.map(entry_focus).unwrap_or_else(source_focus)`). Dropped: the diff replaced an unmatched id with empty focus; a fallback is new behavior.
-4. **Candidate focus is unchecked** (`object_focus`, `AssignCombatDamage`, `PartitionPiles`). Dropped: the diff does not touch these; candidates are offered to the chooser, and the Elemental sweep and QA assert every emitted id has a row.
+1. **Two ids for one visible row in `action_focus`.** `ChooseTrigger` and `OrderReplacement` options use the ID from `VisibleObjects::reference`; source and entry focus use `VisibleObjects::focus_id`. Both index one v11 row. Filed with `questions.md` 5 as **`MTG-789`** (`engine` wave); needs a pilot-break approval.
+2. **An unplaced token entrant has empty focus** (`decision.rs` `question.object.map(entry_focus).unwrap_or_else(source_focus)`). Open as Q1 on `ship-review.page.html`. A fallback to the creating ability's row is new behavior and belongs with `MTG-789`.
+3. **Dropped at ship-review pass 1:** the fallback names the enclosing ability and has no `FrameCompletion::Spell` arm (no card reaches it); candidate focus (`object_focus`, `AssignCombatDamage`, `PartitionPiles`) is unchecked but offered to the chooser and asserted by the Elemental sweep.
+4. **Note:** `suspended_decision_action_space` derives the chooser from `decision_controller` before publication while later readers use `space.player`. They agree by construction; the player-control witness checks both seats.
 
-Shared-mechanism notes were checked against Phase (`capture_exit_lki`, `co_departed`), Forge (`setLKICMC`, `lastStateBattlefield`) and XMage (`rememberLKI`, `getSpellOrLKIStack`) and are accurate.
+Left to CI on PR #799: the full suites and release Engine Budget at this head.
