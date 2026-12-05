@@ -15,6 +15,9 @@ Read [experiment practice](../docs/experiments.md) and the [Etude declarations g
   directory to `uv run etude smoke --step eval --step report --source`.
   With `--job`, `--config` overlays the full job settings. Include smoke
   overrides that serialization omits at their defaults, such as `workers=1`.
+- Local Etude training evaluates a job's entry point with `runpy`. When a timing
+  job starts child recipes, resolve the child config and runner by import so
+  the generated recipe can import both by module name.
 - Keep timed Etude benchmark work files outside the run root. Etude's courier
   scans siblings of `out/` too. Publish cell receipts after timed work so
   compiler-cache and checkpoint uploads cannot compete with training.

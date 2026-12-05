@@ -1,6 +1,6 @@
 # Manabot
 
-Manabot is an open-source Magic: The Gathering environment and reinforcement learning research stack, released as two paired Python distributions at the same version (`0.3.1`, CPython 3.12–3.13):
+Manabot is an open-source Magic: The Gathering environment and reinforcement learning research stack, released as two paired Python distributions at the same version (`0.3.2`, CPython 3.12–3.13):
 
 - **`managym`** — a deterministic Rust rules engine with PyO3 bindings, vectorized rollout stepping, viewer-safe structured and native CSR tensor observations, snapshots and branching, format/decklist legality, exact replay, and the local **Academy** browser UI. Installs without Torch, Gymnasium, or Etude.
 - **`manabot`** — the reference RL agent, policy/value network, self-play trainer, paired evaluation harness, and search/belief modules built on `managym`, launched and tracked with [Etude](https://github.com/loopflowstudio/etude).

@@ -355,7 +355,8 @@ def update_damped_iteration(
                         minibatch_actions = actions[indexes]
                         minibatch_advantages = advantages[indexes]
                         minibatch_targets = value_targets[indexes]
-                        obs, rows = admitted.rows(rows_host, device)
+                        with track("Preparation and transfer"):
+                            obs, rows = admitted.rows(rows_host, device)
                         valid = rl.legal_mask(admitted.legal(obs))
                         behavior_logs = from_numpy(rows.log_probabilities, device)
                         reference = from_numpy(
