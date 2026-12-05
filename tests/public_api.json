@@ -3361,6 +3361,9 @@
           "additional_combats": {
             "kind": "attribute"
           },
+          "additional_end_steps": {
+            "kind": "attribute"
+          },
           "combat_mana": {
             "kind": "attribute"
           },
@@ -3501,7 +3504,13 @@
           "combat_damage_taken": {
             "kind": "attribute"
           },
+          "combat_phases": {
+            "kind": "attribute"
+          },
           "creatures_died": {
+            "kind": "attribute"
+          },
+          "end_steps": {
             "kind": "attribute"
           },
           "equip_abilities_activated": {
@@ -3525,10 +3534,10 @@
           "loyalty_abilities_activated": {
             "kind": "attribute"
           },
-          "max_attack_batch_power": {
+          "mana_spent_casting": {
             "kind": "attribute"
           },
-          "mana_spent_casting": {
+          "max_attack_batch_power": {
             "kind": "attribute"
           },
           "noncombat_damage_taken": {
