@@ -67,18 +67,13 @@ def test_a_game_resumes_as_the_same_game_at_its_pending_decision(
     decisions = [event["decision"] for event in before["events"] if "decision" in event]
     assert stored["status"] == "active" and len(before["events"]) > 8
 
-    cloned_revisions: list[int] = []
-    clone_env = managym.Env.clone_env
+    def forbid_clone(_: managym.Env) -> managym.Env:
+        pytest.fail("Resuming a stored trace must not clone the live environment")
 
-    def capture_clone(env: managym.Env) -> managym.Env:
-        cloned_revisions.append(
-            json.loads(env.semantic_decision_frame_json())["revision"]
-        )
-        return clone_env(env)
-
-    monkeypatch.setattr(managym.Env, "clone_env", capture_clone)
     resumed = server.GameSession(tmp_path)
-    frame = resumed.resume(identifier)["recovery"]["frame"]
+    with monkeypatch.context() as patch:
+        patch.setattr(managym.Env, "clone_env", forbid_clone)
+        frame = resumed.resume(identifier)["recovery"]["frame"]
 
     assert resumed.match_id == frame["match_id"] == identifier
     assert resumed.env.state_digest() == digest
@@ -100,11 +95,6 @@ def test_a_game_resumes_as_the_same_game_at_its_pending_decision(
     assert frame["prompt"]["id"] > max(row["command"]["prompt_id"] for row in decisions)
     # Nothing was played, so nothing was written.
     assert row(tmp_path, identifier)["trace_json"] == stored["trace_json"]
-    pending_revision = json.loads(resumed.env.semantic_decision_frame_json())[
-        "revision"
-    ]
-    assert cloned_revisions == [pending_revision]
-
     play(resumed, random.Random(5), commands=1, tag="next")
     after = row(tmp_path, identifier)
     # The stored steps are kept byte for byte; the new ones follow them.
