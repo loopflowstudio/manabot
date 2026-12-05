@@ -26,10 +26,58 @@ from tests.eval.test_vector_eval import _fixture_checkpoint
 
 
 @pytest.mark.experiment_data(POOLS)
-def test_declared_runs_share_the_resolved_recipe() -> None:
-    requests = read_training_jobs(
-        tla_trophy.ROOT / "experiments/tla_scene_encoder_2x2.py"
+def test_training_grid_requires_reviewed_blackwell_smokes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path = tla_trophy.ROOT / "experiments/tla_scene_encoder_2x2.py"
+    experiment = path.stem
+    smoke_names = {"gru-frames-smoke", "tf-frames-smoke"}
+    empty = ExperimentState(experiment)
+    fresh = read_training_jobs(path, state=empty)
+    assert {request.job.name for request in fresh} == smoke_names
+    assert len(fresh) == 2
+
+    seed = study.SEEDS[0]
+    digests = ("a" * 64, "b" * 64)
+    runs = []
+    for name, sha256 in zip(sorted(smoke_names), digests, strict=True):
+        run = TrainingRunSummary.queued(f"{name}@{seed}", experiment, name, seed)
+        checkpoint = CheckpointRecord(
+            run=run.name,
+            experiment=experiment,
+            policy=PolicyKey(job=name, seed=seed),
+            ordinal=1,
+            at={"updates": study.SMOKE_UPDATES, "training_seconds": 123},
+            artifact=ArtifactRef(
+                uri=f"r2://manabot/jobs/{experiment}/{run.name}/raw.safetensors",
+                sha256=sha256,
+                size_bytes=1,
+            ),
+        )
+        runs.append(
+            replace(run, state="finished", checkpoints=Checkpoints([checkpoint]))
+        )
+
+    qualified = replace(empty, runs=tuple(runs))
+    monkeypatch.setattr(study, "GRID_SMOKE_CHECKPOINTS", None)
+    assert {job.name for job in study.training_jobs(qualified)} == smoke_names
+    monkeypatch.setattr(study, "GRID_SMOKE_CHECKPOINTS", digests)
+    failed = replace(qualified, runs=(runs[0], replace(runs[1], state="failed")))
+    assert {job.name for job in study.training_jobs(failed)} == smoke_names
+    incomplete = replace(
+        qualified,
+        runs=(
+            runs[0],
+            replace(
+                runs[1],
+                checkpoints=Checkpoints(
+                    [runs[1].checkpoints[0].model_copy(update={"at": {"updates": 9}})]
+                ),
+            ),
+        ),
     )
+    assert {job.name for job in study.training_jobs(incomplete)} == smoke_names
+    requests = read_training_jobs(path, state=qualified, function=study.training_jobs)
     smoke = {
         request.job.name: request for request in requests if "smoke" in request.job.name
     }
@@ -122,8 +170,7 @@ def test_evaluation_shares_one_time_budget_across_all_comparisons(
                 )
             )
     state = ExperimentState(experiment, runs=tuple(runs))
-    deals = tuple(study.held_out_deal(index) for index in study.PANEL)
-    timed = study.comparison_seatings(state, "equal-time", deals)
+    timed = study.comparison_seatings(state, "equal-time")
     assert len(timed) == 2 * 10 * 64
     assert Counter(seating.tags[0] for seating in timed) == {
         study.comparison_tag("equal-time", first, second, seed): 64
@@ -160,10 +207,10 @@ def test_evaluation_shares_one_time_budget_across_all_comparisons(
         "tf-base": {200},
         "tf-frames": {200},
     }
-    assert len(study.comparison_seatings(state, "early", deals)) == 2 * 8 * 64
-    assert len(study.comparison_seatings(state, "equal-update", deals)) == 2 * 10 * 64
-    assert len(study.comparison_seatings(state, "own-u50", deals)) == 2 * 4 * 16
-    assert len(study.comparison_seatings(state, "fdn", study.FDN_DEALS)) == 2 * 9 * 64
+    assert len(study.comparison_seatings(state, "early")) == 2 * 8 * 64
+    assert len(study.comparison_seatings(state, "equal-update")) == 2 * 10 * 64
+    assert len(study.comparison_seatings(state, "own-u50")) == 2 * 4 * 16
+    assert len(study.comparison_seatings(state, "fdn")) == 2 * 9 * 64
     jobs = study.eval_jobs(state)
     benchmarks = [job.tournament for job in jobs]
     assert [benchmark.name for benchmark in benchmarks] == [
@@ -174,6 +221,10 @@ def test_evaluation_shares_one_time_budget_across_all_comparisons(
         == [("MANABOT_EVAL_DEVICE", "cpu")]
         for job in jobs
     )
+    assert all(job.workers == 1 for job in jobs)
+    assert {
+        matches.seating for curve in study.report().evals for matches in curve.matches
+    } == {seating.name for benchmark in benchmarks for seating in benchmark.seatings}
     assert all(
         benchmark.environment == benchmarks[0].environment
         for benchmark in benchmarks[:-1]
@@ -181,7 +232,7 @@ def test_evaluation_shares_one_time_budget_across_all_comparisons(
     assert benchmarks[-1].environment.config["pools"] == study.FDN_CORPUS_SHA256
     assert benchmarks[-1].environment != benchmarks[0].environment
     partial = replace(state, runs=state.runs[:-1])
-    assert len(study.comparison_seatings(partial, "equal-time", deals)) == 10 * 64
+    assert len(study.comparison_seatings(partial, "equal-time")) == 10 * 64
 
     ref = _fixture_checkpoint(tmp_path, 737, ObservationSpace(ObservationConfig()))
     (tmp_path / jobs[0].inputs[0].name).symlink_to(tla_trophy.ROOT / POOLS)

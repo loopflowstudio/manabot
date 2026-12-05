@@ -65,10 +65,14 @@ against `native-v4` using the same checkpoint as its duels. TLA uses the
 `tla-trophy-standing` arena for the Etude environment and player seed
 derivation. FDN has its own arena and uses the historical study's
 digest-verified pool selection. Both scoring callbacks select Torch CPU with
-float32 and a 120-second deadline per leg. To score locally after training,
-run from a study-specific `ETUDE_TRACK_DIR`.
+float32 and a 120-second deadline per leg. Etude uses one scoring process,
+with two replay threads, matching the deadline check below. To score locally
+after training, run from a study-specific `ETUDE_TRACK_DIR`.
 
 ```sh
+uv run --extra artifacts python -m manabot.data fetch \
+  experiments/data/mtg409/pools-v2/corpus.json \
+  experiments/data/mtg540/pools-v1/corpus.json
 MANABOT_EVAL_DEVICE=cpu uv run etude eval experiments/tla_scene_encoder_2x2.py \
   --source r2://manabot/jobs
 ```
@@ -76,7 +80,9 @@ MANABOT_EVAL_DEVICE=cpu uv run etude eval experiments/tla_scene_encoder_2x2.py \
 ## Packed-cost gate
 
 Time ten updates for both encoders with frames on and verify CUDA BF16 parity
-in all four layouts before queueing the training grid. Use the packed rate
+in all four layouts before queueing the training grid. Etude makes the eight
+full runs available once both finished smoke checkpoints match the digests
+recorded after the parity and cost review. Use the packed rate
 or an explicit contention allowance. The earlier RTX PRO 6000 benchmark reached
 62.4 seconds per update at eight slots and 22.9 seconds solo at USD 2.69/hour
 on a different recipe. At that hourly rate and 400 updates, the USD 15

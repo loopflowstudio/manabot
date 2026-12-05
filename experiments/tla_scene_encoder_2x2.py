@@ -61,6 +61,9 @@ import managym
 SEEDS = (73701, 73702)
 ENDPOINT = 400
 SMOKE_UPDATES = 10
+# Set both raw checkpoint digests in arm order after reviewing the Blackwell
+# parity, timing and packed-cost receipts in reports/tla_scene_encoder_2x2.md.
+GRID_SMOKE_CHECKPOINTS: tuple[str, str] | None = None
 ARMS: tuple[tuple[str, Encoder, bool], ...] = (
     ("gru-base", "gru", False),
     ("gru-frames", "gru", True),
@@ -72,6 +75,7 @@ NATIVE = "native-v4"
 STUDY = "tla-scene-encoder-2x2"
 FDN_ARENA = f"{STUDY}-fdn"
 FDN_INPUT_NAME = "fdn-pools.json"
+TLA_DEALS = tuple(held_out_deal(index) for index in PANEL)
 ARM_NAMES = tuple(name for name, _, _ in ARMS)
 PRIMARY_EDGES = (
     ("tf-base", "gru-base"),
@@ -194,11 +198,33 @@ def train(config: Config) -> None:
         self_play(settings(config), run, updates=config.updates)
 
 
-def training_jobs(revision: str = "HEAD") -> list[TrainingJob[Config]]:
+def grid_admitted(state: ExperimentState) -> bool:
+    if GRID_SMOKE_CHECKPOINTS is None:
+        return False
+    receipts = {
+        run.launch: receipt.artifact.sha256
+        for run in state.runs
+        if run.seed == SEEDS[0]
+        and (receipt := run.final) is not None
+        and receipt.at.get("updates") == SMOKE_UPDATES
+        and receipt.at.get("training_seconds", 0) > 0
+    }
+    return (
+        tuple(receipts.get(f"{name}-smoke") for name, _, frames in ARMS if frames)
+        == GRID_SMOKE_CHECKPOINTS
+    )
+
+
+def training_jobs(
+    state: ExperimentState, revision: str = "HEAD"
+) -> list[TrainingJob[Config]]:
     model()
     setup = machine_setup(" --extra artifacts")
+    grid = grid_admitted(state)
     jobs = []
     for name, encoder, frames in ARMS:
+        if not frames and not grid:
+            continue
         config = Config(encoder=encoder, card_frames=frames)
         local = config.model_copy(
             update={
@@ -228,7 +254,8 @@ def training_jobs(revision: str = "HEAD") -> list[TrainingJob[Config]]:
             max_usd=Decimal("1.95"),
             max_attempts=1,
         )
-        jobs.append(job)
+        if grid:
+            jobs.append(job)
         if frames:
             # Time both encoder families with the more expensive frame layout.
             jobs.append(
@@ -258,8 +285,7 @@ def held_out_panel() -> tuple[Deal, ...]:
     """Keep the frozen deal positions and certify against the full training roster."""
     training = {entry.identity for entry in training_decks().decks}
     pools = read_pools(corpus_path(), tla_trophy.corpus_input().sha256, "held_out")
-    deals = tuple(held_out_deal(index) for index in PANEL)
-    for deal in deals:
+    for deal in TLA_DEALS:
         for index in (deal.first, deal.second):
             pool = pools[index]
             if (
@@ -269,7 +295,7 @@ def held_out_panel() -> tuple[Deal, ...]:
                 raise ValueError(
                     f"held-out TLA deal {deal.seed} cannot admit pool {pool.id}"
                 )
-    return deals
+    return TLA_DEALS
 
 
 def seed_checkpoints(state: ExperimentState, seed: int) -> dict[str, Checkpoints]:
@@ -306,8 +332,14 @@ def comparison_tag(stage: str, first: str, second: str, seed: int) -> str:
     return f"{stage}-{first}-vs-{second}-{seed}"
 
 
+def stage_deals(stage: str, tla_panel: tuple[Deal, ...]) -> tuple[Deal, ...]:
+    if stage == "fdn":
+        return FDN_DEALS
+    return tla_panel[:16] if stage == "own-u50" else tla_panel
+
+
 def comparison_seatings(
-    state: ExperimentState, stage: str, deals: Sequence[Deal]
+    state: ExperimentState, stage: str
 ) -> tuple[Seating[Deal], ...]:
     seats = []
     native = trophy_heuristic(NATIVE)
@@ -324,6 +356,7 @@ def comparison_seatings(
         controls = at_update(checkpoints, 50) if stage == "own-u50" else candidates
         if len(candidates) != len(ARMS) or len(controls) != len(ARMS):
             continue
+        deals = stage_deals(stage, () if stage == "fdn" else held_out_panel())
         for first, second in COMPARISONS[stage]:
             seats.extend(
                 deal_seatings(
@@ -332,7 +365,7 @@ def comparison_seatings(
                     native
                     if second == NATIVE
                     else checkpoint_player(controls[second].ref),
-                    deals[:16] if stage == "own-u50" else deals,
+                    deals,
                 )
             )
     return tuple(seats)
@@ -363,26 +396,19 @@ def fdn_pairing(match: Match[Deal]) -> PairingSpec:
 
 
 def play_tla(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
-    play_deals(matches, emit, trophy_pairings(), device="cpu")
+    play_deals(matches, emit, trophy_pairings(), device="cpu", replay_workers=2)
 
 
 def play_fdn(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
-    play_deals(matches, emit, fdn_pairing, device="cpu")
+    play_deals(matches, emit, fdn_pairing, device="cpu", replay_workers=2)
 
 
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     from experiments.tla_scene_encoder_2x2 import play_fdn, play_tla
 
-    tla_deals = tuple(held_out_deal(index) for index in PANEL)
-    schedules = {
-        stage: comparison_seatings(
-            state, stage, FDN_DEALS if stage == "fdn" else tla_deals
-        )
-        for stage in COMPARISONS
-    }
+    schedules = {stage: comparison_seatings(state, stage) for stage in COMPARISONS}
     if not any(schedules.values()):
         return []
-    held_out_panel()
     files = source_bundle_sha256(
         [
             *scoring_sources(),
@@ -402,7 +428,9 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             files=files,
             config={
                 "pools": source.sha256,
-                "deals": [deal.seed for deal in (FDN_DEALS if fdn else tla_deals)],
+                "deals": [
+                    deal.seed for deal in (FDN_DEALS if fdn else held_out_panel())
+                ],
                 "heuristic_version": NATIVE,
                 "card_digest": managym.world_identity()["card_digest"],
             },
@@ -410,6 +438,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         jobs.append(
             EvalJob(
                 play_batch=play_fdn if fdn else play_tla,
+                workers=1,
                 tournament=Benchmark(
                     name=f"{STUDY}-{stage}", environment=environment, seatings=seats
                 ),
@@ -437,14 +466,7 @@ def report() -> Report:
                             comparison_tag(stage, first, second, seed), deal
                         )
                     )
-                    for deal in (
-                        FDN_DEALS
-                        if stage == "fdn"
-                        else tuple(
-                            held_out_deal(index)
-                            for index in (PANEL[:16] if stage == "own-u50" else PANEL)
-                        )
-                    )
+                    for deal in stage_deals(stage, TLA_DEALS)
                 ),
             )
             for stage, pairs in COMPARISONS.items()
