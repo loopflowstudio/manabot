@@ -190,6 +190,8 @@ export interface PermanentState {
   used_abilities?: number[];
   combat_damage_to_players?: number[];
   damaged_permanents?: number[];
+  /** The Vehicles it crewed this turn. */
+  crewed_vehicles?: number[];
   ability_resolutions?: [number, number][];
   /** It was dealt damage this turn. */
   dealt_damage_this_turn?: boolean;
@@ -243,6 +245,8 @@ export interface PlayerTurnHistory {
   combat_damage_taken?: number;
   equip_abilities_activated?: number;
   max_attack_batch_power?: number;
+  combat_phases?: number;
+  end_steps?: number;
 }
 
 export type ManaExpiry = 'step' | 'end_of_combat' | 'end_of_turn';
@@ -255,6 +259,8 @@ export interface PlayerState {
   restricted_mana?: RestrictedMana[];
   /** Player id whose next turn ends this player's hand-only casting. */
   spent_graveyard_types?: [number, string][];
+  /** Each source that dealt this player combat damage this turn, as it was then: registry key (null face down) and legendary. */
+  combat_damage_sources?: [number | null, boolean][];
   hand_only_until?: number;
   hexproof?: boolean;
   no_maximum_hand_size?: boolean;
@@ -293,6 +299,8 @@ export interface PlayerState {
   extra_turns?: number;
   /** Additional combat phases still to come this turn. */
   additional_combats?: number;
+  /** Additional end steps still to come this turn. */
+  additional_end_steps?: number;
   /** Continuous effects on this player, in timestamp order. */
   effects?: ContinuousEffect[];
   hand: CardState[];
@@ -382,7 +390,7 @@ export interface StackEntryView {
   targets?: SubjectRef[];
   /** The announced value of X, when above zero. */
   x?: number;
-  /** A spell cast from a prepared copy; its stack copies are not. */
+  /** A prepare spell, including copies of a prepare spell. */
   from_prepared?: boolean;
   /** A spell cast with flashback, exiled as it leaves the stack. */
   flashback?: boolean;
@@ -407,6 +415,7 @@ export interface ScheduleView {
   resume_with?: number;
   current_combat?: CombatView;
   additional_combats: CombatView[];
+  additional_end_steps?: number;
 }
 
 export interface Observation {

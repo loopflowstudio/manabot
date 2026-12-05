@@ -38,6 +38,7 @@ use managym::{
         decision_surface::{AtomicCommand, DecisionSubmission, DecisionSurfaceError},
         observation::{EventEntityKind, KeywordData, Observation},
         observation_encoder::ObservationEncoderConfig,
+        observation_layout::relation,
         observation_rows::InputRows,
         policy_history::HistoryReference,
         record_vocabulary::missing_program_tokens,
@@ -45,6 +46,7 @@ use managym::{
     cards::setups::authored_setup,
     cards::tokens::{name_value, TokenKind},
     decision::Command,
+    experience::{PresentationKind, PresentationRule},
     flow::{event::GameEvent, turn::StepKind},
     possible_worlds::{viewer_observation, PossibleWorldSpace},
     search_state::witness,
@@ -2765,6 +2767,92 @@ fn solstice_revelations_casts_cheap_spells_free_and_keeps_the_rest() {
         .zone_objects(ZoneType::Exile, PlayerId(0))
         .iter()
         .any(|&obj| s.game().state[obj].name == "Solstice Revelations"));
+}
+
+#[test]
+fn solstice_revelations_free_cast_can_target_the_resolving_spell() {
+    solstice_revelations_free_counterspell(ZoneType::Hand, ZoneType::Graveyard);
+}
+
+#[test]
+fn solstice_revelations_flashback_free_cast_can_target_the_resolving_spell() {
+    solstice_revelations_free_counterspell(ZoneType::Graveyard, ZoneType::Exile);
+}
+
+#[test]
+fn solstice_revelations_from_exile_stays_targetable_until_the_free_cast_commits() {
+    solstice_revelations_free_counterspell(ZoneType::Exile, ZoneType::Graveyard);
+}
+
+fn solstice_revelations_free_counterspell(origin: ZoneType, destination: ZoneType) {
+    use managym::{flow::cast_permission::PlayGrant, state::permission::PlayDuration};
+
+    let mut s = five_color_setup(&["Solstice Revelations", "It'll Quench Ya!"]);
+    force_lands(&mut s, 0, "Mountain", 3);
+    let quench = library_card(&s, 0, "It'll Quench Ya!");
+    put_on_top(&mut s, quench);
+    let solstice = move_from_library(&mut s, 0, "Solstice Revelations", origin);
+    if origin == ZoneType::Exile {
+        s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+            solstice,
+            PlayerId(0),
+            PlayDuration::ThisTurn,
+            Default::default(),
+        ));
+    }
+    s.set_player_mana_pool(
+        0,
+        if origin == ZoneType::Graveyard {
+            "6R"
+        } else {
+            "2R"
+        },
+    );
+    cast_card(&mut s, solstice);
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).cast_from, origin);
+    let resolving = top_spell(&s).object;
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+
+    resolve_top(&mut s);
+    select_card(&mut s, quench);
+    // CR 608.2m: the only target is the spell that opened the cast window.
+    let target = Target::StackSpell(resolving);
+    assert_eq!(offered_targets(&s), [target]);
+    assert!(s.choose_target(target));
+    if s.action_space().kind == ActionSpaceKind::PayOrNot {
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    }
+    let counterspell = top_spell(&s).object;
+    assert_eq!(top_spell(&s).targets, [target]);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert_eq!(zone_of(&s, solstice), Some(destination));
+    let events = s.game_mut().drain_events();
+    let cast = events.iter().position(|event| matches!(event,
+        GameEvent::SpellCast { object_id, targets, .. } if *object_id == counterspell && targets == &[target]
+    )).unwrap();
+    let resolved = events
+        .iter()
+        .position(|event| {
+            matches!(event,
+                GameEvent::SpellResolved { object_id } if *object_id == resolving
+            )
+        })
+        .unwrap();
+    assert!(cast < resolved);
+
+    // CR 608.2b: the newly cast spell no longer has a legal target.
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&s, quench), Some(ZoneType::Graveyard));
+    assert!(s
+        .game_mut()
+        .drain_events()
+        .iter()
+        .any(|event| matches!(event,
+            GameEvent::SpellCountered { object_id, by: None } if *object_id == counterspell
+        )));
 }
 
 #[test]
@@ -15258,6 +15346,97 @@ fn boiling_rock_rioter_exiles_with_itself_and_casts_your_exiled_allies() {
     settle(&mut s);
     assert_eq!(zone_of(&s, ty_lee), Some(ZoneType::Battlefield));
     assert_eq!(zone_of(&s, theirs), Some(ZoneType::Exile));
+}
+
+#[test]
+fn boiling_rock_rioter_departed_graveyard_target() {
+    let mut s = five_color_setup(&["Boiling Rock Rioter", "Gray Ogre"]);
+    let rioter = s.force_permanent_on_battlefield(0, "Boiling Rock Rioter");
+    let ally = s
+        .game_mut()
+        .create_token("token.ally", PlayerId(0))
+        .unwrap();
+    let graveyard_object = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    let target = Target::GraveyardCard(graveyard_object);
+    let target_id = s.game().state[graveyard_object].id.0 as i32;
+    s.game_mut().enable_presentation();
+
+    for payer in [ally, rioter] {
+        activate(&mut s, rioter, 0);
+        assert!(s.choose_target(target));
+        let payer = card_of(&s, payer);
+        select_card(&mut s, payer);
+        assert_eq!(top_activation(&s).targets, [target]);
+    }
+    let [bottom, top] = s.game().state.stack_objects.as_slice() else {
+        panic!("both activations should be on the stack");
+    };
+    let (bottom, top) = (bottom.id(), top.id());
+    let check_views = |s: &Scenario, stack: &[i32], live: bool| {
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let obs = Observation::for_player(s.game(), viewer);
+            let ids: Vec<_> = obs
+                .stack_objects
+                .iter()
+                .map(|entry| entry.stack_object_id)
+                .collect();
+            assert_eq!(ids, stack);
+            for entry in &obs.stack_objects {
+                assert_eq!(entry.targets.len(), usize::from(live));
+                if live {
+                    assert_eq!(entry.targets[0].card_id, Some(target_id));
+                }
+            }
+            let rows = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
+            assert_eq!(rows.count("stack"), stack.len());
+            let target_joins: Vec<_> = rows
+                .rows("relations")
+                .into_iter()
+                .filter(|row| row[relation::KIND] == 2.0)
+                .map(|row| row[relation::REFERENCE])
+                .collect();
+            assert_eq!(
+                target_joins.len(),
+                stack.len(),
+                "v11 keeps the announced clauses"
+            );
+            for join in target_joins {
+                if live {
+                    assert!(join > 0.0, "v11 joins the live target");
+                } else {
+                    assert_eq!(join, 0.0, "v11 does not join the departed target");
+                }
+            }
+        }
+    };
+    check_views(&s, &[top.0 as i32, bottom.0 as i32], true);
+
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, graveyard_object), Some(ZoneType::Exile));
+    assert!(s.game().state.object(graveyard_object).is_err());
+    assert_eq!(top_activation(&s).id, bottom);
+    assert_eq!(
+        top_activation(&s).targets,
+        [target],
+        "rules retain the exact target"
+    );
+
+    check_views(&s, &[bottom.0 as i32], false);
+
+    resolve_top(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&s, graveyard_object), Some(ZoneType::Exile));
+    assert_eq!(s.game().state.exile_links.len(), 1);
+    let facts = s.game().presentation_facts(PlayerId(0));
+    assert!(facts.iter().any(|fact| fact.lines.iter().any(|line| {
+        matches!(line.kind, PresentationKind::AbilityResolved { stack, .. } if stack.0 == u64::from(top.0))
+    })));
+    assert!(facts.iter().any(|fact| {
+        fact.rule == Some(PresentationRule::IllegalTargets)
+            && fact.lines.iter().any(|line| {
+                matches!(line.kind, PresentationKind::Countered { stack } if stack.0 == u64::from(bottom.0))
+            })
+    }));
 }
 
 #[test]

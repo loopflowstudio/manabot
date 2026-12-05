@@ -1046,8 +1046,9 @@ describe('handFan', () => {
 
 describe('stack provenance', () => {
   const spell = { id: 1, kind: 'spell', controller: 0, label: 'Soul Tether' };
-  it('tells a prepared spell from its copy and names flashback', () => {
-    expect(stackProvenance({ ...spell, from_prepared: true })).toEqual(['prepared']);
+  it('names a prepare spell even when it spent no mana, and names flashback separately', () => {
+    expect(stackProvenance({ ...spell, from_prepared: true })).toEqual(['prepare spell']);
+    expect(stackProvenance({ ...spell, from_prepared: true, mana_spent: 3 })).toEqual(['prepare spell']);
     expect(stackProvenance(spell)).toEqual([]);
     expect(stackProvenance({ ...spell, flashback: true })).toEqual(['flashback']);
   });

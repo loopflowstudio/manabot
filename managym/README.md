@@ -349,7 +349,9 @@ its targets. A reflexive or delayed trigger starts its own program and chooses
 its own targets when it goes on the stack.
 Repeated specs in separate clauses may choose the same object. A resolving
 frame retains its active clause and each chosen slot's resolution-start eligibility
-across suspended decisions (CR 608.2b). Effects use those retained results; live
+across suspended decisions (CR 608.2b). All target selectors (`Target`,
+`Targets`, `ClauseTarget`, `AllTargets`) read those retained legal slots without
+falling back to the source, triggering context, or another clause; live
 presence checks separately prevent following departed objects (CR 400.7).
 A trigger's controller chooses its modes before their targets as it goes on
 the stack, including for inherited and delayed abilities. The stack shows
@@ -371,10 +373,12 @@ controlled by either player.
 in one event batch. `ForEachTarget` instead runs a separate child program per
 slot, retaining its position across choices. Leaves from the Vine's simultaneous
 counter placement uses the former.
-A spell with a printed `division` assigns its total among the chosen targets
-before payment. The stack retains the shares in target order. Biogenic
-Upgrade places the announced counters in one batch, then reads the new
-counter counts for its doubling instruction.
+A clause with `TargetRequirement.division` assigns its total among the chosen
+targets before moving to the next clause or paying costs, and reads each legal
+slot's share through `EffectValue::TargetDivision`. The stack retains the
+shares in target order. Biogenic Upgrade keeps its printed spell-level
+`division` and reads each slot's `EffectValue::TargetShare`. It places the
+announced counters in one batch, then reads the new counts for doubling.
 Graveyard targets
 carry an exact `ObjectId`, so continuations cannot follow a physical card into
 the object it later becomes. Mutate permanents at their event authority;
@@ -688,10 +692,10 @@ stale ledger rows: 0
 ### Ability coverage fuzzing
 
 `semantic_conformance coverage` sweeps catalog cards in bounded seeded play,
-reports which printed abilities ever resolved (and which never did), and writes
-replayable receipts for every panic, timeout, invariant break or `AgentError` it
-hits. Run it in debug (without `--release`) so engine `debug_assert!`
-invariants stay live:
+reports which printed abilities resolved, and records failure receipts for
+panics, timeouts, invariant breaks and `AgentError`s. The runner checks engine invariants after setup and after every command,
+with native trivial-decision skipping enabled. Run it in debug (without
+`--release`) so engine `debug_assert!` invariants stay live:
 
 ```bash
 cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
@@ -715,19 +719,40 @@ both. A named set selects every catalog card printed in that set, including
 reprints (matching `world::set_cards` and format admission — for example,
 `--sets fdn` includes `m13.krenko_mob_boss`), while `--sets all` sweeps every
 non-fixture card once. Unknown set codes or card keys fail before any game
-starts. Each selected front-face card runs once in a game seeded from its
-catalog key and the run seed. Both seats keep
-their opening hands. The harness moves a copy of the selected card to its
-owner's hand and puts two basic lands of each color and a ready Hill Giant
-onto that player's battlefield, so cards that equip, sacrifice or tap another
-creature, or attack beside one, have a partner. The opponent starts with a
-Forest, two creatures, Waterbending Scroll and Honor of the Pure on the
-battlefield, giving removal an artifact and an enchantment to target, and
-Giant Growth in hand. Each graveyard
-starts with a creature, an instant and a sorcery. Every moved card comes from
-its owner's deck. Each card and its back face are measured in that card's
-game, so their rows agree across scope selections at the same seed and
-command cap. Meld results can gain coverage in any game.
+starts.
+
+Each selected front-face card starts in its owner's hand. Both players keep
+their opening hands, and every card moved during setup comes from its owner's
+60-card deck. The owner has four of each basic land, two ready Changelings,
+support spells in hand and cards in the graveyard. The opponent has creatures
+of all five colors, an artifact, an enchantment, a nonbasic land and targeted
+instants.
+
+The selector prioritizes legal actions that exercise unresolved printed
+abilities on the card's front, back and meld faces. For example, it taps a
+wanted mana source to pay for a spell and passes priority to let a wanted
+activation resolve. The catalog key and `--seed` determine tie-breaking.
+
+The first game runs for up to `--max-commands` steps. If the cap is at least
+two, unresolved abilities can earn one follow-up game per starting zone. Each
+follow-up has a zone-specific seed, half the original command budget (rounded
+down), and ends early when its wanted abilities have resolved.
+
+- **Battlefield.** The card starts ready. Its abilities determine the counters,
+  life total, sacrifice fodder, blockers and meld partner to stage. For example,
+  a Saga starts one lore counter below its earliest missing chapter.
+- **Graveyard.** The card can activate abilities or take a legal cast route
+  such as Disturb or Flashback, including routes to a transformed back face.
+- **Hand.** Extra opposing mana and cheap spells create opportunities for
+  counterspells and Ward. The selector can also play a competing inset spell
+  or satisfy a prerequisite such as raid before casting the tested card.
+
+Counts accumulate across a card's games, and each card and its back face are
+measured only in that card's games, so their rows agree across `--sets all`,
+`--sets <csv>` and `--cards <csv>` at the same seed and command cap. Meld
+results can gain coverage in any game. In the summary and report, `cases`
+counts completed front-face cards and `commands` totals steps across first games
+and follow-ups.
 
 The JSON report at `--report` is deterministic apart from `elapsed_ms`. It
 lists every non-fixture `Card`, `BackFace` and `MeldResult` row in scope, with
@@ -759,10 +784,12 @@ An in-scope count without a rated printed row fails the run and names the key.
 
 Every distinct failure writes one `FailureReceipt` JSON under `--failure-dir`
 (deduplicated by error string, keeping the shortest action tape). Coverage
-receipt filenames include the card key. Each receipt records the decks and
-`GameStateEdit`s in `start`, along with the seeds, action tape up to the failing
-step, last checkpoint and error string. An empty `start.edits` identifies an
-ordinary turn-one start.
+receipt filenames include the card key. Each schema-v3 receipt records the
+decks, `GameStateEdit`s and optional `post_counters` (counters placed on
+permanents created by `edits`) in `start`, along with the seeds, action tape up
+to the failing step, last checkpoint and error string. Empty `start.edits` and
+`start.post_counters` identify an ordinary turn-one start (`post_counters` is
+omitted when empty, and rejected on paired `fuzz` receipts).
 
 The watchdog bounds each step and the initial setup by `--case-timeout-ms`
 (default `30000`). On Unix it measures process CPU time. Other platforms use
@@ -782,8 +809,13 @@ cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance
   replay target/semantic-conformance/coverage-failures/<receipt>.json
 ```
 
-Timeout replay follows the recorded actions up to the end of the tape.
-It reports `reproduced` with the timed-out step and its measured time, or
+Replay follows the recorded `action_tape` for every `FailureReceipt` (so
+coverage receipts keep reproducing even when selector heuristics change under
+the same `content_digest`). If the engine no longer offers a recorded action,
+replay reports a drifted reproduction. If the tape ends before the command cap,
+replay also checks whether the next decision is stuck with a missing or empty
+action space. It does not take another action. Timeout receipts report
+`reproduced` with the timed-out step and its measured time, or
 `no longer times out` with the slowest recorded step. Other failure receipts
 compare the original step, action tape, last matching checkpoint and error.
 
@@ -1117,6 +1149,8 @@ identities in the first witness. An immutable branch state also serves as its
 memo key; canonical permutations copy only when resource order changes.
 The per-cost optimistic pool projects allowed classes onto color counts after
 taking each class's output-mode maxima, without copying restriction metadata.
+The source scan ends as soon as the usable total and projected colors cover
+the cost. Later sources remain available when the search builds its witness.
 Concrete pools retain their exact classes throughout execution and search.
 Spending alternatives are explored only after the pool covers the whole current
 cost; a partial spend cannot interleave production, and its remaining pool must
@@ -1185,11 +1219,13 @@ and trigger placement available. A free cast still owes cost increases and
 additional costs.
 
 Spending restrictions (CR 106.6) are typed: `ManaRestriction::Only` holds
-`SpendPredicate`s naming any subtype a spell must have or an activation's
-source must have, `ExceptNonartifactSpells` is a Powerstone's exclusion and
+`SpendPredicate`s naming a spell's subtype or card predicate, an
+activation source's subtype or card type, or equip abilities;
+`ExceptNonartifactSpells` is a Powerstone's exclusion and
 `ExceptSpellsFromHand` is Heartwood Crafter's. Every cost carries a
 `SpendingContext`: `Cast` with the spell's announced subtypes and types and
-the zone it is cast from, `Activate` with the source's zone and subtypes, or
+the zone it is cast from, `Activate` with the source's zone, a snapshot of
+its card types and subtypes, and whether the ability is an equip ability, or
 `Resolving`, which only exclusions admit. Observation data names each
 restriction whole. The policy input's restricted-mana columns name exactly
 Lesson and Shrine spells, Ally spells or sources, and Powerstone
@@ -1391,12 +1427,25 @@ to this turn. Multiple hits on one recipient give one entry. Either permanent
 leaving and returning breaks the relation. Both viewers get the public
 permanent IDs in the observation and Academy frame. Policy input v11 joins
 their permanent rows in relation kind 11, including with policy history off.
+A permanent's `crewed_vehicles` lists the live Vehicles that exact
+permanent tapped to crew this turn (CR 702.122a), recorded when the crew cost
+is paid, so a countered crew ability still counts (CR 702.122d). Either one
+leaving and returning breaks the relation (CR 400.7). V11 joins the crewer and
+Vehicle rows in relation kind 12; `TriggerSubject::CrewedByThis` reads it.
 For combat damage to a player, `combat_damage_to_players` lists the seats hit
 by that exact source this turn. An activated ability on the stack retains
 this information when its source leaves. V11 encodes each seat relative to
 the viewer on the permanent and stack rows. Steel Hellkite checks those
 players’ current nonlands and their mana values when its ability resolves.
 Each Hellkite can activate once per turn, including for X=0 before any hit.
+Each combat hit on a player also snapshots its source as it dealt the
+damage (CR 510.2) in `TurnState.combat_hit_sources`.
+`Condition::DealtCombatDamageBy { who, source }` matches that snapshot, so
+Blitzball's legendary attacker still counts after it dies or loses legendary
+status (CR 608.2h), and a creature that becomes legendary later does not. The
+damaged player's `combat_damage_sources` shows each source's definition (none
+face down) and legendary status then; v11 writes one `combat_damage_source`
+fact per entry on that player's row.
 Arcanis uses `ObjectSelector::ExactSource` to return the battlefield object
 that activated its ability. A zone change ends that identity. Avatar Destiny
 uses `ObjectSelector::This` to return the Aura from the graveyard after the
@@ -2064,8 +2113,10 @@ color. Both choices are made before the two tokens enter.
 
 Rune of Flight gives an enchanted creature flying. When it enchants
 Colossus Hammer, the Rune grants the Hammer an ability that restores flying
-to the equipped creature. Equipping another creature keeps the grant after
-the Hammer's flying removal in timestamp order.
+to the equipped creature. Moving the Hammer keeps its removal before the
+Rune's grant. If Emerald Charm then removes flying, the creature regains it
+at cleanup when the Charm expires.
+[Layer 6 keyword timestamps (CR 613.7)](../docs/engine.md#layer-6-keyword-timestamps)
 
 ### Reading power during combat
 

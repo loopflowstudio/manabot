@@ -554,6 +554,11 @@ impl Effects {
                 Effect::AddOneColorManaValue { .. } | Effect::AddManaPerColor { .. } => {
                     self.mana |= 0b01_1111
                 }
+                Effect::AddManaCombination { colors, .. } => {
+                    for color in colors {
+                        self.mana |= color.bit();
+                    }
+                }
                 _ => (),
             }
         }

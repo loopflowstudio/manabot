@@ -26,7 +26,7 @@ use crate::{
     },
     state::{
         ability::{DelayedExpiry, DelayedFrequency},
-        game_object::{ObjectId, PlayerId, Target},
+        game_object::{ObjectId, PlayerId, PublicId, Target},
         mana::ManaCost,
         payment::{How, PaymentReceipt, Toward},
         stack_object::StackObject,
@@ -251,12 +251,13 @@ pub struct ContinuationFrame {
     pub until_next_turn: bool,
 }
 
-pub const MAX_DELAYED_EVENT_CODE: u8 = 8;
+pub const MAX_DELAYED_EVENT_CODE: u8 = 9;
 
 /// A waiting delayed trigger's event as its frame's `decision`: 1 the watched
 /// object dies, 2 it dies or is exiled, 3 any creature dies, 4 the end
 /// step, 5 its controller casts a matching spell, 6 upkeep,
-/// 7 its controller's end step, 8 a `TriggerCondition` watcher. Frequency is projected separately.
+/// 7 its controller's end step, 8 a `TriggerCondition` watcher, 9 its controller
+/// taps a matching permanent for mana. Frequency is projected separately.
 pub fn delayed_event_code(event: &DelayedTriggerEvent) -> u8 {
     match event {
         DelayedTriggerEvent::Leaves {
@@ -435,6 +436,24 @@ impl<'a> VisibleObjects<'a> {
                 .map(|id| id.0),
             player: None,
         }
+    }
+
+    /// Use the observed object ID (including a face-down alias) for a visible focus row.
+    pub(crate) fn focus_id(&self, object: ObjectId) -> Option<PublicId> {
+        self.reference(object)
+            .object
+            .map(|_| self.game.observed_object_id(object))
+    }
+
+    /// A resolving ability keeps its stack row after its source leaves view (CR 113.7a).
+    pub(crate) fn source_focus(&self, source: Option<ObjectId>) -> Vec<PublicId> {
+        source
+            .and_then(|object| {
+                self.focus_id(object)
+                    .or_else(|| self.game.resolving_abilities().next_back())
+            })
+            .into_iter()
+            .collect()
     }
 
     pub(crate) fn object_reference(&self, object_id: ObjectId) -> VisibleReference {
@@ -734,8 +753,9 @@ impl Game {
             predicate_program.append(&mut frame.program);
             frame.program = predicate_program;
             if let Some(description) = &mut frame.program_description {
-                let permanent =
-                    super::ability_description::predicate_description(predicate, "a permanent");
+                let permanent = super::ability_description::with_indefinite_article(
+                    &super::ability_description::predicate_description(predicate, "permanent"),
+                );
                 *description = format!("Whenever you tap {permanent} for mana, {description}");
             }
         }

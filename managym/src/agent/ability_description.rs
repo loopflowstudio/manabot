@@ -13,7 +13,7 @@ use crate::state::{
         HistoryTurn, KeywordAction, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty,
         ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter,
         SpellTargetQuantifier, StackAbilityKind, TargetRequirement, TargetSpec, TargetsTogether,
-        TriggerCondition, TriggerRule, TriggerSubject, TurnCount, TurnStep, Whose,
+        TriggerCondition, TriggerRule, TriggerSubject, TurnCount, TurnOccurrence, TurnStep, Whose,
     },
     card::{CardType, Keyword, Keywords},
     effect::{CopyException, EffectDuration, MaxHandSize, Modification},
@@ -604,6 +604,11 @@ fn subject_phrase(
         TriggerSubject::CreatureDamagedByThis => {
             "a creature dealt damage by this creature this turn".into()
         }
+        TriggerSubject::CrewedByThis { predicate } => format!(
+            "{} {} crewed by this this turn",
+            quantity[0],
+            predicate_description(predicate, objects)
+        ),
         TriggerSubject::Attached => attached.into(),
         TriggerSubject::Matching {
             whose,
@@ -843,6 +848,12 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::DayNight(DayNight::Night) => "it's night".into(),
         Condition::Always => "always".into(),
         Condition::DuringCombat => "during combat".into(),
+        Condition::FirstOfTurn(TurnOccurrence::CombatPhase) => {
+            "it's the first combat phase of the turn".into()
+        }
+        Condition::FirstOfTurn(TurnOccurrence::EndStep) => {
+            "it's the first end step of the turn".into()
+        }
         Condition::AnyGraveyardAtLeast { count } => {
             format!("a graveyard has {count} or more cards in it")
         }
@@ -959,6 +970,12 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             agree(*who, "were", "was"),
             history_turn_text(*turn)
         ),
+        Condition::DealtCombatDamageBy { who, source } => format!(
+            "{} {} dealt combat damage by {} this turn",
+            actor_noun(*who),
+            agree(*who, "were", "was"),
+            with_indefinite_article(&predicate_description(source, "creature"))
+        ),
         Condition::SourceDealtCombatDamage => "this permanent has dealt combat damage".into(),
         Condition::AllOf(conditions) => conditions
             .iter()
@@ -1074,7 +1091,7 @@ fn color_word(color: Color) -> &'static str {
     }
 }
 
-fn with_indefinite_article(phrase: &str) -> String {
+pub(crate) fn with_indefinite_article(phrase: &str) -> String {
     let article = if phrase.starts_with(['a', 'e', 'i', 'o', 'u']) {
         "an"
     } else {
@@ -2680,6 +2697,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 predicate_description(predicate, "creatures")
             ),
         },
+        AdditionalEndStep => "There is an additional end step after this step".into(),
         MayExileTriggeringWithSource => "You may exile it".into(),
         ChooseExiledWithSource { predicate } => format!("Choose a {} exiled with this", predicate_description(predicate, "card")),
         HaveAbilitiesOf { .. } => "This has all activated and triggered abilities of the chosen card".into(),
@@ -2857,6 +2875,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             }
             description
         },
+        AddManaCombination { amount, colors } => format!("Add X mana in any combination of {}, where X is {}", colors.iter().map(|color| format!("{{{}}}", color.symbol())).collect::<Vec<_>>().join(" and/or "), value_description(triggering, amount)),
         AddManaPerColor { predicate } => format!("Add one mana of each color among {} you control", predicate_description(predicate, "permanents")),
         AddMana { mana, amount: EffectValue::Fixed(1), until_end_of_combat } => format!("Add {}{}",mana_description(mana),if *until_end_of_combat { ". This mana lasts until end of combat" } else { "" }),
         AddMana { mana, amount, until_end_of_combat } => format!("Add {} for each of {}{}", mana_description(mana), value_description(triggering, amount), if *until_end_of_combat { ". This mana lasts until end of combat" } else { "" }),
@@ -3100,6 +3119,7 @@ fn continuous_description_in(
         Modification::CantBeBlocked => format!("{subject} can't be blocked{until}"),
         Modification::CantBlock => format!("{subject} can't block{until}"),
         Modification::Saddled => format!("{subject} becomes saddled{until}"),
+        Modification::Prepared => format!("{subject} becomes prepared{until}"),
         Modification::DoesntUntap if duration == EffectDuration::ControllersNextUntapStep => {
             format!("{subject} doesn't untap during its controller's next untap step")
         }

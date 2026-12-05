@@ -1097,13 +1097,37 @@ impl TrackedState {
         &mut self.state.turn.damage_pairs
     }
 
+    /// Record a distinct source appearance that dealt combat damage to a
+    /// player.
+    pub(crate) fn record_combat_hit_source(&mut self, hit: super::turn::CombatHitSource) {
+        if !self.state.turn.combat_hit_sources.contains(&hit) {
+            self.note_write();
+            self.revisions.history += 1;
+            self.state.turn.combat_hit_sources.push(hit);
+        }
+    }
+
     pub(crate) fn mark_damage(&mut self, permanent_id: PermanentId, amount: i32, deathtouch: bool) {
         self.note_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
             permanent.take_damage(amount);
-            if deathtouch {
+            if deathtouch && amount > 0 {
                 permanent.deathtouch_damage = true;
             }
+        }
+    }
+
+    /// Expire the deathtouch record without changing marked damage or caches.
+    pub(super) fn clear_deathtouch_damage(&mut self) {
+        let mut cleared = false;
+        for permanent in self.state.permanents.iter_mut().flatten() {
+            if permanent.deathtouch_damage {
+                permanent.deathtouch_damage = false;
+                cleared = true;
+            }
+        }
+        if cleared {
+            self.note_write();
         }
     }
 

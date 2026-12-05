@@ -108,10 +108,14 @@ impl Game {
             |face| TargetingSource::printed(controller, face),
         );
         let fits = |target, requirement: &TargetRequirement| match face {
-            Some(face) => {
-                self.target_fits_pending_spell_clause(target, requirement, &targeting, face)
-            }
-            None => self.target_fits_clause(target, requirement, &targeting, source),
+            Some(face) => self.target_fits_pending_spell_clause(
+                target,
+                requirement,
+                &targeting,
+                face,
+                stacked.x(),
+            ),
+            None => self.target_fits_clause(target, requirement, &targeting, source, stacked.x()),
         };
         let original = stacked.targets();
         let candidates = original
@@ -365,9 +369,8 @@ impl Game {
         let slots = self.state.stack_objects[index].targets_mut();
         let targeted: Vec<Target> = targets
             .iter()
-            .zip(slots.iter())
-            .filter(|(new, old)| new != old)
-            .map(|(new, _)| *new)
+            .copied()
+            .filter(|target| matches!(target, Target::Permanent(_)) && !slots.contains(target))
             .collect();
         slots.copy_from_slice(&targets);
         self.emit_permanents_targeted(&targeted, object, controller);
@@ -420,9 +423,10 @@ impl Game {
                         .expect("copiable spell has a face")
                         .apply_copy_exceptions(exceptions);
                 }
+                // A copy retains prepare-spell identity (CR 723.3d), but
+                // it was never cast (CR 707.10) and does not inherit flashback's
+                // exit replacement (CR 702.34a).
                 spell.spent = spell.spent.without_mana();
-                // A stack copy was never cast using the original's permission.
-                spell.from_prepared = false;
                 spell.leave_stack = crate::state::permission::LeaveStack::Normal;
                 spell.controller = controller;
             }
@@ -515,6 +519,7 @@ impl Game {
                                 requirement,
                                 &targeting,
                                 &face,
+                                stacked.x(),
                             ) && self.slot_rules_hold(&stacked, requirement, &assignment, slot)
                         })
                 })

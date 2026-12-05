@@ -1123,12 +1123,17 @@ class Player:
     extra_turns: int
     # Additional combat phases still to come this turn (active player only).
     additional_combats: int
+    # Additional end steps still to come this turn (active player only).
+    additional_end_steps: int
     combat_mana: int
     mana: tuple[int, int, int, int, int, int]
     lesson_mana: tuple[int, int, int, int, int, int]
     restricted_mana: List[RestrictedMana]
     pooled_mana_classes: list[PooledManaClass]
     spent_graveyard_types: list[tuple[int, str]]
+    # Each source that dealt this player combat damage this turn, as it was
+    # then: its shown definition's registry key and whether it was legendary.
+    combat_damage_sources: list[tuple[Optional[int], bool]]
     hand_only_until: Optional[int]
     # Continuous effects on this player, in timestamp order.
     effects: list[ContinuousEffect]
@@ -1163,6 +1168,8 @@ class PlayerTurnHistory:
     combat_damage_taken: int
     equip_abilities_activated: int
     max_attack_batch_power: int
+    combat_phases: int
+    end_steps: int
     life_lost: int
 
 class RestrictedMana:
@@ -1352,6 +1359,7 @@ class Permanent:
     face_down: bool
     combat_damage_to_players: list[int]
     damaged_permanents: list[int]
+    crewed_vehicles: list[int]
     ability_resolutions: list[tuple[int, int]]
     used_abilities: list[int]
     entered_this_turn: bool
@@ -1447,7 +1455,7 @@ class StackObject:
     def cast_from_graveyard(self) -> bool: ...
     # Whether a spell's kicker cost was paid.
     kicked: bool
-    # A spell cast from a prepared copy; its stack copies are not.
+    # A prepare spell, including copies of a prepare spell.
     @property
     def from_prepared(self) -> bool: ...
     # A spell cast with flashback (exiled as it leaves the stack).

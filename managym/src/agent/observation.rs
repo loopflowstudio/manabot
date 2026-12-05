@@ -88,6 +88,11 @@ pub struct PlayerData {
     /// Public permanent incarnation and permanent type already played this turn.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spent_graveyard_types: Vec<(u32, crate::state::card::CardType)>,
+    /// Each source that dealt this player combat damage this turn, as it was
+    /// then: its shown definition's registry key (none face down) and
+    /// whether it was legendary (CR 510.2, 608.2h).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub combat_damage_sources: Vec<(Option<i32>, bool)>,
     /// No maximum hand size for the rest of the game (Spirit Water Revival).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_maximum_hand_size: bool,
@@ -142,6 +147,10 @@ pub struct PlayerData {
     /// player's row (CR 500.8).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub additional_combats: u32,
+    /// Additional end steps still to come this turn, on the active player's
+    /// row (CR 500.8).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub additional_end_steps: u32,
     /// Continuous effects on this player, in timestamp order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<ContinuousEffectData>,
@@ -567,8 +576,7 @@ pub struct StackObjectData {
     pub granted_keywords: Option<KeywordData>,
     /// Whether a spell's kicker cost was paid (CR 702.33).
     pub kicked: bool,
-    /// A spell cast from a prepared copy (a "prepared spell"); its stack
-    /// copies are not.
+    /// A prepare spell, including copies of a prepare spell.
     pub from_prepared: bool,
     /// A spell cast with flashback, exiled when it leaves the stack
     /// (CR 702.34a); its stack copies are not.
@@ -708,7 +716,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 51] = [
+pub const MODIFICATION_NAMES: [&str; 52] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -760,6 +768,7 @@ pub const MODIFICATION_NAMES: [&str; 51] = [
     "DamageCantBePrevented",
     "PreventDamageDealtBy",
     "CantCast",
+    "Prepared",
 ];
 
 impl ContinuousEffectData {
@@ -882,6 +891,7 @@ impl ContinuousEffectData {
             Modification::CantBlock => "CantBlock",
             Modification::DoesntUntap => "DoesntUntap",
             Modification::Saddled => "Saddled",
+            Modification::Prepared => "Prepared",
             Modification::CantActivateAbilities => "CantActivateAbilities",
             Modification::MustBeBlocked => "MustBeBlocked",
             Modification::MustBeBlockedByAllAble => "MustBeBlockedByAllAble",
@@ -1039,6 +1049,8 @@ pub struct PermanentData {
     pub used_abilities: Vec<usize>,
     pub combat_damage_to_players: Vec<usize>,
     pub damaged_permanents: Vec<i32>,
+    /// The live Vehicles this exact permanent crewed this turn (CR 702.122a).
+    pub crewed_vehicles: Vec<i32>,
     pub ability_resolutions: Vec<(usize, u32)>,
     /// It was dealt damage this turn, whether or not that damage is still
     /// marked.
@@ -1206,6 +1218,47 @@ pub struct Observation {
     pub policy_history: crate::agent::policy_history::HistoryWindow,
 }
 
+impl crate::flow::game::PendingChoice {
+    /// Object named by a mode, payment or decline option during announcement.
+    fn focus_object(&self, game: &Game) -> Option<ObjectId> {
+        use crate::flow::payment::CostComponent;
+
+        match self {
+            Self::DivideAmongTargets { spell, .. } => {
+                game.target_object(spell.targets[spell.target_shares.len()])
+            }
+            Self::SpellMode { object, .. }
+            | Self::AnnounceHybrid { object, .. }
+            | Self::AdditionalCost { object, .. }
+            | Self::KickerChoice { object, .. }
+            | Self::AnnounceX { object, .. } => Some(*object),
+            Self::ChooseTargets { targeting, .. } => Some(targeting.object),
+            Self::DivideAmount {
+                slots,
+                next,
+                parent,
+                ..
+            } => match parent.chosen().get(slots[*next])? {
+                Target::Permanent(id) => game.permanent_object(*id),
+                Target::StackSpell(object) | Target::GraveyardCard(object) => Some(*object),
+                Target::Player(_) | Target::StackAbility(_) => None,
+            },
+            Self::ActivatedTarget(targeting) => game.activation_object(targeting.source),
+            Self::ActivationX { permanent, .. } => game.permanent_object(*permanent),
+            Self::Pay { payment, .. } => match &payment.owed[0] {
+                CostComponent::Sacrifice(..) => None,
+                CostComponent::Mana { .. } if !payment.waterbends() => None,
+                CostComponent::TapPays { tapped, .. } => Some(*tapped),
+                CostComponent::RemoveCounters {
+                    choosing_from: Some(object),
+                    ..
+                } => Some(*object),
+                _ => game.payment_source_object(&payment.operation),
+            },
+        }
+    }
+}
+
 impl Observation {
     pub fn new<'a, I>(game: &Game, recent_events: I) -> Self
     where
@@ -1335,6 +1388,7 @@ impl Observation {
 
         let turn = Self::turn_data(game, agent_player);
 
+        let visible = game.visible_objects(agent_player);
         // Action descriptions ask payment questions of one board.
         let _payments = game.payment_scan();
         let action_space = game
@@ -1345,7 +1399,7 @@ impl Observation {
                     space
                         .actions
                         .iter()
-                        .map(|action| Self::action_option(game, action, agent_player))
+                        .map(|action| Self::action_option(&visible, action))
                         .collect()
                 } else {
                     Vec::new()
@@ -1362,7 +1416,6 @@ impl Observation {
                 focus: Vec::new(),
             });
 
-        let visible = game.visible_objects(agent_player);
         let agent = Self::player_data(game, agent_player, agent_player, Some(&visible));
         let opponent = Self::player_data(game, opponent_player, agent_player, Some(&visible));
 
@@ -1620,6 +1673,21 @@ impl Observation {
                     _ => None,
                 })
                 .collect(),
+            combat_damage_sources: game
+                .state
+                .turn
+                .combat_hit_sources
+                .iter()
+                .filter(|hit| hit.player == player)
+                .map(|hit| {
+                    let facts = &hit.source.battlefield;
+                    let definition = (!facts.face_down)
+                        .then(|| hit.source.definition_id.catalog_id())
+                        .flatten()
+                        .map(|definition| definition.0 as i32);
+                    (definition, facts.is_legendary)
+                })
+                .collect(),
             hand_only_until: game
                 .hand_only_until(player)
                 .map(|until| game.state.players[until.0].id.0 as i32),
@@ -1660,6 +1728,11 @@ impl Observation {
                 .count() as u32,
             additional_combats: if game.active_player() == player {
                 game.state.turn.additional_combats.len() as u32
+            } else {
+                0
+            },
+            additional_end_steps: if game.active_player() == player {
+                game.state.turn.additional_end_steps
             } else {
                 0
             },
@@ -1923,16 +1996,13 @@ impl Observation {
             dealt_damage_this_turn: permanent.damage_history.taken_this_turn(),
             attacked_this_turn: game.state.turn.attack_count(permanent.object) > 0,
             entered_this_turn: permanent.entered_this_turn(game.state.turn.turn_number),
-            combat_damage_to_players: if game.state.turn.damage_pairs.is_empty() {
-                Vec::new()
-            } else {
-                game.state
-                    .turn
-                    .damage_pairs
-                    .combat_players(permanent.object)
-                    .map(|p| p.0)
-                    .collect()
-            },
+            combat_damage_to_players: game
+                .state
+                .turn
+                .combat_players(permanent.object)
+                .into_iter()
+                .map(|p| p.0)
+                .collect(),
             damaged_permanents: if game.state.turn.damage_pairs.is_empty() {
                 Vec::new()
             } else {
@@ -1947,6 +2017,18 @@ impl Observation {
                     .collect();
                 targets.sort_unstable();
                 targets
+            },
+            crewed_vehicles: {
+                let mut vehicles: Vec<_> = game
+                    .state
+                    .turn
+                    .crewed_vehicles(permanent.object)
+                    .filter_map(|vehicle| game.state.permanent_of(vehicle))
+                    .filter_map(|id| game.state.permanents[id].as_ref())
+                    .map(|vehicle| vehicle.id.0 as i32)
+                    .collect();
+                vehicles.sort_unstable();
+                vehicles
             },
             ability_resolutions: if game.state.turn.ability_resolutions_this_turn.is_empty() {
                 Vec::new()
@@ -2120,8 +2202,8 @@ impl Observation {
                 StackObject::ActivatedAbility(a) => game
                     .state
                     .turn
-                    .damage_pairs
                     .combat_players(a.source_object())
+                    .into_iter()
                     .map(|p| p.0)
                     .collect(),
                 _ => Vec::new(),
@@ -2570,7 +2652,8 @@ impl Observation {
         }
     }
 
-    fn action_option(game: &Game, action: &Action, agent_player: PlayerId) -> ActionOption {
+    fn action_option(visible: &VisibleObjects<'_>, action: &Action) -> ActionOption {
+        let game = visible.game;
         let (name_index, name_definition, name_group, name_group_artifact_only) = match (
             action,
             game.state.suspended_decision.as_ref().map(|s| &s.decision),
@@ -2622,7 +2705,7 @@ impl Observation {
             quota_type,
             play_route,
             description: game.action_description(action),
-            continuation_index: game.trigger_action_frame(action, agent_player),
+            continuation_index: game.trigger_action_frame(action, visible.viewer),
             action_type: action.action_type(),
             pays_directly: matches!(action, Action::WaterbendTap { .. }),
             is_mana_ability: match action {
@@ -2645,7 +2728,7 @@ impl Observation {
                 }
                 _ => None,
             },
-            focus: Self::action_focus(game, action)
+            focus: Self::action_focus(visible, action)
                 .into_iter()
                 .map(|id| id.0 as i32)
                 .collect(),
@@ -2663,15 +2746,16 @@ impl Observation {
         }
     }
 
-    pub(crate) fn action_focus(game: &Game, action: &Action) -> Vec<PublicId> {
+    pub(crate) fn action_focus(visible: &VisibleObjects<'_>, action: &Action) -> Vec<PublicId> {
+        let game = visible.game;
         match action {
-            Action::ChooseTrigger { trigger_id, player } => game
+            Action::ChooseTrigger { trigger_id, .. } => game
                 .state
                 .trigger_placement
                 .as_ref()
                 .and_then(|p| p.remaining.iter().find(|t| t.id == *trigger_id))
                 .and_then(|t| t.source_ref())
-                .and_then(|r| game.visible_reference(r, *player).object)
+                .and_then(|object| visible.reference(object).object)
                 .map(|id| vec![PublicId(id as u32)])
                 .unwrap_or_default(),
             Action::PlayLand { object, .. } | Action::CastSpell { object, .. }
@@ -2776,20 +2860,21 @@ impl Observation {
                 crate::state::target::Target::StackAbility(id) => vec![*id],
             },
             Action::Decline { .. } | Action::PayCost { .. } | Action::ChooseMode { .. } => {
-                match (
-                    action,
-                    game.state.suspended_decision.as_ref().map(|s| &s.decision),
-                ) {
+                let suspended = game.state.suspended_decision.as_ref();
+                let entry_focus = |object: Option<ObjectId>| {
+                    object
+                        .and_then(|object| visible.focus_id(object))
+                        .into_iter()
+                        .collect()
+                };
+                match (action, suspended.map(|s| &s.decision)) {
                     (
                         Action::ChooseMode { mode, .. },
                         Some(Decision::OrderReplacement { candidates, .. }),
                     ) => {
-                        let viewer = game.decision_controller(action.player());
                         return candidates
                             .get(*mode)
-                            .and_then(|candidate| {
-                                game.visible_reference(candidate.source(), viewer).object
-                            })
+                            .and_then(|candidate| visible.reference(candidate.source()).object)
                             .map(|id| PublicId(id as u32))
                             .into_iter()
                             .collect();
@@ -2803,21 +2888,15 @@ impl Observation {
                                 ..
                             },
                         ),
-                    ) => {
-                        return question
-                            .object
-                            .map(|object| vec![game.state.entry_object(object).id])
-                            .unwrap_or_default()
-                    }
+                    ) => return entry_focus(question.object),
                     (
                         Action::ChooseMode { mode, .. },
                         Some(Decision::OrderEntryChoices { questions, .. }),
                     ) => {
-                        return questions
-                            .get(*mode)
-                            .map(|q| game.state.entry_object(q.entrant()).id)
-                            .into_iter()
-                            .collect()
+                        return entry_focus(questions.get(*mode).map(|question| question.entrant()))
+                    }
+                    (Action::Decline { .. }, Some(Decision::EnterAsCopy { object_id, .. })) => {
+                        return entry_focus(Some(*object_id))
                     }
                     (
                         Action::ChooseMode { .. },
@@ -2840,101 +2919,10 @@ impl Observation {
                     }
                     _ => {}
                 }
-                // Other decisions focus the resolving or cast object's card.
-                let object_id = game
-                    .state
-                    .suspended_decision
-                    .as_ref()
-                    .and_then(|suspended| suspended.frame.source())
-                    .or(match &game.pending_choice {
-                        Some(crate::flow::game::PendingChoice::DivideAmongTargets {
-                            spell,
-                            ..
-                        }) => game.target_object(spell.targets[spell.target_shares.len()]),
-                        Some(crate::flow::game::PendingChoice::SpellMode {
-                            object: object_id,
-                            ..
-                        })
-                        | Some(crate::flow::game::PendingChoice::AnnounceHybrid {
-                            object: object_id,
-                            ..
-                        })
-                        | Some(crate::flow::game::PendingChoice::AdditionalCost {
-                            object: object_id,
-                            ..
-                        })
-                        | Some(crate::flow::game::PendingChoice::KickerChoice {
-                            object: object_id,
-                            ..
-                        })
-                        | Some(crate::flow::game::PendingChoice::AnnounceX {
-                            object: object_id,
-                            ..
-                        })
-                        | Some(crate::flow::game::PendingChoice::ChooseTargets {
-                            targeting:
-                                crate::flow::game::SpellTargeting {
-                                    object: object_id, ..
-                                },
-                            ..
-                        }) => Some(*object_id),
-                        Some(crate::flow::game::PendingChoice::DivideAmount {
-                            slots,
-                            next,
-                            parent,
-                            ..
-                        }) => match parent.chosen().get(slots[*next]).copied() {
-                            Some(Target::Permanent(id)) => {
-                                game.state.permanents[id].as_ref().map(|perm| perm.object)
-                            }
-                            Some(Target::StackSpell(object) | Target::GraveyardCard(object)) => {
-                                Some(object)
-                            }
-                            _ => None,
-                        },
-                        Some(crate::flow::game::PendingChoice::ActivatedTarget(
-                            crate::flow::game::ActivatedTargeting {
-                                source: crate::flow::game::ActivationSource::Card(card),
-                                ..
-                            },
-                        )) => Some(game.state.object_of(*card)),
-                        Some(crate::flow::game::PendingChoice::ActivatedTarget(
-                            crate::flow::game::ActivatedTargeting {
-                                source: crate::flow::game::ActivationSource::Permanent(permanent),
-                                ..
-                            },
-                        ))
-                        | Some(crate::flow::game::PendingChoice::ActivationX {
-                            permanent, ..
-                        }) => game.state.permanents[*permanent]
-                            .as_ref()
-                            .map(|perm| perm.object),
-                        // A sacrifice or plain mana step focuses nothing.
-                        Some(crate::flow::game::PendingChoice::Pay { payment, .. }) => {
-                            match &payment.owed[0] {
-                                crate::flow::payment::CostComponent::Sacrifice(..) => None,
-                                crate::flow::payment::CostComponent::Mana { .. }
-                                    if !payment.waterbends() =>
-                                {
-                                    None
-                                }
-                                // What a tap pays is about the permanent tapped.
-                                crate::flow::payment::CostComponent::TapPays { tapped, .. } => {
-                                    Some(*tapped)
-                                }
-                                // Which counter to remove is about the creature chosen.
-                                crate::flow::payment::CostComponent::RemoveCounters {
-                                    choosing_from: Some(object),
-                                    ..
-                                } => Some(*object),
-                                _ => game.payment_source_object(&payment.operation),
-                            }
-                        }
-                        None => None,
-                    });
-                object_id
-                    .map(|object_id| vec![game.observed_object_id(object_id)])
-                    .unwrap_or_default()
+                let source = suspended
+                    .and_then(|s| s.frame.source())
+                    .or_else(|| game.pending_choice.as_ref()?.focus_object(game));
+                visible.source_focus(source)
             }
         }
     }

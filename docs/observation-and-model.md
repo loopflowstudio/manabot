@@ -736,9 +736,23 @@ entry and completion contribute to the exact state digest.
 Stack references address a specific occurrence, even when two abilities
 share a source or a nested spell sits above the resolving ability. Scene
 links the prompt to the resolving ability's stack entry, which links to its
-source. A pending target change
-records the subject, selected targets in order, and the next inherited target
-in its execution references. A departed appearance has no live row join.
+source. A pending target change records the subject, selected targets in order,
+and the next inherited target in its execution references. When an announced
+graveyard target leaves that zone, `Observation.stack_objects` omits the target.
+The v11 relation keeps the clause with `reference = 0`, and Scene binds the
+clause to an anonymous node.
+
+For a decision about its source, `action_space.focus` and source-backed
+`action.focus` name the source while the chooser can see it. A live resolution
+payment uses the permanent's `object_id`, and a face-down permanent uses its
+alias. If the source leaves view, focus names the innermost resolving ability
+or is empty when there is none. For example, when a sacrificed Food token's ability
+pauses for a choice, `action_focus` indexes the ability's stack row (CR 113.7a).
+
+Each replacement-order option focuses its own visible replacement source.
+Entry choices focus the visible entrant. Both yield empty focus when their
+respective object is hidden or absent. Player control uses the chooser's view
+for all of these references.
 
 Turn-level state is always present in `player_turn_state` and
 `card_turn_state` (including life lost this turn, spells cast this turn,
@@ -756,7 +770,12 @@ including an ability whose cost is still being paid. The
 702.6a) put on the stack this turn; the first one may be free under Kíli the
 Resourceful. The `max_attack_batch_power` column holds the greatest total power
 a seat has declared as attackers at once this turn, so a policy can tell whether
-Desert Were-Worm's first 12-power attack has already happened. The model appends each seat's
+Desert Were-Worm's first 12-power attack has already happened. The
+`combat_phases` and `end_steps` columns count the combat phases and end steps
+begun during that seat's turn; skipped ones never begin (CR 500.11). With the
+`additional_end_steps` player column beside `additional_combats`, they show
+whether Genji Glove's and Y'shtola Rhul's first-of-turn conditions still
+hold. The model appends each seat's
 `player_turn_state` row to its player row and each `card_turn_state` value to
 its card row before embedding them.
 

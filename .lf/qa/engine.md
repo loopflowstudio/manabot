@@ -199,6 +199,15 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   base wheel unzipped to `.runs/base-site` with `PYTHONPATH` as the control:
   in MTG-486, 100 games took about 2 s per engine, with 625 self-exiles on base
   and 0 after the fix.
+- Deathtouch SBAs (CR 704.5h): use Fynn, the Fangbearer and Bite Down to
+  put 1 damage on a Gray Ogre protected by The Walls of Ba Sing Se. After
+  Disenchant destroys the Walls, the Ogre must still have 1 damage and
+  remain on the battlefield. To isolate fresh deathtouch on a second hit,
+  use a creature whose toughness exceeds both hits combined, as in
+  `cr_704_5h_deathtouch_record_expires_at_the_sba_check`. When pairing
+  runs, hash both seats' `toJSON()` separately from `state_digest()` so a
+  change in internal damage history can be distinguished from a changed
+  decision.
 - Intervening-if triggers that read their triggering object (`Except::Triggering`):
   force the trigger's source, the other permanents and Goblin Firebomb (flash
   artifact, `{7}, {T}, sacrifice: destroy target permanent`) onto the battlefield
@@ -235,6 +244,17 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   about 150 s. `GameSnapshot.from_replay_json(env.snapshot().to_replay_json())
   .restore()` with an inherited trigger on the stack should keep
   `state_digest()` through 40 more paired steps.
+- Pending abilities after their target leaves (CR 608.2b): `skip_trivial`
+  resolves straight through the state unless the chooser keeps a real
+  choice. With Boiling Rock Rioter and three `token.ally` tokens on the
+  battlefield and two Gray Ogres in graveyards (`move_to_battlefield` then
+  `move_permanent(id, "graveyard")`), activate twice at the same Ogre and
+  pass once. The hero then holds priority with one activation pending,
+  the spare Ally and the other Ogre keep the offer, and both viewers'
+  `stack_objects[].targets` are empty while the LLM text reads
+  `targets clause 1: unavailable or expired object`. Scene
+  (`managym._managym._scene(env)`) has hashed labels and no word text from
+  Python; rely on `scene::tests` for its joins.
 - `tests/env/test_skip_forced_decisions.py::test_no_runner_turns_skipping_off`
   greps every `.rs`/`.py` line under `managym/src`, `manabot`, `academy`,
   `scripts` and `experiments` for `skip_trivial=false`/`False`, comments
@@ -412,6 +432,15 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   while the opponent is casting or activating. Rust tests in
   `managym/tests/rules/hypothesize_decklist.rs` cover `InfeasibleHypothesis`
   and `SamplingExhausted` with foretell and retained selections.
+- For suspended decisions, use `manabot.verify.choice_inputs.encode(obs,
+  ObservationSpace())` to check that each offer's `action_focus` records are
+  nonnegative up to its focus length. The encoder includes looked-at cards,
+  sideboard candidates and stack objects. Compare the same seeded decisions
+  on branch and base debug wheels. Record focus IDs, the observation JSON
+  with focus removed, and `env.semantic_decision_frame_json()`. At each
+  changed focus, check the source's zone and the ability's stack row.
+  Run each wheel with `uv run --no-sync python -I` and put the extracted
+  site directory first on `sys.path`, followed by the checkout.
 - Continuation frames and effect-execution tokens (`agent/effect_execution.rs`,
   `agent/continuation.rs`, `decision_context.rs`): the readers are the policy
   encoder, `capture_decision` → `manabot.semantic.text_observation.render_decision`
@@ -726,3 +755,72 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   seeded random games of those cards (Hill Giant vs Wall of Tears/Llanowar
   Elves, Tetsuko vs Elves) plus the authored setups, hashing `obs.toJSON()`
   against the merge-base extension, reach blockers in ~10% of decisions.
+- Prepare spells and their copies in a real game: hero 30 Mountain / 15 Fork /
+  15 Goblin Glasswright vs 40 Mountain, `Env(seed=3)`. Name offers from
+  `action.focus` through card, permanent and `stack_object_id` names
+  (`action.description` is `None`), and default to the pass offer. Hold Craft with Pride
+  until five Mountains are in play, so a Fork can answer the copy after the first Fork
+  resolves (with less mana, forced passes resolve it unseen). Write
+  `env.snapshot().to_replay_json()` there to show the stack in
+  `managym academy replay` (via `.venv/bin/python -c 'import managym.cli…'`
+  when the console script is absent).
+- Prepared designations and phasing (`Modification::Prepared`, `phase_in`,
+  `remove_prepared_copy`): both seats play 24 basics (6/5/4/5/4), 4 Teferi's
+  Protection and 4 each of Goblin Glasswright, Spellbook Seeker, Studious
+  First-Year, Emergency Phytomedic, Pyre Rhymer, Hallway Heckler and Campus
+  Composer, casting 70% of the time, alternating manual/auto payment. At each
+  decision, for both viewers, a prepared, phased-in permanent has exactly one
+  exile card with a `prepared` cast permission whose `source_permanent_id` is
+  its `id`; a phased-out or unprepared one has none. Also call `ActorCritic.prepare`,
+  `SceneSpace().decision_rows` and `capture_text_decision(env)` on each
+  decision: the text agent's closed tables (`effect_phrase`, delayed-event
+  codes) reject a new record name or code. On a debug wheel, 300 games (about
+  550 prepared phase-ins) took about six minutes with text capture.
+- Delayed triggers that watch one object (earthbend's return, CR 400.7,
+  603.7c): use the public `Permanent.object_id` and `Card.id` to correlate a
+  visible physical card across zones. Check `Permanent.id` separately for a
+  fresh battlefield appearance. A land that dies or is exiled returns tapped
+  and unanimated only if it stays where the trigger expects it. With
+  `skip_trivial`, one `env.step` can include the next untap step, so compare
+  `turn.turn_number` before treating an untapped land as a bad return. For the
+  second move, use Boiling Rock Rioter to exile the dead land in response to
+  the return trigger. The land stays in exile.
+- Layer 6 keyword grants and removals (`flow/layers.rs` timestamps, CR 613.7):
+  both seats play 9 Island, 6 Forest, 3 Mountain, 4 Colossus Hammer, 4 Rune of
+  Flight, 4 Emerald Charm, 3 Goldvein Pick, 4 Wind Drake and 3 Gray Ogre with
+  `mana_payment=("auto", "auto")`, choosing a random non-pass offer 85% of the
+  time through `capture_text_decision`. At every decision check that both
+  viewers report the same `characteristics.keywords.flying` per permanent id,
+  that `serialize_observation` keywords agree, and that a Hammer-equipped
+  creature flies when every Hammer on it carries a Rune and no Emerald Charm
+  was cast that turn.
+  A newer Rune-less Hammer on the same creature correctly removes flying, and
+  a Rune on its Goldvein Pick correctly restores it. Re-equips
+  (`Permanent.timestamp` not `None`) occur in most games. Pair digests of
+  `capture_json` against the merge-base wheel. The directed Rust fixtures
+  separately cover reversed slot order and temporary copies.
+  To show it in Academy, save `env.snapshot().to_replay_json()` at a re-equipped
+  Hammer+Rune position and open it with `managym academy replay`; the creature
+  shows a "Flying" badge.
+- Target provenance (announced slots, clauses, divided amounts, copies,
+  counters; `flow/targeting.rs`, `retarget.rs`, `resolution.rs`): build the
+  focus pool from the wheel itself, the eligible `content_pool("world")` cards
+  whose `card_definitions_json()` entry contains `ClauseTarget`, `division`,
+  `"Counter"`, `Except`, `TargetCreaturesDealPowerDamageToLastTarget`,
+  `TargetOwner`, `*ByEarlier`/`*ToEarlier`, `DistinctFromEarlier`,
+  `CopySpell` or `AllTargets` (61 at MTG-601), plus Solstice Revelations and
+  It'll Quench Ya!. Pair release wheels on seeded games, five of each basic
+  plus 3 copies of 12 sampled focus cards, 85% land/cast/activate and decline
+  half the declinable choices; 2,000 games per engine took about 40 s with two
+  processes. Count coverage from the chosen cast/activate action's `focus`
+  ids, not `stack_objects`: `skip_trivial` resolves most spells with no
+  decision while they are on the stack. Decks over 60 cards hit
+  `ObservationCapacity` in `encode_observation_batch`; skip those encodes
+  rather than reading them as engine errors. For an encoding pass, use 24 basics
+  instead of 25 to keep those decks at 60 cards.
+  For resolution casts (CR 608.2g/m), put four Mountains on the battlefield and
+  Solstice Revelations in hand with Quench in the caster's library: the free cast
+  is a `LookAndSelect` `SelectCard` offer and the lone target, the still-
+  resolving Solstice, is skipped as trivial. Quench must end in the graveyard
+  with Solstice in the graveyard (or exile after Flashback, with eight
+  Mountains).
