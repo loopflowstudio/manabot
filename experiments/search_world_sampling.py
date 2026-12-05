@@ -412,7 +412,7 @@ def search(
         elapsed,
         len(worlds),
         len(hand_mass),
-        1 / np.dot(weights, weights),
+        float(1 / np.dot(weights, weights)),
         1 / sum(w * w for w in hand_mass.values()),
         survivors,
         zero_likelihoods,

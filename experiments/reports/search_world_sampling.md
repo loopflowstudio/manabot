@@ -2,7 +2,7 @@
 
 Would a different distribution of hands or library orders improve a frozen policy's game score at the same mean decision time? This finding compares each change head-to-head with its own physical-deal mirror incumbent on held-out TLA trophy pools. The strongest confound is that replacing duplicate hands also replaces independent future draws, and an expensive sampler can afford fewer worlds. We first measure the estimators on identical positions, then play fresh four-game blocks at calibrated budgets. The cumulative Etude ceiling is **USD 15**, including setup, retries and any replication. Width 64 runs on the free mini-r2. The unit of inference is the deal for this checkpoint.
 
-**Calibration queued.** Etude accepted four deal blocks on the owned `mini-r2` pool after the search and inference prerequisites merged. No matched world counts or head-to-head scores are available yet.
+**Calibration requires a retry.** Four games replayed successfully, but Etude refused their decision table. No calibration measurements or head-to-head scores were delivered.
 
 ## Question
 
@@ -50,7 +50,7 @@ Earlier uniform mirror search gained 12.5–17.4 points against a raw w13 policy
 
 ## Results
 
-Calibration run `search_world_sampling/evals-837b52be8046` is waiting for the owned worker. The four Etude matches each contain four crossed games. All six search modes use the same raw-policy trajectory within each game.
+Calibration run `search_world_sampling/evals-837b52be8046` stopped at its first delivery, deal 201. The four Etude matches each contain four crossed games. All six search modes use the same raw-policy trajectory within each game.
 
 | Stage | Intended deals | Completed blocks | Planned games |
 | --- | --- | ---: | ---: |
@@ -68,7 +68,7 @@ World counts, timing ratios, estimator variances and paired scores await calibra
 
 | Stage | Commit | Etude run ID | Machine | Launcher cost |
 | --- | --- | --- | --- | ---: |
-| Calibration | `778a1e37b00af0ccd4167646e50ad3941c0ee269` | `search_world_sampling/evals-837b52be8046` | mini-r2 (owned), queued | $0.00 |
+| Calibration | `778a1e37b00af0ccd4167646e50ad3941c0ee269` | `search_world_sampling/evals-837b52be8046` | mini-r2 (owned), failed | $0.00 |
 
 ### Before the prerequisite merges (2026-12-04)
 
@@ -93,3 +93,5 @@ World counts, timing ratios, estimator variances and paired scores await calibra
 - **2026-12-04:** Structured the report into the standard reader-first finding format (question, method, results, what they support, recommendation, caveats, closing appendix), re-verified zero Etude runs (`$0.00` spent) and open prerequisite PRs #723 and #736, and left [`experiments/ledger.tsv`](../ledger.tsv) unchanged because unrun levers carry no verdict.
 
 - **2026-12-04:** After syncing PRs #723 and #736, all required symbols imported and Etude validated four calibration matches. The worker installs the MLX extra. Etude queued calibration behind other work on the owned pool under the stored USD 15 ceiling.
+
+- **2026-12-04, calibration delivery fix.** Etude refused a NumPy scalar in `decisions.ess` after the first four-leg block. The worker now emits a Python float, checked with Etude’s table validator. All four records for seed 41101 replay to completion (164, 240, 178 and 146 Commands) and are published under `experiments/data/search_world_sampling/evals-837b52be8046`. [MTG-739](loopflow://manabot/task/MTG-739)
