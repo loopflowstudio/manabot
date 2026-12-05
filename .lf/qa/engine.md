@@ -587,6 +587,21 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   with `== managym.ActionEnum.PRIORITY_CAST_SPELL`. Use the
   [diff verifier's dev build](../../docs/development.md#verify-a-diff-locally)
   to exercise the debug vocabulary check from Python.
+- Cost modifications (`flow/cost_modification.rs`, `CostModification` statics
+  and ability `cost_modifications`): list the cards that carry them from the
+  wheel itself, `json.loads(managym.card_definitions_json())` entries whose
+  JSON contains `CostModification`, `cost_modifications` or `power_up`
+  (64 at MTG-757). Pair seeded random games on the branch and its merge base:
+  5 of each basic plus 3 copies of 12 sampled cost cards per seat, every fourth
+  seed an authored setup, alternating `mana_payment` manual/auto, hashing
+  `obs.toJSON()` per decision. 1,200 games per engine took about two minutes
+  with two processes each and cast 60 of the 64 cards. Manual payment is the
+  sensitive half: an opponent's Kíli the Resourceful made the payment profile
+  read turn history, so Voldaren Estate's pay-1-life mana ability turned the
+  payment coupled and the branch offered every land toward a {R} spell. A
+  diverging game shows up as different `tap_for_mana` offers in
+  `env.decision()`; rebuild the board with `scenario_force_battlefield` for
+  both seats to isolate the source.
 - Play-from-another-zone permissions (`flow/cast_permission.rs`, `play.rs`):
   play random seeded games of one copy each of the permission cards named in
   `.lf/scratch/mtg-726-parity/play_permission_parity.rs` (plus seven of each

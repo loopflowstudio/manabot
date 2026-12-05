@@ -1,98 +1,79 @@
-<h1>MTG-734 QA: Academy after the protocol retirements</h1>
+<h1>MTG-757 QA: every cost modification through one fold</h1>
 
-<p>The people this is for: Academy players and researchers who play, watch, replay and analyse games, including
-everyone with games saved before this change. QA rebuilt the release extension from HEAD
-(<code data-no-check>778bce4829</code>; compress had changed <code>decision_surface.rs</code> and
-<code>decision.rs</code> after the last build), installed it atomically, built the static SPA, and drove the real
-server (<code>.venv/bin/python -m uvicorn managym.academy.server:app</code> + <code>npm run preview</code>) in
-Chromium with Playwright. The base engine (<code data-no-check>df32d944ee</code>) was built in a detached worktree
-to record games in the old trace format. Nothing broke within the change's scope; no product code was changed.</p>
+<p>The people this is for: anyone playing or training against cards that change costs — Thalia's tax, Ghalta's
+and Tolarian Terror's self-reductions, Training Grounds, Dwarven Mauler, Kíli's free first equip, Carth's loyalty
+adjustment and the rest. The promise is that none of them notice: same offers, same payments, same games. QA built
+release wheels of the branch and of its merge base (<code data-no-check>60c5947856</code>) and played the same
+seeded games on both through the installed Python engine (<code>managym.Env</code>), with both automatic and manual
+mana payment. One real regression turned up in manual payment and is fixed here.</p>
 
-<h2>1. Fresh player: Deal &amp; Play, leave, come back, finish</h2>
-<p>Fresh profile, <code>/?setup=1</code>, imported <code>20 Mountain / 40 Lightning Bolt</code> against
-<code>40 Plains</code>, Passive, automatic payment, <b>Deal &amp; Play</b>. Eight decisions, close the browser, reopen
-<code>/</code> in the same profile: it returned to the pending decision and played on to game over (the driver
-Bolted its own face, so You lost, 21 damage taken; the game record is honest about it).</p>
-<img src="qa/play-start.png" alt="Opening decisions of the fresh game" />
-<p>What the browser saw on <code>/ws/play</code> (real frames captured by Playwright):</p>
-<pre>observation keys: decision_group, game, mirror, mirror_retry, open_hand, opponent, opponent_label,
-                  recovery, setup, type, work          (no top-level data / frame / actions)
-command_outcome.update keys: base_revision, frame, presentation, receipt[, boards, auto_passed]
-sent: new_game ×1, command ×8 (then resume ×1, command ×10) — never "action"</pre>
-<p>Each Command gets two <code>command_outcome</code> messages with the same receipt: the early commitment
-(<code>work.state: running</code>) and the settled reply (<code>complete</code>). That is the documented envelope,
-not a duplicate.</p>
-<p>The saved row (<code>attempts.trace_json</code>, 30 events, 255,544 bytes):</p>
-<pre>keys: config, end_reason, events, final_observation, frame_identity, mana_floats, mana_payment,
-      presentation_tracks, timestamp, winner        (no canonical_replay)
-event keys: action, …, decision, observation, …    (no per-event presentation)
-decision keys: command, frame, presentation_cursor, source
-decision.frame: protocol, frame_hash, status, prompt, offers, winner, action_space, stops, deck_names
-               (no projection — it is the event's observation)
-presentation_tracks: {"0": 59, "1": 59}</pre>
+<h2>1. Which cards to play</h2>
+<p>The wheel itself lists the cards: every entry of <code>managym.card_definitions_json()</code> whose JSON mentions
+<code>CostModification</code>, <code>cost_modifications</code> or <code>power_up</code>, plus the authoring-site names
+— 64 cards, all admitted to decks. Each game deals two decks of 5 of each basic plus 3 copies of 12 sampled cost
+cards; every fourth seed plays an authored setup (<code>elemental-world-v2</code>,
+<code>ur-lessons-vs-gw-allies</code>) instead. Even seeds pay mana manually, odd seeds automatically; actions are
+<code>random.Random(seed).randrange(env.action_count())</code>, and each decision's <code>obs.toJSON()</code> is
+hashed. A 300-game sample on the branch cast 60 of the 64 cards (the rest are three lands that are played, not cast,
+and Aang, whose cost the random decks rarely reach).</p>
 
-<h2>2. Returning player: games saved by the base build</h2>
-<p>On the base build: one finished game (31 events) and one left mid-game after 6 decisions. Their rows hold
-<code>canonical_replay</code> and per-event presentation; the finished one is <b>3,628,206 bytes</b> for 31
-events (this branch: 255,544 bytes for 30). This branch then served the same traces directory.</p>
-<ul>
-  <li><b>History</b> lists both; the unfinished one is resumable.</li>
-  <li><b>Replay</b> of the finished legacy game opens and steps (status "Finished · You wins"); no
-  "Try another line" or "Reveal plans" anywhere.</li>
-  <li><b>Analyse with…</b> the hosted policy (Manabot · TLA Trophies u1000), then <b>See its line</b>: one
-  play-out to the end of the next turn, then <b>Return to the game</b>.</li>
-  <li><b>Play on from here</b> (<code>/?played_from=…&amp;event=9</code> → <b>Start</b>) opens a new game at the
-  same position: Turn 3 main, Passive at 17, Cast Lightning Bolt / Pass offered.</li>
-  <li><b>Resume</b> the unfinished legacy game (<code>/?game=…</code>, fresh browser): its old history is shown,
-  three more decisions play.</li>
-</ul>
+<h2>2. First pass: 22 of 1,200 games diverged</h2>
+<pre>games 1200 identical 1178 differ 22
+(20022, 2, 519, 522, None, None)   seed, kind, base steps, branch steps, errors
+(20038, 2, 229, 230, None, None)
+(20080, 0, 255, 501, None, None) …</pre>
+<p>All 22 were manual-payment seeds with cost-card decks. Seed 20038 diverged at decision 38: the hero casts
+Dwarven Mauler (<code>{R}</code>) with Forest, Mountain and Voldaren Estate untapped.</p>
 <lf-component name="before-after">
-  <img slot="before" src="qa/legacy-line.png" alt="See its line on a legacy game" />
-  <img slot="after" src="qa/legacy-playon.png" alt="Play on from here on a legacy game" />
+<div slot="before"><p>Base offers</p><pre>Activate Voldaren Estate
+Tap Mountain for {R}
+Pay cost</pre></div>
+<div slot="after"><p>Branch offers</p><pre>Activate Voldaren Estate
+Tap Forest for {G}
+Tap Mountain for {R}
+Tap Voldaren Estate for {C}
+Pay cost</pre></div>
 </lf-component>
-<img src="qa/legacy-resume.png" alt="Legacy game resumed on the branch with its old history" />
-<p>What the rows did:</p>
-<pre>id                       status     events  bytes      canonical_replay  presentation_tracks
-daJPHi7vzEtt1N6fOWiVSw   completed  31      3,628,206  True              False   ← read only, untouched
-dUtfLGIj_ojckPEhXm7REw   active     17        135,614  False             True    ← was 143,523 / 11 events
-A9CYgQkxSe9Afu5zIr3kjA   active      9        584,173  False             True    ← Play on from here</pre>
-<p>Reading never rewrote a row; the first save after resuming rewrote the old row once in the new shape.</p>
+<p>The opponent controlled Kíli the Resourceful. A constructed board isolated it: with the opponent's Kíli the branch
+offered every land, and without Kíli it matched the base. A plain Gray Ogre showed the same split: the base
+auto-paid the forced three-land payment, while the branch asked for each tap.</p>
+<pre>               base                                          branch
+opp Kili       ['Activate Voldaren Estate', 'Tap Mountain…'] ['Activate…', 'Tap Forest…', 'Tap Mountain…', 'Tap Voldaren Estate…']
+Ogre opp Kili  ['Play Plains', 'Pass priority']               ['Tap Forest…', 'Tap Mountain…', 'Tap Voldaren Estate…', 'Pay cost']
+opp Mauler / opp Training Grounds / no opponent card: identical</pre>
 
-<h2>3. Watch</h2>
-<p><code>/?watch=1</code> → <b>Start watching</b> (Heuristic UR Lessons vs Manabot GW Allies), 25 presses of
-Next. Only <code>GET/POST /api/watch/setups/{handle}</code>, <code>POST /api/watch/{id}/step</code> and
-<code>/api/traces/{id}/positions/{key}</code> were called, all 200, no page errors.</p>
-<img src="qa/watch.png" alt="Watch at position 17 of 19" />
+<h2>3. Cause and fix</h2>
+<p>Kíli's free first equip used to be its own static, which the payment profile marked only as
+<code>writes_non_pt</code>. On the branch it is a <code>CostModification</code> gated by
+<code>Condition::not(this_turn_at_least(You, EquipActivations, 1))</code>. The profile fed that condition into its
+read set. <code>TurnHistory</code> marks <code>reads.history</code>, and a life-paying mana ability (Voldaren Estate's
+Blood-for-mana ability) then counts as one that mutates what the board reads. Manual payment therefore switched to
+the coupled planner, which offers every source. An equip ability is never a mana ability, so nothing a mana payment
+does can change an equip modifier's price or gate. The profile now keeps <code>writes_non_pt</code> for equip
+modifiers, as on <code>main</code>, and reads conditions and amounts only for non-equip activation modifiers,
+which can price a mana ability's fee.</p>
+<lf-diff path="managym/src/flow/mana/profile.rs"></lf-diff>
+<p>The regression test builds that board in Rust and requires the Mountain to be the only tap offered. It fails
+without the fix (<code>left: [PermanentId(0), PermanentId(1), PermanentId(2)]</code>) and passes with it.</p>
+<lf-diff path="managym/src/flow/mana/tests/manual_payment.rs"></lf-diff>
 
-<h2>4. The wire and the retired routes</h2>
-<pre>GET /api/advice → 404        POST /api/advice → 404       POST /api/watch → 404
-GET /api/traces/x → 404      GET /api/traces/x/decisions → 404
-POST /api/study-attempts/x/reveal → 404                   GET /api/watch/x/decisions/0 → 404
-@app routes remaining: 24 HTTP + /ws/play
-
-/ws/play {"type":"action"}             → control_error unsupported_message
-command, expected_revision + 7         → rejected stale_revision, recovery.frame present
-command with answers [{"x":1}]         → control_error invalid_message
-command                                 → accepted
-same command again                      → duplicate, recovery.frame present</pre>
-<p>The drift gate (<code>tests/academy/test_academy_drift_gates.py</code>) passes, and fails as it should when a
-throwaway <code>@app.get("/api/qa-orphan")</code> is appended:
-<code>AssertionError: Server routes without UI paths: [('get', '/api/qa-orphan')]</code> (reverted).</p>
+<h2>4. After the fix</h2>
+<pre>seeds 20000–21199   games 1200 identical 1200 differ 0   (226,065 steps, no errors on either engine)
+seeds 30000–31199   games 1200 identical 1200 differ 0   (221,582 steps, no errors)
+bench_steps (release): {"games":512,"steps":115897,"digest":3012881727928954212}   = perf/baseline.json</pre>
+<p>The engine's <code>flow::mana</code> tests, <code>rules_tests cr_601_2f</code> and <code>cr_602</code>, and the
+<code>hob</code> and <code>vow</code> card roots pass in debug with the fix.</p>
 
 <h2>What works, what wasn't reached, what's still wrong</h2>
-<p><b>Works:</b> fresh Play, leave-and-return, game over, History, Replay, analysis, See its line, Play on from
-here, Watch, and every one of those on games saved before this change. Live frames come once, under
-<code>recovery.frame</code> / <code>update.frame</code>.</p>
-<p><b>Not reached:</b> imported Arena/game files, Swap sides, Search opponents and grouped combat drafts were not
-driven this round (the change does not touch their code paths beyond the shared frame envelope, which every
-game above exercised). Watched games and opponent decisions have no fork now, as the plan states.</p>
-<p><b>Still wrong, worst first (both predate this branch):</b></p>
-<ol>
-  <li>Every Play on from here observation stores a ~55 KB <code>definition_names</code> map, so a 9-event forked
-  game is 584 KB (ordinary game: ~6 KB per observation). The base build does the same, at 1,179,056 bytes for
-  the same fork. Worth its own small Task.</li>
-  <li>Replay's status reads "Finished · You wins" (<code>academy/ui/src/routes/replay/+page.svelte:276</code>).</li>
-</ol>
-<p>A fresh browser opening an imported-deck game shows the opponent as "Closed decklist" while the tab that
-started it shows "Imported deck". That is the closed-decklist rule (<code>_deck_names_for</code>, unchanged here)
-seen without the starting tab's setup; noted, not a regression.</p>
+<ul>
+<li><b>Works:</b> 2,400 paired games over 64 cost-modifying cards and two authored setups give identical offers,
+payments and outcomes under both payment modes. The curated bench digest is unchanged.</li>
+<li><b>Not reached:</b> the TLA pool corpus (<code>experiments/data/mtg282/pools-v2/corpus.json</code>) is not on
+this machine, and fetching it was not attempted. The sweep reaches TLA's cost cards (Aang, Gran-Gran, Momo, Uncle
+Iroh, Waterbending Scroll) through the sampled decks instead. Academy's browser table was not driven: it reads the
+same native offers that the paired games compare.</li>
+<li><b>Still wrong:</b> nothing found after the fix. <code>reads.history</code> is coarse: any
+<code>TurnHistory</code> read couples a life-paying mana source to it. That is conservative, and only reached
+equip modifiers here, which the fix exempts. A future non-equip activation modifier gated on turn history would
+again prefer the coupled planner. That would also hold on <code>main</code>, and the offers stay legal.</li>
+</ul>

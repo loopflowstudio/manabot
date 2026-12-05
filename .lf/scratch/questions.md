@@ -1726,3 +1726,15 @@ the combined catalog through the updated recording path.
   with its session, so it has no recorded result. The verifier's own
   debug builds of the workspace, card crate and extension passed; CI
   repeats the workspace build.
+
+## MTG-757 QA
+
+- Paired 2,400 seeded games (64 cost-modifying cards, two authored setups,
+  manual and automatic payment) against merge base `60c5947856`. The first
+  pass found 22 manual-payment divergences: an opponent's Kíli made the
+  payment profile read turn history, so Voldaren Estate's life-paying mana
+  ability coupled the payment and every land was offered. Fixed in
+  `flow/mana/profile.rs` (equip modifiers keep only `writes_non_pt`, as on
+  `main`) with a regression test; both sweeps then matched 1,200/1,200.
+- `qa.page.html` now holds this Task's QA. MTG-734's screenshots under
+  `.lf/scratch/qa/` stay as they came from `main`.

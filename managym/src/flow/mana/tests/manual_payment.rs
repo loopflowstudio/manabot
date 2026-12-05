@@ -1609,3 +1609,51 @@ fn sacrificing_treasure_changes_battlefield_mana_conditions() {
     game.activate_mana_ability(player, treasure, 0).unwrap();
     assert!(!offers_mana(&game));
 }
+
+#[test]
+fn opposing_equip_alternative_leaves_life_paying_sources_on_the_pure_solver() {
+    let (payer, kili_owner) = (PlayerId(0), PlayerId(1));
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new(
+                "payer",
+                [
+                    ("Plains".into(), 36),
+                    ("Forest".into(), 1),
+                    ("Mountain".into(), 1),
+                    ("Voldaren Estate".into(), 1),
+                    ("Dwarven Mauler".into(), 1),
+                ]
+                .into(),
+            ),
+            PlayerConfig::new(
+                "opponent",
+                [("Plains".into(), 39), ("Kíli the Resourceful".into(), 1)].into(),
+            ),
+        ],
+        352,
+        false,
+    );
+    game.keep_opening_hands();
+    let mut lands = Vec::new();
+    for name in ["Forest", "Mountain", "Voldaren Estate"] {
+        lands.push(game.scenario_force_battlefield(payer, name, true).unwrap());
+    }
+    game.scenario_force_battlefield(kili_owner, "Kíli the Resourceful", true)
+        .unwrap();
+    cast_only_card(&mut game, payer, "Dwarven Mauler");
+
+    // Kíli prices only equip abilities, which no mana payment activates, so
+    // Voldaren Estate's life payment cannot change it; only the Mountain pays {R}.
+    let taps: Vec<_> = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::TapForMana { permanent, .. } => Some(*permanent),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(taps, vec![lands[1]]);
+}

@@ -91,14 +91,18 @@ impl BoardArithmeticProfile {
                 profile.writes_non_pt = true;
             }
             CostModification(modifier) => {
-                let CostSubject::Activated { source, .. } = &modifier.subject else {
+                let CostSubject::Activated { source, equip } = &modifier.subject else {
                     return None;
                 };
                 if matches!(modifier.change, CostChange::Loyalty(_)) {
                     return None;
                 }
-                reads.predicate(source);
-                reads.cost_modification(modifier);
+                // An equip ability is never a mana ability, so no payment
+                // step reads its price or the state that gates it.
+                if !equip {
+                    reads.predicate(source);
+                    reads.cost_modification(modifier);
+                }
                 profile.writes_non_pt = true;
             }
             HasActivatedAbilitiesOf { predicate, .. } => {
