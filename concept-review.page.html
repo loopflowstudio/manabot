@@ -1,0 +1,100 @@
+<h1>MTG-787 concept review: does the cross-set deck predictor's plan match how a player thinks about sets and archetypes?</h1>
+<p><strong>Area:</strong> the plan for one <code>OpponentDeckHypothesizer</code> trained across four Limited sets (<code>FDN</code>, <code>VOW</code>, <code>FRA</code>, <code>TLA</code>) with archetype readouts, and the offline experiment <code>E0</code> that asks whether three sets teach it a fourth. Setup served: one laptop running CPU tests and <code>--smoke</code>, one rented <code>colab-g4-s8</code> slot for the real run. This is a plan review; no code exists on the branch yet, so the fixes below are already written into <code>.lf/scratch/plan.md</code>.</p>
+<p><strong>Verdict:</strong> the model design is sound and buildable. Two things were wrong in a way that would have cost the experiment its answer: the control arm, and what "the archetype of a deck" is. Both are fixed in the plan. Nothing here is irreversible or clashes with existing published surfaces.</p>
+
+<h2>Domain concepts and where the plan puts them</h2>
+<table>
+<thead><tr><th>What a player tracks</th><th>Plan's type</th><th>Match?</th></tr></thead>
+<tbody>
+<tr><td>Which set this deck was drafted from</td><td><code>MemberFormat</code> (name, identity, keys), a <code>member</code> index, a <code>member_mask</code> row</td><td>Matches. Three spellings of one fact, but each lives at a different boundary (header, batch array, tensor). The index is only meaningful beside the names, so the saved buffer now stores names too.</td></tr>
+<tr><td>Which cards can be in it</td><td><code>capacities</code> and <code>member_mask</code></td><td>Two owners in the plan. Now one per arm: the multi-member model applies its own mask; the member-less arm gets capacities from one helper.</td></tr>
+<tr><td>How often each card shows up in that set</td><td>per-member <code>seen_copies [F, C]</code></td><td>Matches, and it is the part of the design that does the most work (see below).</td></tr>
+<tr><td>What kind of deck it is (colors, curve, creature count)</td><td><code>DeckStats</code> + <code>summarize</code></td><td>Matches. Format-invariant, computed from the card file.</td></tr>
+<tr><td>What kind of deck I think the opponent has, from what I've seen</td><td><code>infer_archetype</code></td><td><strong>Mismatch</strong>: planned around complete decks, where the answer is not a belief at all.</td></tr>
+<tr><td>B1 / color-only / B2</td><td><code>ArchetypeSettings(kind, prototypes)</code> with <code>M = 1</code> meaning "color only"</td><td><strong>Mismatch</strong>: three models in two kinds and a magic value.</td></tr>
+</tbody>
+</table>
+<p>No <code>## Review targets</code> existed in the plan (first review, before code).</p>
+
+<h2>Biggest mismatch: the control arm loses for a reason unrelated to the question</h2>
+<p><code>E0</code> asks whether format and archetype structure help predict decks in an unseen set. The plan measured every arm against <code>flat</code>, today's model run on the four-set union. But today's prior is normalized over everything the model has seen:</p>
+<lf-file path="manabot/backends/torch/deck_hypothesis.py" lines="412-418"></lf-file>
+<p>Train on the <code>29,690</code> decks of three sets and <code>seen_total_copies</code> is about <code>1.19M</code> with <code>alpha = 20</code>. Every card that exists only in <code>TLA</code> has zero copies, so all 342 of them share roughly <code>20 / 1.19M</code> of the prior, while the five basic lands, seen in all three sets, hold about 40%. That puts each unseen card on the order of ten nats below where it belongs, before the trunk says anything. I derived this from the formula; I did not run it. The Pass 1 smoke now reads <code>flat</code> against <code>Uniform</code> to confirm.</p>
+<lf-component name="before-after">
+<div slot="before">
+<p><strong>Plan as written</strong></p>
+<pre>flat      control
+format    + per-set prior + format vector
+color     format + color profile
+b1        format + 16 prototypes
+b2        format + color × 8 macro
+
+deltas: every arm vs flat
+headline: share of flat → native gap closed</pre>
+<p>Any arm with a per-set prior closes most of the gap. B1 and B2 both "work", and the table cannot say whether archetypes did anything.</p>
+</div>
+<div slot="after">
+<p><strong>Plan now</strong></p>
+<pre>flat      reference ("Pooled prior")
+format    CONTROL   ("Per-set prior")
+color     format + color profile
+b1        format + prototypes
+b2        format + color × macro
+
+deltas: archetype arms vs format
+headline: share of format → native gap closed
+format vs flat: reported once, as the cost
+                of the pooled prior</pre>
+<p>Same five trainings, same cost. The archetype question is isolated from the normalization fix.</p>
+</div>
+</lf-component>
+<p>One confound remains and is recorded rather than fixed: <code>format</code> changes the prior and adds the format vector together. Splitting them is a sixth arm, worth it only if <code>format → native</code> stays wide.</p>
+
+<h2>Second mismatch: a complete deck's archetype is arithmetic, not inference</h2>
+<p>The color and macro targets are computed from the full decklist by <code>summarize</code>. So for a complete deck the B2 "archetype" is a deterministic function of the input, and a model that outputs it is a learned copy of a table lookup. The plan had <code>infer_archetype</code> default to complete decks, tested it on one, scored its <code>R²</code> on them, and handed it to <code>E3</code> to label decks we construct ourselves.</p>
+<lf-component name="before-after">
+<div slot="before">
+<pre>infer_archetype(model, decks,
+                remaining=None)   # complete deck
+gate: full mono-red deck → red
+R²:   on complete decks
+E3:   cells from infer_archetype</pre>
+</div>
+<div slot="after">
+<pre>infer_archetype(model, known, remaining)
+gate: 8 revealed red cards, 32 unseen → red
+R²:   at each reveal count K
+E3:   color/macro cells from summarize();
+      model only for learned prototype ids</pre>
+</div>
+</lf-component>
+<p>This also means the archetype axis of <code>E3</code> does not depend on this PR for its color and macro cells, only for B1's learned prototypes.</p>
+
+<h2>Findings</h2>
+<lf-component name="decision" id="f1" title="Archetype arms are judged against the per-set-prior arm" recommendation="Fix here">
+<p><em>This work.</em> Applied to the plan. No extra compute.</p>
+</lf-component>
+<lf-component name="decision" id="f2" title="infer_archetype takes a partial deck; complete-deck profiles come from summarize" recommendation="Fix here">
+<p><em>This work.</em> Applied to the plan, including the gate test and the label-quality rows.</p>
+</lf-component>
+<lf-component name="decision" id="f3" title="ArchetypeSettings is color: bool + prototypes: int" recommendation="Fix here">
+<p><em>This work.</em> B1 is <code>(False, 16)</code>, color-only is <code>(True, 0)</code>, B2 is <code>(True, 8)</code>. One rule: prototypes explain the stats columns that color does not. This is written into checkpoint headers, so it is cheap to change only until the first <code>E0</code> checkpoint is published. Applied to the plan.</p>
+</lf-component>
+<lf-component name="decision" id="f4" title="Saved buffers carry member names beside member indices" recommendation="Fix here">
+<p><em>This work.</em> A reordered member list would otherwise re-label every buffered game silently. Applied to the plan.</p>
+</lf-component>
+<lf-component name="decision" id="f5" title="Say 'archetype readout', and fix where it reads and writes" recommendation="Fix here">
+<p><em>This work.</em> The plan called it a bottleneck, but the trunk keeps <code>h</code> and adds the readout back, so nothing is squeezed. If an archetype arm wins, the honest reading is "an auxiliary deck-shape loss with feedback helped". The plan now reads after <code>block1</code> and writes before <code>block2</code>, and uses the plainer name.</p>
+</lf-component>
+<lf-component name="decision" id="f6" title="A union-axis model cannot be played against yet" recommendation="File Task">
+<p><em>Separate outcome</em> (already Slice 6; no new Task needed). <code>LearnedDeckBelief</code> requires the model's keys to equal the game format's keys, and <code>DeckHypothesisModel</code> has no <code>member</code>. Slice 6 chooses between threading <code>member</code> through the protocol and a member-bound view on the member's own card axis. The second keeps five method signatures unchanged. Recorded as question 5.</p>
+</lf-component>
+<lf-component name="decision" id="f7" title="Single-format and multi-format keep two buffer shapes" recommendation="Drop">
+<p><em>Note.</em> <code>(C,)</code> versus <code>[F, C]</code> is a real split, kept because existing checkpoints and their identity digest must stay byte-identical. Unifying on <code>F = 1</code> would be cleaner in the forward pass and is not worth breaking stored identities for.</p>
+</lf-component>
+
+<h2>Open questions</h2>
+<ol>
+<li>Is one arm changing both the prior and the format vector acceptable for <code>E0</code>? Assumed yes, stated as a limit.</li>
+<li>For Slice 6: <code>member</code> on the protocol, or a member-bound view? Assumed neither is decided here.</li>
+</ol>
