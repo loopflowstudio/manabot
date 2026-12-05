@@ -214,3 +214,22 @@ The next concept review passes when:
 - **File Task — `#[ignore = "audit proposal: …"]` in `cr_608_resolution.rs`**
   has no Task; it will show up beside new witnesses under
   `--run-ignored only`. Outside this work.
+
+## Docs
+
+- `managym/README.md` (`### External-engine rules scenarios ledger`, lines 583–671):
+  written before implementation with the pinned tree links, row schema, guard
+  invocation and output, coverage/ignored-witness commands, and contributor
+  rules. Settled while writing:
+  - `(rule, engine, source_file, source_test)` sorts numerically on `rule` and
+    lexically on `engine` (`forge`, `phase`, `xmage`), `source_file`, and
+    `source_test`.
+  - The guard checks engine representation (each engine has at least one tested
+    row) rather than a hardcoded total row count so future scenarios can be
+    added without bumping a constant.
+  - `tested` rows may reference an existing `cards::<set>::<fn>` test via the
+    shared `referenced_test` helper when a card test already covers the
+    scenario; new tests for mined scenarios still go in
+    `tests/rules/cr_<section>_*.rs`.
+  - Pass 5 only needs to verify the README section still matches the
+    implemented guard and example rows.

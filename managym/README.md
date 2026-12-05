@@ -580,6 +580,96 @@ When adding or updating CR example tests:
   and `EXAMPLE_COUNT` in `tests/rules/cr_examples_ledger.rs` and classify every
   added example as `tested`, `needs`, or `out-of-scope` in the same change.
 
+### External-engine rules scenarios ledger
+
+The ledger tracks selected rules scenarios mined from the XMage, Forge and
+Phase test suites. External suites supply scenarios; the
+[Comprehensive Rules effective 2026-11-06](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
+and Oracle rulings decide every expected outcome (for example, CR 510.1c free
+combat damage assignment supersedes older blocker-order tests). Unlike the CR
+example ledger, this ledger is selective: an omitted external test was not
+chosen and is not a claim of coverage.
+[Scenario ledger](tests/fixtures/external_scenarios.jsonl) ·
+[XMage](https://github.com/magefree/mage/tree/2fa03deedc0950efa2a41563ea01c86823962524) ·
+[Forge](https://github.com/Card-Forge/forge/tree/068513f95dba4820cd02d9c7c96581559f364fda) ·
+[Phase](https://github.com/phase-rs/phase/tree/9afbeabdbb819761a01ea3b4b3267247befe4f8d)
+
+Run the ledger guard in debug from the repository root.
+
+```bash
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  --test rules_tests -E 'test(external_scenarios)' --test-threads 2
+```
+
+```text
+    PASS [   0.02s] managym::rules_tests rules::external_scenarios_ledger::external_scenarios_ledger_is_valid
+     Summary [   0.03s] 1 test run: 1 passed, 0 skipped
+```
+
+Each JSON line records `engine` (`xmage`, `forge`, or `phase`), `source_file`
+in that repository at the pinned revision, `source_test` copied verbatim from
+that file, the Comprehensive Rules subrule `rule`, a one-line `summary` of the
+rule behavior, and a `status`. Rows are unique on
+`(engine, source_file, source_test)` and sorted by
+`(rule, engine, source_file, source_test)` using numeric rule order and lexical
+order on the remaining fields.
+
+```json
+{"engine":"xmage","source_file":"Mage.Tests/src/test/java/org/mage/test/combat/FirstStrikeTest.java","source_test":"firstStrikeLostMidCombat","rule":"702.7c","status":"tested","test":"rules::cr_702_keywords::cr_702_7c_losing_first_strike_after_first_damage_step_skips_regular_damage","summary":"A creature that loses first strike after dealing first-strike damage deals no regular combat damage."}
+{"engine":"forge","source_file":"forge-gui-desktop/src/test/java/forge/gamesimulationtests/priority/CastDuringResolutionPriorityTest.java","source_test":"stormCopiesOnOpponentsTurn","rule":"608.2g","status":"needs","needs":["storm"],"summary":"Storm copies placed during resolution still hand priority to the active player first."}
+```
+
+- **`tested`** — names `test` as `rules::<mod>::<fn>` (`tests/rules/<mod>.rs`)
+  or an existing `cards::<set>::<fn>` (`cards/tests/cards/<set>.rs`). The guard
+  checks that the module and `#[test]` are unconditional. A known engine bug
+  keeps a faithful failing test with `#[ignore = "MTG-<n>: …"]` naming its
+  filed Task and reason; removing the ignore restores default coverage with no
+  ledger edit. Several rows may name one test.
+- **`needs`** — carries a nonempty `needs` list of lowercase kebab-case slugs
+  naming the missing mechanics, subsystems, or card definitions.
+
+The guard validates the row schema, uniqueness, ordering, engine
+representation, summaries, status fields, and referenced tests offline (it does
+not fetch external repositories).
+[Ledger guard](tests/rules/external_scenarios_ledger.rs)
+
+To run the full rules suite (including both ledger guards), summarize rows by
+rule section, engine and status, or inspect and run known-bug witnesses from
+the repository root:
+
+```bash
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  --test rules_tests --test-threads 2
+jq -r '[(.rule|split(".")[0]), .engine, .status] | @tsv' \
+  managym/tests/fixtures/external_scenarios.jsonl | sort | uniq -c
+```
+
+```text
+      6 510	xmage	tested
+      2 608	forge	needs
+```
+
+```bash
+git grep -n 'ignore = "MTG-' -- managym/tests/rules
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  --test rules_tests --run-ignored only --test-threads 2
+```
+
+When adding or updating external-engine scenarios:
+
+- Copy `source_file` and `source_test` directly from the pinned revision rather
+  than from memory, and verify the expected outcome against the Comprehensive
+  Rules and Oracle rulings.
+- Read the target `tests/rules/cr_<section>_*.rs` module first; point the row
+  at an existing test when managym already covers the scenario.
+- File new tests by rule section in `tests/rules/cr_<section>_*.rs` named for
+  rule and behavior, using existing catalog cards or scenario-local state
+  mutations rather than adding card definitions to `cards/src/`. Describe the
+  rule behavior in `summary`, not the external card name.
+- Never weaken a scenario to make it pass. Fix a localized `src/flow/` bug in
+  the same change; otherwise leave the faithful test `#[ignore = "MTG-<n>: …"]`
+  with a filed bug Task and mark the row `tested`.
+
 ### Native allocator
 
 Native builds use `mimalloc` by default (`default = ["mimalloc"]`). Pass
