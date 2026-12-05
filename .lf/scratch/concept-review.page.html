@@ -1,172 +1,233 @@
-<h1>MTG-705 concept review: HOB 3, event history and payment provenance</h1>
+<h1>MTG-757 concept review: one shape for cost modifications</h1>
 
-<p><strong>Area taken.</strong> The whole branch against its base <code>196824659b</code> (the HOB 2 merge), at
-<code>ce8fa8bc08</code>: 48 Hobbit cards and the six shared mechanisms under them (storied, attack tax,
-mana provenance and chosen-sacrifice mana, equip identity, event-history triggers, and parity, namesake,
-graveyard-threshold and two-player targets). I followed each one from the card author's definition through
-<code>managym/state</code> rules types, the engine's payment, combat and trigger paths, and the policy, LLM text
-and Academy surfaces. The use: a card author composes Hobbit cards from Oracle text, and self-play and
-Academy players play them. <code>origin/main</code> is two commits ahead (<code>aed6729703</code>, training
-recipe screens) and touches nothing here.</p>
+<p><strong>Area taken.</strong> Everything that changes what a spell or activated ability costs in
+<code>managym</code>, as it would stand once <code>.lf/scratch/plan.md</code> is built: the eleven
+<code>StaticAbility</code> variants the plan folds, the four per-ability riders it leaves on
+<code>ActivatedAbilityDefinition</code>, and the pricing code in <code>flow/play.rs</code>,
+<code>flow/statics.rs</code> and <code>flow/payment.rs</code>. The use: a card author writing the next
+set's cost text (FIN 2 is next), and self-play and Academy games that price those cards. Nothing is built
+yet; the branch holds only the plan, so this reviews the whole design and its first slice.
+<code>origin/main</code> is one unrelated commit ahead.</p>
 
-<p><strong>Which plan.</strong> This Task's plan is <code>scratch/plan.md</code>. The <code>.lf/scratch/</code> plan and
-the earlier review page there belong to MTG-706 and arrived with the HOB 2 merge. Neither plan has review
-targets for MTG-705, so this is the first concept review of this branch.</p>
+<p><strong>Review targets.</strong> The plan has no <code>## Review targets</code>; this is the first review.
+The page previously at this path was MTG-705's and is replaced.</p>
 
-<p><strong>Verdict.</strong> The concepts mostly line up. Each new mechanic people know has one owner and one
-name, and two earlier splits were closed on the way (<code>PutsCounters</code> folded into
-<code>PutsCountersOn</code>; <code>AttackersDeclared</code> stamped instead of a per-turn power log). There is one
-real split: one-color mana now has two restriction fields, and the older one silently wins (finding 1). Fixing it
-changes learning tokens for the chosen-creature-type cards, so I recommend filing it rather than folding it in. One small text
-fix belongs to this Task (finding 2).</p>
+<p><strong>Verdict.</strong> The premise holds: eleven variants that differ only in who, what and how much
+should be one value, and one fold should own the CR 601.2f order. Forge and XMage both apply raise, reduce,
+set in that order, as the plan says. Three things keep the plan from delivering its title. It leaves a second
+family of cost shapes on abilities, it builds a third of its fold for cards that are not in the catalog, and
+it puts two things into the shape that are not cost changes. With those fixed the design is smaller than the
+plan and covers more.</p>
 
-<h2>Review targets</h2>
-<p>None recorded for MTG-705.</p>
+<h2>Do the concepts line up?</h2>
 
-<h2>Domain concepts ↔ code concepts</h2>
 <table>
-<thead><tr><th>What a player or author knows</th><th>Code</th><th>Aligned?</th><th>Notes</th></tr></thead>
+<thead><tr><th>What a card author knows</th><th>Planned code concept</th><th>Match</th><th>What is wrong</th></tr></thead>
 <tbody>
-<tr><td>Storied: "three or more artifacts, legendaries and/or Sagas, and you have an enduring story for the rest of the game"</td>
-<td><code>Keyword::Storied</code>, <code>Player.enduring_story</code>, <code>Condition::HasEnduringStory</code>, <code>Game::sync_enduring_story</code></td>
-<td>yes</td><td>A latched designation, reconciled like day and night at each event batch, event boundary and stabilization, so Bifur's own entry sees it.
-<code>LayerBoard.storied</code> gates the scan.</td></tr>
-<tr><td>"…triggers an additional time as long as you have an enduring story"</td>
-<td><code>StaticAbility::TriggersAdditionalTime(AdditionalTriggers { predicate, condition })</code></td>
-<td>yes</td><td>One static with an optional condition, not a parallel variant. A hand-written <code>Serialize</code> keeps Katara's tokens unchanged.</td></tr>
-<tr><td>"Creatures can't attack you unless their controller pays {1} for each"</td>
-<td><code>StaticAbility::AttackTax</code>, <code>Game::attack_affordable</code>, <code>CombatState.attack_tax_charged</code>, one <code>Decision::Payment</code></td>
-<td>yes</td><td>The tax is an ordinary payment after declaration. Prefix offers stay payable. Grouped Academy drafts read the same affordability.</td></tr>
-<tr><td>"If mana from a Treasure was spent to cast it"</td>
-<td><code>SpellLki.spent: PaymentReceipt</code>, <code>Condition::TriggeringSpellManaFrom</code></td>
-<td>yes</td><td>The receipt is the provenance, read the same way on a live spell and on a departed one.</td></tr>
-<tr><td>"Spend this mana only to cast Elf spells or activate abilities of Elves" / "…of the chosen type"</td>
-<td><code>AddOneColorManaValue { creature_purposes, restriction }</code></td>
-<td><strong>no</strong></td><td>One idea, two fields. If both are set, the chosen-type one wins without a word. See finding 1.</td></tr>
-<tr><td>"{T}, Sacrifice another Goblin: Add {B}{R}"</td>
-<td><code>Obligation::Choose { how: Sacrificed }</code>, <code>ManaUpfront.sacrifice_remaining</code>, <code>ManaUpfrontActivation.chosen</code></td>
-<td>yes</td><td>Tapping and sacrificing are one obligation with a <code>how</code>, not parallel variants.</td></tr>
-<tr><td>"Equip ability", "the first equip ability you activate each turn", "equip abilities that target this cost {N} less"</td>
-<td><code>ActivatedAbilityDefinition.equip</code>, <code>PlayerTurnHistory.equip_abilities_activated</code>, <code>EquipTargetingThisCostsLess</code>, <code>FirstEquipZeroCost</code></td>
-<td>yes</td><td>The {0} is a payment-time <code>AnyOf</code>, not an announcement-time branch (note N2). <code>equip</code> sits beside <code>cycling</code> as a second ability-kind flag (note N1).</td></tr>
-<tr><td>"Whenever you activate an ability of a creature"</td>
-<td><code>TriggerCondition::ActivatesAbility</code>, trigger-only <code>GameEvent::AbilityActivated</code></td>
-<td>yes</td><td>Emitted only while the trigger index watches it. <code>ActivatesLoyaltyAbility</code> stays beside it (note N3).</td></tr>
-<tr><td>"Whenever one or more creatures die"</td>
-<td><code>Dies { per: Per::Batch }</code>, trigger-only <code>GameEvent::DeathBatch</code></td>
-<td>yes</td><td>The same <code>Per</code> as <code>Discards</code>. The old observation-only <code>PermanentsDied</code> covers only state-based deaths (note N4).</td></tr>
-<tr><td>"Whenever you put one or more counters on…"</td>
-<td><code>PutsCountersOn { kind: Option&lt;CounterKind&gt; }</code></td>
-<td>yes (was no)</td><td><code>PutsCounters</code> is deleted, and its token rename is recorded.</td></tr>
-<tr><td>"The first time each turn you attack with total power 12 or more"</td>
-<td><code>AttackSize::TotalPowerAtLeast</code>, <code>AttackersDeclared { total_power, earlier_max_power }</code>, <code>PlayerTurnHistory.max_attack_batch_power</code></td>
-<td>yes</td><td>One stored fact serves the rules, the v11 column and the wire.</td></tr>
-<tr><td>"As this enters, choose odd or even"</td>
-<td><code>EntryChoiceKind::Parity</code> / <code>EntryChoice::Parity</code> / <code>SourceRelation::ChosenParity</code></td>
-<td>yes</td><td>The kind and answer pair follows the other entry choices. Fact kind 22 is new.</td></tr>
-<tr><td>"Discard a legendary card with the same name as a legendary permanent you control"</td>
-<td><code>SourceRelation::NamesakeOfLegendaryYouControl</code></td>
-<td>yes</td><td>A relation to the asking source, like <code>exiled_name</code>.</td></tr>
-<tr><td>"For each graveyard with seven or more cards"</td>
-<td><code>EffectValue::GraveyardsAtLeast { cards }</code></td>
-<td>yes</td><td>One read shared by a layer-7c static and a death trigger.</td></tr>
-<tr><td>"Two target players each draw a card"</td>
-<td><code>PlayerSelector::TargetClause(index)</code>: every legal player target of the clause, in APNAP order</td>
-<td><strong>partial</strong></td><td>The engine is correct. The doc comment and the LLM text still say a single "target player". See finding 2.</td></tr>
-<tr><td>"Add four mana in any combination of colors. Spend it only to cast Dragon spells"</td>
-<td><code>Effect::Repeat</code> of <code>Effect::one_mana_of_any_color(Some(restriction))</code></td>
-<td>yes</td><td>Four 5-way picks instead of a 70-mode choice, and the result is the same.</td></tr>
+<tr><td>"[Spells / abilities] cost N more or less" on a permanent</td>
+<td><code>CostModification { subject, who, target, condition, change }</code></td>
+<td>yes</td><td></td></tr>
+<tr><td>"This spell costs N less"</td>
+<td><code>CostSubject::ThisSpell</code> in the card's statics</td>
+<td>yes</td><td></td></tr>
+<tr><td>"This ability costs N less" (per permanent, by power, if it targets)</td>
+<td><code>cost_reduction_per</code>, <code>reduce_by_source_power</code>, <code>target_cost_reduction</code>,
+<code>power_up</code> on <code>ActivatedAbilityDefinition</code></td>
+<td><strong>no</strong></td>
+<td>One idea, four more shapes. <code>TargetCostReduction</code> survives beside
+<code>CostTarget::Matching</code>, which has the same three fields. Finding 1.</td></tr>
+<tr><td>The order costs are worked out in (more, then less, then floors)</td>
+<td><code>fold_mana_cost</code></td>
+<td>yes</td><td>One owner. The stage for total-cost floors has no card. Finding 2.</td></tr>
+<tr><td>"Costs less if it targets X"</td>
+<td><code>target: Option&lt;CostTarget&gt;</code></td>
+<td>yes</td><td><code>CostTiming</code> restates <code>target.is_some()</code>. Finding 4.</td></tr>
+<tr><td>"You may spend mana as though it were any type"</td>
+<td><code>CostChange::SpendMana</code></td>
+<td><strong>no</strong></td>
+<td>This is how mana is spent (CR 601.2h), not what is owed. It already has a home,
+<code>PlayTerms.spending</code>. Finding 3.</td></tr>
+<tr><td>"You may pay {0} rather than pay the equip cost"</td>
+<td><code>CostChange::Alternative</code></td>
+<td>partly</td>
+<td>A choice the payer makes, not a fold step. Spells keep theirs in <code>PlayCost</code>. Acceptable
+because activations have no play route; question 3.</td></tr>
+<tr><td>"Loyalty abilities cost an additional [+1]"</td>
+<td><code>CostChange::Loyalty</code> with <code>ActivationKind::Loyalty</code></td>
+<td>partly</td><td>Said twice: the change already implies the kind. Finding 4.</td></tr>
+<tr><td>"Creatures can't attack you unless their controller pays"</td>
+<td><code>StaticAbility::AttackTax</code>, left alone</td>
+<td>yes</td><td>CR 508.1d, a different owner. Right to exclude.</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: one-color mana has two restriction fields</h2>
+<h2>The biggest mismatch: "this ability costs less" stays outside the shape</h2>
 
-<p>Slice 3a added a fixed <code>restriction</code> to <code>Effect::AddOneColorManaValue</code> for Woodland Weavemaster.
-The older <code>creature_purposes</code> field already restricted the same mana to purposes bound to the source's chosen
-creature type. Both are CR 106.6 spend restrictions on the same mana. <code>materialize_one_color_mana</code> builds
-a <code>ManaRestriction</code> from each and keeps the chosen-type one:</p>
+<p>The Task exists so the next card composes parts instead of adding a field. The plan does that for
+statics and stops at abilities. Its own example of why, FIN's Qiqirn Merchant, is a card whose discount
+belongs to one ability; under the plan that card adds a fifth rider. Today's riders:</p>
 
-<lf-diff path="managym/state/src/ability.rs" lines="3229-3237"></lf-diff>
-<lf-file path="managym/state/src/card.rs" lines="874-887"></lf-file>
+<lf-file path="managym/state/src/card.rs" lines="1446-1451"></lf-file>
+<lf-file path="managym/state/src/card.rs" lines="498-505"></lf-file>
 
-<p>No card sets both fields today. The problem is that a reader has to know two names for one idea, and a
-future author who sets both loses one restriction silently.</p>
+<p>and the pricing that reads them, one branch each:</p>
+
+<lf-file path="managym/src/flow/statics.rs" lines="1501-1519"></lf-file>
+
+<p>The plan routes these branches through the new fold but keeps the fields. Each is already expressible
+with the parts the plan introduces. "This spell" and "this ability" are the same subject seen from two
+owners, so the subject is <code>This</code> and the ability owns a list.</p>
 
 <lf-component name="before-after">
-<div slot="before"><pre>AddOneColorManaValue {
-    amount, chosen_color,
-    creature_purposes: Vec&lt;CreatureManaPurpose&gt;, // chosen type
-    restriction: Option&lt;ManaRestriction&gt;,         // fixed
+<div slot="before"><pre>// plan: statics unified, abilities not
+enum CostSubject { ThisSpell, Spells {..}, Activated {..} }
+
+struct ActivatedAbilityDefinition {
+    cost_reduction_per: Option&lt;CardPredicate&gt;,
+    reduce_by_source_power: bool,
+    target_cost_reduction: Option&lt;TargetCostReduction&gt;,
+    ..
 }
-// materialize: chosen_type.or_else(|| restriction)</pre></div>
-<div slot="after"><pre>AddOneColorManaValue {
-    amount, chosen_color,
-    restriction: Option&lt;ManaRestriction&gt;,
+struct TargetCostReduction { predicate, generic, per_counter }
+enum CostTarget { This, Matching { predicate, per_counter } }</pre></div>
+<div slot="after"><pre>// proposed
+enum CostSubject { This, Spells {..}, Activated {..} }
+
+struct ActivatedAbilityDefinition {
+    cost_modifications: Vec&lt;CostModification&gt;, // subject: This
+    ..
 }
-// SpendPredicate gains CastChosenSubtype / ActivateChosenSubtype,
-// bound to the source's EntryChoice::CreatureType when the mana
-// materializes. CreatureManaPurpose is deleted.</pre></div>
+// per permanent:  Reduce(Generic(count of predicate))
+// by power:       Reduce(Generic(source power))
+// if it targets:  target: Matching {..} + Reduce(Generic(n))
+// TargetCostReduction is deleted.</pre></div>
 </lf-component>
 
-<lf-component name="decision" id="f1" title="1. Fold creature_purposes into one ManaRestriction" recommendation="File Task">
-<p>This is a separate outcome. The fold changes the learning tokens of every card that uses <code>creature_purposes</code>,
-which needs pinned-pilot drift approval that this Task doesn't have. The work:
-add chosen-subtype spend predicates, bind them in <code>materialize_one_color_mana</code>, migrate the chosen-type
-mana cards, and record the token change in <code>token_renames.rs</code>, with a pinned-pilot check and a fresh
-Academy fixture. What I passed over: a mutually exclusive enum on the effect. That still needs the same token
-change and keeps a second restriction vocabulary beside <code>ManaRestriction</code>.</p>
-</lf-component>
+<p>Forge and XMage treat it this way: Forge reads the ability's own <code>ReduceCost</code> in the same
+function as battlefield statics (<code>CostAdjustment.adjust</code>), and XMage runs the ability's own
+<code>adjustCostsModify</code> inside each of the three stages of
+<code>ContinuousEffects.costModification</code>.</p>
+
+<p><code>power_up</code> stays where it is. It is a keyword that also limits the ability to once per object,
+and its amount is the source's whole mana cost, which no <code>ManaAmount</code> expresses. The fold reads it
+as one more reduction.</p>
+
+<p>What this costs: six cards move (Voldaren Estate and the other two <code>cost_reduction_per</code> users,
+one <code>reduce_by_source_power</code>, one <code>target_cost_reduction</code>), and three more field tokens
+retire. The plan passed this over to avoid token churn on <code>ActivatedAbilityDefinition</code>. That
+reasoning runs the other way: this Task already retires eleven variant tokens in one recording, and doing the
+riders later is a second recording for the same concept.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f2" title="2. Describe a multi-target player clause as each of its targets" recommendation="Fix here">
-<p>Slice 6 changed <code>PlayerSelector::TargetClause(n)</code> to select every legal player target of clause
-<code>n</code> in APNAP order. Two places still describe one player:</p>
-<lf-file path="managym/state/src/ability.rs" lines="1348-1349"></lf-file>
-<lf-file path="managym/src/agent/ability_description.rs" lines="1498-1498"></lf-file>
-<p>Gleaming Splendor's activated ability therefore reads, in the LLM text, as a 2–2 player clause in which
-"target player draws 1 card". The fix is to say "each target player" when the clause's <code>max</code> exceeds one (or
-always, since a one-player clause reads the same either way), and to update the doc comment. This is text only:
-no policy token or wire field moves. Reproduce it by describing <code>hob.gleaming_splendor</code> through
-<code>ability_description</code>.</p>
+<lf-component name="decision" id="f1" title="1. Put an ability's own cost changes in the same shape" recommendation="Fix here">
+<p>As above. Rename <code>CostSubject::ThisSpell</code> to <code>This</code>, give
+<code>ActivatedAbilityDefinition</code> a <code>cost_modifications</code> list, delete
+<code>cost_reduction_per</code>, <code>reduce_by_source_power</code>, <code>target_cost_reduction</code> and
+<code>TargetCostReduction</code>, and retire their tokens with the others. This reverses the plan's design
+choice 4. Passed over: keeping the fields and only sharing evaluation (the plan), which leaves the split this
+Task was filed to close and duplicates <code>CostTarget::Matching</code>.</p>
 </lf-component>
 
-<h2>Card-coverage checks</h2>
-<p><strong>Outward contracts.</strong> The new v11 columns are the player column <code>ENDURING_STORY</code> and turn
-columns 29 (equip abilities activated) and 30 (max attack batch power). There is also one new fact kind, 22 (chosen parity).
-All are append-only, and the archive reader truncates or drops them for earlier writers. Schemas, text
-observation and <code>public_api.json</code> moved together, and <code>test_input_scales.py</code> widths were updated.
-The retired <code>PutsCounters</code> token is classified, and pinned-pilot drift stayed zero
-(handoff log at <code>3a4702e9ff</code>). Attack-tax payment reuses the payment decision, so no new action space
-was added. Two things were not verified here: the Dáin tax and storied badges on a rendered Academy board, and the
-pre-storied archive parameter, which needs main's schema hash (Slice 1).</p>
-<p><strong>Inward composability.</strong> The new options each have a card that needs them: <code>AttackTax.condition</code> (Dáin),
-<code>AdditionalTriggers.condition</code> (Bifur), <code>Dies.per</code> (Great Fierce Bee),
-<code>PutsCountersOn.kind: None</code> (The Great Goblin), <code>FirstEquipZeroCost.condition</code> (Kíli), and
-<code>AddOneColorManaValue.restriction</code> (Weavemaster, Desolation of Smaug). There is no card-specific engine dispatch.
-<code>card-perf</code> still owns the cost of the four sync sites and of per-target <code>attack_affordable</code> searches
-(the stress shapes have no <code>bench_states</code> recipes yet).</p>
-<p><strong>Checks.</strong> Only <code>scratch/</code> changed after the tested commit <code>3a4702e9ff</code>, and the
-handoff log there covers the card roots, conformance, Scryfall, text observation, input scales, pinned pilot
-and Academy fixtures. I reran nothing.</p>
+<lf-component name="decision" id="f2" title="2. Drop the fold stages no card uses" recommendation="Drop">
+<p>None of Trinisphere, Accursed Witch or Boreal Elemental is in the catalog, and no card increases an
+activation cost. The plan builds for them anyway:</p>
+<ul>
+<li><code>CostChange::MinimumTotalMana</code>, its fold stage, and a <code>runtime_tokens()</code> entry
+whose only purpose is to let a synthetic test pass vocabulary admission.</li>
+<li>Target-dependent <em>taxes</em> on spells: castability that fails when no untaxed target exists, and
+target filtering by payability for an increase.</li>
+<li>Re-folding an activation from its raw cost at payment time so a target-dependent increase can precede a
+floored reduction, with a fallback when the raw view is gone. With only target-dependent reductions (Dwarven
+Mauler, the ability's own rider), subtracting after the finalized cost gives the same answer.</li>
+<li>Alternative cost plus equip tax (Kíli <code>{0}</code> + <code>+{1}</code>).</li>
+</ul>
+<p>Keep the shape open for them: <code>Increase</code> on any subject composes for free, and a floor is one
+variant and one stage when Trinisphere arrives. Keep the tests that real cards reach: Thalia + Geist, Thalia +
+Aang, Training Grounds + an ability's own reduction, Training Grounds + Dwarven Mauler, Kíli's first equip.
+This removes about a third of Pass 2 and the plan's design choice 3.</p>
+</lf-component>
 
-<h2>Notes (no change recommended)</h2>
-<ol>
-<li><strong>N1.</strong> <code>ActivatedAbilityDefinition</code> now has two ability-kind flags, <code>cycling</code> and
-<code>equip</code>. Their values never overlap, so an enum would fit better. With two flags and one reader each, it isn't worth the token change.</li>
-<li><strong>N2.</strong> Kíli's {0} is chosen at payment, after targets. CR 118.9 and 601.2b put the choice at
-announcement. No card in the catalog can observe the difference, because the {0} branch ignores Dwarven Mauler's reduction either way.</li>
-<li><strong>N3.</strong> A loyalty activation emits both <code>LoyaltyAbilityActivated</code> and <code>AbilityActivated</code>.
-<code>ActivatesLoyaltyAbility</code> could become <code>ActivatesAbility</code> with an ability filter and a
-counters-removed amount. That would be a separate outcome, and it moves loyalty-trigger tokens.</li>
-<li><strong>N4.</strong> <code>PermanentsDied</code> (observation-only, state-based deaths only) and <code>DeathBatch</code>
-(trigger-only, every death) both describe deaths. The older name hides its scope. This branch didn't touch it.</li>
-<li><strong>N5.</strong> <code>PutsCountersOn { kind: None }</code> fires once per kind. One instruction that puts two kinds on a Goblin
-would trigger The Great Goblin twice, but no card in the catalog does that.</li>
-</ol>
+<lf-component name="decision" id="f3" title="3. Leave any-mana spending out of CostChange" recommendation="Fix here">
+<p>The plan keeps <code>AttackTax</code> out to preserve the CR 601.2f boundary, then brings in
+<code>SpendAnyManaToCast</code>, which is CR 601.2h. Its own fold lists it as a step applied "to the
+locked-in cost", after the fold is over. Inside <code>CostChange</code> it makes <code>target</code>,
+<code>minimum_mana</code> and every <code>Activated</code> subject meaningless combinations.</p>
+<lf-file path="managym/src/flow/play.rs" lines="883-897"></lf-file>
+<p>The concept already exists as <code>ManaSpending</code> on a play permission, and the pricing code already
+merges the two sources. Leave Vizier of the Menagerie's variant as it is; ten variants fold instead of
+eleven. If it should move, its home is beside <code>PlayTerms.spending</code>, as a separate outcome.</p>
+</lf-component>
 
-<h2>Publication review</h2>
-<p>Accepting Uncover the Moon-Letters' draw commits the discard, including at X = 0 under CR 118.12.
-Dáin's attack choices keep the tax payable after each declaration and account for required attackers.</p>
-<h2>Open question</h2>
-<p>Finding 1: file the restriction fold as its own Task with a pinned-pilot break, or leave it?</p>
+<lf-component name="decision" id="f4" title="4. Remove the two restatements" recommendation="Fix here">
+<ul>
+<li><code>CostTiming { TotalCost, OnTargets }</code> is an enum whose only producer is
+<code>target.is_some()</code>. Callers ask that directly.</li>
+<li><code>ActivationKind::Loyalty</code> exists only to accompany <code>CostChange::Loyalty</code>, which
+already says it. With it gone the kind is a yes/no that mirrors <code>ActivatedAbilityDefinition.equip</code>:
+<code>Activated { source, equip: bool }</code>.</li>
+</ul>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Say which combinations are read, in one test" recommendation="Fix here">
+<p>The product of subject, target and change admits values the pricing owner never reads
+(<code>Loyalty</code> on <code>Spells</code>, <code>Alternative</code> on <code>This</code>, a target with
+<code>Loyalty</code>). A silently ignored modifier on a new card is the likely authoring mistake. One assertion
+in <code>managym/cards/tests/cards/definitions.rs</code> that every catalog <code>CostModification</code> is a
+combination the fold reads catches it. After findings 3 and 4 the unread set is small.</p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="6. Write the Shared mechanisms note, with the rule for reduction order" recommendation="Fix here">
+<p>The plan has no <code>## Shared mechanisms</code> section. The three-stage order checks out against Forge
+(<code>CostAdjustment.java</code>: raise, reduce, then "Set cost (only used by Trinisphere) is applied
+last") and XMage (<code>INCREASE_COST</code>, <code>REDUCE_COST</code>, <code>SET_COST</code>). One claim
+does not: the plan calls the current order of Training Grounds after an ability's own reduction a "latent
+bug" and changes it to floored-first. Forge applies the ability's own reduction first and floored statics
+after, which is what <code>main</code> does today; Phase asks the player
+(<code>OrderCostReductions</code>). Caster-optimal is what a player choosing the order would pick, so the
+change is defensible, but it is a behavior change on existing cards, against the plan's "every card keeps
+its exact behavior", and it needs its rule or ruling cited in the note rather than the word "bug".</p>
+</lf-component>
+
+<h2>Notes</h2>
+<ul>
+<li><strong>Speculative.</strong> Forge's <code>MinMana</code> is an integer, so <code>minimum_mana: u8</code>
+matches precedent even though every printed floor is one.</li>
+<li><strong>Speculative.</strong> <code>CastOrigin { Any, OutsideHand }</code> serves one card (Bilbo). Fine
+as an enum; a second origin would be the time to ask whether it is a zone.</li>
+<li><strong>Naming.</strong> <code>effect::Modification</code> already names player-rule changes
+(<code>ControllerHas</code>). <code>CostModification</code> is close but is the term XMage and the rules
+commentary use; no change proposed.</li>
+<li><strong>Overlap.</strong> MTG-675 (pay costs in Comprehensive Rules order) is active and may edit
+<code>flow/payment.rs</code> where the equip alternative is offered. Sync before Pass 1 touches it.</li>
+</ul>
+
+<h2>Questions</h2>
+
+<div data-choice="q1" data-label="1. Ability riders">
+<p>1. Fold the ability's own cost riders into the shape in this Task (finding 1)? It adds three retired
+field tokens to the same recording.</p>
+<button data-value="a">a. Yes, in this Task</button>
+<button data-value="b">b. No, statics only as planned</button>
+</div>
+
+<div data-choice="q2" data-label="2. Token recording">
+<p>2. Retiring the old tokens moves the pinned pilot. Is that recording approved for this Task? Finding 1
+assumes one approved recording covers all of it.</p>
+<button data-value="a">a. Approved</button>
+<button data-value="b">b. Not yet; hold the token changes</button>
+</div>
+
+<div data-choice="q3" data-label="3. Kíli's alternative cost">
+<p>3. Keep "pay {0} rather than the equip cost" as <code>CostChange::Alternative</code>, or leave
+<code>FirstEquipZeroCost</code> as its own variant since it is a payer's choice and not a fold step?</p>
+<button data-value="a">a. Keep it in CostChange (recommended; the first-equip gate becomes a Condition)</button>
+<button data-value="b">b. Leave the variant</button>
+</div>
+
+<div data-choice="q4" data-label="4. Reduction order">
+<p>4. Change Training Grounds to apply before an ability's own reduction (finding 6)? This cannot be undone
+quietly once games are recorded with it.</p>
+<button data-value="a">a. Yes, caster-optimal, with the rule cited</button>
+<button data-value="b">b. Keep today's order, as Forge does</button>
+</div>
