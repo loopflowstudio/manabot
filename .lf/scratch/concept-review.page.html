@@ -1,91 +1,81 @@
-<h1>MTG-763 concept review: the plan</h1>
+<h1>MTG-763 concept review: the built change</h1>
 
-<p>Area: how managym tracks a prepared permanent and the spell copy it keeps in exile, across phasing. It serves one engine process stepping games for training, search and Academy; every reader (legal actions, observations, Scene, state-based actions) sees the same <code>Game</code>. Reviewed at <code>a570975686</code>, before any code.</p>
+<p>Area: how managym tracks a prepared permanent and the spell copy it keeps in exile, across phasing. It serves one engine process stepping games for training, search and Academy; legal actions, observations, Scene and state-based actions all read the same <code>Game</code>. Reviewed at <code data-no-check>982a55e035</code>, after the first implementation pass.</p>
 
-<p><strong>Result:</strong> the plan's central split is right and stays. Three parts of it were changed in <code>.lf/scratch/plan.md</code>: where phasing in is hooked, how many places enforce "no copy while phased out", and the rule number it cites. Nothing needs a person before implementation.</p>
+<p><strong>Result: advance.</strong> The code matches the domain model the plan review settled on, and all three review targets hold. Nothing found blocks the outcome; three below-bar items wait for ship review.</p>
 
 <h2>Domain versus code</h2>
 
 <table>
-<thead><tr><th>Domain concept</th><th>Code today</th><th>Plan after this review</th><th>Match</th></tr></thead>
+<thead><tr><th>Domain concept</th><th>Code at HEAD</th><th>Match</th></tr></thead>
 <tbody>
-<tr><td>The permanent is prepared (a designation that lasts until its copy is cast, it is unprepared, or it leaves)</td><td>No state of its own. "Prepared" means <code>prepared_copy(source).is_some()</code></td><td>A <code>Modification::Prepared</code> record on the permanent, read by <code>is_prepared</code></td><td>Yes</td></tr>
-<tr><td>The copy of its prepare spell in exile</td><td>A <code>SpellCopy</code> in exile with a <code>PlayKeyword::Prepared</code> grant naming the permanent</td><td>Unchanged. The grant links copy to permanent and no longer answers "is it prepared"</td><td>Yes</td></tr>
-<tr><td>Phasing out: the copy goes, the designation stays</td><td>Nothing happens; the old copy stays castable-looking in exile</td><td><code>record_continuous</code> removes the copy beside the existing leave-combat step</td><td>Yes</td></tr>
-<tr><td>Phasing in: the controller makes a new copy from the current prepare spell</td><td>Nothing happens</td><td><code>phase_in</code> makes it, after control is refreshed</td><td>Yes, after fix 1</td></tr>
-<tr><td>Phased out is a status that ends only by phasing in</td><td><code>Modification::PhasedOut</code> record; its own doc says phasing in ends it. Six tests give it a duration anyway</td><td>Unchanged</td><td>Partly (note 5)</td></tr>
+<tr><td>The permanent is prepared until its copy is cast, it is unprepared, or it leaves (CR 723.3)</td><td>A <code>Modification::Prepared</code> record on the battlefield appearance, read by <code>is_prepared</code>. Departure ends it through the existing <code>end_effects_on</code></td><td>Yes</td></tr>
+<tr><td>The copy of its prepare spell in exile</td><td>A <code>SpellCopy</code> in exile with a <code>PlayKeyword::Prepared</code> grant naming the permanent. The grant links copy to permanent and no longer answers "is it prepared"</td><td>Yes</td></tr>
+<tr><td>Phasing out: the copy goes, the designation stays</td><td><code>record_continuous</code> calls <code>remove_prepared_copy</code> beside the leave-combat step</td><td>Yes</td></tr>
+<tr><td>Phasing in: the current controller makes a new copy of the current prepare spell</td><td><code>phase_in</code> calls <code>create_prepared_copy</code> for each prepared object, after <code>refresh_control()</code></td><td>Yes</td></tr>
+<tr><td>Casting the copy ends preparation, even if the spell is countered</td><td>The cast commit reads the copy's source before the move to the stack and calls <code>unprepare_inset</code> after it</td><td>Yes</td></tr>
+<tr><td>The copy reflects the permanent's current prepare spell</td><td>Built at prepare and at phase-in only; a change of copiable values in between leaves the old copy</td><td>Partly (note 1)</td></tr>
 </tbody>
 </table>
 
-<p>The reference engines agree on the split. XMage keeps <code>prepared</code> and <code>preparedSpellCopyId</code> as two fields and calls <code>removePreparedCopy</code> in <code>phaseOut</code> and <code>createPreparedCopy</code> in <code>phaseIn</code>. Phase keeps <code>prepared</code> on the object through phasing and lets the next state-based check remove the copy. Forge stores the designation as an effect object that remembers the copy; its phasing path was not read.</p>
+<h2>Review targets</h2>
 
-<p>Holding the designation as a record instead of a <code>Permanent</code> field differs from XMage and Phase and is the right call here: the record reaches observations, learning tokens, LLM text and Scene through existing paths, ends on departure through <code>end_effects_on</code>, and leaves the permanent's size and the published layout alone. <code>Saddled</code> and <code>PhasedOut</code> are stored the same way. The new token is an addition, so the pinned pilot is unaffected.</p>
+<table>
+<thead><tr><th>Target</th><th>Status</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td><code>effects.rs</code> owns the phasing transitions, <code>zones.rs</code> owns the designation and copy lifecycle; the effect filter, cast-permission authority and departure state-based action keep their jobs</td><td>Met</td><td>The two hooks below are the only prepared code in <code>effects.rs</code>. <code>end_effects</code> gained visibility and no behavior; <code>cast_permission.rs</code> and <code>sba.rs</code> are not in the diff</td></tr>
+<tr><td>The previously ignored SOS test sees Craft with Pride vanish, Twofold Intent appear, and no copy return after Twofold Intent is cast</td><td>Met</td><td><code>prepared_designation_remakes_the_current_inset_when_phasing_in</code> passes with its <code>#[ignore]</code> removed, with twelve other prepared SOS tests</td></tr>
+<tr><td>Preparation reaches both viewers' v11 shared effects and Scene without a new layout column</td><td>Met</td><td><code>phased_out_prepared_designation_reaches_observation_and_v11</code> and <code>scene_keeps_the_prepared_designation_on_the_phased_out_source</code> pass; the change adds one name to <code>MODIFICATION_NAMES</code> and one runtime token, no column</td></tr>
+</tbody>
+</table>
 
-<h2>Biggest mismatch: phasing in had no owner</h2>
-
-<p>The kickoff plan put the remake inside <code>end_effects</code>, the private filter every expiry and every departure runs through, so that a <code>PhasedOut</code> record ending by duration would also remake the copy. No card does that. The only producer is Teferi's Protection, which records <code>Indefinite</code>:</p>
-
-<lf-file path="managym/cards/src/c17.rs" lines="38-43"></lf-file>
-
-<p>Phasing in already has one owner, and it already holds the list the remake needs:</p>
-
-<lf-file path="managym/src/flow/effects.rs" lines="450-493"></lf-file>
+<h2>Biggest mismatch, now closed: "prepared" had no state of its own</h2>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Kickoff plan</strong></p>
+<p><strong>Base</strong></p>
 <ul>
-<li><code>end_effects</code> collects objects whose <code>PhasedOut</code> record is ending, calls <code>refresh_control()</code>, then <code>recreate_prepared_inset</code> for each.</li>
-<li>The generic record filter now creates zone objects and refreshes control, including when <code>end_effects_on</code> calls it in the middle of a zone move.</li>
-<li><code>phase_in</code> refreshes control a second time afterwards.</li>
-<li><code>grant_player</code> also refuses a prepared grant when the source is phased out or unprepared, and the state-based action reads that.</li>
-<li>Six lifecycle functions.</li>
+<li>"Prepared" meant <code>prepared_copy(source).is_some()</code>. Removing the copy was the same act as unpreparing.</li>
+<li>Phasing touched nothing, so the old copy stayed castable-looking in exile while its source was phased out.</li>
+<li>Casting unprepared the source only as a side effect of the copy leaving exile.</li>
 </ul>
 </slot>
 <slot name="after">
-<p><strong>Plan now (proposed, not built)</strong></p>
+<p><strong>HEAD</strong></p>
 <ul>
-<li><code>phase_in</code>, after its existing <code>refresh_control()</code>: for each object in <code>phasing_in</code>, if <code>is_prepared</code>, <code>create_prepared_copy</code>.</li>
-<li><code>end_effects</code> is untouched.</li>
-<li><code>grant_player</code>, <code>preparation_source</code> and the state-based action are untouched. The copy and its grant are removed at phase-out and at unprepare, so there is nothing for a permission check to refuse.</li>
-<li>One query and four verbs: <code>is_prepared</code>, <code>prepare_inset</code>, <code>unprepare_inset</code>, <code>create_prepared_copy</code>, <code>remove_prepared_copy</code>. This is XMage's shape.</li>
+<li>One query, <code>is_prepared</code>, reads the record. <code>Condition::SourceUnprepared</code> reads it too.</li>
+<li>Four verbs in <code>zones.rs</code>: <code>prepare_inset</code>, <code>unprepare_inset</code>, <code>create_prepared_copy</code>, <code>remove_prepared_copy</code>. Phasing calls only the two copy verbs.</li>
+<li>Casting calls <code>unprepare_inset</code> by name.</li>
 </ul>
 </slot>
 </lf-component>
 
+<p>The two phasing hooks, each beside the step that already owned the transition:</p>
+
+<lf-diff path="managym/src/flow/effects.rs"></lf-diff>
+
+<p>The lifecycle verbs:</p>
+
+<lf-file path="managym/src/flow/zones.rs" lines="737-828"></lf-file>
+
+<p>The split is XMage's shape (<code>prepared</code> plus <code>preparedSpellCopyId</code>, with <code>removePreparedCopy</code> in <code>phaseOut</code> and <code>createPreparedCopy</code> in <code>phaseIn</code>). Phase keeps the designation through phasing and removes the copy at the next state-based check; no player acts in between, so the two are indistinguishable. Storing the designation as a record, as <code>Saddled</code> and <code>PhasedOut</code> are, is what carries it to observations, learning tokens, LLM text and Scene with no new field.</p>
+
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Hook phasing in at phase_in, not end_effects" recommendation="Fix here">
-<p><em>This work. Applied to the plan.</em> The cost is one case: a test that phases a prepared permanent out with <code>EndOfTurn</code> gets no copy when the record expires. No card and no existing test does this; the new tests phase out with <code>Indefinite</code>.</p>
+<p>None meets the bar for another pass. All three are recorded under <code>## Deferred findings</code> in the plan.</p>
+
+<lf-component name="decision" id="n1" title="1. Note: the copy is refreshed only at prepare and at phase-in" recommendation="Drop">
+<p><em>Speculative; separate outcome if a card ever needs it.</em> While a prepared permanent is phased in, a change to its copiable values leaves the copy as it was (<code>changing_copiable_values_leaves_preparation_as_it_was</code>, behavior on the base). The new mirror case: a prepared permanent that phases in while copying something with no prepare spell has a designation and no copy, and gets no copy if that copy effect later ends. Reaching it takes a copy effect that outlasts the untap step and then ends, on a prepared permanent that phased out. No catalog card does this, and XMage refreshes at the same two moments. The diff does not edit the copy-effect path.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. One owner for the copy's existence" recommendation="Fix here">
-<p><em>This work. Applied to the plan.</em> The kickoff plan enforced "a phased-out or unprepared permanent has no copy" three times: immediate removal, a gate in <code>grant_player</code>, and the state-based action reading that gate. The gate also put an effects lookup on every prepared-grant evaluation during legal-action generation. Immediate removal stays; the gate is dropped. The state-based action keeps its present job of removing the copy after its source leaves.</p>
+<lf-component name="decision" id="n2" title="2. Verb names mix two nouns" recommendation="Drop">
+<p><em>This work, optional, minutes.</em> <code>prepare_inset</code> and <code>unprepare_inset</code> act on the designation; <code>create_prepared_copy</code> and <code>remove_prepared_copy</code> act on the copy. "Inset" is the printed spell, which neither pair changes. <code>prepare</code> and <code>unprepare</code> would say it; all four are <code>pub(super)</code>, so a rename is free.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. The rule number is probably 722.3, not 723.3" recommendation="Fix here">
-<p><em>This work. Plan and questions now say 722.3, with a check required.</em> XMage (<code>PermanentImpl.setPrepared</code>, "Rule 722.3a", "Rule 722.3c") and Phase (<code>prepared_linked_copy_sba.rs</code>, "CR 722.3c") both cite 722.3. This engine cites 723.1 for ending the turn:</p>
-<lf-file path="managym/state/src/ability.rs" lines="2866-2868"></lf-file>
-<p>I did not read the rules text itself. The implement pass confirms the number before it writes a citation into code or docs.</p>
+<lf-component name="decision" id="n3" title="3. A phase-out with a duration exists only in tests" recommendation="File Task">
+<p><em>Separate outcome, small.</em> Carried from the plan review. Engine tests still phase permanents out with <code>EndOfTurn</code> as a shortcut; such a record expires without running <code>phase_in</code>, so a prepared permanent phased out that way gets no copy back. No card produces it. The fix is to convert those tests to <code>Indefinite</code> and let the untap step phase them in, which the diff does not touch.</p>
 </lf-component>
-
-<lf-component name="decision" id="f4" title="4. docs/engine.md still describes prepared as a link" recommendation="Fix here">
-<p><em>This work. Added to the plan.</em> The guide says "a creature with a prepare spell and no linked copy gains one" and that the FRA upkeep triggers "check the link". After this change a phased-in prepared permanent whose current values have no prepare spell is prepared with no copy, so those sentences would be wrong.</p>
-<lf-file path="docs/engine.md" lines="2685-2700"></lf-file>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="5. A phase-out with a duration exists only in tests" recommendation="File Task">
-<p><em>Separate outcome, small: six test edits and one <code>debug_assert!</code>.</em> <code>sba.rs</code>, <code>statics.rs</code>, <code>functioning_abilities.rs</code>, <code>state_edit/tests.rs</code> and the <code>vow</code> and <code>c17</code> card tests phase a permanent out with <code>EndOfTurn</code> or <code>UntilYourNextTurn</code>. A record that expires that way phases the permanent in without going through <code>phase_in</code>, so it skips whatever phasing in owns, now including the remake. This diff does not edit that mechanism; it is recorded under <code>## Deferred findings</code>.</p>
-</lf-component>
-
-<h2>Notes</h2>
-
-<ul>
-<li><strong>Cast rollback.</strong> The plan unprepares in <code>push_spell_to_stack</code> and relies on an abandoned cast restoring the record. I did not trace the abort path. The plan now carries a test for it, to be dropped with a stated reason if no abort is reachable after the push.</li>
-<li><strong>Immediate removal versus the next state-based check.</strong> XMage removes the copy at phase-out, Phase at the next check. No player acts between Teferi's Protection resolving and that check, so the choice is not observable; immediate removal also clears the grant.</li>
-<li><strong>Two readings of one fact while phased in.</strong> A viewer sees both the <code>Prepared</code> record on the permanent and the exiled copy with its edge to the permanent. They are two domain things, and the record is the only signal while the permanent is phased out, so both stay.</li>
-</ul>
 
 <h2>Open questions</h2>
 
-<p>None that block. The rule number (finding 3) is the one item a person may already know the answer to.</p>
+<p>None. No public API, wire format or pilot contract changes: the modification name and runtime token are additions.</p>

@@ -13,3 +13,13 @@ Pass 1 built in `3ecea51616` from `ec4357eef5616261f1b1c8d55fa22071323b6936`: ph
 Formatting and diff checks passed. The catalog check took 7.31s, SOS and observability passed 123 tests in 1.685s, and the engine preparation and Scene filter passed eight in 0.157s (test execution times). The pass-scoped verifier receipt, including elapsed time and commands, is `.cache/verify-plan.json` after a passing run.
 
 MTG-764 remains ignored. Bounded phase-out records exist only as shortcuts in other tests and do not run the untap phase-in transition.
+
+## Concept review (built, pass 1)
+
+All three review targets are met at `982a55e035`: the two phasing hooks are the only prepared code in `effects.rs`, the SOS phase-in test passes without `#[ignore]`, and the observability and Scene tests show the designation to both viewers with no new column. Page: `.lf/scratch/concept-review.page.html`.
+
+## Deferred findings
+
+- Note, speculative: the copy is refreshed only at prepare and at phase-in. A prepared permanent that phases in while copying an object with no prepare spell keeps its designation with no copy, and gets none if that copy effect later ends. No catalog card reaches it; XMage refreshes at the same moments; the diff does not edit the copy-effect path.
+- Optional rename in this work: `prepare_inset` / `unprepare_inset` act on the designation, not the inset. `prepare` / `unprepare` beside `create_prepared_copy` / `remove_prepared_copy`; all are `pub(super)`.
+- Separate outcome, small: engine tests phase permanents out with `EndOfTurn` as a shortcut, which expires without `phase_in`. Convert them to `Indefinite` and the untap step. The diff neither adds to nor edits those tests.
