@@ -366,7 +366,7 @@ struct BattlefieldTotals {
 /// final entries additionally price activations and materialize mana outputs.
 #[derive(Clone, Default)]
 pub(crate) struct DerivedCache {
-    pub(super) revisions: Revisions,
+    revisions: Revisions,
     board: Option<Arc<LayerBoard>>,
     totals: Option<Arc<BattlefieldTotals>>,
     /// Copiable payloads survive unrelated board revisions and are shared by forks.

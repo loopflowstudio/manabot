@@ -437,11 +437,10 @@ impl Game {
     /// from untapping during it. They untap simultaneously, so every
     /// exemption is read from the board as the step begins.
     pub(crate) fn untap_all_permanents(&mut self, player: PlayerId) {
-        let untapping: Vec<PermanentId> = {
-            self.iter_battlefield_permanents(player)
-                .filter(|&id| !self.doesnt_untap(id))
-                .collect()
-        };
+        let untapping: Vec<PermanentId> = self
+            .iter_battlefield_permanents(player)
+            .filter(|&id| !self.doesnt_untap(id))
+            .collect();
         for permanent_id in untapping {
             self.untap_permanent(permanent_id);
         }

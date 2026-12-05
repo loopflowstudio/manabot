@@ -50,7 +50,6 @@ struct Definition {
 fn inventory(scope: CoverageScope<'_>) -> Result<Vec<Definition>, String> {
     let pack = default_content_pack();
     let mut definitions = Vec::new();
-    let mut available = BTreeSet::new();
     let (all, input, label, example) = match scope {
         CoverageScope::Sets(input) => (
             input == "all",
@@ -65,19 +64,20 @@ fn inventory(scope: CoverageScope<'_>) -> Result<Vec<Definition>, String> {
             "catalog keys such as lea.lightning_bolt",
         ),
     };
+    let unknown = |name: &str| format!("unknown {label} {name:?} (expected {example})");
     let requested: BTreeSet<_> = input.split(',').collect();
-    // A set is every card printed in it, reprints included.
-    let mut printed = BTreeSet::new();
-    if let CoverageScope::Sets(_) = scope {
-        if !all {
+    let selected = match scope {
+        CoverageScope::Cards(_) => requested.clone(),
+        // A set is every card printed in it, reprints included.
+        CoverageScope::Sets(_) if !all => {
+            let mut printed = BTreeSet::new();
             for set in &requested {
-                let cards = pack
-                    .cards_printed_in(set)
-                    .ok_or_else(|| format!("unknown {label} {set:?} (expected {example})"))?;
-                printed.extend(cards.iter().copied());
+                printed.extend(pack.cards_printed_in(set).ok_or_else(|| unknown(set))?);
             }
+            printed
         }
-    }
+        CoverageScope::Sets(_) => BTreeSet::new(),
+    };
     for (id, row) in pack.rows() {
         let face = match row.kind {
             DefinitionKind::Card => Face::Front,
@@ -91,16 +91,7 @@ fn inventory(scope: CoverageScope<'_>) -> Result<Vec<Definition>, String> {
         let front = pack.card_of_face(id);
         let printing = pack.definition(front).unwrap();
         let key = printing.key;
-        let selected = match scope {
-            CoverageScope::Cards(_) => {
-                if !key.is_empty() {
-                    available.insert(key);
-                }
-                requested.contains(key)
-            }
-            CoverageScope::Sets(_) => printed.contains(key),
-        };
-        if all || (!key.is_empty() && selected) {
+        if all || (!key.is_empty() && selected.contains(key)) {
             definitions.push(Definition {
                 id,
                 key: if key.is_empty() {
@@ -115,8 +106,9 @@ fn inventory(scope: CoverageScope<'_>) -> Result<Vec<Definition>, String> {
         }
     }
     if let CoverageScope::Cards(_) = scope {
-        if let Some(unknown) = requested.difference(&available).next() {
-            return Err(format!("unknown {label} {unknown:?} (expected {example})"));
+        let found: BTreeSet<_> = definitions.iter().map(|row| row.key).collect();
+        if let Some(missing) = requested.difference(&found).next() {
+            return Err(unknown(missing));
         }
     }
     Ok(definitions)
