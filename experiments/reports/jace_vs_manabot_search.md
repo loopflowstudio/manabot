@@ -2,7 +2,7 @@
 
 **Finding (speed settled; playing strength inconclusive).** Vectorizing Jace S2's selective-search frontier missed the preregistered 25% wall-time cut on both tested checkpoints, saving **10.1%** on width-64 MLX (`0.243 s` vs `0.270 s` per decision) and **4.7%** on width-384 CUDA (`0.633 s` vs `0.665 s`). At default allocations, vector Jace S2 cost **4.25×** Quick flat mirror (`0.057 s`) and **11.00×** the 98%-skipped full mirror tree (`0.022 s`) on width 64, and **3.08×** Quick (`0.206 s`) and **7.09×** the full tree (`0.089 s`) on width 384.
 
-The preregistered 24-deal (96-game) matched-cost strength confirmation has **0 of 24 deals completed** on either width. Width-64 MLX calibration matched two-world S2 to loose flat within 5.9% on mean decision time. Each width still needs a separate G4 CUDA timing match for its fresh duel. Matched-cost playing strength is **inconclusive**. Keep the incumbent Quick flat mirror search as the standing default. Total launcher spend is **USD 1.12 of USD 20.00**.
+The preregistered 24-deal (96-game) matched-cost strength confirmation has **0 of 24 deals completed** on either width. Width-64 MLX calibration matched two-world S2 to loose flat within 5.9% on mean decision time. Each width still needs a separate G4 CUDA timing match for its fresh duel. Matched-cost playing strength is **inconclusive**. Keep the incumbent Quick flat mirror search as the standing default. The earlier runs cost USD 1.12. G4 costs are pending under the USD 20 ceiling.
 
 In the exploratory four-deal (16-game) screens, width-64 Jace S2 scored `13/16` against sampled play, `13/16` each in direct duels against Quick and the full tree, and `9/16` against loose flat (`β = 0.02`). **There was no direct width-384 duel.** Against the same sampled opponent on width 384, Quick scored `11/16` (`150 games/h`), the full tree scored `9/16` (`305 games/h`), and both Jace S2 executors scored `8/16` (`45–46 games/h`).
 
@@ -163,7 +163,7 @@ On width-64 MLX, loose flat averaged 0.05630 s/decision on the 178 common roots 
 
 ### Run ledger
 
-Etude limits record **USD 1.12 of USD 20.00 committed** across all eight admitted/queued runs. Owned `mini-r2` runs incurred USD 0.00 rental cost; both RunPod L40S rentals were confirmed deleted on completion.
+Etude recorded USD 1.12 for earlier runs. The two G4 calibrations have pending costs under the same USD 20 experiment limit. Owned `mini-r2` runs incurred USD 0.00 rental cost; both RunPod L40S rentals were confirmed deleted on completion.
 
 | Stage | Frozen commit | Etude run ID | Placement (device, precision) | Coverage and state | Launcher cost (USD) |
 | --- | --- | --- | --- | --- | ---: |
@@ -176,6 +176,8 @@ Etude limits record **USD 1.12 of USD 20.00 committed** across all eight admitte
 | Width-64 calibration vs loose flat | `e10ef1ea37` | `jace_vs_manabot_search/evals-7a3e01cc60e2` | `mini-r2` (MLX `fp32`) | Succeeded: 4/4 deals, 16 games, 178 common roots | 0.00 |
 | Width-64 mirror-backup retry (3rd) | `577a546813` | `jace_vs_manabot_search/evals-e865289d38c8-2` | `mini-r2` (MLX `fp32`) | Queued (waiting for `mini-r2`): 0/1 deal (seed 40931) | 0.00 |
 | Width-64 & width-384 CUDA calibration vs loose flat | `a95282eee5` | Not admitted | Colab L4 (`colab-l4-4x-s2`, CUDA) | Unadmitted (no open L4 slots; unpriced new-rental quotes): 0/4 deals per width | 0.00 |
+| Width-64 G4 calibration vs loose flat | `911d9163f9` | `jace_vs_manabot_search/evals-6e74ce70f591` | `colab-g4-s8-1fbbb017ce74`, CUDA `fp32` | Admitted, 4 deals planned | Pending |
+| Width-384 G4 calibration vs loose flat | `911d9163f9` | `jace_vs_manabot_search/evals-d81cf970155e` | `colab-g4-s8`, CUDA `bf16` | Admitted, 4 deals planned | Pending |
 | Width-64 & width-384 confirmation | — | Not launched | — | 0/24 deals per width (blocked on calibration) | 0.00 |
 
 ### Pinned commits, checkpoints and inputs
@@ -215,3 +217,5 @@ The Etude declaration in `experiments/jace_vs_manabot_search.py` selects stages 
 - **2026-12-05 14:00 UTC** — Retry `evals-e1a8eaa717ce` played only the seed-40930 seating: mirror backup won 3/4, all four replays verified, `0.207 s` mean decision time, USD 0.00. The seed-40931 seating was requeued alone (`evals-e865289d38c8-2`), and width-64 calibration against loose flat (`evals-7a3e01cc60e2`) was queued on `mini-r2`.
 - **2026-12-05 14:30 UTC** — Report closed out without launching new runs while `evals-7a3e01cc60e2` and `evals-e865289d38c8-2` remained queued behind other work on shared `mini-r2` (USD 1.12 of USD 20.00 committed, 0/24 fresh confirmation deals completed).
 - **2026-12-05 16:21 UTC** — Etude found four missing CUDA calibration deals per width against loose flat. Both Colab L4 quotes requested a new rental at a CU rate unknown until assignment. Of the two advertised VMs, `colab-l4-4x-s2-04298059f100` had left the active inventory and both slots on `colab-l4-4x-s2-30219489a35d` were occupied. No L4 run was admitted. Both existing MLX runs were still queued and fresh coverage remained 0/24 deals per width.
+
+- **2026-12-05 19:21 UTC** — Etude admitted both G4 calibrations from `911d9163f9` with one worker, one native search thread and one Torch CPU thread. Width 64 entered setup on the shared Blackwell. Width 384 stayed queued after Colab declined another G4 with HTTP 503. Each width measures the five S2 allocations and loose flat on deals 28–31.
