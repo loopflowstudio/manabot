@@ -21,6 +21,8 @@ Plus a 1-update local CPU smoke of `scene-w384l8-p6-m4` via `uv run etude train`
 
 ## Source of truth & affected surfaces
 
+The stacked MTG-737 study establishes the rotary Transformer with `card_frames=False` as the Scene default. Its [2×2 report](../../experiments/reports/tla_scene_encoder_2x2.md) records the TLA and FDN evidence for that choice, including the unscored TLA deal 40939. This sweep takes that encoder as given and tests how to allocate capacity against v11.
+
 ### 1. Backward-compatible Scene architecture knobs (private Torch Scene only)
 - `manabot/scene/config.py`: add `program_depth: int = 2` and `mlp_mult: int | None = None` to `SceneConfig`.
   - Validate `program_depth >= 1`, `program_depth == 2` when `encoder != "transformer"` (prevents silent no-ops on GRU), and `mlp_mult is None or mlp_mult >= 1`.
