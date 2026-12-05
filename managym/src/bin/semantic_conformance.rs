@@ -110,13 +110,7 @@ fn run() -> Result<String, String> {
                 &report,
                 &failure_directory,
             )?;
-            println!(
-                "coverage: {} definitions, {} abilities (resolved {}/{} rated, {} stacked_never_resolved, {} never_reached; {} applied, {} never_applied), {} failures\nreport: {}",
-                summary.definitions, summary.abilities, summary.resolved,
-                summary.resolved + summary.stacked_never_resolved + summary.never_reached,
-                summary.stacked_never_resolved, summary.never_reached, summary.applied,
-                summary.never_applied, summary.failures, report.display(),
-            );
+            println!("{summary}\nreport: {}", report.display());
             if summary.failures > 0 {
                 return Err(format!("{} distinct case failures", summary.failures));
             }

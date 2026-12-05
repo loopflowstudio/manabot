@@ -97,25 +97,7 @@ the remaining front-face keys in `not_run`.
 
 **Pass 6 complete** in `cb4ca534a7` and `38b64238d4`. Step budget is process CPU on unix; replay of a timeout receipt says `reproduced` or `no longer times out`; stopped reports carry `not_run`; every count must land on a printed row (caught rules-supplied replacements on first use). [Full-catalog union](coverage-baseline.md#pass-6-full-catalog-seed-24301-128-commands-30-s-cpu-step-budget): 1,842 cases, 1,421 of 2,327 rated resolved (61.07%, identical to Pass 5), 903 never_reached, 3 stacked_never_resolved; Krenko's CPU timeout (replays `reproduced timeout at step 123 (30031.39 ms CPU)`) is the only failure, restated with numbers in [MTG-765](loopflow://manabot/task/MTG-765).
 
-## Pass 7 (next): name the rankings for what they are, print counts on a stop
-
-The Pass 6 concept review met targets 1, 2, 3 and 5. Target 4 failed on the
-record: the baseline and plan read "17 never_reached" off the length of the
-top-level `never_reached` array, which ranks kinds; rows live in `totals`.
-The record is corrected in this realign. The tool invites the misreading and
-a stopped run prints no counts, so one short pass (Q1a, recommended):
-
-1. Rename the report's top-level `never_reached` and `stacked_never_resolved`
-   rankings to `never_reached_by_kind` and `stacked_never_resolved_by_kind`
-   (`conformance/coverage.rs`); bump the report schema version; update the
-   sentence in `managym/README.md` (`### Ability coverage fuzzing`, ~line 693)
-   and any test or CI step that reads the old keys.
-2. On the timeout path, `write_report` already returns the
-   `CoverageSummary`; the closure discards it (`.map(|_| String::new())`).
-   Print the same `coverage:` summary line from it before the failure message.
-   Cover it in the existing coverage watchdog subprocess test.
-3. Run the focused conformance tests and `coverage --sets jou` (the CI gate).
-   No new catalog sweep is needed; the Pass 6 union stands.
+**Pass 7 complete** (this commit). Report schema 2 names the per-kind rankings `never_reached_by_kind` and `stacked_never_resolved_by_kind`; a stopped coverage run prints the `coverage:` line (`CoverageSummary` implements `Display`, shared with the CLI) before the failure. Watchdog subprocess test asserts the line; the integration helper asserts the new keys. `coverage --sets jou`: 4/6 rated resolved, 0 failures.
 
 ## Review targets
 

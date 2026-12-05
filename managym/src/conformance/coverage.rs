@@ -327,8 +327,8 @@ struct Report<'a> {
     not_run: Vec<&'a str>,
     totals: BTreeMap<AbilityKind, BTreeMap<Status, usize>>,
     cards: Vec<CardRow<'a>>,
-    never_reached: Vec<(AbilityKind, Misses<'a>)>,
-    stacked_never_resolved: Vec<(AbilityKind, Misses<'a>)>,
+    never_reached_by_kind: Vec<(AbilityKind, Misses<'a>)>,
+    stacked_never_resolved_by_kind: Vec<(AbilityKind, Misses<'a>)>,
     failures: Vec<Failure<'a>>,
 }
 
@@ -344,6 +344,24 @@ pub struct CoverageSummary {
     pub applied: usize,
     pub never_applied: usize,
     pub failures: usize,
+}
+
+impl std::fmt::Display for CoverageSummary {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "coverage: {} definitions, {} abilities (resolved {}/{} rated, {} stacked_never_resolved, {} never_reached; {} applied, {} never_applied), {} failures",
+            self.definitions,
+            self.abilities,
+            self.resolved,
+            self.resolved + self.stacked_never_resolved + self.never_reached,
+            self.stacked_never_resolved,
+            self.never_reached,
+            self.applied,
+            self.never_applied,
+            self.failures,
+        )
+    }
 }
 
 struct Sweep<'a> {
@@ -446,7 +464,7 @@ impl Sweep<'_> {
             summary.failures += 1;
         }
         let report = Report {
-            schema_version: 1,
+            schema_version: 2,
             content_digest: default_content_pack().content_digest(),
             seed: self.seed,
             max_commands: self.max_commands,
@@ -457,14 +475,15 @@ impl Sweep<'_> {
             stopped_at,
             not_run,
             totals,
-            never_reached: rank_misses(&cards, Status::NeverReached),
-            stacked_never_resolved: rank_misses(&cards, Status::StackedNeverResolved),
+            never_reached_by_kind: rank_misses(&cards, Status::NeverReached),
+            stacked_never_resolved_by_kind: rank_misses(&cards, Status::StackedNeverResolved),
             cards,
             failures,
         };
         atomic_write_json(self.report_path, &report)?;
         if let Some((_, receipt)) = stopped {
             let path = timeout_receipt?.expect("a timeout writes a receipt");
+            println!("{summary}");
             return Err(format!(
                 "{}; replay {}; partial report {}",
                 receipt.error,
@@ -657,6 +676,12 @@ mod tests {
             .unwrap();
         assert_eq!(output.status.code(), Some(1), "{output:?}");
         assert!(String::from_utf8_lossy(&output.stderr).contains("timeout: step exceeded 1000 ms"));
+        assert!(
+            String::from_utf8_lossy(&output.stdout).contains(
+                "coverage: 1 definitions, 1 abilities (resolved 0/1 rated, 0 stacked_never_resolved, 1 never_reached; 0 applied, 0 never_applied), 1 failures"
+            ),
+            "{output:?}"
+        );
         let report: Value = super::super::load_json(&root.join("coverage.json")).unwrap();
         assert_eq!(report["cases"], 1);
         assert_eq!(report["commands"], 1);

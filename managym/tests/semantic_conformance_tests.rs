@@ -258,6 +258,11 @@ fn coverage_report(
     let mut report: serde_json::Value =
         serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
     report.as_object_mut().unwrap().remove("elapsed_ms");
+    assert_eq!(report["schema_version"], 2);
+    for ranking in ["never_reached", "stacked_never_resolved"] {
+        assert!(report.get(ranking).is_none());
+        assert!(report[format!("{ranking}_by_kind")].is_array());
+    }
     let resolved: u64 = report["totals"]
         .as_object()
         .unwrap()

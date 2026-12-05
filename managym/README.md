@@ -690,8 +690,9 @@ triggers count toward their printed keyword static slot. A static replacement ca
 `applied` or `never_applied`. A static that grants a tracked ability receives
 that ability's counts. Unused grants read `never_reached` for resolution or
 `never_applied` for prevention and replacement. The report includes `totals`
-by kind and status and ranks `never_reached` and `stacked_never_resolved` with
-sample cards. The CLI prints `resolved N/M rated` for the resolution-rated rows.
+by kind and status. `never_reached_by_kind` and `stacked_never_resolved_by_kind`
+rank ability kinds by how many rows have that status, with sample cards; row
+counts live in `totals`. The CLI prints `resolved N/M rated` for the resolution-rated rows.
 An in-scope count without a rated printed row fails the run and names the key.
 
 Every distinct failure writes one `FailureReceipt` JSON under `--failure-dir`
@@ -705,8 +706,9 @@ The watchdog bounds each step and the initial setup by `--case-timeout-ms`
 (default `30000`). On Unix it measures process CPU time. Other platforms use
 wall time. A timed-out step writes a receipt with the pending action on the
 tape and exits non-zero. Coverage also writes a partial report for the
-completed cases. Its `stopped_at` names the card that timed out, and `not_run`
-lists the remaining front-face keys. Pass those keys back as
+completed cases and prints its `coverage:` summary line. Its `stopped_at`
+names the card that timed out, and `not_run` lists the remaining front-face
+keys. Pass those keys back as
 `--cards "$(jq -r '.not_run | join(",")' report.json)"` when the list is nonempty.
 A completed sweep also exits non-zero if any failure was recorded. The
 `fuzz` watchdog uses the same 30-second default.
