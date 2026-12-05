@@ -94,5 +94,40 @@ arms landed on `colab-g4-s8-5424c0e0f69b`. The two isolated program-depth pairs
 remain same-host. Compare warm timing only with the observed occupancy in
 view, and report the cross-host equal-time contrasts as exploratory. At
 21:02 UTC Etude listed the two w160l8 arms in setup and the other five as
-running. The retained output did not yet show a completed CUDA gate, a
-positive-update checkpoint, or a score.
+running. That snapshot did not establish which gates passed.
+
+### CUDA BF16 setup results
+
+The retained setup logs for `d753675b26cf` show four passes and three
+failures on RTX PRO 6000 Blackwell (compute capability 12.0). Each Scene
+arm matched exactly on the full 16-row batch before Adam, including with
+cold, partial, and warm printing caches. The first five-row comparison
+failed for three arms, all at learner row 2 (retained row 8, after casting
+Opt). The failing critic errors exceeded the declared `2e-3` absolute
+tolerance, while legal log-probabilities stayed well inside it. Those
+three jobs stopped in setup, before the optimizer or training ran.
+
+| Arm | Gate | Max legal log-probability error logged | Max critic error logged |
+| --- | --- | ---: | ---: |
+| `scene-w160l8-p2` | Pass | `3.56436e-5` | `4.87804e-4` |
+| `scene-w160l8-p6` | Fail before Adam | `3.05772e-5` | `2.70115e-3` |
+| `scene-w160l12-p4` | Pass | `4.07696e-5` | `1.75500e-3` |
+| `scene-w256l8-p4` | Fail before Adam | `1.53184e-5` | `2.77042e-3` |
+| `scene-w384l8-p2-m4` | Pass | `1.02758e-4` | `5.98431e-4` |
+| `scene-w384l8-p6-m4` | Fail before Adam | `2.93255e-5` | `2.28959e-3` |
+| `v11-w384l8-control` | Pass on two standing-recipe rows | — | — |
+
+All failures appeared with cold collection. That rules out needing a
+partially warmed cache to reproduce the error, but does not distinguish
+regrouped program encoding from board or critic arithmetic. The earlier
+[L4 critic investigation](tla_scene_throughput.md) is a lead, not an
+attribution for these Blackwell Transformer runs.
+
+The first checkpoint listing after setup showed only u0 for the four
+training arms and none for the three failed arms. Etude reported approximately
+USD 9.19 committed of USD 20 after the failures, not settled spend. No
+replacement was submitted and no scoring was launched. The frozen cohort
+cannot supply a seven-arm common update or either isolated p2/p6 contrast.
+A later readout from the surviving jobs would be a partial screen and could
+not select finalists for the original six-allocation comparison. There are
+no strength results yet.
