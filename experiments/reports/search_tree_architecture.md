@@ -61,6 +61,7 @@ The Etude declaration takes the confirmed settings in `MANABOT_TREE_SETTINGS` as
 | w64 cuda retime1 calibration | `c723bb18b47f` | `search_tree_architecture/evals-1fba752a0a0f` | Completed, four deals and 16 replayed games, slot released | ~USD 0.08 |
 | w64 CUDA retime2 calibration | `c36cb2563425` | `search_tree_architecture/evals-45500658350b` | Failed, 3 of 4 deals; pooled-hero rounding check on deal 29 | ~USD 0.18 |
 | w64 cuda retime2 calibration | `1f6bfaa28af0` | `search_tree_architecture/evals-45500658350b-2` | Completed, four deals and 16 replayed games, slot released | ~USD 0.14 |
+| w64 CUDA confirmation, deals 32–63 | `09c128997726` | `search_tree_architecture/evals-8fc661177c1f` | Queued, 128 blocks on shared L4 | Pending |
 | Upstream filter confirmation (MTG-720) | `ac57a0f622` | `search_filtering/evals-eff5bb33773f` · [PR #745](https://github.com/loopflowstudio/manabot/pull/745) | Completed (1,008 games); confirmed `tree_filter="plain"` (beat top-2 26/48, beat flat 28/48 = 58.3%) and standing flat incumbent (`plain`, `floor`, 0.01, 32 rollouts, depth 12, alpha 0.02, beta 1.0) | $0.00 |
 | Upstream batched rollouts (MTG-677) | Merged on `main` | [PR #723](https://github.com/loopflowstudio/manabot/pull/723) | Merged; supplies `rollout_values`, `Root.from_physical_worlds`, and `experiments.search_sweep` | — |
 | Upstream compact inference (MTG-693) | Merged on `main` | [PR #736](https://github.com/loopflowstudio/manabot/pull/736) | Merged; unified `load_evaluator` (`InferenceLayout.fastest`) and `PolicyEvaluator.prepare` | — |
