@@ -47,7 +47,8 @@ Before scoring, a one-world width-64 check on the seed-42 turn-three fixture gav
 | Width-384 searches against raw | `807d5bde42b0e77f2a976056ec52d57a9725aa58` | `jace_vs_manabot_search/evals-9ca1f024ea80` | shared RunPod L40S, CUDA bf16 | 4 search arms × 4 deals × 4 games scheduled |
 | Width-64 screening | `627908dfb3caa7f6355f2e9c8c589c7e6d024413` | `jace_vs_manabot_search/evals-8ec0a7341d0e` | owned mini-r2, MLX fp32 | 17 pairings × 4 deals × 4 games scheduled after timing |
 | Width-64 mirror-backup retry | `72fad6a4786c1387a2d39e421d19e0802ce1186d` | `jace_vs_manabot_search/evals-e865289d38c8` | owned mini-r2, MLX fp32 | Only mirror-backup versus no-probe, seed 40931; cancelled before start |
-| Width-64 mirror-backup retry | `d6fd661dcaf6a30d7c9ef1bce58df65067d29c04` | `jace_vs_manabot_search/evals-e1a8eaa717ce` | owned mini-r2, MLX fp32 | Mirror-backup versus no-probe, seeds 40930 and 40931 |
+| Width-64 mirror-backup retry | `d6fd661dcaf6a30d7c9ef1bce58df65067d29c04` | `jace_vs_manabot_search/evals-e1a8eaa717ce` | owned mini-r2, MLX fp32 | Mirror-backup versus no-probe; only seed 40930 played |
+| Width-64 mirror-backup retry | `577a54681351a20d495e838545a6c8834288f214` | `jace_vs_manabot_search/evals-e865289d38c8-2` | owned mini-r2, MLX fp32 | Mirror-backup versus no-probe, seed 40931 |
 | Width-64 calibration against loose flat | `e10ef1ea37d512d228298e5a56ace6e7fc543e66` | `jace_vs_manabot_search/evals-7a3e01cc60e2` | owned mini-r2, MLX fp32 | Raw vs raw on deals 28–31; loose and S2 at 1, 2, 4, 8, 16 worlds timed |
 
 2026-12-05 05:55 UTC — Etude admitted the timing run under the stored USD 20 experiment limit. The launcher reported it queued for mini-r2. Both checkpoint objects were present in R2 at their declared sizes before submission.
@@ -126,8 +127,10 @@ Diagnostics paired with their immediate controls, scored for the row arm. These 
 | Loose β = 0.02 vs Quick β = 1 | 9/0/7 |
 | Root argmax vs loose sampled root | 8/0/8 |
 | Argmax tail vs root argmax | 7/0/9 |
-| Mirror backups vs expectimax, probe off | 3/0/5 on 8 games; deals 30–31 in retry |
+| Mirror backups vs expectimax, probe off | 6/0/6 on 12 games; deal 31 in retry |
 
 On rare roots, S2 selected a sub-1% offer on 90 of 254 against raw and overrode policy top-1 on 164; Quick and the tree selected sub-1% offers on 0/194 and 1/206. Every leg reached a rare root, so conditional rare-root score equals the overall score.
 
 66 of 68 scheduled blocks finished at update 1000. All 264 replays matched their digests, and every decision time and prior reading was finite. The run cost **USD 0.00** on the owned Mini. Fetch the game records and per-decision tables with `uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-8ec0a7341d0e.zip`.
+
+2026-12-05 14:00 UTC — Retry `evals-e1a8eaa717ce` played only the seed-40930 seating: mirror backups won 3/4, all four replays verified, 0.207 s mean decision time, USD 0.00. The seed-40931 seating was requeued alone. Fetch with `uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-e1a8eaa717ce.zip`.

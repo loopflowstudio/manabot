@@ -4830,6 +4830,10 @@
    "sha256": "ecaf3f04bffbb16d980660cb5caa2d710f90a34a8f6b78cdc22e90984b4bab7a",
    "bytes": 3811756
   },
+  "experiments/data/jace_vs_manabot_search/evals-e1a8eaa717ce.zip": {
+   "sha256": "b8e6f38454ee59919590a078792839ba94894d3723b43c64475874af2c1439a7",
+   "bytes": 248386
+  },
   "experiments/data/jace_vs_manabot_search/failures/40931-mirror-backup.jsonl": {
    "sha256": "3a6bdc36a92dd465dfcf4539514c7dfdbdb8151d045220bf148163a71cbdef25",
    "bytes": 202809
