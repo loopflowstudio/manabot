@@ -435,9 +435,9 @@ fn restricted_trigger_rejects_low_value_spell_and_counters_legal_spell() {
     ));
     assert!(game.flush_triggers().is_some());
     assert!(game
-        .choose_trigger_target(PlayerId(0), Target::StackSpell(bolt))
+        .trigger_target_action(PlayerId(0), Some(Target::StackSpell(bolt)))
         .is_err());
-    game.choose_trigger_target(PlayerId(0), Target::StackSpell(ogre))
+    game.trigger_target_action(PlayerId(0), Some(Target::StackSpell(ogre)))
         .unwrap();
     assert!(game.flush_triggers().is_none());
     game.resolve_top_of_stack();
@@ -469,7 +469,7 @@ fn departed_only_target_prevents_even_untargeted_gain_life() {
         0,
     ));
     assert!(game.flush_triggers().is_some());
-    game.choose_trigger_target(PlayerId(0), Target::StackSpell(ogre))
+    game.trigger_target_action(PlayerId(0), Some(Target::StackSpell(ogre)))
         .unwrap();
     assert!(game.flush_triggers().is_none());
     let ogre = game.move_object(ogre, ZoneType::Hand);
@@ -502,7 +502,7 @@ fn recast_spell_resolves_before_the_old_targeted_ability() {
         0,
     ));
     assert!(game.flush_triggers().is_some());
-    game.choose_trigger_target(PlayerId(0), Target::StackSpell(ogre))
+    game.trigger_target_action(PlayerId(0), Some(Target::StackSpell(ogre)))
         .unwrap();
     assert!(game.flush_triggers().is_none());
     let ogre = game.move_object(ogre, ZoneType::Hand);
@@ -545,16 +545,99 @@ fn trigger_target_distinctness_is_enforced_per_clause_at_submission() {
         0,
     ));
     assert!(game.flush_triggers().is_some());
-    game.choose_trigger_target(PlayerId(0), first).unwrap();
+    game.trigger_target_action(PlayerId(0), Some(first))
+        .unwrap();
     // CR 115.3: resubmitting the same target in one clause is illegal even
     // when bypassing the offered candidate list; rejection preserves progress.
-    assert!(game.choose_trigger_target(PlayerId(0), first).is_err());
-    game.choose_trigger_target(PlayerId(0), second).unwrap();
+    assert!(game
+        .trigger_target_action(PlayerId(0), Some(first))
+        .is_err());
+    game.trigger_target_action(PlayerId(0), Some(second))
+        .unwrap();
     // The next instance of "target" may choose the same object again.
-    game.choose_trigger_target(PlayerId(0), first).unwrap();
+    game.trigger_target_action(PlayerId(0), Some(first))
+        .unwrap();
     assert!(game.flush_triggers().is_none());
     game.resolve_top_of_stack();
     assert_eq!(game.state.players[0].life, 27);
+}
+
+#[test]
+fn trigger_divides_each_clause_before_offering_the_next_targets() {
+    use crate::{
+        agent::action::{Action, ActionSpaceKind},
+        state::stack_object::StackObject,
+    };
+
+    let (mut game, source, _, _, _) = fixture();
+    let player = PlayerId(0);
+    let opponent = PlayerId(1);
+    let clause = |requirement| Effect::TargetClause {
+        requirement,
+        effects: vec![],
+    };
+    game.state.pending_triggers.push(trigger(
+        source,
+        vec![
+            clause(TargetRequirement {
+                min: 2,
+                max: 2,
+                division: Some(EffectValue::Fixed(3)),
+                ..TargetRequirement::one(TargetSpec::player())
+            }),
+            clause(TargetRequirement::up_to(
+                1,
+                TargetSpec::permanent(CardPredicate::subtype("Dragon")),
+            )),
+            clause(TargetRequirement {
+                division: Some(EffectValue::Fixed(4)),
+                ..TargetRequirement::one(TargetSpec::opponent())
+            }),
+        ],
+        0,
+    ));
+    game.clear_published_decision();
+    game.finish_action_step().unwrap();
+
+    let choose = |target| Action::ChooseTarget {
+        player,
+        target: Target::Player(target),
+    };
+    assert_eq!(
+        game.action_space().unwrap().actions,
+        [choose(player), choose(opponent)]
+    );
+    step_action(&mut game, &choose(player));
+    assert_eq!(game.action_space().unwrap().actions, [choose(opponent)]);
+    step_action(&mut game, &choose(opponent));
+
+    let amount = |mode| Action::ChooseMode { player, mode };
+    assert_eq!(game.action_space().unwrap().kind, ActionSpaceKind::Modal);
+    assert_eq!(game.action_space().unwrap().actions, [amount(1), amount(2)]);
+    let pending_before = serde_json::to_string(&game.pending_choice).unwrap();
+    assert!(game.execute_action(&choose(opponent)).is_err());
+    assert!(game.execute_action(&Action::Decline { player }).is_err());
+    assert_eq!(
+        serde_json::to_string(&game.pending_choice).unwrap(),
+        pending_before
+    );
+    step_action(&mut game, &amount(2));
+
+    assert_eq!(game.action_space().unwrap().actions, [choose(opponent)]);
+    step_action(&mut game, &choose(opponent));
+    let Some(StackObject::TriggeredAbility(stacked)) = game.state.stack_objects.last() else {
+        panic!("expected the announced trigger on the stack");
+    };
+    assert_eq!(
+        stacked.targets,
+        [
+            Target::Player(player),
+            Target::Player(opponent),
+            Target::Player(opponent)
+        ]
+    );
+    assert_eq!(stacked.target_req_indices, [0, 0, 2]);
+    assert_eq!(stacked.target_divisions, [2, 1, 4]);
 }
 
 #[test]
@@ -798,9 +881,9 @@ fn response_hexproof_rechecks_selected_targets_and_all_invalid_stops_ability() {
             pending.controller = controller;
             game.state.pending_triggers.push(pending);
             assert!(game.flush_triggers().is_some());
-            game.choose_trigger_target(controller, Target::Permanent(first))
+            game.trigger_target_action(controller, Some(Target::Permanent(first)))
                 .unwrap();
-            game.choose_trigger_target(controller, Target::Permanent(second))
+            game.trigger_target_action(controller, Some(Target::Permanent(second)))
                 .unwrap();
             assert!(game.flush_triggers().is_none());
             let second_card = game.state.permanents[second].as_ref().unwrap().object;
@@ -853,7 +936,7 @@ fn spell_or_permanent_target_does_not_follow_a_reentered_card() {
         pending.controller = controller;
         game.state.pending_triggers.push(pending);
         assert!(game.flush_triggers().is_some());
-        game.choose_trigger_target(controller, Target::Permanent(id))
+        game.trigger_target_action(controller, Some(Target::Permanent(id)))
             .unwrap();
         assert!(game.flush_triggers().is_none());
         let object = game.move_object(object, ZoneType::Hand);
@@ -1372,7 +1455,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
     let context = game.decision_context(PlayerId(0)).unwrap();
     assert_eq!(context.stage, "trigger_targets");
     assert!(context.instruction.contains("Gray Ogre"));
-    game.choose_trigger_target(PlayerId(0), Target::StackSpell(bolt))
+    game.trigger_target_action(PlayerId(0), Some(Target::StackSpell(bolt)))
         .unwrap();
     assert!(game.flush_triggers().is_none());
     let stacked = game.state.stack_objects.last().unwrap();
@@ -1389,7 +1472,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
         unreachable!()
     };
     let waiting = &root.state.trigger_placement.as_ref().unwrap().remaining[0];
-    assert!(waiting.targets.is_empty() && waiting.chosen_modes.is_empty());
+    assert!(waiting.targets.chosen.is_empty() && waiting.chosen_modes.is_empty());
     assert!(Arc::ptr_eq(
         waiting.source_lki.as_ref().unwrap(),
         stacked.source_lki.as_ref().unwrap(),
@@ -1545,12 +1628,12 @@ fn shared_creature_type_clause_binds_trigger_targets_and_retargeting() {
         0,
     ));
     assert!(game.flush_triggers().is_some());
-    game.choose_trigger_target(PlayerId(0), Target::Permanent(ogre))
+    game.trigger_target_action(PlayerId(0), Some(Target::Permanent(ogre)))
         .unwrap();
     assert!(game
-        .choose_trigger_target(PlayerId(0), Target::Permanent(giant))
+        .trigger_target_action(PlayerId(0), Some(Target::Permanent(giant)))
         .is_err());
-    game.choose_trigger_target(PlayerId(0), Target::Permanent(second))
+    game.trigger_target_action(PlayerId(0), Some(Target::Permanent(second)))
         .unwrap();
     assert!(game.flush_triggers().is_none());
     let stacked = game.state.stack_objects.last().unwrap().as_target();
@@ -1599,7 +1682,7 @@ fn copy_targets_change_as_one_assignment() {
         0,
     ));
     assert!(game.flush_triggers().is_some());
-    game.choose_trigger_target(PlayerId(0), a).unwrap();
+    game.trigger_target_action(PlayerId(0), Some(a)).unwrap();
     // The second clause no longer offers the first clause's target.
     assert_eq!(
         game.flush_triggers().unwrap().actions,
@@ -1613,8 +1696,8 @@ fn copy_targets_change_as_one_assignment() {
             },
         ]
     );
-    assert!(game.choose_trigger_target(PlayerId(0), a).is_err());
-    game.choose_trigger_target(PlayerId(0), b).unwrap();
+    assert!(game.trigger_target_action(PlayerId(0), Some(a)).is_err());
+    game.trigger_target_action(PlayerId(0), Some(b)).unwrap();
     assert!(game.flush_triggers().is_none());
     let before_copy = game.state.stack_objects.clone();
     let original = before_copy.last().unwrap().as_target();
@@ -1690,7 +1773,7 @@ fn graveyard_target_rechecks_live_source_power_for_retarget_and_resolution() {
     pending.source_identity = AbilitySource::new(source, Some(source));
     game.state.pending_triggers.push(pending);
     assert_eq!(game.flush_triggers().unwrap().actions.len(), 2);
-    game.choose_trigger_target(player, Target::GraveyardCard(first))
+    game.trigger_target_action(player, Some(Target::GraveyardCard(first)))
         .unwrap();
     assert!(game.flush_triggers().is_none());
     let stack = game.state.stack_objects.last().unwrap().as_target();

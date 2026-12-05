@@ -786,9 +786,6 @@ impl<'a> ReferenceCensus<'a> {
             remembered,
             source_identity,
             targets,
-            target_req_indices: _,
-            target_divisions: _,
-            requirement_index: _,
             source_lki,
             ability_index: _,
             controller: _,
@@ -810,7 +807,7 @@ impl<'a> ReferenceCensus<'a> {
             self.walk_object_binding(binding);
         }
         self.mark_object(source_identity.object());
-        for &target in targets {
+        for &target in &targets.chosen {
             self.mark_target(target);
         }
         if let Some(lki) = source_lki {
@@ -1049,15 +1046,12 @@ impl<'a> ReferenceCensus<'a> {
             ability_index: _,
             ability,
             copiable_ability: _,
-            chosen,
-            target_req_indices: _,
-            target_divisions: _,
-            requirement: _,
+            targets,
             x: _,
         } = targeting;
         self.walk_activation_source(*source);
         self.walk_announced_ability(ability);
-        for &target in chosen {
+        for &target in &targets.chosen {
             self.mark_target(target);
         }
     }
@@ -1075,14 +1069,11 @@ impl<'a> ReferenceCensus<'a> {
             object,
             cast,
             chosen_modes: _,
-            requirement_index: _,
-            chosen,
-            chosen_req_indices: _,
-            target_divisions: _,
+            targets,
         } = targeting;
         self.mark_object(*object);
         self.walk_cast_choices(cast);
-        for &target in chosen {
+        for &target in &targets.chosen {
             self.mark_target(target);
         }
     }
