@@ -446,6 +446,14 @@ Use Etude’s latest completed record per deal for the reported score. Preserve
 the original and later scores together for the 216 two-epoch endpoint deals
 repeated before abandoned local records were recovered (Etude Task a3689f).
 
+- Headless experiment-review (2026-12-04, pass 1) advanced MTG-696 without a
+  human reply. The report answers its question in plain words up front, is
+  labeled exploratory (one seed, shared L40S), and keeps the incumbent
+  (1 epoch, baseline rate) on the evidence. Ledger rows 85–87 mark two epochs
+  as inconclusive and four epochs and 3×–4× rates as rejected. Jack Heart has
+  not reviewed this. Ship-review should check whether "rejected" is too strong
+  for the one-seed 4× arm, which stopped at u107 after an OOM.
+
 ## MTG-707 slice 1 (reversible)
 
 - **Inherited once-each-turn usage stays index-keyed.** `Permanent::activated_this_turn` and `spent_abilities` index the effective activated list, so a graveyard Elf leaving can shift a later donor's limited ability onto an earlier index. Taken: leave it (pre-existing for every grant, no HOB card has a limited Elf activation). Alternative: key acquired usage by `(GrantKey, donor_ability_index)`.
