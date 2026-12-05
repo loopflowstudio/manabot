@@ -585,3 +585,8 @@ live attempt and from disk. The public API snapshot matched.
   grants legendary). Fold into Slice 7 cross-card checks if a card allows it.
 
 - Slice 7: `boosters.tsv` and FIN rows in `reprints.tsv` are still missing for every MTG-711 card (Slices 1–7 never added them; only `ogw.wastes` gained its reprints row, by hand from Scryfall's prints search). The guide's path is `scripts/cards/refresh_printings.py` with a Scryfall Default Cards bulk file after the extension rebuild; it rewrites both files from current Scryfall data, so it can also move unrelated rows. Left for the handoff/review pass to run with the bulk download rather than hand-writing 44 booster rows here.
+
+## Sync onto main (2026-12-05, headless)
+
+- Conflicts were only in the shared `.lf/scratch/` pages; kept this branch's copies, as the earlier `0c91f792e4` restore did. MTG-711's plan lives in `scratch/plan.md`.
+- Slice 7a's `fin.rs` did not compile at `aae87f83f8` (`CardTypes::contains`); fixed to `is_artifact()`. With it compiling, three `artifacts_and_towns` tests fail identically before and after the merge: Capital City and Ring of the Lucii (`missing action` for the activated ability), Pupu UFO (`Treno, Dark City not found`). Next implement pass owns them.

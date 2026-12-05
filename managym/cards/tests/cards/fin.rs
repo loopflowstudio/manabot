@@ -2168,7 +2168,7 @@ mod artifacts_and_towns {
     use managym::{
         agent::action::{Action, ActionSpaceKind},
         state::{
-            card::{CardType, Keyword, Keywords},
+            card::{Keyword, Keywords},
             game_object::{PermanentId, Target},
             mana::Mana,
             zone::ZoneType,
@@ -2311,7 +2311,7 @@ mod artifacts_and_towns {
         let ramen = s.game().state.permanent_of(ramen).unwrap();
         let view = s.game().characteristics(ramen);
         assert!(view.keywords.has(Keyword::Flash));
-        assert!(view.types.contains(CardType::Artifact));
+        assert!(view.types.is_artifact());
         assert!(view.subtypes.iter().any(|t| t == "Food"));
         activate(&mut s, ramen, 0);
         spend_colorless(&mut s);
