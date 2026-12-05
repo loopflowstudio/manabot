@@ -38,6 +38,10 @@ never remap it again. Player control grants in-game inspection through native
 Use distinguishable objects in fixtures that need a live object choice.
 The engine folds interchangeable objects into one offer, which automatic
 decision skipping can take before the fixture observes it.
+Rust `Scenario::new` fixtures expose forced passes by default. For rules tests
+that use native trivial skipping and need to stop at a combat priority window,
+`tests/rules/mod.rs::combat_priority_setup` gives the active player an untapped
+basic land and enables mana floats.
 
 A `ForPlayer` instruction changes who performs its effects. The resolving
 spell or ability keeps its controller across that scope and any choice in

@@ -31,6 +31,17 @@ pub mod decision_group;
 pub mod decklist_disclosure;
 pub mod engine_events;
 pub mod event_observations;
+mod external_scenarios_ledger;
+mod ledger_guard;
 pub mod presentation_events;
 pub mod structured_attacker_offers;
 pub mod structured_offers;
+
+/// Retain an active-player priority window in each step with trivial skipping on.
+fn combat_priority_setup(names: &[&str]) -> crate::support::game::Scenario {
+    let mut scenario = crate::support::game::five_color_setup(names);
+    scenario.game_mut().skip_trivial = true;
+    scenario.force_permanent_on_battlefield(0, "Mountain");
+    scenario.allow_priority_floats();
+    scenario
+}

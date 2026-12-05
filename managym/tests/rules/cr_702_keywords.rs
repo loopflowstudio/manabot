@@ -6,6 +6,7 @@ use managym::{
     state::{
         ability::{Ability, Effect, ObjectSelector, TargetSpec, TriggerCondition, TriggerSubject},
         card::{Keyword, Keywords},
+        effect::Modification,
         game_object::{PermanentId, PlayerId, Target},
         zone::ZoneType,
     },
@@ -14,8 +15,8 @@ use managym::{
 use crate::support::game::move_card;
 use crate::support::{
     game::*,
-    inspect::{card_of, find_owned_card_off_battlefield, offer_labels, permanent},
-    play::{activate_first, command, pass_until, select_card},
+    inspect::{card_of, find_owned_card_off_battlefield, offer_labels, permanent, zone_of},
+    play::{activate_first, attack_with_group, command, pass_until, select_card},
 };
 
 /// CR 702.9 — Creatures with flying can't be blocked except by flying/reach creatures.
@@ -536,6 +537,111 @@ fn cr_702_first_strike_kills_before_normal_damage() {
         .battlefield_permanents_named(0, "Youthful Knight")
         .is_empty());
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
+#[test]
+fn cr_702_7b_first_strike_blocker_kills_before_attacker_deals_damage() {
+    let mut s = super::combat_priority_setup(&["Gray Ogre", "Youthful Knight"]);
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let blocker = s.force_permanent_on_battlefield(1, "Youthful Knight");
+    let attacker_card = card_of(&s, attacker);
+    let blocker_card = card_of(&s, blocker);
+    clear_summoning_sickness(&mut s, attacker);
+
+    s.advance_to_step(StepKind::DeclareAttackers);
+    s.declare_attack();
+    s.advance_to_step(StepKind::DeclareBlockers);
+    s.declare_block();
+    s.advance_to_step(StepKind::CombatDamage);
+    assert_eq!(zone_of(&s, attacker_card), Some(ZoneType::Graveyard));
+    s.advance_to_step(StepKind::EndOfCombat);
+    assert_eq!(zone_of(&s, blocker_card), Some(ZoneType::Battlefield));
+    assert_eq!(permanent(&s, blocker).damage, 0);
+}
+
+#[test]
+fn cr_702_7c_gaining_first_strike_after_first_damage_step_keeps_regular_damage() {
+    let mut s = super::combat_priority_setup(&["Youthful Knight", "Gray Ogre"]);
+    let knight = s.force_permanent_on_battlefield(0, "Youthful Knight");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, knight);
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[knight, ogre]);
+    s.advance_to_step(StepKind::CombatDamage);
+    s.assert_life(1, 18);
+
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike])),
+    );
+    assert!(s
+        .game()
+        .characteristics(ogre)
+        .keywords
+        .has(Keyword::FirstStrike));
+    s.advance_to_step(StepKind::EndOfCombat);
+    s.assert_life(1, 16);
+}
+
+#[test]
+fn cr_702_7c_losing_first_strike_after_first_damage_step_skips_regular_damage() {
+    let (mut s, knight) = unblocked_strike_combat("Youthful Knight");
+    s.advance_to_step(StepKind::CombatDamage);
+    s.assert_life(1, 18);
+
+    until_end_of_turn(
+        &mut s,
+        knight,
+        Modification::LoseKeywords(Keywords::of(&[Keyword::FirstStrike])),
+    );
+    assert!(!s
+        .game()
+        .characteristics(knight)
+        .keywords
+        .has(Keyword::FirstStrike));
+    s.advance_to_step(StepKind::EndOfCombat);
+    s.assert_life(1, 18);
+}
+
+#[test]
+fn cr_702_4d_gaining_double_strike_after_first_strike_allows_regular_damage() {
+    let (mut s, knight) = unblocked_strike_combat("Youthful Knight");
+    s.advance_to_step(StepKind::CombatDamage);
+    s.assert_life(1, 18);
+
+    until_end_of_turn(
+        &mut s,
+        knight,
+        Modification::AddKeywords(Keywords::of(&[Keyword::DoubleStrike])),
+    );
+    s.advance_to_step(StepKind::EndOfCombat);
+    s.assert_life(1, 16);
+}
+
+#[test]
+fn cr_702_4c_losing_double_strike_before_regular_damage_skips_it() {
+    let (mut s, ace) = unblocked_strike_combat("Fencing Ace");
+    s.advance_to_step(StepKind::CombatDamage);
+    s.assert_life(1, 19);
+
+    until_end_of_turn(
+        &mut s,
+        ace,
+        Modification::LoseKeywords(Keywords::of(&[Keyword::DoubleStrike])),
+    );
+    s.advance_to_step(StepKind::EndOfCombat);
+    s.assert_life(1, 19);
+}
+
+fn unblocked_strike_combat(name: &str) -> (Scenario, PermanentId) {
+    let mut s = super::combat_priority_setup(&[name]);
+    let attacker = s.force_permanent_on_battlefield(0, name);
+    clear_summoning_sickness(&mut s, attacker);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    s.declare_attack();
+    (s, attacker)
 }
 
 /// Negative: without first strike, creatures deal combat damage simultaneously.

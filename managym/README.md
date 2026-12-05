@@ -616,7 +616,7 @@ order on the remaining fields.
 
 ```json
 {"engine":"xmage","source_file":"Mage.Tests/src/test/java/org/mage/test/combat/FirstStrikeTest.java","source_test":"firstStrikeLostMidCombat","rule":"702.7c","status":"tested","test":"rules::cr_702_keywords::cr_702_7c_losing_first_strike_after_first_damage_step_skips_regular_damage","summary":"A creature that loses first strike after dealing first-strike damage deals no regular combat damage."}
-{"engine":"forge","source_file":"forge-gui-desktop/src/test/java/forge/gamesimulationtests/priority/CastDuringResolutionPriorityTest.java","source_test":"stormCopiesOnOpponentsTurn","rule":"608.2g","status":"needs","needs":["storm"],"summary":"Storm copies placed during resolution still hand priority to the active player first."}
+{"engine":"forge","source_file":"forge-gui-desktop/src/test/java/forge/game/combat/PlayerMustAttackTest.java","source_test":"neverRequiredToPayForAnAttack","rule":"508.1d","status":"needs","needs":["attack-costs"],"summary":"A player may declare no attackers when their only attack would require paying a cost."}
 ```
 
 - **`tested`** — names `test` as `rules::<mod>::<fn>` (`tests/rules/<mod>.rs`)
@@ -645,8 +645,11 @@ jq -r '[(.rule|split(".")[0]), .engine, .status] | @tsv' \
 ```
 
 ```text
-      6 510	xmage	tested
-      2 608	forge	needs
+      2 508	forge	needs
+      5 508	forge	tested
+      2 509	phase	needs
+      1 509	phase	tested
+...
 ```
 
 ```bash
