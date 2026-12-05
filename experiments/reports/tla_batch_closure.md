@@ -99,3 +99,12 @@ Each combat row pools 2,560 positions from ten probes in u751–800. The gap is 
 Seed 40902 exceeded both standing saturation references (9.3% attack and 4.6% block for v2, 15.1% and 11.1% for v1). Seed 40901 passed both. Across all 800 updates, both seeds had zero skipped, rejected or nonfinite steps. Peak RSS was 3.43 and 3.44 GiB, and peak reserved VRAM was 7.38 and 7.51 GiB, in seed order. The largest selected-action absolute log ratio was 0.0625 and 0.0683 against a 0.2 limit. The all-action means were 0.00194 and 0.00189, with maxima of 0.147 and 0.156. [Standing guards](../../docs/experiments.md#objective-and-guards)
 
 Seed 40901 collected 772 learner decisions per active second through u800 and seed 40902 collected 857. Seed 40901 shared its L4 with the 40902 control from 19:01 to 23:54 UTC, starting 95 seconds before that control. Seed 40902 shared its L4 with the FDN champion throughout its run. On the control’s L4 the second slot was free for 11 minutes after 23:54, then filled by `tla_fdn_value_head/scalar@66901`.
+
+### Matched active training time
+
+For seed 40902 the complete-games u300 checkpoint bracketed the exact-quota final clock. Its nearest control was u200, which ended 1,081.74 seconds earlier, a 7.08% difference relative to the longer clock. Both windows had two active learners per L4. Etude queued the head-to-head and control-versus-native evaluations in `tla_batch_closure/evals-4cacefcbb257` at `cde53cbc9a12` on owned `mini-r2`, with 160 four-game deals per set and matchup.
+
+| Seed | Arm and update | Active seconds | Learner decisions | Completed games | Adam steps | Decisions/s |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 40902 | Exact quota u800 | 15,286.39 | 13,107,200 | 84,958 | 12,941 | 857.44 |
+| 40902 | Complete games u200 | 14,204.65 | 7,989,637 | 54,500 | 7,900 | 562.47 |
