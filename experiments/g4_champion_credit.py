@@ -11,7 +11,12 @@ from pathlib import Path
 from typing import Literal
 
 from etude.checkpoints import CheckpointRecord
-from etude.eval.records import Benchmark, CheckpointSlot, Environment, Player, Seating
+from etude.eval.records import (
+    Benchmark,
+    CheckpointSlot,
+    Seating,
+    checkpoint_player,
+)
 from etude.jobs import EvalJob, ExperimentState, TrainingJob, checkpoint_inputs_for
 from etude.records import ArtifactRef
 from etude.report import Curve, Matches, Report, Score
@@ -22,10 +27,8 @@ from pydantic import Field
 from experiments import fdn_vs_fdn_tla as joint
 from experiments.credit_assignment_forks import ADVANTAGE_SCALES
 from experiments.mana_taps import OBSERVATION
-from manabot.eval.card_metrics import CARD_ROLLUPS
-from manabot.eval.tla_trophy_deals import scoring_sources, trophy_heuristic
+from manabot.eval.tla_trophy_deals import trophy_heuristic
 from manabot.experiment.setup import machine_setup
-from manabot.infra.provenance import source_bundle_sha256
 from manabot.policy.credit_clock import Clock, trace_name
 from manabot.recipes import tla_trophy
 from manabot.recipes.builders import REFERENCE_UPDATES
@@ -248,36 +251,33 @@ def training_jobs(
 
 
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
-    checkpoints = [
-        cp
-        for run in state.runs
-        for cp in run.checkpoints
-        if cp.role == "policy"
-        and int(cp.at.get("updates", -1))
-        in {100, 200, 300, 400, 600, 1000, 1500, 2000, 2332}
-    ]
-    if not checkpoints:
+    policies: dict[str, dict[int, CheckpointRecord]] = {}
+    for run in state.runs:
+        arm_cps = {
+            int(cp.at["updates"]): cp
+            for cp in run.checkpoints
+            if cp.role == "policy"
+            and int(cp.at.get("updates", -1))
+            in {200, 300, 600, 1000, 1500, 2000, 2332}
+        }
+        if arm_cps:
+            policies[run.launch] = arm_cps
+    if not policies:
         return []
-    environment = Environment(
-        name="manabot-g4-champion-credit",
-        files=source_bundle_sha256(scoring_sources()),
-    )
-    heuristic = Player(
-        name=HEURISTIC,
-        config=trophy_heuristic(HEURISTIC),
-        tags=("heuristic",),
-    )
+    heuristic = trophy_heuristic(HEURISTIC)
+    control_u200 = policies.get(AA_CONTROL, {}).get(200)
     jobs: list[EvalJob] = []
     for pop in joint.POPULATIONS:
         corpus: Input = joint.corpus_input(pop)
+        env = joint._environment(pop)
+        all_cps = [cp for cps in policies.values() for cp in cps.values()]
         jobs.append(
             EvalJob(
                 play_batch=joint.play_batch,
-                checkpoints=checkpoints,
+                checkpoints=tuple(all_cps),
                 tournament=Benchmark(
                     name=f"g4-{pop}-vs-v4",
-                    environment=environment,
-                    rollups=CARD_ROLLUPS,
+                    environment=env,
                     seatings=tuple(
                         Seating(
                             name=f"{pop}-v4-deal-{index + 1}",
@@ -297,6 +297,42 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                 max_attempts=3,
             )
         )
+        if control_u200 is not None:
+            h2h_cps = [
+                cps[200]
+                for arm, cps in policies.items()
+                if arm != AA_CONTROL and 200 in cps
+            ]
+            if h2h_cps:
+                jobs.append(
+                    EvalJob(
+                        play_batch=joint.play_batch,
+                        checkpoints=tuple(h2h_cps),
+                        tournament=Benchmark(
+                            name=f"g4-{pop}-vs-control-b-u200",
+                            environment=env,
+                            seatings=tuple(
+                                Seating(
+                                    name=f"{pop}-h2h-deal-{index + 1}",
+                                    players=(
+                                        CheckpointSlot(),
+                                        checkpoint_player(control_u200.ref),
+                                    ),
+                                    config=joint.held_out_deal(pop, index, PRECISION),
+                                    games=1,
+                                    seeds="one",
+                                    tags=(f"{pop}-h2h",),
+                                )
+                                for index in DEALS
+                            ),
+                        ),
+                        inputs=(corpus,),
+                        setup=EVAL_SETUP,
+                        extras=EVAL_EXTRAS,
+                        max_hours=10,
+                        max_attempts=3,
+                    )
+                )
     return jobs
 
 
