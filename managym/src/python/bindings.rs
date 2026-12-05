@@ -2052,6 +2052,10 @@ impl PyPermanent {
         self.data.damaged_permanents.clone()
     }
     #[getter]
+    fn crewed_vehicles(&self) -> Vec<i32> {
+        self.data.crewed_vehicles.clone()
+    }
+    #[getter]
     fn ability_resolutions(&self) -> Vec<(usize, u32)> {
         self.data.ability_resolutions.clone()
     }

@@ -10,7 +10,7 @@ use crate::agent::{
     observation_layout::{
         action, decision_member, decision_record, decision_reference, decision_reference_detail,
         detail, effect, fact, history, member, name, permanent, player, relation, turn_state,
-        ArrayLayout, ObservationLayoutConfig, Storage,
+        ArrayLayout, ObservationLayoutConfig, Storage, ValueKind,
     },
     observation_limits::ObservationLimits,
 };
@@ -123,9 +123,14 @@ fn earlier_archive_layout(
     layout: &ObservationLayout,
     writer_schema: &str,
 ) -> PyResult<ObservationLayout> {
-    // Every earlier writer predates the additional end step player column
-    // and the combat phase and end step turn columns.
+    // Every earlier writer predates the additional end step player column,
+    // the combat phase and end step turn columns and crew relations.
     let mut before_occurrences = layout.clone();
+    let relations = before_occurrences.arrays.get_mut("relations").unwrap();
+    relations.row_kinds.remove(&12);
+    let kind = &mut relations.columns[relation::KIND].value;
+    kind.kind = ValueKind::Category { size: 11 };
+    kind.range = "1..11; 0 padding";
     for key in ["agent_player", "opponent_player"] {
         truncate_columns(&mut before_occurrences, key, player::ADDITIONAL_END_STEPS)?;
     }

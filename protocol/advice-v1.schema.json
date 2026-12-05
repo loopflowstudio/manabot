@@ -3009,6 +3009,15 @@
           "default": null,
           "title": "Creature Types"
         },
+        "crewed_vehicles": {
+          "items": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title": "Crewed Vehicles",
+          "type": "array"
+        },
         "damage": {
           "maximum": 2147483647,
           "minimum": -2147483648,

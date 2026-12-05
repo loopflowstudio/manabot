@@ -727,7 +727,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 14] {
 }
 
 /// Turn-scoped state. Per-player turn history reaches each player's row.
-fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 54] {
+fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 55] {
     let TurnState {
         player_controls: _,
         active_player: _,
@@ -741,6 +741,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 54] {
         ability_triggers_this_turn: _,
         used_trigger_grants: _,
         attacks_this_turn: _,
+        crewed_this_turn: _,
         damage_pairs: _,
         ability_resolutions_this_turn: _,
         extra_turns: _,
@@ -944,6 +945,10 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 54] {
         ),
         (
             "damage_pairs", Seen::Via("damage source and recipient relation"),
+        ),
+        (
+            "crewed_this_turn",
+            Seen::Via("crewer and crewed Vehicle relation"),
         ),
         (
             "ability_resolutions_this_turn",
@@ -4382,6 +4387,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         dealt_damage_this_turn => [column(Permanent, permanent::DEALT_DAMAGE_THIS_TURN)],
         combat_damage_to_players => [column(Permanent, permanent::COMBAT_DAMAGE_TO_ME), column(Permanent, permanent::COMBAT_DAMAGE_TO_OPPONENT)],
         damaged_permanents => [Rows("Damage source and recipient relation")],
+        crewed_vehicles => [Rows("Crewer and crewed Vehicle relation")],
         ability_resolutions => [Fact(FactKind::AbilityResolution)],
         used_abilities => [Fact(FactKind::UsedAbility)],
         effects => [Rows("shared-effect rows, ContinuousEffectData below")],

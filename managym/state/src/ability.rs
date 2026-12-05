@@ -1311,6 +1311,10 @@ pub enum TriggerSubject {
     Attached,
     /// A creature dealt damage by this exact source this turn.
     CreatureDamagedByThis,
+    /// "a [predicate] crewed by this this turn": a permanent this exact
+    /// source tapped to pay a crew cost this turn (CR 702.122a, d). A new
+    /// appearance of either has no crew history (CR 400.7).
+    CrewedByThis { predicate: Box<CardPredicate> },
     /// "a/another [predicate]" with the specified owner and controller.
     /// `another` excludes the source itself (CR 109.4).
     Matching {

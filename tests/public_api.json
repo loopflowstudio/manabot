@@ -3226,6 +3226,9 @@
           "creature_types": {
             "kind": "attribute"
           },
+          "crewed_vehicles": {
+            "kind": "attribute"
+          },
           "damage": {
             "kind": "attribute"
           },

@@ -1328,6 +1328,8 @@ class _Renderer:
             parts.append(f"dealt combat damage to seat {seat} this turn")
         for target in permanent.damaged_permanents:
             parts.append(f"dealt damage to {self.name(target)} this turn")
+        for vehicle in permanent.crewed_vehicles:
+            parts.append(f"crewed {self.name(vehicle)} this turn")
         if permanent.dealt_damage_this_turn:
             parts.append("dealt damage this turn")
         if permanent.copy is not None:

@@ -190,6 +190,8 @@ export interface PermanentState {
   used_abilities?: number[];
   combat_damage_to_players?: number[];
   damaged_permanents?: number[];
+  /** The Vehicles it crewed this turn. */
+  crewed_vehicles?: number[];
   ability_resolutions?: [number, number][];
   /** It was dealt damage this turn. */
   dealt_damage_this_turn?: boolean;

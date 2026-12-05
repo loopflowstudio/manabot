@@ -9,7 +9,7 @@ use crate::support::{
         offered_cards, permanent, permanent_of, top_spell, zone_of,
     },
     play::{
-        activate, attack_with, attack_with_group, cast, cast_card, choose_mode, command,
+        activate, attack_with, attack_with_group, cast, cast_card, choose, choose_mode, command,
         offers_ability, resolve_everything, resolve_top, settle, spend_colorless, target_opponent,
     },
 };
@@ -1278,4 +1278,193 @@ fn genji_glove_untaps_and_adds_one_combat_only_in_the_first_combat() {
     assert!(s.game().state.turn.additional_combats.is_empty());
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     assert_eq!(s.life(1), 12);
+}
+
+/// Crew a Vehicle with exactly `creatures`, finishing the selection.
+fn crew_with(s: &mut Scenario, vehicle: PermanentId, creatures: &[PermanentId]) {
+    let ability = s.game().characteristics(vehicle).activated_abilities.len() - 1;
+    activate(s, vehicle, ability);
+    // A sole eligible creature is selected without a decision.
+    for &creature in creatures {
+        let object = card_of(s, creature);
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            choose(
+                s,
+                |a| matches!(a, Action::SelectCard { object: c, .. } if *c == object),
+            );
+        }
+    }
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        choose(s, |a| matches!(a, Action::PayCost { .. }));
+    }
+    settle(s);
+    for &creature in creatures {
+        assert!(permanent(s, creature).tapped, "crewed with {creature:?}");
+    }
+}
+
+fn balthier_board(extra: &[&str]) -> (Scenario, PermanentId) {
+    let mut cards = vec!["Balthier and Fran", "Fire Nation Warship", "Gray Ogre"];
+    cards.extend_from_slice(extra);
+    let mut s = five_color_setup(&cards);
+    let balthier = s.force_permanent_on_battlefield(0, "Balthier and Fran");
+    clear_summoning_sickness(&mut s, balthier);
+    (s, balthier)
+}
+
+fn vehicle(s: &mut Scenario) -> PermanentId {
+    let ship = s.force_permanent_on_battlefield(0, "Fire Nation Warship");
+    clear_summoning_sickness(s, ship);
+    ship
+}
+
+/// Resolve the stack, paying for or declining each Balthier and Fran
+/// trigger; `settle` would decline them all.
+fn answer_payments(s: &mut Scenario, pay: bool) -> usize {
+    let mut answered = 0;
+    for _ in 0..100 {
+        let offered = s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }));
+        if offered {
+            if pay {
+                choose(s, |a| matches!(a, Action::PayCost { .. }));
+                spend_colorless(s);
+            } else {
+                choose(s, |a| matches!(a, Action::Decline { .. }));
+            }
+            answered += 1;
+        } else if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+        } else if s.action_space().kind == ActionSpaceKind::Priority
+            && s.game().state.stack_objects.is_empty()
+        {
+            return answered;
+        } else {
+            choose(s, |a| matches!(a, Action::PassPriority { .. }));
+        }
+    }
+    panic!("the stack did not resolve");
+}
+
+#[test]
+fn balthier_and_fran_grants_vehicles_and_pays_once_per_vehicle_it_crewed() {
+    let (mut s, balthier) = balthier_board(&["North Pole Patrol"]);
+    let first = vehicle(&mut s);
+    let second = vehicle(&mut s);
+    let other = vehicle(&mut s);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let patrol = s.force_permanent_on_battlefield(0, "North Pole Patrol");
+    clear_summoning_sickness(&mut s, ogre);
+    clear_summoning_sickness(&mut s, patrol);
+    for ship in [first, second, other] {
+        assert!(keywords(&s, ship).has(Keyword::Vigilance));
+        assert!(keywords(&s, ship).has(Keyword::Reach));
+    }
+    assert!(!keywords(&s, ogre).has(Keyword::Vigilance));
+
+    crew_with(&mut s, first, &[balthier]);
+    activate(&mut s, patrol, 1);
+    assert!(s.choose_target(Target::Permanent(balthier)));
+    settle(&mut s);
+    assert!(!permanent(&s, balthier).tapped);
+    crew_with(&mut s, second, &[balthier]);
+    crew_with(&mut s, other, &[ogre]);
+    let crews = &s.game().state.turn.crewed_this_turn;
+    assert_eq!(crews.len(), 3);
+    let seen = Observation::for_player(s.game(), PlayerId(1));
+    let public = |id: PermanentId| permanent(&s, id).id.0 as i32;
+    let crewer = |id: PermanentId| {
+        seen.opponent_permanents
+            .iter()
+            .find(|p| p.id == public(id))
+            .unwrap()
+            .crewed_vehicles
+            .clone()
+    };
+    let mut both = vec![public(first), public(second)];
+    both.sort_unstable();
+    assert_eq!(crewer(balthier), both);
+    assert_eq!(crewer(ogre), vec![public(other)]);
+    {
+        use managym::agent::observation_layout::relation;
+        let encoded = InputRows::read(&seen, &ObservationEncoderConfig::default()).unwrap();
+        let crew_rows = encoded
+            .rows("relations")
+            .into_iter()
+            .filter(|row| row[relation::KIND] == 12.)
+            .count();
+        assert_eq!(crew_rows, 3, "the opponent sees each crew pair");
+    }
+    assert_eq!(
+        s.game().characteristics(first).pt(),
+        (5, 5),
+        "the printed 4/4 gets +1/+1"
+    );
+
+    s.game_mut().state.players[1].life = 40;
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[first, second, other]);
+    s.set_player_mana_pool(0, "2RRGG");
+    assert_eq!(
+        answer_payments(&mut s, true),
+        2,
+        "one trigger per Vehicle Balthier and Fran crewed, none for the Ogre's"
+    );
+    assert_eq!(s.game().state.turn.additional_combats.len(), 2);
+    assert!(
+        !permanent(&s, first).tapped,
+        "Vehicles you control have vigilance"
+    );
+
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.pass_priority();
+    s.pass_priority();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[first, second]);
+    s.set_player_mana_pool(0, "1RG");
+    assert_eq!(
+        answer_payments(&mut s, true),
+        0,
+        "not the first combat phase of the turn"
+    );
+
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(s.game().state.turn.crewed_this_turn.is_empty());
+}
+
+#[test]
+fn balthier_and_fran_forgets_its_crew_after_it_changes_zones() {
+    let (mut s, balthier) = balthier_board(&[]);
+    let ship = vehicle(&mut s);
+    crew_with(&mut s, ship, &[balthier]);
+    let balthier_object = permanent(&s, balthier).object;
+    move_card(&mut s, balthier_object, ZoneType::Exile);
+    let returned = move_card(&mut s, balthier_object, ZoneType::Battlefield);
+    let returned = permanent_of(&s, returned).unwrap();
+    clear_summoning_sickness(&mut s, returned);
+
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ship);
+    s.set_player_mana_pool(0, "1RG");
+    assert_eq!(
+        answer_payments(&mut s, true),
+        0,
+        "the returned Balthier and Fran is a new object (CR 400.7)"
+    );
+    assert!(s.game().state.turn.additional_combats.is_empty());
+}
+
+#[test]
+fn balthier_and_fran_declined_payment_adds_no_combat() {
+    let (mut s, balthier) = balthier_board(&[]);
+    let ship = vehicle(&mut s);
+    crew_with(&mut s, ship, &[balthier]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ship);
+    s.set_player_mana_pool(0, "1RG");
+    assert_eq!(answer_payments(&mut s, false), 1);
+    assert!(s.game().state.turn.additional_combats.is_empty());
 }

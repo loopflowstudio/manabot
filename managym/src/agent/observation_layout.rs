@@ -1110,8 +1110,12 @@ pub fn observation_layout(policy_history: bool) -> BTreeMap<String, ArrayLayout>
         11,
         "Damage this turn: source and reference are the two permanent rows",
     );
-    relations.columns[relation::KIND].value.kind = ValueKind::Category { size: 11 };
-    relations.columns[relation::KIND].value.range = "1..11; 0 padding";
+    relations.row_kinds.insert(
+        12,
+        "Crewed this turn: source is the crewer permanent row, reference is the crewed Vehicle permanent row",
+    );
+    relations.columns[relation::KIND].value.kind = ValueKind::Category { size: 12 };
+    relations.columns[relation::KIND].value.range = "1..12; 0 padding";
     layout.insert("relations".into(), relations);
     layout.insert(
         "decklists".into(),

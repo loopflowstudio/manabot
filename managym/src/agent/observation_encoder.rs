@@ -546,13 +546,15 @@ pub fn encode_rows(
 
     let mut next = continuation_rows;
     for source in obs.agent_permanents.iter().chain(&obs.opponent_permanents) {
-        for &target in &source.damaged_permanents {
-            check_capacity("damage relations", next + 1, limits.relations)?;
+        let pairs = (source.damaged_permanents.iter().map(|&target| (11, target)))
+            .chain(source.crewed_vehicles.iter().map(|&vehicle| (12, vehicle)));
+        for (kind, target) in pairs {
+            check_capacity("turn history relations", next + 1, limits.relations)?;
             let mut row = [Cell::ZERO; relation::WIDTH];
             // A standalone pair owns its pooling group, separate from pending work.
             row[relation::FRAME] =
                 Integer((obs.continuation.len() + next - continuation_rows + 1) as i64);
-            row[relation::KIND] = Integer(11);
+            row[relation::KIND] = Integer(kind);
             row[relation::SOURCE] = link(Some(source.id));
             row[relation::REFERENCE] = link(Some(target));
             row[relation::VALID] = Integer(1);

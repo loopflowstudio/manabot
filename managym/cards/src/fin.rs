@@ -31,7 +31,54 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         vivi_ornitier(),
         yshtola_rhul(),
         genji_glove(),
+        balthier_and_fran(),
     ]
+}
+
+fn balthier_and_fran() -> CardDefinition {
+    let text_box = "Reach\nVehicles you control get +1/+1 and have reach and vigilance.\nWhenever a Vehicle crewed by Balthier and Fran this turn attacks, if it's the first combat phase of the turn, you may pay {1}{R}{G}. If you do, after this phase, there is an additional combat phase.";
+    CardDefinition {
+        key: "fin.balthier_and_fran",
+        scryfall_id: "afcaed7d-7ea3-4f2a-a7f5-ee3315226369",
+        printed: PrintedCharacteristics {
+            name: "Balthier and Fran".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Rabbit".into()],
+            power: Some(4),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Reach]),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::YouControl(CardPredicate::subtype("Vehicle")),
+                None,
+                vec![
+                    Modification::ModifyPt {
+                        power: EffectValue::Fixed(1),
+                        toughness: EffectValue::Fixed(1),
+                    },
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Reach, Keyword::Vigilance])),
+                ],
+            )],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(
+                    TriggerSubject::CrewedByThis {
+                        predicate: Box::new(CardPredicate::subtype("Vehicle")),
+                    },
+                    Per::Object,
+                ),
+                intervening_if: Some(Condition::FirstOfTurn(TurnOccurrence::CombatPhase)),
+                effects: vec![Effect::OptionalPayment {
+                    cost: PaymentCost::Mana(ManaCost::parse("{1}{R}{G}")),
+                    if_paid: vec![Effect::AdditionalCombatPhase { attackers: None }],
+                    if_declined: Vec::new(),
+                }],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn yshtola_rhul() -> CardDefinition {

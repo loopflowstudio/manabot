@@ -1184,6 +1184,11 @@ to this turn. Multiple hits on one recipient give one entry. Either permanent
 leaving and returning breaks the relation. Both viewers get the public
 permanent IDs in the observation and Academy frame. Policy input v11 joins
 their permanent rows in relation kind 11, including with policy history off.
+A permanent's `crewed_vehicles` lists the live Vehicles that exact
+permanent tapped to crew this turn (CR 702.122a), recorded when the crew cost
+is paid, so a countered crew ability still counts (CR 702.122d). Either one
+leaving and returning breaks the relation (CR 400.7). V11 joins the crewer and
+Vehicle rows in relation kind 12; `TriggerSubject::CrewedByThis` reads it.
 For combat damage to a player, `combat_damage_to_players` lists the seats hit
 by that exact source this turn. An activated ability on the stack retains
 this information when its source leaves. V11 encodes each seat relative to

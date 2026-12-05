@@ -1540,6 +1540,14 @@
             "type": "string"
           }
         },
+        "crewed_vehicles": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          }
+        },
         "damage": {
           "type": "integer",
           "format": "int32"

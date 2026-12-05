@@ -1043,6 +1043,8 @@ pub struct PermanentData {
     pub used_abilities: Vec<usize>,
     pub combat_damage_to_players: Vec<usize>,
     pub damaged_permanents: Vec<i32>,
+    /// The live Vehicles this exact permanent crewed this turn (CR 702.122a).
+    pub crewed_vehicles: Vec<i32>,
     pub ability_resolutions: Vec<(usize, u32)>,
     /// It was dealt damage this turn, whether or not that damage is still
     /// marked.
@@ -1961,6 +1963,18 @@ impl Observation {
                     .collect();
                 targets.sort_unstable();
                 targets
+            },
+            crewed_vehicles: {
+                let mut vehicles: Vec<_> = game
+                    .state
+                    .turn
+                    .crewed_vehicles(permanent.object)
+                    .filter_map(|vehicle| game.state.permanent_of(vehicle))
+                    .filter_map(|id| game.state.permanents[id].as_ref())
+                    .map(|vehicle| vehicle.id.0 as i32)
+                    .collect();
+                vehicles.sort_unstable();
+                vehicles
             },
             ability_resolutions: if game.state.turn.ability_resolutions_this_turn.is_empty() {
                 Vec::new()

@@ -604,6 +604,11 @@ fn subject_phrase(
         TriggerSubject::CreatureDamagedByThis => {
             "a creature dealt damage by this creature this turn".into()
         }
+        TriggerSubject::CrewedByThis { predicate } => format!(
+            "{} {} crewed by this this turn",
+            quantity[0],
+            predicate_description(predicate, objects)
+        ),
         TriggerSubject::Attached => attached.into(),
         TriggerSubject::Matching {
             whose,

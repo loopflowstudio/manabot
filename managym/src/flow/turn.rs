@@ -505,6 +505,15 @@ pub struct TurnState {
         serialize_with = "crate::state::game_object::exact"
     )]
     pub attacks_this_turn: Vec<(ObjectId, u32)>,
+    /// Exact `(crewer, vehicle)` appearances paired by a crew cost paid this
+    /// turn, sorted and deduplicated. Paying the cost crews the Vehicle even
+    /// if the ability is countered (CR 702.122d), and a new appearance of
+    /// either is a new object with no crew history (CR 400.7).
+    #[serde(
+        skip_serializing_if = "Vec::is_empty",
+        serialize_with = "crate::state::game_object::exact"
+    )]
+    pub crewed_this_turn: Vec<(ObjectId, ObjectId)>,
     /// Once-each-turn uses by `(exact source, printed face, ability index)`: a
     /// `TriggerCondition::OnceEachTurn` is recorded as it fires, an
     /// `Effect::MayOnceEachTurn` option as it is taken.
@@ -649,6 +658,28 @@ impl TurnState {
         }
     }
 
+    pub fn record_crew(&mut self, crewer: ObjectId, vehicle: ObjectId) {
+        if let Err(index) = self.crewed_this_turn.binary_search(&(crewer, vehicle)) {
+            self.crewed_this_turn.insert(index, (crewer, vehicle));
+        }
+    }
+
+    /// Whether `crewer` crewed `vehicle` this turn, both as these exact appearances.
+    pub fn crewed_by(&self, crewer: ObjectId, vehicle: ObjectId) -> bool {
+        self.crewed_this_turn
+            .binary_search(&(crewer, vehicle))
+            .is_ok()
+    }
+
+    /// The Vehicles `crewer` crewed this turn.
+    pub fn crewed_vehicles(&self, crewer: ObjectId) -> impl Iterator<Item = ObjectId> + '_ {
+        let start = self.crewed_this_turn.partition_point(|&(c, _)| c < crewer);
+        self.crewed_this_turn[start..]
+            .iter()
+            .take_while(move |&&(c, _)| c == crewer)
+            .map(|&(_, vehicle)| vehicle)
+    }
+
     pub fn new(active_player: PlayerId) -> Self {
         Self {
             player_controls: Vec::new(),
@@ -660,6 +691,7 @@ impl TurnState {
             casts: Default::default(),
 
             attacks_this_turn: Vec::new(),
+            crewed_this_turn: Vec::new(),
             damage_pairs: Default::default(),
             history: Default::default(),
             graveyard_arrivals: Vec::new(),
@@ -882,6 +914,7 @@ impl TurnState {
 
         self.damage_pairs.0.clear();
         self.attacks_this_turn.clear();
+        self.crewed_this_turn.clear();
         let history = std::mem::take(&mut self.history);
         self.graveyard_arrivals.clear();
         let active_player = self.active_player;
