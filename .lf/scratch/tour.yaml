@@ -1,67 +1,33 @@
-at: fbccf1956f68721dc54b02ebc16246734b265b56
+at: 719712559eea12bc00db32f037f9b15035e68015
 first:
-  - path: scratch/plan.md
-    why: Scope, payment examples and handoff checks
+  - path: .lf/scratch/ship-review.page.html
+    why: Ship-review summary, key hunks and open choices
   - path: managym/README.md
-    why: When mana sources share a payment offer
-  - path: managym/cards/src/hob.rs
-    why: The 48 cards that use these rules
-  - path: managym/state/src/card.rs
-    why: Attack taxes, equip pricing and entry choices
-  - path: managym/state/src/ability.rs
-    why: Which trigger modes read the spell’s mana sources
-  - path: managym/state/src/stack_object.rs
-    why: The payment receipt a departed spell retains
-  - path: managym/state/src/predicate.rs
-    why: Namesake and chosen-parity predicates
-  - path: managym/src/flow/mana.rs
-    why: How taps and sacrifices reserve and consume permanents
-  - path: managym/src/flow/mana/coupled.rs
-    why: Try each distinct payment and fund the remaining fee
-  - path: managym/src/flow/interchangeable.rs
-    why: Which triggers can distinguish departed mana sources
-  - path: managym/src/flow/enduring_story.rs
-    why: When a controller earns an enduring story
-  - path: managym/src/flow/statics.rs
-    why: Read equip costs and namesakes from the layered board
-  - path: managym/src/flow/combat_actions.rs
-    why: Price attackers and keep remaining declarations payable
-  - path: managym/src/flow/tick.rs
-  - path: managym/src/flow/payment.rs
-  - path: managym/src/flow/play.rs
-    why: Which activation targets leave a payable cost
-  - path: managym/src/flow/event.rs
-  - path: managym/src/flow/triggers.rs
-    why: Match activations, simultaneous deaths and counter placements
-  - path: docs/observation-and-model.md
-    why: How policies see public choices and history
-  - path: managym/src/agent/observation_layout.rs
-  - path: managym/src/agent/observation_encoder.rs
-  - path: managym/src/python/observation_batch/archive.rs
-    why: Read archives from earlier observation layouts
-  - path: managym/src/flow/mana/tests/manual_payment.rs
-    why: Reject stale selections and reserved sacrifices
-  - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
-    why: Preserve green for the enclosing payment
-  - path: managym/cards/tests/cards/stx.rs
-    why: Ward counters the original and preserves the copy
-  - path: managym/cards/tests/cards/hob.rs
-    why: Card behavior and cross-card interactions
-  - path: managym/cards/tests/cards/observability.rs
-  - path: managym/examples/bench_states/hob_history.rs
-    why: Reproduce the six measured HOB positions
+    why: Pinned suites, ledger format and review commands
+  - path: managym/tests/fixtures/external_scenarios.jsonl
+    why: Upstream scenarios, managym tests and missing mechanics
+  - path: managym/tests/rules/cr_303_enchantments.rs
+    why: One Aura fixture covers two upstream suites
+  - path: managym/tests/rules/external_scenarios_ledger.rs
+    why: Source uniqueness, row ordering and engine coverage
+  - path: managym/tests/rules/ledger_guard.rs
+    why: Both ledgers share test and status validation
+  - path: managym/tests/rules/cr_examples_ledger.rs
+    why: The CR examples now use the shared guard
+  - path: managym/tests/support/game.rs
+    why: Priority windows with native trivial-decision skipping
+  - path: managym/tests/rules/cr_510_combat_damage.rs
+    why: Damage steps and blocked status
+  - path: managym/tests/rules/cr_603_trigger_examples.rs
+    why: Simultaneous entry and delayed triggers
+  - path: managym/tests/rules/cr_613_continuous_effects.rs
+    why: Catalog creatures exercise continuous effects
+  - path: managym/tests/rules/cr_601_casting.rs
+    why: Costs and permissions during announcement
+  - path: managym/tests/rules/cr_614_replacement.rs
+    why: Replacement timing, damage and counters
+  - path: .lf/scratch/qa.page.html
+    why: Provenance audit and ledger guard failure cases
 hide:
-  - path: conformance/semantic-kernel-w17-v6/evidence-hob-3-4-skip-empty-combat.json
-    why: Regenerated trace digests
-  - path: conformance/authored-match-w17-v2/
-    why: Regenerated authored-match receipts
-  - path: conformance/authored-match-parity-w17-v2/
-    why: Regenerated parity receipts
-  - path: managym/academy/fixtures/
-    why: Regenerated opening digests and catalog IDs
-  - path: managym/tests/fixtures/scryfall_cards.json
-    why: Scryfall reference rows
-  - path: protocol/
-    why: Generated schema rows for turn history
-  - path: tests/public_api.json
-    why: Generated public API snapshot
+  - path: .lf/scratch/qa.html
+    why: Compiled copy of the QA page
