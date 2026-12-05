@@ -5,7 +5,6 @@ from dataclasses import replace
 import hashlib
 from pathlib import Path
 from typing import Literal
-from unittest.mock import Mock
 
 from etude.checkpoints import CheckpointRef
 from etude.eval.query import compare
@@ -25,7 +24,6 @@ import pytest
 import torch
 
 from experiments import tla_frontier
-from manabot.backends import inference
 from manabot.backends.torch.checkpoint import save_checkpoint, save_scene_policy
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.scene_policy import ScenePolicy
@@ -116,71 +114,48 @@ def fixture_scene_checkpoint(
     )
 
 
-@pytest.mark.parametrize(
-    "card_frames", [False, True, None], ids=["scene-20", "scene-47", "v11"]
-)
-def test_frontier_registers_its_checkpoint_layout(
-    tmp_path: Path, cpu_threads: None, card_frames: bool | None
-) -> None:
-    fresh = tla_frontier.settings(tla_frontier.FrontierConfig(size="w64")).observation
-    assert fresh.policy_input_version == 11
+def test_frontier_pairing_spec_holds_the_frozen_schedule() -> None:
     protocol = tla_frontier.PROTOCOL
-    matchup = tla_frontier.deck_matchup(
-        tla_frontier.corpus(), protocol, protocol.pairs[0]
+    pair = protocol.pairs[0]
+    heuristic = tla_frontier.trophy_heuristic(HEURISTIC_VERSION)
+    other = tla_frontier.trophy_heuristic(HEURISTIC_VERSION)
+    spec = tla_frontier.pairing_spec(
+        Match(players=(other, heuristic), config=pair, games=4)
     )
-    if card_frames is None:
-        ref = fixture_checkpoint(tmp_path, 19, ObservationSpace(fresh))
-    else:
-        ref = fixture_scene_checkpoint(tmp_path, fresh, card_frames=card_frames)
-    player = checkpoint_player(ref)
-    read = agents.policy_cache("cpu").read
-    registered, path = tla_frontier._registration(
-        player, "candidate", matchup, fresh, read=read
+    assert spec.deal == pair.deal and spec.legs == 4
+    assert spec.matchup == tla_frontier.deck_matchup(
+        tla_frontier.corpus(), protocol, pair
     )
-    assert path == player.checkpoint.path
-    assert registered.checkpoint_sha256 == ref.artifact.sha256
-    if card_frames is not None:
-        assert read(player.checkpoint).space == SceneSpace.from_config(
-            fresh, card_frames=card_frames
+    off_schedule = pair.model_copy(update={"deal": pair.deal + 1})
+    with pytest.raises(ValueError, match="frozen schedule"):
+        tla_frontier.pairing_spec(
+            Match(players=(other, heuristic), config=off_schedule, games=4)
         )
-    with pytest.raises(ValueError, match="observation differs"):
-        tla_frontier._registration(
-            player,
-            "candidate",
-            matchup,
-            fresh.model_copy(update={"max_actions": 32}),
-            read=read,
+    with pytest.raises(ValueError, match="heuristic support"):
+        tla_frontier.pairing_spec(
+            Match(
+                players=(other, tla_frontier.trophy_heuristic(None)),
+                config=pair,
+                games=4,
+            )
         )
 
 
-def test_frontier_play_keeps_the_scoring_cache_through_both_registrations(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cpu_threads: None
+def test_frontier_plays_scene_against_v11_checkpoints(
+    tmp_path: Path, cpu_threads: None
 ) -> None:
-    monkeypatch.delenv("MANABOT_EVAL_DEVICE", raising=False)
-    monkeypatch.delenv("ETUDE_EVAL_DEVICE", raising=False)
-    monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(tmp_path))
-    available = {"cuda": False, "mlx": True, "mps": False, "cpu": True}
-    monkeypatch.setattr(inference, "device_available", available.__getitem__)
     observation = tla_frontier.OBSERVATION
     scene = fixture_scene_checkpoint(tmp_path, observation)
     v11 = fixture_checkpoint(tmp_path, 20, ObservationSpace(observation))
     match = Match(
         players=(checkpoint_player(scene), checkpoint_player(v11)),
         config=tla_frontier.PROTOCOL.pairs[0],
-        games=1,
+        games=4,
     )
-    evaluated = Mock(return_value=Mock(rows=[]))
-    monkeypatch.setattr(tla_frontier, "evaluate", evaluated)
-
-    policies = agents.resident_policies("cpu")
-    start_loads = policies.loads
-    tla_frontier.play(match)
-    evaluated.assert_called_once()
-    request = evaluated.call_args.args[0]
-    assert request.candidate.checkpoint_sha256 == scene.artifact.sha256
-    assert request.opponent.checkpoint_sha256 == v11.artifact.sha256
-    assert agents.resident_policies("cpu") is policies
-    assert policies.loads == start_loads + 2
+    result = play_deal(match, tla_frontier.pairing_spec(match))
+    plays = result.tables["plays"]
+    assert len(plays) == 8
+    assert all(row["valid"] for row in plays), [row["failure"] for row in plays]
 
 
 def play_deal(match: Match, spec: pairing.PairingSpec) -> Result:
