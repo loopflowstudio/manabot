@@ -783,10 +783,12 @@ same `Seat` filter (`On the play`, `On the draw`, `Play and draw`; URL hash key
 `seat`). Use `--rebuild` to reread all blocks.
 
 For a standalone eight-leg card evaluation, supply a `CardEvaluationSpec` with
-the experiment, run, players, checkpoint paths, unique deal seeds, limits and
-optional authored matchup (default Lessons/Allies). It runs vectorized through
-`eval/vector.py::play_pairings`, seats checkpoints by bytes
-(`checkpoint_player(ref)`), and resumes cleanly across revisions:
+the experiment, run, players, unique deal seeds, limits and optional authored
+matchup (default Lessons/Allies). A player is a checkpoint path or a code
+player's name (`random`, `scripted_greedy`, `heuristic`), read as
+`head_to_head --candidate` reads it. Every pair of players meets on every deal
+through `batch_play.play_deals`; checkpoints are seated by their bytes, so a
+resumed tournament keeps its match keys across revisions:
 
 ```sh
 uv run --extra evaluation python -m manabot.eval.cards evaluate --spec evaluation.json --out .runs/eval

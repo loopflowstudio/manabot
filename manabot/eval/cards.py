@@ -1,7 +1,7 @@
 """Card evaluation CLI: evaluate, data, audit, export-log and bounded verify.
 
 Use the evaluation extra. Every evaluation names its experiment and run and has
-admitted registrations; no command selects a checkpoint implicitly. `data` and
+named players; no command selects a checkpoint implicitly. `data` and
 `audit` read the experiment's kept Etude database, caught up with `--source`
 (by default, where runs are written on this computer)."""
 
@@ -47,9 +47,9 @@ def verify(games: int, out: Path) -> dict[str, int | float | str]:
     evaluate_cards(spec, out)
     selections = [
         CardSelection(
-            experiment=spec.experiment, subjects=(p.player_id,), runs=(spec.run,)
+            experiment=spec.experiment, subjects=(player,), runs=(spec.run,)
         )
-        for p in spec.players
+        for player in spec.players
     ]
     with card_db(spec.experiment, out) as db:
         before = [card_data(db, selection) for selection in selections]
@@ -116,7 +116,7 @@ def main() -> None:
     data.add_argument("--commit", action="append", default=[])
     data.add_argument("--deck")
     data.add_argument("--opponent-deck")
-    data.add_argument("--position", choices=["play", "draw"])
+    data.add_argument("--seat", choices=["play", "draw"])
     data.add_argument("--rebuild", action="store_true", help="read every file again")
     shown = data.add_mutually_exclusive_group()
     shown.add_argument("--json", action="store_true")
@@ -160,7 +160,7 @@ def run(args: argparse.Namespace) -> None:
             commits=tuple(args.commit),
             deck=args.deck,
             opponent_deck=args.opponent_deck,
-            on_play=None if args.position is None else args.position == "play",
+            on_play=None if args.seat is None else args.seat == "play",
         )
         with card_db(args.experiment, args.source, rebuild=args.rebuild) as db:
             if args.html:
