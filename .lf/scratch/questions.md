@@ -41,3 +41,8 @@
   in main at `61d16faed1`, and its engine changes, shared QA notes and
   screenshot merge unchanged. Neither side changes the catalog or checked-in
   conformance receipts.
+
+- **Installed-wheel CI repair:** Wait for History to show the recorded game
+  before loading Watch. Keep the strict request-error check. The Academy
+  sources are unchanged by this sync, so use the failed head's macOS wheel
+  for the local browser proof instead of rebuilding the engine.
