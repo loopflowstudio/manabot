@@ -48982,6 +48982,22 @@
    "sha256": "8bc1a5b582cd2e4ad9311b68a93ecd87ad9d62a5eb124b0f134c67a7622259d2",
    "bytes": 250557
   },
+  "experiments/data/mtg691/exact-quota-40902/attempt-counts.json": {
+   "sha256": "1a2102718127890721917698fa96f75c662ddd93c8f26de64da6f9cca61bb0a3",
+   "bytes": 182
+  },
+  "experiments/data/mtg691/exact-quota-40902/diagnostics-0000.jsonl": {
+   "sha256": "48fd6632624036933326974628453095ba3250e3cc48c12c44105889403511f3",
+   "bytes": 101778
+  },
+  "experiments/data/mtg691/exact-quota-40902/exact-quota@40902-0000.jsonl": {
+   "sha256": "4cf87c8315d1c6e96c910306e5d565fb6e7054313c654c68ede863aa559cb02b",
+   "bytes": 20548
+  },
+  "experiments/data/mtg691/exact-quota-40902/updates.csv": {
+   "sha256": "d23f36a0701dad7c98ac72cde5de9e0f88075822274fd6f5f0d5bd2a0b49a1ae",
+   "bytes": 250209
+  },
   "experiments/data/one_token_layout/costs.json": {
    "sha256": "dbcde3d1ceac7efe618bbdaec50f6605670aa6a650627dd15490d705e1689791",
    "bytes": 553

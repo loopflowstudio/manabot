@@ -54,8 +54,39 @@ Run IDs below have the prefix `tla_batch_closure/`. Each u100 evaluation used To
 | Run ID | Revision | Outcome | Launcher cost |
 | --- | --- | --- | ---: |
 | `exact-quota@40901` | `089437cc159e` | u800 in 16,975.82 active seconds, 13,107,200 learner decisions, 86,565 completed games, 12,918 Adam steps | ~$0.47 as of 00:05 UTC on Dec 5 |
+| `exact-quota@40902` | `089437cc159e` | u800 in 15,286.39 active seconds, 13,107,200 learner decisions, 84,958 completed games, 12,941 Adam steps | ~$0.62 as of 00:16 UTC on Dec 5 |
 | `evals-35552c5bc0b9` | `e0c68a6a2e57` | Exact quota 40901 u100 vs native-v4. TLA 14 wins / 114 losses, FDN 22 / 106 | $0.00 |
 | `evals-a8bb569daceb` | `25e25309dc7b` | Exact quota 40902 u100 vs native-v4. TLA 22 wins / 106 losses, FDN 20 / 108 | $0.00 |
 | `evals-dfe9abc56429` | `25e25309dc7b` | Complete games 40902 u100 vs native-v4. TLA 28 wins / 100 losses, FDN 34 / 94 | $0.00 |
 
 Exact-quota seed 40901 recorded zero rejected, skipped or nonfinite steps in all 800 updates. Seven games reached an observation-capacity limit. Two exceeded 96 permanents and five exceeded 32 stack objects. Together they had contributed 2,122 learner rows before failure, and the collector discarded another 183 rows. A local macOS diagnostic replay reproduced all seven recorded failure frames and errors using both the original positional action prefixes and their translated semantic Commands. The training ledgers, replay results and update metrics are in `experiments/data/mtg691/exact-quota-40901/`. [Data manifest](../data.manifest.json) · [Permanent capacity](loopflow://manabot/task/MTG-548) · [Stack capacity](loopflow://manabot/task/MTG-584)
+
+Seed 40902 had three failed games. Two reached the permanent limit and one reached the stack limit. Those games had contributed 826 learner rows, with 142 discarded. Both replay methods reproduced the retained error and frame in all three. The published metrics and reproductions are under `experiments/data/mtg691/exact-quota-40902/`. [Data manifest](../data.manifest.json)
+
+### Opening updates
+
+Games are totals within each window. The remaining columns are means over its updates. Both exact-quota learners completed few games on the opening update. By u11–50, the target standard deviation was approximately 0.45 on each seed and about three quarters of seat trajectories still ended in a bootstrap.
+
+| Arm | Seed | Updates | Games | Bootstrap fraction | Target SD | Value loss |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| Exact quota | 40901 | 1 | 4 | 98.46% | 0.100 | 0.056 |
+| Exact quota | 40901 | 2–10 | 696 | 77.68% | 0.203 | 0.145 |
+| Exact quota | 40901 | 11–50 | 3,802 | 74.01% | 0.450 | 0.079 |
+| Exact quota | 40902 | 1 | 4 | 98.46% | 0.093 | 0.027 |
+| Exact quota | 40902 | 2–10 | 717 | 77.22% | 0.210 | 0.054 |
+| Exact quota | 40902 | 11–50 | 3,706 | 74.53% | 0.453 | 0.055 |
+
+### Final combat and numerical guards
+
+Each combat row pools 2,560 positions from ten probes in u751–800. The gap is the declare-versus-decline log-odds difference. Each intervention column gives the change in that gap over positions where the edit applied.
+
+| Arm | Seed | Probe | Gap | Saturation | Friendly 0/1 | Friendly 9/9 | Opposing tapped 0/1 | Opposing untapped 9/9 |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Exact quota | 40901 | Attack | 1.27 | 1.13% | −2.60 | +4.78 | +3.76 | −2.67 |
+| Exact quota | 40901 | Block | 0.65 | 3.83% | −1.82 | +2.97 | +2.02 | +1.24 |
+| Exact quota | 40902 | Attack | 5.45 | 21.72% | −4.03 | +5.10 | +2.67 | −4.61 |
+| Exact quota | 40902 | Block | 0.00 | 13.13% | −2.32 | +7.28 | +3.18 | +3.01 |
+
+Seed 40902 exceeded both standing saturation references (9.3% attack and 4.6% block for v2, 15.1% and 11.1% for v1). Seed 40901 passed both. Across all 800 updates, both seeds had zero skipped, rejected or nonfinite steps. Peak RSS was 3.43 and 3.44 GiB, and peak reserved VRAM was 7.38 and 7.51 GiB, in seed order. The largest selected-action absolute log ratio was 0.0625 and 0.0683 against a 0.2 limit. The all-action means were 0.00194 and 0.00189, with maxima of 0.147 and 0.156. [Standing guards](../../docs/experiments.md#objective-and-guards)
+
+Seed 40901 collected 772 learner decisions per active second through u800 and seed 40902 collected 857. Seed 40901 shared its L4 with the 40902 control from 19:01 to 23:54 UTC, starting 95 seconds before that control. Seed 40902 shared its L4 with the FDN champion throughout its run. On the control’s L4 the second slot was free for 11 minutes after 23:54, then filled by `tla_fdn_value_head/scalar@66901`.
