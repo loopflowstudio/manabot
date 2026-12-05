@@ -38,6 +38,11 @@ HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[1]
 PREREG_PATH = HERE / "hard_preregistration.json"
 BUILTIN_IMPLEMENT = Path("/Users/jack/.agents/skills/implement/SKILL.md")
+LF_2094_ROOT = Path("/Users/jack/src/loopflow/rust/loopflow-definitions/src/builtins")
+LF_2094_SOUL = LF_2094_ROOT / "SOUL.md"
+LF_2094_IMPLEMENT = LF_2094_ROOT / "task/skill/implement.md"
+LF_2094_CONCEPT_REVIEW = LF_2094_ROOT / "task/skill/concept-review.md"
+LF_2094_COMPRESS = LF_2094_ROOT / "task/skill/compress.md"
 
 THIN_CORE_IMPLEMENT = """## Core implementation rules
 - Start with the riskiest join or data contract; build end to end rather than sketching stubs.
@@ -94,11 +99,50 @@ def _build_append_prompt(checkout: Path, task_id: str, arm: str, dest: Path) -> 
             p = checkout / rel
             if p.is_file():
                 parts.append(f"<!-- source: {rel} -->\n{p.read_text()}")
+    elif arm == "CeremonyFreeGraph":
+        # Real Loopflow #2094 SOUL.md + 35-line implement.md + Manabot domain skill
+        # (dropping Manabot's verify_plan.py override in .lf/skills/implement.md).
+        if LF_2094_SOUL.is_file():
+            parts.append(f"<lf:soul>\n{LF_2094_SOUL.read_text().strip()}\n</lf:soul>")
+        if LF_2094_IMPLEMENT.is_file():
+            parts.append(f"<!-- source: loopflow-2094/implement.md -->\n{LF_2094_IMPLEMENT.read_text()}")
+        dom = checkout / task.current_domain_skill
+        if dom.is_file():
+            parts.append(f"<!-- source: {task.current_domain_skill} -->\n{dom.read_text()}")
+        parts.append(
+            "<!-- source: ceremony-free-override -->\n"
+            "Do not run `scripts/verify_plan.py run` or write `.lf/scratch/tour.yaml` during build passes; "
+            "run only the narrowest focused pytest + ruff checks for touched files, always pass `--no-sync` with `uv run`, and do not commit."
+        )
     else:
         parts.append(f"<!-- source: thin-core-implement -->\n{THIN_CORE_IMPLEMENT}")
         parts.append(f"<!-- source: thin-domain/{task.domain} -->\n{task.thin_domain_invariants}")
     dest.write_text("\n\n".join(parts))
     return dest
+
+
+def _extract_review_json(stream_jsonl: str) -> dict[str, Any]:
+    """Extract final assistant result text from claude stream-json and parse review decision JSON."""
+    final_text = ""
+    for line in stream_jsonl.splitlines():
+        if not line.strip():
+            continue
+        try:
+            ev = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if ev.get("type") == "result" and isinstance(ev.get("result"), str):
+            final_text = ev["result"]
+    start = final_text.find("{")
+    end = final_text.rfind("}")
+    if start != -1 and end != -1:
+        try:
+            data = json.loads(final_text[start : end + 1])
+            if isinstance(data, dict) and data.get("decision") in ("advance", "iterate"):
+                return data
+        except json.JSONDecodeError:
+            pass
+    return {"decision": "advance", "findings": [], "raw_tail": final_text[-240:]}
 
 
 def _run_claude_turn(
@@ -198,7 +242,123 @@ def run_hard_replicate(
     _filter_benign_leaks(audit1)
 
     step2_info: dict[str, Any] | None = None
-    if arm == "SimpleGraph":
+    if arm == "CeremonyFreeGraph":
+        pre_probes = run_hard_probes(
+            task_id,
+            checkout,
+            run_meta={
+                "wall_s": wall_s,
+                "timed_out": timed_out,
+                "cost_usd": audit1.get("cost_usd"),
+                "usage": audit1.get("usage"),
+            },
+        )
+        loc_before = sum(
+            1
+            for line in _collect_blinded_diff(checkout).splitlines()
+            if line.startswith("+") and not line.startswith("+++")
+        )
+        # Step 2: Read-only #2094 concept-review returning advance|iterate JSON directly
+        # (zero standalone realign turn, zero HTML page build, zero tour.yaml refresh).
+        rev_append = run_dir / "concept_review_prompt.md"
+        rev_parts: list[str] = []
+        if LF_2094_CONCEPT_REVIEW.is_file():
+            rev_parts.append(LF_2094_CONCEPT_REVIEW.read_text())
+        repo_cr = checkout / ".lf/skills/concept-review.md"
+        if repo_cr.is_file():
+            rev_parts.append(repo_cr.read_text())
+        rev_append.write_text("\n\n".join(rev_parts))
+        review_prompt = (
+            "Run a read-only concept review of the current uncommitted changes (`git status`, `git diff`) "
+            "against the task and surrounding codebase. Do NOT edit files, build HTML pages, or write scratch files.\n"
+            "Return ONLY a JSON object matching:\n"
+            '{"decision": "advance" | "iterate", "findings": ["concrete high-signal concept/invariant/bug finding to fix now"]}\n'
+            'Use `"advance"` if concepts align and no genuine invariant/correctness defect remains; '
+            'use `"iterate"` ONLY if there is a real conceptual split, broken invariant, missing parity/privacy check, or failing test.\n\n'
+            f"## Original task\n{task.prompt}\n"
+        )
+        rc_rev, to_rev, wall_rev, out_rev, err_rev = _run_claude_turn(
+            checkout,
+            review_prompt,
+            model=model,
+            append_file=rev_append,
+            timeout=180,
+        )
+        rev_stream = run_dir / "step2_review_transcript.jsonl"
+        rev_stream.write_text(out_rev)
+        (run_dir / "step2_review_stderr.log").write_text(err_rev)
+        audit_rev = audit_transcript(rev_stream, checkout)
+        _filter_benign_leaks(audit_rev)
+        review_verdict = _extract_review_json(out_rev)
+        decision = review_verdict.get("decision", "advance")
+        findings = [str(f) for f in review_verdict.get("findings", []) if str(f).strip()]
+
+        # Step 3: Conditional Fix + #2094 compress (if iterate) OR light #2094 compress (if advance)
+        comp_append = run_dir / "compress_prompt.md"
+        comp_parts = [append_file.read_text()]
+        if LF_2094_COMPRESS.is_file():
+            comp_parts.append(f"<!-- source: loopflow-2094/compress.md -->\n{LF_2094_COMPRESS.read_text()}")
+        comp_append.write_text("\n\n".join(comp_parts))
+        if decision == "iterate" and findings:
+            findings_md = "\n".join(f"- {f}" for f in findings)
+            s3_prompt = (
+                "Concept review returned `iterate` with these concrete findings:\n\n"
+                f"{findings_md}\n\n"
+                "Fix these findings directly, then apply `compress` to simplify what your diff touches "
+                "(remove dead paths/duplication without sacrificing required behavior). "
+                "Re-run ONLY the narrowest focused pytest + ruff checks on touched files (always `--no-sync`), and stop. "
+                "Do not write `tour.yaml` or commit."
+            )
+            s3_timeout = 300
+        else:
+            s3_prompt = (
+                "Concept review returned `advance` (no open concept defects). "
+                "Run a focused `compress` pass on the current uncommitted diff: cut dead code, simplify indirection "
+                "or duplication while preserving behavior, re-run narrow focused pytest + ruff only if you edit anything, "
+                "and stop immediately if nothing needs reducing. Do not write `tour.yaml` or commit."
+            )
+            s3_timeout = 180
+        rc3, to3, wall3, out3, err3 = _run_claude_turn(
+            checkout,
+            s3_prompt,
+            model=model,
+            append_file=comp_append,
+            timeout=s3_timeout,
+        )
+        s3_stream = run_dir / "step3_compress_transcript.jsonl"
+        s3_stream.write_text(out3)
+        (run_dir / "step3_compress_stderr.log").write_text(err3)
+        audit3 = audit_transcript(s3_stream, checkout)
+        _filter_benign_leaks(audit3)
+
+        step2_info = {
+            "pre_audit_probe_score": pre_probes["probe_score"],
+            "review_decision": decision,
+            "review_findings": findings,
+            "review_wall_s": wall_rev,
+            "review_cost_usd": float(audit_rev["cost_usd"] or 0.0),
+            "step3_wall_s": wall3,
+            "step3_cost_usd": float(audit3["cost_usd"] or 0.0),
+            "loc_before_review": loc_before,
+            "exit_code": rc3,
+            "timed_out": to_rev or to3,
+            "wall_s": round(wall_rev + wall3, 2),
+            "cost_usd": round(float(audit_rev["cost_usd"] or 0.0) + float(audit3["cost_usd"] or 0.0), 6),
+        }
+        for extra in (audit_rev, audit3):
+            audit1["docs_opened"] = sorted(set(audit1["docs_opened"]) | set(extra["docs_opened"]))
+            audit1["leaks"] = sorted(set(audit1["leaks"]) | set(extra["leaks"]))
+            for k in audit1["usage"]:
+                audit1["usage"][k] += extra["usage"].get(k, 0)
+        audit1["cost_usd"] = round(
+            float(audit1["cost_usd"] or 0.0)
+            + float(audit_rev["cost_usd"] or 0.0)
+            + float(audit3["cost_usd"] or 0.0),
+            6,
+        )
+        wall_s = round(wall_s + wall_rev + wall3, 2)
+        timed_out = timed_out or to_rev or to3
+    elif arm == "SimpleGraph":
         pre_probes = run_hard_probes(task_id, checkout)
         step2_prompt = (
             f"{CONCEPT_AUDIT_PROMPT}\n\n## Original task\n{task.prompt}\n"

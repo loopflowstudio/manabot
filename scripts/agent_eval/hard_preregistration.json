@@ -22,6 +22,11 @@
       "ref": "marin-cond-m1",
       "mode": "two_step_graph",
       "description": "Simplified 2-step graph within the same 720s budget: Step 1 Build (ThinSkill, 480s) -> Step 2 Concept-Audit & Fix (15-line concept-review self-audit + repair, 240s)"
+    },
+    "CeremonyFreeGraph": {
+      "ref": "marin-cond-m1",
+      "mode": "ceremony_free_graph",
+      "description": "Loopflow #2094 SOUL.md + 35-line implement.md + domain skill (no verify_plan.py override, 720s uninterrupted) -> read-only #2094 concept-review returning advance|iterate directly (zero realign/tour.yaml) -> conditional fix + #2094 compress"
     }
   },
   "tasks": [
