@@ -1,4 +1,4 @@
-at: c5acf89672d24e907f315262209cd9fef9704982
+at: 67409a3f5b10087d272a82dc35d34dba0989fe57
 first:
   - path: experiments/reports/tla_scene_scale.md
     why: Encoder result, memory guard and unfinished comparisons
