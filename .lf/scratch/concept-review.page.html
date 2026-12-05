@@ -1,11 +1,14 @@
-<h1>MTG-649 concept review 1 (plan, before code): three rules, three types; one guard, one short spelling</h1>
+<h1>MTG-649 concept review 2 (built, at <code data-no-check>cf40a375d4</code>): three rules, three types; one guard, one short spelling</h1>
 
 <p><strong>Area taken.</strong> How <code>managym</code> says a creature can't block (CR 509.1b), from the card
 author's keyboard through <code>LayerBoard::restrictions</code>, <code>Game::can_block</code>, the pairwise
 <code>blocker_can_block_attacker</code>, and Academy's <code>permanent_details</code> badge. The use is ordinary
 training, search and Academy games on one laptop plus rented collectors, with card batches authored by headless
-runs. No code exists on this branch yet; this pass reviewed <code>.lf/scratch/plan.md</code> against
-<code data-no-check>0f43790005</code> and edited the plan in place.</p>
+runs. This pass read the built diff against <code data-no-check>0f43790005</code> (still
+<code>origin/main</code>) and compared it with what review 1 asked for.</p>
+
+<p><strong>Verdict: advance.</strong> The built code is the plan. No finding blocks the outcome; two small ones
+wait for <code>ship-review</code>.</p>
 
 <h2>Domain vs code concepts</h2>
 
@@ -13,38 +16,60 @@ runs. No code exists on this branch yet; this pass reviewed <code>.lf/scratch/pl
 <thead><tr><th>Rules text</th><th>Code concept</th><th>Read by</th><th>Aligned?</th></tr></thead>
 <tbody>
 <tr><td>"This creature can't block" / "[scope] can't block"</td>
-<td><code>Restriction::CantBlock</code> in a <code>StaticRestriction</code></td>
+<td><code>Restriction::CantBlock</code> in a <code>StaticRestriction</code>, authored as
+<code>StaticAbility::restriction(scope, kind)</code></td>
 <td><code>block_prohibition_sources</code> → <code>can_block</code>, <code>eligible_blockers</code>, badge</td>
-<td>Yes for six cards. <strong>No for three VOW cards</strong>, which spell it as the row below with an empty predicate.</td></tr>
+<td>Yes, for all seven own-scope definitions (Vampire Interloper, Vampire Soulcaller, Rat token, Gollum the
+Abandoned, Volt-Charged Berserker, Falkenrath Forebear, Blood Hypnotist). Void Winnower keeps the long literal
+because it carries a scope predicate.</td></tr>
 <tr><td>"Can't block this turn"</td>
 <td><code>Modification::CantBlock</code> on an effect record</td>
 <td><code>Game::cant_block</code> → same iterator</td>
-<td>Yes. All six authors are <code>Effect::until_end_of_turn</code>; none is a static.</td></tr>
+<td>Yes. Unchanged.</td></tr>
 <tr><td>"Can't block [these] creatures", "can block only fliers"</td>
 <td><code>BlockRestriction::CantBlock(predicate)</code></td>
 <td><code>blocker_can_block_attacker</code> only</td>
-<td>Yes for <code>token.spirit</code>, Cipherbound Spirit, Wanderlight Spirit.</td></tr>
+<td>Yes for <code>token.spirit</code>, Cipherbound Spirit, Wanderlight Spirit. No empty predicate remains, and
+the catalog test rejects the next one.</td></tr>
 </tbody>
 </table>
 
-<p>The types already match the domain. The mismatch is at the authoring boundary: nothing stops the third row's
-type from spelling the first row's rule, and the wrong spelling is the shorter one.</p>
+<h2>Review targets</h2>
+
+<p><code>plan.md</code> carried no <code>## Review targets</code> section. The three "Fix here" decisions from
+review 1 stand in for it:</p>
+
+<table>
+<thead><tr><th>Asked for</th><th>Built</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>One guard at the catalog, none in the engine</td><td>Met</td>
+<td><code>every_block_restriction_has_a_nonempty_predicate</code> walks the serialized form of every face,
+token, emblem and meld result, so granted abilities are covered too. <code>blocker_can_block_attacker</code> is
+untouched.</td></tr>
+<tr><td>Short spelling at every own-scope site</td><td>Met</td>
+<td>Seven sites, one more than planned: Gollum the Abandoned landed on main in between and was moved too.
+<code>grep "kind: Restriction::CantBlock" managym/cards/src</code> finds only Void Winnower.</td></tr>
+<tr><td>First-seen deduplication, non-adjacent repeats included</td><td>Met</td>
+<td><code>void_winnower_beside_a_creature_that_cant_block_reports_each_source_once</code>; pass 1 records that
+it fails with the deduplication removed.</td></tr>
+</tbody>
+</table>
 
 <h2>Biggest mismatch and recommendation</h2>
 
+<p>None left in this area. What was the mismatch, and what closed it:</p>
+
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Kickoff plan.</strong> Migrate the three cards to the five-line literal. Guard the rule twice: a
-catalog test and a <code>debug_assert_ne!</code> inside <code>blocker_can_block_attacker</code>.</p>
-<pre>statics: vec![StaticAbility::Restriction(StaticRestriction {
-    kind: Restriction::CantBlock,
-    scope: StaticScope::This,
-    unless: None,
-})],</pre>
+<p><strong><code>origin/main</code>.</strong> The attacker-specific type spells the unconditional rule, in one
+line. Legality stays right pairwise; the badge and <code>eligible_blockers</code> are wrong.</p>
+<pre>statics: vec![StaticAbility::BlockRestriction(
+    BlockRestriction::CantBlock(CardPredicate::default()),
+)],</pre>
 </slot>
 <slot name="after">
-<p><strong>Plan as edited (proposed, not yet built).</strong> Make the right spelling the short one, keep one
-guard where the mistake is made, and leave the engine's pairwise check alone.</p>
+<p><strong>This branch.</strong> The right type is now the short spelling, and the wrong one fails a catalog
+test with the card's name and JSON pointer.</p>
 <pre>statics: vec![StaticAbility::restriction(
     StaticScope::This,
     Restriction::CantBlock,
@@ -52,51 +77,38 @@ guard where the mistake is made, and leave the engine's pairwise check alone.</p
 </slot>
 </lf-component>
 
-<p>The regression that this Task repairs, as it stands today:</p>
+<lf-file path="managym/state/src/card.rs" lines="2012-2020"></lf-file>
 
-<lf-file path="managym/cards/src/vow.rs" lines="1299-1302"></lf-file>
+<p>The guard, which is the part that keeps this from happening a fourth time:</p>
 
-<p>and the documented rule it walked past, three times in the week after MTG-588 wrote it:</p>
+<lf-file path="managym/cards/tests/cards/definitions.rs" lines="722-753"></lf-file>
 
-<lf-file path="managym/state/src/card.rs" lines="2117-2124"></lf-file>
+<p>Deduplication stays off the hot path: <code>block_prohibition_sources</code> is still the allocation-free
+iterator <code>can_block</code> reads, and only the Academy detail view collects.</p>
 
-<p><strong>Why drop the engine assertion.</strong> An empty predicate still gives the right legality answer in the
-pairwise check: it refuses every attacker. What it gets wrong is the whole-creature surfaces
-(<code>eligible_blockers</code>, the badge). That makes "nonempty" a catalog convention, and the catalog test
-scans every authored face, token, emblem and meld result. A second guard on the per-pair path would turn a
-correct legality answer into a debug-only panic, and would compare a wide <code>CardPredicate</code> per static
-per pair in the debug suite CI runs.</p>
-
-<lf-file path="managym/src/flow/combat_actions.rs" lines="969-977"></lf-file>
-
-<p><strong>Why the constructor.</strong> <code>StaticAbility::restriction(scope, kind)</code> builds the same
-<code>StaticRestriction</code> value with <code>unless: None</code>, so serialized definitions and
-<code>content_digest</code> move only for the three migrated cards. It sits beside
-<code>StaticAbility::controller_has</code> and <code>cast_as_though_flash</code>, which exist for the same
-reason. All six "this creature can't block" definitions move onto it; the fourteen other
-<code>unless: None</code> restriction literals may stay.</p>
+<lf-file path="managym/src/flow/combat_actions.rs" lines="144-171"></lf-file>
 
 <h2>Findings and open questions</h2>
 
-<lf-component name="decision" id="f1" title="1. One guard, at the catalog; no debug assertion in the pairwise check" recommendation="Fix here">
-<p><em>This work.</em> Applied to <code>plan.md</code> (Pass 1 steps 3 and 4, the surfaces table, Boundaries).
-Reversible: the assertion is one line to add back. Recorded in <code>questions.md</code>.</p>
+<lf-component name="decision" id="b1" title="1. The guard's coverage floor counts typed statics, not what the JSON walk visited" recommendation="Defer">
+<p><em>Deferred to ship-review; a few lines in the test.</em> <code>scanned</code> counts
+<code>StaticAbility::BlockRestriction</code> values by type, while the check itself matches the JSON key
+<code>"BlockRestriction"</code>. If the enum's serialized spelling ever changed, the count would stay at 3 and
+the walk would find nothing. Counting the keys the walk visits would tie the floor to the check. The enum is
+externally tagged with no rename today, and <code>rejects_an_empty_block_restriction_predicate</code> pins the
+walker against that shape, so nothing is wrong now.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. StaticAbility::restriction(scope, kind) as the short spelling for six own-scope cards" recommendation="Fix here">
-<p><em>This work.</em> Applied to <code>plan.md</code> (Outcome, Pass 1 step 2). Cost: one five-line constructor,
-three more one-line card edits (<code>isd.vampire_interloper</code>, <code>fdn.vampire_soulcaller</code>,
-<code>token.rat</code>) with byte-identical serialized definitions. Reversible. Recorded in
-<code>questions.md</code>.</p>
+<lf-component name="decision" id="b2" title="2. Fixed in this pass: a doc comment separated from its test" recommendation="Fix here">
+<p><em>This work, done.</em> The guard was inserted between
+<code>every_authored_subtype_has_a_category</code> and its CR 205.3 doc comment, leaving that comment on
+<code>empty_block_restrictions</code>. Moved back; comment-only edit in the test file.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Source deduplication must handle non-adjacent repeats" recommendation="Fix here">
-<p><em>This work.</em> <code>block_prohibition_sources</code> yields the creature's own id first for the effect
-record, then board restrictions in battlefield order. With an opposing Void Winnower that entered earlier, a
-self-targeted Blood Hypnotist yields <code>[self, Void Winnower, self]</code>; <code>Vec::dedup</code> would leave
-both own entries. The plan now names first-seen order and makes the self-target test the one that fails if
-deduplication is removed.</p>
-<lf-file path="managym/src/flow/combat_actions.rs" lines="144-160"></lf-file>
+<lf-component name="decision" id="b3" title="3. Note: Volt-Charged Berserker's exclusion is asserted, not walked" recommendation="Drop">
+<p><em>Note.</em> Its test asserts the static and the badge; the blocker walk runs on Forebear, Soulcaller and
+Hypnotist through the same <code>block_prohibition_sources</code> path. A transformed-face walk would test
+transformation, which has its own tests.</p>
 </lf-component>
 
 <lf-component name="decision" id="f4" title="4. Note: the guard is syntactic" recommendation="Drop">
@@ -116,15 +128,15 @@ needs it is the place to decide whether a guard is worth having.</p>
 
 <h3>What held up under checking</h3>
 <ul>
-<li><strong>Receipts and fixtures.</strong> <code>ContentPack::content_digest</code> hashes every serialized
-definition, and each recent card batch (<code data-no-check>cae2b0cf2e</code>, <code data-no-check>196824659b</code>,
-<code data-no-check>467329fd19</code>) recorded a new named receipt and refreshed the Academy openings. Pass 2
-follows that precedent; it is the larger half of the work and is not avoidable.</li>
-<li><strong>Layer 6.</strong> Restrictions are collected from each permanent's layered
-<code>static_abilities</code> (<code>flow/statics.rs</code>), so ability loss and copies behave correctly once the
-cards use <code>Restriction::CantBlock</code>. The planned Vampire Interloper ability-loss test covers it.</li>
-<li><strong>Size of the live bug.</strong> Legality was never wrong: the pairwise check refuses every attacker
-for the three cards. What is wrong today is the missing Academy badge and their presence in
-<code>blockers_to_declare</code>. No policy-input or token change follows from the fix.</li>
+<li><strong>Base.</strong> <code>origin/main</code> is still <code data-no-check>0f43790005</code>, the merge
+base. It carries the three empty-predicate definitions and no fourth.</li>
+<li><strong>Receipts and fixtures.</strong> The <code>cant-block-static</code> trio keeps 2,810 semantic
+commands and the 174-decision authored match; only trace, state and content digests moved. Earlier receipts are
+untouched. Five Academy openings changed digests only.</li>
+<li><strong>Learning tokens.</strong> Both <code>BlockRestriction::CantBlock</code> and
+<code>Restriction::CantBlock</code> stay live in the catalog, so no token rename and no pinned-pilot churn; pass
+2 ran the pilot and checkpoint-binding tests green.</li>
+<li><strong>Other engines.</strong> No new rules mechanism: <code>Restriction::CantBlock</code> predates this
+branch (MTG-588) and the constructor builds the same value. No Phase, Forge or XMage comparison is owed.</li>
 <li><strong>No legacy clash.</strong> No published API, wire format, token name or checkpoint field moves.</li>
 </ul>

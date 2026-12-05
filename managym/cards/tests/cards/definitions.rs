@@ -691,8 +691,6 @@ fn named_subtypes(value: &Value, key: Option<&str>, found: &mut Vec<String>) {
     }
 }
 
-/// CR 205.3: the shared subtype table classifies every subtype the catalog
-/// names, so no rule infers a creature type from an unlisted name.
 /// JSON pointers of `BlockRestriction`s anywhere in `value` (printed statics,
 /// granted abilities, effect programs) whose attacker predicate is empty.
 fn empty_block_restrictions(value: &Value, path: &str, empty: &Value, found: &mut Vec<String>) {
@@ -764,6 +762,8 @@ fn rejects_an_empty_block_restriction_predicate() {
     assert_eq!(found, ["/statics/0/BlockRestriction/CantBlock"]);
 }
 
+/// CR 205.3: the shared subtype table classifies every subtype the catalog
+/// names, so no rule infers a creature type from an unlisted name.
 #[test]
 fn every_authored_subtype_has_a_category() {
     let mut found = Vec::new();

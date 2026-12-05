@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-649 concept review 1 (plan, before code): three rules, three types; one guard, one short spelling</title>
+<title>MTG-649 concept review 2 (built, at cf40a375d4): three rules, three types; one guard, one short spelling</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,14 +848,17 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-649 concept review 1 (plan, before code): three rules, three types; one guard, one short spelling</h1>
+<h1>MTG-649 concept review 2 (built, at <code data-no-check>cf40a375d4</code>): three rules, three types; one guard, one short spelling</h1>
 
 <p><strong>Area taken.</strong> How <code>managym</code> says a creature can't block (CR 509.1b), from the card
 author's keyboard through <code>LayerBoard::restrictions</code>, <code>Game::can_block</code>, the pairwise
 <code>blocker_can_block_attacker</code>, and Academy's <code>permanent_details</code> badge. The use is ordinary
 training, search and Academy games on one laptop plus rented collectors, with card batches authored by headless
-runs. No code exists on this branch yet; this pass reviewed <code>.lf/scratch/plan.md</code> against
-<code data-no-check>0f43790005</code> and edited the plan in place.</p>
+runs. This pass read the built diff against <code data-no-check>0f43790005</code> (still
+<code>origin/main</code>) and compared it with what review 1 asked for.</p>
+
+<p><strong>Verdict: advance.</strong> The built code is the plan. No finding blocks the outcome; two small ones
+wait for <code>ship-review</code>.</p>
 
 <h2>Domain vs code concepts</h2>
 
@@ -863,43 +866,65 @@ runs. No code exists on this branch yet; this pass reviewed <code>.lf/scratch/pl
 <thead><tr><th>Rules text</th><th>Code concept</th><th>Read by</th><th>Aligned?</th></tr></thead>
 <tbody>
 <tr><td>"This creature can't block" / "[scope] can't block"</td>
-<td><code>Restriction::CantBlock</code> in a <code>StaticRestriction</code></td>
+<td><code>Restriction::CantBlock</code> in a <code>StaticRestriction</code>, authored as
+<code>StaticAbility::restriction(scope, kind)</code></td>
 <td><code>block_prohibition_sources</code> → <code>can_block</code>, <code>eligible_blockers</code>, badge</td>
-<td>Yes for six cards. <strong>No for three VOW cards</strong>, which spell it as the row below with an empty predicate.</td></tr>
+<td>Yes, for all seven own-scope definitions (Vampire Interloper, Vampire Soulcaller, Rat token, Gollum the
+Abandoned, Volt-Charged Berserker, Falkenrath Forebear, Blood Hypnotist). Void Winnower keeps the long literal
+because it carries a scope predicate.</td></tr>
 <tr><td>"Can't block this turn"</td>
 <td><code>Modification::CantBlock</code> on an effect record</td>
 <td><code>Game::cant_block</code> → same iterator</td>
-<td>Yes. All six authors are <code>Effect::until_end_of_turn</code>; none is a static.</td></tr>
+<td>Yes. Unchanged.</td></tr>
 <tr><td>"Can't block [these] creatures", "can block only fliers"</td>
 <td><code>BlockRestriction::CantBlock(predicate)</code></td>
 <td><code>blocker_can_block_attacker</code> only</td>
-<td>Yes for <code>token.spirit</code>, Cipherbound Spirit, Wanderlight Spirit.</td></tr>
+<td>Yes for <code>token.spirit</code>, Cipherbound Spirit, Wanderlight Spirit. No empty predicate remains, and
+the catalog test rejects the next one.</td></tr>
 </tbody>
 </table>
 
-<p>The types already match the domain. The mismatch is at the authoring boundary: nothing stops the third row's
-type from spelling the first row's rule, and the wrong spelling is the shorter one.</p>
+<h2>Review targets</h2>
+
+<p><code>plan.md</code> carried no <code>## Review targets</code> section. The three "Fix here" decisions from
+review 1 stand in for it:</p>
+
+<table>
+<thead><tr><th>Asked for</th><th>Built</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>One guard at the catalog, none in the engine</td><td>Met</td>
+<td><code>every_block_restriction_has_a_nonempty_predicate</code> walks the serialized form of every face,
+token, emblem and meld result, so granted abilities are covered too. <code>blocker_can_block_attacker</code> is
+untouched.</td></tr>
+<tr><td>Short spelling at every own-scope site</td><td>Met</td>
+<td>Seven sites, one more than planned: Gollum the Abandoned landed on main in between and was moved too.
+<code>grep "kind: Restriction::CantBlock" managym/cards/src</code> finds only Void Winnower.</td></tr>
+<tr><td>First-seen deduplication, non-adjacent repeats included</td><td>Met</td>
+<td><code>void_winnower_beside_a_creature_that_cant_block_reports_each_source_once</code>; pass 1 records that
+it fails with the deduplication removed.</td></tr>
+</tbody>
+</table>
 
 <h2>Biggest mismatch and recommendation</h2>
+
+<p>None left in this area. What was the mismatch, and what closed it:</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><strong>Kickoff plan.</strong> Migrate the three cards to the five-line literal. Guard the rule twice: a
-catalog test and a <code>debug_assert_ne!</code> inside <code>blocker_can_block_attacker</code>.</p>
-<pre>statics: vec![StaticAbility::Restriction(StaticRestriction {
-    kind: Restriction::CantBlock,
-    scope: StaticScope::This,
-    unless: None,
-})],</pre>
+<p><strong><code>origin/main</code>.</strong> The attacker-specific type spells the unconditional rule, in one
+line. Legality stays right pairwise; the badge and <code>eligible_blockers</code> are wrong.</p>
+<pre>statics: vec![StaticAbility::BlockRestriction(
+    BlockRestriction::CantBlock(CardPredicate::default()),
+)],</pre>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><strong>Plan as edited (proposed, not yet built).</strong> Make the right spelling the short one, keep one
-guard where the mistake is made, and leave the engine's pairwise check alone.</p>
+<p><strong>This branch.</strong> The right type is now the short spelling, and the wrong one fails a catalog
+test with the card's name and JSON pointer.</p>
 <pre>statics: vec![StaticAbility::restriction(
     StaticScope::This,
     Restriction::CantBlock,
@@ -909,104 +934,59 @@ guard where the mistake is made, and leave the engine's pairwise check alone.</p
 </div>
 
 
-<p>The regression that this Task repairs, as it stands today:</p>
-
-<div class="lf-codeblock" data-path="managym/cards/src/vow.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/src/vow.rs:1299-1302</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1299"><td class="lf-ln lf-ln-single">1299</td><td>        back_face: Some(Box::new(PrintedCharacteristics {</td></tr>
-<tr class="lf-code-row" data-line="1300"><td class="lf-ln lf-ln-single">1300</td><td>            statics: vec![StaticAbility::BlockRestriction(</td></tr>
-<tr class="lf-code-row" data-line="1301"><td class="lf-ln lf-ln-single">1301</td><td>                BlockRestriction::CantBlock(CardPredicate::default()),</td></tr>
-<tr class="lf-code-row" data-line="1302"><td class="lf-ln lf-ln-single">1302</td><td>            )],</td></tr>
+<div class="lf-codeblock" data-path="managym/state/src/card.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/card.rs:2012-2020</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="2012"><td class="lf-ln lf-ln-single">2012</td><td>    /// &quot;[scope] [kind]&quot;, unconditionally: `restriction(StaticScope::This,</td></tr>
+<tr class="lf-code-row" data-line="2013"><td class="lf-ln lf-ln-single">2013</td><td>    /// Restriction::CantBlock)` is &quot;This creature can&#39;t block.&quot;</td></tr>
+<tr class="lf-code-row" data-line="2014"><td class="lf-ln lf-ln-single">2014</td><td>    pub fn restriction(scope: StaticScope, kind: Restriction) -&gt; Self {</td></tr>
+<tr class="lf-code-row" data-line="2015"><td class="lf-ln lf-ln-single">2015</td><td>        Self::Restriction(StaticRestriction {</td></tr>
+<tr class="lf-code-row" data-line="2016"><td class="lf-ln lf-ln-single">2016</td><td>            kind,</td></tr>
+<tr class="lf-code-row" data-line="2017"><td class="lf-ln lf-ln-single">2017</td><td>            scope,</td></tr>
+<tr class="lf-code-row" data-line="2018"><td class="lf-ln lf-ln-single">2018</td><td>            unless: None,</td></tr>
+<tr class="lf-code-row" data-line="2019"><td class="lf-ln lf-ln-single">2019</td><td>        })</td></tr>
+<tr class="lf-code-row" data-line="2020"><td class="lf-ln lf-ln-single">2020</td><td>    }</td></tr>
 </tbody></table></div></div>
 
-<p>and the documented rule it walked past, three times in the week after MTG-588 wrote it:</p>
+<p>The guard, which is the part that keeps this from happening a fourth time:</p>
 
-<div class="lf-codeblock" data-path="managym/state/src/card.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/card.rs:2117-2124</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="2117"><td class="lf-ln lf-ln-single">2117</td><td>#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]</td></tr>
-<tr class="lf-code-row" data-line="2118"><td class="lf-ln lf-ln-single">2118</td><td>pub enum BlockRestriction {</td></tr>
-<tr class="lf-code-row" data-line="2119"><td class="lf-ln lf-ln-single">2119</td><td>    /// &quot;This creature can&#39;t block [predicate] creatures&quot; with a nonempty attacker predicate (CR 509.1b).</td></tr>
-<tr class="lf-code-row" data-line="2120"><td class="lf-ln lf-ln-single">2120</td><td>    CantBlock(CardPredicate),</td></tr>
-<tr class="lf-code-row" data-line="2121"><td class="lf-ln lf-ln-single">2121</td><td>    /// &quot;This creature can&#39;t be blocked by [predicate] creatures.&quot;</td></tr>
-<tr class="lf-code-row" data-line="2122"><td class="lf-ln lf-ln-single">2122</td><td>    CantBeBlockedBy(CardPredicate),</td></tr>
-<tr class="lf-code-row" data-line="2123"><td class="lf-ln lf-ln-single">2123</td><td>}</td></tr>
-<tr class="lf-code-row" data-line="2124"><td class="lf-ln lf-ln-single">2124</td><td></td></tr>
+<div class="lf-codeblock" data-path="managym/cards/tests/cards/definitions.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/definitions.rs:722-753</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="722"><td class="lf-ln lf-ln-single">722</td><td>/// An empty attacker predicate makes &quot;can&#39;t block [predicate]&quot; read as an</td></tr>
+<tr class="lf-code-row" data-line="723"><td class="lf-ln lf-ln-single">723</td><td>/// unconditional &quot;can&#39;t block&quot;, which only `Restriction::CantBlock` reports</td></tr>
+<tr class="lf-code-row" data-line="724"><td class="lf-ln lf-ln-single">724</td><td>/// to eligibility and Academy.</td></tr>
+<tr class="lf-code-row" data-line="725"><td class="lf-ln lf-ln-single">725</td><td>#[test]</td></tr>
+<tr class="lf-code-row" data-line="726"><td class="lf-ln lf-ln-single">726</td><td>fn every_block_restriction_has_a_nonempty_predicate() {</td></tr>
+<tr class="lf-code-row" data-line="727"><td class="lf-ln lf-ln-single">727</td><td>    let empty = serde_json::to_value(CardPredicate::default()).expect(&quot;predicates serialize&quot;);</td></tr>
+<tr class="lf-code-row" data-line="728"><td class="lf-ln lf-ln-single">728</td><td>    let mut found = Vec::new();</td></tr>
+<tr class="lf-code-row" data-line="729"><td class="lf-ln lf-ln-single">729</td><td>    let mut scanned = 0;</td></tr>
+<tr class="lf-code-row" data-line="730"><td class="lf-ln lf-ln-single">730</td><td>    let mut check = |definition: &amp;PrintedCharacteristics| {</td></tr>
+<tr class="lf-code-row" data-line="731"><td class="lf-ln lf-ln-single">731</td><td>        let value = serde_json::to_value(definition).expect(&quot;definitions serialize&quot;);</td></tr>
+<tr class="lf-code-row" data-line="732"><td class="lf-ln lf-ln-single">732</td><td>        let before = found.len();</td></tr>
+<tr class="lf-code-row" data-line="733"><td class="lf-ln lf-ln-single">733</td><td>        empty_block_restrictions(&amp;value, &quot;&quot;, &amp;empty, &amp;mut found);</td></tr>
+<tr class="lf-code-row" data-line="734"><td class="lf-ln lf-ln-single">734</td><td>        for path in &amp;mut found[before..] {</td></tr>
+<tr class="lf-code-row" data-line="735"><td class="lf-ln lf-ln-single">735</td><td>            *path = format!(&quot;{}: {path}&quot;, definition.name);</td></tr>
+<tr class="lf-code-row" data-line="736"><td class="lf-ln lf-ln-single">736</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="737"><td class="lf-ln lf-ln-single">737</td><td>        scanned += definition</td></tr>
+<tr class="lf-code-row" data-line="738"><td class="lf-ln lf-ln-single">738</td><td>            .statics</td></tr>
+<tr class="lf-code-row" data-line="739"><td class="lf-ln lf-ln-single">739</td><td>            .iter()</td></tr>
+<tr class="lf-code-row" data-line="740"><td class="lf-ln lf-ln-single">740</td><td>            .filter(|ability| matches!(ability, StaticAbility::BlockRestriction(_)))</td></tr>
+<tr class="lf-code-row" data-line="741"><td class="lf-ln lf-ln-single">741</td><td>            .count();</td></tr>
+<tr class="lf-code-row" data-line="742"><td class="lf-ln lf-ln-single">742</td><td>    };</td></tr>
+<tr class="lf-code-row" data-line="743"><td class="lf-ln lf-ln-single">743</td><td>    authored_definitions().for_each(&amp;mut check);</td></tr>
+<tr class="lf-code-row" data-line="744"><td class="lf-ln lf-ln-single">744</td><td>    for meld in (managym_card_sets().meld_results)() {</td></tr>
+<tr class="lf-code-row" data-line="745"><td class="lf-ln lf-ln-single">745</td><td>        check(&amp;meld.printed);</td></tr>
+<tr class="lf-code-row" data-line="746"><td class="lf-ln lf-ln-single">746</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="747"><td class="lf-ln lf-ln-single">747</td><td>    assert!(</td></tr>
+<tr class="lf-code-row" data-line="748"><td class="lf-ln lf-ln-single">748</td><td>        scanned &gt;= 3,</td></tr>
+<tr class="lf-code-row" data-line="749"><td class="lf-ln lf-ln-single">749</td><td>        &quot;the scan reaches the catalog&#39;s block restrictions&quot;</td></tr>
+<tr class="lf-code-row" data-line="750"><td class="lf-ln lf-ln-single">750</td><td>    );</td></tr>
+<tr class="lf-code-row" data-line="751"><td class="lf-ln lf-ln-single">751</td><td>    assert!(found.is_empty(), &quot;{}&quot;, found.join(&quot;\n&quot;));</td></tr>
+<tr class="lf-code-row" data-line="752"><td class="lf-ln lf-ln-single">752</td><td>}</td></tr>
+<tr class="lf-code-row" data-line="753"><td class="lf-ln lf-ln-single">753</td><td></td></tr>
 </tbody></table></div></div>
 
-<p><strong>Why drop the engine assertion.</strong> An empty predicate still gives the right legality answer in the
-pairwise check: it refuses every attacker. What it gets wrong is the whole-creature surfaces
-(<code>eligible_blockers</code>, the badge). That makes "nonempty" a catalog convention, and the catalog test
-scans every authored face, token, emblem and meld result. A second guard on the per-pair path would turn a
-correct legality answer into a debug-only panic, and would compare a wide <code>CardPredicate</code> per static
-per pair in the debug suite CI runs.</p>
+<p>Deduplication stays off the hot path: <code>block_prohibition_sources</code> is still the allocation-free
+iterator <code>can_block</code> reads, and only the Academy detail view collects.</p>
 
-<div class="lf-codeblock" data-path="managym/src/flow/combat_actions.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/combat_actions.rs:969-977</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="969"><td class="lf-ln lf-ln-single">969</td><td>        if blocker_view.static_abilities.iter().any(|ability| {</td></tr>
-<tr class="lf-code-row" data-line="970"><td class="lf-ln lf-ln-single">970</td><td>            matches!(</td></tr>
-<tr class="lf-code-row" data-line="971"><td class="lf-ln lf-ln-single">971</td><td>                ability,</td></tr>
-<tr class="lf-code-row" data-line="972"><td class="lf-ln lf-ln-single">972</td><td>                StaticAbility::BlockRestriction(BlockRestriction::CantBlock(predicate))</td></tr>
-<tr class="lf-code-row" data-line="973"><td class="lf-ln lf-ln-single">973</td><td>                    if self.permanent_matches_predicate(attacker_id, predicate, Asker::Source(self.live_permanent(blocker_id).object))</td></tr>
-<tr class="lf-code-row" data-line="974"><td class="lf-ln lf-ln-single">974</td><td>            )</td></tr>
-<tr class="lf-code-row" data-line="975"><td class="lf-ln lf-ln-single">975</td><td>        }) {</td></tr>
-<tr class="lf-code-row" data-line="976"><td class="lf-ln lf-ln-single">976</td><td>            return false;</td></tr>
-<tr class="lf-code-row" data-line="977"><td class="lf-ln lf-ln-single">977</td><td>        }</td></tr>
-</tbody></table></div></div>
-
-<p><strong>Why the constructor.</strong> <code>StaticAbility::restriction(scope, kind)</code> builds the same
-<code>StaticRestriction</code> value with <code>unless: None</code>, so serialized definitions and
-<code>content_digest</code> move only for the three migrated cards. It sits beside
-<code>StaticAbility::controller_has</code> and <code>cast_as_though_flash</code>, which exist for the same
-reason. All six "this creature can't block" definitions move onto it; the fourteen other
-<code>unless: None</code> restriction literals may stay.</p>
-
-<h2>Findings and open questions</h2>
-
-<div class="lf-decision" data-decision-id="f1">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">1. One guard, at the catalog; no debug assertion in the pairwise check</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p><em>This work.</em> Applied to <code>plan.md</code> (Pass 1 steps 3 and 4, the surfaces table, Boundaries).
-Reversible: the assertion is one line to add back. Recorded in <code>questions.md</code>.</p>
-</div>
-  <div data-choice="f1" data-label="1. One guard, at the catalog; no debug assertion in the pairwise check">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f2">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">2. StaticAbility::restriction(scope, kind) as the short spelling for six own-scope cards</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p><em>This work.</em> Applied to <code>plan.md</code> (Outcome, Pass 1 step 2). Cost: one five-line constructor,
-three more one-line card edits (<code>isd.vampire_interloper</code>, <code>fdn.vampire_soulcaller</code>,
-<code>token.rat</code>) with byte-identical serialized definitions. Reversible. Recorded in
-<code>questions.md</code>.</p>
-</div>
-  <div data-choice="f2" data-label="2. StaticAbility::restriction(scope, kind) as the short spelling for six own-scope cards">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f3">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">3. Source deduplication must handle non-adjacent repeats</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p><em>This work.</em> <code>block_prohibition_sources</code> yields the creature's own id first for the effect
-record, then board restrictions in battlefield order. With an opposing Void Winnower that entered earlier, a
-self-targeted Blood Hypnotist yields <code>[self, Void Winnower, self]</code>; <code>Vec::dedup</code> would leave
-both own entries. The plan now names first-seen order and makes the self-target test the one that fails if
-deduplication is removed.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/combat_actions.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/combat_actions.rs:144-160</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<div class="lf-codeblock" data-path="managym/src/flow/combat_actions.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/combat_actions.rs:144-171</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
 <tr class="lf-code-row" data-line="144"><td class="lf-ln lf-ln-single">144</td><td>    /// Prohibitions that apply regardless of the attacker, with their</td></tr>
 <tr class="lf-code-row" data-line="145"><td class="lf-ln lf-ln-single">145</td><td>    /// imposing permanent. The target itself represents an own restriction</td></tr>
 <tr class="lf-code-row" data-line="146"><td class="lf-ln lf-ln-single">146</td><td>    /// or a resolved effect (&quot;can&#39;t block this turn&quot;).</td></tr>
@@ -1021,12 +1001,74 @@ deduplication is removed.</p>
 <tr class="lf-code-row" data-line="155"><td class="lf-ln lf-ln-single">155</td><td>            .chain(self.restriction_sources(board, id, Restriction::CantBlock))</td></tr>
 <tr class="lf-code-row" data-line="156"><td class="lf-ln lf-ln-single">156</td><td>    }</td></tr>
 <tr class="lf-code-row" data-line="157"><td class="lf-ln lf-ln-single">157</td><td></td></tr>
-<tr class="lf-code-row" data-line="158"><td class="lf-ln lf-ln-single">158</td><td>    pub(crate) fn unconditional_block_prohibitions(&amp;self, id: PermanentId) -&gt; Vec&lt;PermanentId&gt; {</td></tr>
-<tr class="lf-code-row" data-line="159"><td class="lf-ln lf-ln-single">159</td><td>        self.with_layer_board(|board| self.block_prohibition_sources(board, id).collect())</td></tr>
-<tr class="lf-code-row" data-line="160"><td class="lf-ln lf-ln-single">160</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="158"><td class="lf-ln lf-ln-single">158</td><td>    /// Distinct sources that keep `id` from blocking, in first-seen order: a</td></tr>
+<tr class="lf-code-row" data-line="159"><td class="lf-ln lf-ln-single">159</td><td>    /// creature with its own &quot;can&#39;t block&quot; and a &quot;can&#39;t block this turn&quot; effect</td></tr>
+<tr class="lf-code-row" data-line="160"><td class="lf-ln lf-ln-single">160</td><td>    /// reports itself once.</td></tr>
+<tr class="lf-code-row" data-line="161"><td class="lf-ln lf-ln-single">161</td><td>    pub(crate) fn unconditional_block_prohibitions(&amp;self, id: PermanentId) -&gt; Vec&lt;PermanentId&gt; {</td></tr>
+<tr class="lf-code-row" data-line="162"><td class="lf-ln lf-ln-single">162</td><td>        self.with_layer_board(|board| {</td></tr>
+<tr class="lf-code-row" data-line="163"><td class="lf-ln lf-ln-single">163</td><td>            let mut sources = Vec::new();</td></tr>
+<tr class="lf-code-row" data-line="164"><td class="lf-ln lf-ln-single">164</td><td>            for source in self.block_prohibition_sources(board, id) {</td></tr>
+<tr class="lf-code-row" data-line="165"><td class="lf-ln lf-ln-single">165</td><td>                if !sources.contains(&amp;source) {</td></tr>
+<tr class="lf-code-row" data-line="166"><td class="lf-ln lf-ln-single">166</td><td>                    sources.push(source);</td></tr>
+<tr class="lf-code-row" data-line="167"><td class="lf-ln lf-ln-single">167</td><td>                }</td></tr>
+<tr class="lf-code-row" data-line="168"><td class="lf-ln lf-ln-single">168</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="169"><td class="lf-ln lf-ln-single">169</td><td>            sources</td></tr>
+<tr class="lf-code-row" data-line="170"><td class="lf-ln lf-ln-single">170</td><td>        })</td></tr>
+<tr class="lf-code-row" data-line="171"><td class="lf-ln lf-ln-single">171</td><td>    }</td></tr>
 </tbody></table></div></div>
+
+<h2>Findings and open questions</h2>
+
+<div class="lf-decision" data-decision-id="b1">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">1. The guard&#39;s coverage floor counts typed statics, not what the JSON walk visited</span>
+    <span class="lf-decision-rec">Recommended: Defer</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>Deferred to ship-review; a few lines in the test.</em> <code>scanned</code> counts
+<code>StaticAbility::BlockRestriction</code> values by type, while the check itself matches the JSON key
+<code>"BlockRestriction"</code>. If the enum's serialized spelling ever changed, the count would stay at 3 and
+the walk would find nothing. Counting the keys the walk visits would tie the floor to the check. The enum is
+externally tagged with no rename today, and <code>rejects_an_empty_block_restriction_predicate</code> pins the
+walker against that shape, so nothing is wrong now.</p>
 </div>
-  <div data-choice="f3" data-label="3. Source deduplication must handle non-adjacent repeats">
+  <div data-choice="b1" data-label="1. The guard&#39;s coverage floor counts typed statics, not what the JSON walk visited">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="b2">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">2. Fixed in this pass: a doc comment separated from its test</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>This work, done.</em> The guard was inserted between
+<code>every_authored_subtype_has_a_category</code> and its CR 205.3 doc comment, leaving that comment on
+<code>empty_block_restrictions</code>. Moved back; comment-only edit in the test file.</p>
+</div>
+  <div data-choice="b2" data-label="2. Fixed in this pass: a doc comment separated from its test">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="b3">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">3. Note: Volt-Charged Berserker&#39;s exclusion is asserted, not walked</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>Note.</em> Its test asserts the static and the badge; the blocker walk runs on Forebear, Soulcaller and
+Hypnotist through the same <code>block_prohibition_sources</code> path. A transformed-face walk would test
+transformation, which has its own tests.</p>
+</div>
+  <div data-choice="b3" data-label="3. Note: Volt-Charged Berserker&#39;s exclusion is asserted, not walked">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1075,20 +1117,20 @@ needs it is the place to decide whether a guard is worth having.</p>
 
 <h3>What held up under checking</h3>
 <ul>
-<li><strong>Receipts and fixtures.</strong> <code>ContentPack::content_digest</code> hashes every serialized
-definition, and each recent card batch (<code data-no-check>cae2b0cf2e</code>, <code data-no-check>196824659b</code>,
-<code data-no-check>467329fd19</code>) recorded a new named receipt and refreshed the Academy openings. Pass 2
-follows that precedent; it is the larger half of the work and is not avoidable.</li>
-<li><strong>Layer 6.</strong> Restrictions are collected from each permanent's layered
-<code>static_abilities</code> (<code>flow/statics.rs</code>), so ability loss and copies behave correctly once the
-cards use <code>Restriction::CantBlock</code>. The planned Vampire Interloper ability-loss test covers it.</li>
-<li><strong>Size of the live bug.</strong> Legality was never wrong: the pairwise check refuses every attacker
-for the three cards. What is wrong today is the missing Academy badge and their presence in
-<code>blockers_to_declare</code>. No policy-input or token change follows from the fix.</li>
+<li><strong>Base.</strong> <code>origin/main</code> is still <code data-no-check>0f43790005</code>, the merge
+base. It carries the three empty-predicate definitions and no fourth.</li>
+<li><strong>Receipts and fixtures.</strong> The <code>cant-block-static</code> trio keeps 2,810 semantic
+commands and the 174-decision authored match; only trace, state and content digests moved. Earlier receipts are
+untouched. Five Academy openings changed digests only.</li>
+<li><strong>Learning tokens.</strong> Both <code>BlockRestriction::CantBlock</code> and
+<code>Restriction::CantBlock</code> stay live in the catalog, so no token rename and no pinned-pilot churn; pass
+2 ran the pilot and checkpoint-binding tests green.</li>
+<li><strong>Other engines.</strong> No new rules mechanism: <code>Restriction::CantBlock</code> predates this
+branch (MTG-588) and the constructor builds the same value. No Phase, Forge or XMage comparison is owed.</li>
 <li><strong>No legacy clash.</strong> No published API, wire format, token name or checkpoint field moves.</li>
 </ul>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-649"},"directory":"/Users/jack/src/manabot.mtg-649-use-one-static","base":"0f43790005e81cdb842220b99c3eb52a53315fb1","head":"fd62cee284","path":".lf/scratch/concept-review.html","build_id":"25df5f02d921e74d","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-649"},"directory":"/Users/jack/src/manabot.mtg-649-use-one-static","base":"0f43790005e81cdb842220b99c3eb52a53315fb1","head":"cf40a375d4","path":".lf/scratch/concept-review.html","build_id":"7f5ea39c2700899a","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

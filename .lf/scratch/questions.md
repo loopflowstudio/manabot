@@ -1670,3 +1670,8 @@ decision notes.
 
 - Local `cargo clippy --all-targets --all-features -- -D warnings` (clippy 0.1.98) fails on pre-existing `large_enum_variant`, `should_implement_trait` and other lints in untouched files; no finding lands on a line this Task changed. Left as is; CI runs no clippy job.
 - Volt-Charged Berserker's blocker exclusion is not walked through a combat (it transforms on its controller's turn); it shares the static and `block_prohibition_sources` path the other three walks cover.
+
+## MTG-649 concept review 2 (built, headless)
+
+- Advance. Moved the CR 205.3 doc comment back onto `every_authored_subtype_has_a_category` in `definitions.rs` (the guard had been inserted between them); comment-only, not rebuilt.
+- Deferred to ship-review: tie the guard's `scanned` floor to the JSON walk.

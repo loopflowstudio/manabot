@@ -72,3 +72,11 @@ Edited in place before implementation:
 - `docs/engine.md` (`### Blocking restrictions` — three-type rule, Falkenrath Forebear / Blood Hypnotist / Wanderlight Spirit examples, eligibility & `permanent_details` behavior, and catalog nonempty-predicate guard)
 - `managym/README.md` (`### Combat declaration and damage rules` — concise summary linking to `docs/engine.md#blocking-restrictions`)
 - `managym/cards/AGENTS.md` (`### Effects and abilities` — card-authoring constraint for `StaticAbility::restriction`, `Modification::CantBlock`, and nonempty `BlockRestriction` predicates)
+
+## Concept review 2 (built) — advance
+
+Review 1's three decisions are met at `cf40a375d4`: one catalog guard and no engine assertion, the short spelling at all seven own-scope sites (only Void Winnower keeps the literal), and first-seen deduplication. `origin/main` is still the merge base `0f43790005`. No review targets remain.
+
+## Deferred findings
+
+- `every_block_restriction_has_a_nonempty_predicate` (`managym/cards/tests/cards/definitions.rs`): `scanned` counts typed `StaticAbility::BlockRestriction` values while the check matches the JSON key `"BlockRestriction"`. Count the keys the walk visits so the `>= 3` floor fails if the serialized spelling ever moves. A few lines; nothing is wrong today.
