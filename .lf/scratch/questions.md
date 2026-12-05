@@ -970,3 +970,9 @@ digests. The new catalog changes all 14 Rust trace and terminal state
 digests. Their command counts and outcomes match. Academy retains the
 174-command tape, offers, presentation events and winner, with semantic
 events renumbered by catalog definition ID.
+
+## MTG-707 Academy UI CI
+
+Keep the saved Replay browser proof and use its position counter to wait for
+each seek. The failed run reached the following human decision while capturing
+the bot's search table. Both themes pass with each seek awaited.
