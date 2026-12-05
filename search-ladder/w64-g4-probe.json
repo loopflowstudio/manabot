@@ -1,0 +1,14 @@
+{
+  "deployment": "w64",
+  "pass_id": "colab-g4-probe",
+  "workers": 1,
+  "search_execution": {"placement": "colab-g4-s8", "threads": 1},
+  "positions": [192],
+  "max_hours_per_job": 0.5,
+  "max_usd_per_job": "0.40",
+  "comparisons": [
+    {"name": "raw", "candidate": {"algorithm": "raw"}},
+    {"name": "flat-32", "candidate": {"algorithm": "flat_mirror", "budget": 32}},
+    {"name": "tree-128", "candidate": {"algorithm": "mirror_tree", "budget": 128}}
+  ]
+}

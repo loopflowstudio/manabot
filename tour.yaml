@@ -1,0 +1,27 @@
+at: 51878d6ec7b4a595d64780cee8d9d64b0087851c
+first:
+  - path: experiments/reports/search_program.md
+    why: Observed L4 timings and the separate G4 ladder
+  - path: docs/evaluation.md
+    why: Register a chooser and read both anchor scores
+  - path: manabot/eval/search_benchmark.py
+    why: Seat standard opponents and retain replay and timing provenance
+  - path: experiments/search_ladder.py
+    why: Pair anchor scores on shared complete deals
+  - path: tests/eval/test_search_benchmark.py
+    why: Replay both anchors and calibrate from raw only
+  - path: manabot/sim/search/flat_mirror.py
+    why: Share flat search without changing historical offer contracts
+  - path: experiments/search_filtering.py
+    why: Preserve the historical full-offer adapter and evidence
+  - path: manabot/sim/search/mirror_tree.py
+    why: Native search threads do not set inference batch size
+  - path: .lf/scratch/search-ladder/w64-g4-probe.json
+    why: Raw, flat-32 and tree-128 against both anchors
+  - path: .lf/scratch/search-ladder/w384l8-g4-probe.json
+    why: Revisit the L4 timeout deal with flat-20
+  - path: .lf/scratch/plan.md
+    why: Remaining G4 probe, screen and confirmation order
+  - path: .lf/scratch/questions.md
+    why: Launcher recovery and probe quote commands
+hide: []
