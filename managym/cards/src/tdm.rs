@@ -421,7 +421,7 @@ fn whirlwing_stormbrood() -> CardDefinition {
             power: Some(4),
             toughness: Some(3),
             keywords: Keywords::of(&[Keyword::Flying, Keyword::Flash]),
-            statics: vec![StaticAbility::CastSpellsAsThoughFlash(CardPredicate {
+            statics: vec![StaticAbility::cast_as_though_flash(CardPredicate {
                 any_of: vec![
                     CardPredicate {
                         card_type: Some(CardType::Sorcery),

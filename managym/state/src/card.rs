@@ -535,6 +535,8 @@ pub enum Restriction {
     /// "Can't attack alone" (CR 508.1c, 506.5): it may be declared only
     /// alongside another creature declared in the same step.
     CantAttackAlone,
+    /// "Can't attack" (CR 508.1c), checked only as attackers are declared.
+    CantAttack,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -1514,7 +1516,6 @@ impl ActivationRestrictions {
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct SpellCostReduction {
-    pub first_on_own_turn: bool,
     pub predicate: CardPredicate,
     pub condition: Condition,
     /// Generic mana less, read as the spell's cost is determined: a fixed
@@ -1692,13 +1693,25 @@ pub enum StaticAbility {
     AnyNumberInDeck,
     HexproofFrom(SourceQuality),
     Protection(SourceQuality),
-    ControllerHas(Box<crate::effect::Modification>),
+    /// The controller has this player rule ("You have hexproof"), while
+    /// `condition` holds for them ("As long as you control another Elf, you
+    /// may play an additional land on each of your turns", CR 305.2).
+    ControllerHas {
+        modification: Box<crate::effect::Modification>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        condition: Option<Condition>,
+    },
     SpellsCantBeCountered(CardPredicate),
     /// One continuous effect whose parts may apply in different layers.
     Continuous(StaticContinuous),
     PlayPermission(Arc<StaticPlay>),
-    /// The controller may cast spells as though they had flash.
-    CastSpellsAsThoughFlash(CardPredicate),
+    /// The controller may cast matching spells as though they had flash,
+    /// while `condition` holds as the spell is announced (CR 601.3b).
+    CastSpellsAsThoughFlash {
+        predicate: CardPredicate,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        condition: Option<Condition>,
+    },
     /// Each matching permanent you control has "{T}: Add one mana of any
     /// color."
     GrantsAnyColorManaAbility(CardPredicate),
@@ -1768,9 +1781,6 @@ pub enum StaticAbility {
     /// "Each player may play an additional land on each of their turns"
     /// (CR 305.2): one more land play per such permanent, for every player.
     AdditionalLandPlayEachPlayer,
-    /// "You may play an additional land on each of your turns" (CR 305.2):
-    /// one more land play per such permanent, for its controller.
-    AdditionalLandPlay,
     CantLoseAndOpponentsCantWin,
     /// "Activated abilities of [predicate] you control cost {generic} less to
     /// activate. This effect can't reduce the mana in that cost to less than
@@ -1839,10 +1849,11 @@ pub enum StaticAbility {
     /// (CR 305.7): they lose all other land types and abilities and have
     /// that basic land type's mana ability.
     SetsLandType(StaticLandType),
-    /// "If a triggered ability of a [predicate] you control triggers, that
-    /// ability triggers an additional time" (CR 603.2d). Each such permanent
-    /// adds one occurrence.
-    TriggersAdditionalTime(CardPredicate),
+    /// "If a triggered ability of [a permanent in scope] triggers, that
+    /// ability triggers an additional time" (CR 603.2d): "a [predicate] you
+    /// control" (`YouControl`) or "equipped creature" (`Attached`). Each
+    /// such ability adds one occurrence.
+    TriggersAdditionalTime(StaticScope),
     /// A triggered ability this card grants while on the battlefield
     /// ("Other Allies you control have prowess").
     TriggeredGrant(StaticTriggeredGrant),
@@ -1908,6 +1919,22 @@ impl StateBasedActions {
 }
 
 impl StaticAbility {
+    /// "You have [modification]", unconditionally.
+    pub fn controller_has(modification: crate::effect::Modification) -> Self {
+        Self::ControllerHas {
+            modification: Box::new(modification),
+            condition: None,
+        }
+    }
+
+    /// "You may cast [predicate] spells as though they had flash."
+    pub fn cast_as_though_flash(predicate: CardPredicate) -> Self {
+        Self::CastSpellsAsThoughFlash {
+            predicate,
+            condition: None,
+        }
+    }
+
     pub fn play_scope(&self) -> Option<PlayScope> {
         match self {
             Self::PlayPermission(play) => Some(play.from),

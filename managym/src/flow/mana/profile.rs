@@ -64,7 +64,7 @@ impl BoardArithmeticProfile {
                     profile.add_static_modification(modification);
                 }
             }
-            ControllerHas(modification) => profile.add_static_modification(modification),
+            ControllerHas { modification, .. } => profile.add_static_modification(modification),
             KeywordGrant(grant) => {
                 reads.scope(&grant.scope, grant.condition.as_ref());
                 profile.writes_non_pt = grant.keywords.has(Keyword::Haste);
@@ -106,7 +106,7 @@ impl BoardArithmeticProfile {
             | Protection(_)
             | SpellsCantBeCountered(_)
             | PlayPermission(_)
-            | CastSpellsAsThoughFlash(_)
+            | CastSpellsAsThoughFlash { .. }
             | CantBeBlockedIf(_)
             | CantAttackOrBlockUnlessYouControlAnother(_)
             | BlockRestriction(_)
@@ -121,7 +121,6 @@ impl BoardArithmeticProfile {
             | SkipStep(_)
             | OpponentsCastOnlyFromHand
             | AdditionalLandPlayEachPlayer
-            | AdditionalLandPlay
             | CantLoseAndOpponentsCantWin
             | Ward(_)
             | Vanishing(_)

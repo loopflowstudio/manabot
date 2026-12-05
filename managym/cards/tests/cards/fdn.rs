@@ -8654,7 +8654,7 @@ fn source_power_limits_trigger_modes_and_is_rechecked_after_savor() {
         agent::action::Action,
         state::{
             ability::{
-                Ability, Actor, Effect, EffectValue, ObjectSelector, TargetRequirement, TargetSpec,
+                Ability, Actor, Effect, ObjectSelector, TargetRequirement, TargetSpec,
                 TriggerCondition,
             },
             game_object::Target,

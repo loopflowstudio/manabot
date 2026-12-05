@@ -219,6 +219,11 @@ impl Game {
                         self.must_attack(id),
                     ),
                     (
+                        PermanentRestriction::CantAttack,
+                        Restriction::CantAttack,
+                        self.has_restriction(id, Restriction::CantAttack),
+                    ),
+                    (
                         PermanentRestriction::CantAttackAlone,
                         Restriction::CantAttackAlone,
                         self.has_restriction(id, Restriction::CantAttackAlone),

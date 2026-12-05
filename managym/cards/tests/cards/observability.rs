@@ -503,9 +503,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
             effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
         }))),
         permanent(Modification::GrantStatic(Box::new(
-            StaticAbility::ControllerHas(Box::new(Modification::MaxHandSize(
-                MaxHandSize::Unlimited,
-            ))),
+            StaticAbility::controller_has(Modification::MaxHandSize(MaxHandSize::Unlimited)),
         ))),
         permanent(Modification::SwitchPt),
         permanent(Modification::LoseNonManaAbilities),
@@ -1986,7 +1984,7 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
         StaticAbility::PlayPermission(_) => witnessed(
             "StaticAbility::PlayPermission", Seen::Actions("paid and free hand casts have distinct prices"), "Omniscience", "fdn", "omniscience_offers_paid_and_free_casts_with_optional_costs",
         ),
-        StaticAbility::CastSpellsAsThoughFlash(_) => witnessed(
+        StaticAbility::CastSpellsAsThoughFlash { .. } => witnessed(
             "StaticAbility::CastSpellsAsThoughFlash", Seen::Actions("instant timing still requires permission for the zone"), "High Fae Trickster", "fdn", "high_fae_trickster_changes_timing_after_zone_permission",
         ),
         StaticAbility::GrantsAnyColorManaAbility(_) => witnessed(
@@ -2072,13 +2070,6 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "fut",
             "rites_of_flourishing_draws_for_each_player_and_grants_a_land_play",
         ),
-        StaticAbility::AdditionalLandPlay => witnessed(
-            "StaticAbility::AdditionalLandPlay",
-            Seen::Actions("a second land play is offered to its controller only"),
-            "Loot, Exuberant Explorer",
-            "fdn",
-            "loot_grants_its_controller_a_land_play_and_finds_a_creature_within_its_lands",
-        ),
         StaticAbility::ActivatedAbilitiesCostLess { .. } => witnessed(
             "StaticAbility::ActivatedAbilitiesCostLess",
             Seen::Actions("the activation becomes affordable at the reduced cost"),
@@ -2088,7 +2079,7 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
         ),
         StaticAbility::HexproofFrom(_) => witnessed("StaticAbility::HexproofFrom", Seen::Via("its learning tokens and the legal actions"), "Knight of Grace", "dom", "knights_restrict_opposing_sources_and_count_either_battlefield"),
         StaticAbility::Protection(_) => witnessed("StaticAbility::Protection", Seen::Via("its learning tokens and the legal actions"), "Progenitus", "con", "progenitus_protection_covers_targets_blocks_damage_and_attachments"),
-        StaticAbility::ControllerHas(_) => witnessed("StaticAbility::ControllerHas", Seen::Via("its learning tokens and the legal actions"), "Crystal Barricade", "fdn", "crystal_barricade_gives_its_controller_hexproof"),
+        StaticAbility::ControllerHas { .. } => witnessed("StaticAbility::ControllerHas", Seen::Via("its learning tokens and the legal actions"), "Crystal Barricade", "fdn", "crystal_barricade_gives_its_controller_hexproof"),
         StaticAbility::SpellsCantBeCountered(_) => witnessed("StaticAbility::SpellsCantBeCountered", Seen::Via("its learning tokens and the legal actions"), "Sphinx of the Final Word", "ogw", "sphinx_keeps_its_controllers_instant_on_the_stack"),
         StaticAbility::CantBeCountered => witnessed(
             "StaticAbility::CantBeCountered",
@@ -2429,7 +2420,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
             PlayScope::LibraryTop { owner: Actor::You },
             PlayTerms::default(),
         ))),
-        StaticAbility::CastSpellsAsThoughFlash(CardPredicate::default()),
+        StaticAbility::cast_as_though_flash(CardPredicate::default()),
         StaticAbility::GrantsAnyColorManaAbility(creature()),
         StaticAbility::HasActivatedAbilitiesOf {
             source: InheritedAbilitySource::ExiledWithSource,
@@ -2445,14 +2436,13 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::BlockRestriction(BlockRestriction::CantBlock(creature())),
         StaticAbility::BlockRestriction(BlockRestriction::CantBeBlockedBy(creature())),
         StaticAbility::SpellsCostLess(SpellCostReduction {
-            first_on_own_turn: false,
             predicate: CardPredicate::default(),
             condition: Condition::Always,
             generic: EffectValue::Fixed(1),
         }),
         StaticAbility::HexproofFrom(managym::state::card::SourceQuality::Color(Color::Black)),
         StaticAbility::Protection(managym::state::card::SourceQuality::Everything),
-        StaticAbility::ControllerHas(Box::new(Modification::Hexproof)),
+        StaticAbility::controller_has(Modification::Hexproof),
         StaticAbility::SpellsCantBeCountered(CardPredicate::instant_or_sorcery()),
         StaticAbility::CantBeCountered,
         StaticAbility::CostsLess {
@@ -2472,7 +2462,6 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::Disturb(ManaCost::parse("{3}{W}")),
         StaticAbility::SkipStep(TurnStep::Draw),
         StaticAbility::AdditionalLandPlayEachPlayer,
-        StaticAbility::AdditionalLandPlay,
         StaticAbility::CantLoseAndOpponentsCantWin,
         StaticAbility::ActivatedAbilitiesCostLess {
             predicate: creature(),
@@ -2553,7 +2542,9 @@ fn static_witnesses() -> Vec<StaticAbility> {
             condition: Some(Condition::YourTurn),
         },
         StaticAbility::SuppressEntersTriggers(CardPredicate::creature()),
-        StaticAbility::TriggersAdditionalTime(CardPredicate::subtype("Ally")),
+        StaticAbility::TriggersAdditionalTime(StaticScope::YouControl(CardPredicate::subtype(
+            "Ally",
+        ))),
         StaticAbility::EntersTapped {
             under: EntersUnder::AnyPlayer,
             predicate: CardPredicate::creature(),

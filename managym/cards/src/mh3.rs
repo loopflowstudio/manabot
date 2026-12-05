@@ -52,9 +52,7 @@ fn necrodominance() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             statics: vec![
                 StaticAbility::SkipStep(TurnStep::Draw),
-                StaticAbility::ControllerHas(Box::new(Modification::MaxHandSize(
-                    MaxHandSize::Set(5),
-                ))),
+                StaticAbility::controller_has(Modification::MaxHandSize(MaxHandSize::Set(5))),
             ],
             abilities: vec![Ability::Triggered {
                 intervening_if: None,

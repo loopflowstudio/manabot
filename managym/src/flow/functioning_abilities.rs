@@ -123,9 +123,9 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         StaticAbility::Continuous(_)
         | StaticAbility::HexproofFrom(_)
         | StaticAbility::Protection(_)
-        | StaticAbility::ControllerHas(_)
+        | StaticAbility::ControllerHas { .. }
         | StaticAbility::SpellsCantBeCountered(_)
-        | StaticAbility::CastSpellsAsThoughFlash(_)
+        | StaticAbility::CastSpellsAsThoughFlash { .. }
         | StaticAbility::GrantsAnyColorManaAbility(_)
         | StaticAbility::HasActivatedAbilitiesOf { .. }
         | StaticAbility::CantBeBlockedIf(_)
@@ -138,7 +138,6 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::SkipStep(_)
         | StaticAbility::OpponentsCastOnlyFromHand
         | StaticAbility::AdditionalLandPlayEachPlayer
-        | StaticAbility::AdditionalLandPlay
         | StaticAbility::CantLoseAndOpponentsCantWin
         | StaticAbility::ActivatedAbilitiesCostLess { .. }
         | StaticAbility::Ward(_)

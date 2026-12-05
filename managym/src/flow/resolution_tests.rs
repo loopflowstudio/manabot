@@ -8499,7 +8499,6 @@ fn effect_value_prices_own_and_granted_discounts_with_their_sources() {
         .unwrap();
     let ogre = game.permanent_object(ogre).unwrap();
     game.state[ogre].statics = vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-        first_on_own_turn: false,
         predicate: CardPredicate::creature(),
         condition: Condition::at_least(source_value.clone(), 3),
         generic: source_value.minus(2),

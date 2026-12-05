@@ -1248,10 +1248,12 @@ fn retained_departure_predicate_uses_departing_copy_after_reentry() {
     let grantor = game.state.permanents[land].as_ref().unwrap().object;
     game.state[grantor]
         .statics
-        .push(StaticAbility::TriggersAdditionalTime(CardPredicate {
-            card_type: Some(CardType::Land),
-            ..Default::default()
-        }));
+        .push(StaticAbility::TriggersAdditionalTime(
+            crate::state::card::StaticScope::YouControl(CardPredicate {
+                card_type: Some(CardType::Land),
+                ..Default::default()
+            }),
+        ));
     let printed = TriggerSourceSnapshot::from(game.snapshot_current_permanent(object).unwrap());
     assert_eq!(game.additional_trigger_times(&printed), 0);
 

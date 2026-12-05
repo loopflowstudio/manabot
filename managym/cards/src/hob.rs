@@ -12,7 +12,8 @@ use managym_state::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
         BlockRestriction, CardDefinition, CardType, CardTypes, EntryChoiceKind, GiftKind,
         InheritedAbilitySource, InsetSpell, Keyword, Keywords, PrintedCharacteristics,
-        ReplacementEffect, SacrificeCost, StaticAbility, StaticContinuous, StaticScope,
+        ReplacementEffect, Restriction, SacrificeCost, SpellCostReduction, StaticAbility,
+        StaticContinuous, StaticRestriction, StaticScope, StaticTriggeredGrant,
         TargetCostReduction,
     },
     effect::{EffectDuration, Modification},
@@ -25,6 +26,12 @@ use managym_state::{
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
+        dwalin_weaponmaster(),
+        sting_bilbos_sword(),
+        radagast_of_rhosgobel(),
+        chief_wargs_company(),
+        thranduils_company(),
+        wizards_staff(),
         bilbo_luckwearer(),
         eagles_rescue(),
         thorin_mountain_king(),
@@ -336,6 +343,197 @@ fn velvetwing_butterflies() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+fn dwalin_weaponmaster() -> CardDefinition {
+    let text_box = "First strike\nWhenever Dwalin enters or attacks, put a hone counter on each Equipment you control. (Each hone counter on an Equipment grants +1/+0 to equipped creature.)";
+    hob_creature(
+        "hob.dwalin_weaponmaster",
+        "196d9287-a37d-4b27-a83b-a5489a54f081",
+        "Dwalin, Weaponmaster",
+        "{1}{R/W}",
+        &["Dwarf", "Warrior"],
+        (2, 1),
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            keywords: Keywords::of(&[Keyword::FirstStrike]),
+            abilities: enters_or_attacks(vec![Effect::put_counters(
+                ObjectSelector::each_you_control(equipment()),
+                CounterKind::Hone,
+                1,
+            )]),
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn sting_bilbos_sword() -> CardDefinition {
+    let text_box = "Flash\nWhen Sting enters, put a hone counter on Sting for each creature target opponent controls. Attach Sting to up to one target creature you control. (Each hone counter on an Equipment grants +1/+0 to equipped creature.)\nEquip {3}";
+    let yours = TargetSpec::creature_you_control();
+    hob_artifact(
+        "hob.sting_bilbos_sword",
+        "d6a8d698-c454-42c4-ad4e-9a7625d5569f",
+        "Sting, Bilbo's Sword",
+        "{2}",
+        (&["Legendary"], &["Equipment"]),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flash]),
+            // Each target is its own clause, so either can become illegal
+            // without stopping the other (CR 608.2b).
+            abilities: vec![Ability::enters(vec![
+                Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::opponent()),
+                    effects: vec![Effect::PutCounters {
+                        on: ObjectSelector::This,
+                        kind: CounterKind::Hone,
+                        amount: ObjectSelector::each(
+                            Scope::TargetPlayerControls,
+                            CardPredicate::creature(),
+                        )
+                        .count(),
+                    }],
+                },
+                Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(1, yours.clone()),
+                    effects: vec![Effect::attach(ObjectSelector::Target(yours))],
+                },
+            ])],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{3}"))],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn radagast_of_rhosgobel() -> CardDefinition {
+    let text_box = "The first creature spell you cast each turn costs {2} less to cast and can be cast as though it had flash.";
+    // Casts this turn include those before Radagast entered; the spell
+    // being cast is recorded only after its timing and cost are locked in
+    // (CR 601.2a, 601.2f, 601.2i).
+    let first = Condition::not(Condition::CastThisTurn(CardPredicate::creature()));
+    hob_creature(
+        "hob.radagast_of_rhosgobel",
+        "5741bbad-a6e4-45e0-b827-73f48c9975bf",
+        "Radagast of Rhosgobel",
+        "{2}{G}{G}",
+        &["Avatar", "Wizard"],
+        (2, 5),
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            statics: vec![
+                StaticAbility::SpellsCostLess(SpellCostReduction {
+                    predicate: CardPredicate::creature(),
+                    condition: first.clone(),
+                    generic: EffectValue::Fixed(2),
+                }),
+                StaticAbility::CastSpellsAsThoughFlash {
+                    predicate: CardPredicate::creature(),
+                    condition: Some(first),
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn chief_wargs_company() -> CardDefinition {
+    let text_box = "Trample\nThis creature can't attack unless you control two or more other Wolves.\nAt the beginning of your upkeep, create a 2/2 green Wolf creature token.";
+    hob_creature(
+        "hob.chief_wargs_company",
+        "bbc634af-63d2-444a-8123-85f16fe3e364",
+        "Chief Warg's Company",
+        "{1}{B}{G}",
+        &["Wolf"],
+        (5, 3),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Trample]),
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                kind: Restriction::CantAttack,
+                unless: Some(Condition::at_least(
+                    ObjectSelector::each_other_you_control(CardPredicate::subtype("Wolf")).count(),
+                    2,
+                )),
+            })],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                intervening_if: None,
+                effects: vec![Effect::create_tokens("token.wolf_2_2_g", 1)],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn thranduils_company() -> CardDefinition {
+    let text_box = "As long as you control another Elf, you may play an additional land on each of your turns.\nLandfall — Whenever a land you control enters, put two +1/+1 counters on target creature you control. It gains vigilance until end of turn.";
+    let yours = TargetSpec::creature_you_control();
+    hob_creature(
+        "hob.thranduils_company",
+        "abdb9d4e-e6ca-409b-b589-0cf71724340b",
+        "Thranduil's Company",
+        "{2}{G}{U}",
+        &["Elf", "Soldier"],
+        (3, 4),
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::ControllerHas {
+                modification: Box::new(Modification::AdditionalLandPlay),
+                condition: Some(Condition::at_least(
+                    ObjectSelector::each_other_you_control(CardPredicate::subtype("Elf")).count(),
+                    1,
+                )),
+            }],
+            abilities: vec![landfall(vec![
+                Effect::put_counters(
+                    ObjectSelector::Target(yours.clone()),
+                    CounterKind::PlusOnePlusOne,
+                    2,
+                ),
+                Effect::until_end_of_turn(
+                    ObjectSelector::Target(yours),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Vigilance])),
+                ),
+            ])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn wizards_staff() -> CardDefinition {
+    let text_box = "Equipped creature has prowess. (Whenever its controller casts a noncreature spell, that creature gets +1/+1 until end of turn.)\nIf a triggered ability of equipped creature triggers, that ability triggers an additional time.\nEquip Wizard {1}\nEquip {3}";
+    let wizard = TargetSpec::permanent_you_control(CardPredicate {
+        card_type: Some(CardType::Creature),
+        ..CardPredicate::subtype("Wizard")
+    });
+    hob_artifact(
+        "hob.wizards_staff",
+        "0de529a7-bdc5-4581-a169-1ad123bc099a",
+        "Wizard's Staff",
+        "{1}{U}",
+        (&[], &["Equipment"]),
+        PrintedCharacteristics {
+            statics: vec![
+                StaticAbility::TriggeredGrant(StaticTriggeredGrant {
+                    scope: StaticScope::Attached,
+                    ability: Box::new(Ability::prowess()),
+                }),
+                StaticAbility::TriggersAdditionalTime(StaticScope::Attached),
+            ],
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    effects: vec![Effect::attach(ObjectSelector::Target(wizard))],
+                    ..ActivatedAbilityDefinition::equip(ManaCost::parse("{1}"))
+                },
+                ActivatedAbilityDefinition::equip(ManaCost::parse("{3}")),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
 }
 
 fn bilbo_luckwearer() -> CardDefinition {
@@ -1202,7 +1400,6 @@ fn glamdring_foe_hammer() -> CardDefinition {
             text_box: text.into(),
             statics: vec![StaticAbility::SpellsCostLess(
                 managym_state::card::SpellCostReduction {
-                    first_on_own_turn: false,
                     predicate: spells(),
                     condition: Condition::Always,
                     generic: ObjectSelector::Attached

@@ -4555,7 +4555,6 @@ fn gran_gran() -> CardDefinition {
             power: Some(1),
             toughness: Some(2),
             statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                first_on_own_turn: false,
                 predicate: CardPredicate::noncreature(),
                 condition: Condition::at_least(lessons_in_your_graveyard(), 3),
                 generic: EffectValue::Fixed(1),
@@ -5712,7 +5711,7 @@ fn katara_the_fearless() -> CardDefinition {
             power: Some(3),
             toughness: Some(3),
             statics: vec![StaticAbility::TriggersAdditionalTime(
-                CardPredicate::subtype("Ally"),
+                StaticScope::YouControl(CardPredicate::subtype("Ally")),
             )],
             text_box: text_box.into(),
             ..Default::default()
@@ -6522,16 +6521,21 @@ fn momo_friendly_flier() -> CardDefinition {
             power: Some(1),
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Flying]),
-            statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                first_on_own_turn: true,
-                predicate: CardPredicate {
+            statics: vec![StaticAbility::SpellsCostLess({
+                let predicate = CardPredicate {
                     keyword: Some(Keyword::Flying),
                     none_of: vec![CardPredicate::subtype("Lemur")],
                     card_type: Some(CardType::Creature),
                     ..Default::default()
-                },
-                condition: Condition::Always,
-                generic: EffectValue::Fixed(1),
+                };
+                SpellCostReduction {
+                    condition: Condition::AllOf(vec![
+                        Condition::YourTurn,
+                        Condition::Not(Box::new(Condition::CastThisTurn(predicate.clone()))),
+                    ]),
+                    predicate,
+                    generic: EffectValue::Fixed(1),
+                }
             })],
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
@@ -10299,7 +10303,6 @@ fn uncle_iroh() -> CardDefinition {
             power: Some(4),
             toughness: Some(2),
             statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                first_on_own_turn: false,
                 predicate: CardPredicate {
                     subtype: Some("Lesson".into()),
                     ..Default::default()

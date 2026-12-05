@@ -108,6 +108,10 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "/StaticAbility::HasActivatedAbilitiesOfExiled",
         Some("/StaticAbility::HasActivatedAbilitiesOf"),
     ),
+    // A permanent's own additional land play is a player rule it gives its
+    // controller, and "first on your own turn" is the reduction's condition.
+    (Variant, "StaticAbility::AdditionalLandPlay", None),
+    (Field, "first_on_own_turn", None),
     // An entry's added type is one of its CR 611.2e entry modifications.
     (Field, "add_type", Some("entry_modifications")),
     // A countered spell's exile names which spells it exiles (CR 614.1a).

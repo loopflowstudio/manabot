@@ -2080,25 +2080,51 @@ impl Game {
     }
 
     /// Extra occurrences of one of `source`'s triggered abilities: one for
-    /// each permanent its controller controls whose "triggers an additional
-    /// time" covers the source (CR 603.2d), as the source is or last was.
+    /// each "triggers an additional time" static whose scope covers the
+    /// source (CR 603.2d), as the source is or last was. An Equipment's
+    /// "equipped creature" still names the creature it was attached to as
+    /// that creature leaves, until state-based actions unattach it (CR
+    /// 603.10a).
     fn additional_trigger_times(&self, source: &TriggerSourceSnapshot) -> usize {
+        use crate::state::card::{StaticAbility, StaticScope};
         let mut extra = 0usize;
-        self.for_each_functioning_static(Some(source.controller), |grantor, ability| {
-            if let crate::state::card::StaticAbility::TriggersAdditionalTime(predicate) = ability {
-                let matches = source.lki.as_ref().map_or_else(
-                    || {
-                        self.object_matches_predicate(
-                            source.object,
-                            predicate,
-                            Asker::Source(grantor.object),
+        self.for_each_functioning_static(None, |grantor, ability| {
+            let StaticAbility::TriggersAdditionalTime(scope) = ability else {
+                return;
+            };
+            let covers = match scope {
+                StaticScope::YouControl(predicate) => {
+                    grantor.controller == source.controller
+                        && source.lki.as_ref().map_or_else(
+                            || {
+                                self.object_matches_predicate(
+                                    source.object,
+                                    predicate,
+                                    Asker::Source(grantor.object),
+                                )
+                            },
+                            |lki| {
+                                self.lki_matches_predicate(
+                                    lki,
+                                    predicate,
+                                    Asker::Source(grantor.object),
+                                )
+                            },
                         )
-                    },
-                    |lki| self.lki_matches_predicate(lki, predicate, Asker::Source(grantor.object)),
-                );
-                if matches {
-                    extra += 1;
                 }
+                StaticScope::Attached => {
+                    grantor
+                        .permanent
+                        .and_then(|id| self.state.permanents[id].as_ref())
+                        .and_then(|permanent| permanent.attached_object())
+                        == Some(source.object)
+                }
+                _ => {
+                    unreachable!("TriggersAdditionalTime covers YouControl or Attached: {scope:?}")
+                }
+            };
+            if covers {
+                extra += 1;
             }
         });
         extra

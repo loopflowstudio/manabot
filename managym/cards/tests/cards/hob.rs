@@ -5187,3 +5187,295 @@ fn thorin_actual_attachment_reflexive_trigger_and_vow_to_erebor_optional_attach(
         assert_eq!(host(&branch, fresh), expected);
     }
 }
+
+/// Hone counters belong to the Equipment: they boost whatever it equips now,
+/// follow it to a new creature, and survive the Equipment losing all
+/// abilities. Sting counts the target opponent's creatures, and Dwalin's
+/// entry hones every Equipment its controller has.
+#[test]
+fn dwalin_hone_counters_survive_ability_loss_and_follow_reattachment() {
+    use crate::support::{
+        game::until_end_of_turn,
+        inspect::counters_of,
+        play::{enter_until_target, spend_colorless},
+    };
+    use managym::state::effect::Modification;
+    let mut s = five_color_setup(&[
+        "Dwalin, Weaponmaster",
+        "Sting, Bilbo's Sword",
+        "Gray Ogre",
+        "Wall of Stone",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let other = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Wall of Stone");
+    s.force_permanent_on_battlefield(1, "Wall of Stone");
+    enter_until_target(&mut s, "Sting, Bilbo's Sword");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let sting = permanent_named(&s, "Sting, Bilbo's Sword");
+    assert_eq!(counters_of(&s, sting, CounterKind::Hone), 2);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 2));
+
+    enter_and_settle(&mut s, "Dwalin, Weaponmaster");
+    let dwalin = permanent_named(&s, "Dwalin, Weaponmaster");
+    assert_eq!(counters_of(&s, sting, CounterKind::Hone), 3);
+    // A creature with a hone counter equips nothing.
+    assert_eq!(counters_of(&s, dwalin, CounterKind::Hone), 0);
+    assert_eq!(s.game().characteristics(ogre).pt(), (5, 2));
+
+    activate(&mut s, sting, 0);
+    assert!(s.choose_target(Target::Permanent(other)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+    assert_eq!(s.game().characteristics(other).pt(), (5, 2));
+
+    until_end_of_turn(&mut s, sting, Modification::LoseAllAbilities);
+    assert!(s
+        .game()
+        .characteristics(sting)
+        .activated_abilities
+        .is_empty());
+    assert_eq!(s.game().characteristics(other).pt(), (5, 2));
+}
+
+/// Radagast's first creature spell each turn costs {2} less and has flash;
+/// a creature cast earlier in the turn, even before Radagast entered, uses
+/// up the turn's first.
+#[test]
+fn radagast_first_creature_each_turn_flash_discount_and_prior_cast_history() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast, cast_card, castable},
+    };
+    let setup = || {
+        let mut s =
+            five_color_unfunded_setup(&["Radagast of Rhosgobel", "Gray Ogre", "Giant Growth"]);
+        let radagast = s.force_permanent_on_battlefield(0, "Radagast of Rhosgobel");
+        (s, radagast)
+    };
+
+    // With an instant on the stack, the first creature is castable for {R}.
+    let (mut s, radagast) = setup();
+    let first = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let second = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "GR");
+    cast(&mut s, "Giant Growth");
+    assert!(s.choose_target(Target::Permanent(radagast)));
+    assert!(castable(&mut s, first));
+    cast_card(&mut s, first);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    // The second creature this turn has neither flash nor the discount.
+    s.set_player_mana_pool(0, "GR");
+    cast(&mut s, "Giant Growth");
+    assert!(s.choose_target(Target::Permanent(radagast)));
+    s.set_player_mana_pool(0, "2R");
+    assert!(!castable(&mut s, second));
+    settle(&mut s);
+    s.set_player_mana_pool(0, "R");
+    assert!(!castable(&mut s, second));
+    s.set_player_mana_pool(0, "2R");
+    assert!(castable(&mut s, second));
+
+    // A creature cast before Radagast entered was this turn's first.
+    let mut s = five_color_unfunded_setup(&["Radagast of Rhosgobel", "Gray Ogre"]);
+    let early = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let late = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "2R");
+    cast_card(&mut s, early);
+    settle(&mut s);
+    s.force_permanent_on_battlefield(0, "Radagast of Rhosgobel");
+    s.set_player_mana_pool(0, "R");
+    assert!(!castable(&mut s, late));
+}
+
+/// Walk the attack declaration, declining each creature, and report
+/// whether `id` was ever offered an attack.
+fn offers_attack(
+    s: &mut crate::support::game::Scenario,
+    id: managym::state::game_object::PermanentId,
+) -> bool {
+    use managym::agent::action::Action;
+    let mut offered = false;
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        offered |= s.action_space().actions.iter().any(|action| {
+            matches!(action, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == id)
+        });
+        s.decline_attack();
+    }
+    offered
+}
+
+/// Chief Warg's Company attacks only with two other Wolves as attackers
+/// are declared, can always block, stays attacking once declared, and makes
+/// a Wolf each upkeep.
+#[test]
+fn chief_wargs_company_attack_restriction_and_upkeep_wolf() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card},
+        inspect::{card_of, permanent},
+        play::{attack_with, attack_with_group},
+    };
+    use managym::state::zone::ZoneType;
+    let wolves = |s: &crate::support::game::Scenario| {
+        s.game()
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .filter(|p| p.controller == PlayerId(0))
+            .filter_map(|p| s.game().state.permanent_of(p.object))
+            .filter(|&id| s.game().characteristics(id).has_subtype("Wolf"))
+            .count()
+    };
+    for others in 0..=2 {
+        let mut s = five_color_setup(&["Chief Warg's Company", "Gray Ogre"]);
+        let packs: Vec<_> = (0..=others)
+            .map(|_| s.force_permanent_on_battlefield(0, "Chief Warg's Company"))
+            .collect();
+        for &pack in &packs {
+            clear_summoning_sickness(&mut s, pack);
+        }
+        let warg = packs[0];
+        let warg_id = permanent(&s, warg).id.0;
+        let details = s.game().permanent_details(PlayerId(1))[&warg_id]
+            .restrictions
+            .clone();
+        assert_eq!(details.is_empty(), others == 2, "{others} {details:?}");
+
+        let mut attack = s.clone();
+        attack.advance_to_active_step(0, StepKind::DeclareAttackers);
+        assert_eq!(
+            offers_attack(&mut attack.clone(), warg),
+            others == 2,
+            "{others}"
+        );
+        if others == 2 {
+            attack_with_group(&mut attack, &packs);
+            // Losing the other Wolves after declaration doesn't remove it
+            // from combat (CR 508.1c).
+            for &pack in &packs[1..] {
+                let object = card_of(&attack, pack);
+                move_card(&mut attack, object, ZoneType::Graveyard);
+            }
+            settle(&mut attack);
+            let combat = attack.game().state.combat.as_ref().unwrap();
+            assert!(combat.attackers().any(|id| id == warg));
+        }
+
+        // It can block whatever the count.
+        let mut block = s.clone();
+        let ogre = block.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut block, ogre);
+        block.advance_to_active_step(1, StepKind::DeclareAttackers);
+        attack_with(&mut block, ogre);
+        pass_until(&mut block, ActionSpaceKind::DeclareBlocker);
+        let mut asked = false;
+        while block.action_space().kind == ActionSpaceKind::DeclareBlocker {
+            asked |= block.action_space().actions.iter().any(|action| matches!(
+                action,
+                managym::agent::action::Action::DeclareBlocker { blocker, attacker: Some(_), .. }
+                    if *blocker == warg
+            ));
+            block.decline_block();
+        }
+        assert!(asked, "{others}");
+    }
+
+    let mut s = five_color_setup(&["Chief Warg's Company"]);
+    s.force_permanent_on_battlefield(0, "Chief Warg's Company");
+    assert_eq!(wolves(&s), 1);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    settle(&mut s);
+    assert_eq!(wolves(&s), 2);
+}
+
+/// Thranduil's Company grants a second land play only while its controller
+/// has another Elf, read live; landfall grows a target and gives vigilance.
+#[test]
+fn thranduils_company_land_allowance_follows_another_elf_and_landfall() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card},
+        inspect::{card_of, counters_of, keywords},
+        play::play_land,
+    };
+    use managym::{agent::action::ActionType, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Thranduil's Company"]);
+    let company = s.force_permanent_on_battlefield(0, "Thranduil's Company");
+    play_land(&mut s, "Forest");
+    assert!(s.choose_target(Target::Permanent(company)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, company, CounterKind::PlusOnePlusOne), 2);
+    assert!(keywords(&s, company).has(Keyword::Vigilance));
+    force_new_card_in_hand(&mut s, 0, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.assert_action_not_available(ActionType::PriorityPlayLand);
+
+    let elf = s.force_permanent_on_battlefield(0, "Thranduil's Company");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.assert_action_available(ActionType::PriorityPlayLand);
+    let elf_object = card_of(&s, elf);
+    move_card(&mut s, elf_object, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.assert_action_not_available(ActionType::PriorityPlayLand);
+}
+
+/// Wizard's Staff gives prowess, makes each of the equipped creature's
+/// triggered abilities trigger twice (a dies trigger included), and its
+/// Wizard-only equip targets only Wizards.
+#[test]
+fn wizards_staff_doubles_equipped_prowess_and_dies_triggers_and_equip_routes() {
+    use crate::support::play::{cast, spend_colorless};
+    let mut s = five_color_setup(&[
+        "Wizard's Staff",
+        "Radagast of Rhosgobel",
+        "Curious Farm Animals",
+        "Giant Growth",
+        "Lightning Bolt",
+    ]);
+    let staff = s.force_permanent_on_battlefield(0, "Wizard's Staff");
+    let wizard = s.force_permanent_on_battlefield(0, "Radagast of Rhosgobel");
+    let animals = s.force_permanent_on_battlefield(0, "Curious Farm Animals");
+    for (index, targets) in [(0, vec![wizard]), (1, vec![wizard, animals])] {
+        let mut equip = s.clone();
+        activate(&mut equip, staff, index);
+        let offered = offered_targets(&equip);
+        let mut offered: Vec<_> = offered
+            .into_iter()
+            .filter_map(|target| match target {
+                Target::Permanent(id) => Some(id),
+                _ => None,
+            })
+            .collect();
+        offered.sort();
+        let mut targets = targets;
+        targets.sort();
+        assert_eq!(offered, targets, "equip {index}");
+    }
+
+    activate(&mut s, staff, 1);
+    assert!(s.choose_target(Target::Permanent(animals)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let mut dies = s.clone();
+    let life = dies.life(0);
+    cast(&mut dies, "Lightning Bolt");
+    assert!(dies.choose_target(Target::Permanent(animals)));
+    spend_colorless(&mut dies);
+    settle(&mut dies);
+    assert!(dies
+        .battlefield_permanents_named(0, "Curious Farm Animals")
+        .is_empty());
+    assert_eq!(dies.life(0), life + 6);
+
+    cast(&mut s, "Giant Growth");
+    assert!(s.choose_target(Target::Permanent(animals)));
+    spend_colorless(&mut s);
+    // Two prowess triggers wait to be ordered above the spell.
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(animals).pt(), (6, 6));
+}

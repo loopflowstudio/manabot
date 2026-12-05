@@ -1136,12 +1136,7 @@ impl TrackedState {
         if total == 0 {
             permanent.keyword_counter_timestamps.remove(&kind);
         }
-        if is_keyword
-            || matches!(
-                kind,
-                CounterKind::PlusOnePlusOne | CounterKind::MinusOneMinusOne
-            )
-        {
+        if is_keyword || kind.modifies_pt() {
             self.revisions.characteristics += 1;
         } else {
             self.revisions.counters += 1;

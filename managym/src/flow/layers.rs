@@ -1704,7 +1704,7 @@ pub(super) fn evaluate_board<T>(
         if !p.counters.is_empty() {
             for (kind, count) in p.counters.iter() {
                 match kind {
-                    CounterKind::PlusOnePlusOne | CounterKind::MinusOneMinusOne => {
+                    kind if kind.modifies_pt() => {
                         has_pt_counters |= count != 0;
                     }
                     _ => {
@@ -1927,6 +1927,22 @@ pub(super) fn evaluate_board<T>(
                         let view = eval.view_mut(id);
                         view.power = view.power.saturating_add(count);
                         view.toughness = view.toughness.saturating_add(count);
+                    }
+                    // Hone counters are the Equipment's, not an ability of
+                    // it: ability loss leaves them, and they follow it to
+                    // whatever it equips now.
+                    let hone = permanent.counter_count(CounterKind::Hone);
+                    if hone != 0 && !game.is_phased_out(id) {
+                        let host = permanent
+                            .attached_object()
+                            .and_then(|object| game.state.permanent_of(object))
+                            .filter(|host| eval.objects[host.0].is_some());
+                        if let Some(host) = host {
+                            if eval.view(id).has_subtype("Equipment") {
+                                let view = eval.view_mut(host);
+                                view.power = view.power.saturating_add(hone);
+                            }
+                        }
                     }
                 }
             }

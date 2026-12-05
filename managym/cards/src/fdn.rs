@@ -1915,7 +1915,6 @@ fn archmage_of_runes() -> CardDefinition {
             power: Some(3),
             toughness: Some(6),
             statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                first_on_own_turn: false,
                 predicate: instant_or_sorcery(),
                 condition: Condition::Always,
                 generic: 1.into(),
@@ -1972,8 +1971,8 @@ fn niv_mizzet_visionary() -> CardDefinition {
             power: Some(5),
             toughness: Some(5),
             keywords: Keywords::of(&[Keyword::Flying]),
-            statics: vec![StaticAbility::ControllerHas(Box::new(
-                Modification::MaxHandSize(MaxHandSize::Unlimited),
+            statics: vec![StaticAbility::controller_has(Modification::MaxHandSize(
+                MaxHandSize::Unlimited,
             ))],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::DealsDamage {
@@ -3460,9 +3459,7 @@ fn high_fae_trickster() -> CardDefinition {
             power: Some(4),
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Flash, Keyword::Flying]),
-            statics: vec![StaticAbility::CastSpellsAsThoughFlash(
-                CardPredicate::default(),
-            )],
+            statics: vec![StaticAbility::cast_as_though_flash(CardPredicate::default())],
             text_box: rules_text.into(),
             ..Default::default()
         },
@@ -3603,7 +3600,9 @@ fn loot_exuberant_explorer() -> CardDefinition {
             subtypes: vec!["Beast".into(), "Noble".into()],
             power: Some(1),
             toughness: Some(4),
-            statics: vec![StaticAbility::AdditionalLandPlay],
+            statics: vec![StaticAbility::controller_has(
+                Modification::AdditionalLandPlay,
+            )],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{4}{G}{G}"),
                 costs: vec![PaymentCost::source(How::Tapped)],
@@ -4793,9 +4792,7 @@ fn crystal_barricade() -> CardDefinition {
                 },
                 transform: DamageTransform::PreventAll,
             }],
-            statics: vec![StaticAbility::ControllerHas(Box::new(
-                Modification::Hexproof,
-            ))],
+            statics: vec![StaticAbility::controller_has(Modification::Hexproof)],
             text_box: text_box.into(),
             ..Default::default()
         },

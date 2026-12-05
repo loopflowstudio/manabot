@@ -271,13 +271,12 @@ impl Game {
     }
 
     fn additional_land_plays(&self, player: PlayerId) -> u32 {
+        let land_play = crate::state::effect::Modification::AdditionalLandPlay;
         let granted = self
             .player_effects(player)
-            .filter(|effect| {
-                effect.modification == crate::state::effect::Modification::AdditionalLandPlay
-            })
-            .count() as u32;
-        self.with_layer_board(|board| board.play_rules[player.0].extra_land_plays) + granted
+            .filter(|effect| effect.modification == land_play)
+            .count();
+        (granted + self.static_player_rules(player, &land_play)) as u32
     }
 
     pub fn can_pay_mana_cost(&self, player: PlayerId, cost: &ManaCost) -> bool {
@@ -903,20 +902,6 @@ impl Game {
             let StaticAbility::SpellsCostLess(reduction) = ability else {
                 return;
             };
-            if reduction.first_on_own_turn
-                && (self.active_player() != player
-                    || self.state.turn.casts.this_turn[player.0]
-                        .iter()
-                        .any(|cast| {
-                            self.recorded_cast_matches_predicate(
-                                *cast,
-                                &reduction.predicate,
-                                Asker::Source(source.object),
-                            )
-                        }))
-            {
-                return;
-            }
             if cast.matches_spell(
                 self,
                 object,

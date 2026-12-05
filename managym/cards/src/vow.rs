@@ -7331,7 +7331,6 @@ fn cemetery_prowler() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Vigilance]),
             abilities: vec![enters_or_attacks(vec![exile_from_a_graveyard(None, Vec::new())])],
             statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                first_on_own_turn: false,
                 predicate: CardPredicate::default(),
                 condition: Condition::Always,
                 generic: EffectValue::SharedCardTypesWithExiledWithSource,
