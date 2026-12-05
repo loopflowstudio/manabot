@@ -376,7 +376,7 @@ def test_clue_uses_its_printed_program_and_pays_before_drawing() -> None:
     clue = scene.nodes[source].definition
     assert clue is not None and definition_names(env)[clue] == "Clue Token"
     policy = ScenePolicy(32, 4).eval()
-    _, printed = policy.vocabulary.printed[clue]
+    _, printed = policy.vocabulary.catalog.printed[clue]
     assert tuple(literal_parts(activate)[0].text) == printed
     position = policy.prepare(scene)
     assert clue in position.programs.card_definitions
@@ -458,7 +458,8 @@ def test_canyon_crawler_swampcycling_pays_and_offers_its_search() -> None:
     assert definition is not None
     policy = ScenePolicy(32, 4).eval()
     assert (
-        tuple(literal_parts(activate)[0].text) in policy.vocabulary.printed[definition]
+        tuple(literal_parts(activate)[0].text)
+        in policy.vocabulary.catalog.printed[definition]
     )
     position = policy.prepare(scene)
     assert definition in position.programs.card_definitions

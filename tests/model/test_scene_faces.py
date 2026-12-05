@@ -1,18 +1,22 @@
 """Follow alternate faces from a legal offer to the zone their spell reaches."""
 
 from dataclasses import fields, replace
+import json
 
 import pytest
 import torch
 
 from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.env.observation import ObservationSpace, column
 from manabot.scene.input import SceneInput
 from manabot.semantic.learning import TOKEN_KINDS
+from manabot.semantic.text_observation import capture_text_decision
 from manabot.verify.scene_modes import choices, choose, pay
 from manabot.verify.text_observation import priority_root, reset_to_first_main
 import managym
 from managym._managym import _Scene, _scene as observe
 from managym.experience_projection import definition_names
+from tests.fixtures.observation_rows import observation_arrays
 from tests.fixtures.scene_nodes import (
     about,
     answer,
@@ -35,6 +39,76 @@ def programs_about(scene: _Scene) -> list[list[tuple[int, int]]]:
 
 
 policy = pytest.fixture(scope="module")(seeded_policy)
+
+
+def test_disturb_mana_value_at_target_payment_and_stack() -> None:
+    env = priority_root(
+        ("Lightning Bolt",),
+        ("Drogskol Infantry", "Gray Ogre", "Mountain")
+        + ("Plains",) * 2
+        + ("Island",) * 3,
+        mana_floats="all",
+    )
+    choose(env, "Lightning Bolt")
+    choose(env, "Drogskol Infantry")
+    resolve(env)
+
+    for land in ("Plains", "Plains", "Island", "Island", "Island"):
+        choose(env, f"({land})")
+    choose(env, "Drogskol Armaments")
+    targeting = observe(env, card_frames=True)
+    choose(env, "Gray Ogre")
+    payment = observe(env, card_frames=True)
+    for _ in range(3):
+        choose(env, "Spend {U}")
+    stacked = observe(env, card_frames=True)
+
+    names = definition_names(env)
+    for scene, depth in ((targeting, 0), (payment, 0), (stacked, 1)):
+        node = about(scene)
+        assert printing(names, scene, node) == "Drogskol Armaments"
+        frame = columns(scene, node)
+        assert frame["mana_value"] == 2
+        assert frame["stack_depth"] == depth
+        assert frame["is_enchantment"] == 1
+
+    space = ObservationSpace()
+    for viewer in (0, 1):
+        observation = env.observation_for_player(viewer)
+        [spell] = observation.stack_objects
+        assert spell.characteristics is not None
+        assert spell.characteristics.name == "Drogskol Armaments"
+        assert spell.characteristics.mana_cost.mana_value == 0
+        assert spell.effective_mana_value == 2
+        row = observation_arrays(space, observation)["stack"][0]
+        assert row[column("stack", "mana_value")] == 0.0
+        assert row[column("stack", "effective_mana_value")] == pytest.approx(0.2)
+
+        wire = observation.toJSON()
+        data = json.loads(wire)
+        [entry] = data["stack_objects"]
+        assert entry["effective_mana_value"] == 2
+        restored = managym.Observation.from_json(wire)
+        assert restored.stack_objects[0].effective_mana_value == 2
+        assert restored.toJSON() == wire
+        del entry["effective_mana_value"]
+        legacy = managym.Observation.from_json(json.dumps(data))
+        assert legacy.stack_objects[0].effective_mana_value == 0
+        assert json.loads(legacy.toJSON()) == data
+
+    first = env.current_agent_index()
+    assert first is not None
+    for viewer in (first, 1 - first):
+        assert env.current_agent_index() == viewer
+        lines = capture_text_decision(env).text.splitlines()
+        [spell_line] = [
+            line for line in lines if line.startswith("S1 (Drogskol Armaments):")
+        ]
+        [definition] = [line for line in lines if " — Drogskol Armaments." in line]
+        assert "mana value 2" in spell_line and "; cost " not in spell_line
+        assert "no mana cost" in definition
+        if viewer == first:
+            choose(env, "Pass priority")
 
 
 def test_cascade_offers_both_faces_of_regent_and_declining(policy: ScenePolicy) -> None:
@@ -508,14 +582,16 @@ def test_paid_omen_announces_x_and_applies_it_on_resolution(
     logits, _ = policy(position)
     assert logits.unique().numel() == len(amounts)
     env.step(position.actions[amounts[2]])
-    paying = observe(env)
+    paying = observe(env, card_frames=True)
     assert ask_text(paying)[0] == word("variant", "CostComponent::Mana")
     assert programs_about(paying)[: len(texts)] == texts
     assert columns(paying, about(paying))["x"] == 2
+    assert columns(paying, about(paying))["mana_value"] == 4
     pay(env)
-    stacked = observe(env)
+    stacked = observe(env, card_frames=True)
     assert programs_about(stacked) == texts
     assert columns(stacked, about(stacked))["x"] == 2
+    assert columns(stacked, about(stacked))["mana_value"] == 4
     resolve(env)
     after = env.observation_for_player(actor)
     assert any(
@@ -628,18 +704,21 @@ def test_modal_creature_faces_with_empty_spell_text_score_differently(
     row = int(position.edge_literal[position.offer_edges[back.offered]])
     start, end = table.pool_offsets[row : row + 2].tolist()
     tokens = table.pool_tokens[start:end]
-    printed = policy.vocabulary.expand_word((kind, back_id))
-    words = torch.tensor(policy.vocabulary.bind(printed).words)
+    catalog = policy.vocabulary.catalog
+    printed = catalog.expand_word((kind, back_id))
+    words = torch.tensor(catalog.bind(printed).words)
     starts = (table.words[tokens].unfold(0, len(words), 1) == words).all(1)
     (start,) = starts.nonzero().flatten()
     (gradient,) = torch.autograd.grad(difference, numbers)
     assert gradient[tokens[start : start + len(words)]].count_nonzero()
     env.step(position.actions[back.offered])
-    paying = observe(env)
+    paying = observe(env, card_frames=True)
     assert paying.nodes[about(paying)].definition == back_id
+    assert columns(paying, about(paying))["mana_value"] == 5
     pay(env)
-    stacked = observe(env)
+    stacked = observe(env, card_frames=True)
     assert stacked.nodes[about(stacked)].definition == back_id
+    assert columns(stacked, about(stacked))["mana_value"] == 5
     resolve(env)
     actor = env.current_agent_index()
     assert actor is not None

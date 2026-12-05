@@ -2078,7 +2078,7 @@ mod tests {
                 from_prepared: true,
                 flashback: false,
                 spell: Some(crate::agent::observation::SpellData::from_legacy_card(
-                    spell,
+                    spell, 0,
                 )),
             },
             StackObjectData {

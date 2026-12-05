@@ -134,7 +134,9 @@ def admitted_setup(
         buffers=buffer_digests(state.policy_buffers(agent)),
     )
     if settings.scene is not None:
-        policy_input["scene"] = training_input(settings.scene, program_vocabulary())
+        policy_input["scene"] = training_input(
+            settings.scene, program_vocabulary(settings.scene.card_frames)
+        )
     return AdmittedSetup(
         decks=decks,
         behavior=settings.behavior,

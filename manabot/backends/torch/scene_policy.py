@@ -170,18 +170,21 @@ class ScenePolicy(nn.Module):
         *,
         depth: int = 8,
         encoder: Encoder = "gru",
+        card_frames: bool = False,
         space: SceneSpace | None = None,
     ) -> None:
         super().__init__()
         if heads is None:
             head_width = next(d for d in (64, 32, 16, 8, 4, 1) if width % d == 0)
             heads = width // head_width
-        self.config = SceneConfig(width, heads, depth, encoder)
-        self.observation_space = space or SceneSpace()
+        self.config = SceneConfig(width, heads, depth, encoder, card_frames)
+        self.observation_space = space or SceneSpace(card_frames=card_frames)
+        if self.observation_space.card_frames != card_frames:
+            raise ValueError("Scene space and policy have different card frame layouts")
         self.world_binding: dict | None = None
         self.value_semantic = "signed_outcome"
-        self.vocabulary = program_vocabulary()
-        self.words = nn.Embedding(len(self.vocabulary.words), width)
+        self.vocabulary = program_vocabulary(card_frames)
+        self.words = nn.Embedding(len(self.vocabulary.catalog.words), width)
         self.number = nn.Linear(1, width, bias=False)
         self.gru = (
             None if encoder == "transformer" else nn.GRU(width, width, batch_first=True)
@@ -342,7 +345,7 @@ class ScenePolicy(nn.Module):
             device = self.words.weight.device
             printed = prepare_card_batch(
                 definitions,
-                self.vocabulary,
+                self.vocabulary.catalog,
                 lambda array: from_numpy(array, device),
                 self.config.encoder,
             )
