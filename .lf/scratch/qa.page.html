@@ -1,68 +1,61 @@
-<h1>MTG-736 QA: runtime program vocabulary in live games</h1>
+<h1>MTG-746 QA: double-faced copy hosts no longer break the policy input</h1>
+<p>I built debug extensions of the branch (<code>dfc860fd68</code>) and of its merge base (<code>31a2adc5c3</code>) and ran the same scripts on both. In a debug build, <code>TokenWriter::into_rules_tokens</code> panics on any program token outside the vocabulary, so every scenario also checks that guard. Every decision went through v11 <code>ActorCritic.prepare</code>. The sweep and the training run also read the Scene rows.</p>
 
-<p>The users of this change are training runs whose v11 catalog policy meets By Invitation Only,
-Necrodominance or a resolving payment mid-game. Before the change, the first such decision stopped
-collection with <code>ValueError: policy received a program token outside the vocabulary</code>.
-QA played those games through a debug build of HEAD (<code data-no-check>61d99df2f3</code>) with
-<code>TokenWriter::into_rules_tokens</code>'s guard live. Every decision was encoded at the default policy
-input and run through <code>prepare</code> and <code>evaluate</code> on a tiny catalog <code>ActorCritic</code>, as collection does.</p>
+<h2>1. The reported case: Mirrorhall Mimic copies Stitched Assistant and exploits itself</h2>
+<p>This is a forced board through the public <code>managym</code> API. Mirrorhall Mimic is in hand with six Islands, and the opponent has Stitched Assistant. I cast it, copied the Assistant and sacrificed the copy to its own exploit.</p>
+<pre>== base
+FAIL  'Stitched Assistant': PanicException: runtime program tokens outside the policy vocabulary: (7, 0x0000060e)
+== branch
+OK    'Stitched Assistant': steps=['PriorityCastSpell', 'ChooseTarget', 'SelectCard'] now=Scry
+      mimic_card=[('Mirrorhall Mimic', 'Graveyard')]</pre>
 
-<h2>Build</h2>
-<pre>cd managym &amp;&amp; .venv/bin/maturin build --profile dev -i ../.venv/bin/python -m Cargo.toml -o ../.runs/qa736/wheels
-strings site/managym/_managym*.so | grep -c "assertion failed"   # 77 → debug guard live
-runtime_tokens(): 3195 triples; (3,0x08c00736) (1,0x6317e6a4) (6,0x7e695746) all present</pre>
-<p>Main's last built extension had none of <code>0x08c00736</code>. It is too old to import the branch's Python,
-so it could not serve as a live control. Any decision below that carries the token would have been refused on main.</p>
+<h2>2. Other hosts and targets, leaving play by exploit, destruction or the legend rule</h2>
+<pre>== base
+FAIL  Mirrorhall Mimic copies Stitched Assistant (exploit): PanicException: ... (7, 0x0000060e)
+FAIL  Mirrorhall Mimic copies Stitched Assistant (destroy): PanicException: ... (7, 0x0000060e)
+OK    (the other nine)
+== branch
+OK    Mirrorhall Mimic copies Stitched Assistant (exploit): graveyard=['Mirrorhall Mimic']
+OK    Mirrorhall Mimic copies Stitched Assistant (destroy): graveyard=['Mirrorhall Mimic']
+OK    Mirrorhall Mimic copies Delver of Secrets (exploit)
+OK    Mirrorhall Mimic copies Delver of Secrets (destroy): copy=Delver of Secrets -&gt; moved to graveyard
+OK    Mirrorhall Mimic copies Cecil, Dark Knight (exploit)
+OK    Mirrorhall Mimic copies Cecil, Dark Knight (destroy): copy=Cecil, Dark Knight -&gt; moved to graveyard
+OK    Mirrorhall Mimic copies Gray Ogre (destroy): copy=Gray Ogre -&gt; moved to graveyard
+OK    Mirrorhall Mimic copies Glasspool Mimic (destroy)
+OK    Glasspool Mimic copies Stitched Assistant (destroy): copy=Stitched Assistant -&gt; moved to graveyard
+OK    Glasspool Mimic copies Delver of Secrets (destroy): copy=Delver of Secrets -&gt; moved to graveyard
+OK    Glasspool Mimic copies Cecil, Dark Knight (destroy): legend rule put the copy in the graveyard</pre>
+<p>Only the single-faced target failed on base in these forced boards. The DFC targets already passed there, so this run shows they still pass, not that the branch fixed them.</p>
 
-<h2>1. By Invitation Only: number retained during the sacrifice</h2>
-<p>Hero: five Plains, two Gray Ogres and a Hill Giant, with By Invitation Only in hand. Villain: two Gray Ogres. The script casts the spell,
-picks 1, 2 or 3 in the 14-offer number <code>Modal</code>, then plays on to 60 decisions.</p>
-<pre>by_invitation_only auto   7000 60 decisions  EntryChoice::Number in 2  number [2]     no error
-by_invitation_only auto   7001 60 decisions  EntryChoice::Number in 3  number [3, 3]  no error
-by_invitation_only auto   7002 60 decisions  EntryChoice::Number in 1  number [1, 1]  no error
-by_invitation_only manual 7000 60 decisions  EntryChoice::Number in 2  number [2]     no error
-by_invitation_only manual 7001 60 decisions  EntryChoice::Number in 3  number [3, 3]  no error
-by_invitation_only manual 7002 60 decisions  EntryChoice::Number in 1  number [1, 1]  no error</pre>
-<p>The sacrifice <code>LookAndSelect</code> carries both <code>EntryChoice::Number</code> and <code>/EntryChoice::Number</code>, which are exactly the incident keys. The policy prepared every one.</p>
+<h2>3. Seeded random games with copy-heavy decks</h2>
+<p>Both seats played 9 Island, 8 Swamp, 4 Mirrorhall Mimic, 4 Glasspool Mimic, 3 Skull Skaab (Zombie tokens), 4 Stitched Assistant, 4 Delver of Secrets, 2 Cecil, Dark Knight and 2 Gray Ogre, with uniform-random actions.</p>
+<table>
+<tr><th>Run</th><th>Base</th><th>Branch</th></tr>
+<tr><td>300 games (seeds 1000–1299), v11 prepare</td><td>68 panics (64 × id <code data-no-check>0x0000060e</code>, 4 × <code data-no-check>0x0000018a</code>)</td><td>0 failures; 67,689 decisions; 96 frames with <code>copy overrides faces</code></td></tr>
+<tr><td>150 games (seeds 2000–2149), v11 prepare + Scene rows</td><td>33 panics</td><td>0 failures; 34,546 decisions; 43 copy frames</td></tr>
+</table>
 
-<h2>2. Necrodominance</h2>
-<p>Necrodominance and three Swamps on the battlefield, playing through end steps: six games (9–52 decisions each, auto and manual) ran without error.
-The Rust card test covers the life-payment choice and the post-choice draw replacement directly.</p>
+<h2>4. Self-play training through <code>etude train</code></h2>
+<p>I copied <code>manabot/recipes/local.py</code> into <code>.runs/qa746/recipes/mimic_local.py</code> with the deck above for both seats. It ran 6 updates on CPU with 4 streams and 64 transitions.</p>
+<pre>branch: outcome {"state":"finished"}; policies 00000000/3/6 written; 24 games
+base:   exit=1
+  File ".../managym/recording.py", line 2150, in _step
+    self.native.step_into_buffers(actions, active)
+pyo3_runtime.PanicException: runtime program tokens outside the policy vocabulary: (7, 0x0000060e)</pre>
 
-<h2>3. Resolving payments (<code>Decision::Payment</code> writes <code>progress.owed</code>)</h2>
-<p>Painful Quandary and Perforating Artist on the hero's side; the villain casts Gray Ogres and must discard or lose life while the trigger resolves.</p>
-<pre>auto   7000 37  CostComponent::Discard in 1   no error
-auto   7001 53  CostComponent::Discard in 2   no error
-auto   7002 60  CostComponent::Discard in 1   no error
-auto   7003 48  (no payment reached)          no error
-manual 7000 39  CostComponent::Discard in 1   no error
-manual 7001 55  CostComponent::Discard in 1   no error
-manual 7002 60  CostComponent::Discard in 1   no error
-manual 7003 60  (no payment reached)          no error</pre>
-<p>These decisions also exercise the viewer-safe payment joins (object ids are no longer serialized inside <code>owed</code>).</p>
-
-<h2>4. Cycling and announced costs</h2>
-<p>Giant Koi, Rabaroo Troop and Canyon Crawler with cycling preferred, plus Feed the Cycle (forage), Silvergill Adept (reveal) and
-Mazemind Tome (add counters), under auto and manual payment: 12 games and 710 decisions, no errors. None of them carried
-<code>"cycling"</code> or a <code>CostComponent</code> token. A cast or activation payment is announced, and <code>project_pending_payment</code> never writes
-<code>owed</code>. The <code>"cycling"</code> label exists only on the <code>Activated</code> frame while its cost batch runs, so a live game reaches it only when
-discarding the source asks a question. No world card in these decks does that.</p>
-
-<h2>5. Broad sweep and acceptance tests</h2>
-<pre>python -m manabot.verify.record_coverage --games 20 --seed 501   (debug wheel)
-20 games, 3907 decisions (55560 fact rows, 3043 effect rows; 0 games ended at a capacity limit),
-480/1717 eligible cards dealt: every id has a catalog row          44.5 s
-
-pytest tests/model/test_effect_vocabulary.py test_admission.py test_pinned_pilot.py   22 passed in 50.84s
-scripts/public_api.py check   public API matches tests/public_api.json</pre>
-
-<h2>Fixed during QA</h2>
-<p>No product defects. My first harness compared <code>str(action.action_type)</code> with <code>PRIORITY_CAST_SPELL</code>, but it prints
-<code>PriorityCastSpell</code>, so the first two passes played uniformly at random. The tables above come from the corrected harness.</p>
+<h2>5. Existing checkpoints</h2>
+<p><code>tests/model/test_pinned_pilot.py</code> and the new <code>tests/model/test_copy_override_vocabulary.py</code> pass on the fresh HEAD debug extension. The pinned pilot reads the fixed engine output with no new vocabulary and no rebinding.</p>
 
 <h2>Outcome</h2>
 <ul>
-<li><b>Works:</b> v11 catalog preparation through By Invitation Only's retained number, Necrodominance and resolving payments in live games, with the debug guard on; a 20-game world sweep is clean.</li>
-<li><b>Not reached live:</b> the <code>"cycling"</code> label and the seven newly registered resolving <code>CostComponent</code> variants (Forage, ExileFromGraveyard, Reveal, Tap, TapPower, AddCounters, Source). No world card in these decks makes those a resolving payment. The constructed Rust regression and the compile-time exhaustive witnesses cover them.</li>
-<li><b>Still wrong:</b> nothing found.</li>
+<li>The branch passed the directed copy cases, the seeded v11 and Scene runs, and the six-update self-play run.</li>
+<li><b>Not reached here:</b>
+  <ul>
+    <li>The <code>fra-vow@40903</code> and <code>curriculum-s2-vow@40902</code> checkpoints are not on this machine. The pinned pilot stands in for them.</li>
+    <li>The Rust regressions cover a duration <code>BecomeCopy</code> of a token and a copy of a face-down creature. The renamed-creature case was covered by the serialization audit.</li>
+    <li>I did not play the Academy browser table. Its live decisions go through the same Scene read that the sweep checked.</li>
+  </ul>
+</li>
+<li><b>Still wrong:</b> nothing found. Nothing needed fixing during QA.</li>
 </ul>
