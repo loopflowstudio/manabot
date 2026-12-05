@@ -450,6 +450,20 @@ doppler run --project manabot --config prd -- env \
     --source r2://manabot/jobs
 ```
 
+In the 07:44 UTC R2 readout, all eight corrected workers had delivered raw
+update 100. The delivered metric histories reached updates 106–130 with zero
+rejected steps and nonfinite values. The largest selected behavior log-ratio
+was 0.0311. Warm collection and learning took 9.10–10.84 seconds per update
+across the eight workers. Final unreadable rates and settled spend still
+require terminal deliveries. No update-200 or update-300 panel was eligible
+at this observation.
+
+The corrected update-10 checkpoints also reopened in Torch CPU float32. A
+Transformer versus GRU TLA deal replayed 582 Command decisions over four
+valid legs. A Transformer versus `native-v4` FDN deal replayed 175 decisions
+over four valid legs. Both were scorer checks in a separate Etude track using
+the pinned timing artifacts.
+
 Local verification started at `4552a25ca8` and included the synced `0.3.2`
 engine. The dev extension rebuilt in 248 seconds. Seven native Scene tests
 and the TLA Iroh oracle passed. The retained-frame replay took 15.10 seconds.
