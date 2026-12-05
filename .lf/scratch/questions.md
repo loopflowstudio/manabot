@@ -19,3 +19,9 @@
 - **A wanted back face still starts from the legal front-face route.** Esper Origins must flash back from the graveyard to become a Saga. An Aura like Radiant Grace should start in hand so it can choose its attachment, rather than being quietly placed unattached on the battlefield.
 
 - **Sync onto Earthbend return regressions:** Keep the four conflicted root review and planning files scoped to MTG-780. MTG-228’s versions remain in main at `0ceae02f9d`. Its rules tests and shared QA notes merge unchanged. Neither side changes the catalog or introduces checked-in conformance receipts in this sync.
+
+- **Spend the follow-up on the wanted event.** Keep the first game's richer
+  play. When a follow-up only needs a turn boundary, take quiet priority and
+  combat choices. When it needs targeting, save a legal opposing spell until
+  the source is in play. Use printed trigger predicates to spend matching
+  lands rather than add a second start or per-card overrides.

@@ -747,8 +747,11 @@ is empty:
 - **Battlefield** — starts the card ready under its owner's control with setup
   derived from its wanted abilities (starting counters such as loyalty or lore,
   sacrifice and lifegain fodder, raised life total, tapped blockers for combat
-  damage, or its meld partner). Opponent spells prefer other legal targets
-  unless a wanted trigger needs the card to be targeted, damaged or removed.
+  damage, or its meld partner). It favors land plays that satisfy an entry
+  trigger and passes through unrelated priority and combat choices to reach
+  more turn steps. Opponent spells prefer other legal targets unless a
+  wanted trigger needs the tested card targeted, damaged or removed. For a
+  targeting trigger granted by an attachment, they can target the host instead.
 - **Graveyard** — starts the card in its owner's graveyard for graveyard
   activations, graveyard triggers, Disturb/Flashback and graveyard-return
   abilities.
@@ -756,7 +759,11 @@ is empty:
   across colors and types for counterspells, spell copies, flash, Ward,
   targeting triggers, blocking/damage triggers and alternate faces or inset
   spells (`Adventure`, `Omen`, `Prepared`, hand activations, MDFC backs) the
-  first game spent its copy elsewhere on.
+  first game spent its copy elsewhere on. When a wanted trigger watches an
+  opponent targeting or casting a spell, the opponent saves the relevant
+  spells until the permanent is in play. Raid, lifegain-before-entry and
+  discard-this triggers get the required action before the tested spell is
+  cast.
 
 Counts accumulate across a card's games, and each card and its back face are
 measured only in that card's games, so their rows agree across `--sets all`,

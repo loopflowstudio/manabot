@@ -25,17 +25,19 @@ use crate::{
         payment::CostComponent,
         state_edit::{CardDestination, GameStateEdit},
         statics::Asker,
+        turn::StepKind,
     },
     state::{
         ability::{
-            Ability, AttackSize, CompareOp, Condition, DayNight, Effect, EffectValue,
+            Ability, Actor, AttackSize, CompareOp, Condition, DayNight, Effect, EffectValue,
             ObjectProperty, ObjectSelector, PaymentCost, PlayerQuantity, PlayerSelector,
-            TriggerCondition, TriggerSubject,
+            TriggerCondition, TriggerSubject, TurnCount,
         },
         card::{
             AbilityRating, ActivationZone, CardDefId, InsetSpell, Keyword, LoyaltyCost,
-            SpellProfile,
+            SpellProfile, StaticAbility,
         },
+        effect::Modification,
         game_object::{ObjectId, PlayerId, Target},
         permanent::CounterKind,
         permission::PlayScope,
@@ -134,7 +136,11 @@ fn inventory(scope: CoverageScope<'_>) -> Result<Vec<Definition>, String> {
 }
 
 const BASIC_LANDS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
-const SUPPORT_SPELLS: [&str; 3] = ["Three Tree Mascot", "Aang's Journey", "Abandon Attachments"];
+const LIFEGAIN_SPELL: &str = "Aang's Journey";
+const DISCARD_SPELL: &str = "Abandon Attachments";
+const FRIENDLY_TARGET_SPELL: &str = "Giant Growth";
+const SUPPORT_SPELLS: [&str; 3] = ["Three Tree Mascot", LIFEGAIN_SPELL, DISCARD_SPELL];
+const OPPONENT_INTERACTION: [&str; 3] = ["Giant Growth", "Unsummon", "Lightning Bolt"];
 const SACRIFICE_OUTLET: &str = "Vampiric Rites";
 const SUPPORT_TOKENS: [&str; 4] = ["token.food", "token.clue", "token.blood", "token.treasure"];
 
@@ -213,6 +219,13 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &BTreeSet<AbilityKey>)>)
         _ => unreachable!("coverage start origin"),
     }
     hand.extend(support(&SUPPORT_SPELLS));
+    if followup.is_some_and(|(_, wanted)| {
+        wanted
+            .iter()
+            .any(|&key| trigger_to_exercise(key, |event| targeted_by(event, Actor::You)))
+    }) {
+        hand.extend(support(&[FRIENDLY_TARGET_SPELL]));
+    }
     graveyard.extend(support(&[
         "Savannah Lions",
         "Hill Giant",
@@ -390,13 +403,13 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &BTreeSet<AbilityKey>)>)
         &mut edits,
         1,
         "opponent",
-        &support(&[
-            "Giant Growth",
-            "Unsummon",
-            "Lightning Bolt",
-            "Savannah Lions",
-            "Typhoid Rats",
-        ]),
+        &support(
+            &[
+                OPPONENT_INTERACTION.as_slice(),
+                &["Savannah Lions", "Typhoid Rats"],
+            ]
+            .concat(),
+        ),
         &support(
             &[
                 opponent_lands.as_slice(),
@@ -493,7 +506,23 @@ fn printed_triggers(key: AbilityKey) -> Cow<'static, [Ability]> {
     let printed = default_content_pack().definition(face).unwrap();
     match kind {
         AbilityKind::Triggered => Cow::Borrowed(std::slice::from_ref(&printed.abilities[index])),
-        AbilityKind::Static => Cow::Owned(printed.statics[index].keyword_triggers()),
+        AbilityKind::Static => {
+            let mut abilities = printed.statics[index].keyword_triggers();
+            if let StaticAbility::Continuous(continuous) = &printed.statics[index] {
+                for modification in &continuous.modifications {
+                    match modification {
+                        Modification::GrantTriggered(ability) => {
+                            abilities.push((**ability).clone())
+                        }
+                        Modification::GrantStatic(ability) => {
+                            abilities.extend(ability.keyword_triggers());
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            Cow::Owned(abilities)
+        }
         _ => Cow::Borrowed(&[]),
     }
 }
@@ -523,6 +552,39 @@ fn defending_event(condition: &TriggerCondition) -> bool {
         condition,
         TriggerCondition::Blocks { .. } | TriggerCondition::IsDealtDamage { .. }
     )
+}
+
+fn targeted_by(condition: &TriggerCondition, actor: Actor) -> bool {
+    match condition {
+        TriggerCondition::BecomesTargeted { by, .. } => *by == actor || by.is_any(),
+        TriggerCondition::SpellTargetsOnlyThis { .. } => true,
+        _ => false,
+    }
+}
+
+fn discard_this(condition: &TriggerCondition) -> bool {
+    matches!(
+        condition,
+        TriggerCondition::Discards {
+            card: TriggerSubject::This,
+            ..
+        }
+    )
+}
+
+fn trigger_requires(key: AbilityKey, matches: impl Fn(&Condition) -> bool) -> bool {
+    printed_triggers(key).iter().any(|ability| {
+        let Ability::Triggered {
+            intervening_if: Some(condition),
+            ..
+        } = ability
+        else {
+            return false;
+        };
+        let mut found = false;
+        visit_condition(condition, &mut |condition| found |= matches(condition));
+        found
+    })
 }
 
 fn meld_result(effects: &[Effect]) -> Option<CardDefId> {
@@ -585,10 +647,11 @@ fn followup_origin(front: CardDefId, key: AbilityKey) -> ZoneType {
     if !can_stage_permanent
         || trigger_to_exercise(key, |condition| {
             defending_event(condition)
+                || discard_this(condition)
                 || match condition {
                     TriggerCondition::Casts { who, .. } => who.is_opponent(),
-                    TriggerCondition::BecomesTargeted { .. }
-                    | TriggerCondition::SpellTargetsOnlyThis { .. }
+                    TriggerCondition::BecomesTargeted { by, .. } => !by.is_you(),
+                    TriggerCondition::SpellTargetsOnlyThis { .. }
                     | TriggerCondition::YouCastThis
                     | TriggerCondition::YouCycleThis
                     | TriggerCondition::EntersTheBattlefield {
@@ -673,7 +736,7 @@ fn choose(
     // Passing lets the wanted program finish before another activation
     // buries it or removes its target.
     let waiting_for_stack = priority
-        && player
+        && (player || followup.is_some())
         && game
             .state
             .stack_objects
@@ -683,6 +746,37 @@ fn choose(
         space.kind,
         ActionSpaceKind::DeclareAttacker | ActionSpaceKind::DeclareBlocker
     );
+    let raid = followup.is_some()
+        && (priority || combat_decision)
+        && !game.state.turn.history[0].attacked
+        && active().any(|key| trigger_requires(key, |c| *c == Condition::AttackedThisTurn));
+    let needs_life_before_entry = followup == Some(ZoneType::Hand)
+        && priority
+        && player
+        && game.state.turn.history[0].life_gained == 0
+        && active().any(|key| {
+            trigger_to_exercise(key, |event| {
+                matches!(
+                    event,
+                    TriggerCondition::EntersTheBattlefield {
+                        subject: TriggerSubject::This
+                    }
+                )
+            }) && trigger_requires(key, |c| {
+                matches!(
+                    c, Condition::Compare { left, op: CompareOp::Ge | CompareOp::Gt, .. }
+                    if matches!(left.as_ref(), EffectValue::TurnHistory {
+                        who: PlayerSelector::You, count: TurnCount::LifeGained, ..
+                    })
+                )
+            })
+        });
+    let wants_discard = followup == Some(ZoneType::Hand)
+        && player
+        && active().any(|key| trigger_to_exercise(key, discard_this));
+    let wants_friendly_target = followup.is_some()
+        && player
+        && active().any(|key| trigger_to_exercise(key, |event| targeted_by(event, Actor::You)));
     let combat = combat_decision && active().any(|key| trigger_to_exercise(key, combat_trigger));
     let defending = followup.is_some()
         && combat_decision
@@ -700,7 +794,12 @@ fn choose(
                 )
             })
         });
-    let own_board = if (priority && player) || combat || defending {
+    let choose_target = space.kind == ActionSpaceKind::ChooseTarget;
+    let own_board = if (priority && (player || followup.is_some()))
+        || combat
+        || defending
+        || (choose_target && followup.is_some())
+    {
         game.battlefield_permanents(PlayerId(0))
     } else {
         Vec::new()
@@ -710,6 +809,14 @@ fn choose(
             .filter(|&object| is_card(object))
             .map(|object| (permanent, object))
     });
+    let host = on_board.and_then(|(permanent, _)| {
+        game.state.permanents[permanent]
+            .as_ref()?
+            .attached_to?
+            .object()
+            .and_then(|object| game.state.permanent_of(object))
+    });
+    let combat_source = host.or(on_board.map(|(permanent, _)| permanent));
     let large_board = priority
         && player
         && own_board
@@ -747,8 +854,21 @@ fn choose(
         && priority
         && player
         && active().any(|key| trigger_to_exercise(key, fodder_event));
-    let protect_source = followup == Some(ZoneType::Battlefield)
+    let wants_opposing_target = followup.is_some()
         && !player
+        && active()
+            .any(|key| trigger_to_exercise(key, |event| targeted_by(event, Actor::Opponent)));
+    let wants_opposing_cast = followup.is_some()
+        && !player
+        && active().any(|key| {
+            trigger_to_exercise(
+                key,
+                |event| matches!(event, TriggerCondition::Casts { who, .. } if !who.is_you()),
+            )
+        });
+    let protect_source = followup.is_some()
+        && !player
+        && !wants_opposing_target
         && !active().any(|key| {
             trigger_to_exercise(key, |condition| {
                 matches!(
@@ -756,7 +876,6 @@ fn choose(
                     TriggerCondition::Dies { .. }
                         | TriggerCondition::LeavesTheBattlefield { .. }
                         | TriggerCondition::IsDealtDamage { .. }
-                        | TriggerCondition::BecomesTargeted { .. }
                 )
             })
         });
@@ -783,6 +902,16 @@ fn choose(
         if (waiting_for_stack || waiting_for_night) && matches!(action, Action::PassPriority { .. })
         {
             return 9;
+        }
+        if player
+            && matches!(*action, Action::CastSpell { object, .. } if is_card(object))
+            && (wants_discard
+                || needs_life_before_entry
+                || (raid
+                    && on_board.is_none()
+                    && game.state.turn.current_step_kind() == StepKind::Main))
+        {
+            return -2;
         }
         if player
             && wants_back
@@ -829,6 +958,11 @@ fn choose(
                 }
             }
             Action::CastSpell { object, .. }
+                if player && ((wants_discard && game.state[object].name == DISCARD_SPELL)
+                    || (needs_life_before_entry && game.state[object].name == LIFEGAIN_SPELL)
+                    || (wants_friendly_target && on_board.is_some()
+                        && game.state[object].name == FRIENDLY_TARGET_SPELL)) => 5,
+            Action::CastSpell { object, .. }
                 if player && SUPPORT_SPELLS.contains(&game.state[object].name.as_str()) =>
             {
                 if on_board.is_some() || followup == Some(ZoneType::Graveyard) {
@@ -837,6 +971,23 @@ fn choose(
                     -1
                 }
             }
+            Action::CastSpell { object, .. }
+                if !player
+                    && wants_opposing_target
+                    && OPPONENT_INTERACTION.contains(&game.state[object].name.as_str()) =>
+            {
+                match (combat_source, game.state[object].name.as_str()) {
+                    (Some(target), "Giant Growth")
+                        if game.characteristics(target).types.is_creature() => 5,
+                    (Some(_), _) => 4,
+                    (None, _) => -1,
+                }
+            }
+            Action::CastSpell { .. }
+                if !player && followup == Some(ZoneType::Battlefield)
+                    && protect_source && !wants_opposing_cast => -1,
+            Action::CastSpell { .. }
+                if wants_opposing_cast && on_board.is_none() => -1,
             Action::CastSpell { .. } if !player => 3,
             Action::ActivateAbility { permanent, .. } if wants_fodder => {
                 let Some(object) = game.permanent_object(permanent) else {
@@ -863,6 +1014,20 @@ fn choose(
                 -1
             }
             Action::PlayLand { object, .. }
+                if player
+                    && followup.is_some()
+                    && on_board.is_some_and(|(_, source)| {
+                        active().any(|key| {
+                            trigger_to_exercise(key, |event| {
+                                matches!(event, TriggerCondition::EntersTheBattlefield {
+                                    subject: TriggerSubject::Matching { whose, predicate, .. },
+                                } if !whose.controlled_by.is_opponent()
+                                    && !whose.owned_by.is_opponent()
+                                    && game.object_matches_predicate(object, predicate, Asker::Source(source)))
+                            })
+                        })
+                    }) => 4,
+            Action::PlayLand { object, .. }
                 if large_board && BASIC_LANDS.contains(&game.state[object].name.as_str()) =>
             {
                 -1
@@ -880,7 +1045,13 @@ fn choose(
                     .controller;
                 if controller == player && sacrifices_target(game, object) {
                     -2
-                } else if player != PlayerId(0) && is_card(object) {
+                } else if player == PlayerId(0)
+                    && wants_friendly_target && combat_source == Some(permanent)
+                {
+                    3
+                } else if player != PlayerId(0)
+                    && (is_card(object) || (wants_opposing_target && host == Some(permanent)))
+                {
                     if protect_source {
                         -1
                     } else {
@@ -890,22 +1061,25 @@ fn choose(
                     0
                 }
             }
+            Action::SelectCard { object, .. }
+                if wants_discard && space.kind == ActionSpaceKind::Discard && is_card(object) => 5,
             Action::SelectCard { object, .. } if sacrifice_source && is_card(object) => 5,
             Action::PayCost { .. } => 2,
             Action::DeclareAttacker {
                 attack: Some(_), ..
             } if !player && defending => 3,
+            Action::DeclareAttacker { attack: Some(_), .. } if player && raid => 3,
             Action::DeclareBlocker {
                 blocker,
                 attacker: Some(_),
                 ..
-            } if player && defending && on_board.is_some_and(|(tested, _)| tested == blocker) => 3,
+            } if player && defending && combat_source == Some(blocker) => 3,
             Action::DeclareAttacker {
                 permanent,
                 attack: Some(_),
                 ..
             } if player && combat => {
-                if let Some((tested, _)) = on_board {
+                if let Some(tested) = combat_source {
                     if tested == permanent
                         || (training
                             && game.characteristics(permanent).power
@@ -919,7 +1093,11 @@ fn choose(
             Action::DeclareBlocker {
                 attacker: Some(attacker),
                 ..
-            } if !player && combat && on_board.is_some_and(|(tested, _)| tested == attacker) => -1,
+            } if !player && (raid || (combat && combat_source == Some(attacker))) => -1,
+            Action::DeclareAttacker { attack: Some(_), .. }
+            | Action::DeclareBlocker { attacker: Some(_), .. }
+                if followup == Some(ZoneType::Battlefield) && !combat && !defending => -1,
+            Action::PassPriority { .. } if followup == Some(ZoneType::Battlefield) => 1,
             _ => 0,
         }
     };
@@ -1503,6 +1681,48 @@ mod tests {
                 ZoneType::Graveyard,
             ),
             ("Counterspell", false, AbilityKind::Spell, 0, ZoneType::Hand),
+            (
+                "Mossborn Hydra",
+                false,
+                AbilityKind::Triggered,
+                0,
+                ZoneType::Battlefield,
+            ),
+            (
+                "Koma, World-Eater",
+                false,
+                AbilityKind::Static,
+                1,
+                ZoneType::Hand,
+            ),
+            (
+                "Gorehorn Raider",
+                false,
+                AbilityKind::Triggered,
+                0,
+                ZoneType::Hand,
+            ),
+            (
+                "Edgar's Awakening",
+                false,
+                AbilityKind::Triggered,
+                0,
+                ZoneType::Hand,
+            ),
+            (
+                "Stormchaser Drake",
+                false,
+                AbilityKind::Triggered,
+                0,
+                ZoneType::Battlefield,
+            ),
+            (
+                "Courier Bat",
+                false,
+                AbilityKind::Triggered,
+                0,
+                ZoneType::Hand,
+            ),
         ] {
             let id = pack.definition_id(card).unwrap();
             let face = if is_back {
