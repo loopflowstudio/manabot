@@ -1021,3 +1021,60 @@ fn cr_702_26b_destroy_all_leaves_the_phased_out_creature() {
     }
     assert_eq!(zone_of(&s, phased_out), Some(ZoneType::Battlefield));
 }
+
+#[test]
+fn cr_702_16c_d_gaining_protection_sheds_matching_aura_and_equipment() {
+    use crate::support::{
+        inspect::permanent_of,
+        play::{activate, cast_card, settle},
+    };
+    use managym::state::{
+        card::{ActivatedAbilityDefinition, SourceQuality, StaticAbility},
+        effect::EffectDuration,
+        mana::{Color, ManaCost},
+    };
+
+    let mut s = super::response_priority_setup(&[
+        "Gray Ogre",
+        "Wind Drake",
+        "Pacifism",
+        "Dwarven Shortsword",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Wind Drake");
+    let host = card_of(&s, ogre);
+    let sword = s.force_permanent_on_battlefield(0, "Dwarven Shortsword");
+    let sword_object = card_of(&s, sword);
+    let aura = move_to_hand(&mut s, "Pacifism");
+    let red = Some([Color::Red].into());
+    s.game_mut().state[sword_object].color_override = red.clone();
+    s.game_mut().state[aura].color_override = red;
+    s.game_mut().state[host].activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{R}"),
+        effects: vec![Effect::ApplyContinuous {
+            affected: ObjectSelector::This,
+            modification: Modification::GrantStatic(Box::new(StaticAbility::Protection(
+                SourceQuality::Color(Color::Red),
+            ))),
+            duration: EffectDuration::EndOfTurn,
+        }],
+        ..Default::default()
+    }];
+
+    activate(&mut s, sword, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    cast_card(&mut s, aura);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let enchanted = permanent_of(&s, aura).unwrap();
+    for attachment in [sword, enchanted] {
+        assert_eq!(permanent(&s, attachment).attached_object(), Some(host));
+    }
+
+    activate(&mut s, ogre, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, sword_object), Some(ZoneType::Battlefield));
+    assert_eq!(permanent(&s, sword).attached_object(), None);
+}

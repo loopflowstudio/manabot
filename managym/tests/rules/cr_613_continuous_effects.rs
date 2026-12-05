@@ -2049,3 +2049,195 @@ fn cr_613_9_white_boost_reads_the_enchanted_color() {
     );
     assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
 }
+
+#[test]
+fn cr_613_4b_base_stats_override_a_characteristic_defining_ability() {
+    use managym::state::{
+        card::{CardType, StaticAbility, StaticScope},
+        predicate::CardPredicate,
+    };
+
+    let mut s = super::response_priority_setup(&["Gray Ogre"]);
+    for basic in ["Mountain", "Island", "Forest"] {
+        s.force_card_in_hand(0, basic);
+    }
+    let twice_hand = ObjectSelector::Zone(ZoneType::Hand).count().times(2);
+    let creature = layer_fixture(
+        &mut s,
+        "Gray Ogre",
+        witness(
+            "Hand-sized creature",
+            &[CardType::Creature],
+            "{3}{G}{G}{G}",
+            vec![StaticAbility::cda(vec![Modification::SetBasePt {
+                power: Some(twice_hand.clone()),
+                toughness: Some(twice_hand),
+            }])],
+        ),
+    );
+    assert_eq!(s.game().characteristics(creature).pt(), (6, 6));
+
+    let humility = layer_fixture(
+        &mut s,
+        "Gray Ogre",
+        witness(
+            "Humility",
+            &[CardType::Enchantment],
+            "{2}{W}{W}",
+            vec![continuous(
+                StaticScope::All(CardPredicate::creature()),
+                vec![
+                    Modification::LoseAllAbilities,
+                    Modification::base_pt(Some(1), Some(1)),
+                ],
+            )],
+        ),
+    );
+    let view = s.game().characteristics(creature);
+    assert!(view.abilities_lost);
+    assert_eq!(view.pt(), (1, 1));
+
+    let humility = card_of(&s, humility);
+    move_card(&mut s, humility, ZoneType::Graveyard);
+    assert_eq!(s.game().characteristics(creature).pt(), (6, 6));
+}
+
+#[test]
+fn cr_613_6_additive_type_and_base_stats_apply_to_other_creatures() {
+    use managym::state::{
+        card::{CardType, StaticScope},
+        predicate::CardPredicate,
+    };
+
+    let mut s = super::response_priority_setup(&["Gray Ogre", "Llanowar Elves"]);
+    let elves = [0, 1].map(|seat| s.force_permanent_on_battlefield(seat, "Llanowar Elves"));
+    let mut bear = witness(
+        "Bear ruler",
+        &[CardType::Creature],
+        "{G}{W}",
+        vec![continuous(
+            StaticScope::Other(CardPredicate::creature()),
+            vec![
+                Modification::AddSubtypes(vec!["Bear".into()]),
+                Modification::base_pt(Some(2), Some(2)),
+            ],
+        )],
+    );
+    bear.power = Some(2);
+    bear.toughness = Some(2);
+    bear.subtypes.push("Bear".into());
+    bear.supertypes.push("Legendary".into());
+    let ruler = layer_fixture(&mut s, "Gray Ogre", bear);
+
+    for elf in elves {
+        let view = s.game().characteristics(elf);
+        assert!(view.has_subtype("Bear") && view.has_subtype("Elf") && view.has_subtype("Druid"));
+        assert_eq!(view.pt(), (2, 2));
+    }
+    assert!(s.game().characteristics(ruler).has_subtype("Bear"));
+}
+
+#[test]
+fn cr_613_4c_subtype_anthem_pumps_other_creatures_across_controllers() {
+    use managym::state::{
+        card::{CardType, StaticScope},
+        predicate::CardPredicate,
+    };
+
+    let mut s =
+        super::response_priority_setup(&["Gray Ogre", "Llanowar Elves", "Magnigoth Sentry"]);
+    let trees = [0, 1].map(|seat| s.force_permanent_on_battlefield(seat, "Magnigoth Sentry"));
+    let elf = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let mut tree = witness(
+        "Treefolk anthem",
+        &[CardType::Creature],
+        "{4}{G}{G}",
+        vec![
+            continuous(
+                StaticScope::Other(CardPredicate::subtype("Treefolk")),
+                vec![Modification::pump(1, 1)],
+            ),
+            continuous(
+                StaticScope::All(CardPredicate::subtype("Saproling")),
+                vec![Modification::pump(1, 1)],
+            ),
+        ],
+    );
+    tree.power = Some(4);
+    tree.toughness = Some(7);
+    tree.subtypes.push("Treefolk".into());
+    let anthem = layer_fixture(&mut s, "Gray Ogre", tree);
+
+    assert_eq!(s.game().characteristics(anthem).pt(), (4, 7));
+    for tree in trees {
+        assert_eq!(s.game().characteristics(tree).pt(), (5, 5));
+    }
+    assert_eq!(s.game().characteristics(elf).pt(), (1, 1));
+}
+
+fn cast_subtype_anthem(s: &mut Scenario, subtype: &str) {
+    use crate::support::play::{cast_card, choose_entry_value, resolve_top};
+    use managym::state::{
+        card::{CardType, CardTypes, EntryChoiceKind, ReplacementEffect, StaticScope},
+        mana::ManaCost,
+        predicate::{CardPredicate, SourceRelation},
+    };
+
+    let card = move_to_hand(s, "Pacifism");
+    let printed = &mut s.game_mut().state[card];
+    printed.types = CardTypes::new([CardType::Enchantment]);
+    printed.subtypes.clear();
+    printed.spell_effects.clear();
+    printed.mana_cost = Some(ManaCost::parse("{2}{B}"));
+    printed.replacement_effects = vec![ReplacementEffect::AsEntersChoose {
+        kind: EntryChoiceKind::CreatureType,
+        look_at_opponent_hand: false,
+    }];
+    printed.statics = vec![continuous(
+        StaticScope::All(CardPredicate::creature().with_source(SourceRelation::ChosenSubtype)),
+        vec![Modification::pump(-1, -1)],
+    )];
+    cast_card(s, card);
+    resolve_top(s);
+    choose_entry_value(s, subtype);
+    assert!(permanent_of(s, card).is_some());
+}
+
+#[test]
+fn cr_611_3a_each_anthem_reads_its_own_chosen_type() {
+    let mut s = super::response_priority_setup(&[
+        "Pacifism",
+        "Gray Ogre",
+        "Courageous Goblin",
+        "Hill Giant",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let goblin = s.force_permanent_on_battlefield(1, "Courageous Goblin");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+
+    cast_subtype_anthem(&mut s, "Ogre");
+    assert_eq!(s.game().characteristics(ogre).pt(), (1, 1));
+    assert_eq!(s.game().characteristics(goblin).pt(), (2, 2));
+
+    cast_subtype_anthem(&mut s, "Goblin");
+    assert_eq!(s.game().characteristics(ogre).pt(), (1, 1));
+    assert_eq!(s.game().characteristics(giant).pt(), (3, 3));
+    assert_eq!(s.game().characteristics(goblin).pt(), (1, 1));
+}
+
+#[test]
+fn cr_611_3c_chosen_type_anthem_already_applies_to_later_entrants() {
+    use crate::support::play::{cast, settle};
+
+    let mut s = super::response_priority_setup(&["Pacifism", "Gray Ogre", "Hill Giant"]);
+    cast_subtype_anthem(&mut s, "Ogre");
+    let ogre = cast(&mut s, "Gray Ogre");
+    settle(&mut s);
+    let giant = cast(&mut s, "Hill Giant");
+    settle(&mut s);
+
+    let ogre = permanent_of(&s, ogre).unwrap();
+    let giant = permanent_of(&s, giant).unwrap();
+    assert_eq!(s.game().characteristics(ogre).pt(), (1, 1));
+    assert_eq!(s.game().characteristics(giant).pt(), (3, 3));
+}
