@@ -167,7 +167,7 @@ Boards to measure in `card-perf` via `bench_states` at sizes `4, 8, 16`:
 
 ## Slices (in build order, riskiest primitive first)
 
-### Slice 1 — done (Vivi Ornitier, `Effect::AddManaCombination`; commit below). Built as a finalized output: `materialize_mana_combination` turns X into one `Decision::ManaChoice` mode per non-decreasing color multiset, reusing `PaymentModel`, feasibility filtering, labels and replay unchanged. Width is X+1 for two colors (17 at power 16; payment offers only feasible splits, e.g. `{U}{R}`/`{R}{R}` for `{1}{R}`). The bounded sequential `Decision::ManaCombination` was not built; revisit in `card-perf` only if `vivi-high-power-payment` shows cost or a five-color combination card arrives. Tests: `fin::vivi_ornitier_*` (3), observability witness.
+### Slice 1 — done in `0828316e72` (Vivi Ornitier, `Effect::AddManaCombination`). Built as a finalized output: `materialize_mana_combination` turns X into one `Decision::ManaChoice` mode per non-decreasing color multiset, reusing `PaymentModel`, feasibility filtering, labels and replay unchanged. Width is X+1 for two colors (17 at power 16; payment offers only feasible splits, e.g. `{U}{R}`/`{R}{R}` for `{1}{R}`). The bounded sequential `Decision::ManaCombination` was not built; revisit in `card-perf` only if `vivi-high-power-payment` shows cost or a five-color combination card arrives. Tests: `fin::vivi_ornitier_*` (3), observability witness.
 
 ### Slice 2 — Turn-schedule phase/step ordinals and additional end steps (`Y'shtola Rhul`, `Genji Glove`)
 - **Scope:**
