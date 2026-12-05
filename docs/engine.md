@@ -2361,7 +2361,21 @@ read the ability, and its source reference still names the departed Clone.
 Copy exceptions become part of the new token’s copiable characteristics. A Rite
 of Replication copy of an Electroduplicate Koma’s Coil inherits haste and its own
 end-step sacrifice trigger. A temporary death ability granted to the first Coil
-triggers only when that Coil dies.
+triggers only when that Coil dies. Likewise, a Gray Ogre copy with an added
+`Lesson` subtype leaves a distinct `ObjectLki` record and canonical state hash
+from an unmodified Gray Ogre copy after both die; returning the physical card
+as a different copy leaves the departed appearance's `source_face`, predicate
+matches and `Game::object_mana_value` untouched.
+
+Pending abilities stay observable after their source or target leaves its zone.
+When a sacrificed Food token's resolving ability pauses for a choice, the
+chooser's focus falls back to the resolving ability's live stack row (CR 113.7a)
+so every emitted focus id maps to a visible row
+([resolving stack focus](observation-and-model.md#input-v11-one-row-per-game-thing)).
+If two Boiling Rock Rioter activations target the same graveyard card and the
+top activation exiles it, the remaining activation omits the departed target
+cleanly across `Observation`, v11 and Scene before failing to resolve under
+CR 608.2b.
 
 A stale id is an ordinary outcome, not a bug: a spell whose target left fizzles
 on it, and a delayed trigger watching one creature retires on it. Code picks
@@ -2372,12 +2386,20 @@ the id for what its rules text means:
 - **"That card", an owner, a decklist entry, "return it to its owner's hand"
   after it has already moved** is a `CardId`; `object_of` finds where it is.
 - **What something was when it left** (power when it died, its controller,
-  its counters) is `Game::object_lki(old_id)`, the `ObjectLkiLog` entry
-  recorded as the object departs. Its name and supertypes come from the face
-  it last showed (`Game::lki_face_printing`, a copy's or back face's when they
-  changed) and its mana value from its front face
-  (`Game::lki_mana_printing`, CR 712.8e); the entry stores a name only when an
-  effect changed it (`renamed`).
+  its counters) is `Game::object_lki(old_id)`, the `ObjectLki` entry captured
+  in `ObjectLkiLog` before the departing batch commits. Its `battlefield`
+  (`BattlefieldFacts`) records the permanent's last effective `name`, `types`,
+  `subtypes`, `supertypes`, `colors`, `mana_value` (the front face's mana value
+  for a transformed double-faced permanent under CR 712.8e, both cards'
+  combined mana value for a melded permanent under CR 712.8g, and `0` while
+  face down under CR 708.2), `token`, `face_down`, `manifested`, and
+  combat/tap/entry-turn state; `definition_id` records the face it last showed;
+  and `copiable` (`Option<Arc<CopiableValues>>`) retains copiable values—including
+  copy exceptions—when they differ from the base catalog row.
+  `Game::object_mana_value(id)` handles live, entering and departed `ObjectId`s
+  uniformly: for a departed permanent it reads `ObjectLki.battlefield.mana_value`,
+  falling back to spell LKI or the retained base printing's mana cost when no
+  battlefield LKI exists.
 
 An `ObjectId` is opaque. It cannot be built from a number, and tests take ids
 from the game (a permanent's `object`, a zone list, a move's return value)

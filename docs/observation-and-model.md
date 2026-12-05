@@ -738,7 +738,39 @@ share a source or a nested spell sits above the resolving ability. Scene
 links the prompt to the resolving ability's stack entry, which links to its
 source. A pending target change
 records the subject, selected targets in order, and the next inherited target
-in its execution references. A departed appearance has no live row join.
+in its execution references. A departed appearance has no live row join: for
+example, when two Boiling Rock Rioter activations target the same graveyard
+card and the top activation exiles it, the remaining stack entry omits the
+departed target across `Observation`, v11 and Scene before fizzling under
+CR 608.2b.
+
+Action focus (`action_space.focus`, `action.focus` and encoded `action_focus`)
+never emits an unmatched or hidden `PublicId`. For example, sacrificing a token
+removes it from the battlefield before its resolving ability prompts for a
+choice, while the resolving ability itself stays on the stack (CR 113.7a).
+Because the token is no longer visible, `action_space.focus`—and any
+source-backed `action.focus`, such as a resolving modal choice—names the
+resolving ability's live stack row so `action_focus` resolves to its `stack`
+coordinate rather than `-1`. When a sacrificed Food token's life gain triggers
+two competing replacement effects, `action_space.focus` falls back to the Food
+ability's stack row while each replacement-order option keeps its own visible
+replacement source. Each decision follows the chooser's visibility, including
+under player-control effects:
+
+- **Visible source:** focus keeps the source's visible id (`object_id` for a
+  live resolution payment, or the permanent alias for a manifested or face-down
+  permanent).
+- **Departed or hidden source:** when the source has left view (a sacrificed
+  token, departed manifest, or card moved to a hidden zone), focus falls back
+  to the innermost resolving ability's stack row if one is on the stack, or is
+  empty (`[]`) off-stack (such as a sacrificed mana ability's cost or suffix
+  frame).
+- **Per-candidate and entry choices:** each replacement-order option focuses
+  only its own replacement source when visible (otherwise empty) while the
+  decision's space focus takes the resolving-ability fallback; entry choices
+  (entering as a copy, choosing an entry value or card name, ordering entry
+  choices, or entering attacking) focus the entering object only while visible
+  and are empty for an unplaced token entrant.
 
 Turn-level state is always present in `player_turn_state` and
 `card_turn_state` (including life lost this turn, spells cast this turn,
