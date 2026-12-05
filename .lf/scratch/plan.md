@@ -202,15 +202,8 @@ Rules that follow:
 - Verified: `verify_plan.py run --base 56b41d4043` 653 passed, 2 skipped in 492.7s; `tests/eval/` 373 passed; academy + PUCT/local-update + learning regression 96 passed; `public_api.py check` clean. Not run: Academy Playwright `unified-replay.spec.ts` (release config; the fixture endpoint now returns a `GameRecord`) — CI.
 - `scripts/check_loopflow_workflows.py` fails on the `academy` graph's step labels; this pass touched no graph (unrelated).
 
-### Pass 3: Delete dead exp-09 / C0 / pre-v11 harnesses and semantic adapters
-- **Goal:** Remove dead verification harnesses, pre-v11 semantic projection / ContentPack wrapping, and orphan modules cleanly.
-- **Changes:**
-  - Inline `find_cast_action` / `pass_index` into `manabot/env/target_practice.py` and `select_agent_action` into `manabot/verify/llm_opponent.py`; remove `"manabot.verify.util"` from `scripts/play.py`.
-  - Delete `manabot/verify/{competency,scenarios,scenario_validation,decision_profile,util}.py` (`checkpoint_scenarios` went in 2e), `manabot/sim/action/structured.py`, `manabot/eval/{training_corpus,settings_fit}.py`, `manabot/reports/self_play.py`, and their test files.
-  - Update `manabot/policy/catalog.py` to read `managym.catalog_tokens()` + `managym.content_pool(managym.WORLD_SETUP)` directly; update `manabot/model/world.py` to hash `LearningSchema.load(DEFAULT_SCHEMA_PATH).raw` directly; strip pre-v11 projection & `BoundSemanticPack` from `manabot/semantic/learning.py`; delete `manabot/semantic/{policy_catalog,decision_contract}.py`; migrate `scripts/bench_observation_support.py`, `manabot/verify/decision_memory.py`, and surviving tests onto `managym.decision` and `manabot.policy.catalog`.
-  - Clean `tests/semantic/test_text_observation.py` (drop `sim.frames.recorded_viewer_frame` checks), `tests/model/test_layer_input.py`, `tests/training/test_self_play.py`.
-  - Keep `sim/frames.py` and `test_text_observation`'s frame checks while `record_actions` writes Command traces for Academy's import contract (questions 26); `verify/scenarios`/`scenario_validation` now have no `replay.py` importer.
-- **Check:** `uv run --no-sync python -m pytest tests/semantic/ tests/model/ tests/verify/ tests/sim/ -q`.
+### Pass 3 — built (`8b05b96b67`, `13cb062085`)
+- Deleted verify `competency`/`scenarios`/`scenario_validation`/`decision_profile`/`util`, `sim/action`, `eval/training_corpus`/`settings_fit`, `reports/self_play`, `semantic/policy_catalog` and the pre-v11 projection in `semantic/learning.py` (436 lines left: schema + `BoundSemanticPack` catalog binding). `decision_contract` kept (live; questions 32–34). Verified: `verify_plan.py run --base 56e17865aa` 434 passed in 328.5s; `tests/semantic tests/model tests/verify tests/sim` 1479 passed; `public_api.py check` clean.
 
 ### Pass 4: CI reachability & deprecation-hygiene gates, boundaries, docs, and full validation
 - **Goal:** Prevent future dead-module and untagged-shim accumulation in CI, reconcile boundary/release tests and docs, and verify the entire repo.
