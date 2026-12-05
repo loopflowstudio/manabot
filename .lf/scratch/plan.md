@@ -104,6 +104,15 @@ From concept review 1 (plan only). The next review checks:
 - Effect-made blocks write no public fact and no `BlockersDeclared`. The board still shows them through `PermanentData.blocked` / `blocking`. Drop: nothing disappears from a seat's view.
 - Pre-declaration block tracking. File a Task only when a card needs it (see Scope).
 
+## Docs
+
+- `docs/engine.md` (`### Block triggers and effect-added blockers` and updated `TriggerCondition::Blocks` / `BecomesBlocked` listing under `## Cards as programs`)
+- `managym/README.md` (`### Combat declaration and damage rules`)
+
+**Design details surfaced while writing docs (settle in implement):**
+- **`Game::create_token_blocking` attacker parameter type:** documented as `create_token_blocking(&mut self, key: &str, controller: PlayerId, attacker: PermanentId) -> Option<PermanentId>` to match `make_creature_block`, `make_attacker_blocked`, and `CombatState::attackers()`, converting the live attacker permanent to its `ObjectId` for `ZoneEntry.blocked_attacker` internally. Alternative: take `attacker: ObjectId` directly.
+- **`ZoneEntry` visibility for batched/card-move tests:** `ZoneEntry` is `pub(crate)` in `managym-engine`, so integration tests in `managym/tests/rules/cr_509_blockers.rs` cannot construct `ZoneEntry` directly. Either place the batched-token and card-move entering-blocking witnesses in `managym-engine` unit tests or add `pub` helpers (`create_tokens_blocking` / `move_onto_battlefield_blocking`) on `Game` and document them if made public.
+
 ## Done when
 
 - Every CR 509.3a–d condition fires with the rule's multiplicity and counterpart/player/target binding across completed declarations, effect-made blocks, creatures entering blocking (token and card, single and batched) and blockerless blocks made once blockers are declared.
