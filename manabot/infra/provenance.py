@@ -120,7 +120,9 @@ def runtime_fingerprints(
         settings = game.settings if game is not None else obs_space.settings
         observation_schema = {
             "policy_input": "scene",
-            "columns": _Scene.columns(),
+            # Both Scene layouts read prefixes of this projection contract.
+            # Checkpoint metadata binds the exact columns each policy reads.
+            "columns": _Scene.columns(True),
             "edge_labels": "separate",
             "node_attention": "log_count",
         }

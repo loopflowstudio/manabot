@@ -702,10 +702,11 @@ class PolicyRunner:
         view = replace(
             self.view(obs), capture_json=env.capture_decision(self.seat, 0).to_json()
         )
-        if getattr(self.session, "_uses_scene", False):
+        card_frames = getattr(self.session, "_scene_card_frames", None)
+        if card_frames is not None:
             from managym._managym import _scene
 
-            view = replace(view, _scene=_scene(env))
+            view = replace(view, _scene=_scene(env, card_frames=card_frames))
         decision = self.session.choose(view)
         if decision.binding != view.binding:
             raise ValueError("Policy returned a stale decision binding.")
