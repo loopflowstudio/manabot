@@ -733,19 +733,29 @@ impl PyVectorEnv {
             .map_err(map_agent_err)
     }
 
-    #[pyo3(signature = (decks, distinct=true, *, group_sizes=None))]
+    #[pyo3(signature = (decks, distinct=true, *, group_sizes=None, group_weights=None, same_group_prob=0.0))]
     fn set_training_decks(
         &mut self,
         decks: Vec<PyPlayerConfig>,
         distinct: bool,
         group_sizes: Option<Vec<usize>>,
+        group_weights: Option<Vec<f64>>,
+        same_group_prob: f64,
     ) -> PyResult<()> {
         self.inner
             .set_training_decks_with_groups(
                 decks.into_iter().map(PlayerConfig::from).collect(),
                 distinct,
                 group_sizes.as_deref().unwrap_or_default(),
+                group_weights.as_deref().unwrap_or_default(),
+                same_group_prob,
             )
+            .map_err(map_agent_err)
+    }
+
+    fn set_group_weights(&mut self, weights: Vec<f64>) -> PyResult<()> {
+        self.inner
+            .set_group_weights(&weights)
             .map_err(map_agent_err)
     }
 
