@@ -802,7 +802,7 @@ impl Game {
                     )
                 {
                     // The placement frame keeps its v11 end-of-clauses marker
-                    // during division. The announcement frame names the divided clause.
+                    // during division. The announcement frame carries each target's clause.
                     if let Some(rule) = self.pending_trigger_rule(trigger) {
                         active_clause = rule.target_requirements(trigger.final_modes()).len();
                     }
