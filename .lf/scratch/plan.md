@@ -1,91 +1,238 @@
-# MTG-787 Design: Curriculum Training & Cross-Set Format × Archetype Modeling
+# MTG-787 Design: Cross-Set Format × Archetype Deck Belief, and the Curriculum Ladder
 
-**Wave:** `self-play` (cross-set deck-belief model touches `manabot/belief/` & `manabot/backends/torch/deck_hypothesis.py`; keep `belief-and-search` interfaces intact).  
-**Exploration record:** [explore.page.html](explore.page.html) ([compiled](explore.html), Rounds 1–2).  
-**Shape:** **Additive series** split into parallel keystones:
-- **This PR (`MTG-787`, pure Python):** Durable design doc (`docs/curriculum-and-archetypes.md`) + **Slice 1 (Keystone A)** — Multi-format `OpponentDeckHypothesizer` with both **B1** (`K`-prototype mixture) and **B2** (`Color-Profile × M=8 Macro-Strategy`), `infer_archetype`, and the `E0` offline cross-set benchmark harness (`experiments/cross_set_deck_belief.py`) + unit/parity tests. Zero Rust changes; fast CI; immediately unlocks `E0`.
-- **Parallel Child Task (`Slice 2 / Keystone B`):** Native weighted/paired `RootRoster` (`group_weights`, `same_group_prob`, live `set_group_weights`) + internal `manabot/training/curriculum.py` (`DeckCell`, `CurriculumStage`, `DeckSchedule` with 10-update linear blending & exact `Counts` resume) + `SelfPlay` continuous integration + `E1`/`E2` declarations.
-- **Follow-up Experiment & Integration Tasks:** `E0` offline bake-off (iterate on B2 until `B2 ≈ B1`), `E1` asymmetric 75/25 screen, `E2` `jace`-style nested pools / color-pair ramp, `E3` 2D axis screen, and **Slice 6** North Star integration (`CompetencyGate` + multi-format live `DeckBeliefTraining`). Compute negotiated with the H-100 scheduler (`session_fbc7465573144668badf89cd5aa442f9`).
+**Wave:** `self-play`. **Exploration record:** [explore.page.html](explore.page.html) (Vision B chosen).
+**Shape:** additive series. This Task's PR is **Keystone A**: a deck predictor
+that works across card files and labels decks by archetype, plus the offline
+experiment `E0` that measures it. **Keystone B** (weighted/paired `RootRoster`,
+`DeckSchedule`, `E1`/`E2` declarations) is child Task `b3846c`, already running
+in its own checkout; nothing here duplicates it.
 
-## Direction & Trade-offs
+## Direction (quoted)
 
-**Chosen direction — Vision B (Factored Format × Archetype Model & Cell-Gated Curriculum):**
-- Recorded direction: target Vision B; *"build both [B1 and B2], with the hope of getting b2 to work as well as b1"*; *"first invest in getting the archetype factoring really strong (probably using the closed decklist predictor system, either offline or from RL) and try to use a relatively simple schedule as a first experiment before jumping all the way into some sort of automated learning progress."*
-- **Why not Vision A alone:** keeps deck belief per-set with no cross-set archetype transfer onto new card files (`FIN`, `HOB`). We still take A's weighted/paired `RootRoster` and simple `DeckSchedule` as Increment 2.
-- **Why not Vision C now:** online surprise bandits over noisy Magic value residuals risk repeating `tla-plr-vine-rloo`'s regression (`44.9%`); automated learning-progress gating waits until simple schedules (`E1–E3`) beat flat `joint-4set`.
-- **Why not Vision D now:** zero-shot deck synthesis for partial sets (`FIN`/`HOB`) and belief-conditioned RL policy inputs tightly couple checkpoints and risk synthetic-deck drift. Both remain clean future extensions on top of a proven `Format × Archetype` model.
+- Target Vision B; *"build both [B1 and B2], with the hope of getting b2 to work
+  as well as b1"*.
+- *"first invest in getting the archetype factoring really strong (probably
+  using the closed decklist predictor system, either offline or from RL) and try
+  to use a relatively simple schedule as a first experiment before jumping all
+  the way into some sort of automated learning progress."*
 
-## Empirical Ground Truth (`#794` & `deck_belief`)
+## Observations
 
-- `fra_vow_curriculum` (`experiments/reports/fra_vow_curriculum.md`, ~$4.73): `FDN → +VOW → +FRA → +TLA` (4×100u, `w384l8`) showed positive transfer and zero forgetting (`46.3% FDN / 44.4% VOW / 44.8% FRA / 36.1% TLA` vs `native-v4`), while zero-shot `TLA` from `FRA+VOW` plateaued at `16.9%` and jumped to `36.1%` (`70.6%` H2H) after just `25` effective `TLA` updates.
-- Three confounds in `#794` to remove: (1) `RootRoster::pair` draws groups uniformly (`1/G`) and independently per seat (`75%` cross-set games, starving `TLA` to `25u` vs `FDN ~208u`); (2) stage boundaries restarted jobs and clamped `lr`/`tau` flat; (3) no simultaneous `joint-4set` control.
-- **Early simultaneous-4set benchmark already running (2026-12-05, `session_3d1aae4b62754294a2418a1cf3565e0d`):** `fra_vow_curriculum/uniform-4set@40902` (branch `jack-heart/fra-vow-uniform-4set`, commit `25f9428e7c`, `main@7ecaa35`, `colab-l4-4x-s2`, `~$0.85` CU, `fvc3-*` evals) trains `w384l8` to `u400` with 25% each `FDN/VOW/FRA/TLA` via independent per-seat draws (`group_sizes=(14899, 9633, 5158, 7859)`). This closes confound #3 early at `u400`, while `E1` cleanly isolates matched-format (`same_group_prob=1.0`), asymmetric `75/25`, and continuous `DeckSchedule` at `u800`.
-- `OpponentDeckHypothesizer` (`experiments/reports/deck_belief.md`) already beats 64-component Full-Corpus EM on all 21 cells (`-0.082` nats/draw uniform, `-0.075` live, `100%` feasible materialization) using `SemanticCardEncoder` with key-bound per-card residuals. Four frozen 17Lands trophy corpora (`37,549` train decks: `FDN` 14,899, `VOW` 9,633, `TLA` 7,859, `FRA` 5,158) are already in `experiments/data.manifest.json`.
+- `OpponentDeckHypothesizer` (`manabot/backends/torch/deck_hypothesis.py`) is
+  built on one `Format`: one card axis, one frequency prior (`seen_copies [C]`),
+  keyed residuals, and a trunk that reads only counts. Legality already arrives
+  per row as `capacities`, so cross-set legality needs no new mechanism.
+- The pooled prior is the part that breaks across sets. On a set with no seen
+  decks, shared basics carry every other set's counts while its own cards carry
+  only `α · sem_freq`, so the prior puts ~all mass on basics.
+- The trunk never sees which card file it is in. At `K = 0` it emits the same
+  query for every set.
+- The model is autoregressive and already a full joint over decks. An archetype
+  latent adds no density by necessity; it earns its place as (a) a cross-set
+  bottleneck that helps zero-shot, and (b) a deck label for curriculum cells.
+- Color pair is computable from a decklist with no model. `E2`'s color-pair
+  ramp needs nothing from this Task; only the macro-strategy axis (`E3`) does.
+- `#794` (`experiments/reports/fra_vow_curriculum.md`): zero-shot `TLA` from
+  `FRA+VOW` sat at `16.9%` and reached `36.1%` after 25 effective `TLA` updates.
+  Its three confounds (uniform independent group draws, restarted `lr`/`tau`,
+  no simultaneous control) are owned by `b3846c` and by the running
+  `fra_vow_curriculum/uniform-4set@40902` (`u400`, independent draws).
+- Corpora on hand: 37,549 train trophy decks (`FDN` 14,899, `VOW` 9,633, `TLA`
+  7,859, `FRA` 5,158) in `experiments/data.manifest.json`; `TLA` has 873
+  sequestered held-out pools and a native reference of `3.6705` nats/draw
+  (`experiments/reports/deck_belief.md`).
 
-## What to Build
+## What to build (Keystone A)
 
-### Increment 1 (Keystone A): Cross-Set `Format × Archetype` Deck Predictor (`E0`)
+One model, generalized in place. A hypothesizer with no member formats is
+today's model, byte for byte.
 
-Upgrade `OpponentDeckHypothesizer` from a single static `Format` to a **multi-format, archetype-factored** predictor while preserving single-format checkpoint compatibility:
+### Data structures
 
-1. **Multi-format card-file conditioning:**
-   - `SemanticCardEncoder` and keyed residuals (`id_in`, `id_out`, `id_bias`, `copy_id`) index the union vocabulary of definition keys; every forward/sample call takes an active `FormatCards` mask (`F`), projecting `card_in_F`, `card_out_F`, and per-format Dirichlet backoff `prior_F = (seen_copies[F] + α * sem_freq_F) / (seen_total[F] + α)` strictly inside `F`.
-   - On an unseen set (`seen_copies[F] = 0`, `keep_F = 0`), predictions flow cleanly through `SemanticCardEncoder(programs[F])` + the cross-set archetype latent `z`.
-2. **Two archetype latent architectures (built and compared head-to-head in `E0`):**
-   - **B1 — Unconstrained `K`-Prototype Mixture (`K = 16` or `32`):** `ArchetypeHead` maps `(revealed @ card_in_F, gameplay_vec)` → posterior `q(z | e) ∈ Δ^K` over shared archetype embeddings `E_arch [K, D]`, with auxiliary prediction heads onto format-invariant deck statistics (5-color pip shares, land count, mean MV, creature share) + load-balance entropy penalty so `z` does not collapse to set IDs.
-   - **B2 — Factored `Color-Profile × Macro-Strategy` (`z = (c, m)`):** Factors color profile `c ∈ Δ^5` (inferred from revealed mana pips/lands, 100% transferable across all Magic) from `M = 8` learned macro-strategy prototypes `m ∈ Δ^M` (aggro, tempo, midrange, control, ramp, spells, sacrifice/graveyard, synergy). Goal: iterate on B2's conditioning/regularization until **B2 matches B1 on zero-shot `TLA` NLL** while guaranteeing non-color strategic transfer and clean cell interpretability.
-3. **Deck-level archetype labeling:** Given any complete deck `(deck, F)`, `infer_archetype(model, deck, F)` returns `(posterior, dominant_archetype_id)` so Increment 2's curriculum controller can partition any format's decks into `(format_id, archetype_id)` cells.
+```python
+# manabot/belief/deck_hypothesis.py
+class MemberFormat(StrictModel):
+    """One card file inside a multi-format hypothesizer's union axis."""
+    name: str                     # "tla"
+    format_identity: str
+    keys: tuple[str, ...]         # subset of the union axis keys
 
-### Increment 2 (Keystone B): Native Weighted Roster & Simple Continuous `DeckSchedule` (`E1–E3`)
+class ArchetypeSettings(StrictModel):
+    kind: Literal["prototypes", "color_macro"]   # B1, B2
+    prototypes: int = Field(ge=1)                # K for B1, M for B2 (M=1 is color-only)
+    stats_weight: float = 1.0
+    balance_weight: float = 0.01
 
-Keep exploratory curriculum APIs **off `PUBLIC_MODULES`** (`manabot.training.decks` and `manabot.training.rollout.collection` stay patch-clean):
+# OpponentDeckHypothesizerMetadata gains
+#   members: tuple[MemberFormat, ...]   (omitted when empty)
+#   archetypes: ArchetypeSettings | None (omitted when None)
 
-- **Native `RootRoster` (`managym/src/agent/vector_env.rs`):**
-  - Extend `RootRoster` with `group_weights: Vec<f64>` (empty = uniform `1/G` back-compat) and `same_group_prob: f64` (`1.0` = matched-format `VOW vs VOW`, `0.0` = independent cross-set).
-  - Add live `VectorEnv::set_group_weights(&mut self, weights: Vec<f64>)` so subsequent fresh games use updated weights without restarting streams or breaking `IterationSchedule`.
-- **Internal `manabot/training/curriculum.py` (no `__all__`):**
-  - `DeckCell(format_id: str, archetype_id: str, decks: tuple[Deck, ...], entry_ids: tuple[str, ...])`
-  - `CurriculumStage(name: str, weights: Mapping[tuple[str, str], float], blend_updates: int = 10, min_updates: int = 100, max_updates: int | None = 100)`
-  - `DeckSchedule(cells: tuple[DeckCell, ...], stages: tuple[CurriculumStage, ...], same_group_prob: float = 1.0)`
-  - Pure function `active_group_weights(schedule: DeckSchedule, state: CurriculumState, update: int) -> tuple[float, ...]` computes linear `jace`-style weight interpolation over `blend_updates` inside one continuous `self_play` run.
-  - `Counts` stores optional `curriculum: CurriculumState | None` (omitted via `exclude_if` when `None`) for exact Etude continuation resume.
-- **Nested card-pool builder (`manabot/training/curriculum.py`):**
-  - `nested_card_pools(pools: Sequence[Pool], sizes: tuple[int, ...] = (90, 180))` constructs color-balanced nested subsets of cards/decks (Ryan Saxe's `jace` `90 → 180 → full` progression) for `E2`.
+# manabot/belief/deck_stats.py  (new, NumPy only)
+@dataclass(frozen=True, slots=True)
+class DeckStats:
+    """Format-invariant card features `[C, S]` and the deck summary they induce."""
+    names: tuple[str, ...]        # S columns: pips W U B R G, land, creature,
+    table: np.ndarray             # spell (instant/sorcery), MV buckets 1 2 3 4 5+
+def deck_stats(cards: FormatCards) -> DeckStats
+def summarize(stats: DeckStats, decks: np.ndarray) -> np.ndarray  # [N, S] shares
 
-### Increment 3 (North Star — Intent-Level, Earned After `E0–E3`)
+# manabot/backends/torch/deck_hypothesis.py
+@dataclass(frozen=True, slots=True)
+class ArchetypeLabels:
+    color: np.ndarray | None      # [N, 5], B2 only
+    weights: np.ndarray           # [N, K] or [N, M]
+```
 
-- **`CompetencyGate` (`manabot/training/curriculum.py`):** Replaces fixed `min_updates == max_updates` with intrinsic per-cell readiness signals that do not saturate against `native-v4`: (a) per-cell win rate vs lagged EMA anchor (`u - 50`) stabilizing, (b) per-cell critic explained-variance / calibration floor, and (c) co-trained `OpponentDeckHypothesizer` per-cell Rao-Blackwell NLL slope flattening.
-- **Asymmetric unlock & retention:** Advancing stages blends over `10` updates to `75%` newly unlocked frontier cells / `25%` prior retention (tuned by `E1`).
-- **Multi-format live `DeckBeliefTraining`:** `DeckHypothesisBuffer` stores per-game `format_id` alongside trajectories so one continuous multi-set self-play run co-trains the factored `Format × Archetype` hypothesizer without perturbing RL weights or RNGs.
-- **Future bridge (Vision D hook, out of scope here):** Conditioning the trained `Format × Archetype` generator on `SemanticCardEncoder` programs of partial sets (`FIN`, `HOB`) to synthesize starter decks when no 17Lands corpus exists.
+### Model changes (`OpponentDeckHypothesizer`)
 
-## Constraints & Failure/Recovery
+- `__init__(fmt, *, members: Sequence[Format] = (), archetypes: ArchetypeSettings | None = None, ...)`.
+  `fmt` is the union (`Limited.of_boosters([...])`) and owns the axis, keys and
+  basics exactly as today. Each member must be a subset of it.
+- Buffers `member_mask [F, C]`; frequency statistics are `[F, C]` / `[F]` in
+  memory with `F = max(1, len(members))`. A single-format model serializes them
+  squeezed, which is the historical layout: existing checkpoints, `identity`
+  digests and `DeckBeliefTraining` resume saves stay byte-identical with no
+  compatibility reader.
+- Every row-taking entry (`forward_logits`, `next_card`, `sample`,
+  `order_bound_losses`, `record_decks`) gains keyword-only `member` (index per
+  row, default `None` = member 0). `DeckHypothesisModel` and `LearnedDeckBelief`
+  are untouched; `belief-and-search` callers keep working.
+- **Per-member prior:** `prior_F = (seen_copies[F] + α · sem_freq_F) / (seen_total[F] + α)`
+  with `sem_freq_F` the semantic frequency softmax restricted to `member_mask[F]`.
+  An unseen member falls back to semantics alone.
+- **Format vector:** `format_vec[F] = mean over member cards of sem_to_in(sem)`
+  (no keyed residual, so it exists for an unseen set), added to the trunk
+  through zero-initialized `format_to_trunk`. The card file describes itself.
+- **Archetype head** (when `archetypes` is set): a deterministic soft
+  bottleneck on the trunk, not a marginalized latent, so the Rao-Blackwell loss
+  and IWAE bound keep their meaning and cost.
+  - B1 `prototypes`: `a = softmax(W h) ∈ Δ^K`; `h += E_arch a` (zero-init).
+    A linear head on `E_arch a` predicts the complete deck's `summarize` vector.
+  - B2 `color_macro`: `c = softmax(W_c h) ∈ Δ^5`, `m = softmax(W_m h) ∈ Δ^M`;
+    `h += E_c c + E_m m`. `c` is trained directly against the deck's pip shares
+    (KL; it is the prediction, no head). A head on `E_m m` alone predicts the
+    non-color columns, so strategy cannot hide in color or color in strategy.
+  - Targets come from the complete deck (`known + residual`) at every prefix,
+    so the code describes the deck, not the reveal. A batch-usage entropy term
+    (`balance_weight`) keeps prototypes from collapsing.
+- `infer_archetype(model, decks, member) -> ArchetypeLabels`: the head evaluated
+  with the whole deck revealed. This is the label Keystone B's `DeckCell`
+  consumes for `E3`.
 
-- **Patch-clean `main`:** Do not add fields or methods to `UniformDecks` or `open_collector`'s published signature until settled; pass optional internal `DeckSchedule` into `SelfPlay` (`manabot/training/loops/self_play.py`, internal). Verify with `uv run python scripts/public_api.py check`.
-- **RL–belief decoupling:** `DeckBeliefTraining` keeps its private optimizer and forked RNG; RL policy weights remain bit-identical whether belief co-training is enabled or not.
-- **Engine & capacity hygiene:** Keep `recover_capacity=True` whenever `FDN` is in the pool; keep `skip_trivial=True` everywhere; never run full-size (`256`-stream `w384l8`) updates on the laptop (measure local fixtures at tiny shapes only; run `E1–E3` on rented GPU).
-- **Exact resume:** Saving `(stage_index, stage_entered_update, prev_weights)` in `Counts` guarantees resumed runs compute identical group weights for every update.
+### Training and experiment
 
-## Delete — Do Not Maintain
+- `deck_hypothesis_fit.rao_blackwell_loss` and `train_steps` pass `member`
+  through and add the archetype terms. `GameTrajectory` gains `member: int = 0`
+  so `DeckHypothesisBuffer` can hold decks from several card files; offline
+  fitting fills the buffer with corpus decks (no roots, `trajectory_fraction=0`).
+- `experiments/cross_set_deck_belief.py` (`E0`), in the `train()/eval()/report()`
+  shape: fit on the train splits of the named sets, score the held-out set.
 
-- **Job-chaining & frozen-`lr`/`tau` stage transitions** (`experiments/fra_vow_curriculum.py:284-295`): replace with single-run `DeckSchedule` + continuous `IterationSchedule` in all new curriculum experiments (keep frozen `fra_vow_curriculum.py` untouched as historical evidence).
-- **Flat single-format union assumption** in multi-set deck belief: do not concatenate sets into one unmasked `Limited.of_boosters(["fdn", "vow", "fra", "tla"])` axis (which leaks illegal cross-set cards into proposals).
-- **Keep as eval-only baseline:** `manabot/belief/deck_mixture.py` (`ArchetypeMixture` EM) stays as an offline density control in `E0`; do not extend EM for cross-set training.
+## E0: what it asks
 
-## Demo & Verification
+**Question.** Trained on `FDN + VOW + FRA` decks only (29,690), how well does a
+deck predictor complete held-out `TLA` decks, and does archetype factoring
+close the gap to a `TLA`-trained model?
 
-- **Demo 1 (`E0` Offline Cross-Set Archetype Proof):** Train `flat-semantic`, `B1`, and `B2` on `FDN + VOW + FRA` (`29,690` train decks) and run zero-shot evaluation on held-out `TLA` (`873` decks, `0` TLA decks seen):
-  - Command: `uv run --extra artifacts python -m experiments.cross_set_deck_belief --train-sets fdn,vow,fra --eval-set tla --arms flat,b1,b2`
-  - Expected result: both `B1` and `B2` beat `flat-semantic` on `TLA` zero-shot IWAE NLL across `K = 0..20` AND beat a color-identity-only ablation within color pairs; `B2` comes within `≤ 0.01` nats/draw of `B1` while aligning `VOW`/`FRA`/`TLA` decks of the same macro-archetype into matching prototypes.
-- **Demo 2 (Slice 2 Weighted Roster & Continuous Schedule Parity):**
-  - Command: `uv run python -m pytest tests/training/test_curriculum_schedule.py tests/env/test_weighted_roster.py -q`
-  - Expected result: matched-format (`same_group_prob=1.0`) produces `0%` cross-set pairings; `75/25` weights match empirical draw frequencies within binomial tolerance; 10-update linear blend reproduces bit-identical draws across Etude stop-and-resume; `uv run python scripts/public_api.py check` passes clean.
+**Arms** (2 seeds each, same steps, same union axis):
 
-## Ordered Slices & Experiment Ladder
+| Arm | What it adds |
+|---|---|
+| `flat` | today's model on the union axis, member-legal capacities, pooled prior (control) |
+| `format` | per-member prior + format vector |
+| `color` | `format` + B2 with `M = 1` (color profile only) |
+| `b1` | `format` + `K = 16` prototypes |
+| `b2` | `format` + color × `M = 8` macro prototypes |
 
-1. **Slice 1 — Multi-format `OpponentDeckHypothesizer` + B1 & B2 (`E0` code + offline bake-off, <$1):** Implement format masking, per-format frequency priors, B1 (`K`-prototype) and B2 (`Color-Profile × Macro-Strategy`), and run `E0` (`FDN+VOW+FRA → zero-shot TLA`). Iterate on B2 until `B2 ≈ B1`.
-2. **Slice 2 — Native weighted/paired `RootRoster` + internal `DeckSchedule`:** Rust `group_weights` / `same_group_prob` / `set_group_weights` + `manabot/training/curriculum.py` + `SelfPlay` continuous integration + exact resume tests.
-3. **Slice 3 — `E1` Asymmetric Expansion Screen (~$8–10, 2 seeds, `w384l8`, u800):** `joint-4set` (25% each from u0) vs `uniform-expanding` vs `asymmetric-75/25` (`FDN → +VOW → +FRA → +TLA`, 10u blend, matched-format). *Go/No-Go:* proves whether expanding + asymmetric retention beats flat 4-set at matched active time.
-4. **Slice 4 — `E2` Intra-Set Progression Screen (~$6–8, 2 seeds, `w384l8`, u600 on `TLA`):** `flat-full` vs `jace-nested-pool` (`90 → 180 → full`, 10u blend) vs `color-pair-ramp` (`2 → 5 → 10` pairs). *Go/No-Go:* proves whether intra-set narrowing accelerates learning or raises ceiling.
-5. **Slice 5 — `E3` 2D Axis Screen (~$8–12, 1–2 seeds, `w384l8`, u800 across 4 sets):** `joint-flat` vs `set-axis-only` vs `archetype-axis-only` (using Slice 1's winning B2/B1 labels) vs `joint-2D (set × archetype)`. *Go/No-Go:* decides whether North Star needs 2D expansion or 1D set expansion.
-6. **Slice 6 — North Star Integration (earned after E0–E3):** Wire winning `Format × Archetype` hypothesizer into multi-format `DeckBeliefTraining` + intrinsic `CompetencyGate` over the proven expansion axis.
+**Measures.** IWAE nats/draw on the 873 held-out `TLA` pools at uniform reveals
+`K ∈ {0, 4, 8, 12, 16, 20, 28}` (`M = 8` permutations), paired per-deck deltas
+with bootstrap CIs through `manabot/belief/deck_eval.py`. References scored on
+the same rows: uniform-over-legal, Full-Corpus EM (64), and the `TLA`-native
+hypothesizer. Reported as the share of the `flat`→native gap each arm closes.
+Also: in-distribution nats/draw on `FDN`/`VOW`/`FRA` test splits (does sharing
+cost anything at home), and for `b1`/`b2` the label quality: normalized mutual
+information between dominant prototype and set (lower is better), and
+within-set variance of deck summaries explained by the prototype, with the
+per-prototype summary profile compared across sets including unseen `TLA`.
+
+**Confounds.** One held-out set is one draw: after the `TLA` pass, rotate the
+held-out set for `flat` and the two best arms. Trophy decks are winners' decks,
+not the self-play deck distribution. `flat` and `format` differ in two things
+(prior, format vector); split them only if `format` moves.
+
+**Cost cap.** USD 3 on one rented L4 through Etude for the full table and the
+rotation. Nothing at this size runs on the laptop; locally only the test
+fixtures and `--smoke` (a few hundred decks, ~1 GiB peak expected) run.
+
+The call on B1 versus B2, and on whether either earns Slice 6, is made from the
+table. B2 iteration levers if it trails B1: `M` 12–16, card-role columns in
+`DeckStats` (removal, tricks, card draw, ramp) once the catalog exposes them,
+higher `card_dropout` on cross-set arms.
+
+## Constraints
+
+- **Patch-clean `main`:** everything is internal; no published module changes.
+  `uv run python scripts/public_api.py check` stays clean.
+- **Frozen evidence:** existing hypothesizer checkpoints load unchanged and
+  keep their `identity`; `experiments/deck_belief.py` and its report are not
+  edited.
+- **RL decoupling:** `DeckBeliefTraining` keeps its private optimizer and forked
+  RNG; this PR does not make live co-training multi-format (Slice 6).
+- **No flat unmasked union:** multi-set rows always carry member-legal
+  capacities; no arm proposes a card outside its row's card file.
+- **Docs:** when the code lands, `docs/belief-and-memory.md` gains a short
+  cross-set section. No new guide file.
+
+## Delete — do not maintain
+
+- The idea of a marginalized `K`-way latent with per-component forward passes:
+  the bottleneck replaces it. Do not build both.
+- `manabot/belief/deck_mixture.py` (EM) stays as an eval-only reference; do not
+  extend it across sets.
+- Job-chained stages with clamped `lr`/`tau` (`experiments/fra_vow_curriculum.py`)
+  stay frozen as evidence; new curriculum experiments use one continuous run
+  (`b3846c`).
+
+## Verify
+
+- `uv run python -m pytest tests/belief/test_deck_hypothesis.py tests/belief/test_cross_set_decks.py -q`
+  - a no-member model reproduces a pinned `identity` digest and pinned logits
+    recorded from `main` before the change, and round-trips its checkpoint
+    bytes;
+  - with members, probability outside the row's member is exactly zero and an
+    unseen member's logits are finite and unchanged by perturbing keyed
+    residuals of other members;
+  - `infer_archetype` on a mono-red fixture deck puts its color mass on red;
+    B2's non-color head receives no gradient from the color loss.
+- `uv run python scripts/public_api.py check` → clean.
+- `uv run --extra artifacts python -m experiments.cross_set_deck_belief --smoke`
+  → prints the arm × `K` table on a tiny fixture in under a minute.
+- Measurement: the `E0` table above; before = `flat`, the number that exists
+  after Slice 1 with no model change.
+
+## Slices (riskiest first)
+
+1. **`flat` end to end.** Union format, member-legal capacities, offline buffer
+   of corpus decks, `TLA` zero-shot table with references. No model change.
+   First checks here: `Limited.of_boosters` over four sets yields a valid union
+   axis with catalog programs for every card, and `managym.card_definitions_json()`
+   exposes pips, types and mana value by definition key for `DeckStats`.
+2. **Member axis:** `[F, C]` statistics, per-member prior, format vector,
+   metadata, parity tests.
+3. **Archetype head:** `DeckStats`, B1, B2, loss terms, `infer_archetype`.
+4. **Run `E0`** on a rented L4, publish `experiments/reports/cross_set_deck_belief.md`
+   and its data through `manabot.data publish`; iterate B2; rotation pass.
+5. **Docs section.**
+
+## Ladder after this PR (intent level)
+
+| Step | Asks | Needs | Rough cost |
+|---|---|---|---|
+| `E1` | Does expanding `FDN → +VOW → +FRA → +TLA` with 75/25 new/retained beat uniform expansion and flat 4-set at matched updates (`u800`, matched-format games)? | `b3846c` | USD 8–10 |
+| `E2` | On `TLA`, do nested pools (`90 → 180 → full`) or a color-pair ramp (`2 → 5 → 10`) beat flat (`u600`)? | `b3846c` | USD 6–8 |
+| `E3` | Set axis, archetype axis, or both (`u800`, 4 sets)? | `b3846c` + this PR's labels | USD 8–12 |
+| Slice 6 | Competency-gated expansion and multi-format live `DeckBeliefTraining` (`format_id` per game in the buffer, per-cell readiness from lagged-anchor win rate, critic calibration and per-cell deck NLL slope) | whichever of `E1–E3` beat flat | open |
+
+Automated gating stays unbuilt until a fixed schedule beats flat. Zero-shot
+deck synthesis for partial sets (`FIN`, `HOB`) and belief-conditioned policy
+inputs are later extensions, not part of this series.
