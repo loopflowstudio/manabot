@@ -529,6 +529,44 @@ Smaug's Treasure-source case. The ward payment was the sole card failure.
 The verifier stopped there. Its remaining engine tests, extension build
 and Python checks await the rules repair.
 
+### Engine performance review, decision pass 2
+
+**Iterate on the ward payment choice.** The storied change at `09bbf83285`
+met the previous pass's target. Review at `b8d20964ee` reproduced the
+paired instruction deltas from the saved release runs and checked all four
+curated digests against the synced baseline. The candidate saved 0.091% of
+game instructions and 0.185% of search instructions against `ac00a3567d`.
+Its costs remained 0.81% and 2.07% above synced main (`879aee0a37`).
+The two control game counts bracket one candidate count, so the game
+estimate is less precise than the search result. All 402 HOB work rows
+and 51 checkpoint captures matched across the storied change.
+
+Separate 2 ms CPU samples of the current release binaries reproduced the
+same game and search outputs. Of 1,351 search samples in
+`sync_enduring_story`, 1,211 also included `compute_board` (16,030 samples
+in `flat_mc_scores`). In games, 15 of 16 storied samples included
+`compute_board`. These inclusive counts measure where board construction
+runs. They cannot predict the savings from removing a call when a later
+reader needs the same board.
+
+The directed debug rerun passed both storied tests and Smaug's actual
+Treasure-mana test. Ward again offered an unnecessary Forest payment.
+The archived control reproduces that failure, isolating it from the
+storied optimization. In `flow/zones.rs` the retained spell copy already
+strips its mana with `without_mana()`. The separate receipt scan in
+`managym/src/flow/interchangeable.rs` marks payers for *every* trigger
+with that spell as its context. Start the repair there, using the trigger
+readers in `managym/src/flow/triggers.rs`. Require the existing ward test
+in `managym/cards/tests/cards/stx.rs` to reach priority and resolve the
+copy, and the Smaug test in `managym/cards/tests/cards/hob.rs` to draw
+after the original spell is countered.
+
+After both pass, resume the interrupted verifier and repeat the paired
+release checks. Bolg's 755 / 1,566 / 3,802 payment states at a fixed 28
+simulations remain the profiled large-board follow-up. Measure the
+sacrifice scan against all 28 existing outcomes before accepting a gain.
+General layer construction and rollout work stay with `engine-performance`.
+
 ---
 
 ## Slices (in build order, riskiest primitive first)
