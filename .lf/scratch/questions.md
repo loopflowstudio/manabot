@@ -217,3 +217,19 @@ Headless kickoff choices (reversible, recorded for ship-review):
 - The merged code passed 263 directed Rust checks, including the Final
   Fantasy cohort, and 66 Python checks including Academy, checkpoint binding,
   pinned v11 and the public API contract. Engine Budget stays on the PR check.
+
+## Ship review (headless, pass 1)
+
+- Built `.lf/scratch/ship-review.page.html` and compiled `.lf/scratch/ship-review.html`
+  against `a918ff82d4` (PR #802). All 21 CI and Release packages checks on PR #802
+  passed (`47572346499`, `47572346488`), including `Engine Budget`.
+- Engine Budget diagnosis: all four digests match `142f2748d` identically (zero
+  trajectory shift, `managym/perf/baseline.json` stays unchanged). Against
+  `142f2748d`, `bench_search` total is +3.13% and worst reply +3.31% (directionally
+  better than merge base `7ecaa35f17`'s +4.99% / +3.74% in run `47564300009`), and
+  `bench_steps` is -5.18% (vs base's -3.05%, still well inside the 10% budget).
+- Filed 0 new Tasks: dropped the speculative grant-key mismatch (verified unreachable
+  in `layers.rs`), generic delayed wording (outside brief), provenance-enum refactor,
+  and non-catalog trigger-event tokens (pilot decision). Kept the `inline_effects`
+  wire key unchanged per the serialized-key spelling rule and left it as Open
+  Question 1 on `ship-review.page.html`. Decision: advance to `deliver`.
