@@ -102,7 +102,10 @@ starting loyalty no longer count as printed rows; Garruk test covers it).
 Krenko's 128-command case confirmed a real CPU timeout (step 123, 30.03 s);
 MTG-765 restated with the number. Remaining: the `--sets all` sweep with the
 row check, resumed past Krenko via `not_run`, recorded in the baseline.
-The first attempt was stopped after 23 s when the step ended.
+Two attempts were stopped unfinished when their steps ended (23 s, then a few
+minutes at host load ~50; the Pass 5 sweep took 989 s wall). Next pass: start
+the sweep first, detached (`nohup ... &` writing `pass6/all.log` with an
+`exit=` line), do no other work, and wait on that line before answering.
 
 The Pass 5 [concept review](concept-review.page.html) held targets 1–6.
 Target 7 failed on host load, not the engine: Krenko's timeout receipt
