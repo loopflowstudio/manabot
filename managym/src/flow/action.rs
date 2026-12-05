@@ -459,6 +459,10 @@ impl Game {
                         Decision::ManaUpfront { tap_remaining, .. } if *tap_remaining > 0 => {
                             Some(format!("Tap {} to pay", self.state[*object_id].name))
                         }
+                        Decision::ManaUpfront {
+                            sacrifice_remaining,
+                            ..
+                        } if *sacrifice_remaining > 0 => Some(format!("Sacrifice {name}")),
                         Decision::ChooseObject { effect, .. } => Some(format!(
                             "{} {}",
                             choice_verb(effect),
@@ -719,6 +723,12 @@ impl Game {
                     }
                     (EntryChoiceKind::LifeToPay, NameOption::Name(row)) => {
                         format!("Pay {row} life")
+                    }
+                    (EntryChoiceKind::Parity, NameOption::Name(row)) => {
+                        match crate::state::permanent::Parity::ALL[row] {
+                            crate::state::permanent::Parity::Odd => "Choose odd".into(),
+                            crate::state::permanent::Parity::Even => "Choose even".into(),
+                        }
                     }
                     (EntryChoiceKind::LifeToPay, NameOption::Group(group)) => {
                         format!("Pay {} through {} life", group.start, group.end - 1)
@@ -1101,7 +1111,7 @@ impl Game {
                     self.has_legal_activation_x(player, permanent_id, ability_index, ability)
                 } else {
                     // The target check above priced each candidate after its reduction.
-                    ability.target_cost_reduction.is_some()
+                    self.activation_priced_by_targets(player, ability)
                         || self.activation_payable(
                             player,
                             source,

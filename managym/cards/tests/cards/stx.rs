@@ -834,7 +834,7 @@ fn ward_releases_copy_data_when_its_trigger_finishes() {
     assert!(s.game().state.stack_objects.is_empty());
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
     let lki = &s.game().state.spell_lki[&spell];
-    assert_eq!(lki.spent, 1);
+    assert_eq!(lki.spent.total(), 1);
     assert!(lki.copiable.is_none());
 }
 

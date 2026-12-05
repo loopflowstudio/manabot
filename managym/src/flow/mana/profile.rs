@@ -95,7 +95,11 @@ impl BoardArithmeticProfile {
                 profile.writes_non_pt = true;
             }
             PlayersCantGainLife => profile.life_replacements = true,
-            ReuseExhaustOnceEachTurn | HasChosenCreatureType | AttachedSetsCharacteristics(_) => {
+            ReuseExhaustOnceEachTurn
+            | EquipTargetingThisCostsLess(_)
+            | FirstEquipZeroCost { .. }
+            | HasChosenCreatureType
+            | AttachedSetsCharacteristics(_) => {
                 profile.writes_non_pt = true;
             }
             // Cast prices and permissions are settled before the first mana
@@ -133,6 +137,7 @@ impl BoardArithmeticProfile {
             | CostsLessIfTargets(_)
             | Restriction(_)
             | CombatRule { .. }
+            | AttackTax { .. }
             | SuppressEntersTriggers(_)
             | EntersTapped { .. }
             | TriggersAdditionalTime(_)
@@ -326,6 +331,7 @@ pub(super) fn ability_reads_board(ability: &ActivatedAbilityDefinition) -> bool 
     ability.has_dynamic_mana_output()
         || ability.restrictions.condition.is_some()
         || ability.tap_cost().is_some()
+        || ability.sacrifice().is_some()
         || ability.cost_reduction_per.is_some()
         || ability.reduce_by_source_power
 }

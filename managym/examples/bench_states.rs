@@ -6,6 +6,8 @@
 //! setup and forks remain outside the counted region.
 #[path = "bench_states/hob.rs"]
 mod hob;
+#[path = "bench_states/hob_history.rs"]
+mod hob_history;
 #[path = "bench_states/spg.rs"]
 mod spg;
 #[path = "bench_states/vow.rs"]
@@ -169,7 +171,11 @@ const STATES: &[(&str, &str)] = &[
     ("tutelage-mill-chain", "Sphinx's Tutelage after a draw, with 2N blue nonlands on top of the opposing library"),
 ];
 fn states() -> impl Iterator<Item = (&'static str, &'static str)> {
-    STATES.iter().chain(spg::STATES).copied()
+    STATES
+        .iter()
+        .chain(spg::STATES)
+        .chain(hob_history::STATES)
+        .copied()
 }
 
 const LAYERS: &[&str] = &[
@@ -294,6 +300,7 @@ fn recipe(name: &str, size: usize) -> Recipe {
     let mut seats = [Seat::default(), Seat::default()];
     match name {
         name if hob::is_state(name) => hob::seats(name, size, &mut seats),
+        name if hob_history::contains(name) => hob_history::seats(name, size, &mut seats),
         "disturb-offers" => {
             seats[0].graveyard = [
                 "Lantern Bearer",
@@ -1236,7 +1243,11 @@ fn build(recipe: &Recipe) -> Env {
     let mut setup = GameSetup::from(players);
     if matches!(
         recipe.state.as_str(),
-        "float-origins" | "mixed-pools" | "paradise-druid-taps" | "paradise-druid-control"
+        "bolgs-company-goblin-payment"
+            | "float-origins"
+            | "mixed-pools"
+            | "paradise-druid-taps"
+            | "paradise-druid-control"
     ) {
         setup.mana_floats[0] = ManaFloats::All;
     }
@@ -1643,6 +1654,7 @@ fn build(recipe: &Recipe) -> Env {
     if hob::is_state(&recipe.state) {
         hob::prepare(recipe, &mut env);
     }
+    hob_history::prepare(recipe, &mut env);
     vow::prepare(recipe, &mut env);
     spg::prepare(recipe, &mut env);
     env.scenario_refresh().unwrap();
@@ -1962,6 +1974,9 @@ fn settle(mut env: Env) -> Env {
 }
 
 fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
+    if hob_history::contains(&recipe.state) {
+        return hob_history::checkpoints(root, recipe);
+    }
     if hob::is_state(&recipe.state) {
         return hob::checkpoints(recipe, root);
     }
@@ -2837,8 +2852,11 @@ fn run(
             continue;
         }
         let mut probe = root.fork().unwrap();
-        let index = match (layer, recipe.state.as_str()) {
-            ("step:cast", "burglars-plot") => first_action(&mut probe, "adventure"),
+        let index = match (recipe.state.as_str(), checkpoint, layer) {
+            ("elrond-mana-triggers-and-bee-wipe", "choose-x", "step:choice") => {
+                Some(hob_history::zenith_x(&mut probe, recipe.size))
+            }
+            ("burglars-plot", _, "step:cast") => first_action(&mut probe, "adventure"),
             _ => layer
                 .strip_prefix("step:")
                 .and_then(|kind| first_action(&mut probe, kind)),
@@ -3259,6 +3277,13 @@ mod tests {
     #[test]
     fn spg_stress_shapes_reach_their_choices_at_every_size() {
         for &(name, _) in spg::STATES {
+            assert_choices_at_every_size(name);
+        }
+    }
+
+    #[test]
+    fn hob_history_stress_shapes_reach_their_choices_at_every_size() {
+        for &(name, _) in hob_history::STATES {
             assert_choices_at_every_size(name);
         }
     }
