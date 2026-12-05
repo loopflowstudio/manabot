@@ -88,7 +88,6 @@ jobs:
             --ignore=tests/training/test_adaptive_sampler.py \
             --ignore=tests/training/test_adaptive_two_seat.py \
             --ignore=tests/training/test_etude_evaluation.py \
-            --ignore=tests/training/test_head_to_head.py \
             --ignore=tests/training/test_elemental_uniform.py
           uv run pytest -q tests/training/test_torch_continuation.py
 
@@ -97,7 +96,6 @@ jobs:
         run: |
           uv run pytest -n logical --durations=20 \
             tests/verify/ \
-            --ignore=tests/verify/test_learning_regression.py \
             tests/training/test_monitor_evaluation.py \
             tests/training/test_game_errors.py \
             tests/training/test_training_game_journals.py \
@@ -109,7 +107,7 @@ jobs:
           uv run pytest -n logical --durations=20 \
             tests/training/test_two_seat_learning.py \
             tests/training/test_adaptive_sampler.py tests/training/test_adaptive_two_seat.py \
-            tests/training/test_etude_evaluation.py tests/training/test_head_to_head.py \
+            tests/training/test_etude_evaluation.py \
             tests/training/test_elemental_uniform.py \
             tests/eval/ -q \
             --ignore=tests/eval/test_card_evaluation.py \
