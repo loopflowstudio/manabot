@@ -62,17 +62,14 @@ Engine snapshot, witness un-ignored, `attached_permanent_or_departed` and the LK
 
 ## Review targets
 
-From the plan-stage concept review (`.lf/scratch/concept-review.page.html`). One look-back answer for trigger doubling:
-
-1. `attached_permanent_or_departed` no longer exists and `StaticScope::Attached` reads `attached_permanent`. Check: `grep -rn attached_permanent_or_departed managym/` is empty, and both `hob::wizards_staff_doubles_dies_damage_*` witnesses pass. The sacrifice control passes today only through that function, so a failure there means a gameplay departure bypasses `commit_event_batch`; fix that path, do not restore the function.
-2. `additional_trigger_times` has no last-known-information fallback for its source, and `retained_departure_predicate_uses_departing_copy_after_reentry` takes its source from `snapshot_trigger_sources()`.
+None open. The built review at `d7c985e3c0` found both plan-stage targets met: `attached_permanent_or_departed` is gone with both `hob::wizards_staff_doubles_dies_damage_*` witnesses passing, and `additional_trigger_times` has no last-known-information fallback.
 
 ## Shared mechanisms
 
-**Look-back trigger doubling (CR 603.2d with 603.10a).** The extra-occurrence count of a leaves-the-battlefield, dies, sacrifice or leaves-a-graveyard trigger is taken from the pre-batch board when its source is snapshotted, never from the board after the batch. Ruling (*Drivnod, Carnage Dominus*, 2023-02-04): a creature dying at the same time as the doubler, the doubler itself included, still triggers an additional time. XMage asserts it in `WizardsStaffTest.testSimultateousDeathTrigger` (ledger row 224, the witness). Forge's `StaticAbilityPanharmonicon.countPanharmonicon` scans `LastStateBattlefield` when the trigger `looksBackInTime()` (read on `master`, not the census pin); it keeps the pre-event board and evaluates late, where managym evaluates early and keeps the number. Phase: not established (its `triggers.rs` was too large to read here). Directed test: `hob::wizards_staff_doubles_dies_damage_when_destroyed_with_its_wearer`.
+**Look-back trigger doubling (CR 603.2d with 603.10a).** The extra-occurrence count of a leaves-the-battlefield, dies, sacrifice or leaves-a-graveyard trigger is taken from the pre-batch board when its source is snapshotted, never from the board after the batch. Ruling (*Drivnod, Carnage Dominus*, 2023-02-04): a creature dying at the same time as the doubler, the doubler itself included, still triggers an additional time. XMage asserts it in `WizardsStaffTest.testSimultateousDeathTrigger` (ledger row 224, the witness). Forge's `StaticAbilityPanharmonicon.countPanharmonicon` scans `LastStateBattlefield` when the trigger `looksBackInTime()` (read on `master`, not the census pin); it keeps the pre-event board and evaluates late, where managym evaluates early and keeps the number. Phase latches the doublers with the look-back watchers (`doublers: Arc<Vec<LatchedTriggerDoubler>>` on the event payload in `crates/engine/src/types/events.rs`, "immediately before the instruction") and counts at firing, like Forge. Directed test: `hob::wizards_staff_doubles_dies_damage_when_destroyed_with_its_wearer`.
 
 ## Deferred findings
 
 - The frozen value is one count per source. Event-filtered doublers (*Teysa Karlov*, *Drivnod*, *Gandalf the White*) need the matching doublers kept with their event filters and counted at firing. No catalog card needs it.
 - On a board with a doubler, every departure batch counts each look-back source against every functioning static whether or not a trigger fires. Engine Budget decks hold no doubler. Check only if a recipe deck plays *Katara, the Fearless*.
-- Phase precedent for look-back doubling is unverified.
+- Simultaneous lethal combat damage, and a graveyard departure sharing a batch with a battlefield-departing doubler, have no test of their own; both share the tested `commit_event_batch` path.

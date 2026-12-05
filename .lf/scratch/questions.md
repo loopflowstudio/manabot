@@ -1873,3 +1873,9 @@ later if review wants the filler methods recorded as needs.
   module). The sacrifice control witness is the check. Reversible, crate-private.
 - Forge precedent read from `master`, not the census pin; Phase precedent not
   established.
+
+## MTG-766 concept review (headless, built, `d7c985e3c0`)
+
+- Both review targets met; advanced. Phase precedent read from its default
+  branch through the GitHub API (`types/events.rs`, `LatchedTriggerDoubler`):
+  it latches doublers before the instruction, as XMage and Forge expect.
