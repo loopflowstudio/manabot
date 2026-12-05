@@ -1,7 +1,13 @@
-at: 1307fd441a684b9760adee537125f5cca8fe49d8
+at: b621492f4c1dae35afa61c92444ac4b716d284f6
 first:
   - path: experiments/reports/search_program.md
     why: Observed L4 timings and the separate G4 ladder
+  - path: .lf/scratch/search-ladder/w64-g4-probe.json
+    why: Raw, flat-32 and tree-128 on G4
+  - path: .lf/scratch/search-ladder/w384l8-g4-probe.json
+    why: Revisit the L4 timeout deal with flat-20
+  - path: .lf/scratch/questions.md
+    why: Launcher recovery and probe quote commands
   - path: docs/evaluation.md
     why: Register a chooser and calibrate against raw
   - path: experiments/search_ladder.py
