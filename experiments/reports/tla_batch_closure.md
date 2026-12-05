@@ -45,6 +45,8 @@ At u1 each exact-quota seed completed four games. The bootstrap fractions were 9
 
 - 2026-12-04 UTC — Colab returned HTTP 500 during creation of session `3ae718653764` for `complete-games@40901`. Etude retained the unconfirmed allocation without a worker or observed CU rate. On Dec 5, requested cancellation and cleanup of this allocation. Etude still held the claim at 00:05 UTC. [Etude rental safeguards](loopflow://etude/task/1921b4)
 
+- 2026-12-05 UTC — Released equal-time scoring once one arm finishes and the other has delivered every scheduled save through its first checkpoint at or past that clock. At that point the nearest checkpoint and the 15% tolerance have the same result as at run end. Equal-update scoring still uses both u800 policies.
+
 ## Completed runs
 
 Run IDs below have the prefix `tla_batch_closure/`. Each u100 evaluation used Torch/MPS float32 on owned `mini-r2`. Each set contributed 32 complete four-game deals with zero draws or missing legs.

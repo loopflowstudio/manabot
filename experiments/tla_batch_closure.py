@@ -78,13 +78,25 @@ def time_pair(
 ) -> tuple[CheckpointRef, CheckpointRef] | None:
     """Anchor the shorter u800 clock and take the other arm's nearest saved policy."""
     ends = [
-        grid[MEDIUM.updates].at.get("training_seconds", 0) for grid in (exact, complete)
+        grid[MEDIUM.updates].at.get("training_seconds", 0)
+        for grid in (exact, complete)
+        if MEDIUM.updates in grid
     ]
-    if min(ends) <= 0:
+    if not ends or min(ends) <= 0:
         return None
     target = min(ends)
     pair = []
     for grid in (exact, complete):
+        if MEDIUM.updates not in grid:
+            # Every scheduled save through the first one past the target must be present.
+            for update in MEDIUM.checkpoint_updates:
+                saved = grid.get(update)
+                if saved is None or saved.at.get("training_seconds", 0) <= 0:
+                    return None
+                if saved.at["training_seconds"] >= target:
+                    break
+            else:
+                return None
         timed = [c for c in grid.values() if c.at.get("training_seconds", 0) > 0]
         pair.append(
             min(
@@ -155,9 +167,6 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                             pop, seed, arm, "native-v4", final, None, ENDPOINT_DEALS
                         )
                     )
-            if MEDIUM.updates not in complete or MEDIUM.updates not in exact:
-                continue
-            candidate, control = exact[MEDIUM.updates], complete[MEDIUM.updates]
             if pair := time_pair(exact, complete):
                 jobs.append(
                     matchup(
@@ -177,14 +186,16 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                                 ENDPOINT_DEALS,
                             )
                         )
+            if MEDIUM.updates not in complete or MEDIUM.updates not in exact:
+                continue
             jobs.append(
                 matchup(
                     pop,
                     seed,
                     "exact-quota",
                     "equal-updates",
-                    candidate,
-                    control,
+                    exact[MEDIUM.updates],
+                    complete[MEDIUM.updates],
                     ENDPOINT_DEALS,
                 )
             )
