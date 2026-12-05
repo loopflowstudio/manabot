@@ -19,376 +19,376 @@
     {
       "offer_id": 0,
       "label": "Keep hand",
-      "before_digest": "820a0ecd213a8354f68b2ea4d6765d6a4177dbb32c375537b90ba7f8a273ffb7"
+      "before_digest": "d3b90fc97ce3db3fbf4a905d0d0fc1adfe2fd405be20ed7529998ec9e4a1f97f"
     },
     {
       "offer_id": 0,
       "label": "Play Forest",
-      "before_digest": "305738676c194a4216705cd67e6c1e53da6ef0d252de507c4d2a9c59dee7afee"
+      "before_digest": "2de87b679c1fc876d1d3abad25702006324cd3ba3349fcb48488b75156b545fd"
     },
     {
       "offer_id": 0,
       "label": "Cast Llanowar Elves",
-      "before_digest": "b8fe859ed11db95cfd3e01fdb8ccbbf886d1a95afde49706dad95434ea030127"
+      "before_digest": "e64f0acaed685c2255e621bc232c2cd446892b462644a7e3a898dca375cc3a51"
     },
     {
       "offer_id": 0,
       "label": "Play Plains",
-      "before_digest": "275f3cad44bb880ee482b673c1c28546b32d50e44793c19b5e1be4e7dcae67e8"
+      "before_digest": "6e1b641f76def171b8e52cd0667c9c04e131bb412d4a1a05b1192719380a4303"
     },
     {
       "offer_id": 1,
       "label": "Cast Savannah Lions",
-      "before_digest": "847311183ac41cb8d0136d3c144fa1209c94ee967f36454fa2b06df8444c2c43"
+      "before_digest": "7dd0b02516e2b76129d13654c8391ccd6bc69bf2b564da2561c5f9a2e70258a2"
     },
     {
       "offer_id": 1,
       "label": "Do not attack with Llanowar Elves",
-      "before_digest": "0ff07594186ba1e388f9579d5eb190c9a776554e6ab2cb9ea67a64bc325543ae"
+      "before_digest": "2be5e5672021d45f210e117ed6c33b1c032b47a2d62013b3fa0bbc1866a7cc1f"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "992c33e39b6d2f2eccc65168f1672c101a721b27bc0ce0fe6829c8f1c75ed23c"
+      "before_digest": "8608c52f552fd398b51f80598032ee20440c3d23c2d284cc487e7ccc46eedaa7"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "c7f2dde87a0280aead34da14ab77c4392a7ce75b7a85b5ad3df157d7e8c79c9f"
+      "before_digest": "e74eddd599aa5c3b35e111701cc479cfb1c7ecc47c05827af7a6153aa7b89d4d"
     },
     {
       "offer_id": 2,
       "label": "Play Forest",
-      "before_digest": "02a978fdd9963f9232fbc74323cdd87af01d81dd342aab53645ba479de3ccf7c"
+      "before_digest": "0241f87bc07cf00b50017259b5431d4ba4c90bc876807be7b7a3841040028252"
     },
     {
       "offer_id": 0,
       "label": "Cast Healer's Hawk",
-      "before_digest": "08d6bad3683716dbcc91b89dcc51a8131fe60a609503eb9cb80f2caaadb8ca48"
+      "before_digest": "405064ac2dd69bd28dff55d4895b7a14eca0befdd9fefee3c8f489b28dd4f9b1"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "77fe4aca0d1c77147f9c7cf6bd2d7c2a0ab3a77d60eaa3f9c1deed850f70cebe"
+      "before_digest": "855b7ccf1985cb725d2eb3278f29ffde013882acd9e0625e6b28d6d5cf5891ca"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "1ac70fbec85588272b095dd39c02f2696d8665ab1d37a23f9ab17314c5377f2f"
+      "before_digest": "c832402af93f46ee6eb92113087269ae0f89b2a21fe0489b8226be9125474109"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "662121370fc2924f109407b82128b3c423307137b5795e44310b726515f4eed3"
+      "before_digest": "bd21df08048cc754d5c1dccc48c34a5ac25c97c5cd3fc874bfc7185ead4a9257"
     },
     {
       "offer_id": 1,
       "label": "Do not attack with Savannah Lions",
-      "before_digest": "5f33155b185c1ac699d1c2592e7e83553e513063013a0f5058e2b0d4b4794acd"
+      "before_digest": "f50d3f0a9367cf2ed89bc9255f1ea8242248887bfb89aee88b05f8b54fedd340"
     },
     {
       "offer_id": 1,
       "label": "Do not attack with Llanowar Elves",
-      "before_digest": "bdb2df553fafa6870d6e5f4d53261c1c9495b8cf4701704559348188142d68c1"
+      "before_digest": "71c2db3b4880539ca7abcf14c0aec9c47d07dbf821dd5e3c258b570da7c0a29d"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "bc3ca60f8ea96d4bee0ce28d1695b844cdd4e1b9949eeb0b962ca07c2458f42d"
+      "before_digest": "51ab049ed5e921930e6bd71977e141a0772490629b6ae9af1880d2d81b940257"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "7ecb5bb56a1f048fa86034ead9b084c4bb57872b993cd070770885eba13546a9"
+      "before_digest": "f9ad7b538e50a5686375d7bca4a5a86b8e1a3b8230362b57a7dc47d726c58992"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "b3a74243b304a135adba1a41769b0abed9d5afb6f43d063bddcfaa5a3394889f"
+      "before_digest": "493f233fde2332f80176d306e3ce6fb00bb0284c619360fd7c034d295e93241a"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "c86e59f948e7d34c96fcaae3ee9aa1e911b91eae8f22cbe8ab99d2418e69e020"
+      "before_digest": "961ab2481ae98a3532adfae6759f81ab4af51c2d93972bbce0fc449b2c8ee33e"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "b6305bba4aeff09ea57354adb64b18076bfa0c140d936e765b629f5ab23a1dc6"
+      "before_digest": "f399bfb7ff34842486316a88107559369387866eb7a983ba46cbe10cc8e4074b"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "94a29ad346506934c795d933950d124f1e6e2d0ead324e784c729baee31ac554"
+      "before_digest": "02a2e550c3250cc1ec5f6bc5e2dabf0e40a2cc76e7bc2d585c5ac8af15c878f3"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "4f188ff3b69082fd2b4171be61387613a83e64a5001137b0ed604e95a656c949"
+      "before_digest": "10784b52cbdf627b3d694ae010e33b56959e4ee5936355dbd57e6421aa7cd373"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "5443f8b9c4d667fc7c6ca9ba5eb53b64d86107a3bfe11eed7702c62a3c9b2f7b"
+      "before_digest": "19b7dd452bc49c5fc5da7419670ddfd85923c468ea30cb083bf855d1d6b1a0af"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "aa3f746b1545bd5544a8243791ea97c28220d792f6fe747ac2d0149b26c9293c"
+      "before_digest": "c843dadfe7d89670af2568b9160c251ddf610719282a63c879de8f2010763db5"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "cdec7642cf5845c8b8bdc120c55cd7c144f214ba31fabbd922297089e0f29168"
+      "before_digest": "b06f84ee836347778c72a9c959eba44bc22f3230e6c33a91c9c220c2653ca351"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "c22b8b2c9dedeb0d077e7793b52209fefbf683f1797ff24c229663890866bfec"
+      "before_digest": "424210842738b034a107189324e52f332ab12a5bf152f9c52938b00da871126c"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "43fc01200d9d8142b534bd09c92a4f455cffd26ace806dfbffa86e3c8318d2e7"
+      "before_digest": "43cf06f5e72ce8bfc7e927ab7051bfa6d5abef12da9e6ccd1164329612085da1"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "9545e4d952325cac8a1579c3f64f43113106f81338443ea6eab6b5fa8b27a412"
+      "before_digest": "c0608b405c15dc68c92646ed98574d378887d6109e38377fb83d50caf884efc6"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "3413c1e9b7a9e46c06c2c81417ae2453305c73953c97fb055eb9496060fd88f5"
+      "before_digest": "d9aaea5e79a37c58d2bcb36ca206fbea4559f7099f395b36e08f6fa9a85ae130"
     },
     {
       "offer_id": 1,
       "label": "Play Plains",
-      "before_digest": "cfbd484a227cc23b498e740d83fe3d7f134f01005b66cc0c2213a0d5d4c914c0"
+      "before_digest": "f3f23b12ac0714aca0e73a6783bbdc8b525e9b42a15fe22917bd64d953631515"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "f64c9e9d3f6875d7b133eb4b7707b7939b5f5e0f6f976ae9b63b6b33c290d7f0"
+      "before_digest": "f0b243b57d518b82d3d46560421cc9269a6087a4a8af25e5ede17d2735e4f796"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "e41252036a6cebd9e8e5431f63706c5de3b29fa2e7f4670e0cc63432f7fd9985"
+      "before_digest": "4a9f968be1449258e3f18123aa0ef5ab02ee7e6436f420f4dfbc108d50b33098"
     },
     {
       "offer_id": 1,
       "label": "Do not attack with Healer's Hawk",
-      "before_digest": "51a5ee6dbeb97377546e73c3a927b9fe6f53dc332f5405fea175bf104329c2be"
+      "before_digest": "4786009e1cc1dadd048d90d977495d6dffc11274efd4d0a51f8bf665f3a795b9"
     },
     {
       "offer_id": 1,
       "label": "Do not attack with Savannah Lions",
-      "before_digest": "38a958443293d477d7214bae36753912c0f37b635050b5edff40f6598b20855f"
+      "before_digest": "c0af45f0284ae93029291561290548616426cbc5761cdd8346882a27277bf582"
     },
     {
       "offer_id": 1,
       "label": "Do not attack with Llanowar Elves",
-      "before_digest": "8152e6ac1ef5a82b9467feb7c83fa3b3a699046ce66ee60633c85ba632ec3def"
+      "before_digest": "710d4721f3c8ac579334e7a9839f31a4797d1055875baf7b83ba725756cff749"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "8b54e073b5760e62de6987ff74517790bed1fca8a12f82a6fad9390495c0e95e"
+      "before_digest": "a8a7dc892427ea817176a3b3aecafb2c69d8f81c29599a4a465b72c8f1b93f73"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "f279283c2c1c676dbd0ac087b92e11696ad9c2cd27a23fbab63a0ff83b9f4a29"
+      "before_digest": "1a5c703b98585eecfdada715f941ba26d0303c3da04c52c11749ea7cf6721082"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "bea3e3274beb38aac5046eb61c5971cc305f4112c3543dc438653345d16872e6"
+      "before_digest": "c10560e5185f401553a463d5f4abcf6d4905b7893520fc39fe8cc7598d6ab0ac"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "660b3ffed098961d62a4940ec8d2657825b2146320205d4ddfd589c0208c5450"
+      "before_digest": "0d52e35076af59843c7415ae04ff1bd00cc64fdb36400471a14b2ac5a5df5a9b"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "8e5eb36ec1df193d90e578a017832c35aa7813df4bb02ce427eb5acd0d9322e6"
+      "before_digest": "0977671104a23ec8d37e03594741aa04e82828b0b08958cbfebd96ee1dea179c"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "03b7a8e488149df8c07089c26057e5b7357e6c1322cd5a6141146c88f998cf10"
+      "before_digest": "077ce2e84592068c0e7e8e4901350c62ee71803c53bdbaff8b1dfbbf34937f91"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "2f1de0cf04dd1b688c143526f4a208c9943aae09443760c90ab914df64592aab"
+      "before_digest": "cd39c999ac3447d96ceb3de2d961499fc23bf8084d915495273533a26d7e2e6e"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "68244ca92ced6e1413a49a4a54087df420e779cee0ea8640739889fe084b8f4e"
+      "before_digest": "617e4925711c4cb98526c7025e193021b8a6c166165927a455aab8033a74af3d"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "94b6cacb5d0de6c76a9a4b96aa31c69f478e5f6c16f67843956512aaebb5e258"
+      "before_digest": "3dcd511f74f4287f43f318c1f54acc8cb4b734a30fd0db61223bf4c7f4caf2aa"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "e6b3f496afdad9ec0458b59bedf4de54a15e5c52f569b4fdb98a13a6f3736df0"
+      "before_digest": "376aab06eedd4c80f3d5d593244f8076276a289706ccbe464f288e260b73d7cb"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "f5bad58fd8295f5d6f4d28da26eb7b51298d9ec38ab32349889d3cc8ea50658b"
+      "before_digest": "34774f769936ca28c055a29aafc9e465a337c700519dd19521ae5966d29ce94f"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "5c36c7b2d41bf520b48aa569ed85fec4c76c59dff0a477c1d637b45a5d7d22cd"
+      "before_digest": "d90536d5a5177c788212ee6836cb909f85d29eb18356f41e5ebdab918522f2b8"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "86684bd3418de23d0640aa363b23e1d35700a231db801fc71496005f18883609"
+      "before_digest": "7030232be443182880c223e9f50640f040a00acae1f2cf815ce9e549737b02fd"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "4ad905925e1a683da81290c7f1f815186de359b20d9e9b091386a95730455589"
+      "before_digest": "61de7c95072c17152f81b199e89264dc295b619514153527751b639aaac60822"
     },
     {
       "offer_id": 1,
       "label": "Play Plains",
-      "before_digest": "7240503bfefbaf48b13891075e88b859abbcabbdd77c769fe2253e74a7099de9"
+      "before_digest": "b89f07dd03c903d37e0ed243402538de7a7ee7144fae12dd8c9cec15efb3b175"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "8188f148d1e4a1aed11521d4916266f1ee28af37814eb24cd329a2dc7b88109f"
+      "before_digest": "32f32fb26eea1412177b34c73a3bc0ab70f317cad8fa2b49e715fbe8b3647e96"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "6901a589b47a5b5a8f852ceb7fcfd45fa165d6016a9c6eaf2e0be042e06630bf"
+      "before_digest": "38a47a81879ac1d7b4d6d16d11a71453aa58c1413de4b29b2a6cc8028d897a92"
     },
     {
       "offer_id": 1,
       "label": "Do not attack with Healer's Hawk",
-      "before_digest": "5f3f35478b0198938f6c95af0b23542e374fd4e1b4bebc7d658e9ac0d05ce70e"
+      "before_digest": "8c0f1f30ae568649c0ef7cd94a93971a2cecec534199a71c8e34488ab7f977ac"
     },
     {
       "offer_id": 1,
       "label": "Do not attack with Savannah Lions",
-      "before_digest": "1987ac40eb233337f37906bb048f1fa1687690fa6da1978bc4aaa3681c9edc0b"
+      "before_digest": "05995f2523ed48194639b1d0b4ad22c488e6febc42a43b5dd26bf086c95e6fd1"
     },
     {
       "offer_id": 1,
       "label": "Do not attack with Llanowar Elves",
-      "before_digest": "40d58bd8a39cf43494d12a580a4d07f887083fcde401168be46e6a9109bddccd"
+      "before_digest": "62e9b2e92e94f11fe67b9b6f238c695edd91dc251980a4c8bd46a9659a5158fa"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "3a6e8b5b654837d4bd7fa8d5265e2a2d8ff9b4f72055e9699b860ce281e30c12"
+      "before_digest": "5439ecbfb0014c9d4611f8dc8c8c4e77ebcb152d9e3616fddfa0e99468adc5b9"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "b441811f07c98be2803d0d4d04361bbe4407564d61341245c62a0f6366ebc17f"
+      "before_digest": "79f340fc30122ab6f80e0c144c17ae7741d404ebed35ae97db43c53d6e9fa88f"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "68f9f1837b49f2ee2b7f356f3385f2e3d77be5cfa562795392a2fe1eefb30a60"
+      "before_digest": "ec338cc7bd0e18b50efcd2076883aedfa1393733e91b8d8f4da25fdacb0958f6"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "5c5100cdc49b5d9b0214af4058c79f6b7e08a62d04595135c651f9a0bcc5824e"
+      "before_digest": "b29191a0db50db7da1b1db38f7162d784b30721eafc90ac865a56ef8a4ea8f00"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "98a2c503e63178beb88ccf39bd565c336e3fa69343d03b269630e3b19fc84642"
+      "before_digest": "bbd9208f5e7c21106531d26e7185bf9a87dc6a7e2c9f1a44cba265cf57ebe4d4"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "022c951ac54741146c84df73a1525b3ca6b3e507b1820821f8d773428940f0f1"
+      "before_digest": "3a6bce63119f42b1dce566aef7e14343aaf9d5795f822cd16659bae07e8f944c"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "7bb5b030b476485cbc51dacd749d5f7952dc24a78fae2e00013371c022b28c47"
+      "before_digest": "fbb2c6eb5f9b4ed21ff6ed979d94e0bc59f99ab5ef1660e1da4ef39a67ea3f49"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "5a36a9ab8fe7cf99b0932023014bf83a893a8d99a575c1372f7208808cfbbe15"
+      "before_digest": "0cc56fa60a495956a429e56a2cfcd96419b273839309039c42dbbfe6475e117b"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "e14733bec85ea156cd4061e6ed8223239620a7cb7a0b811997c653bb01ff7885"
+      "before_digest": "c787ee69c76e324be543a03633f8f48a5d3986ea366c3ee340dbd77ea937a8c4"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "f538390a8e094a79104266466bcb51d201bb4736bf8bceee18feeff58cd889ac"
+      "before_digest": "77e303103e51a27d4408a02f59c270563bf7f468e54dcd7d1379febc953810bc"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "272d5766ba49968c15a2fcc77d39ca6fbc59f60f0be6ddc101ce0783721fcb18"
+      "before_digest": "f510fabb3edf9424dff5f0fb5e506bcf3cc5e8a36e279fb7db67d26fcbf48e08"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "1b1049a5e30cd55c71985e540a1d6250aca3e8dab6312483b5a956867e1dfb18"
+      "before_digest": "9458ee103f3e0ef3b9e67fc25f5694b329df102525080a036025a419c20c96b0"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "07330ec81134b1960495ab512f39035881b35efbd102301da2b76ac2fb4e78ed"
+      "before_digest": "128bec349cedf958c434865734ce2a9b64df8f9e5f97b2dbce8bd49616a6f7b6"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "add2ae77643cecc5bc473b0d3a1f06666409d15d0ea91e34bcaa05b6743f43de"
+      "before_digest": "82e88281d1e75153cec9a77bf963f0aff66b9b55145e91e4aa4c4d9570c751e4"
     },
     {
       "offer_id": 1,
       "label": "Cast Savannah Lions",
-      "before_digest": "13daf59bcb0f13fd09f5e43f5fb6af84abe2831b8ba11a815b832604277d7bcb"
+      "before_digest": "b577e103095261d8aa99b9d4d87abf66160093e55eef1d8e5ec6017df22cc292"
     },
     {
       "offer_id": 0,
       "label": "Cast Appeal to Eirdu",
-      "before_digest": "15ec4c6bf2e16c0dde089189887d8f007c7fbdc2537f2a43f72cc64ef2fd043c"
+      "before_digest": "c9e14a224b2b18c0ddecc4af59adf0a9f50a83e35b87e18726946355c8aa88bc"
     },
     {
       "offer_id": 0,
       "label": "Target Llanowar Elves",
-      "before_digest": "557995052a07bcc4d3a25437f984588b5c4694507bbbf950be2a89864c4ee1fe"
+      "before_digest": "0c33005b272a9cc0527fd04c579db6c53fadc4bef0e511567cb10f6fe6eea690"
     },
     {
       "offer_id": 0,
       "label": "Target Savannah Lions",
-      "before_digest": "aa12390b215affe861eb98cab38bfefd9c9b8e2fb2aeae96e68569ab09c86bfa"
+      "before_digest": "5b21ca9618d23cebf8bf049a171ea6b554dc70625792cd979f769e63904f3631"
     },
     {
       "offer_id": 3,
       "label": "Tap Llanowar Elves to pay {1} (convoke)",
-      "before_digest": "1b384cf95d7682b57775f025d12d5324b5ff65a7dfaa8841063fb8f801d2d200"
+      "before_digest": "09926924f93c80b7fe3737425c535839bbba92a6cde5c9f8eb1a5ec4044b50be"
     }
   ],
-  "decision_digest": "ad2982349449c0f4c9577ff7b5b96d8d9de02ed260851deec73ba104aee27e42",
+  "decision_digest": "b023d645e85344bd03d643dba44e4b50af75fca4bb4cd18e21a84dcaed54b639",
   "decision_revision": 85,
   "decision_kind": "PAY_OR_NOT",
-  "manifest_digest": "71fe7182a8d23540c20a657b43f21c7916068f73b8ab7d2066c980191cc319a6"
+  "manifest_digest": "52e27ddab9028c197facae4ac6f66fdeacff44b6bc256da28bbf602e86a77c47"
 }

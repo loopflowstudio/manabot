@@ -1,137 +1,187 @@
-<h1>MTG-766 concept review: built, at <code>d7c985e3c0</code></h1>
+<h1>MTG-651 concept review 2 (built): the revealed-in-library fact has one owner, one reader and one expiry</h1>
 
-<p><strong>Area taken.</strong> How a triggered ability learns how many times it triggers (CR 603.2d) when its
-event is one the rules read from the past (CR 603.10a): <code>Game::additional_trigger_times</code>,
-<code>TriggerSourceSnapshot</code>, the pre-batch source lists <code>commit_event_batch</code> hands to
-<code>drain_pending_events</code>, and the <code>StaticScope::Attached</code> arm of
-<code>matches_static_scope</code>. The use: a game with <em>Wizard's Staff</em>, <em>Katara, the Fearless</em> or
-<em>Bifur, Melodic Rider</em> on the battlefield when a board wipe, combat or a sacrifice removes several
-permanents at once.</p>
+<p><strong>Area taken.</strong> How <code>managym</code> knows a library card is currently revealed, and what a
+reorder or shuffle does to that card's exact address (CR 701.20a, 701.20d, 701.24b, 401.6): reveal sites in
+<code>flow/resolution.rs</code> and <code>flow/decision.rs</code>, the reorder verbs in <code>flow/zones.rs</code>
+and <code>flow/decision.rs</code>, the state record in <code>state/knowledge.rs</code>, and the four tutor cards.
+The use is ordinary training, search and Academy games on one laptop plus rented collectors. This pass reviewed
+the built branch at <code>HEAD</code> against its merge base with <code>main</code>.</p>
 
-<p><strong>Verdict.</strong> The code now has one answer to "what did the doubler see before the event", taken
-on the board the rule names. Both review targets hold. Nothing public, serialized or on the wire moved. Phase,
-the engine the plan-stage review could not read, latches its doublers at the same moment, so all three reference
-engines agree on the rule. <strong>Advance.</strong></p>
+<p><strong>Verdict: advance.</strong> All five review targets hold in the code and in directed tests. The domain
+and code concepts line up. Six below-bar findings wait for <code>ship-review</code>; none is irreversible and none
+needs a person.</p>
 
 <h2>Domain vs code concepts</h2>
 
 <table>
-<thead><tr><th>Domain (CR)</th><th>Code at <code>d7c985e3c0</code></th><th>Aligned?</th></tr></thead>
+<thead><tr><th>Domain (CR)</th><th>Code at <code>HEAD</code></th><th>Aligned?</th></tr></thead>
 <tbody>
-<tr><td>603.10a: a leaves-the-battlefield or leaves-a-graveyard trigger reads the game as it was immediately
-before the event.</td>
-<td><code>commit_event_batch</code> takes <code>snapshot_trigger_sources()</code> and
-<code>graveyard_departure_sources()</code> before any member commits. Both now go through
-<code>snapshot_lookback_sources</code>.</td><td>Yes.</td></tr>
-<tr><td>603.2d: "determine how many times it should trigger". For a look-back trigger that is part of the same
-pre-event reading.</td>
-<td><code>snapshot_lookback_sources</code> asks <code>additional_trigger_times</code> while the pre-batch board
-exists and stores <code>additional_triggers: Some(n)</code> on the snapshot. Firing reads the stored number.</td>
-<td>Yes.</td></tr>
-<tr><td>Any other trigger (entry, damage, counters, spells) counts doublers on the board as it is.</td>
-<td><code>additional_triggers: None</code>; the live board answers, and a source that is no longer a permanent
-gets 0.</td><td>Yes. <code>None</code> has one meaning and the field's comment says it.</td></tr>
-<tr><td>"Equipped creature" is the creature the Equipment is attached to.</td>
-<td><code>StaticScope::Attached</code> reads <code>attached_permanent</code>.
-<code>attached_permanent_or_departed</code> is gone.</td><td>Yes.</td></tr>
-<tr><td>A doubler is a static ability of an object on the battlefield or in the command zone.</td>
-<td><code>StaticKinds::trigger_doubler</code>, set in <code>StaticKinds::note</code> beside the other
-whole-board static flags. A board without one answers 0 without a scan.</td><td>Yes.</td></tr>
+<tr>
+<td>A static effect shows the top card (401.6)</td>
+<td><code>LibraryExposure { current, revealed }</code>; <code>update_revealed_top</code> reads only <code>revealed</code></td>
+<td>Yes, unchanged</td>
+</tr>
+<tr>
+<td>A resolving effect keeps library cards revealed (701.20a)</td>
+<td><code>LibraryExposure.instruction</code>, written only by <code>Game::reveal_in_library</code></td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Reordered or shuffled revealed cards are new objects (701.20d)</td>
+<td><code>was_revealed_in_library</code> answers for both sets; no reorder or shuffle function takes a frame to find them</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>"Reordered" means the cards the operation places</td>
+<td>Whole-operation rank comparison at both ends; a random multi-card bottom retires all it places; shifted bystanders stay live</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>The reveal ends with the spell or ability</td>
+<td>One call to <code>end_instruction_reveals</code>, gated by <code>FrameCompletion::ends_instruction</code>; a <code>debug_assert!</code> at priority</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>"Shuffle and put that card on top" is one instruction that does not shuffle the found card (701.24b)</td>
+<td><code>Effect::ShuffleAndPlace</code>: <code>shuffle_library_excluding</code>, then the existing <code>reorder_library_cards</code></td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>The state field holds more than top-of-library exposure</td>
+<td>Type renamed to <code>LibraryExposure</code>; field, accessors and serialized key still say <code>library_top_exposure</code></td>
+<td>Name lags; kept on purpose (finding 4)</td>
+</tr>
 </tbody>
 </table>
 
 <h2>Review targets</h2>
 
-<ol>
-<li><strong>Met.</strong> <code>grep -rn attached_permanent_or_departed managym/</code> is empty.
-<code>cargo test --package managym-cards --test hob wizards_staff_doubles_dies_damage</code> at
-<code>d7c985e3c0</code>: 2 passed, 0 ignored, including the sacrifice control that used to pass only through the
-deleted function. So sacrifices reach the frozen count.</li>
-<li><strong>Met.</strong> <code>additional_trigger_times</code> has no last-known-information fallback, and
-<code>retained_departure_predicate_uses_departing_copy_after_reentry</code> takes its source from
-<code>snapshot_trigger_sources()</code>. Its expected count rose from 1 to 2: the departing copy is itself a
-doubler and counts, which is the <em>Drivnod</em> ruling.</li>
-</ol>
-
-<h2>Biggest mismatch, now closed</h2>
-
-<lf-component name="before-after">
-<slot name="before">
-<p><strong>Base <code>5feea24c69</code>.</strong> A pre-event question answered from the post-event board.</p>
-<ul>
-<li><code>additional_trigger_times</code> scanned the statics left after the batch.</li>
-<li>Two hand patches: the source's <code>lki.permanent</code>, and
-<code>attached_permanent_or_departed</code> for an Equipment whose host had left.</li>
-<li>A doubler that left with the source was missed; one that entered with the batch was counted.</li>
-</ul>
-</slot>
-<slot name="after">
-<p><strong>Now.</strong> Counted before the batch, carried on the snapshot.</p>
-<ul>
-<li>A look-back source carries <code>Some(n)</code>.</li>
-<li><code>None</code> means the current board answers.</li>
-<li><code>StaticScope::Attached</code> means attached now.</li>
-</ul>
-</slot>
-</lf-component>
-
-<lf-diff path="managym/src/flow/triggers.rs"></lf-diff>
-<lf-diff path="managym/src/flow/statics.rs"></lf-diff>
-
-<h2>Shared mechanism: look-back trigger doubling against the other engines</h2>
-
 <table>
-<thead><tr><th>Engine</th><th>How it answers</th><th>Evidence</th></tr></thead>
+<thead><tr><th>Target</th><th>Result</th><th>Evidence</th></tr></thead>
 <tbody>
-<tr><td>XMage</td>
-<td>Expects the doubling. <code>WizardsStaffTest.testSimultateousDeathTrigger</code> destroys the Staff with its
-wearer and asserts two 4-damage triggers, citing the 2023-02-04 <em>Drivnod, Carnage Dominus</em> ruling.</td>
-<td>Pinned test source in the census cache; ledger row 224 binds it to the witness.</td></tr>
-<tr><td>Forge</td>
-<td><code>StaticAbilityPanharmonicon.countPanharmonicon</code> scans <code>LastStateBattlefield</code> when the
-trigger <code>looksBackInTime()</code>.</td>
-<td>Forge <code>master</code>, not the census pin.</td></tr>
-<tr><td>Phase</td>
-<td>Latches the doublers with the look-back watchers: <code>doublers:
-Arc&lt;Vec&lt;LatchedTriggerDoubler&gt;&gt;</code> on the event payload, "every functioning trigger-doubling
-static, with its controller, immediately before the instruction. A look-back watcher's trigger counts its
-additional triggers against these, not against a doubler the instruction itself moved or removed."</td>
-<td><code>crates/engine/src/types/events.rs</code> on Phase's default branch, read 2026-12-05. This closes the gap
-the plan-stage review left.</td></tr>
+<tr><td><code>EffectFrame</code> has no reveal set; reorder sites call one predicate</td><td>Met</td>
+<td><code>EffectFrame</code> gained no field. <code>reorder_library_cards</code> takes a frame only to decide what
+<code>remember_placed_top</code> publishes to <code>known_library</code>.</td></tr>
+<tr><td>A frame-less shuffle through <code>proposed_event.rs</code> retires an instruction reveal</td><td>Met</td>
+<td><code>a_replacement_shuffle_retires_a_card_revealed_earlier_in_the_instruction</code></td></tr>
+<tr><td>Exactly one clearing site, plus the priority assert</td><td>Met</td>
+<td><code>decision.rs:1831</code> is the only caller; assert in <code>tick.rs</code>;
+<code>instruction_reveals_end_with_their_instruction</code></td></tr>
+<tr><td><code>ShuffleAndPlace</code> has no ordering or random-bottom branch</td><td>Met</td>
+<td>Four statements, shown below</td></tr>
+<tr><td>An unplaced revealed card shifted by another placement keeps its <code>ObjectId</code></td><td>Met</td>
+<td><code>a_revealed_card_shifted_by_another_placement_stays_revealed</code></td></tr>
 </tbody>
 </table>
 
-<p>All three read the doublers before the event. Forge and Phase keep the doublers and count at firing; managym
-counts at the snapshot and keeps the number. Their shape is what an event-filtered doubler needs
-(Phase's latch carries a <code>cause</code>); managym's is enough for the three catalog cards, none of which
-filters by event. See finding 1.</p>
+<p>The eight directed tests (<code>instruction_reveal*</code>, <code>a_revealed_card_shifted*</code>,
+<code>a_replacement_shuffle*</code>, <code>bottom_placement_retires*</code>, <code>cr_701_24b*</code>) were rerun
+in this pass and pass. Wider suites were not rerun; Pass 3 records them at <code>d110f221fa</code>, and only the
+plan changed since.</p>
 
-<p>The directed tests exercise the cited scenario and each clause of the outcome:</p>
-<lf-diff path="managym/tests/rules/cr_603_trigger_examples.rs"></lf-diff>
+<h2>Where the model shows best: the compound instruction</h2>
 
-<h2>Findings and open questions</h2>
+<lf-component name="before-after">
+<slot name="before">
+<p><strong>Base.</strong> Two queued effects. <code>refresh_visible_cards()</code> ran between them, so Melek saw
+a random card on top. The shuffle then patched the frame's selection by hand.</p>
+<pre>Effect::ShuffleLibrary,
+Effect::put_in_library(Selected, Top),
 
-<p>None blocks the outcome. All three are in <code>plan.md</code> under <code>## Deferred findings</code> for
-<code>ship-review</code>.</p>
+// Effect::ShuffleLibrary execution
+if frame.selected_from ... Library {
+    self.shuffle_library_with_selection(
+        frame.controller, &amp;mut frame.selected);
+}</pre>
+</slot>
+<slot name="after">
+<p><strong><code>HEAD</code>.</strong> One effect. The found card keeps its rank and appearance through the
+shuffle; the ordinary placement path moves it and decides whether it retires.</p>
+<pre>Effect::shuffle_and_place(Selected, Top),
 
-<lf-component name="decision" id="f1" title="1. The frozen value is a count per source, with no event in it" recommendation="Drop">
-<p><em>Note; no catalog card needs it.</em> <em>Teysa Karlov</em>, <em>Drivnod</em> and <em>Gandalf the
-White</em> double only for particular events. The first such card replaces the number with the matching doublers
-and their event filters, counted at firing, which is the shape Phase and Forge already have. The field is
-crate-private and unserialized, so that change breaks nothing.</p>
+// Effect::ShuffleAndPlace execution
+self.shuffle_library_excluding(owner, &amp;placed);
+self.reorder_library_cards(placed, *end, frame)</pre>
+</slot>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Eager counting on boards that have a doubler" recommendation="Drop">
-<p><em>Note.</em> On a board with a doubler, each batch that contains a departure counts every look-back source
-against every functioning static, whether or not anything fires. Boards without one pay a flag read and lose
-the old per-trigger scan. Engine Budget decks hold no doubler. Measure only if a recipe deck plays
-<em>Katara, the Fearless</em>.</p>
+<lf-diff path="managym/src/flow/resolution.rs" lines="3283-3299"></lf-diff>
+
+<lf-diff path="managym/src/flow/zones.rs" lines="265-302"></lf-diff>
+
+<p>Pass 2 departed from the plan in one place, and the departure is the better model: excluded cards keep their
+ranks during the shuffle rather than being reinserted at <code>end</code>. Reinserting first would hide the rank
+change that tells placement whether a revealed selection moved. <code>plan.md</code> now says what was built.</p>
+
+<h2>Shared mechanism check: "search, shuffle, put on top"</h2>
+
+<table>
+<thead><tr><th>Engine</th><th>Representation</th><th>Found card in the shuffle?</th></tr></thead>
+<tbody>
+<tr><td>XMage</td><td>One effect, <code>SearchLibraryPutOnLibraryEffect</code>: <code>shuffleLibrary</code> then
+<code>putCardsOnTopOfLibrary</code></td><td>Yes, then moved</td></tr>
+<tr><td>Forge</td><td>One <code>ChangeZone</code> with <code>Origin$ Library | Destination$ Library |
+LibraryPosition$ 0</code>; <code>ChangeZoneEffect</code> shuffles, then places</td><td>Yes, then moved</td></tr>
+<tr><td>managym</td><td>One <code>Effect::ShuffleAndPlace</code></td><td>No</td></tr>
+<tr><td>Phase</td><td>Not read in this pass</td><td>Unknown</td></tr>
+</tbody>
+</table>
+
+<p>All three agree it is one instruction. managym must also exclude the card because it gives a revealed library
+card an exact identity that a shuffle retires; XMage and Forge track no such identity, so shuffling the card and
+moving it afterwards costs them nothing. The directed test
+<code>cr_701_24b_shuffle_and_place_shuffles_only_the_other_cards</code> checks the remainder draws from the RNG
+exactly as a library of only those cards would.</p>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="1. Revealing a card and recording it are still two calls" recommendation="Fix here">
+<p><em>This work, about ten lines; deferred to ship-review.</em> All four callers of <code>reveal_cards</code>
+follow it with <code>reveal_in_library</code> on the same slice. A future reveal effect that forgets the second
+call misses retirement silently. <code>reveal_cards</code> can record library cards itself.
+<code>reveal_library_top</code> must stay apart: the continuous Melek reveal calls it and must not enter the
+instruction set. Three sites that emit <code>CardRevealed</code> by hand (<code>MillUntil</code>,
+<code>OpponentChoosesRevealed</code>, the replacement shuffle) keep their explicit call. No site is missing
+today.</p>
+<lf-file path="managym/src/flow/decision.rs" lines="4914-4917"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Two cases share the tested path without a test of their own" recommendation="Drop">
-<p><em>Note.</em> Simultaneous lethal combat damage commits through the same <code>commit_event_batch</code> as
-the board wipe the tests use. A graveyard departure in the same batch as a battlefield-departing doubler has no
-single-event fixture. Neither has a separate code path to get wrong.</p>
+<lf-component name="decision" id="f2" title="2. The ability text is built by slicing a capital letter off" recommendation="Fix here">
+<p><em>This work, small; deferred to ship-review.</em> The Academy and LLM text reads "Shuffle your library except
+the selected card, then put the selected card on top of its owner's library". It is correct but repeats the
+selector, and is assembled with <code>"p{}"</code> plus <code>[1..]</code>. The printed wording is "shuffle and
+put that card on top".</p>
+<lf-diff path="managym/src/agent/ability_description.rs" lines="2826-2830"></lf-diff>
 </lf-component>
 
-<p><strong>Loop decision:</strong> advance.</p>
+<lf-component name="decision" id="f3" title="3. Every library shuffle now allocates two vectors" recommendation="Drop">
+<p><em>Note.</em> <code>ZoneManager::shuffle_library_excluding</code> copies ranks and entries even when nothing
+is excluded, where the base shuffled in place. Rules shuffles are rare next to action scans, and the
+<code>bench_steps</code> / <code>bench_search</code> digests match the baseline. Engine Budget timing was not
+measured here; CI's budget check is the gate. An empty-exclusion fast path is a three-line fix if it shows.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. The field is still called library_top_exposure" recommendation="Drop">
+<p><em>Separate outcome; a clash with a frozen name, flagged for a person.</em> The record now holds reveals that
+are not on top. The type was renamed; the <code>GameState</code> field, its accessors and the serialized key were
+kept so <code>MATCH_STATE_HASH_VERSION</code> stays 42. Rename them with the next change that bumps the hash
+version. Cost then: a mechanical rename.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Note: a root frame run inside a resolution would end the reveal early" recommendation="Drop">
+<p><em>Note, speculative.</em> <code>ends_instruction</code> treats <code>Continue</code> as a root completion.
+Every <code>Continue</code> frame found today runs outside a resolving spell or ability (turn-based draws, saga
+counters, extra-turn setup, a countered spell, a forked preview). If one ever ran nested, the outer reveal would
+end early and a later shuffle would under-retire; nothing would crash. No card reaches this.</p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="6. Note: ShuffleAndPlace carries an end only Top uses" recommendation="Drop">
+<p><em>Note.</em> All four cards place on <code>Top</code>. The <code>end</code> field adds no branch; it passes
+straight to <code>reorder_library_cards</code>, so it costs nothing to keep and nothing is tested beyond
+<code>Top</code>.</p>
+</lf-component>
+
+<h2>Open questions</h2>
+
+<p>None. Phase's representation of this mechanic was not read; it would not change the verdict, since the
+exclusion follows from managym's own object identity rule.</p>

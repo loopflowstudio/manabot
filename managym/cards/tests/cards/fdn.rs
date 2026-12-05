@@ -5127,11 +5127,12 @@ fn revealed_since(
 /// random order." The cards stay in the library while revealed: a match on
 /// top keeps every known position, one passed card keeps those below it and
 /// is publicly known on the bottom, and two or more passed cards are put back
-/// in an unknown order.
+/// in an unknown order. A revealed card that moves is a new object
+/// (CR 701.20d); one already in its final place keeps its appearance.
 #[test]
 fn foundations_5f_spinner_of_souls() {
     use crate::support::{
-        inspect::{hand, library},
+        inspect::{hand, library, now},
         play::{choose_mode, settle},
     };
     use std::collections::BTreeMap;
@@ -5180,12 +5181,28 @@ fn foundations_5f_spinner_of_souls() {
     );
     s.game_mut().state.players[0].known_library.own = BTreeMap::from([(2, island), (3, plains)]);
     let cursor = s.game().state.events.len();
+    let choosing = s.snapshot();
     choose_mode(&mut s, 0);
     settle(&mut s);
     assert_eq!(hand(&s, 0).len(), 1);
     assert_eq!(s.game().state[hand(&s, 0)[0]].name, "Gray Ogre");
-    assert_eq!(library(&s, 0)[0], pinned[0], "the Forest is on the bottom");
+    let bottom_forest = library(&s, 0)[0];
+    assert_eq!(
+        bottom_forest,
+        now(&s, pinned[0]),
+        "the Forest is on the bottom"
+    );
+    assert_ne!(bottom_forest, pinned[0], "the revealed Forest moved");
     assert_eq!(revealed_since(&s, cursor)[0], forest);
+    let mut replayed = s.clone();
+    replayed.restore(&choosing);
+    choose_mode(&mut replayed, 0);
+    settle(&mut replayed);
+    assert_eq!(library(&replayed, 0), library(&s, 0));
+    assert_eq!(
+        revealed_since(&replayed, cursor),
+        revealed_since(&s, cursor)
+    );
     let bottom = library(&s, 0).len() - 1;
     let known = &s.game().state.players[0].known_library;
     assert_eq!(
@@ -5198,18 +5215,34 @@ fn foundations_5f_spinner_of_souls() {
         "the revealed Forest is publicly known on the bottom"
     );
 
-    // Two lands passed: both go to the bottom in a random order.
+    // Two lands passed: both go to the bottom in a random order, and each
+    // is a new object even if it lands where it was.
     let (mut s, pinned) = spinner_of_souls_trigger(&["Forest", "Island", "Gray Ogre"]);
     choose_mode(&mut s, 0);
     settle(&mut s);
     assert_eq!(s.game().state[hand(&s, 0)[0]].name, "Gray Ogre");
-    let library = library(&s, 0);
-    let mut bottom = library[..2].to_vec();
-    bottom.sort();
-    let mut lands = pinned[..2].to_vec();
+    let bottom = library(&s, 0)[..2].to_vec();
+    let card = |object| s.game().state.card_id(object).unwrap();
+    let mut cards: Vec<_> = bottom.iter().map(|&object| card(object)).collect();
+    cards.sort();
+    let mut lands: Vec<_> = pinned[..2].iter().map(|&object| card(object)).collect();
     lands.sort();
-    assert_eq!(bottom, lands);
+    assert_eq!(cards, lands);
+    assert!(pinned[..2].iter().all(|land| !bottom.contains(land)));
     assert!(s.game().state.players[0].known_library.is_empty());
+
+    // The only card left is already in its final place: it stays the same
+    // object.
+    let (mut s, pinned) = spinner_of_souls_trigger(&["Forest", "Gray Ogre"]);
+    for object in library(&s, 0)
+        .into_iter()
+        .filter(|object| !pinned.contains(object))
+    {
+        crate::support::game::move_card(&mut s, object, managym::state::zone::ZoneType::Exile);
+    }
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(library(&s, 0), vec![pinned[0]]);
 }
 
 /// With no creature card left in the library, every card is revealed and
@@ -5228,16 +5261,26 @@ fn foundations_5f_spinner_of_souls_without_a_creature() {
             move_card(&mut s, object, ZoneType::Exile);
         }
     }
-    let mut cards = library(&s, 0);
+    let cards = library(&s, 0);
     let cursor = s.game().state.events.len();
     choose_mode(&mut s, 0);
     settle(&mut s);
     assert!(hand(&s, 0).is_empty());
     assert_eq!(revealed_since(&s, cursor).len(), cards.len());
-    let mut after = library(&s, 0);
-    cards.sort();
-    after.sort();
-    assert_eq!(after, cards);
+    let physical = |s: &crate::support::game::Scenario, objects: &[_]| {
+        let mut cards: Vec<_> = objects
+            .iter()
+            .map(|&object| s.game().state.card_id(object).unwrap())
+            .collect();
+        cards.sort();
+        cards
+    };
+    let after = library(&s, 0);
+    assert_eq!(physical(&s, &after), physical(&s, &cards));
+    assert!(
+        cards.iter().all(|card| !after.contains(card)),
+        "every revealed card was put back in a random order (CR 701.20d)"
+    );
 
     let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let card = card_of(&s, theirs);
