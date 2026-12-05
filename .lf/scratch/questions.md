@@ -1564,3 +1564,46 @@ Headless kickoff choices (reversible, recorded for ship-review):
    - The plan originally called for a `Code` opponent, but `trophy_heuristic` calls Etude's source versioning, which hashes files and reads git. Use the literal `"heuristic"` for that single opponent in the pure plan. The scheduler materializes the existing `Code`; endpoints only point to comparisons with frozen checkpoint players.
 
 7. **Use the scheduler's declaration arguments to name tournaments.** Cohorts are registered under their version. Both scheduler and report can use the declared version, preset and training name directly.
+
+## MTG-737 pass 7 scoring identity
+
+Pass start `099a6e99be`. The preceding sync landed `64e7b6478a` in
+`cc5923e69a`. Use an inert source archive of pre-sync `20f24bbd8a` to
+resume CPU play. Its scoring code and native engine sources are identical to
+`4a110290c2` before the amendment. Retain the installed pre-sync extension
+before rebuilding the task checkout. Its SHA-256
+`1ff11e91b500803e2c45bdef597007042939f7ad03d4a5efbdce1b4b7c2d7641`
+matches the original leg-2 failure recording. The digest-verified corpora
+are linked into the archive. The former 120-second scoring source digest
+`7c492620b9500bcc17520decdf57da69375b985a0e711d3d240590e9e146c798`
+reproduces from the archive's tracked source bytes. Set `ETUDE_SOURCE_DIR`
+to the archive root and disable bytecode writes so Etude's source fingerprint
+uses archive-relative names and never includes generated caches or the
+surrounding task checkout's git index.
+
+Overlay the committed `experiments/tla_scene_encoder_2x2.py` and the two
+`.lf/scratch/mtg-737/` scorer scripts onto the archive. The amendment records
+separate scoring environments and never rewrites the 120-second receipts.
+If interrupted, keep all sealed Etude blocks and repeat the same stage
+command. A score is counted only after the replay-verified four legs settle.
+Previously timed-out amended matches are reported, not retried.
+
+From the Task checkout, with `study_dir="$PWD/.runs/tla-scene-encoder-2x2"`
+and `checkout="$PWD"`, run from `"$study_dir/writer"`:
+
+```sh
+doppler run --project manabot --config prd -- env \
+  PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$PWD:$PWD/.lf/scratch/mtg-737" \
+  ETUDE_SOURCE_DIR="$PWD" ETUDE_COMMIT=20f24bbd8a \
+  ETUDE_HOME="$study_dir/etude-home" ETUDE_TRACK_DIR="$study_dir/track" \
+  ETUDE_OUTPUT_DIR="$study_dir/out-300s" OMP_NUM_THREADS=1 \
+  MANABOT_EVAL_DEVICE=cpu \
+  uv run --no-project --python "$checkout/.venv/bin/python" python -u \
+  .lf/scratch/mtg-737/score_endpoint.py --track "$study_dir/track"
+```
+
+Use `--stage equal-time` (or `fdn`, `equal-update`, `own-u50`) to bound a
+run to one panel. For the readout, keep the same environment and replace the
+script with `.lf/scratch/mtg-737/read_comparison.py --track "$study_dir/track"
+--output "$study_dir/readout-300s.json"`. Do not use the synced checkout's
+engine or overwrite `readout-endpoint-stop.json`.

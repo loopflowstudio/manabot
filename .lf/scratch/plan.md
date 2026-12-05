@@ -214,11 +214,13 @@ Prior targets 1–4 (cast projection, parity at 160/5/8, a quote that buys the e
 5. **One shared record of a selected cast's permission terms.** `managym/src/flow/play.rs:62–81,235–268,605–629` computes permission mana, additional payments, spending restrictions, waterbend and stack exit once; route identity adds timing/alternatives/surcharge eligibility, Scene adds the full displayed price. Ordinary hand-cast path stays cheap; every token, legal action and recorded digest on the study writer is unchanged (Iroh test `managym/src/scene/tests.rs:38` and cast oracle pass; engine budget check per `managym/AGENTS.md`).
 6. **Integrated with main.** Synced onto `origin/main` (`64e7b6478a`+: `manabot/eval/batch_play.py` vector runner, scalar arena deleted, pairing/endpoint reader changes, spell-cost modifiers). The cast oracle, two-arena match-key fixture, the explicit 300 s CPU callback and both default construction paths pass on the synced tree. Frozen weights are scored with their writer engine/catalog; a sync changes the scoring-source fingerprint, so freeze the scorer revision before resuming and record it.
 
-## Next pass (pass 7)
+## Next pass
 
-Order: (a) sync to `origin/main` and resolve; (b) cast-terms extraction (target 5) and default flip (target 4) on the synced tree, with tests; (c) amended 300 s scorer + completion check (targets 1–2), verify deal 40939 first, then run remaining endpoint TLA, FDN and own-u50 panels on the free local CPU host (CPU float32, `OMP_NUM_THREADS=1`, peak RSS ~2–4 GiB) using the writer `4a110290c2` engine/catalog; (d) readout → report, ledger (target 3). Teaches: whether the Transformer's equal-time lead (+3.51 pp vs native-v4 in both seeds) holds as a corrected H2H verdict, and whether FDN transfer differs.
+**Pass 7** (`7307c8724e`…`5e6281d7bb`): synced and committed the shared cast terms, Transformer/frames-off default with GRU checkpoint compatibility, and resumable arena-scoped 300 s endpoint readout. The first real 300 s probe contradicted the assumption that raising the cap would complete deal 40939.
 
-If the scoring run cannot finish within one pass, commit the amendment, default flip and cast refactor, leave the scorer resumable, and record how far it got.
+Same writer engine bytes, match key, seed and checkpoint. Three legs finished. Leg 2 hit the 300 s cap at 309.34 measured gameplay seconds after 527 decisions. Those 527 action indices and digests matched the earlier 531-decision prefix. Replay verified all four recordings (772 decisions, zero mismatches). The 300 s delivery still contributes no score to either TLA endpoint panel. See the report's 300-second probe and `.runs/tla-scene-encoder-2x2/probe-300s/`. The probe falsifies the completion target, not the measured equal-time and throughput evidence or the directed shipping default.
+
+Review and realign the full-panel requirement. Under the current amendment leave 40939 unscored, preserve both environments, and finish the other TLA, FDN and own-u50 deals with the committed scorer if their partial readout is still worth collecting. A new deadline or protocol would need a separate declared environment. Do not retry under the same limit or claim a frozen-rule verdict from incomplete cells. Reproduction commands and the archive provenance are in `.lf/scratch/questions.md`.
 
 ## Deferred findings
 

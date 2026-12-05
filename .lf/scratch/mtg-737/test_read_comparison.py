@@ -58,10 +58,11 @@ def test_replayed_deals_and_missing_legs(
         match = matches[complete.seed]
         active.store(match, deal_result(match, (1, 0.5, 0, 1), tmp_path / "blobs"))
         match = matches[invalid.seed]
-        active.store(
-            match,
-            deal_result(match, (1, 0, None, 1), tmp_path / "blobs", missing_replay=2),
+        result = deal_result(
+            match, (1, 0, None, 1), tmp_path / "blobs", missing_replay=2
         )
+        result.tables["plays"][2]["failure"] = "game wall-clock budget exhausted"
+        active.store(match, result)
         with pytest.raises(EtudeError, match="match_failed"):
             active.fail(matches[failed.seed], ValueError("fixture error"))
 
@@ -80,6 +81,7 @@ def test_replayed_deals_and_missing_legs(
         return issues[study.seating_name(tags[deal.seed], deal)]
 
     assert issue(invalid)["invalid_legs"] == [2]
+    assert issue(invalid)["leg_failures"] == {2: "game wall-clock budget exhausted"}
     assert issue(invalid)["missing_replay_legs"] == [2]
     assert issue(missing)["missing_legs"] == [0, 1, 2, 3]
     assert issue(failed)["status"] == "failed"

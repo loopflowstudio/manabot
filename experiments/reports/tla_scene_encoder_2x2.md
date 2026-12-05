@@ -629,3 +629,24 @@ finished in both seeds. Scores are percentages for the first policy, with
 | GRU frames off vs `native-v4` | 18.36 [14.06, 23.05] | 17.58 [13.28, 22.27] | 17.97 [14.06, 22.07] |
 | Transformer frames off vs `native-v4` | 23.83 [18.75, 29.30] | 19.14 [14.06, 24.22] | 21.48 [16.99, 26.37] |
 | Transformer frames on vs `native-v4` | 19.53 [14.84, 24.22] | 19.53 [14.84, 24.61] | 19.53 [15.62, 24.02] |
+
+### The 300-second probe also timed out
+
+Deal 40939 used the same checkpoint, player seeds, Command cap and native
+engine bytes in Etude run `tla-scene-encoder-2x2-equal-time-300s-4a2b5e2131c6`.
+Three legs finished. Leg 2 timed out at 309.34 measured gameplay seconds
+after 527 decisions. Every shared action index and state digest matched the
+531-decision prefix from the last 120-second attempt. Command replay verified
+all four recordings, including the interrupted leg, with 772 decisions and
+zero mismatches. The valid replay of an interrupted game does not score it.
+
+The amended TLA environment is
+`fd38c3ffea09b2affffd854d76134eb9400e9d0fb4b4190850c13519706c7e96`.
+The readout leaves the deal unscored in equal-time and equal-update TLA.
+It retains 1,022 of 1,280 equal-time entries and 127 of 1,280 equal-update
+entries from the 120-second environment, including deals shared across
+both TLA schedules. FDN (1,152 entries) and own-update-50 (128) have no
+endpoint scores. The remaining panels are resumable under their limits. The frozen
+rule still has no verdict, and endpoint head-to-head, FDN transfer and the
+equal-update frames interaction remain unsettled. No additional GPU was
+rented.

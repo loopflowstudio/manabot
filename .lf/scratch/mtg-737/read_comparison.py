@@ -230,14 +230,15 @@ def evidence_scores(
                 storage,
                 [deal for _, deal in deliveries.values() if deal.score is None],
             )
-            bad_legs = {}
+            bad_legs: dict[str, dict[int, list[bool]]] = {}
+            leg_failures: dict[str, dict[int, str]] = {}
             if invalid and any(
                 row == ("plays",) for row in db.execute("show tables").fetchall()
             ):
                 invalid_runs = [deliveries[key][1].run for key in invalid]
                 rows = db.execute(
                     """
-                    select p.match, p.game, p.valid, p.score
+                    select p.match, p.game, p.valid, p.score, to_json(p)->>'failure'
                     from plays p join (
                         select unnest(?::varchar[]) as run, unnest(?::varchar[]) as match
                     ) held using (run, match)
@@ -245,10 +246,12 @@ def evidence_scores(
                     """,
                     [invalid_runs, list(invalid)],
                 ).fetchall()
-                for key, leg, valid, score in rows:
+                for key, leg, valid, score, failure in rows:
                     bad_legs.setdefault(key, {}).setdefault(leg, []).append(
                         bool(valid) and score in (0.0, 0.5, 1.0)
                     )
+                    if failure:
+                        leg_failures.setdefault(key, {})[leg] = failure
             failures = dict(
                 db.execute(
                     """
@@ -297,6 +300,7 @@ def evidence_scores(
                             "invalid_legs": sorted(
                                 leg for leg, valid in legs.items() if valid != [True]
                             ),
+                            "leg_failures": leg_failures.get(match.key, {}),
                             "missing_replay_legs": sorted(
                                 set(range(4)) - receipt.receipts.keys()
                             )
