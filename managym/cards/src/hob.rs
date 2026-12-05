@@ -2746,9 +2746,11 @@ fn cantankerous_keepers() -> CardDefinition {
         &["Elf", "Soldier"],
         (4, 3),
         PrintedCharacteristics {
-            statics: vec![StaticAbility::costs_less(
+            statics: vec![CostModification::reduce(
+                CostSubject::This,
                 ObjectSelector::each_you_control(elf()).count(),
-            )],
+            )
+            .into()],
             abilities: vec![Ability::enters(vec![
                 Effect::MillCards {
                     count: EffectValue::Fixed(4),
@@ -5519,13 +5521,15 @@ fn the_lord_of_the_eagles() -> CardDefinition {
         PrintedCharacteristics {
             supertypes: vec!["Legendary".into()],
             keywords: Keywords::of(&[Keyword::Flash, Keyword::Flying]),
-            statics: vec![StaticAbility::costs_less(
+            statics: vec![CostModification::reduce(
+                CostSubject::This,
                 ObjectSelector::each_you_control(CardPredicate {
                     keyword: Some(Keyword::Flying),
                     ..CardPredicate::creature()
                 })
                 .property(ObjectProperty::Power, Aggregate::Sum),
-            )],
+            )
+            .into()],
             text_box: text_box.into(),
             ..Default::default()
         },

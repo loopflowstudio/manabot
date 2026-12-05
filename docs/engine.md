@@ -1397,8 +1397,8 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
 - A numeric quantity is an `EffectValue` composed from reads, arithmetic and
   aggregates — shared across resolving effects, number comparisons
   (`Condition::Compare` / `Condition::at_least`), cost modifications
-  (`StaticAbility::CostModification` / `StaticAbility::costs_less`) and continuous
-  effects (`StaticContinuous`). For example, The Great Henge
+  (`CostModification`) and continuous effects (`StaticContinuous`).
+  For example, The Great Henge
   ([`managym/cards/src/eld.rs`](../managym/cards/src/eld.rs)), Diligent
   Zookeeper ([`managym/cards/src/tla.rs`](../managym/cards/src/tla.rs)) and
   Elenda, Saint of Dusk
@@ -1408,11 +1408,13 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   ```rust
   // The Great Henge: costs {X} less, where X is the greatest power among
   // creatures you control (5 with a 5/5; clamped to 0 if all have negative power)
-  StaticAbility::costs_less(
+  CostModification::reduce(
+      CostSubject::This,
       ObjectSelector::each_you_control(CardPredicate::creature())
           .property(ObjectProperty::Power, Aggregate::Max)
           .non_negative(),
   )
+  .into()
 
   // Diligent Zookeeper: each non-Human creature you control gets +1/+1
   // for each of its creature types, to a maximum of 10.
@@ -1793,9 +1795,9 @@ ActivatedAbilityDefinition {
 
 - **Subjects and zones.** `CostSubject::This` names the spell or ability
   carrying the text. A static on the spell functions in casting zones
-  (CR 113.6f). Use `StaticAbility::costs_less(amount)` for an unconditional
-  generic reduction. In an activated ability's `cost_modifications` list,
-  `This` modifies that ability itself. Use `EffectValue` for per-permanent
+  (CR 113.6f). Use `CostModification::reduce(CostSubject::This, amount).into()`
+  for a spell's own reduction. In an activated ability's `cost_modifications`
+  list, `This` modifies that ability itself. Use `EffectValue` for per-permanent
   counts (`Objects`) or source power (`Property`).
   `CostSubject::spells(predicate)`,
   `CostSubject::activated(source)` and `CostSubject::equip()` function on the

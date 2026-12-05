@@ -1,5 +1,5 @@
 use crate::ability::Modes;
-use crate::cost_modification::{CostModification, CostSubject};
+use crate::cost_modification::CostModification;
 use std::{borrow::Cow, collections::BTreeSet, fmt, sync::Arc};
 
 use super::{
@@ -1985,10 +1985,6 @@ impl StaticAbility {
             Self::Vanishing(_) => Ability::vanishing().into(),
             _ => Vec::new(),
         }
-    }
-
-    pub fn costs_less(amount: impl Into<EffectValue>) -> Self {
-        CostModification::reduce(CostSubject::This, amount.into()).into()
     }
 
     pub fn protects_from(&self, matches: impl Fn(SourceQuality) -> bool) -> bool {

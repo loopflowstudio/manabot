@@ -8,6 +8,7 @@ use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
     PrintedCharacteristics, StaticAbility, StaticScope,
 };
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
 use managym_state::payment::How;
@@ -129,10 +130,12 @@ fn ghalta_primal_hunger() -> CardDefinition {
             power: Some(12),
             toughness: Some(12),
             keywords: Keywords::of(&[Keyword::Trample]),
-            statics: vec![StaticAbility::costs_less(
+            statics: vec![CostModification::reduce(
+                CostSubject::This,
                 ObjectSelector::each_you_control(CardPredicate::creature())
                     .property(ObjectProperty::Power, Aggregate::Sum),
-            )],
+            )
+            .into()],
             text_box: text_box.into(),
             ..Default::default()
         },

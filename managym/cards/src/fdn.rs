@@ -866,9 +866,11 @@ fn claws_out() -> CardDefinition {
             name: "Claws Out".into(),
             mana_cost: Some(ManaCost::parse("{3}{W}{W}")),
             types: CardTypes::new([CardType::Instant]),
-            statics: vec![StaticAbility::costs_less(
+            statics: vec![CostModification::reduce(
+                CostSubject::This,
                 ObjectSelector::each_you_control(CardPredicate::subtype("Cat")).count(),
-            )],
+            )
+            .into()],
             spell_effects: vec![Effect::until_end_of_turn(
                 ObjectSelector::each_you_control(CardPredicate::creature()),
                 Modification::pump(2, 2),

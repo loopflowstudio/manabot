@@ -961,9 +961,11 @@ fn allies_at_last() -> CardDefinition {
                 },
                 TargetRequirement::one(TargetSpec::creature_opponent_controls()),
             ],
-            statics: vec![StaticAbility::costs_less(
+            statics: vec![CostModification::reduce(
+                CostSubject::This,
                 ObjectSelector::each_you_control(CardPredicate::subtype("Ally")).count(),
-            )],
+            )
+            .into()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -8151,7 +8153,8 @@ fn serpent_of_the_pass() -> CardDefinition {
             toughness: Some(5),
             statics: vec![
                 StaticAbility::FlashIf(Condition::at_least(lessons_in_your_graveyard(), 3)),
-                StaticAbility::costs_less(
+                CostModification::reduce(
+                    CostSubject::This,
                     ObjectSelector::graveyard(
                         Actor::You,
                         CardPredicate {
@@ -8163,7 +8166,8 @@ fn serpent_of_the_pass() -> CardDefinition {
                         },
                     )
                     .count(),
-                ),
+                )
+                .into(),
             ],
             text_box: text_box.into(),
             ..Default::default()

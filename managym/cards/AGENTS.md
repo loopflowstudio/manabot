@@ -222,11 +222,11 @@ reduce_with_floor, alternative, loyalty}`
 (`managym/state/src/cost_modification.rs`). Use `CostSubject::spells(predicate)`,
 `activated(source)` or `equip()` for battlefield statics. Set restrictions
 with `.who(actor)`, `.when(condition)` and `.if_targets(target)`.
-Add a modifier to `statics` with `.into()`. An activated ability's own
-"this ability costs less" modifier uses `CostSubject::This` in
-`ActivatedAbilityDefinition::cost_modifications`. Use
-`StaticAbility::costs_less(amount)` for an unconditional generic reduction
-on a spell itself. Gate first-equip alternatives with a `.when(condition)`
+Add a modifier to `statics` with `.into()`. Use
+`CostModification::reduce(CostSubject::This, amount)` for a spell's own
+reduction. Put an activated ability's own
+reduction in `ActivatedAbilityDefinition::cost_modifications` with
+`CostSubject::This`. Gate first-equip alternatives with a `.when(condition)`
 that reads `TurnCount::EquipActivations`.
 Keep CR 601.2h mana spending (`StaticAbility::SpendAnyManaToCast`,
 `PlayTerms.spending`), CR 508.1d attack taxes (`StaticAbility::AttackTax`),

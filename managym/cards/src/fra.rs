@@ -4651,8 +4651,12 @@ fn ghalta_the_immovable() -> CardDefinition {
             power: Some(0),
             toughness: Some(7),
             statics: vec![
-                StaticAbility::costs_less(ObjectSelector::each_you_control(CardPredicate::creature())
-                        .property(ObjectProperty::Toughness, Aggregate::Max)),
+                CostModification::reduce(
+                    CostSubject::This,
+                    ObjectSelector::each_you_control(CardPredicate::creature())
+                        .property(ObjectProperty::Toughness, Aggregate::Max),
+                )
+                .into(),
                 StaticAbility::CombatRule {
                     scope: StaticScope::YouControl(CardPredicate::creature()),
                     rule: CombatRule::AttacksDespiteDefender,
@@ -5281,11 +5285,13 @@ fn ghalta_the_unstoppable() -> CardDefinition {
             text_box: text_box.into(),
             keywords: Keywords::of(&[Keyword::Trample]),
             statics: vec![
-                StaticAbility::costs_less(
+                CostModification::reduce(
+                    CostSubject::This,
                     ObjectSelector::each_you_control(CardPredicate::creature())
                         .property(ObjectProperty::Power, Aggregate::Max)
                         .non_negative(),
-                ),
+                )
+                .into(),
                 StaticAbility::KeywordGrant(StaticKeywordGrant {
                     scope: StaticScope::OtherYouControl(CardPredicate::creature()),
                     keywords: Keywords::of(&[Keyword::Trample]),

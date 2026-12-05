@@ -527,7 +527,7 @@ fn value_slots_report_unavailable_bindings_and_unknown_slots_at_their_json_point
     let affected = ObjectSelector::Affected.property(ObjectProperty::Power, Aggregate::Sum);
     let definition = PrintedCharacteristics {
         statics: vec![
-            StaticAbility::costs_less(affected.clone()),
+            CostModification::reduce(CostSubject::This, affected.clone()).into(),
             StaticAbility::continuous(
                 StaticScope::This,
                 None,
