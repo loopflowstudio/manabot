@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-452 concept review: built code, pass 2</title>
+<title>MTG-732 concept review: the plan, before code</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,126 +848,111 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-452 concept review: built code, pass 2</h1>
+<h1>MTG-732 concept review: the plan, before code</h1>
 
-<p>Area: paired-deal evaluation in <code>manabot/eval</code> and <code>manabot/sim</code>, as one laptop or CI job runs it locally (<code>head_to_head</code>, <code>cards verify</code>, the baseline recipe) and as rented Etude workers run it for launched tournaments. First reviewed at <code>736f5c8559</code>; this pass checks <code>22b95310ff</code>, which built that review's three targets.</p>
+<p>Area: how a standing TLA trial decides which checkpoint plays which opponent on which deals, in <code>manabot/eval/tla_control.py</code>. One researcher's laptop declares the trial and reads endpoints from it; rented Etude workers play the tournaments the same declaration schedules. Reviewed at <code>b715a926ad</code>, which holds the plan and no code.</p>
 
-<p><strong>Verdict: advance.</strong> The three review targets hold at <code>HEAD</code>, and the pass that built them added no concept: it moved <code>head_to_head</code> onto the match shape card evaluation already uses and deleted one wrapper. What remains is the Command-trace question for a person (finding 4) and notes for <code>ship-review</code>.</p>
+<p><strong>Verdict: the direction holds, and three parts of the plan changed.</strong> One pure <code>plan_comparisons</code> projected twice is the right shape. The plan's single record type carried two concepts, its deal range meant two things, and its new <code>run</code> argument could not do what it promised. All three are fixed in <code>.lf/scratch/plan.md</code>; nothing needs a person before the build.</p>
 
-<h2>Domain vs code concepts</h2>
+<h2>Domain versus code</h2>
 
 <table>
-<thead><tr><th>Domain concept</th><th>Code</th><th>Aligned?</th></tr></thead>
+<thead><tr><th>Domain concept</th><th>Today</th><th>Kickoff plan</th><th>After this review</th></tr></thead>
 <tbody>
-<tr><td>A deal's schedule</td><td><code>PairingSpec</code>, <code>Leg</code>, <code>pairing_legs</code> in <code>eval/pairing.py</code></td><td>Yes. <code>leg_indices</code> was added for Elemental's single-leg groups and is validated in one place.</td></tr>
-<tr><td>What the runner knew about a leg</td><td><code>LegContext</code> in <code>sim/card_evidence.py</code></td><td>Yes. One reader (<code>recorded_context</code>); a stored pre-change blob validates and re-encodes byte for byte.</td></tr>
-<tr><td>A leg after replay</td><td><code>SettledLeg</code>, <code>settle_leg</code></td><td>Yes. One <code>walk</code> yields the receipt, the cards and the play counts.</td></tr>
-<tr><td>A deal's Etude result</td><td><code>pairing_result</code></td><td>Yes. No entry point declares its own <code>plays</code> table; Elemental derives its <code>games</code> rows from <code>plays</code>.</td></tr>
-<tr><td>Who a seat is</td><td>Etude <code>Player</code>; options flat in <code>Player.config</code></td><td>Yes on the play path. <code>PlayerRegistration</code> remains for search-player construction and the release smoke check (recorded, question 14).</td></tr>
-<tr><td><strong>A deal as an Etude match</strong></td><td>Card evaluation, <code>tla_frontier</code> and <code>head_to_head</code>: one indexed match, <code>games=1</code>; leg count from <code>PairingSpec.legs</code>.</td><td>Yes, since <code>22b95310ff</code> (finding 1).</td></tr>
-<tr><td><strong>A completed deal</strong></td><td><code>head_to_head.scored_legs</code>: delivered only when every leg has a score; the rest play again under their key.</td><td>Yes, since <code>22b95310ff</code> (finding 2).</td></tr>
-<tr><td>One verb per layer</td><td><code>play_pairings</code> → <code>play_resolved</code> → <code>play_deals</code> → <code>eval_workers</code></td><td>Yes; <code>batch_play.play_batch</code> is deleted (finding 3).</td></tr>
-<tr><td>One game record</td><td><code>GameRecord</code> for every game played; Command traces still written by <code>record_actions</code> for Academy's import fixture</td><td>Partly. Finding 4, for a person.</td></tr>
+<tr><td>A comparison: one saved checkpoint against one opponent on a set of deals, in one family</td><td>Implicit in each <code>job(...)</code> call</td><td><code>PlannedComparison</code>, also used for rows with nothing to play</td><td><code>Comparison</code>, every field real</td></tr>
+<tr><td>An endpoint: the row a researcher cites for one declared seed and one control run, present or missing with a reason</td><td>Chosen a second time by <code>seed_endpoint</code>, deals recovered by a reverse join</td><td>A <code>PlannedComparison</code> with <code>endpoint=True</code>, sometimes with no candidate</td><td><code>Endpoint</code>, naming its <code>Comparison</code> or its <code>missing</code> reason</td></tr>
+<tr><td>The deal set a pair plays</td><td>Only as tournament slices</td><td>Whole set for equal-time, a slice for the heuristic last save</td><td>Always the whole set; only the Etude projection cuts it</td></tr>
+<tr><td>A tournament: Etude's packing of comparisons that share an opponent and a deal slice</td><td>Built beside the selection logic</td><td>Projection of the plan</td><td>Same, with one cutting rule named per family</td></tr>
+<tr><td>A delivery: which run supplied a deal's result</td><td><code>read_endpoint_deals</code>, latest or a named run</td><td>Also threaded through <code>endpoint_results(run=)</code></td><td>Stays at <code>read_endpoint_deals</code> only</td></tr>
 </tbody>
 </table>
 
-<h2>Review targets</h2>
-<p>The three targets recorded at <code>11e77dfc5b</code>, checked at <code>cfa2fedc8c</code>:</p>
-<ul>
-<li><strong>Met</strong> — a head-to-head deal is one indexed match. <code>grep -n "index=None\|games=" manabot/eval/head_to_head.py tests/fixtures/evaluation_record.py</code> prints nothing; <code>head_to_head</code> reads leg counts from <code>deal_spec(match).legs</code>; the fixture uses <code>deal_matches</code> output as is.</li>
-<li><strong>Met</strong> — a deal with an invalid leg is played again. <code>test_a_deal_with_an_invalid_leg_is_played_again</code> stores a deal whose leg 1 timed out, calls <code>head_to_head</code> on the directory and gets four scored legs from a second delivery.</li>
-<li><strong>Met</strong> — <code>batch_play.play_batch</code> is gone; the only <code>play_batch(</code> left in <code>manabot/</code> are Etude callbacks.</li>
-</ul>
-<p><code>tests/eval/test_head_to_head.py</code> and <code>tests/eval/test_batch_play.py</code>: 16 passed in 61 s on this checkout. The build pass reported 278 passed for the plan's validation set.</p>
-<p>The plan's five outcomes, as checked in pass 1:</p>
-<ul>
-<li><strong>Met</strong> — no <code>/dev/shm</code>, <code>EvaluationKey</code>, <code>EvaluationRequest</code>, <code>CellPlan</code>, <code>audit_view</code>, <code>play_cell</code> or <code>identity_sha256</code> anywhere in <code>manabot/</code>, <code>experiments/</code> or <code>scripts/</code>.</li>
-<li><strong>Met</strong> — baseline, card evaluation, <code>head_to_head</code> and the experiment callers all go through <code>play_deals</code>.</li>
-<li><strong>Met</strong> — card entrants are seated by checkpoint bytes; <code>Seat</code> / <code>--seat</code> replaced <code>Position</code>.</li>
-<li><strong>Met with two recorded exceptions</strong> — every "What goes" module is deleted except <code>sim/frames.py</code> (question 26) and <code>semantic/decision_contract.py</code> (question 32, live).</li>
-<li><strong>Met</strong> — <code>tests/infra/test_module_hygiene.py</code> passes (4 tests) and runs in python-unit.</li>
-</ul>
+<p>Where the code already matches the domain: <code>time_comparisons</code>, <code>equal_update_target</code>, <code>training_roots</code> and <code>read_endpoint_deals</code> each own one fact and survive unchanged.</p>
 
-<h2>Biggest mismatch, now closed: a new entry point minted Etude's old match shape</h2>
+<h2>Biggest mismatch: one record, two concepts</h2>
 
-<p>Etude's <code>Match</code> says an absent index "means the old multi-game key and seed", kept so released records stay readable. <code>admit_pairing</code> already calls that branch legacy. The one module this Task adds used it, with <code>games=4|8, index=None</code>. It now builds the default indexed match:</p>
-
-<div class="lf-codeblock" data-path="manabot/eval/head_to_head.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/head_to_head.py:142-149</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="142"><td class="lf-ln lf-ln-single">142</td><td>            )</td></tr>
-<tr class="lf-code-row" data-line="143"><td class="lf-ln lf-ln-single">143</td><td>            matches.append(</td></tr>
-<tr class="lf-code-row" data-line="144"><td class="lf-ln lf-ln-single">144</td><td>                Match(</td></tr>
-<tr class="lf-code-row" data-line="145"><td class="lf-ln lf-ln-single">145</td><td>                    players=(candidate, opponent),</td></tr>
-<tr class="lf-code-row" data-line="146"><td class="lf-ln lf-ln-single">146</td><td>                    config=config.model_dump(mode=&quot;json&quot;),</td></tr>
-<tr class="lf-code-row" data-line="147"><td class="lf-ln lf-ln-single">147</td><td>                )</td></tr>
-<tr class="lf-code-row" data-line="148"><td class="lf-ln lf-ln-single">148</td><td>            )</td></tr>
-<tr class="lf-code-row" data-line="149"><td class="lf-ln lf-ln-single">149</td><td>    return matches</td></tr>
-</tbody></table></div></div>
-
-<div class="lf-codeblock" data-path="manabot/eval/pairing.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/pairing.py:129-132</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="129"><td class="lf-ln lf-ln-single">129</td><td>    # An indexed Etude match is one deal. A legacy multi-game match declares legs.</td></tr>
-<tr class="lf-code-row" data-line="130"><td class="lf-ln lf-ln-single">130</td><td>    expected_games = spec.legs if match.index is None else 1</td></tr>
-<tr class="lf-code-row" data-line="131"><td class="lf-ln lf-ln-single">131</td><td>    if match.games != expected_games or len(match.players) != 2:</td></tr>
-<tr class="lf-code-row" data-line="132"><td class="lf-ln lf-ln-single">132</td><td>        raise ValueError(&quot;a pairing requires two players and every declared leg&quot;)</td></tr>
-</tbody></table></div></div>
-
-<p>Card evaluation, written before it and kept by this Task, declares the same thing the current way:</p>
-
-<div class="lf-codeblock" data-path="manabot/eval/card_evaluation.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/card_evaluation.py:130-140</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="130"><td class="lf-ln lf-ln-single">130</td><td>            Seating(</td></tr>
-<tr class="lf-code-row" data-line="131"><td class="lf-ln lf-ln-single">131</td><td>                name=f&quot;players-{i}-{j}-deal-{deal}&quot;,</td></tr>
-<tr class="lf-code-row" data-line="132"><td class="lf-ln lf-ln-single">132</td><td>                players=(first, second),</td></tr>
-<tr class="lf-code-row" data-line="133"><td class="lf-ln lf-ln-single">133</td><td>                config=CardConditions(</td></tr>
-<tr class="lf-code-row" data-line="134"><td class="lf-ln lf-ln-single">134</td><td>                    deal=deal,</td></tr>
-<tr class="lf-code-row" data-line="135"><td class="lf-ln lf-ln-single">135</td><td>                    authored_matchup=spec.authored_matchup,</td></tr>
-<tr class="lf-code-row" data-line="136"><td class="lf-ln lf-ln-single">136</td><td>                    game_seconds=spec.game_seconds,</td></tr>
-<tr class="lf-code-row" data-line="137"><td class="lf-ln lf-ln-single">137</td><td>                    max_commands=spec.max_commands,</td></tr>
-<tr class="lf-code-row" data-line="138"><td class="lf-ln lf-ln-single">138</td><td>                ).model_dump(mode=&quot;json&quot;, exclude_none=True),</td></tr>
-<tr class="lf-code-row" data-line="139"><td class="lf-ln lf-ln-single">139</td><td>                games=1,</td></tr>
-<tr class="lf-code-row" data-line="140"><td class="lf-ln lf-ln-single">140</td><td>            )</td></tr>
-</tbody></table></div></div>
-
-<p>The test fixture no longer rebuilds the match:</p>
-
-<div class="lf-codeblock" data-path="tests/fixtures/evaluation_record.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">tests/fixtures/evaluation_record.py:21-28</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="21"><td class="lf-ln lf-ln-single">21</td><td>    (match,) = h2h.deal_matches(</td></tr>
-<tr class="lf-code-row" data-line="22"><td class="lf-ln lf-ln-single">22</td><td>        [Code(name=&quot;scripted_greedy&quot;)],</td></tr>
-<tr class="lf-code-row" data-line="23"><td class="lf-ln lf-ln-single">23</td><td>        Code(name=&quot;random&quot;),</td></tr>
-<tr class="lf-code-row" data-line="24"><td class="lf-ln lf-ln-single">24</td><td>        (deal,),</td></tr>
-<tr class="lf-code-row" data-line="25"><td class="lf-ln lf-ln-single">25</td><td>        h2h.DEFAULT_MATCHUP,</td></tr>
-<tr class="lf-code-row" data-line="26"><td class="lf-ln lf-ln-single">26</td><td>        game_seconds=60,</td></tr>
-<tr class="lf-code-row" data-line="27"><td class="lf-ln lf-ln-single">27</td><td>    )</td></tr>
-<tr class="lf-code-row" data-line="28"><td class="lf-ln lf-ln-single">28</td><td>    spec = replace(h2h.deal_spec(match), keep_game_logs=True, leg_indices=(0,))</td></tr>
-</tbody></table></div></div>
+<p>The kickoff plan put scheduled pairs and missing endpoint rows in one type. A missing row is not a comparison: it has no candidate, no opponent and an empty placeholder range. The <code>endpoint</code> flag then meant "the row a researcher cites" for two families, "the top-up tournament" for the heuristic and "uses the last save" for anchors.</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><strong>At <code>736f5c8559</code>.</strong> A head-to-head deal's key was <code>digest([seating, groups, config, games])</code>. Card and frontier deals key on <code>[…, base_seed, index]</code>. Leg count lived in <code>Match.games</code> for one entry point and in <code>PairingSpec.legs</code> for the others; <code>head_to_head</code> read it back from <code>match.games</code> when scoring.</p>
+<p>Proposed at kickoff (not built):</p>
+<pre><code>class PlannedComparison:
+    family: Family
+    seed: int
+    candidate: CheckpointRecord | None
+    opponent: Code | CheckpointPlayer | None
+    deals: range
+    endpoint: bool = False
+    control: ControlRun | None = None
+    missing: EndpointMissing | None = None
+    competing_lines: tuple[str, ...] = ()</code></pre>
+<p>Five of nine fields are optional. <code>comparison_jobs</code> must filter out rows with no candidate; <code>endpoint_results</code> must filter on the flag.</p>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><strong>At <code>22b95310ff</code>.</strong> Every deal is one indexed match with <code>games=1</code>. Leg count comes from <code>deal_spec(match).legs</code>. The fixture uses <code>deal_matches</code> output as is. <code>admit_pairing</code>'s legacy branch stays only for retained <code>opponent_memory</code> tournaments.</p>
+<p>Proposed now (not built):</p>
+<pre><code>class Comparison:
+    family: Family
+    candidate: CheckpointRecord
+    opponent: Code | CheckpointPlayer
+    deals: range
+
+class Endpoint:
+    family: EndpointFamily
+    seed: int
+    control: ControlRun
+    comparison: Comparison | None
+    missing: EndpointMissing | None = None
+    competing_lines: tuple[str, ...] = ()</code></pre>
+<p><code>plan.comparisons</code> feeds the jobs; <code>plan.endpoints</code> feeds the readout and points at the same objects.</p>
 
   </div>
 </div>
 
 
-<p>Why it was fixed before landing: nothing has stored a head-to-head result yet. After the nightly baseline or anyone's <code>.runs/h2h</code> holds deals, changing the shape re-keys them and every deal plays again.</p>
+<p>The split also settles an ordering problem the single list hid. Today's jobs hold their checkpoints in <code>state.lines</code> order, and endpoint rows come out in <code>training.seeds</code> order:</p>
+
+<div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:235-248</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="235"><td class="lf-ln lf-ln-single">235</td><td>    records = {c.key: c for run in state.runs for c in run.checkpoints}</td></tr>
+<tr class="lf-code-row" data-line="236"><td class="lf-ln lf-ln-single">236</td><td>    candidates = []</td></tr>
+<tr class="lf-code-row" data-line="237"><td class="lf-ln lf-ln-single">237</td><td>    for line in lines:</td></tr>
+<tr class="lf-code-row" data-line="238"><td class="lf-ln lf-ln-single">238</td><td>        # Etude names each role of a root separately and joins its continuations.</td></tr>
+<tr class="lf-code-row" data-line="239"><td class="lf-ln lf-ln-single">239</td><td>        if line.name.removesuffix(in_role(&quot;&quot;, line.role)) not in admitted:</td></tr>
+<tr class="lf-code-row" data-line="240"><td class="lf-ln lf-ln-single">240</td><td>            continue</td></tr>
+<tr class="lf-code-row" data-line="241"><td class="lf-ln lf-ln-single">241</td><td>        saved = Checkpoints(records[ref.key] for ref in line.checkpoints)</td></tr>
+<tr class="lf-code-row" data-line="242"><td class="lf-ln lf-ln-single">242</td><td>        timed = (</td></tr>
+<tr class="lf-code-row" data-line="243"><td class="lf-ln lf-ln-single">243</td><td>            ()</td></tr>
+<tr class="lf-code-row" data-line="244"><td class="lf-ln lf-ln-single">244</td><td>            if endpoint == &quot;equal-updates&quot;</td></tr>
+<tr class="lf-code-row" data-line="245"><td class="lf-ln lf-ln-single">245</td><td>            else tuple(time_comparisons(saved, controls, ended=line.ended))</td></tr>
+<tr class="lf-code-row" data-line="246"><td class="lf-ln lf-ln-single">246</td><td>        )</td></tr>
+<tr class="lf-code-row" data-line="247"><td class="lf-ln lf-ln-single">247</td><td>        candidates.append(CandidateCheckpoints(line, saved, timed))</td></tr>
+<tr class="lf-code-row" data-line="248"><td class="lf-ln lf-ln-single">248</td><td>    return CandidateRoster(candidates, competing_lines)</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:604-608</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="604"><td class="lf-ln lf-ln-single">604</td><td>    results = []</td></tr>
+<tr class="lf-code-row" data-line="605"><td class="lf-ln lf-ln-single">605</td><td>    for seed in training.seeds:</td></tr>
+<tr class="lf-code-row" data-line="606"><td class="lf-ln lf-ln-single">606</td><td>        competing_lines = roster.competing_lines.get(seed, ())</td></tr>
+<tr class="lf-code-row" data-line="607"><td class="lf-ln lf-ln-single">607</td><td>        candidate = by_seed.get(seed)</td></tr>
+<tr class="lf-code-row" data-line="608"><td class="lf-ln lf-ln-single">608</td><td>        for index, control in enumerate(controls):</td></tr>
+</tbody></table></div></div>
+
+<p>The kickoff plan generated everything by <code>training.seeds</code>. Whenever Etude lists lines in another order, the held checkpoints of every job would be reordered, and <code>EvalJob</code> equality includes that order. Two collections give each consumer its own order.</p>
 
 <h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. head_to_head declares deals as legacy multi-game matches</span>
+    <span class="lf-decision-title">1. Split Comparison from Endpoint</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work. Built at <code>22b95310ff</code>.</em> In <code>deal_matches</code>, drop <code>games=</code> and <code>index=None</code>; in <code>head_to_head</code>, take the leg count from the deal's <code>PairingSpec</code>; drop the match rebuild in <code>tests/fixtures/evaluation_record.py</code>. About 15 lines. Stored-key choice: cheap before landing, a full replay after.</p>
+<p><em>This work.</em> Applied to the plan as shown above. No extra cost: the type lines added are paid back by the null checks removed. A review target requires that <code>Comparison</code> has no nullable field.</p>
 </div>
-  <div data-choice="f1" data-label="1. head_to_head declares deals as legacy multi-game matches">
+  <div data-choice="f1" data-label="1. Split Comparison from Endpoint">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -977,54 +962,30 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. A deal with an invalid leg can never be played again</span>
+    <span class="lf-decision-title">2. A deal range should always mean the pair&#39;s whole deal set</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work. Built at <code>22b95310ff</code>.</em> <code>head_to_head</code> plays only matches whose key is absent from <code>plays</code>. A deal that stored a timed-out or replay-failed leg is present, so it is skipped on every later call and dropped from the scores. The baseline then raises "missing, invalid or duplicate arena deals" on each retry in that directory, though its comment says a retry resumes.</p>
-<div class="lf-codeblock" data-path="manabot/eval/head_to_head.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/head_to_head.py:188-225</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="188"><td class="lf-ln lf-ln-single">188</td><td>    legs = {match.key: deal_spec(match).legs for match in matches}</td></tr>
-<tr class="lf-code-row" data-line="189"><td class="lf-ln lf-ln-single">189</td><td>    delivered = scored_legs(directory, env, matches, legs)</td></tr>
-<tr class="lf-code-row" data-line="190"><td class="lf-ln lf-ln-single">190</td><td>    missing = [match for match in matches if match.key not in delivered]</td></tr>
-<tr class="lf-code-row" data-line="191"><td class="lf-ln lf-ln-single">191</td><td>    if missing:</td></tr>
-<tr class="lf-code-row" data-line="192"><td class="lf-ln lf-ln-single">192</td><td>        with evaluating(</td></tr>
-<tr class="lf-code-row" data-line="193"><td class="lf-ln lf-ln-single">193</td><td>            env,</td></tr>
-<tr class="lf-code-row" data-line="194"><td class="lf-ln lf-ln-single">194</td><td>            experiment=EXPERIMENT,</td></tr>
-<tr class="lf-code-row" data-line="195"><td class="lf-ln lf-ln-single">195</td><td>            matches=missing,</td></tr>
-<tr class="lf-code-row" data-line="196"><td class="lf-ln lf-ln-single">196</td><td>            directory=directory,</td></tr>
-<tr class="lf-code-row" data-line="197"><td class="lf-ln lf-ln-single">197</td><td>            resume=True,</td></tr>
-<tr class="lf-code-row" data-line="198"><td class="lf-ln lf-ln-single">198</td><td>        ) as active:</td></tr>
-<tr class="lf-code-row" data-line="199"><td class="lf-ln lf-ln-single">199</td><td>            active.play_batch(play_batch, workers=workers)</td></tr>
-<tr class="lf-code-row" data-line="200"><td class="lf-ln lf-ln-single">200</td><td>        delivered = scored_legs(directory, env, matches, legs)</td></tr>
-<tr class="lf-code-row" data-line="201"><td class="lf-ln lf-ln-single">201</td><td>    return [</td></tr>
-<tr class="lf-code-row" data-line="202"><td class="lf-ln lf-ln-single">202</td><td>        DealScore(</td></tr>
-<tr class="lf-code-row" data-line="203"><td class="lf-ln lf-ln-single">203</td><td>            candidate=match.players[0],</td></tr>
-<tr class="lf-code-row" data-line="204"><td class="lf-ln lf-ln-single">204</td><td>            deal=HeadToHeadDeal.model_validate(match.config).deal,</td></tr>
-<tr class="lf-code-row" data-line="205"><td class="lf-ln lf-ln-single">205</td><td>            legs=delivered[match.key],</td></tr>
-<tr class="lf-code-row" data-line="206"><td class="lf-ln lf-ln-single">206</td><td>        )</td></tr>
-<tr class="lf-code-row" data-line="207"><td class="lf-ln lf-ln-single">207</td><td>        for match in matches</td></tr>
-<tr class="lf-code-row" data-line="208"><td class="lf-ln lf-ln-single">208</td><td>        if match.key in delivered</td></tr>
-<tr class="lf-code-row" data-line="209"><td class="lf-ln lf-ln-single">209</td><td>    ]</td></tr>
-<tr class="lf-code-row" data-line="210"><td class="lf-ln lf-ln-single">210</td><td></td></tr>
-<tr class="lf-code-row" data-line="211"><td class="lf-ln lf-ln-single">211</td><td></td></tr>
-<tr class="lf-code-row" data-line="212"><td class="lf-ln lf-ln-single">212</td><td>def scored_legs(</td></tr>
-<tr class="lf-code-row" data-line="213"><td class="lf-ln lf-ln-single">213</td><td>    directory: Path,</td></tr>
-<tr class="lf-code-row" data-line="214"><td class="lf-ln lf-ln-single">214</td><td>    env: Environment,</td></tr>
-<tr class="lf-code-row" data-line="215"><td class="lf-ln lf-ln-single">215</td><td>    matches: Sequence[Match],</td></tr>
-<tr class="lf-code-row" data-line="216"><td class="lf-ln lf-ln-single">216</td><td>    legs: dict[str, int],</td></tr>
-<tr class="lf-code-row" data-line="217"><td class="lf-ln lf-ln-single">217</td><td>) -&gt; dict[str, tuple[float, ...]]:</td></tr>
-<tr class="lf-code-row" data-line="218"><td class="lf-ln lf-ln-single">218</td><td>    &quot;&quot;&quot;The candidate&#39;s leg scores by match key, for deals whose every leg scored.&quot;&quot;&quot;</td></tr>
-<tr class="lf-code-row" data-line="219"><td class="lf-ln lf-ln-single">219</td><td>    stored = stored_legs(directory, env, matches)</td></tr>
-<tr class="lf-code-row" data-line="220"><td class="lf-ln lf-ln-single">220</td><td>    delivered = {}</td></tr>
-<tr class="lf-code-row" data-line="221"><td class="lf-ln lf-ln-single">221</td><td>    for key, count in legs.items():</td></tr>
-<tr class="lf-code-row" data-line="222"><td class="lf-ln lf-ln-single">222</td><td>        values = [stored.get(key, {}).get(index) for index in range(count)]</td></tr>
-<tr class="lf-code-row" data-line="223"><td class="lf-ln lf-ln-single">223</td><td>        if len(stored.get(key, {})) == count and None not in values:</td></tr>
-<tr class="lf-code-row" data-line="224"><td class="lf-ln lf-ln-single">224</td><td>            delivered[key] = tuple(value for value in values if value is not None)</td></tr>
-<tr class="lf-code-row" data-line="225"><td class="lf-ln lf-ln-single">225</td><td>    return delivered</td></tr>
+<p><em>This work.</em> The kickoff plan recorded an equal-time endpoint once on all 160 deals and cut it in the projection, but recorded the heuristic last save as the top-up slice <code>range(DEALS, ENDPOINT_DEALS)</code> next to a second entry for its first 32 deals. That is the same pair recorded twice, in tournament terms.</p>
+<div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:370-382</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="370"><td class="lf-ln lf-ln-single">370</td><td>    endpoints = last_saves_at(preset.updates) if endpoint is None else []</td></tr>
+<tr class="lf-code-row" data-line="371"><td class="lf-ln lf-ln-single">371</td><td>    if endpoint is None:</td></tr>
+<tr class="lf-code-row" data-line="372"><td class="lf-ln lf-ln-single">372</td><td>        heuristic = trophy_heuristic(HEURISTIC_VERSION)</td></tr>
+<tr class="lf-code-row" data-line="373"><td class="lf-ln lf-ln-single">373</td><td>        progress = [</td></tr>
+<tr class="lf-code-row" data-line="374"><td class="lf-ln lf-ln-single">374</td><td>            c</td></tr>
+<tr class="lf-code-row" data-line="375"><td class="lf-ln lf-ln-single">375</td><td>            for c in checkpoints</td></tr>
+<tr class="lf-code-row" data-line="376"><td class="lf-ln lf-ln-single">376</td><td>            if (updates := c.at.get(&quot;updates&quot;, -1)) &gt;= 0</td></tr>
+<tr class="lf-code-row" data-line="377"><td class="lf-ln lf-ln-single">377</td><td>            and updates % preset.checkpoint_every == 0</td></tr>
+<tr class="lf-code-row" data-line="378"><td class="lf-ln lf-ln-single">378</td><td>        ]</td></tr>
+<tr class="lf-code-row" data-line="379"><td class="lf-ln lf-ln-single">379</td><td>        if progress:</td></tr>
+<tr class="lf-code-row" data-line="380"><td class="lf-ln lf-ln-single">380</td><td>            jobs.append(job(&quot;heuristic&quot;, heuristic, progress, base_deals))</td></tr>
+<tr class="lf-code-row" data-line="381"><td class="lf-ln lf-ln-single">381</td><td>        if endpoints:</td></tr>
+<tr class="lf-code-row" data-line="382"><td class="lf-ln lf-ln-single">382</td><td>            jobs.append(job(&quot;heuristic&quot;, heuristic, endpoints, extra_deals))</td></tr>
 </tbody></table></div></div>
-<p>Count a deal as delivered only when every leg scored; play the rest again under the same key (Etude's <code>matches.newest = 1</code> already selects the later delivery, which the query uses). A deal that fails the same way each time costs one replay per call. Card evaluation is different on purpose: there an invalid leg is a final ineligible row.</p>
+<p>The plan now records the last save once on <code>range(ENDPOINT_DEALS)</code>. The projection has one cutting rule: heuristic and equal-time cut at <code>DEALS</code> into a base tournament and its <code>-endpoint</code> top-up; equal-updates and anchors are not cut. The frozen tournament names force that difference, so it stays, but in one place.</p>
+<p>Assumption, recorded in <code>questions.md</code>: every preset's <code>updates</code> is on its checkpoint grid. That is true of all four presets in use. A preset off its grid would see its last save join the base heuristic tournament as well.</p>
 </div>
-  <div data-choice="f2" data-label="2. A deal with an invalid leg can never be played again">
+  <div data-choice="f2" data-label="2. A deal range should always mean the pair&#39;s whole deal set">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1034,13 +995,56 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. batch_play.play_batch has no production caller</span>
+    <span class="lf-decision-title">3. endpoint_results(run=) cannot reproduce a sealed endpoint</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work. Built at <code>22b95310ff</code>.</em> It adds a distinct-key check to <code>play_resolved</code> and is called only from <code>tests/eval/test_batch_play.py</code> and <code>test_vector_eval.py</code>. Its name is also the name of every experiment's Etude callback, <code>play_batch(matches, emit)</code>, with another signature. The module-hygiene gate looks at modules, so it does not see this. Delete it; the tests call <code>play_resolved</code>.</p>
+<p><em>This work; reverses kickoff decision 4.</em> One endpoint's deals are supplied by several tournament runs: the base tournament, the top-up, an equal-updates tournament that claimed a shared match first, or a local replay. An existing test stores one endpoint's deals from three runs:</p>
+<div class="lf-codeblock" data-path="tests/eval/test_tla_endpoints.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">tests/eval/test_tla_endpoints.py:740-761</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="740"><td class="lf-ln lf-ln-single">740</td><td>    with evaluating(</td></tr>
+<tr class="lf-code-row" data-line="741"><td class="lf-ln lf-ln-single">741</td><td>        environment,</td></tr>
+<tr class="lf-code-row" data-line="742"><td class="lf-ln lf-ln-single">742</td><td>        experiment=EXPERIMENT,</td></tr>
+<tr class="lf-code-row" data-line="743"><td class="lf-ln lf-ln-single">743</td><td>        matches=[first, second],</td></tr>
+<tr class="lf-code-row" data-line="744"><td class="lf-ln lf-ln-single">744</td><td>        directory=trial_records,</td></tr>
+<tr class="lf-code-row" data-line="745"><td class="lf-ln lf-ln-single">745</td><td>        run=&quot;a-local-cpu&quot;,</td></tr>
+<tr class="lf-code-row" data-line="746"><td class="lf-ln lf-ln-single">746</td><td>    ) as active:</td></tr>
+<tr class="lf-code-row" data-line="747"><td class="lf-ln lf-ln-single">747</td><td>        active.store(first, endpoint_deal_result((0, 0.5, 0.5, 1)))</td></tr>
+<tr class="lf-code-row" data-line="748"><td class="lf-ln lf-ln-single">748</td><td>        active.store(second, endpoint_deal_result((0, 0, 0, 0)))</td></tr>
+<tr class="lf-code-row" data-line="749"><td class="lf-ln lf-ln-single">749</td><td></td></tr>
+<tr class="lf-code-row" data-line="750"><td class="lf-ln lf-ln-single">750</td><td>    with evaluating(</td></tr>
+<tr class="lf-code-row" data-line="751"><td class="lf-ln lf-ln-single">751</td><td>        aligned.tournament,</td></tr>
+<tr class="lf-code-row" data-line="752"><td class="lf-ln lf-ln-single">752</td><td>        experiment=EXPERIMENT,</td></tr>
+<tr class="lf-code-row" data-line="753"><td class="lf-ln lf-ln-single">753</td><td>        matches=[second, third],</td></tr>
+<tr class="lf-code-row" data-line="754"><td class="lf-ln lf-ln-single">754</td><td>        checkpoints=tuple(c.ref for c in aligned.checkpoints),</td></tr>
+<tr class="lf-code-row" data-line="755"><td class="lf-ln lf-ln-single">755</td><td>        lines=state.lines,</td></tr>
+<tr class="lf-code-row" data-line="756"><td class="lf-ln lf-ln-single">756</td><td>        directory=trial_records,</td></tr>
+<tr class="lf-code-row" data-line="757"><td class="lf-ln lf-ln-single">757</td><td>        run=aligned.name,</td></tr>
+<tr class="lf-code-row" data-line="758"><td class="lf-ln lf-ln-single">758</td><td>    ) as active:</td></tr>
+<tr class="lf-code-row" data-line="759"><td class="lf-ln lf-ln-single">759</td><td>        active.store(second, endpoint_deal_result((1, 1, 1, 1), device=&quot;cuda&quot;))</td></tr>
+<tr class="lf-code-row" data-line="760"><td class="lf-ln lf-ln-single">760</td><td>        active.store(third, endpoint_deal_result((1, 1, 1, 0), device=&quot;cuda&quot;))</td></tr>
+<tr class="lf-code-row" data-line="761"><td class="lf-ln lf-ln-single">761</td><td></td></tr>
+</tbody></table></div></div>
+<p>With a single run name, most of an endpoint would read as undelivered. The Task says sealed and latest reads "belong at the result query", which is <code>read_endpoint_deals</code>. The one real sealed reader already works that way, from a stored tournament:</p>
+<div class="lf-codeblock" data-path="experiments/tla_scene_throughput.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/tla_scene_throughput.py:543-557</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="543"><td class="lf-ln lf-ln-single">543</td><td>            f&quot;expected one stored tournament for {SCORED_RUN}, found {len(held)}&quot;</td></tr>
+<tr class="lf-code-row" data-line="544"><td class="lf-ln lf-ln-single">544</td><td>        )</td></tr>
+<tr class="lf-code-row" data-line="545"><td class="lf-ln lf-ln-single">545</td><td>    tournament = TournamentRun.model_validate_json(storage.get(held[0]))</td></tr>
+<tr class="lf-code-row" data-line="546"><td class="lf-ln lf-ln-single">546</td><td>    seatings: dict[str, list[Match]] = defaultdict(list)</td></tr>
+<tr class="lf-code-row" data-line="547"><td class="lf-ln lf-ln-single">547</td><td>    for call in assemble([tournament]).schedule():</td></tr>
+<tr class="lf-code-row" data-line="548"><td class="lf-ln lf-ln-single">548</td><td>        assert call.seating is not None</td></tr>
+<tr class="lf-code-row" data-line="549"><td class="lf-ln lf-ln-single">549</td><td>        seatings[call.seating].append(call.match)</td></tr>
+<tr class="lf-code-row" data-line="550"><td class="lf-ln lf-ln-single">550</td><td>    matches = {match.key: match for seating in seatings.values() for match in seating}</td></tr>
+<tr class="lf-code-row" data-line="551"><td class="lf-ln lf-ln-single">551</td><td>    with statsdb(EXPERIMENT, storage) as db:</td></tr>
+<tr class="lf-code-row" data-line="552"><td class="lf-ln lf-ln-single">552</td><td>        deliveries = read_endpoint_deals(</td></tr>
+<tr class="lf-code-row" data-line="553"><td class="lf-ln lf-ln-single">553</td><td>            list(matches.values()),</td></tr>
+<tr class="lf-code-row" data-line="554"><td class="lf-ln lf-ln-single">554</td><td>            db=db,</td></tr>
+<tr class="lf-code-row" data-line="555"><td class="lf-ln lf-ln-single">555</td><td>            environment=tournament.tournament.environment,</td></tr>
+<tr class="lf-code-row" data-line="556"><td class="lf-ln lf-ln-single">556</td><td>            run=SCORED_RUN,</td></tr>
+<tr class="lf-code-row" data-line="557"><td class="lf-ln lf-ln-single">557</td><td>        )</td></tr>
+</tbody></table></div></div>
+<p>The plan drops the parameter and the test planned for it.</p>
 </div>
-  <div data-choice="f3" data-label="3. batch_play.play_batch has no production caller">
+  <div data-choice="f3" data-label="3. endpoint_results(run=) cannot reproduce a sealed endpoint">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1050,28 +1054,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">4. The Command-trace writer exists to feed a reader that can read little else</span>
-    <span class="lf-decision-rec">Recommended: File Task</span>
+    <span class="lf-decision-title">4. Endpoint deals change order from seating name to deal number</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Separate outcome; challenges an engine-side interface.</em> <code>replay_environment</code> refuses a Command trace whose recorded card digest differs from the running one, and the digest moves with every card-coverage merge. So on current code <code>replay_games</code> verifies, in practice, traces written by the same revision: the ones <code>record_actions</code> writes for <code>scripts/release/academy_replay_smoke.py</code> and tests. That loop keeps <code>record_actions</code>, <code>write_trace</code>, <code>read_trace</code>, <code>_replay_game</code>, <code>sim/frames.py</code> (180 lines) and <code>TrainingBots.verify_arena</code> alive, roughly 450 lines.</p>
-<div class="lf-codeblock" data-path="manabot/sim/replay.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/sim/replay.py:177-183</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="177"><td class="lf-ln lf-ln-single">177</td><td>    # the card digest; only the cards are compared.</td></tr>
-<tr class="lf-code-row" data-line="178"><td class="lf-ln lf-ln-single">178</td><td>    running = managym.world_identity()[&quot;card_digest&quot;]</td></tr>
-<tr class="lf-code-row" data-line="179"><td class="lf-ln lf-ln-single">179</td><td>    if &quot;world&quot; in game and game[&quot;world&quot;].get(&quot;card_digest&quot;) != running:</td></tr>
-<tr class="lf-code-row" data-line="180"><td class="lf-ln lf-ln-single">180</td><td>        raise ValueError(</td></tr>
-<tr class="lf-code-row" data-line="181"><td class="lf-ln lf-ln-single">181</td><td>            f&quot;recorded cards {game[&#39;world&#39;].get(&#39;card_digest&#39;)} differ from running {running}&quot;</td></tr>
-<tr class="lf-code-row" data-line="182"><td class="lf-ln lf-ln-single">182</td><td>        )</td></tr>
-<tr class="lf-code-row" data-line="183"><td class="lf-ln lf-ln-single">183</td><td>    names = game[&quot;seat_players&quot;]</td></tr>
-</tbody></table></div></div>
-<p>Closing it means Academy stops importing Command envelopes and <code>verify_arena</code> leaves the <code>managym.bots</code> extension protocol; Academy's <code>GameRecord</code> import already covers games played today. Historical card blobs holding Command traces would then fail <code>audit(replay=True)</code> by name instead of by digest. That is an engine-side protocol change and a decision about retained evidence, so it needs a person (questions 13 and 26 record both directions).</p>
-<div data-choice="q4" data-label="4. Command-envelope import">
-<p>Should Academy keep importing pre-<code>GameRecord</code> Command envelopes?</p>
-<button data-value="a">4a. Keep it (as built)</button>
-<button data-value="b">4b. Drop it in a follow-up Task</button>
+<p><em>This work; a note for the build.</em> Building matches directly yields deals 1, 2, 3 where the reverse join yielded 1, 10, 100. The keys and the set are identical. One test reads <code>deals[1]</code>; it should pass unedited, and the build pass confirms that instead of adjusting the index.</p>
 </div>
-</div>
-  <div data-choice="f4" data-label="4. The Command-trace writer exists to feed a reader that can read little else">
+  <div data-choice="f4" data-label="4. Endpoint deals change order from seating name to deal number">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1081,13 +1070,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f5">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">5. settle_leg validates the same record five times</span>
+    <span class="lf-decision-title">5. The throughput experiment keeps its own comparison schedule</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Note.</em> <code>GameTrace.context</code> and <code>.sha256</code> each re-validate the <code>GameRecord</code> from JSON. Measured on a 517-action scripted game on the M4 Max: the verifying replay takes 729 ms, binding and encoding the evidence 20 ms. The repeat validation is under 2% of a leg; not worth a cached field on a wire model.</p>
+<p><em>Note.</em> <code>experiments/tla_scene_throughput.py</code> builds <code>comparison_schedule</code> for its sealed tables. It is a frozen experiment over a stored tournament, and this diff does not touch it.</p>
 </div>
-  <div data-choice="f5" data-label="5. settle_leg validates the same record five times">
+  <div data-choice="f5" data-label="5. The throughput experiment keeps its own comparison schedule">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1095,30 +1084,11 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </div>
 
 
-<div class="lf-decision" data-decision-id="f6">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">6. Small naming leftovers</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
-  </div>
-  <div class="lf-decision-body">
-<p><em>Notes for ship-review.</em> <code>leg_directory(match, spec, output_dir)</code> ignores <code>spec</code> and names a directory <code>failures/</code> that also holds kept logs of valid games (question 17 chose this). <code>card_evaluation</code> imports the seat-string parser <code>seat</code> from the <code>head_to_head</code> CLI section; it reads fine but the parser is shared, not a CLI detail. <code>sim.guidance</code> is on the hygiene gate's test-only list (question 35).</p>
-</div>
-  <div data-choice="f6" data-label="6. Small naming leftovers">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
+<h2>Open questions</h2>
 
-
-<h2>Checked and fine</h2>
-<ul>
-<li>Seeds: <code>derive_player_seed</code> reads arena, content suite, deal and role only, so an opponent plays one stream against every candidate on a deal.</li>
-<li>The replay stays the independent check: <code>test_pairing_play</code> corrupts a recorded action and <code>settle_leg</code> reports <code>replay_failed</code> with no score.</li>
-<li>Import direction: <code>pairing.py</code> imports nothing from <code>vector.py</code>; <code>sim</code> imports nothing from <code>eval</code>.</li>
-</ul>
+<p>None that block the build. Nothing here is irreversible: <code>manabot.eval.tla_control</code> is internal, match keys and tournament names are unchanged, and no stored evidence is rewritten.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-452"},"directory":"/Users/jack/src/manabot.mtg-452-collapse-evaluation-simulation","base":"24015d7cc967b1fe5d25d52d46b671a59e805af7","head":"cfa2fedc8c","path":".lf/scratch/concept-review.html","build_id":"3412922ea84da01b","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-732"},"directory":"/Users/jack/src/manabot.mtg-732-plan-tla-checkpoint","base":"89052b7c386b5370d523bbc3791e2ad47ce5652a","head":"b715a926ad","path":".lf/scratch/concept-review.html","build_id":"78a575ac634ad548","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
