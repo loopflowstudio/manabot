@@ -212,6 +212,8 @@ Rules that follow:
 
 Pass 9 built all three at `22b95310ff` (verify_plan from `11e77dfc5b`: 278 passed, 384 s; also learning regression + Academy watch/launch, 69 passed): head-to-head deals are indexed `games=1` matches with legs from `deal_spec`; a deal with an invalid leg is replayed under its key (`evaluating` without `run=` opens a fresh random run, so Etude's done-set does not skip it); `batch_play.play_batch` deleted, tests and docs call `play_resolved`.
 
+Concept review pass 2 at `cfa2fedc8c`: all three met (target greps empty; `tests/eval/test_head_to_head.py` and `tests/eval/test_batch_play.py` 16 passed). No open review targets.
+
 ## Deferred findings
 
 For `ship-review`.

@@ -1,8 +1,8 @@
-<h1>MTG-452 concept review: built code, pass 1</h1>
+<h1>MTG-452 concept review: built code, pass 2</h1>
 
-<p>Area: paired-deal evaluation in <code>manabot/eval</code> and <code>manabot/sim</code>, as one laptop or CI job runs it locally (<code>head_to_head</code>, <code>cards verify</code>, the baseline recipe) and as rented Etude workers run it for launched tournaments. Reviewed at <code>736f5c8559</code>, 34 commits ahead of <code>origin/main</code> (208 files, +4,725 / −26,387).</p>
+<p>Area: paired-deal evaluation in <code>manabot/eval</code> and <code>manabot/sim</code>, as one laptop or CI job runs it locally (<code>head_to_head</code>, <code>cards verify</code>, the baseline recipe) and as rented Etude workers run it for launched tournaments. First reviewed at <code>736f5c8559</code>; this pass checks <code>22b95310ff</code>, which built that review's three targets.</p>
 
-<p><strong>Verdict: iterate once.</strong> The five concepts from the plan are in the code as written and every entry point returns <code>pairing_result</code>. Two things in the new <code>head_to_head</code> are wrong in ways that get stored or promised, and one wrapper survives with only tests calling it. All three are small and sit in two files.</p>
+<p><strong>Verdict: advance.</strong> The three review targets hold at <code>HEAD</code>, and the pass that built them added no concept: it moved <code>head_to_head</code> onto the match shape card evaluation already uses and deleted one wrapper. What remains is the Command-trace question for a person (finding 4) and notes for <code>ship-review</code>.</p>
 
 <h2>Domain vs code concepts</h2>
 
@@ -14,15 +14,22 @@
 <tr><td>A leg after replay</td><td><code>SettledLeg</code>, <code>settle_leg</code></td><td>Yes. One <code>walk</code> yields the receipt, the cards and the play counts.</td></tr>
 <tr><td>A deal's Etude result</td><td><code>pairing_result</code></td><td>Yes. No entry point declares its own <code>plays</code> table; Elemental derives its <code>games</code> rows from <code>plays</code>.</td></tr>
 <tr><td>Who a seat is</td><td>Etude <code>Player</code>; options flat in <code>Player.config</code></td><td>Yes on the play path. <code>PlayerRegistration</code> remains for search-player construction and the release smoke check (recorded, question 14).</td></tr>
-<tr><td><strong>A deal as an Etude match</strong></td><td>Card evaluation and <code>tla_frontier</code>: one indexed match, <code>games=1</code>. <code>head_to_head</code>: <code>games=4|8, index=None</code>.</td><td><strong>No.</strong> Finding 1.</td></tr>
-<tr><td><strong>A completed deal</strong></td><td><code>head_to_head</code> treats any stored deal as delivered, including one with an invalid leg.</td><td><strong>No.</strong> Finding 2.</td></tr>
-<tr><td>One verb per layer</td><td><code>play_pairings</code> → <code>play_resolved</code> → <code>play_deals</code> → <code>eval_workers</code>, plus <code>batch_play.play_batch</code></td><td>One extra. Finding 3.</td></tr>
+<tr><td><strong>A deal as an Etude match</strong></td><td>Card evaluation, <code>tla_frontier</code> and <code>head_to_head</code>: one indexed match, <code>games=1</code>; leg count from <code>PairingSpec.legs</code>.</td><td>Yes, since <code>22b95310ff</code> (finding 1).</td></tr>
+<tr><td><strong>A completed deal</strong></td><td><code>head_to_head.scored_legs</code>: delivered only when every leg has a score; the rest play again under their key.</td><td>Yes, since <code>22b95310ff</code> (finding 2).</td></tr>
+<tr><td>One verb per layer</td><td><code>play_pairings</code> → <code>play_resolved</code> → <code>play_deals</code> → <code>eval_workers</code></td><td>Yes; <code>batch_play.play_batch</code> is deleted (finding 3).</td></tr>
 <tr><td>One game record</td><td><code>GameRecord</code> for every game played; Command traces still written by <code>record_actions</code> for Academy's import fixture</td><td>Partly. Finding 4, for a person.</td></tr>
 </tbody>
 </table>
 
 <h2>Review targets</h2>
-<p><code>plan.md</code> held no <code>## Review targets</code> before this pass. The plan's five outcomes, checked against <code>HEAD</code>:</p>
+<p>The three targets recorded at <code>11e77dfc5b</code>, checked at <code>cfa2fedc8c</code>:</p>
+<ul>
+<li><strong>Met</strong> — a head-to-head deal is one indexed match. <code>grep -n "index=None\|games=" manabot/eval/head_to_head.py tests/fixtures/evaluation_record.py</code> prints nothing; <code>head_to_head</code> reads leg counts from <code>deal_spec(match).legs</code>; the fixture uses <code>deal_matches</code> output as is.</li>
+<li><strong>Met</strong> — a deal with an invalid leg is played again. <code>test_a_deal_with_an_invalid_leg_is_played_again</code> stores a deal whose leg 1 timed out, calls <code>head_to_head</code> on the directory and gets four scored legs from a second delivery.</li>
+<li><strong>Met</strong> — <code>batch_play.play_batch</code> is gone; the only <code>play_batch(</code> left in <code>manabot/</code> are Etude callbacks.</li>
+</ul>
+<p><code>tests/eval/test_head_to_head.py</code> and <code>tests/eval/test_batch_play.py</code>: 16 passed in 61 s on this checkout. The build pass reported 278 passed for the plan's validation set.</p>
+<p>The plan's five outcomes, as checked in pass 1:</p>
 <ul>
 <li><strong>Met</strong> — no <code>/dev/shm</code>, <code>EvaluationKey</code>, <code>EvaluationRequest</code>, <code>CellPlan</code>, <code>audit_view</code>, <code>play_cell</code> or <code>identity_sha256</code> anywhere in <code>manabot/</code>, <code>experiments/</code> or <code>scripts/</code>.</li>
 <li><strong>Met</strong> — baseline, card evaluation, <code>head_to_head</code> and the experiment callers all go through <code>play_deals</code>.</li>
@@ -31,11 +38,11 @@
 <li><strong>Met</strong> — <code>tests/infra/test_module_hygiene.py</code> passes (4 tests) and runs in python-unit.</li>
 </ul>
 
-<h2>Biggest mismatch: a new entry point mints Etude's old match shape</h2>
+<h2>Biggest mismatch, now closed: a new entry point minted Etude's old match shape</h2>
 
-<p>Etude's <code>Match</code> says an absent index "means the old multi-game key and seed", kept so released records stay readable. <code>admit_pairing</code> already calls that branch legacy. The one module this Task adds uses it:</p>
+<p>Etude's <code>Match</code> says an absent index "means the old multi-game key and seed", kept so released records stay readable. <code>admit_pairing</code> already calls that branch legacy. The one module this Task adds used it, with <code>games=4|8, index=None</code>. It now builds the default indexed match:</p>
 
-<lf-file path="manabot/eval/head_to_head.py" lines="143-150"></lf-file>
+<lf-file path="manabot/eval/head_to_head.py" lines="142-149"></lf-file>
 
 <lf-file path="manabot/eval/pairing.py" lines="129-132"></lf-file>
 
@@ -43,36 +50,35 @@
 
 <lf-file path="manabot/eval/card_evaluation.py" lines="130-140"></lf-file>
 
-<p>The test fixture already works around the difference by rebuilding the match:</p>
+<p>The test fixture no longer rebuilds the match:</p>
 
-<lf-file path="tests/fixtures/evaluation_record.py" lines="21-31"></lf-file>
+<lf-file path="tests/fixtures/evaluation_record.py" lines="21-28"></lf-file>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Now.</strong> A head-to-head deal's key is <code>digest([seating, groups, config, games])</code>. Card and frontier deals key on <code>[…, base_seed, index]</code>. Leg count lives in <code>Match.games</code> for one entry point and in <code>PairingSpec.legs</code> for the others; <code>head_to_head</code> reads it back from <code>match.games</code> when scoring.</p>
+<p><strong>At <code>736f5c8559</code>.</strong> A head-to-head deal's key was <code>digest([seating, groups, config, games])</code>. Card and frontier deals key on <code>[…, base_seed, index]</code>. Leg count lived in <code>Match.games</code> for one entry point and in <code>PairingSpec.legs</code> for the others; <code>head_to_head</code> read it back from <code>match.games</code> when scoring.</p>
 </slot>
 <slot name="after">
-<p><strong>Proposed.</strong> Every deal is one indexed match with <code>games=1</code>. Leg count comes from <code>deal_spec(match).legs</code>. The fixture uses <code>deal_matches</code> output as is. <code>admit_pairing</code>'s legacy branch stays only for retained <code>opponent_memory</code> tournaments.</p>
+<p><strong>At <code>22b95310ff</code>.</strong> Every deal is one indexed match with <code>games=1</code>. Leg count comes from <code>deal_spec(match).legs</code>. The fixture uses <code>deal_matches</code> output as is. <code>admit_pairing</code>'s legacy branch stays only for retained <code>opponent_memory</code> tournaments.</p>
 </slot>
 </lf-component>
 
-<p>Why now: nothing has stored a head-to-head result yet. After the nightly baseline or anyone's <code>.runs/h2h</code> holds deals, changing the shape re-keys them and every deal plays again.</p>
+<p>Why it was fixed before landing: nothing has stored a head-to-head result yet. After the nightly baseline or anyone's <code>.runs/h2h</code> holds deals, changing the shape re-keys them and every deal plays again.</p>
 
 <h2>Findings</h2>
 
 <lf-component name="decision" id="f1" title="1. head_to_head declares deals as legacy multi-game matches" recommendation="Fix here">
-<p><em>This work.</em> In <code>deal_matches</code>, drop <code>games=</code> and <code>index=None</code>; in <code>head_to_head</code>, take the leg count from the deal's <code>PairingSpec</code>; drop the match rebuild in <code>tests/fixtures/evaluation_record.py</code>. About 15 lines. Stored-key choice: cheap before landing, a full replay after.</p>
+<p><em>This work. Built at <code>22b95310ff</code>.</em> In <code>deal_matches</code>, drop <code>games=</code> and <code>index=None</code>; in <code>head_to_head</code>, take the leg count from the deal's <code>PairingSpec</code>; drop the match rebuild in <code>tests/fixtures/evaluation_record.py</code>. About 15 lines. Stored-key choice: cheap before landing, a full replay after.</p>
 </lf-component>
 
 <lf-component name="decision" id="f2" title="2. A deal with an invalid leg can never be played again" recommendation="Fix here">
-<p><em>This work.</em> <code>head_to_head</code> plays only matches whose key is absent from <code>plays</code>. A deal that stored a timed-out or replay-failed leg is present, so it is skipped on every later call and dropped from the scores. The baseline then raises "missing, invalid or duplicate arena deals" on each retry in that directory, though its comment says a retry resumes.</p>
-<lf-file path="manabot/eval/head_to_head.py" lines="188-206"></lf-file>
+<p><em>This work. Built at <code>22b95310ff</code>.</em> <code>head_to_head</code> plays only matches whose key is absent from <code>plays</code>. A deal that stored a timed-out or replay-failed leg is present, so it is skipped on every later call and dropped from the scores. The baseline then raises "missing, invalid or duplicate arena deals" on each retry in that directory, though its comment says a retry resumes.</p>
+<lf-file path="manabot/eval/head_to_head.py" lines="188-225"></lf-file>
 <p>Count a deal as delivered only when every leg scored; play the rest again under the same key (Etude's <code>matches.newest = 1</code> already selects the later delivery, which the query uses). A deal that fails the same way each time costs one replay per call. Card evaluation is different on purpose: there an invalid leg is a final ineligible row.</p>
 </lf-component>
 
 <lf-component name="decision" id="f3" title="3. batch_play.play_batch has no production caller" recommendation="Fix here">
-<p><em>This work.</em> It adds a distinct-key check to <code>play_resolved</code> and is called only from <code>tests/eval/test_batch_play.py</code> and <code>test_vector_eval.py</code>. Its name is also the name of every experiment's Etude callback, <code>play_batch(matches, emit)</code>, with another signature. The module-hygiene gate looks at modules, so it does not see this. Delete it; the tests call <code>play_resolved</code>.</p>
-<lf-file path="manabot/eval/batch_play.py" lines="106-124"></lf-file>
+<p><em>This work. Built at <code>22b95310ff</code>.</em> It adds a distinct-key check to <code>play_resolved</code> and is called only from <code>tests/eval/test_batch_play.py</code> and <code>test_vector_eval.py</code>. Its name is also the name of every experiment's Etude callback, <code>play_batch(matches, emit)</code>, with another signature. The module-hygiene gate looks at modules, so it does not see this. Delete it; the tests call <code>play_resolved</code>.</p>
 </lf-component>
 
 <lf-component name="decision" id="f4" title="4. The Command-trace writer exists to feed a reader that can read little else" recommendation="File Task">
