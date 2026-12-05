@@ -5,6 +5,7 @@ use managym::state::{
 
 use crate::support::game::*;
 use crate::support::inspect::{missing_object, owned_card};
+use crate::support::play::flicker_permanent;
 
 #[test]
 fn cr_400_7_leave_and_reenter_keeps_the_card_but_makes_new_objects() {
@@ -782,7 +783,7 @@ fn cr_400_7_self_pump_does_not_reach_a_returned_source() {
         effect::Modification,
     };
 
-    let mut s = super::response_priority_setup(&["Gray Ogre", "Unsummon"]);
+    let mut s = response_priority_setup(&["Gray Ogre", "Unsummon"]);
     let source = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let card = card_of(&s, source);
     s.game_mut().state[card].activated_abilities = vec![ActivatedAbilityDefinition {
@@ -798,7 +799,7 @@ fn cr_400_7_self_pump_does_not_reach_a_returned_source() {
     resolve_top(&mut live);
     assert_eq!(live.game().characteristics(source).power, 3);
 
-    super::flicker_permanent(&mut s, source);
+    flicker_permanent(&mut s, source);
     let returned = permanent_of(&s, card).expect("returned creature");
     assert_ne!(returned, source);
     resolve_top(&mut s);

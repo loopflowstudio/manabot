@@ -1,5 +1,5 @@
 use crate::support::{
-    game::{move_to_hand, Scenario},
+    game::{move_to_hand, response_priority_setup, Scenario},
     play::resolve_top,
 };
 use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
@@ -42,7 +42,7 @@ fn cr_725_1f_death_during_end_the_turn_opens_cleanup_priority() {
         zone::ZoneType,
     };
 
-    let mut s = super::response_priority_setup(&[
+    let mut s = response_priority_setup(&[
         "Day of Judgment",
         "Curious Farm Animals",
         "Lightning Bolt",
@@ -84,7 +84,7 @@ fn cr_725_1a_end_the_turn_discards_triggers_from_earlier_instructions() {
     use crate::support::inspect::{card_of, zone_of};
     use managym::state::zone::ZoneType;
 
-    let mut s = super::response_priority_setup(&["Day of Judgment", "Curious Farm Animals"]);
+    let mut s = response_priority_setup(&["Day of Judgment", "Curious Farm Animals"]);
     let animals = s.force_permanent_on_battlefield(0, "Curious Farm Animals");
     let card = card_of(&s, animals);
     destroy_creatures_and_artifacts_then_end_turn(&mut s);

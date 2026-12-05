@@ -47,7 +47,7 @@ fn cr_510_1c_double_striker_stays_blocked_when_its_blocker_dies() {
     use crate::support::inspect::{card_of, zone_of};
     use managym::state::zone::ZoneType;
 
-    let mut s = super::combat_priority_setup(&["Fencing Ace", "Llanowar Elves"]);
+    let mut s = combat_priority_setup(&["Fencing Ace", "Llanowar Elves"]);
     let ace = s.force_permanent_on_battlefield(0, "Fencing Ace");
     let blocker = s.force_permanent_on_battlefield(1, "Llanowar Elves");
     let blocker = card_of(&s, blocker);
@@ -67,7 +67,7 @@ fn cr_510_1c_double_striker_stays_blocked_when_its_blocker_dies() {
 fn cr_510_4_zero_power_first_striker_still_creates_two_damage_steps() {
     use managym::state::effect::Modification;
 
-    let mut s = super::combat_priority_setup(&["Youthful Knight"]);
+    let mut s = combat_priority_setup(&["Youthful Knight"]);
     let knight = s.force_permanent_on_battlefield(0, "Youthful Knight");
     clear_summoning_sickness(&mut s, knight);
     until_end_of_turn(

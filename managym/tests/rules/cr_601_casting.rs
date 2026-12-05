@@ -277,7 +277,7 @@ fn cr_601_3_alternative_hand_cost_does_not_reach_an_opponents_hand() {
     };
     use managym::{agent::action::Action, flow::cast_permission::PlayRoute};
 
-    let mut s = super::response_priority_setup(&["Omniscience", "Lightning Bolt"]);
+    let mut s = response_priority_setup(&["Omniscience", "Lightning Bolt"]);
     s.force_permanent_on_battlefield(0, "Omniscience");
     let mine = move_to_hand(&mut s, "Lightning Bolt");
     let theirs = move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Hand);
@@ -324,7 +324,7 @@ fn cr_601_3_permission_opens_an_opponents_exiled_graveyard_card() {
         predicate::CardPredicate,
     };
 
-    let mut s = super::response_priority_setup(&["Divination", "Lightning Bolt"]);
+    let mut s = response_priority_setup(&["Divination", "Lightning Bolt"]);
     let bolt = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
     let spell = move_to_hand(&mut s, "Divination");
     // Exile graveyard cards and let the resolving player cast them this turn.

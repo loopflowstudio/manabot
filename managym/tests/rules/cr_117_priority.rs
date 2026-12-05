@@ -51,7 +51,7 @@ fn cr_117_3b_active_player_gets_priority_after_opponent_copies_a_spell() {
     };
     use managym::state::stack_object::StackObject;
 
-    let mut s = super::response_priority_setup(&["Opt", "Fork"]);
+    let mut s = response_priority_setup(&["Opt", "Fork"]);
     let opt = cast(&mut s, "Opt");
     assert_eq!(s.action_space().player, Some(PlayerId(0)));
     s.pass_priority();

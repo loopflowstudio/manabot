@@ -18,7 +18,7 @@ use managym::{
         game_object::{ObjectId, PermanentId, PlayerId},
         mana::Mana,
         permanent::{CounterKind, Permanent},
-        player::PlayerConfig,
+        player::{ManaPayment, PlayerConfig},
         predicate::CardPredicate,
         zone::ZoneType,
     },
@@ -262,6 +262,23 @@ pub fn five_color_setup(names: &[&str]) -> Scenario {
     let mut s = five_color_unfunded_setup(names);
     s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
     s.set_player_mana_pool(1, "20WWWWUUUUBBBBRRRRGGGG");
+    s
+}
+
+/// Retain an active-player priority window in each step with trivial skipping on.
+pub fn combat_priority_setup(names: &[&str]) -> Scenario {
+    let mut s = five_color_setup(names);
+    s.game_mut().skip_trivial = true;
+    s.force_permanent_on_battlefield(0, "Mountain");
+    s.allow_priority_floats();
+    s
+}
+
+/// Retain both players' response windows with native trivial skipping enabled.
+pub fn response_priority_setup(names: &[&str]) -> Scenario {
+    let mut s = combat_priority_setup(names);
+    s.force_permanent_on_battlefield(1, "Mountain");
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
     s
 }
 

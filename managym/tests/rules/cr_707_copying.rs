@@ -1,7 +1,7 @@
 //! CR 707: copy effects and copiable values.
 
 use crate::support::{
-    game::move_to_hand,
+    game::{move_to_hand, response_priority_setup},
     inspect::{permanent_of, zone_of},
     play::{cast_card, cast_clone_as, settle},
 };
@@ -15,7 +15,7 @@ use managym::state::{
 
 #[test]
 fn cr_707_2_clone_does_not_copy_a_resolved_power_modifier() {
-    let mut s = super::response_priority_setup(&["Fumigate", "Clone", "Gray Ogre", "Hill Giant"]);
+    let mut s = response_priority_setup(&["Fumigate", "Clone", "Gray Ogre", "Hill Giant"]);
     let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let source = s.force_permanent_on_battlefield(1, "Hill Giant");
     let spell = move_to_hand(&mut s, "Fumigate");
@@ -49,7 +49,7 @@ fn cr_707_2_clone_takes_only_the_face_down_characteristics() {
     use crate::support::{game::pin_top, inspect::card_of};
     use managym::state::{card::Keyword, game_object::PlayerId};
 
-    let mut s = super::response_priority_setup(&["Clone", "Shivan Dragon"]);
+    let mut s = response_priority_setup(&["Clone", "Shivan Dragon"]);
     let card = pin_top(&mut s, &["Shivan Dragon"])[0];
     assert!(s.game().state[card].keywords.has(Keyword::Flying));
     let face_down = s.game_mut().manifest(card, PlayerId(0));
@@ -82,8 +82,7 @@ fn cr_707_12_cast_enchantment_copy_keeps_its_linked_play_permission() {
     };
     use std::sync::Arc;
 
-    let mut s =
-        super::response_priority_setup(&["Fumigate", "Pacifism", "Gray Ogre", "Hill Giant"]);
+    let mut s = response_priority_setup(&["Fumigate", "Pacifism", "Gray Ogre", "Hill Giant"]);
     let mine = pin_library_top(&mut s, 0, &["Gray Ogre"])[0];
     let theirs = pin_library_top(&mut s, 1, &["Hill Giant"])[0];
     let enchantment = move_to_hand(&mut s, "Pacifism");

@@ -1,7 +1,7 @@
 //! CR 303.4: Aura entry and enchantment legality.
 
 use crate::support::{
-    game::{move_to_hand, plant_in_graveyard},
+    game::{move_to_hand, plant_in_graveyard, response_priority_setup},
     inspect::{card_of, permanent, permanent_of, zone_of},
     play::{cast_card, settle},
 };
@@ -18,7 +18,7 @@ use managym::{
 #[test]
 fn cr_303_4f_g_returned_aura_needs_a_legal_host() {
     for legal_host in [false, true] {
-        let mut s = super::response_priority_setup(&["Fumigate", "Pacifism", "Gray Ogre"]);
+        let mut s = response_priority_setup(&["Fumigate", "Pacifism", "Gray Ogre"]);
         let host = legal_host.then(|| s.force_permanent_on_battlefield(1, "Gray Ogre"));
         let aura = plant_in_graveyard(&mut s, 0, "Pacifism");
         let spell = move_to_hand(&mut s, "Fumigate");
@@ -65,7 +65,7 @@ fn cr_303_4i_an_aura_enters_only_if_it_can_enchant_the_specified_host() {
         (ZoneType::Graveyard, false),
         (ZoneType::Graveyard, true),
     ] {
-        let mut s = super::response_priority_setup(&["Pacifism", "Helpful Hunter"]);
+        let mut s = response_priority_setup(&["Pacifism", "Helpful Hunter"]);
         let aura = if zone == ZoneType::Hand {
             move_to_hand(&mut s, "Pacifism")
         } else {

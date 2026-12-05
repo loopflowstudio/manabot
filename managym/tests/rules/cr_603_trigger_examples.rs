@@ -1,9 +1,12 @@
 use crate::support::{
-    game::{five_color_setup, inject_ability, move_to_hand, until_end_of_turn, Scenario},
+    game::{
+        five_color_setup, inject_ability, move_to_hand, response_priority_setup, until_end_of_turn,
+        Scenario,
+    },
     inspect::{card_of, permanent_of, tapped, zone_of},
     play::{
-        activate, cast, cast_card, choose, play_land, resolve_top, settle, spend_colorless,
-        tap_for_mana,
+        activate, cast, cast_card, choose, flicker_permanent, play_land, resolve_top, settle,
+        spend_colorless, tap_for_mana,
     },
 };
 use managym::{
@@ -399,7 +402,7 @@ fn cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness() {
 fn cr_603_6b_land_uses_type_granted_by_simultaneous_entrant() {
     use crate::support::game::plant_in_graveyard;
 
-    let mut s = super::response_priority_setup(&["Sol Ring", "Splendid Reclamation"]);
+    let mut s = response_priority_setup(&["Sol Ring", "Splendid Reclamation"]);
     let watcher = s.force_permanent_on_battlefield(0, "Sol Ring");
     watch(
         &mut s,
@@ -429,7 +432,7 @@ fn cr_603_6b_land_uses_type_granted_by_simultaneous_entrant() {
 fn cr_603_7b_return_with_a_counter_happens_at_the_next_end_step_only() {
     use crate::support::inspect::counters;
 
-    let mut s = super::response_priority_setup(&["Otherworldly Journey", "Gray Ogre", "Unsummon"]);
+    let mut s = response_priority_setup(&["Otherworldly Journey", "Gray Ogre", "Unsummon"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let card = card_of(&s, ogre);
     cast(&mut s, "Otherworldly Journey");
@@ -445,7 +448,7 @@ fn cr_603_7b_return_with_a_counter_happens_at_the_next_end_step_only() {
     assert_eq!(counters(&s, returned), 1);
 
     s.set_player_mana_pool(0, "U");
-    super::flicker_permanent(&mut s, returned);
+    flicker_permanent(&mut s, returned);
     let replayed = permanent_of(&s, card).expect("flickered creature");
     assert_ne!(replayed, returned);
     s.advance_to_active_step(1, StepKind::End);
@@ -459,7 +462,7 @@ fn cr_603_10a_sacrifice_during_resolution_queues_the_departed_sources_trigger() 
         ability::PaymentCost, card::SacrificeCost, game_object::PlayerId, stack_object::StackObject,
     };
 
-    let mut s = super::response_priority_setup(&["Sol Ring", "Gray Ogre", "Unsummon"]);
+    let mut s = response_priority_setup(&["Sol Ring", "Gray Ogre", "Unsummon"]);
     let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
     let card = card_of(&s, artifact);
     watch(
@@ -503,8 +506,7 @@ fn cr_603_6a_entrant_sees_a_permanent_moved_earlier_in_the_same_event() {
     use crate::support::game::plant_in_graveyard;
     use managym::flow::event::GameEvent;
 
-    let mut s =
-        super::response_priority_setup(&["Rise of the Dark Realms", "Gray Ogre", "Hill Giant"]);
+    let mut s = response_priority_setup(&["Rise of the Dark Realms", "Gray Ogre", "Hill Giant"]);
     let earlier = plant_in_graveyard(&mut s, 0, "Gray Ogre");
     let watcher = plant_in_graveyard(&mut s, 0, "Hill Giant");
     inject_ability(

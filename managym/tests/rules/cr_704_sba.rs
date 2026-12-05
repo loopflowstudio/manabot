@@ -597,7 +597,7 @@ fn cr_704_3_legend_choice_keeps_waiting_entry_and_death_triggers_together() {
         play::{select_card, settle},
     };
 
-    let mut s = super::response_priority_setup(&[
+    let mut s = response_priority_setup(&[
         "Rhys the Redeemed",
         "Curious Farm Animals",
         "Helpful Hunter",

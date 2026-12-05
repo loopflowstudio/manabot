@@ -2057,7 +2057,7 @@ fn cr_613_4b_base_stats_override_a_characteristic_defining_ability() {
         predicate::CardPredicate,
     };
 
-    let mut s = super::response_priority_setup(&["Gray Ogre"]);
+    let mut s = response_priority_setup(&["Gray Ogre"]);
     for basic in ["Mountain", "Island", "Forest"] {
         s.force_card_in_hand(0, basic);
     }
@@ -2109,7 +2109,7 @@ fn cr_613_6_additive_type_and_base_stats_apply_to_other_creatures() {
         predicate::CardPredicate,
     };
 
-    let mut s = super::response_priority_setup(&["Gray Ogre", "Llanowar Elves"]);
+    let mut s = response_priority_setup(&["Gray Ogre", "Llanowar Elves"]);
     let elves = [0, 1].map(|seat| s.force_permanent_on_battlefield(seat, "Llanowar Elves"));
     let mut bear = witness(
         "Bear ruler",
@@ -2144,8 +2144,7 @@ fn cr_613_4c_subtype_anthem_pumps_other_creatures_across_controllers() {
         predicate::CardPredicate,
     };
 
-    let mut s =
-        super::response_priority_setup(&["Gray Ogre", "Llanowar Elves", "Magnigoth Sentry"]);
+    let mut s = response_priority_setup(&["Gray Ogre", "Llanowar Elves", "Magnigoth Sentry"]);
     let trees = [0, 1].map(|seat| s.force_permanent_on_battlefield(seat, "Magnigoth Sentry"));
     let elf = s.force_permanent_on_battlefield(0, "Llanowar Elves");
     let mut tree = witness(
@@ -2205,12 +2204,8 @@ fn cast_subtype_anthem(s: &mut Scenario, subtype: &str) {
 
 #[test]
 fn cr_611_3a_each_anthem_reads_its_own_chosen_type() {
-    let mut s = super::response_priority_setup(&[
-        "Pacifism",
-        "Gray Ogre",
-        "Courageous Goblin",
-        "Hill Giant",
-    ]);
+    let mut s =
+        response_priority_setup(&["Pacifism", "Gray Ogre", "Courageous Goblin", "Hill Giant"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let goblin = s.force_permanent_on_battlefield(1, "Courageous Goblin");
     let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
@@ -2229,7 +2224,7 @@ fn cr_611_3a_each_anthem_reads_its_own_chosen_type() {
 fn cr_611_3c_chosen_type_anthem_already_applies_to_later_entrants() {
     use crate::support::play::{cast, settle};
 
-    let mut s = super::response_priority_setup(&["Pacifism", "Gray Ogre", "Hill Giant"]);
+    let mut s = response_priority_setup(&["Pacifism", "Gray Ogre", "Hill Giant"]);
     cast_subtype_anthem(&mut s, "Ogre");
     let ogre = cast(&mut s, "Gray Ogre");
     settle(&mut s);

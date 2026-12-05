@@ -20,7 +20,10 @@ use managym::{
 
 use crate::support::game::move_card;
 use crate::support::inspect::{now, zone_of};
-use crate::support::{game::*, play::select_card};
+use crate::support::{
+    game::*,
+    play::{flicker_permanent, select_card},
+};
 
 fn queue_effects(s: &mut Scenario, source: ObjectId, effects: Vec<Effect>) {
     let source_ref = s.game().state.live(now(s, source));
@@ -590,8 +593,7 @@ fn cr_608_2h_entry_trigger_reads_current_or_last_known_toughness() {
         Ability, Aggregate, ObjectProperty, TriggerCondition, TriggerSubject,
     };
 
-    let mut s =
-        super::response_priority_setup(&["Sol Ring", "Gray Ogre", "Giant Growth", "Unsummon"]);
+    let mut s = response_priority_setup(&["Sol Ring", "Gray Ogre", "Giant Growth", "Unsummon"]);
     let source = s.force_permanent_on_battlefield(0, "Sol Ring");
     let source = card_of(&s, source);
     inject_ability(
@@ -620,7 +622,7 @@ fn cr_608_2h_entry_trigger_reads_current_or_last_known_toughness() {
     settle(&mut live);
     live.assert_life(0, 25);
 
-    super::flicker_permanent(&mut s, ogre);
+    flicker_permanent(&mut s, ogre);
     let returned = permanent_of(&s, card).expect("Gray Ogre returned");
     assert_ne!(returned, ogre);
     assert_eq!(s.game().characteristics(returned).toughness, 2);
@@ -642,7 +644,7 @@ fn cr_608_2c_declining_an_optional_mode_keeps_the_next_mode() {
         state::{ability::Modes, card::CardType},
     };
 
-    let mut s = super::response_priority_setup(&["Opt", "Gray Ogre"]);
+    let mut s = response_priority_setup(&["Opt", "Gray Ogre"]);
     let creature = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let land = move_to_hand(&mut s, "Forest");
     let spell = move_to_hand(&mut s, "Opt");

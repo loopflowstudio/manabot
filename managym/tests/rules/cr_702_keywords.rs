@@ -541,7 +541,7 @@ fn cr_702_first_strike_kills_before_normal_damage() {
 
 #[test]
 fn cr_702_7b_first_strike_blocker_kills_before_attacker_deals_damage() {
-    let mut s = super::combat_priority_setup(&["Gray Ogre", "Youthful Knight"]);
+    let mut s = combat_priority_setup(&["Gray Ogre", "Youthful Knight"]);
     let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let blocker = s.force_permanent_on_battlefield(1, "Youthful Knight");
     let attacker_card = card_of(&s, attacker);
@@ -561,7 +561,7 @@ fn cr_702_7b_first_strike_blocker_kills_before_attacker_deals_damage() {
 
 #[test]
 fn cr_702_7c_gaining_first_strike_after_first_damage_step_keeps_regular_damage() {
-    let mut s = super::combat_priority_setup(&["Youthful Knight", "Gray Ogre"]);
+    let mut s = combat_priority_setup(&["Youthful Knight", "Gray Ogre"]);
     let knight = s.force_permanent_on_battlefield(0, "Youthful Knight");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     clear_summoning_sickness(&mut s, knight);
@@ -636,7 +636,7 @@ fn cr_702_4c_losing_double_strike_before_regular_damage_skips_it() {
 }
 
 fn unblocked_strike_combat(name: &str) -> (Scenario, PermanentId) {
-    let mut s = super::combat_priority_setup(&[name]);
+    let mut s = combat_priority_setup(&[name]);
     let attacker = s.force_permanent_on_battlefield(0, name);
     clear_summoning_sickness(&mut s, attacker);
     s.advance_to_step(StepKind::DeclareAttackers);
@@ -1034,12 +1034,8 @@ fn cr_702_16c_d_gaining_protection_sheds_matching_aura_and_equipment() {
         mana::{Color, ManaCost},
     };
 
-    let mut s = super::response_priority_setup(&[
-        "Gray Ogre",
-        "Wind Drake",
-        "Pacifism",
-        "Dwarven Shortsword",
-    ]);
+    let mut s =
+        response_priority_setup(&["Gray Ogre", "Wind Drake", "Pacifism", "Dwarven Shortsword"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     s.force_permanent_on_battlefield(0, "Wind Drake");
     let host = card_of(&s, ogre);
@@ -1092,7 +1088,7 @@ fn cr_702_11c_player_hexproof_checks_the_abilitys_controller() {
     };
 
     for protected in [0, 1] {
-        let mut s = super::response_priority_setup(&["Crystal Barricade", "Gray Ogre", "Bear Cub"]);
+        let mut s = response_priority_setup(&["Crystal Barricade", "Gray Ogre", "Bear Cub"]);
         s.force_permanent_on_battlefield(protected, "Crystal Barricade");
         let source = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let source_object = card_of(&s, source);

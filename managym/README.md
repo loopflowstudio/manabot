@@ -657,6 +657,14 @@ CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   --test rules_tests --run-ignored only --test-threads 2
 ```
 
+To see which rules a missing mechanic would unlock across both ledgers, query
+its slug. For `multi-blocking`, the query prints `702.19b`, `509.3a` and `509.3b`.
+
+```bash
+jq -c 'select(.needs|index("multi-blocking")?)|.rule' \
+  managym/tests/fixtures/{cr_examples,external_scenarios}.jsonl
+```
+
 When adding or updating external-engine scenarios:
 
 - Copy `source_file` and `source_test` directly from the pinned revision rather
@@ -664,6 +672,7 @@ When adding or updating external-engine scenarios:
   Rules and Oracle rulings.
 - Read the target `tests/rules/cr_<section>_*.rs` module first; point the row
   at an existing test when managym already covers the scenario.
+- Reuse a `needs` slug from either ledger before adding a new one.
 - File new tests by rule section in `tests/rules/cr_<section>_*.rs` named for
   rule and behavior, using existing catalog cards or scenario-local state
   mutations rather than adding card definitions to `cards/src/`. Describe the
