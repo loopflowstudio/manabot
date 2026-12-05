@@ -257,6 +257,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "mana_taps",
         "opponent_memory",
         "search_sweep",
+        "search_tree_architecture",
         "seat_comparison",
         "tla_aligned_bf16",
         "tla_compile",
