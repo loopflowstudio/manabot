@@ -1,7 +1,8 @@
 use crate::{cast_prepared_insets, support::game::Scenario};
+use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::permission::LeaveStack;
 
-use managym::state::ability::PaymentCost;
+use managym::state::{ability::PaymentCost, predicate::CardPredicate};
 
 #[test]
 fn prepared_insets_cast_from_exile() {
@@ -4328,9 +4329,7 @@ fn karn_announces_each_hybrid_symbol_before_paying() {
         inspect::{assert_choice_contract, mode_labels, top_spell},
         play::{cast_card, castable, choose_mode, settle},
     };
-    use managym::state::{
-        card::StaticAbility, mana::ManaCost, player::ManaPayment, zone::ZoneType,
-    };
+    use managym::state::{mana::ManaCost, player::ManaPayment, zone::ZoneType};
 
     for (pool, reduction, mixed, spent) in [
         ("WUBRG", false, false, 5),
@@ -4349,8 +4348,11 @@ fn karn_announces_each_hybrid_symbol_before_paying() {
         );
         if reduction {
             let source = s.game().permanent_object(geist).unwrap();
-            s.game_mut().state[source].statics =
-                vec![StaticAbility::SpellsCostLessMana(ManaCost::parse("{1}"))];
+            s.game_mut().state[source].statics = vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate::default()),
+                ManaCost::parse("{1}"),
+            )
+            .into()];
         }
         s.set_player_mana_pool(0, pool);
         cast_card(&mut s, karn);
@@ -4853,7 +4855,7 @@ fn twinned_vision_flashback_hybrid_is_announced_before_colored_reduction() {
         inspect::top_spell,
         play::{cast_card, castable, select_card},
     };
-    use managym::state::{card::StaticAbility, mana::ManaCost, player::ManaPayment};
+    use managym::state::{mana::ManaCost, player::ManaPayment};
     let mut s =
         five_color_unfunded_setup(&["Twinned Vision", "Gray Ogre", "Geist of Saint Thalia"]);
     let vision = plant_in_graveyard(&mut s, 0, "Twinned Vision");
@@ -4864,8 +4866,11 @@ fn twinned_vision_flashback_hybrid_is_announced_before_colored_reduction() {
 
     let reducer = s.force_permanent_on_battlefield(0, "Geist of Saint Thalia");
     let reducer = s.game().permanent_object(reducer).unwrap();
-    s.game_mut().state[reducer].statics =
-        vec![StaticAbility::SpellsCostLessMana(ManaCost::parse("{U}"))];
+    s.game_mut().state[reducer].statics = vec![CostModification::reduce(
+        CostSubject::spells(CardPredicate::default()),
+        ManaCost::parse("{U}"),
+    )
+    .into()];
     assert!(castable(&mut s, vision));
     cast_card(&mut s, vision);
     select_card(&mut s, discard);

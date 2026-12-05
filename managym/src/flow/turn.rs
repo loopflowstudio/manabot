@@ -256,6 +256,7 @@ impl PlayerTurnHistory {
             TurnCount::LifeGained => self.life_gained,
             TurnCount::LifeLost => self.life_lost,
             TurnCount::LoyaltyActivations => self.loyalty_abilities_activated,
+            TurnCount::EquipActivations => self.equip_abilities_activated,
             TurnCount::CardsDiscarded => self.cards_discarded,
             TurnCount::CardsFromLibraryToGraveyard => self.cards_from_library_to_graveyard,
             TurnCount::CreaturesDied => self.creatures_died,

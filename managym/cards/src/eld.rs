@@ -11,6 +11,7 @@ use managym_state::{
         CardType, CardTypes, EntryChoiceKind, Keyword, Keywords, PrintedCharacteristics,
         ReplacementEffect, StaticAbility, StaticContinuous, StaticScope,
     },
+    cost_modification::{CostModification, CostSubject},
     effect::Modification,
     mana::{Mana, ManaCost},
     payment::How,
@@ -53,13 +54,15 @@ fn embercleave() -> CardDefinition {
             subtypes: vec!["Equipment".into()],
             keywords: Keywords::of(&[Keyword::Flash]),
             statics: vec![
-                StaticAbility::costs_less(
+                CostModification::reduce(
+                    CostSubject::This,
                     ObjectSelector::each_you_control(CardPredicate {
                         attacking: true,
                         ..CardPredicate::creature()
                     })
                     .count(),
-                ),
+                )
+                .into(),
                 StaticAbility::continuous(
                     StaticScope::Attached,
                     None,
@@ -202,11 +205,13 @@ fn the_great_henge() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{7}{G}{G}")),
             types: CardTypes::new([CardType::Artifact]),
             supertypes: vec!["Legendary".into()],
-            statics: vec![StaticAbility::costs_less(
+            statics: vec![CostModification::reduce(
+                CostSubject::This,
                 ObjectSelector::each_you_control(creature())
                     .property(ObjectProperty::Power, Aggregate::Max)
                     .non_negative(),
-            )],
+            )
+            .into()],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::add_mana(Mana::parse("GG")), Effect::gain_life(2)],

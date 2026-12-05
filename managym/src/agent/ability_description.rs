@@ -791,6 +791,10 @@ fn this_turn_at_least_text(
             "{subject} activated {}",
             amount("a loyalty ability", "loyalty abilities")
         ),
+        TurnCount::EquipActivations => format!(
+            "{subject} activated {}",
+            amount("an equip ability", "equip abilities")
+        ),
         TurnCount::CardsDiscarded => {
             format!("{subject} discarded {}", amount("a card", "cards"))
         }
@@ -2055,6 +2059,7 @@ fn turn_history_description(
         TurnCount::LifeLost => by_player("life lost"),
         TurnCount::DamageTaken => format!("damage dealt {when} to {prefix}{player}"),
         TurnCount::LoyaltyActivations => by_player("loyalty abilities activated"),
+        TurnCount::EquipActivations => by_player("equip abilities activated"),
         TurnCount::CardsDiscarded => by_player("the number of cards discarded"),
         TurnCount::PlusOneCountersPutOnCreatures => {
             by_player("the number of +1/+1 counters put on creatures")
