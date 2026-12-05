@@ -207,6 +207,44 @@ reports `calls` / `states` / `triggers_found` per checkpoint at sizes 4, 8, 16:
 
 No new card shows per-rollout superlinear payment or trigger work.
 
+### After Slice 10 — `optimize` for FIN search replies
+
+Candidate `cf865c2872` and its merge base with `origin/main`, `4668922a96`,
+ran on the same M4 Max with rustc 1.98.1. Both used workspace-default
+`cargo build --release --locked --manifest-path managym/Cargo.toml --example bench_steps --example bench_search`.
+Each executable ran once with its default inputs under `/usr/bin/time -l`.
+Prior runs placed expected peak RSS below 64 MiB per executable. This run
+peaked at 37 MiB, rounded up.
+
+| Benchmark | Base instructions | Candidate instructions | Change | Matching behavior |
+|---|---:|---:|---:|---|
+| `bench_steps` | 35,687,090,109 | 35,871,529,293 | +0.52% | 512 games, 115,897 steps, zero capped, digest `3012881727928954212` |
+| `bench_search` | 665,807,527,833 | 666,972,429,681 | +0.17% | 40 decisions per seed, zero cap hits. Digests in seed order 1–3 are `16887867001761502607`, `4762082723140902459`, `5016026495055840944` |
+
+All three full BLAKE3 score digests, action-count sequences and simulation
+counts matched across builds. Both instruction deltas are below the 2% gate.
+
+The candidate's benchmark-feature `bench_states` ran all five recipes above
+with all default layers and `--sizes 4,8,16`. Its 279 rows yielded digest
+`1b2ad021f4bd806f68622faee01b3f5772ca707bac70878c128fd8fa00c6ef69`.
+Each triple below follows that size order.
+
+| FIN board and checkpoint | Work per decision or search reply | Effect of doubling the size |
+|---|---|---|
+| Vivi, priority and mana combination | Priority payment calls 7 / 0 / 0. Combination search simulations 20 / 36 / 68. | Each point of power adds one two-color split. |
+| Y'shtola and Genji, blink target | Search examined 1,224 / 3,528 / 11,608 trigger sources across 24 / 40 / 72 simulations. | Whole-reply work grew 2.88× then 3.29×. Sources per simulation were 51 / 88 / 161. |
+| Balthier and Fran, crew and attack | Crew search built 19 / 17 / 17 boards. Attack search built 56 / 88 / 152 boards at eight simulations each. | Attack board builds grew by eight per added Vehicle. The recipe crews one Vehicle while the pool of eligible Vehicles and creatures grows. |
+| Cargo Ship and Freya, priority | Search made 142 / 432 / 1,375 payment calls across 32 / 48 / 80 simulations. Maximum calls per payment plan stayed at 10. | Whole-reply calls grew 3.04× then 3.18×. Calls per simulation were 4.4 / 9.0 / 17.2. The equip checkpoint took 60 / 99 / 58 calls. |
+| Blitzball and A Realm Reborn, postcombat | Action enumeration took 76 / 112 / 168 payment calls. Search took 9,174 / 15,589 / 36,631 calls at 28 simulations each. | Search grew 1.70× then 2.35×. Size 4 to 16 was 3.99× overall. Extra search-only measurements at 6 and 12 gave 13,810 and 24,126 calls. |
+
+**Scope for `engine-measure`.** Measure Y'shtola's blink-target trigger scans
+and Cargo Ship/Freya's priority payment calls. Both complete replies grew
+over ninefold for a fourfold increase in size. For Blitzball, isolate the
+8-to-16 postcombat payment-call growth with its fixed simulation count.
+The measurements establish costs for these checkpoints. Attribution to the
+FIN mechanics remains open. Existing engine-wide search or payment costs
+belong in `engine-performance` Tasks.
+
 ## Engine measure (2026-12-05)
 
 Same host, method and base as card-perf. Each first-parent commit was built from

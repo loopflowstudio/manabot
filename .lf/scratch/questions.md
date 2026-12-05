@@ -1977,3 +1977,10 @@ keep the shared decision history from main. FIN's own build decisions are in
 Keep the active FIN plan pointer, review page pairs, and tour at their existing
 paths. Keep main's MTG-296 QA, targeting tests, documentation, and decision
 notes. MTG-296's plan, review pages, and tour remain in main history.
+
+## MTG-711 card-perf after Slice 10
+
+Use the current merge base with `origin/main` (`4668922a96`) for the release
+comparison. Use the five existing FIN recipes at their planned sizes. Read
+search counters per complete reply and record simulation counts beside them
+to show how much of the growth comes from offering more choices.
