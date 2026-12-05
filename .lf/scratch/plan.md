@@ -78,4 +78,4 @@ Built concept review at `7c935a14e6` (after compress and Pass 4) found nothing t
 3. **Dropped at ship-review pass 1:** the fallback names the enclosing ability and has no `FrameCompletion::Spell` arm (no card reaches it); candidate focus (`object_focus`, `AssignCombatDamage`, `PartitionPiles`) is unchecked but offered to the chooser and asserted by the Elemental sweep.
 4. **Note:** `suspended_decision_action_space` derives the chooser from `decision_controller` before publication while later readers use `space.player`. They agree by construction; the player-control witness checks both seats.
 
-Left to CI on PR #799: the full suites and release Engine Budget at this head.
+Verified on PR #799 (`ff3906f2a4`, CI run `47572018298`): all 19 CI jobs including `Rust Tests`, `Integration (model)`, `Integration (sim)`, and `Engine Budget` passed. In `Release packages` (`47572018248`), 3 of 4 matrix packages passed and `package (3.12, ubuntu-latest, x86_64)` hit a transient GitHub API 5xx in `astral-sh/setup-uv` (re-run on delivery).

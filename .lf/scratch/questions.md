@@ -108,3 +108,9 @@ Plan review (concept-review, before code):
 16. Keep the Voice of All color-prompt check local to the two unplaced
     token copies. Other entry prompts can focus a visible card.
     The focused Scene test passed both entrant orders and both color orders.
+
+17. **Ship-review pass 2 (headless, PR #799 run `47572018298` at `ff3906f2a4` → advance to delivery).**
+    - Zero engine source bytes changed since pass 1 (`git diff 039b306943..HEAD -- managym/src managym/state managym/cards/src` is empty). Pass 4 (`035522e980`) and compress (`f896fd83a1`) repaired all four CI failures; concept review pass 2 (`a558c30a01`) confirmed one focus owner with no blockers; QA pass 2 (`0901129406`) walked the two-activation Boiling Rock Rioter scenario end-to-end and recorded the setup in `.lf/qa/engine.md`.
+    - Full CI run `47572018298` on `ff3906f2a4` passed all 19 jobs (`Tests Result`, `Rust Tests`, `Integration (model)`, `Integration (sim)`, `Engine Budget`, etc.). `Engine Budget` passed (`steps throughput` 28,982.3/s vs 29,981.0/s ref = -3.3%, slightly ahead of `main`'s -3.9%; `search total` 74.991 s vs 71.869 s = +4.3%; `search worst reply` 1.757 s vs 1.706 s = +3.0%; all 6 digests identical).
+    - `Release packages` run `47572018248` passed `preflight` and 3 of 4 package cells; `package (3.12, ubuntu-latest, x86_64)` failed in 7 s on a transient GitHub API 5xx in `astral-sh/setup-uv`, which delivery's publish/re-run will clear.
+    - No new follow-up Tasks needed (`MTG-789` remains unstarted in `engine` wave; remaining notes dropped). Open questions Q1 and Q2 stay on `ship-review.page.html`.

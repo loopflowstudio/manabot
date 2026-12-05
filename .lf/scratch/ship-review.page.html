@@ -1,22 +1,27 @@
 <h1>MTG-631 ship review: Keep pending abilities observable and resolvable after their source or target leaves its zone</h1>
 
-<p><strong>Status (headless ship-review pass 1 &rarr; iterate back to build).</strong>
-The core engine work for <strong>MTG-631</strong> (absorbing child Tasks <strong>MTG-359</strong>, <strong>MTG-354</strong>, and <strong>MTG-387</strong>) is built, concept-reviewed (<code>31d58bedb9</code>), compressed (<code>039b306943</code>), QA&rsquo;d across 40,671 seeded decisions (<code>049c67254e</code>), and published in
+<p><strong>Status (headless ship-review pass 2 &rarr; advance to delivery).</strong>
+<strong>MTG-631</strong> (absorbing child Tasks <strong>MTG-359</strong>, <strong>MTG-354</strong>, and <strong>MTG-387</strong> in the <code>engine</code> wave, to complete after merge) is ready to deliver on
 <a href="https://github.com/loopflowstudio/manabot/pull/799">PR #799</a>.
-<code>Engine Budget</code> passed with all six benchmark digests unchanged. However, CI run
+Pass 1 (<code>6f912b207c</code>) iterated back to build because CI run
 <a href="https://github.com/loopflowstudio/manabot/actions/runs/47568481830">47568481830</a>
-on <code>caa00be892</code> surfaced <strong>four failing tests across three required jobs</strong>
-(<code>Rust Tests</code> &times; 2, <code>Integration (sim)</code> &times; 1, <code>Integration (model)</code> &times; 1), all caused by the new focus contract on unplaced token entrants and departed sources. Because <code>deliver</code> goes straight to <code>reflect &rarr; land</code> without a repair step, this pass iterates back to build to fix those four failures and record the moved conformance receipt. Follow-up focus-ID unification is filed as <strong>MTG-789</strong> (<code>engine</code> wave).</p>
+failed four tests under the new focus contract. Pass 4 (<code>035522e980</code>) and compress (<code>f896fd83a1</code>) repaired all four without modifying engine code; concept review pass 2 (<code>a558c30a01</code>) confirmed <code>VisibleObjects</code> is the single owner of focus visibility; QA pass 2 (<code>0901129406</code>) walked the two-activation <em>Boiling Rock Rioter</em> scenario end-to-end; and full CI run
+<a href="https://github.com/loopflowstudio/manabot/actions/runs/47572018298">47572018298</a>
+on <code>ff3906f2a4</code> is <strong>green across all CI jobs</strong> (including <code>Rust Tests</code>, <code>Integration (model)</code>, <code>Integration (sim)</code>, and <code>Engine Budget</code>).
+In <code>Release packages</code> run
+<a href="https://github.com/loopflowstudio/manabot/actions/runs/47572018248">47572018248</a>,
+<code>preflight</code> and three of four matrix packages passed while <code>package (3.12, ubuntu-latest, x86_64)</code> hit a 7-second transient GitHub API 5xx inside <code>astral-sh/setup-uv</code>; delivery&rsquo;s publish/re-run clears it.
+Grouped follow-up focus-ID unification remains filed as <strong>MTG-789</strong> (<code>engine</code> wave, unstarted).</p>
 
 <h2>What changes for the person</h2>
 
 <ul>
   <li><strong>Visible focus after source departure (<code>MTG-359</code>):</strong>
-  <code>ActionSpace.focus</code> and source-backed <code>ActionOption.focus</code> never emit a hidden or unmatched <code>PublicId</code>. While the chooser can see the source, focus keeps naming the source (including face-down aliases). Once the source leaves view (sacrificed Food token, departed manifest, hidden-zone card, or delayed trigger whose spell went to the graveyard), focus names the innermost resolving ability&rsquo;s own stack row (CR 113.7a: an ability exists independently of its source), or is empty off-stack. Unplaced token entrants emit empty focus instead of an unmatched ID that the v11 policy encoder (the row-based policy input format) mapped to <code>-1</code>.</li>
+  <code>ActionSpace.focus</code> and source-backed <code>ActionOption.focus</code> never emit a hidden or unmatched <code>PublicId</code>. While the chooser can see the source, focus keeps naming the source (including face-down aliases). Once the source leaves view (sacrificed Food token, departed manifest, hidden-zone card, or delayed trigger whose spell went to the graveyard), focus names the innermost resolving ability&rsquo;s own stack row (CR 113.7a: an ability exists independently of its source), or is empty off-stack. Unplaced token entrants emit empty focus instead of an unmatched ID that the <em>v11</em> policy encoder (the row-based policy input format) mapped to <code>-1</code>.</li>
   <li><strong>Departed-source copy, face, token, and mana-value LKI (<code>MTG-354</code>):</strong>
   <em>LKI</em> (last known information, CR 608.2h) now captures copiable values alongside effective battlefield facts before any member of a simultaneous departure batch commits (CR 603.10a), preserving copy exceptions even when an earlier batch member ends the copy effect. <code>Game::object_mana_value</code> is total over live, entering, and departed <code>ObjectId</code>s (one zone appearance, distinct from physical <code>CardId</code>), handling transformed front-face mana values (CR 712.8e), melded pairs (CR 712.8g), face-down 0 (CR 708.2), announced X on departed spells (CR 202.3e), and retained printings without panicking.</li>
   <li><strong>Departed graveyard targets (<code>MTG-387</code>):</strong>
-  Directed tests on <em>Boiling Rock Rioter</em> verify both viewers across <code>Observation</code>, v11 relations, and <em>Scene</em> (the graph-based policy observation format): when a top activation exiles a shared graveyard target, the remaining stack activation drops its live target join (<code>reference = 0</code> in v11, anonymous node in Scene) while keeping its rules target and fizzling under CR 608.2b.</li>
+  Directed tests on <em>Boiling Rock Rioter</em> verify both viewers across <code>Observation</code>, v11 relations, and <em>Scene</em> (the graph-based policy observation format): when a top activation exiles a shared graveyard target, the remaining stack activation drops its live target join (<code>reference = 0</code> in v11, anonymous node in Scene) while keeping its exact rules target and fizzling under CR 608.2b.</li>
 </ul>
 
 <p><strong>Real QA diff against merge base <code>7ecaa35f17</code> (160 games, 40,671 decisions, debug build):</strong>
@@ -31,6 +36,16 @@ elemental-world-v2/0/36  Learn, stack 1
 A11 &mdash; Select C37 (Swamp). Native description: Select Swamp.
 A12 &mdash; Decline / finish the offered choice S1.</pre>
 
+<p><strong>Pass 2 directed Rioter walk (<code>managym.Env</code>, debug build, <code>skip_trivial</code> on &mdash; native forced-decision skipping):</strong>
+With a spare Ally payer and second graveyard Ogre keeping priority live after the top activation resolves, both viewers&rsquo; <code>stack_objects[].targets</code> drop from <code>[[53], [53]]</code> to <code>[[]]</code>, LLM text renders the expired target cleanly, and passing fizzles the second activation with one exile link:</p>
+
+<pre>S1: &hellip; Exile target card from a graveyard with this; targets clause 1: C8 (Gray Ogre).
+S2: &hellip; Exile target card from a graveyard with this; targets clause 1: C8 (Gray Ogre).
+&gt;&gt; Pass priority
+S1: &hellip; Exile target card from a graveyard with this; targets clause 1: unavailable or expired object.
+Legal actions: A0 &mdash; Activate ability of P1 (Boiling Rock Rioter); A1 &mdash; Pass priority.
+&gt;&gt; Pass priority   &rarr; stack empty; C8 in exile once, opponent's Ogre C9 still in its graveyard</pre>
+
 <p><strong>One-line local witness command:</strong></p>
 <pre>CARGO_BUILD_JOBS=1 cargo test --manifest-path managym/Cargo.toml -p managym-engine --lib \
   -- --test-threads=1 pending_ability_focus departed_copy_with_exception departed_spell_keeps \
@@ -38,6 +53,34 @@ A12 &mdash; Decline / finish the offered choice S1.</pre>
   heuristic_builtin_steps_retain_live_event_parity scene_boiling_rock_rioter_departed_graveyard_target &amp;&amp; \
 CARGO_BUILD_JOBS=1 cargo test --manifest-path managym/Cargo.toml -p managym-cards --test tla \
   boiling_rock_rioter_departed_graveyard_target</pre>
+
+<h2>Pass 1 &rarr; Pass 2 closure (CI repairs without engine changes)</h2>
+
+<p>Zero engine source bytes changed between pass 1 and pass 2 (<code>git diff 039b306943..HEAD -- managym/src managym/state managym/cards/src</code> is empty). All four failures from pass 1&rsquo;s CI run were repaired and passed in run <a href="https://github.com/loopflowstudio/manabot/actions/runs/47572018298">47572018298</a>:</p>
+
+<table>
+  <tr><th>Pass 1 failure</th><th>Repair in <code>035522e980</code> / <code>f896fd83a1</code></th><th>CI run <code>47572018298</code></th></tr>
+  <tr>
+    <td><code>lea::cr_707_8a_token_created_as_clone_cannot_acquire_a_second_face_at_entry</code></td>
+    <td><code>managym/cards/tests/cards/lea.rs</code> now asserts <code>s.action_space().focus.is_empty()</code> for the unplaced Clone token entrant while keeping the second-face check.</td>
+    <td><code>Rust Tests</code> PASS</td>
+  </tr>
+  <tr>
+    <td><code>test_entry_order_bindings_commit_both_copies_together</code></td>
+    <td><code>tests/model/test_scene_permanent_choices.py</code> asserts empty raw focus for the two unplaced <em>Voice of All</em> token copies via shared <code>color_prompt</code> while keeping distinct Scene <code>zone == 0</code> bindings and verifying both protection colors.</td>
+    <td><code>Integration (model)</code> PASS</td>
+  </tr>
+  <tr>
+    <td><code>semantic_conformance_tests::frozen_elemental_163</code></td>
+    <td>Added named receipt <code>conformance/semantic-kernel-w17-v6/evidence-pending-ability-focus.json</code> beside untouched <code>evidence-fin-1-core-prepared-phase-in.json</code>; updated <code>semantic_conformance_tests.rs</code> and <code>conformance/README.md</code>. All 2,810 commands and terminal state hashes match; only <code>elemental-163</code> command 76 moved (Eyetwitch 11 &rarr; Learn stack ability 146; trace hash <code data-no-check>39201c07</code> &rarr; <code data-no-check>72b0ec49</code>).</td>
+    <td><code>Rust Tests</code> PASS</td>
+  </tr>
+  <tr>
+    <td><code>test_restored_retarget_assignment_binds_viewer_frames</code></td>
+    <td><code>tests/semantic/test_text_observation.py</code> asserts <code>obs.action_space.focus == [ability.stack_object_id]</code> for <em>Teach by Example</em>&rsquo;s delayed trigger and pins updated <code>frame_hash</code> (<code data-no-check>fbc61b26</code> &rarr; <code data-no-check>eb558b8d</code>).</td>
+    <td><code>Integration (sim)</code> PASS</td>
+  </tr>
+</table>
 
 <h2>How it works</h2>
 
@@ -81,14 +124,14 @@ CARGO_BUILD_JOBS=1 cargo test --manifest-path managym/Cargo.toml -p managym-card
 
 <h2>Engine performance impact (<code>Engine Budget</code>)</h2>
 
-<p>CI job <a href="https://github.com/loopflowstudio/manabot/actions/runs/47568481830/job/145825674360">Engine Budget</a>
-passed on <code>caa00be892</code> against reference <code>142f2748d</code> (GitHub-hosted <code>ubuntu-24.04</code>, 4 vCPU, release, 10% tolerance) with <strong>all six benchmark digests identical</strong>. Comparing against <code>main</code> (<code>7ecaa35f17</code>, PR #787 run <a href="https://github.com/loopflowstudio/manabot/actions/runs/47562718222">47562718222</a>) shows the ~3.8% gap to <code>142f2748d</code> was already present on <code>main</code> (tracked in <strong>MTG-776</strong>); MTG-631 adds no measurable regression:</p>
+<p>CI job <a href="https://github.com/loopflowstudio/manabot/actions/runs/47572018298/job/145836950564">Engine Budget</a>
+passed on <code>ff3906f2a4</code> against reference <code>142f2748d</code> (GitHub-hosted <code>ubuntu-24.04</code>, Intel Xeon 6975P-C 4 vCPU, release, 10% tolerance) with <strong>all six benchmark digests identical</strong> (zero trajectory shift). Comparing against <code>main</code> (<code>7ecaa35f17</code>, PR #787 run <a href="https://github.com/loopflowstudio/manabot/actions/runs/47562718222">47562718222</a>, pre-existing gap tracked in <strong>MTG-776</strong>, <code>engine</code> wave) shows MTG-631 adds no measurable regression; <code>steps throughput</code> is slightly ahead of <code>main</code> and <code>search</code> sits within ~1% shared-runner variance of both <code>main</code> and pass 1&rsquo;s identical engine bytes:</p>
 
 <table>
-  <tr><th>Metric</th><th>Ref <code>142f2748d</code> (this run)</th><th>PR #799 (<code>caa00be892</code>)</th><th>Delta vs ref</th><th><code>main</code> PR #787 delta vs ref</th><th>Result</th></tr>
-  <tr><td><code>steps throughput</code> (512 games, 115,897 steps)</td><td>30,341.1 / s</td><td>29,188.6 / s</td><td>&minus;3.8%</td><td>&minus;3.9%</td><td>PASS</td></tr>
-  <tr><td><code>search total</code> (seeds 1&ndash;3)</td><td>71.554 s</td><td>74.254 s</td><td>+3.8%</td><td>+2.9%</td><td>PASS</td></tr>
-  <tr><td><code>search worst reply</code></td><td>1.693 s</td><td>1.745 s</td><td>+3.1%</td><td>+2.2%</td><td>PASS</td></tr>
+  <tr><th>Metric</th><th>Ref <code>142f2748d</code> (this run)</th><th>PR #799 (<code>ff3906f2a4</code>)</th><th>Delta vs ref</th><th><code>main</code> PR #787 delta vs ref</th><th>Result</th></tr>
+  <tr><td><code>steps throughput</code> (512 games, 115,897 steps)</td><td>29,981.0 / s</td><td>28,982.3 / s</td><td>&minus;3.3%</td><td>&minus;3.9%</td><td>PASS</td></tr>
+  <tr><td><code>search total</code> (seeds 1&ndash;3)</td><td>71.869 s</td><td>74.991 s</td><td>+4.3%</td><td>+2.9%</td><td>PASS</td></tr>
+  <tr><td><code>search worst reply</code></td><td>1.706 s</td><td>1.757 s</td><td>+3.0%</td><td>+2.2%</td><td>PASS</td></tr>
   <tr><td><code>bench_steps</code> digest</td><td><code data-no-check>3012881727928954212</code></td><td><code data-no-check>3012881727928954212</code></td><td>unchanged</td><td>unchanged</td><td>PASS</td></tr>
   <tr><td><code>bench_search</code> seeds 1 / 2 / 3 digests</td><td colspan="2">All 3 identical (<code data-no-check>16887867001761502607</code>, <code data-no-check>4762082723140902459</code>, <code data-no-check>5016026495055840944</code>)</td><td>unchanged</td><td>unchanged</td><td>PASS</td></tr>
 </table>
@@ -96,51 +139,20 @@ passed on <code>caa00be892</code> against reference <code>142f2748d</code> (GitH
 <p><strong>Hot-path &amp; allocation check:</strong>
 <code>VisibleObjects</code> holds five lazy stack <code>OnceCell</code>s (zero heap allocation unless a hidden zone is inspected); <code>resolving_abilities()</code> runs only when <code>focus_id</code> misses; <code>snapshot_departing_permanent</code> reuses the <code>copiable_object</code> already materialized for battlefield facts (removing a second call in <code>retire_permanent</code>); non-departing trigger snapshots still skip <code>retain_copiable_values</code>; and <code>object_mana_value</code> leaves its live-object path untouched.</p>
 
-<h2>CI pass-1 failures requiring a build pass</h2>
-
-<p>Everything else on PR #799 is green (<code>Protocol v1 Conformance</code>, <code>Semantic Kernel Conformance</code>, <code>Python Unit Tests</code>, <code>Academy UI</code>, <code>Academy Integration</code>, <code>Clean-machine Play</code>, <code>Engine Budget</code>, <code>training</code>, <code>evaluation</code>, <code>evaluation-long</code>, <code>experiment</code>, and <code>Release packages</code> builds). Four tests across three jobs failed, all from the intentional MTG-359 focus rules:</p>
-
-<table>
-  <tr><th>CI Job</th><th>Failing test</th><th>Cause</th><th>Repair in next build pass</th></tr>
-  <tr>
-    <td><code>Rust Tests</code></td>
-    <td><code>managym-cards::h_l lea::cr_707_8a_token_created_as_clone_cannot_acquire_a_second_face_at_entry</code> (<code>lea.rs:616</code>)</td>
-    <td>Asserted <code>focus == [token.id]</code> on <code>EnterAsCopy</code> for an unplaced Clone token created by <em>Clone Legion</em>; unplaced entrants now emit <code>[]</code>.</td>
-    <td>Assert <code>focus.is_empty()</code> for the unplaced entrant (matching <code>pending_ability_focus_does_not_name_an_unplaced_token_entrant</code>).</td>
-  </tr>
-  <tr>
-    <td><code>Integration (model)</code></td>
-    <td><code>tests/model/test_scene_permanent_choices.py::test_entry_order_bindings_commit_both_copies_together</code> (lines 521, 548&ndash;551)</td>
-    <td>Unpacked <code>(entrant,) = native[action].focus</code> on <code>OrderEntryChoices</code> and asserted <code>[[entrants[1 - first]]] * 5</code> on <code>ChooseColor</code> for two unplaced <em>Voice of All</em> token copies (<em>Rite of Replication</em> + <em>Doubling Season</em>). Scene still binds two distinct <code>zone == 0</code> nodes; raw v11 focus is now <code>[]</code>.</td>
-    <td>Assert empty raw <code>native[action].focus</code> for the unplaced entrants and verify both copies&rsquo; resulting protection colors without unpacking unmatched raw IDs.</td>
-  </tr>
-  <tr>
-    <td><code>Rust Tests</code></td>
-    <td><code>managym::semantic_conformance_tests::frozen_elemental_163</code> (<code>semantic_conformance_tests.rs:75</code>)</td>
-    <td>13 of 14 frozen cases kept identical <code>trace_sha256</code> and <code>final_state_hash</code>. <code>elemental-163</code> kept identical <code>final_state_hash</code> (<code data-no-check>v42:65421d15c5a50c3e53bc7e8eebc21ca0360087cee0980ec84aea014419437948</code>) and <code>outcome: terminal</code>, while <code>trace_sha256</code> moved (<code data-no-check>39201c0748f3857b52c9cc0c22d940e5a4e5d87f20e102718a8620f22925b13e</code> &rarr; <code data-no-check>72b0ec493bcd89a8611af89cbe92b0b6ee45ae867a3a037613409689ec381003</code>) at a departed-source focus checkpoint.</td>
-    <td>Confirm the moved checkpoint in <code>elemental-163</code> is only departed-source focus, record a new semantic conformance receipt (preserving <code>evidence-fin-1-core-prepared-phase-in.json</code> as frozen history), and update <code>semantic_conformance_tests.rs</code> and <code>conformance/README.md</code>.</td>
-  </tr>
-  <tr>
-    <td><code>Integration (sim)</code></td>
-    <td><code>tests/semantic/test_text_observation.py::test_restored_retarget_assignment_binds_viewer_frames</code> (line 3522)</td>
-    <td><em>Teach by Example</em> resolves into the graveyard, then its delayed trigger pauses at <code>Decision::Retarget</code>. <code>retained["frame_hash"]</code> (<code>native-decision-context-v1</code>) moved (<code data-no-check>fbc61b2608649eafe8d3c1638290993beb780dd602f5c700a54ad83c188fa9e6</code> &rarr; <code data-no-check>eb558b8d3455da8204b5a1b3824ce5ea194e106565909a60fd0ea485ac1424b9</code>) because <code>action_space.focus</code> and <code>Decline</code>&rsquo;s focus switched from the graveyard card to the resolving delayed trigger.</td>
-    <td>Verify that only the departed-source focus fields moved in <code>retained</code> and update the pinned <code>frame_hash</code> with a note.</td>
-  </tr>
-</table>
-
 <h2>Trade-offs &amp; security</h2>
 
 <ul>
-  <li><strong>Settled default &mdash; fallback-only resolving-ability focus:</strong> Keeping live-source focus IDs unchanged preserves <code>managym/AGENTS.md</code>&rsquo;s resolution-payment contract, existing heuristic lookups, and 13 of 14 frozen semantic conformance traces. The alternative (naming the resolving ability row on every resolving decision, matching Scene&rsquo;s <code>Ability</code> edge) is a policy-input break split out to <strong>MTG-789</strong>.</li>
+  <li><strong>Settled default &mdash; fallback-only resolving-ability focus:</strong> Keeping live-source focus IDs unchanged preserves <code>managym/AGENTS.md</code>&rsquo;s resolution-payment contract, existing heuristic lookups, and 13 of 14 frozen semantic conformance traces. The alternative (naming the resolving ability row on every resolving decision, matching Scene&rsquo;s <code>Ability</code> edge) is a policy-input break split out to <strong>MTG-789</strong> (<code>engine</code> wave).</li>
   <li><strong>Settled default &mdash; empty focus for unplaced token entrants:</strong> v11 has no observation row for an unplaced token, so emitting its allocated <code>PublicId</code> produced <code>-1</code> in <code>action_focus</code>. Emitting <code>[]</code> keeps v11 valid while Scene continues to expose distinct <code>zone == 0</code> entrant nodes.</li>
   <li><strong>Settled default &mdash; unchanged <code>ObjectLki</code>, hash v42, and <code>target_mana_value</code>:</strong> No public Python API (<code>managym/__init__.pyi</code>, <code>tests/public_api.json</code>), protocol schema, v11 width, or state hash contract version changed. <code>target_mana_value</code> stays untouched because departed targets are rejected before it runs.</li>
+  <li><strong>Settled default &mdash; new named semantic conformance receipt:</strong> <code>evidence-pending-ability-focus.json</code> sits beside the untouched historical <code>evidence-fin-1-core-prepared-phase-in.json</code> so frozen evidence keeps its bytes while <code>semantic_conformance_tests.rs</code> pins the single moved checkpoint.</li>
   <li><strong>Security &amp; viewer privacy:</strong> In-process engine and observation projection only (no network, auth, secrets, or untrusted input; <code>lf security-review</code> not needed). Routing focus through <code>VisibleObjects::reference</code> closes a latent privacy leak where a source moved to a hidden zone (opponent&rsquo;s hand, library, face-down exile) could emit its <code>PublicId</code> in focus.</li>
 </ul>
 
 <h2>Outside findings</h2>
 
 <lf-component name="decision" id="f1" title="1. Unify resolving-ability focus (questions.md 5) and raw action_focus IDs" recommendation="File Task">
-  <p><strong>Filed as MTG-789 (<code>engine</code> wave).</strong> Two cleanups share the same policy-input and observation-digest boundary: (a) deciding whether v11 should list the resolving ability row beside the source on every mid-resolution decision (matching Scene&rsquo;s <code>Ability</code> edge), and (b) routing <code>ChooseTrigger</code> and <code>OrderReplacement</code> options in <code>Observation::action_focus</code> through <code>VisibleObjects::focus_id</code> (object ID) instead of <code>VisibleObjects::reference(source).object</code> (permanent ID; both already index the same v11 row).</p>
+  <p><strong>Filed as MTG-789 (<code>engine</code> wave, unstarted).</strong> Two cleanups share the same policy-input and observation-digest boundary: (a) deciding whether v11 should list the resolving ability row beside the source on every mid-resolution decision (matching Scene&rsquo;s <code>Ability</code> edge), and (b) routing <code>ChooseTrigger</code> and <code>OrderReplacement</code> options in <code>Observation::action_focus</code> through <code>VisibleObjects::focus_id</code> (object ID) instead of <code>VisibleObjects::reference(source).object</code> (permanent ID; both already index the same v11 row).</p>
 </lf-component>
 
 <lf-component name="decision" id="f2" title="2. Fallback names enclosing ability; a resolving spell gets none" recommendation="Drop">
@@ -148,23 +160,27 @@ passed on <code>caa00be892</code> against reference <code>142f2748d</code> (GitH
 </lf-component>
 
 <lf-component name="decision" id="f3" title="3. Invisible entrant empties focus instead of falling back to the frame source" recommendation="Drop">
-  <p>In <code>managym/src/flow/decision.rs</code>, <code>question.object.map(entry_focus).unwrap_or_else(source_focus)</code> leaves an unplaced token entrant with empty focus even when a resolving ability created it. Before this change the encoder turned the unmatched ID into <code>-1</code>; falling back to the creating ability is new behavior rather than a bug fix.</p>
+  <p>In <code>managym/src/flow/decision.rs</code>, <code>question.object.map(entry_focus).unwrap_or_else(source_focus)</code> leaves an unplaced token entrant with empty focus even when a resolving ability created it. Before this change the encoder turned the unmatched ID into <code>-1</code>; falling back to the creating ability is new behavior and belongs with <strong>MTG-789</strong> if revisited (open as Q1 below).</p>
 </lf-component>
 
 <lf-component name="decision" id="f4" title="4. Candidate focus stays unchecked" recommendation="Drop">
   <p><code>object_focus</code>, <code>AssignCombatDamage</code>, and <code>PartitionPiles</code> call <code>observed_object_id</code> directly on candidates offered to the chooser (visible by construction and verified by both the Elemental sweep and 40,671 QA decisions).</p>
 </lf-component>
 
+<lf-component name="decision" id="f5" title="5. Chooser identity is derived twice across action-space publication" recommendation="Drop">
+  <p><code>suspended_decision_action_space</code> builds its <code>VisibleObjects</code> view from <code>decision_controller(decision.player())</code> before publication while later readers use <code>space.player</code>. They agree by construction, verified by the player-control witness across both seats; threading the view through <code>action_space()</code> adds signature churn for no caller that needs it.</p>
+</lf-component>
+
 <h2>Open questions for human review</h2>
 
 <div data-choice="q1" data-label="1. Unplaced token entrant focus in raw Observation">
-  <p><strong>1.</strong> Two existing tests (<code>lea::cr_707_8a_token_created_as_clone_cannot_acquire_a_second_face_at_entry</code> and <code>test_entry_order_bindings_commit_both_copies_together</code>) read an unplaced token entrant&rsquo;s <code>PublicId</code> from raw <code>action_space.focus</code> / <code>action.focus</code> even though v11 has no row for it (mapping it to <code>-1</code>). The next build pass will keep empty focus <code>[]</code> for unplaced entrants and update those two tests to match the documented contract, unless you prefer a different representation for unplaced entrants in v11.</p>
-  <button data-value="keep-empty">Keep empty focus [] for unplaced entrants and update both tests (taken)</button>
-  <button data-value="expose-entrant">Keep raw entrant PublicId or add an entrant row to v11</button>
+  <p><strong>1.</strong> Unplaced token entrants now emit empty focus <code>[]</code> in raw <code>Observation</code> (and Pass 4 updated <code>lea.rs</code> and <code>test_scene_permanent_choices.py</code> to assert this while Scene keeps distinct <code>zone == 0</code> entrant nodes). Practical cost of changing: adding a v11 entrant row widens policy input and requires a checkpoint-breaking layout change, while falling back to the creating ability&rsquo;s stack row is new behavior that moves additional conformance receipts. Both alternatives fit inside <strong>MTG-789</strong> if wanted later.</p>
+  <button data-value="keep-empty">Keep empty focus [] for unplaced entrants (taken)</button>
+  <button data-value="revisit-in-789">Revisit entrant focus (ability fallback or v11 entrant row) inside MTG-789</button>
 </div>
 
 <div data-choice="q2" data-label="2. Follow-up scope in MTG-789">
-  <p><strong>2.</strong> Should <strong>MTG-789</strong> move v11 to always include the resolving ability&rsquo;s stack row alongside the source (matching Scene, requiring a pilot-break digest update), or keep fallback-only semantics and only unify <code>ChooseTrigger</code> / <code>OrderReplacement</code> raw focus IDs?</p>
-  <button data-value="always-ability">Always include resolving ability row + unify raw IDs</button>
-  <button data-value="unify-only">Keep fallback-only + unify raw IDs only</button>
+  <p><strong>2.</strong> Should <strong>MTG-789</strong> (<code>engine</code> wave) move v11 to always include the resolving ability&rsquo;s stack row alongside the source (matching Scene and removing the dual meaning of focus, at the cost of a pilot-break observation-digest update across frozen checkpoints), or keep fallback-only semantics and only unify <code>ChooseTrigger</code> / <code>OrderReplacement</code> raw focus IDs (smaller churn: raw option IDs move on those two choices while v11 encoded rows stay identical)?</p>
+  <button data-value="always-ability">Always include resolving ability row + unify raw IDs (pilot-break digest update)</button>
+  <button data-value="unify-only">Keep fallback-only + unify raw IDs only (minimal digest churn)</button>
 </div>
