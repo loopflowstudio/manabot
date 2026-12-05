@@ -6,10 +6,9 @@ Smokes use the same trainer with two streams and score one crossed deal.
 """
 
 import argparse
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal
-from functools import cached_property
 from itertools import product
 import json
 import os
@@ -273,19 +272,29 @@ def encoder_parity_probe(config: Config) -> None:
         subprocess.run(parity_test_command(config.scene), check=True)
 
 
-def bench_job(
-    scene: SceneConfig, rows: int, revision: str | None
+def parity_gated_job(
+    name: str,
+    preset: Preset,
+    scene: SceneConfig,
+    rows: int,
+    train: Callable[[Config], None],
+    revision: str | None,
 ) -> TrainingJob[Config]:
-    name = f"bench-w{scene.width}l{scene.depth}-{scene.encoder}-r{rows}-fp32-critic"
     job = tla_trophy.training_job(
         name,
-        preset=BENCH,
+        preset=preset,
         train=train,
-        config=tla_trophy.preset_config(BENCH, Config, scene=scene, rows=rows),
+        config=tla_trophy.preset_config(preset, Config, scene=scene, rows=rows),
         smoke=tla_trophy.smoke_config(Config, scene=scene),
         revision=revision,
     )
-    return with_parity_gate(job)
+    setup = (
+        (job.setup or "")
+        + 'uv run --no-sync python -c "import torch; assert torch.cuda.is_available()"\n'
+        + join(parity_test_command(job.config.scene))
+        + "\n"
+    )
+    return job.model_copy(update={"setup": setup})
 
 
 def parity_test_command(scene: SceneConfig) -> list[str]:
@@ -312,16 +321,6 @@ def scene_test_command(selection: str) -> list[str]:
     ]
 
 
-def with_parity_gate(job: TrainingJob[Config]) -> TrainingJob[Config]:
-    setup = (
-        (job.setup or "")
-        + 'uv run --no-sync python -c "import torch; assert torch.cuda.is_available()"\n'
-        + join(parity_test_command(job.config.scene))
-        + "\n"
-    )
-    return job.model_copy(update={"setup": setup})
-
-
 def encoder_probe_job(scene: SceneConfig, revision: str | None) -> TrainingJob[Config]:
     return TrainingJob(
         name=f"encoder-parity-{scene.encoder}",
@@ -343,31 +342,31 @@ def training_jobs(
     revision: str | None = None,
     stage: Stage = "encoders",
 ) -> list[TrainingJob[Config]]:
-    if stage == "encoder-parity":
+    if stage not in ("encoder-parity", "encoder-pace", "encoders"):
         return [
-            encoder_probe_job(SceneConfig(160, 5, 8, encoder), revision)
-            for encoder in ENCODERS
-        ]
-    if stage not in ("encoder-pace", "encoders"):
-        return [bench_job(scene, rows, revision) for scene, rows in BENCH_SCENES[stage]]
-    preset = ENCODER_PACE if stage == "encoder-pace" else ENDPOINT
-    prefix = PACE_COHORT if stage == "encoder-pace" else ENDPOINT_COHORT
-    return [
-        with_parity_gate(
-            tla_trophy.training_job(
-                f"{prefix}-{encoder}",
-                preset=preset,
-                train=train_paired,
-                config=tla_trophy.preset_config(
-                    preset, Config, scene=SceneConfig(160, 5, 8, encoder), rows=256
-                ),
-                smoke=tla_trophy.smoke_config(
-                    Config, scene=SceneConfig(160, 5, 8, encoder)
-                ),
-                revision=revision,
+            parity_gated_job(
+                f"bench-w{scene.width}l{scene.depth}-{scene.encoder}-r{rows}-fp32-critic",
+                BENCH,
+                scene,
+                rows,
+                train,
+                revision,
             )
+            for scene, rows in BENCH_SCENES[stage]
+        ]
+    scenes = [SceneConfig(160, 5, 8, encoder) for encoder in ENCODERS]
+    if stage == "encoder-parity":
+        return [encoder_probe_job(scene, revision) for scene in scenes]
+    preset, prefix = (
+        (ENCODER_PACE, PACE_COHORT)
+        if stage == "encoder-pace"
+        else (ENDPOINT, ENDPOINT_COHORT)
+    )
+    return [
+        parity_gated_job(
+            f"{prefix}-{scene.encoder}", preset, scene, 256, train_paired, revision
         )
-        for encoder in ENCODERS
+        for scene in scenes
     ]
 
 
@@ -558,6 +557,27 @@ def run_placement(arm: EncoderRun) -> tuple[Status, RunWriter] | EqualTime:
     return status, writer
 
 
+def writer_placements(
+    runs: Sequence[EncoderRun],
+) -> list[tuple[Status, RunWriter]] | EqualTime:
+    placements = []
+    findings = []
+    for arm in runs:
+        placement = run_placement(arm)
+        if isinstance(placement, EqualTime):
+            findings.append(placement)
+        else:
+            placements.append(placement)
+    if findings:
+        return EqualTime(
+            "ineligible"
+            if any(item.state == "ineligible" for item in findings)
+            else "pending",
+            tuple(reason for item in findings for reason in item.reasons),
+        )
+    return placements
+
+
 @dataclass(frozen=True)
 class PaceUpdate:
     writer: str
@@ -609,15 +629,9 @@ def encoder_pace(state: ExperimentState, listing: RunListing) -> PaceReadout:
     arms, missing = encoder_runs(state, stage="encoder-pace")
     if missing:
         return PaceReadout(reasons=tuple(missing))
-    placed = [run_placement(arm) for arm in arms]
-    if findings := [
-        reason
-        for item in placed
-        if isinstance(item, EqualTime)
-        for reason in item.reasons
-    ]:
-        return PaceReadout(reasons=tuple(findings))
-    placements = [item for item in placed if not isinstance(item, EqualTime)]
+    placements = writer_placements(arms)
+    if isinstance(placements, EqualTime):
+        return PaceReadout(reasons=placements.reasons)
     if (
         len({status.machine for status, _ in placements}) != 1
         or len({writer.commit for _, writer in placements}) != 1
@@ -716,22 +730,9 @@ def equal_time(runs: Sequence[EncoderRun]) -> EqualTime:
             "pending", (f"awaiting encoder runs: {', '.join(sorted(missing))}",)
         )
 
-    placements = [run_placement(arm) for arm in runs]
-    findings = [
-        placement for placement in placements if isinstance(placement, EqualTime)
-    ]
-    if findings:
-        state = (
-            "ineligible"
-            if any(item.state == "ineligible" for item in findings)
-            else "pending"
-        )
-        return EqualTime(
-            state, tuple(reason for item in findings for reason in item.reasons)
-        )
-    placed = [
-        placement for placement in placements if not isinstance(placement, EqualTime)
-    ]
+    placed = writer_placements(runs)
+    if isinstance(placed, EqualTime):
+        return placed
     writers = [writer for _, writer in placed]
     # Launcher attempts identify the actual allocation. The worker may omit
     # its provider pod ID, but recorded pod IDs must agree.
@@ -909,19 +910,17 @@ class ArchivePin:
             control, next(pin for pin in control.checkpoints if pin.updates == update)
         )
 
-    @cached_property
+    @property
     def player(self) -> CheckpointPlayer:
         return self.control.player(self.milestone.updates)
 
     def scored(self) -> ScoredCheckpoint:
-        artifact = self.player.checkpoint.artifact
-        assert artifact.sha256 is not None and artifact.size_bytes is not None
         return ScoredCheckpoint(
             f"{self.control.experiment}/{self.control.run}",
             self.milestone.updates,
             self.milestone.training_seconds,
-            artifact.sha256,
-            artifact.size_bytes,
+            self.milestone.sha256,
+            self.milestone.size_bytes,
         )
 
 
@@ -942,6 +941,7 @@ class Comparison:
             opponent = self.second.player
         else:
             opponent = self.second
+        players = (saved_player(self.first), opponent)
         return EvalJob(
             tournament=Benchmark(
                 name=self.label,
@@ -949,7 +949,7 @@ class Comparison:
                 seatings=tuple(
                     Seating(
                         name=f"{self.label}-deal-{i:03d}",
-                        players=(saved_player(self.first), opponent),
+                        players=players,
                         config=held_out_deal(i),
                         games=1,
                         seeds="one",
@@ -1154,6 +1154,52 @@ def execution_receipts(rows: Iterable[EvalConfig | None]) -> tuple[EvalConfig, .
     return tuple(receipts)
 
 
+def pairing_score(
+    comparison: Comparison,
+    deals: Sequence[EndpointDeal],
+    scores: Sequence[float | None],
+) -> DealScore:
+    checkpoints = (ScoredCheckpoint.from_record(comparison.first),)
+    if isinstance(comparison.second, CheckpointRecord):
+        checkpoints += (ScoredCheckpoint.from_record(comparison.second),)
+    elif isinstance(comparison.second, ArchivePin):
+        checkpoints += (comparison.second.scored(),)
+    incomplete = [
+        deal for deal, score in zip(deals, scores, strict=True) if score is None
+    ]
+    return DealScore(
+        label=comparison.label,
+        scheduled=len(deals),
+        delivered=sum(deal.run is not None for deal in deals),
+        complete=len(deals) - len(incomplete),
+        rate=deal_interval([scores]),
+        checkpoints=checkpoints,
+        execution=execution_receipts(deal.execution for deal in deals),
+        incomplete_deals=tuple(
+            held_out_index(deal.match.config) for deal in incomplete
+        ),
+        configured_precision=tuple(
+            sorted({Deal.model_validate(deal.match.config).precision for deal in deals})
+        ),
+        missing_readings=tuple(
+            f"execution/{field}"
+            for field in SCORING_EXECUTION
+            if not deals or any(field not in (deal.execution or {}) for deal in deals)
+        ),
+        rejected_deals=tuple(
+            RejectedDeal(
+                held_out_index(deal.match.config),
+                deal.match.key,
+                deal.run,
+                deal.score,
+                deal.execution,
+            )
+            for deal in incomplete
+            if deal.score is not None and deal.run is not None
+        ),
+    )
+
+
 def endpoint_scores(
     state: ExperimentState,
     source: RunListing | Path | str,
@@ -1183,73 +1229,24 @@ def endpoint_scores(
             )
         }
     results = []
-    pooled: dict[str, list[list[float | None]]] = {}
+    pooled: dict[str, list[tuple[DealScore, list[float | None]]]] = {}
     for comparison in matchups:
         deals = [deliveries[match.key] for match in scheduled[comparison.label]]
         scores = [admitted_score(deal) for deal in deals]
-        checkpoints = (ScoredCheckpoint.from_record(comparison.first),)
-        if isinstance(comparison.second, CheckpointRecord):
-            checkpoints += (ScoredCheckpoint.from_record(comparison.second),)
-        elif isinstance(comparison.second, ArchivePin):
-            checkpoints += (comparison.second.scored(),)
-        results.append(
-            DealScore(
-                comparison.label,
-                len(deals),
-                sum(deal.run is not None for deal in deals),
-                sum(score is not None for score in scores),
-                deal_interval([scores]),
-                checkpoints,
-                execution_receipts(deal.execution for deal in deals),
-                tuple(
-                    held_out_index(deal.match.config)
-                    for deal, score in zip(deals, scores, strict=True)
-                    if score is None
-                ),
-                tuple(
-                    sorted(
-                        {
-                            Deal.model_validate(deal.match.config).precision
-                            for deal in deals
-                        }
-                    )
-                ),
-                tuple(
-                    f"execution/{field}"
-                    for field in SCORING_EXECUTION
-                    if not deals
-                    or any(
-                        deal.execution is None or field not in deal.execution
-                        for deal in deals
-                    )
-                ),
-                tuple(
-                    RejectedDeal(
-                        held_out_index(deal.match.config),
-                        deal.match.key,
-                        deal.run,
-                        deal.score,
-                        deal.execution,
-                    )
-                    for deal, score in zip(deals, scores, strict=True)
-                    if score is None and deal.score is not None and deal.run is not None
-                ),
-            )
-        )
+        pair = pairing_score(comparison, deals, scores)
+        results.append(pair)
         if comparison.family.startswith("encoder-"):
-            pooled.setdefault(comparison.family, []).append(scores)
-    for family, scores in pooled.items():
-        if len(scores) == len(ENDPOINT.seeds) ** 2:
-            pairs = [
-                result for result in results if result.label.startswith(family + "-")
-            ]
+            pooled.setdefault(comparison.family, []).append((pair, scores))
+    for family, pairings in pooled.items():
+        if len(pairings) == len(ENDPOINT.seeds) ** 2:
+            pairs, score_rows = zip(*pairings, strict=True)
             results.append(
                 DealScore(
                     family,
                     sum(r.scheduled for r in pairs),
                     sum(r.delivered for r in pairs),
                     sum(r.complete for r in pairs),
-                    deal_interval(scores),
+                    deal_interval(score_rows),
                     checkpoints=tuple(
                         dict.fromkeys(cp for pair in pairs for cp in pair.checkpoints)
                     ),
@@ -1308,42 +1305,38 @@ def retained_training_counts(
     run: RunData,
 ) -> tuple[int | None, ActionCutoffCounts | None]:
     """Read terminal-run counts from verified Etude out members."""
-    ledgers = [
-        member
-        for member in run.out
-        if member.path.startswith("game-attempts/") and member.path.endswith(".jsonl")
-    ]
-    cutoffs = [
-        member
-        for member in run.out
-        if member.path.startswith("failures/action-cutoff-")
-        and member.path.endswith(".json")
-    ]
     unreadable = None
-    cutoff = ActionCutoffCounts() if cutoffs else None
-    with TemporaryDirectory(prefix="scene-score-") as temp:
-        for index, member in enumerate([*ledgers, *cutoffs]):
+    cutoff = None
+    for member in run.out:
+        ledger = member.path.startswith("game-attempts/") and member.path.endswith(
+            ".jsonl"
+        )
+        if not ledger and not (
+            member.path.startswith("failures/action-cutoff-")
+            and member.path.endswith(".json")
+        ):
+            continue
+        # Remote ledgers can be large. Release each download after reading it.
+        with TemporaryDirectory(prefix="scene-score-") as temp:
             path = fetch_etude_checkpoint(
                 ArtifactRef(
                     uri=member.uri, sha256=member.sha256, size_bytes=member.size_bytes
                 ),
-                Path(temp) / str(index),
+                Path(temp) / "receipt",
             )
-            if index < len(ledgers):
+            if ledger:
                 with path.open() as stream:
-                    count = sum(
+                    unreadable = (unreadable or 0) + sum(
                         json.loads(row)["attempt"]["outcome"] == "unreadable"
                         for row in stream
                     )
-                unreadable = (unreadable or 0) + count
-            elif cutoff is not None:
-                counts = json.loads(path.read_bytes())["counts_by_kind"].values()
-                for row in counts:
+            else:
+                if cutoff is None:
+                    cutoff = ActionCutoffCounts()
+                for row in json.loads(path.read_bytes())["counts_by_kind"].values():
                     cutoff.decisions += row["decisions"]
                     cutoff.overflows += row["overflows"]
                     cutoff.dropped_actions += row["dropped_actions"]
-            if path.parent == Path(temp):
-                path.unlink()
     return unreadable, cutoff
 
 
@@ -1428,7 +1421,7 @@ def training_readings(
         )
         unreadable, cutoff = (
             retained_training_counts(run)
-            if arm.run.state in ("finished", "failed") and run is not None
+            if arm.run.ended and run is not None
             else (None, None)
         )
         if unreadable is None:

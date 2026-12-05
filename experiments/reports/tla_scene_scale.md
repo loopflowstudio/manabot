@@ -1,14 +1,14 @@
 # Scaling Scene on TLA and comparing Transformer vs packed GRU program encoders
 
-**Current u300 status, 2026-12-05.** Both packed GRU and Transformer
-finished u300 at both seeds. Transformer scored 52.25% against packed GRU
-at equal updates (95% interval 50.00–54.49%), below the frozen switch bar.
-Seven writers shared the Blackwell allocation, so the equal-time comparison
-is ineligible. GRU seed 40902 exceeded the 11 GiB reserved VRAM guard, which
-left the `w384l8` and width/depth contrast runs unrun. All four writers
-trailed `native-v4` at u300.
-See [the four-writer pace probe](#four-writer-pace-probe) and
-[the u300 scores](#encoder-strength-at-u300).
+**Keep packed GRU at w160l8.** At u300, Transformer scored 52.25% against
+packed GRU across both seeds (95% whole-deal interval 50.00–54.49%). A switch
+required at least 55% with a lower bound above 50%. Seven writers shared
+the Blackwell allocation, making the equal-time comparison ineligible.
+
+All four Scene writers trailed `native-v4` at u300. The earlier checkpoints
+and archived opponents still have 2,175 outstanding deal pairings. GRU seed
+40902 exceeded the 11 GiB VRAM guard, which ruled out launching the wide and depth-contrast runs. [Training pace](#four-writer-pace-probe) ·
+[Encoder scores](#encoder-strength-at-u300) · [Control scores and coverage](#strength-against-the-controls)
 
 ## Frozen u400 prediction
 

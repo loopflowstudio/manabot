@@ -300,11 +300,8 @@ class ScenePolicy(nn.Module):
     ) -> Tensor:
         pooled = self.pool_programs(table, self.encode_program_tokens(table))
         if table.card_definitions:
-            cards = (
-                self.encode_printings(table.card_definitions)
-                if inference is None
-                else inference.encode_printings(table.card_definitions)
-            )
+            encoder = self if inference is None else inference
+            cards = encoder.encode_printings(table.card_definitions)
             pooled = pooled.index_copy(0, table.card_rows, cards.to(pooled.dtype))
         return pooled
 
@@ -348,18 +345,17 @@ class ScenePolicy(nn.Module):
         return pooled / table.divisor[:, None]
 
     def encode_printings(self, definitions: tuple[int, ...]) -> Tensor:
+        return torch.stack(
+            [self.encode_printing(definition) for definition in definitions]
+        )
+
+    def encode_printing(self, definition: int) -> Tensor:
         device = self.words.weight.device
         if self._printing_device != device:
             self._printing_programs.clear()
             self._printing_device = device
-        return torch.stack(
-            [self._encode_printing(definition) for definition in definitions]
-        )
-
-    def _encode_printing(self, definition: int) -> Tensor:
         # Keep each printing's packed shapes independent of the cache hit pattern.
         if definition not in self._printing_programs:
-            device = self._printing_device
             # These indices are shared with the differentiable learner forward.
             with torch.inference_mode(False):
                 self._printing_programs[definition] = prepare_printing(
@@ -523,12 +519,9 @@ class SceneInference:
 
     @torch.no_grad()
     def encode_printings(self, definitions: tuple[int, ...]) -> Tensor:
-        missing = tuple(
-            definition for definition in definitions if definition not in self.printings
-        )
-        if missing:
-            vectors = self.policy.encode_printings(missing)
-            self.printings.update(zip(missing, vectors.unbind(), strict=True))
+        for definition in definitions:
+            if definition not in self.printings:
+                self.printings[definition] = self.policy.encode_printing(definition)
         return torch.stack([self.printings[definition] for definition in definitions])
 
     @torch.no_grad()

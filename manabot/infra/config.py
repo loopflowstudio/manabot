@@ -15,6 +15,7 @@ from pydantic import (
     model_validator,
 )
 
+from manabot.scene.config import SceneConfig
 from managym import (
     WORLD_SETUP,
     Deck,
@@ -492,21 +493,19 @@ class ModelConfig(BaseConfig):
         return self
 
 
-def has_aligned_head_width(model: ModelConfig) -> bool:
-    return aligned_training_head_width(model.hidden_dim, model.num_attention_heads)
-
-
 def aligned_training_head_width(width: int, heads: int) -> bool:
     return (width // heads) % ATTENTION_HEAD_ALIGNMENT == 0
 
 
-def cuda_bf16_model_supported(model: ModelConfig) -> bool:
-    """Whether `model` satisfies CUDA's bfloat16 width and attention-head alignment floor."""
-    return (
-        model.hidden_dim >= BF16_MIN_HIDDEN_DIM
-        and model.attention_on
-        and has_aligned_head_width(model)
-    )
+def cuda_bf16_model_supported(model: ModelConfig | SceneConfig) -> bool:
+    """Check the measured CUDA width floor and attention-head alignment."""
+    if isinstance(model, SceneConfig):
+        width, heads = model.width, model.heads
+    elif model.attention_on:
+        width, heads = model.hidden_dim, model.num_attention_heads
+    else:
+        return False
+    return width >= BF16_MIN_HIDDEN_DIM and aligned_training_head_width(width, heads)
 
 
 def validate_training_model(model: ModelConfig) -> ModelConfig:

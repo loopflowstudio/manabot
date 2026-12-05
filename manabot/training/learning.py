@@ -5,12 +5,7 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
-from manabot.infra.config import (
-    BF16_MIN_HIDDEN_DIM,
-    ModelConfig,
-    aligned_training_head_width,
-    cuda_bf16_model_supported,
-)
+from manabot.infra.config import ModelConfig, cuda_bf16_model_supported
 from manabot.infra.schema import Strict
 from manabot.policy.credit_clock import Clock
 from manabot.scene.config import SceneConfig
@@ -252,14 +247,6 @@ def recommended_training_precision(
     """Use bf16 for compatible CUDA models and float32 on CPU and MPS."""
     if device not in ("cpu", "mps", "cuda"):
         raise ValueError(f"unsupported training device: {device!r}")
-    if device != "cuda":
-        return "float32"
-    bf16 = (
-        model.width >= BF16_MIN_HIDDEN_DIM
-        and aligned_training_head_width(model.width, model.heads)
-        if isinstance(model, SceneConfig)
-        else cuda_bf16_model_supported(model)
-    )
-    if bf16:
+    if device == "cuda" and cuda_bf16_model_supported(model):
         return "bf16"
     return "float32"

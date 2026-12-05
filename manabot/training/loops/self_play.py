@@ -17,7 +17,6 @@ from contextlib import contextmanager, nullcontext
 from copy import deepcopy
 from dataclasses import asdict, dataclass
 from functools import partial
-from math import prod
 import os
 from pathlib import Path
 import random
@@ -1458,10 +1457,7 @@ def self_play(
         if settings.scene is not None:
             run.log(
                 {
-                    "model/parameters": sum(
-                        prod(shape)
-                        for shape in state.parameter_shapes(learner.agent).values()
-                    ),
+                    "model/parameters": learner.agent.parameter_count,
                     "model/feedforward_dim": settings.scene.feedforward_dim,
                 },
                 **coordinates,

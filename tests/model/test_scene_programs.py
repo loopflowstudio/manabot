@@ -219,7 +219,7 @@ def test_card_bank_reuses_inference_states_and_refreshes_after_weight_changes() 
 
     with (
         closing(model.scene_inference()) as inference,
-        patch.object(model, "_encode_printing", wraps=model._encode_printing) as encode,
+        patch.object(model, "encode_printing", wraps=model.encode_printing) as encode,
     ):
         cold = inference.evaluate_rows(rows)
         assert tuple(call.args[0] for call in encode.call_args_list) == (

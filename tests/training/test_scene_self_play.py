@@ -212,24 +212,17 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
                     scene_forward_trace(model) as cold_trace,
                 ):
                     cold = collection.sample(rows, Profiler())
-                with (
-                    session.scope(model) as collection,
-                    patch.object(
-                        model, "encode_printings", wraps=model.encode_printings
-                    ) as encode,
-                ):
+                with session.scope(model) as collection:
                     with scene_forward_trace(model) as warmup_trace:
                         collection.sample(warm, Profiler())
                     with scene_forward_trace(model) as partial_trace:
                         sampled = collection.sample(rows, Profiler())
                     with scene_forward_trace(model) as full_trace:
                         full = collection.sample(rows, Profiler())
-                    # The fresh scope encodes the warm printing once, then only misses.
-                    warm_definitions, missing = [
-                        call.args[0] for call in encode.call_args_list
-                    ]
-                    assert len(warm_definitions) == 1
-                    assert missing and set(warm_definitions).isdisjoint(missing)
+                assert len(warmup_trace.printings) == 1
+                assert partial_trace.printings
+                assert warmup_trace.printings.keys().isdisjoint(partial_trace.printings)
+                assert not full_trace.printings
                 with (
                     scene_forward_trace(model) as uncached_trace,
                     torch.no_grad(),
@@ -521,9 +514,9 @@ def scene_forward_trace(
         finally:
             outputs = trace.stages
 
-    encode_printing = model._encode_printing
+    encode_printing = model.encode_printing
     with ExitStack() as hooks:
-        hooks.enter_context(patch.object(model, "_encode_printing", printing))
+        hooks.enter_context(patch.object(model, "encode_printing", printing))
         if fixed_programs is not None:
             hooks.enter_context(
                 patch.object(model, "encode_programs", return_value=fixed_programs)
@@ -613,7 +606,6 @@ def print_printing_trace(
     comparisons = {}
     warm = warmup.printings | partial.printings
     assert cold.printings.keys() == warm.keys() == learned.printings.keys()
-    assert not full.printings
     for source, trace, printings in (
         ("partial", partial, warm),
         ("full", full, {}),

@@ -1435,3 +1435,7 @@ eventual stats. The existing CR 611.3c test separately checks entry-trigger timi
   optional guard/ledger extras) are drops.
 - Built `.lf/scratch/ship-review.html` and advanced to delivery; questions 1–2
   remain open on the page for confirmation or reversal.
+
+## MTG-699 compression
+
+Use the Scene plan in `scratch/plan.md` and the frozen score table for this pass. The two scratch directories also contain inherited MTG-754 review materials. Preserve the historical predictions, measurements, CUDA probe output and recovery script's frozen imports. Check the six job declarations against their pre-edit serialized hashes and exercise the changes with local fixtures.
