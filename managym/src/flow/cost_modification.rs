@@ -115,9 +115,7 @@ impl Game {
                     } => self
                         .permanent_matches_predicate(id, predicate, Asker::Source(source))
                         .then(|| {
-                            per_counter.map_or(1, |kind| {
-                                i32::from(self.live_permanent(id).counters.get(kind))
-                            })
+                            per_counter.map_or(1, |kind| self.live_permanent(id).counters.get(kind))
                         }),
                 }
             })

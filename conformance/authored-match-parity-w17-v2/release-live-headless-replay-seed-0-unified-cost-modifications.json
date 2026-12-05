@@ -1092,7 +1092,7 @@
         },
         {
           "path": "managym/src/flow/cost_modification.rs",
-          "sha256": "a1199caf86e7941a6037e67bf701eca998bd412d9f379cb5d6b74efe52f0280f"
+          "sha256": "8de5985eed9d4b8fc5066d523f8f33b7706055667ebb4e93d3d78e43390fcc8f"
         },
         {
           "path": "managym/src/flow/damage.rs",
@@ -1544,7 +1544,7 @@
         },
         {
           "path": "managym/state/src/cost_modification.rs",
-          "sha256": "71107e7ff534c476ecc8f1e4e123e9fbbb815398a235411c31f2b7231972d8c9"
+          "sha256": "0b427bbe29b1e951c22a811c0bb7cb26956d65b28e9f790a2417c60e4abbf407"
         },
         {
           "path": "managym/state/src/effect.rs",
@@ -1607,7 +1607,7 @@
           "sha256": "50f905b6620fb5d5499314db15972c95e7d7ef7a671772b83a7d56ef6d310d85"
         }
       ],
-      "sha256": "60c0ffd22fbf7a712f3938419f5631c3e84ae6b853e5a89f0d7f3f439e37cc42"
+      "sha256": "a9d0c620a6dbb10c4d115e07639b32842c55946734e90a0657c1f6c3fbe341e3"
     },
     "seed": 0
   },

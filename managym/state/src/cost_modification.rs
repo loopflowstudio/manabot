@@ -55,6 +55,9 @@ pub enum CastOrigin {
     OutsideHand,
 }
 
+// Cost modifications live in shared statics or ability lists. Keep the
+// predicate inline so constructing a targeted modifier needs no extra box.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum CostTarget {
     /// The permanent granting this modifier.
