@@ -15,6 +15,9 @@ from pydantic import ValidationError
 import pytest
 
 from manabot.backends.torch import policy as torch_policy, runtime as torch_runtime
+from manabot.backends.torch.checkpoint import BACKEND, assemble, load_policy
+from manabot.backends.torch.learner import Learner
+from manabot.backends.torch.state import adam_state, policy_arrays
 from manabot.env.match import Match
 from manabot.env.observation import FACT_KINDS, ObservationSpace, encode_policy_batch
 from manabot.infra.identity import canonical_sha256, file_sha256
@@ -45,9 +48,8 @@ from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
 from manabot.training.state.training_setup import buffer_digests
 from manabot.training.updates.damped_policy import update_damped_iteration
 import managym
-from tests.fixtures.self_play import same_arrays
+from tests.fixtures.self_play import captured_rollout, same_arrays
 from tests.fixtures.training_records import recording
-from tests.training.backend_fixtures import installed_backend, legacy_capture
 
 
 def fork_settings(*, ema: float | None = 0.999) -> SelfPlay:
@@ -64,7 +66,7 @@ def fork_settings(*, ema: float | None = 0.999) -> SelfPlay:
 
 
 @contextmanager
-def earlier_inputs(monkeypatch: pytest.MonkeyPatch, *, backend: str) -> Iterator[None]:
+def earlier_inputs(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Write a parent from before a column, play route and fact kind were added."""
 
     def readings(space: ObservationSpace) -> dict[str, tuple[ColumnReading, ...]]:
@@ -76,12 +78,8 @@ def earlier_inputs(monkeypatch: pytest.MonkeyPatch, *, backend: str) -> Iterator
         return values
 
     with monkeypatch.context() as patch:
-        if backend == "torch":
-            patch.setattr(torch_policy, "fresh_readings", readings)
-            patch.setattr(torch_runtime, "FACT_KINDS", FACT_KINDS - 1)
-        else:
-            runtime = pytest.importorskip("manabot.backends.mlx.runtime")
-            patch.setattr(runtime, "fresh_readings", readings)
+        patch.setattr(torch_policy, "fresh_readings", readings)
+        patch.setattr(torch_runtime, "FACT_KINDS", FACT_KINDS - 1)
         yield
 
 
@@ -133,35 +131,31 @@ def test_warmup_requires_a_nonnegative_integer(invalid: object) -> None:
         )
 
 
-@pytest.mark.parametrize("name", ["torch", "mlx"])
-def test_zero_rate_update_fills_adam_without_moving_weights(name: str) -> None:
-    backend = installed_backend(name, precision="float32")
-    with backend.runtime.scoped(1, "float32", "cpu"):
-        weights, batch = legacy_capture(seed=7, num_envs=2, decisions=6)
-        agent, learner = backend.load(weights, minibatch_rows=batch.actions.size)
-        state = backend.state
-        initial = {
-            key: value.copy() for key, value in state.policy_arrays(agent).items()
-        }
+def test_zero_rate_update_fills_adam_without_moving_weights() -> None:
+    with torch_runtime.scoped(1, "float32", "cpu"):
+        weights, batch = captured_rollout()
+        learner = Learner(assemble(weights), "cpu", minibatch_rows=batch.actions.size)
+        agent = learner.agent
+        initial = {key: value.copy() for key, value in policy_arrays(agent).items()}
         learning = DampedPolicyLearning(
             gradient="damped_policy", warmup_updates=1, min_advantage=0
         )
 
-        first = update_damped_iteration(backend, learner, batch, learning, 1)
+        first = update_damped_iteration(learner, batch, learning, 1)
         assert first["learning_rate"] == 0
         assert first["numerical"]["optimizer_steps"] == 1
-        same_arrays(state.policy_arrays(agent), initial)
-        adam = state.adam_state(learner, step=1)
+        same_arrays(policy_arrays(agent), initial)
+        adam = adam_state(learner, step=1)
         assert max(adam.param_steps.values()) == 1
         assert any(np.any(moment) for moment in adam.exp_avg.values())
         assert any(np.any(moment) for moment in adam.exp_avg_sq.values())
 
-        second = update_damped_iteration(backend, learner, batch, learning, 2)
+        second = update_damped_iteration(learner, batch, learning, 2)
         assert second["learning_rate"] == learning.learning_rate_max
         assert second["numerical"]["optimizer_steps"] == 1
         assert any(
             not np.array_equal(value, initial[key])
-            for key, value in state.policy_arrays(agent).items()
+            for key, value in policy_arrays(agent).items()
         )
 
 
@@ -279,17 +273,10 @@ def test_resume_with_default_learner_milestones_after_opt_out(
     assert initial_header["param_steps"] == header["param_steps"]
 
 
-@pytest.mark.parametrize(
-    ("writer", "reader"), [("torch", "torch"), ("mlx", "torch"), ("torch", "mlx")]
-)
 def test_fork_from_shipped_learner_after_parent_advances(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    writer: str,
-    reader: str,
 ) -> None:
-    parent_backend = installed_backend(writer)
-    arm_backend = installed_backend(reader)
     parent = fork_settings()
     track_dir = tmp_path / "track"
     storage = DirectoryStorage(tmp_path / "storage")
@@ -298,7 +285,7 @@ def test_fork_from_shipped_learner_after_parent_advances(
     monkeypatch.setenv("ETUDE_RUN", "parent")
     monkeypatch.setenv("ETUDE_TRACK_DIR", str(track_dir))
     with (
-        earlier_inputs(monkeypatch, backend=writer),
+        earlier_inputs(monkeypatch),
         recording(
             experiment="test",
             run="parent",
@@ -308,7 +295,7 @@ def test_fork_from_shipped_learner_after_parent_advances(
             storages=(storage,),
         ) as run,
     ):
-        self_play(parent, run, updates=4, backend=parent_backend)
+        self_play(parent, run, updates=4)
         parent_out = run.out
     selected = read_state(parent_out / "state")
     assert selected is not None and selected.record.at["updates"] == 4
@@ -363,7 +350,7 @@ def test_fork_from_shipped_learner_after_parent_advances(
         ) as run:
             if not resume:
                 assert run.input("start") == settings.pretrained
-            return self_play(settings, run, updates=updates, backend=arm_backend)
+            return self_play(settings, run, updates=updates)
 
     with monkeypatch.context() as patch:
         patch.setattr(
@@ -391,8 +378,8 @@ def test_fork_from_shipped_learner_after_parent_advances(
     initial_arrays, initial_header = read_safetensors(initial)
     same_arrays(initial_arrays, expected)
     assert initial_header["param_steps"] == header["param_steps"]
-    raw, _ = arm_backend.load_policy(parent_out / "policies/00000002-raw.safetensors")
-    started, _ = arm_backend.load_policy(arm_out / "policies/00000000-raw.safetensors")
+    raw, _ = load_policy(parent_out / "policies/00000002-raw.safetensors")
+    started, _ = load_policy(arm_out / "policies/00000000-raw.safetensors")
     assert (
         len(started.readings["actions"])
         == len(fresh_readings(started.observation_space)["actions"]) - 1
@@ -434,16 +421,12 @@ def sampled_fork_settings() -> SelfPlay:
     )
 
 
-@pytest.mark.parametrize("reader", ["torch", "mlx"])
 def test_fork_rebinds_ema_and_adam_after_catalog_growth(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reader: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    backend = installed_backend(reader)
     parent = sampled_fork_settings()
-    with earlier_inputs(monkeypatch, backend="torch"):
-        result = loop.fresh_iteration(
-            parent, backend=installed_backend("torch"), seed=42, out=tmp_path / "parent"
-        )
+    with earlier_inputs(monkeypatch):
+        result = loop.fresh_iteration(parent, seed=42, out=tmp_path / "parent")
     milestone = result.checkpoint.with_name("00000001-learner.safetensors")
     tensors, header = read_safetensors(milestone)
     buffers = take_checkpoint_buffers(tensors)
@@ -549,12 +532,10 @@ def test_fork_rebinds_ema_and_adam_after_catalog_growth(
             "learning": parent.learning.model_copy(update={"warmup_updates": 1}),
         }
     )
-    published, _ = backend.load_policy(sibling)
-    fresh = loop.fresh_iteration(arm, backend=backend, seed=92, out=tmp_path / "fresh")
+    published, _ = load_policy(sibling)
+    fresh = loop.fresh_iteration(arm, seed=92, out=tmp_path / "fresh")
     assert fresh.counts.optimizer_updates > int(tensors["adam/step"])
-    same_arrays(
-        backend.state.policy_arrays(fresh.raw), backend.state.policy_arrays(published)
-    )
+    same_arrays(policy_arrays(fresh.raw), policy_arrays(published))
 
     out = tmp_path / "out"
     monkeypatch.setenv("ETUDE_OUT", str(out))
@@ -567,7 +548,7 @@ def test_fork_rebinds_ema_and_adam_after_catalog_growth(
             directory=tmp_path / "track",
             resume=resume,
         ) as run:
-            self_play(arm, run, updates=1, backend=backend)
+            self_play(arm, run, updates=1)
 
     with monkeypatch.context() as patch:
         patch.setattr(
@@ -624,9 +605,9 @@ def test_fork_rebinds_ema_and_adam_after_catalog_growth(
             for k, value in restored.items()
             if k.startswith("raw/")
         },
-        backend.state.policy_arrays(published),
+        policy_arrays(published),
     )
-    started, _ = backend.load_policy(initial.with_name("00000000-raw.safetensors"))
+    started, _ = load_policy(initial.with_name("00000000-raw.safetensors"))
     same_decisions(published, started, arm)
     initial.unlink()
     source.unlink()
@@ -640,25 +621,20 @@ def test_fork_rebinds_ema_and_adam_after_catalog_growth(
     with pytest.raises(
         ValueError, match="unexplained record_token key.*token_renames.rs"
     ):
-        loop.fresh_iteration(
-            arm, backend=backend, seed=92, out=tmp_path / "unknown-key"
-        )
+        loop.fresh_iteration(arm, seed=92, out=tmp_path / "unknown-key")
 
 
 def test_learner_milestone_checks_input_contract_and_stays_out_of_policy_discovery(
     tmp_path: Path,
 ) -> None:
-    backend = installed_backend("torch")
     parent = fork_settings(ema=None)
-    result = loop.fresh_iteration(
-        parent, backend=backend, seed=42, out=tmp_path / "parent"
-    )
+    result = loop.fresh_iteration(parent, seed=42, out=tmp_path / "parent")
     milestone = result.checkpoint.with_name("00000001-learner.safetensors")
     expected, header = read_safetensors(milestone)
     assert header["has_ema"] == "false"
     with pytest.raises(ValueError, match="is a learner file"):
-        backend.load_policy(milestone)
-    summaries, _ = discover_checkpoints([milestone.parent], backend=backend)
+        load_policy(milestone)
+    summaries, _ = discover_checkpoints([milestone.parent], backend=BACKEND)
     assert [summary.path for summary in summaries] == [result.checkpoint]
 
     arm = fork_settings().model_copy(update={"pretrained": milestone})
@@ -666,7 +642,7 @@ def test_learner_milestone_checks_input_contract_and_stays_out_of_policy_discove
         update={"model": arm.model.model_copy(update={"belief_count_buckets": 1})}
     )
     with pytest.raises(ValueError, match="self-play does not produce belief inputs"):
-        loop.fresh_iteration(belief, backend=backend, seed=92, out=tmp_path / "belief")
+        loop.fresh_iteration(belief, seed=92, out=tmp_path / "belief")
     teacher = arm.model_copy(
         update={
             "teacher": milestone,
@@ -676,9 +652,7 @@ def test_learner_milestone_checks_input_contract_and_stays_out_of_policy_discove
         }
     )
     with pytest.raises(ValueError, match="SelfPlay.teacher requires a published"):
-        loop.fresh_iteration(
-            teacher, backend=backend, seed=92, out=tmp_path / "teacher"
-        )
+        loop.fresh_iteration(teacher, seed=92, out=tmp_path / "teacher")
 
     model = arm.model.model_copy(update={"hidden_dim": 32})
     with pytest.raises(
@@ -686,7 +660,6 @@ def test_learner_milestone_checks_input_contract_and_stays_out_of_policy_discove
     ):
         loop.fresh_iteration(
             arm.model_copy(update={"model": model}),
-            backend=backend,
             seed=92,
             out=tmp_path / "model",
         )
@@ -698,7 +671,6 @@ def test_learner_milestone_checks_input_contract_and_stays_out_of_policy_discove
     ):
         loop.fresh_iteration(
             arm.model_copy(update={"observation": observation}),
-            backend=backend,
             seed=92,
             out=tmp_path / "observation",
         )
@@ -715,7 +687,6 @@ def test_learner_milestone_checks_input_contract_and_stays_out_of_policy_discove
     ) as refused:
         loop.fresh_iteration(
             arm.model_copy(update={"pretrained": save}),
-            backend=backend,
             seed=92,
             out=tmp_path / "rolling",
         )
@@ -733,7 +704,6 @@ def test_learner_milestone_checks_input_contract_and_stays_out_of_policy_discove
         with pytest.raises(ValueError, match=reason):
             loop.fresh_iteration(
                 arm.model_copy(update={"pretrained": path}),
-                backend=backend,
                 seed=92,
                 out=tmp_path / name,
             )
@@ -800,10 +770,7 @@ def test_learner_fork_refuses_catalog_drift_with_hashed_records(tmp_path: Path) 
             "model": settings.model.model_copy(update={"record_vocabulary": "hashed"})
         }
     )
-    backend = installed_backend("torch")
-    result = loop.fresh_iteration(
-        parent, backend=backend, seed=42, out=tmp_path / "parent"
-    )
+    result = loop.fresh_iteration(parent, seed=42, out=tmp_path / "parent")
     source = result.checkpoint.with_name("00000001-learner.safetensors")
     tensors, header = read_safetensors(source)
     record = json.loads(header["policy"])
@@ -818,7 +785,6 @@ def test_learner_fork_refuses_catalog_drift_with_hashed_records(tmp_path: Path) 
     ):
         loop.fresh_iteration(
             parent.model_copy(update={"pretrained": source}),
-            backend=backend,
             seed=92,
             out=tmp_path / "arm",
         )
@@ -827,12 +793,9 @@ def test_learner_fork_refuses_catalog_drift_with_hashed_records(tmp_path: Path) 
 def test_fresh_iteration_forks_without_an_ema(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    backend = installed_backend("torch")
     parent = fork_settings(ema=None)
-    with earlier_inputs(monkeypatch, backend="torch"):
-        result = loop.fresh_iteration(
-            parent, backend=backend, seed=42, out=tmp_path / "parent"
-        )
+    with earlier_inputs(monkeypatch):
+        result = loop.fresh_iteration(parent, seed=42, out=tmp_path / "parent")
     source = result.checkpoint.with_name("00000001-learner.safetensors")
     expected, _ = read_safetensors(source)
     raw = {
@@ -849,18 +812,17 @@ def test_fresh_iteration_forks_without_an_ema(
             ),
         }
     )
-    fork = loop.fresh_iteration(arm, backend=backend, seed=92, out=tmp_path / "arm")
+    fork = loop.fresh_iteration(arm, seed=92, out=tmp_path / "arm")
     assert fork.checkpoint.is_file()
     assert not list(fork.checkpoint.parent.glob("*-learner.safetensors"))
     assert fork.counts.optimizer_updates > int(expected["adam/step"])
-    same_arrays(backend.state.policy_arrays(fork.raw), raw)
+    same_arrays(policy_arrays(fork.raw), raw)
     assert fork.ema is not None
-    same_arrays(backend.state.policy_arrays(fork.ema), raw)
-    published, _ = backend.load_policy(result.checkpoint)
+    same_arrays(policy_arrays(fork.ema), raw)
+    published, _ = load_policy(result.checkpoint)
     cold, _ = loop.create(
         arm.model_copy(update={"pretrained": result.checkpoint}),
         seed=92,
-        backend=backend,
     )
     assert raw["facts.kind.weight"].shape[0] == FACT_KINDS
     same_decisions(published, fork.raw, arm)

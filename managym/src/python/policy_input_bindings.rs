@@ -128,7 +128,6 @@ struct LayoutOptions {
     attention: String,
     facts: String,
     value_token: bool,
-    memory: bool,
     select_programs: bool,
     belief: Option<(usize, Vec<Vec<(bool, bool)>>)>,
 }
@@ -137,9 +136,7 @@ struct LayoutOptions {
 // allocation and never reads, resizes or lends out references to its elements.
 enum Slab {
     AlignedFloats(FloatSlab),
-    Floats(Vec<f32>),
     Indexes(Vec<i64>),
-    Groups(Vec<i32>),
     Masks(Vec<u8>),
 }
 
@@ -164,9 +161,7 @@ impl PreparedBuffer {
                 let (pointer, elements) = values.raw_parts();
                 (pointer.cast(), (elements * size_of::<f32>()) as isize)
             }
-            Slab::Floats(values) => region(values),
             Slab::Indexes(values) => region(values),
-            Slab::Groups(values) => region(values),
             Slab::Masks(values) => region(values),
         };
         // The buffer holds a reference to this owner, keeping the pointer live
@@ -179,14 +174,12 @@ impl PreparedBuffer {
     }
 }
 
-type CompactAttentionBuffers = ([Py<PreparedBuffer>; 3], usize);
 type PreparedBuffers = (
-    [Py<PreparedBuffer>; 4],
+    [Py<PreparedBuffer>; 3],
     Vec<(String, usize, usize, Vec<usize>)>,
     Vec<usize>,
     Vec<usize>,
     Option<Py<PreparedBuffer>>,
-    Option<CompactAttentionBuffers>,
     bool,
 );
 
@@ -214,7 +207,6 @@ impl PolicyInput {
             attention: options.attention,
             facts: options.facts,
             value_token: options.value_token,
-            memory: options.memory,
             select_programs: options.select_programs,
             belief: options.belief,
         };
@@ -237,7 +229,6 @@ impl PolicyInput {
         let slabs = [
             Py::new(py, PreparedBuffer(Slab::AlignedFloats(out.floats)))?,
             Py::new(py, PreparedBuffer(Slab::Indexes(out.indexes)))?,
-            Py::new(py, PreparedBuffer(Slab::Groups(out.groups)))?,
             Py::new(py, PreparedBuffer(Slab::Masks(out.masks)))?,
         ];
         let arrays = out
@@ -249,25 +240,12 @@ impl PolicyInput {
             .definitions
             .map(|rows| Py::new(py, PreparedBuffer(Slab::Indexes(rows))))
             .transpose()?;
-        let compact_attention = if let Some(compact) = out.compact_attention {
-            Some((
-                [
-                    Py::new(py, PreparedBuffer(Slab::Indexes(compact.batches)))?,
-                    Py::new(py, PreparedBuffer(Slab::Indexes(compact.slots)))?,
-                    Py::new(py, PreparedBuffer(Slab::Floats(compact.key_mask)))?,
-                ],
-                compact.width,
-            ))
-        } else {
-            None
-        };
         Ok((
             slabs,
             arrays,
             out.fact_lengths,
             out.effect_lengths,
             definitions,
-            compact_attention,
             out.legal_support,
         ))
     }

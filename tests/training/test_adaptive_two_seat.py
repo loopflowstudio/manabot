@@ -8,7 +8,6 @@ import numpy as np
 import pytest
 import torch
 
-import manabot.backends.torch as torch_backend
 from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
@@ -120,11 +119,9 @@ def test_both_seat_targets_preserve_physical_games(
     expected -= batch.values
     learner = Learner(agent, "cpu", minibatch_rows=2)
     diagnostic = (
-        update_damped_iteration(torch_backend, learner, batch, learning, 1)
+        update_damped_iteration(learner, batch, learning, 1)
         if isinstance(learning, DampedPolicyLearning)
-        else update_iteration(
-            torch_backend, learner, batch, learning, 0.0, np.random.default_rng(17)
-        )
+        else update_iteration(learner, batch, learning, 0.0, np.random.default_rng(17))
     )
     assert batch.target_residuals is not None
     assert batch.target_residuals.shape == batch.values.shape

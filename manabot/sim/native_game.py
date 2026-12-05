@@ -21,7 +21,6 @@ import time
 import traceback
 from typing import Any
 
-from manabot.backends import local_cpu_backend
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.failures import ScalarCapture
 from manabot.infra.config import MatchConfig
@@ -36,7 +35,7 @@ from manabot.policy.game_input import (
     decision_settings,
     game_input,
 )
-from manabot.policy.protocol import BackendName, SimulationBackend
+from manabot.policy.protocol import SimulationBackend
 from manabot.sim.agent import GamePlayer
 from manabot.sim.evaluation_records import (
     DecisionIdentity,
@@ -464,12 +463,14 @@ def game_worker(
     checkpoint_paths: dict[str, str],
     max_commands: int,
     deadline_unix: float,
-    backend_name: BackendName = "torch",
 ) -> None:
     """Standalone scalar child; Etude games call execute_game in their own process."""
 
     def backend_factory() -> SimulationBackend:
-        return local_cpu_backend(backend_name)
+        from manabot.backends.torch.checkpoint import BACKEND
+
+        BACKEND.configure_cpu_inference()
+        return BACKEND
 
     def send(event: tuple[str, Any]) -> None:
         connection.send(event)

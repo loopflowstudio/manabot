@@ -19,7 +19,7 @@ history, unified hand representations, and main-player `ActorCritic` improvement
 `P(H | D, obs)` (`OpponentHandPredictor` = standalone `ObjectEncoder` +
 order-agnostic sequential without-replacement `HandHead`), fixed-world search
 scoring (`Env.flat_mc_scores_fixed_world`), portable `opponent-hand-predictor/v1`
-safetensors checkpoints with Torch/MLX parity, and decoupled self-play
+safetensors checkpoints, and decoupled self-play
 co-training (`SelfPlay.hand_belief`).
 
 On the 1,200-game closed TLA heuristic pilot
@@ -95,8 +95,7 @@ turn-stratified root sampling, and `stream_norm=True`), comparing:
    `ObjectEncoder` once per root (`[B, N, D]`), then run one pre-norm
    multi-head cross-attention block once per root with the union of candidate
    definitions `definitions[U]` as queries and board objects (plus raw memory
-   summaries when enabled) as keys/values (`num_heads` with head width `% 8 == 0`,
-   explicit `q/k/v/out` linears for identical Torch/MLX names). Cache `[U, D]`
+   summaries when enabled) as keys/values (`num_heads` with head width `% 8 == 0`). Cache `[U, D]`
    in `HandEncoding` and score `M` decks × `h` draws with a cheap FiLM per-step
    head (zero-init final scorer = exact physical deal at init).
 5. **Factorization checks:** Exact Fisher noncentral hypergeometric DP
@@ -108,7 +107,7 @@ turn-stratified root sampling, and `stream_norm=True`), comparing:
 **Diagnostics:** Paired actual-board NLL and `predictor - shuffled` /
 `predictor - no_obs` per turn bucket (`1–3`, `4–6`, `7+`), **color-screw /
 uncastable-card** slice, **open-mana instant** slice, p50/p95 root-to-hands
-latency (1 / 8 / 32 decks), materialization rate, and Torch↔MLX parity.
+latency (1 / 8 / 32 decks), and materialization rate.
 
 ### Track 2 — Public History Between Decisions
 
