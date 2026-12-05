@@ -2011,26 +2011,11 @@ fn power_batch_ashroot_and_partners_read_live_or_departed_source() {
         s.force_card_in_hand(0, "Lightning Bolt");
         s.game_mut().scenario_refresh_priority().unwrap();
         let main = s.game().semantic_decision_frame().unwrap();
-        let compound = s.game().decision_candidate_surface().unwrap();
-        let cast = compound
-            .projection()
-            .offers
-            .iter()
-            .find(|o| o.label == "Cast Lightning Bolt")
-            .unwrap();
-        let managym::agent::decision_surface::ChoiceStep::Select { candidates, .. } =
-            &cast.choices[0];
-        let candidate = candidates
-            .initial
-            .as_ref()
-            .unwrap()
-            .iter()
-            .find(|c| c.label.contains("Gray Ogre"))
-            .unwrap();
+        // The two player targets and the trigger source precede Gray Ogre.
         let address = main
             .object_candidates
             .iter()
-            .find(|a| a.offer_id == cast.id.0 && a.candidate_id == candidate.id.0)
+            .find(|a| (a.offer_id, a.role, a.candidate_id) == (0, 1, 3))
             .unwrap()
             .clone();
         if name == "Ashroot Animist" {
@@ -2066,7 +2051,6 @@ fn power_batch_ashroot_and_partners_read_live_or_departed_source() {
             command_id: "departed-target".into(),
             expected_revision: frame.revision,
             offer_id: offer.id.0,
-            answers: vec![],
             object_preconditions: vec![address],
         };
         assert!(matches!(
@@ -5925,7 +5909,6 @@ fn stale_ghoul_precondition_preserves_mana_and_muldrotha_allowance() {
         command_id: "stale-ghoul".into(),
         expected_revision: frame.revision,
         offer_id: frame.offers[index].id.0,
-        answers: vec![],
         object_preconditions: vec![address.clone()],
     };
     let before = managym::search_state::witness(s.game());

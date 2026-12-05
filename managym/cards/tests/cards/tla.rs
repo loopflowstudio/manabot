@@ -11548,7 +11548,6 @@ fn cr_401_5_yue_cast_keeps_the_next_top_hidden_through_sacrifice() {
         command_id: "wrong-cast-object".into(),
         expected_revision: frame.revision,
         offer_id: frame.offers[index].id.0,
-        answers: Vec::new(),
         object_preconditions: vec![ObjectCandidateAddress {
             decision_fingerprint: frame.fingerprint,
             offer_id: frame.offers[index].id.0,
@@ -12157,7 +12156,6 @@ fn revised_forty_card_deck_completes_and_replays_every_command_exactly() {
                     command_id: format!("etu88-{step}"),
                     expected_revision: frame.revision,
                     offer_id: frame.offers[i].id.0,
-                    answers: vec![],
                     object_preconditions: vec![],
                 };
                 game.execute_semantic_command(&command).unwrap();
@@ -13065,12 +13063,9 @@ fn assert_unavailable_wan_x_unchanged(s: &mut Scenario, values: &[usize]) {
     let command = offers
         .decode(&DecisionSubmission {
             offer_id: offers.projection().offers[0].id,
-            answers: vec![],
         })
         .unwrap();
-    let AtomicCommand::SearchAction { binding, .. } = command else {
-        panic!("expected action-aligned command");
-    };
+    let AtomicCommand::SearchAction { binding, .. } = command;
     let player = s.action_space().player.unwrap();
     let before = witness(s.game());
     for &mode in values {
@@ -15418,7 +15413,6 @@ fn leaves_from_the_vine_counter_choices_keep_both_targets_in_one_event() {
                 command_id: format!("leaves-counter-{mode}-{index}"),
                 expected_revision: frame.revision,
                 offer_id: frame.offers[action].id.0,
-                answers: vec![],
                 object_preconditions: vec![],
             };
             let mut replay = game.clone();
@@ -17620,11 +17614,7 @@ fn secret_of_bloodbending_controls_only_the_next_combat_in_either_seat() {
             Some(PlayerId(victim))
         );
         assert_eq!(
-            s.game()
-                .structured_attacker_offers()
-                .unwrap()
-                .projection()
-                .actor,
+            s.game().semantic_decision_frame().unwrap().actor,
             caster as u8
         );
         choose(&mut s, |a| {
@@ -17787,7 +17777,6 @@ fn secret_of_bloodbending_delegated_spell_uses_victims_mana_and_replays_atomical
         command_id: "delegated-cast".into(),
         expected_revision: frame.revision,
         offer_id: frame.offers[action].id.0,
-        answers: vec![],
         object_preconditions: vec![],
     };
     let mut replay = s.game().clone();
@@ -18119,7 +18108,6 @@ fn combustion_man_uses_departed_source_power_across_a_choice_and_reentry() {
         command_id: "departed-power".into(),
         expected_revision: frame.revision,
         offer_id: frame.offers[index].id.0,
-        answers: vec![],
         object_preconditions: vec![],
     };
     s.game_mut().execute_semantic_command(&command).unwrap();
@@ -18214,7 +18202,6 @@ fn doubled_battle_fan_tokens_offer_either_attachment_without_an_implicit_choice(
             command_id: format!("fan-attach-{}", object.slot()),
             expected_revision: frame.revision,
             offer_id: frame.offers[action].id.0,
-            answers: vec![],
             object_preconditions: vec![],
         };
         branch.execute_semantic_command(&command).unwrap();

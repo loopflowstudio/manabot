@@ -54,8 +54,8 @@ def manifest_digest(manifest: dict[str, Any]) -> str:
 
 
 def replay_checked_prefix(
-    session: "GameSession", update: dict[str, Any], demo: PlayDemo, name: str
-) -> dict[str, Any]:
+    session: "GameSession", frame: dict[str, Any], demo: PlayDemo, name: str
+) -> None:
     if manifest_digest(session.env.content_pack_manifest()) != demo.manifest_digest:
         raise ValueError(
             f"{name} demo content/setup identity differs from this runtime"
@@ -63,7 +63,6 @@ def replay_checked_prefix(
     for ordinal, step in enumerate(demo.prefix):
         if session.env.state_digest() != step.before_digest:
             raise ValueError(f"{name} demo state diverged before Command {ordinal}")
-        frame = update["frame"]
         offer = next(o for o in frame["offers"] if o["id"] == step.offer_id)
         if offer["label"] != step.label:
             raise ValueError(f"{name} demo offer diverged before Command {ordinal}")
@@ -79,11 +78,10 @@ def replay_checked_prefix(
         )
         if result["status"] != "accepted":
             raise ValueError(f"{name} demo Command {ordinal} rejected")
-        update = result["update"]
+        frame = result["update"]["frame"]
     if (
         session.env.state_digest() != demo.decision_digest
-        or update["frame"]["revision"] != demo.decision_revision
-        or update["frame"]["action_space"] != demo.decision_kind
+        or frame["revision"] != demo.decision_revision
+        or frame["action_space"] != demo.decision_kind
     ):
         raise ValueError(f"{name} demo did not reach its checked decision")
-    return update

@@ -1,28 +1,21 @@
-"""The native decision surface survives Commands, recovery, SQLite and Study."""
+"""The native decision surface survives Commands, recovery, SQLite and Replay."""
 
 from copy import deepcopy
 from dataclasses import asdict
 import json
 from pathlib import Path
-from typing import Any
 
-from pydantic import ValidationError
 import pytest
 
 from manabot.verify.text_observation import priority_root
 import managym
-from managym.academy.replay_index import (
-    CanonicalReplayV1,
-    DecisionAddressV2,
-    ReplayDecision,
-    project_replay,
-    restore_decision,
-)
+from managym.academy.recording import Recording
 from managym.academy.server import GameSession, viewer_view
 from managym.academy.trace import GameConfig, Trace, TraceEvent
 from managym.bots import BeliefSummary, BotDecision, PolicyFactor
 from managym.experience import Command, ExperienceFrame, InteractionOffer
 from managym.experience_projection import serialize_observation
+from tests.academy.recordings import choices
 
 
 def _frame(session: GameSession) -> ExperienceFrame:
@@ -73,56 +66,32 @@ def _label(frame: ExperienceFrame, label: str) -> InteractionOffer:
     return next(offer for offer in frame.offers if offer.label == label)
 
 
-def _study_every_boundary(session: GameSession, revisions: list[int]) -> None:
-    replay = session.canonical_replay()
+def _read_every_boundary(session: GameSession, revisions: list[int]) -> None:
     live_digest = session.env.state_digest()
-    projection = project_replay(replay, 0)
-    assert session.trace_id is not None
-    for revision in revisions:
-        row = next(row for row in projection.decisions if row.revision == revision)
-        address = DecisionAddressV2.from_decision(projection, row).serialize()
-        restored = restore_decision(replay, address, 0)
-        assert restored.frame == row.frame
-        result = session.retry_study(
-            trace_id=session.trace_id,
-            replay=replay,
-            raw_address=address,
-            raw_command=row.command.model_copy(
-                update={"command_id": f"study.surface.{revision}"}
-            ).model_dump(mode="json"),
-        )
-        assert result["retry"]["projection"]["opponent"]["hand"] == []
-        following = next(
-            (
-                candidate
-                for candidate in projection.decisions
-                if candidate.revision == revision + 1
-            ),
-            None,
-        )
-        if following is not None:
-            assert result["retry"][
-                "projection"
-            ] == following.frame.projection.model_dump(mode="json")
-        returned = session.return_from_study(result["attempt_id"])
-        assert returned["frame"] == row.frame.model_dump(mode="json")
-        assert returned["command"] == row.command.model_dump(mode="json")
-        assert returned["address"] == address
-        assert session.env.state_digest() == live_digest
-    # Persisted decisions carry the same optional details, not reconstructed
-    # context from the current engine. The source remains authority-private.
     session._persist_attempt()
-    saved = session.attempt_store.load(session.trace_id)
-    assert saved is not None
-    retained = CanonicalReplayV1.model_validate(saved["canonical_replay"])
-    assert retained.decisions == replay.decisions
+    saved = session.attempt_store.load(session.match_id)
+    recording = Recording(session.match_id, saved)
+    for revision in revisions:
+        position = next(
+            p
+            for p in recording.positions
+            if p.kind == "choice" and recording.metadata(p)["revision"] == revision
+        )
+        restored = recording.read(position.key)
+        event = saved["events"][position.event_index]
+        assert restored["decision"]["frame"]["projection"] == event["observation"]
+        assert (
+            restored["decision"]["offer_id"] == event["decision"]["command"]["offer_id"]
+        )
+        assert restored["observation"]["opponent"]["hand"] == []
+    assert session.env.state_digest() == live_digest
 
 
 def test_precision_forced_treasure_payment(tmp_path: Path) -> None:
     session = GameSession(tmp_path)
     try:
         initial = session.new_game({"demo": "precision"})
-        frame = ExperienceFrame.model_validate(initial["frame"])
+        frame = ExperienceFrame.model_validate(initial["recovery"]["frame"])
         permanents = {
             permanent.name: permanent
             for permanent in frame.projection.agent.battlefield
@@ -135,7 +104,6 @@ def test_precision_forced_treasure_payment(tmp_path: Path) -> None:
             session.attempt_store.metadata(session.trace_id)["origin"]
             == "automated_validation"
         )
-        assert initial["recovery"]["frame"] == initial["frame"]
         revisions: list[int] = []
         frame = _choose(session, frame, _label(frame, "Cast Deadly Precision"))
         assert frame.projection.decision_context.stage == "targets"
@@ -180,7 +148,7 @@ def test_precision_forced_treasure_payment(tmp_path: Path) -> None:
         assert any(
             "Deadly Precision was cast" in fact for fact in facts[treasure + 1 :]
         )
-        assert all(len(row.frame.offers) > 1 for row in session.canonical_decisions)
+        assert all(len(row.decision["frame"]["offers"]) > 1 for row in choices(session))
         # The other viewer receives public pools, no pending private context,
         # private hand, or inspection candidates from the acting player.
         other = viewer_view(
@@ -193,7 +161,7 @@ def test_precision_forced_treasure_payment(tmp_path: Path) -> None:
         assert public_context["source"] is None
         assert public_context["targets"] == []
         assert public_context["reserved_sacrifice"] is None
-        _study_every_boundary(session, revisions)
+        _read_every_boundary(session, revisions)
     finally:
         session.close("test")
 
@@ -205,7 +173,7 @@ def test_precision_four_mana_branch(tmp_path: Path) -> None:
     session = GameSession(tmp_path)
     try:
         frame = ExperienceFrame.model_validate(
-            session.new_game({"demo": "precision-mana"})["frame"]
+            session.new_game({"demo": "precision-mana"})["recovery"]["frame"]
         )
         revisions = [frame.revision]
         frame = _choose(session, frame, _label(frame, "Cast Deadly Precision"))
@@ -232,7 +200,7 @@ def test_precision_four_mana_branch(tmp_path: Path) -> None:
         assert [card.name for card in agent.battlefield].count("Callous Inspector") == 1
         assert [card.name for card in agent.graveyard].count("Callous Inspector") == 1
         assert "Clue Token" in [card.name for card in agent.battlefield]
-        _study_every_boundary(session, revisions)
+        _read_every_boundary(session, revisions)
     finally:
         session.close("test")
 
@@ -241,18 +209,17 @@ def test_imported_replay_rejects_private_inspection(tmp_path: Path) -> None:
     session = GameSession(tmp_path)
     try:
         frame = ExperienceFrame.model_validate(
-            session.new_game({"demo": "precision"})["frame"]
+            session.new_game({"demo": "precision"})["recovery"]["frame"]
         )
         _choose(session, frame, _label(frame, "Cast Deadly Precision"))
-        row = session.canonical_replay().decisions[-1]
-        payload: dict[str, Any] = deepcopy(row.model_dump(mode="json"))
-        # Even a structurally valid card is forbidden in this viewer's other
-        # player's private inspection area at every embedded replay reader.
-        payload["frame"]["projection"]["opponent"]["inspected"] = [
-            payload["frame"]["projection"]["agent"]["hand"][0]
+        payload = deepcopy(session.attempt_store.load(session.match_id))
+        event = payload["events"][-1]
+        # A retained choice must never supply the other seat's inspection.
+        event["observation"]["opponent"]["inspected"] = [
+            event["observation"]["agent"]["hand"][0]
         ]
-        with pytest.raises(ValidationError, match="opponent-private"):
-            ReplayDecision.model_validate(payload)
+        with pytest.raises(ValueError, match="opponent-private"):
+            Recording(session.match_id, payload)
     finally:
         session.close("test")
 
@@ -279,13 +246,14 @@ def test_trace_record_preserves_nested_policy_evidence() -> None:
         winner=None,
         end_reason="active",
         timestamp="fixed",
-        canonical_replay={"decisions": []},
     )
     expected = asdict(trace)
+    expected.pop("frame_identity")
     expected.pop("recording_import")
     expected.pop("played_from")
     expected.pop("seat_swaps")
-    expected["events"][0].pop("boards")
+    for omitted in ("boards", "opponent_hand", "revision", "decision"):
+        expected["events"][0].pop(omitted)
     expected.pop("final_opponent_hand")
     expected["events"][0].pop("analysis_shown")
     expected["events"][0].pop("open_hands")

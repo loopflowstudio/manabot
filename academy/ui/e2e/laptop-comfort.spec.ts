@@ -91,8 +91,7 @@ async function denseBoard(page: Page, offers: number): Promise<{ commands: Comma
   const recover = (): RecoveryEnvelope => ({ ...boltJson.recovery as RecoveryEnvelope,
     frame, presentation_tail: [], accepted_commands: [], replay_cursor: frame.revision });
   const game = gameReply();
-  const observe = (): string => JSON.stringify({ type: 'observation', data: frame.projection, actions: [],
-    ...game, recovery: recover() });
+  const observe = (): string => JSON.stringify({ type: 'observation', ...game, recovery: recover() });
   let resend = (): void => {};
   await page.routeWebSocket('**/ws/play', socket => {
     resend = () => socket.send(observe());

@@ -630,7 +630,6 @@ fn fork_publishes_after_restoring_the_choice_to_keep_an_illegal_target() {
             command_id: format!("fork-{}-{offer_id}", frame.revision),
             expected_revision: frame.revision,
             offer_id,
-            answers: vec![],
             object_preconditions: frame
                 .object_candidates
                 .into_iter()
