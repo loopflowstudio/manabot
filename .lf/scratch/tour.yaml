@@ -1,4 +1,4 @@
-at: c06b65ebe99088ba18b6d462417600ffb49ca709
+at: fbccf1956f68721dc54b02ebc16246734b265b56
 first:
   - path: scratch/plan.md
     why: Scope, payment examples and handoff checks
@@ -25,7 +25,8 @@ first:
   - path: managym/src/flow/statics.rs
     why: Read equip costs and namesakes from the layered board
   - path: managym/src/flow/combat_actions.rs
-    why: Price the creatures declared as attackers
+    why: Price attackers and keep remaining declarations payable
+  - path: managym/src/flow/tick.rs
   - path: managym/src/flow/payment.rs
   - path: managym/src/flow/play.rs
     why: Which activation targets leave a payable cost
