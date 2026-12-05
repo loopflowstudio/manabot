@@ -1,9 +1,13 @@
-at: 2e30ffbf11e377a442e2d026776017ee35cb3a4c
+at: 8e138b12046a2470936b2ef88e4636764ae5b0ad
 first:
   - path: experiments/reports/tla_scene_encoder_2x2.md
     why: Frozen predictions, decision rule, and smoke evidence
   - path: experiments/tla_scene_encoder_2x2.py
-    why: Matched training arms and paired scoring schedules
+    why: Smoke admission, matched arms, and paired scoring schedules
+  - path: docs/training.md
+    why: Documented CUDA BF16 stage precision
+  - path: manabot/backends/torch/learner.py
+    why: Preserve FP32 packed GRU arithmetic under BF16 training
   - path: manabot/eval/tla_trophy_deals.py
     why: Shared standing pairings determine TLA player seeds
   - path: experiments/tla_scene_object_stats.py
@@ -11,7 +15,7 @@ first:
   - path: manabot/eval/batch_play.py
     why: Explicit CPU selection and execution receipts
   - path: tests/eval/test_tla_scene_encoder_2x2.py
-    why: Recipe controls, common checkpoint budget, and arena admission
+    why: Grid admission, checkpoint budgets, and matching report deals
   - path: manabot/README.md
     why: Scene encoder choices and checkpoint behavior
   - path: manabot/scene/input.py
