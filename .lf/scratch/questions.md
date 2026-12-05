@@ -1650,3 +1650,11 @@ decision notes.
   for Jack Heart on `.lf/scratch/ship-review.page.html`.
 - Refreshed `.lf/scratch/tour.yaml` at `076ce28c45`, compiled
   `.lf/scratch/ship-review.html`, and advanced to delivery.
+
+
+## MTG-649 kickoff (headless)
+
+- Probing `0f43790005` showed that `4433cd3240` (MTG-588, PR #684) already migrated `isd.vampire_interloper`, `fdn.vampire_soulcaller`, and `token.rat` to `StaticAbility::Restriction(Restriction::CantBlock, StaticScope::This)` and removed `Game::cant_block_unconditionally`. However, three Crimson Vow definitions landed afterwards using `BlockRestriction::CantBlock(CardPredicate::default())` (`vow.voltaic_visionary` back face `Volt-Charged Berserker`, `vow.falkenrath_forebear`, and `vow.blood_hypnotist`), which currently miss `PermanentRestriction::CantBlock` in `permanent_details` and stay in `eligible_blockers`.
+- **Reversible choice 1 — Enforce nonempty predicates on both `BlockRestriction` variants in `definitions.rs` and `debug_assert_ne!` in `blocker_can_block_attacker`:** Every existing `BlockRestriction::CantBeBlockedBy` is already nonempty (8 of 8), and unconditional unblockability uses `Restriction::CantBeBlocked` / `Modification::CantBeBlocked`. Keeping `BlockRestriction` strictly for nonempty predicates prevents the regression from recurring on either side.
+- **Reversible choice 2 — Deduplicate `PermanentId` sources in `Game::unconditional_block_prohibitions`:** Keeps `block_prohibition_sources` zero-allocation on the `can_block` hot path while preventing duplicate `RestrictionView { kind: CantBlock, source: None }` entries when a creature with printed `Restriction::CantBlock` (like Blood Hypnotist) is also affected by `Modification::CantBlock`.
+- **Reversible choice 3 — New named conformance receipt trio (`cant-block-static`), zero `token_renames.rs` or `pinned_pilot` churn:** Learning token vocabulary is set-invariant (both `BlockRestriction::CantBlock` and `Restriction::CantBlock` remain live), so shipped checkpoints and the pinned pilot need no shim or re-recording; only `content_digest`-bound Academy opening fixtures and a fresh named conformance receipt trio update while prior frozen receipts stay intact.

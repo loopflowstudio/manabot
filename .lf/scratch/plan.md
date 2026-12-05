@@ -1,188 +1,98 @@
-# MTG-652: Emit block triggers when effects add blockers (CR 509.3a–d)
+# MTG-649: Use one static rule for creatures that can’t block
 
-## User-visible outcome
+## Outcome & demo
 
-Block triggers (`"Whenever [subject] blocks"`, `"Whenever [subject] blocks a creature"`, `"Whenever [subject] becomes blocked"`, and `"Whenever [subject] becomes blocked by a creature"`) fire accurately not only when blockers are declared in `DeclareBlockers`, but also when, once blockers have been declared, an effect makes an existing creature block an attacker, puts one or more creatures onto the battlefield blocking an attacker, or makes an attacking creature become blocked without a blocker (CR 509.3a–d).
+Every creature that unconditionally can't block is authored and evaluated through a single static rule—`StaticAbility::Restriction(StaticRestriction { kind: Restriction::CantBlock, scope: StaticScope::This, unless: None })`—with no remaining empty-predicate `BlockRestriction::CantBlock(CardPredicate::default())` definitions anywhere in the catalog.
 
-Each route follows the Comprehensive Rules distinctions:
-- **Generic becomes-blocked (CR 509.3c)** triggers once when an unblocked attacker becomes blocked by any route (declaration, effect-made block, creature entering blocking, or blocked-without-a-blocker), and does **not** re-trigger if the attacker is already blocked (CR 509.1h).
-- **Becomes-blocked-by-a-creature (CR 509.3d)** triggers once per newly blocking creature matching the predicate (by declaration, effect-made block, or creature entering blocking — even when the attacker was already blocked), and does **not** trigger when an attacker becomes blocked without a blocker or when a creature was already blocking that attacker.
-- **Generic blocks (CR 509.3a)** triggers once per creature that newly becomes a blocking creature by declaration or effect (not if it was already a blocking creature under CR 509.1g, even if its previous attacker left combat), and does **not** trigger when a creature is put onto the battlefield blocking.
-- **Blocks-a-creature (CR 509.3b)** triggers once per newly blocked matching attacker by declaration or effect (not if already blocking that attacker), and does **not** trigger when a creature is put onto the battlefield blocking.
-- **Counterpart and target binding** preserve the bound creature (`ObjectSelector::Triggering`) and its controller (`PlayerSelector::TriggeringPlayer`) alongside any chosen trigger targets (`TargetSpec`), and native `Observation`, `Scene`, and Academy `experience` show effect-added blocks through the existing `PermanentData.blocked` / `blocking` fields.
+**What probes on `0f43790005` established:**
+- `4433cd3240` (MTG-588, PR #684) already migrated `isd.vampire_interloper`, `fdn.vampire_soulcaller`, and `token.rat` (Redcap Gutter-Dweller's Rat token) to `Restriction::CantBlock` with `StaticScope::This`, removed `Game::cant_block_unconditionally` in favor of `Game::block_prohibition_sources` / `Game::unconditional_block_prohibitions`, and documented `BlockRestriction::CantBlock` as requiring a nonempty attacker predicate (`managym/state/src/card.rs:2119`).
+- However, without a catalog guard or debug assertion, three Crimson Vow definitions added after `4433cd3240` regressed to `BlockRestriction::CantBlock(CardPredicate::default())`:
+  1. `vow.voltaic_visionary` back face `Volt-Charged Berserker` (`managym/cards/src/vow.rs:1300-1302`), plus its test (`managym/cards/tests/cards/vow.rs:657`) asserting `BlockRestriction::CantBlock(_)`.
+  2. `vow.falkenrath_forebear` (`managym/cards/src/vow.rs:2624-2626`).
+  3. `vow.blood_hypnotist` (`managym/cards/src/vow.rs:3549-3551`).
+- Because `Game::cant_block_unconditionally` is already gone, those three VOW creatures currently have a live bug: `Game::unconditional_block_prohibitions` misses them (so Academy omits their `CantBlock` badge/restriction), and `Game::can_block` / `Game::eligible_blockers` still include them until pairwise `blocker_can_block_attacker` rejects every attacker.
+- In addition, `fdn.vampire_soulcaller` has no blocking test, `isd.vampire_interloper` and `token.rat` do not assert `permanent_details` (`PermanentRestriction::CantBlock`), and `unconditional_block_prohibitions` emits duplicate own `RestrictionView` entries if a creature with printed `Restriction::CantBlock` (such as Blood Hypnotist) is also affected by duration-limited `Modification::CantBlock`.
 
-**Scope (review choice 1a, made headless, mark for ship-review):** the three effect routes act only after the blocker declaration has completed (declare blockers step after its turn-based action, or a later combat step). Before that they return `false` / enter non-blocking and emit nothing. CR 509.1h creates "blocked"/"unblocked" at the declaration, and no catalog card adds a block earlier. *Passed over:* the kickoff's pre-declaration tracking (`already_blocked`, `already_blocking`, a `can_block` exclusion, a `declared_blocks` slice, three hash fields). It would change every Academy and training game's blocker offer for a rules reading the CR does not state. If a card ever needs it, add those fields with the card. The question is in `questions.md`.
+**Headless acceptance check (demo):**
 
-**Reach (review choice 2a, headless):** engine verbs plus directed tests, no authored card and no new `Effect` variant, matching `create_token_attacking` (CR 508.4). *Passed over:* authoring one card per route here.
+```bash
+(cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
+  -p managym-cards --test catalog --test observability --test vow --test fdn --test h_l --test a_c \
+  -E 'test(every_block_restriction_has_a_nonempty_predicate) | test(every_static_and_cost_variant_reaches_the_learning_tokens) | test(voltaic_visionary) | test(falkenrath_forebear) | test(blood_hypnotist) | test(wanderlight_spirit) | test(vampire_soulcaller) | test(redcap_makes_nonblocking_rats) | test(cr_113_2a_vampire_interloper_cannot_block) | test(void_winnower_keeps_only_even_mana_value_opposing_creatures_from_blocking)')
+uv run --no-sync pytest tests/model/test_pinned_pilot.py tests/model/test_checkpoint_binding.py tests/semantic/test_static_ability_tokens.py -q
+```
 
-## Source of truth
+All selected Rust catalog, observability, and card behavior tests pass in debug, and both the pinned `v11` pilot and the champion checkpoint vocabulary bind and replay identically with no `token_renames.rs` changes.
 
-`GameEvent::BlocksAssigned(Vec<BlockAssignment>)` carries one ordered row per
-assignment. Each row names the attacker, whether it became blocked, and its
-optional blocker. The blocker status distinguishes newly blocking, already
-blocking and entering blocking. A blockerless effect has one row with no
-blocker. An empty declaration or entry batch emits no block event.
+## Source of truth & affected surfaces
 
-**CR 509.1g lives in `CombatState`.** `attacker_to_blockers` records assignments, including retained rows after normal departures. `CombatState::remove_from_combat` records blockers whose last attacker row it deletes in `orphaned_blockers`. It clears a blocker from both stores when explicitly removing it from combat. `CombatState::is_blocking(id)` reads both stores for live creatures. `PermanentData.blocking` links to a surviving attacker when there is one. `CanonicalCombat` omits an empty orphan list from version 42 and includes it when populated.
+| Concept | Canonical source of truth | Consumers | Absent / error behavior |
+| --- | --- | --- | --- |
+| Unconditional static cant-block | `StaticAbility::Restriction(StaticRestriction { kind: Restriction::CantBlock, scope, unless })` collected into `LayerBoard::restrictions` (`managym/src/flow/statics.rs:933`) | `Game::restriction_sources(board, id, Restriction::CantBlock)` → `Game::block_prohibition_sources` (`managym/src/flow/combat_actions.rs:147-156`) | Absent when abilities are lost in Layer 6 or `unless` holds; creature becomes eligible to block. |
+| Duration-limited cant-block | `Effect::ApplyContinuous` with `Modification::CantBlock` (`managym/src/flow/effects.rs:227`) | `Game::cant_block(id)` → `Game::block_prohibition_sources` | Expires normally at `EffectDuration` boundary. |
+| Unified unconditional block prohibition | `Game::block_prohibition_sources` (zero-allocation iterator for `can_block`) and `Game::unconditional_block_prohibitions` (deduplicated `Vec<PermanentId>` for `permanent_details`) | `Game::can_block` / `Game::eligible_blockers` (`combat_actions.rs:928-948`), `Game::permanent_details` (`permanent_details.rs:194-245`) | Empty means creature is not unconditionally barred; duplicate same-permanent sources (e.g. own static + `Modification::CantBlock`) collapse to one `RestrictionView { kind: CantBlock, source: None }`. |
+| Attacker-specific block restriction | `StaticAbility::BlockRestriction(BlockRestriction::CantBlock(predicate))` with `predicate != CardPredicate::default()` | `Game::blocker_can_block_attacker` (`combat_actions.rs:969-977`) only (`token.spirit`, `vow.soulcipher_board` / `Cipherbound Spirit`, `vow.wanderlight_spirit`) | Does **not** set `PermanentRestriction::CantBlock` or exclude from `eligible_blockers`. Empty `CardPredicate::default()` is rejected by both the catalog guard in `definitions.rs` and `debug_assert_ne!` in `blocker_can_block_attacker`. |
+| Learning tokens & shipped checkpoints | `managym/src/cards/tokens.rs` (`catalog_tokens`) | `tests/model/test_pinned_pilot.py`, `tests/model/test_checkpoint_binding.py`, `tests/semantic/test_static_ability_tokens.py`, `tests/model/test_record_coverage.py` | **Set-invariant**: `BlockRestriction::CantBlock` remains live via `token.spirit` / `Cipherbound Spirit` / `Wanderlight Spirit`; `StaticAbility::Restriction`, `Restriction::CantBlock`, and `StaticScope::This` are already live via `isd.vampire_interloper`, `fdn.vampire_soulcaller`, `token.rat`, `bfz.void_winnower`, `hob.gollum_the_abandoned`. No `token_renames.rs` entry or policy-input compatibility shim is needed. |
+| Catalog-digest fixtures | `ContentPack::content_digest()` (`managym/src/cards/content_pack.rs:235`) | 5 Academy opening fixtures (`managym/academy/fixtures/*-opening-v1.json`) and active conformance receipt trio (`semantic-kernel-w17-v6`, `authored-match-w17-v2`, `authored-match-parity-w17-v2`) | Migrating the 3 VOW cards changes `content_digest` and `state_digest`. Refresh Academy fixtures via `scripts/refresh_academy_fixtures.py` (label-checked) and record a new named conformance receipt trio (`cant-block-static`), preserving all prior frozen receipts unchanged. |
 
-### Producers
+## Boundaries & security
 
-1. **Completed declaration.** At the end of the declaration, each pair contributes
-   a newly blocking creature. Only the first blocker of each attacker marks it
-   as becoming blocked. Public facts and `BlockersDeclared` use visible references.
-2. **`Game::make_creature_block(blocker, attacker)`.** After validation,
-   `CombatState::assign_blocker` adds the pair and reports whether it marked the
-   attacker blocked. A blocker whose previous attacker left remains already blocking.
-3. **Entering blocking.** The batch pairs `ZoneEntry.blocked_attacker` with the
-   exact arrival of each committed battlefield move, including token entries.
-   After control refresh it resolves both appearances, validates the pair and
-   assigns the blocker. The surviving assignments form one event.
-4. **`Game::make_attacker_blocked(attacker)`.** Marks a live unblocked attacker
-   as blocked and emits a single assignment without a blocker.
+- **Performance & memory:** `Game::block_prohibition_sources` remains zero-allocation on the hot `can_block` path. Source deduplication lives only in `Game::unconditional_block_prohibitions` (called from `permanent_details`). `debug_assert_ne!` in `blocker_can_block_attacker` compiles out of release builds. Zero `GameState` size change. `bench_steps` and `bench_search` (`managym/perf/baseline.json`) use UR Lessons vs GW Allies and do not hash `content_digest`, so Engine Budget digests and throughput stay unchanged.
+- **Build & test limits:** Run Cargo builds with `CARGO_BUILD_JOBS=2` and nextest with `--test-threads 2`, foreground only; no full-size training workloads locally.
+- **Security:** No auth, secrets, outbound network, or untrusted input boundaries change. `lf security-review` is not required.
 
-**Settling.** Effect verbs match event predicates and bind counterparts on the event board. Stack placement and targeting occur at pre-priority stabilization. The simultaneous batch uses its ordinary event boundary.
+## What goes
 
-## Shared mechanisms
+- Three empty-predicate `StaticAbility::BlockRestriction(BlockRestriction::CantBlock(CardPredicate::default()))` literals in `managym/cards/src/vow.rs`:
+  - `voltaic_visionary` back face `Volt-Charged Berserker` (`vow.rs:1300-1302`)
+  - `falkenrath_forebear` (`vow.rs:2624-2626`)
+  - `blood_hypnotist` (`vow.rs:3549-3551`)
+- The stale `StaticAbility::BlockRestriction(BlockRestriction::CantBlock(_))` assertion in `managym/cards/tests/cards/vow.rs::voltaic_visionary_transforms_when_its_exiled_card_is_played` (lines 650–658) and its now-unused `BlockRestriction` import if unreferenced elsewhere in `vow.rs`.
 
-- **One block event, all routes.** Permanent and delayed triggers read the same
-  assignments. Forge's `BlockEffect` also fires per new pair and checks the
-  attacker's previous blocked status. Managym additionally tracks whether a
-  creature was already blocking for CR 509.3a.
-- **CR 509.1g = map ∪ `orphaned_blockers`**, read only through `CombatState::is_blocking`.
-
-## Absent and error states
-
-- No combat, declaration not yet complete, attacker departed or not attacking (CR 400.7): verbs return `false`, entries enter non-blocking, and nothing is emitted.
-- A creature assigned as a blocker must have the attacker's live defender as its controller. A noncreature entry, wrong controller, or departed planeswalker permits entry without a block (CR 506.3a, 506.3e).
-- Pair already formed: `make_creature_block` returns `false`.
-- Blocker already blocking a different attacker that is still in combat: `make_creature_block` returns `false` (review 2 choice 1a, headless, mark for ship-review). The engine's model is one attacker per blocker: the declaration, CR 510.1d damage and `PermanentData.blocking: Option<id>` all assume it. *Passed over:* 1b, fixing damage with a per-combatant budget and a defending-player split decision plus a wider Observation field (a new decision shape with no card behind it); 1c, keeping the silent illegal damage for the first card. Multi-block (702.19b or by effect) is one later outcome carrying all three.
-- Blocker whose attacker died (retained row) or left combat (orphan): the new assignment records `AlreadyBlocking`. 509.3b/d fire, and 509.3c fires if the attacker was unblocked. Printed effect blocks (False Orders, Balduvian Warlord) remove the creature from combat first, so they reach the ordinary newly-blocking path.
-- Attacker already blocked: `make_attacker_blocked` returns `false`. The other routes leave `became_blocked` false and still fire 509.3d (plus 509.3a–b except when entering blocking).
-
-## Exclusions
-
-CR 509.3e/509.3g triggers. Multi-blocking declaration (702.19b). Pre-declaration blocks (above). Authored cards and new `Effect` variants. Academy narration of blockerless blocks (`Kind::Blocked`). No Python public API, protocol schema, Academy UI or receipt changes.
+**Exclusions (preserved unchanged):**
+- Attacker-specific `BlockRestriction::CantBlock(predicate)` definitions (`token.spirit`, `vow.soulcipher_board` back face `Cipherbound Spirit`, `vow.wanderlight_spirit`) and all `BlockRestriction::CantBeBlockedBy(predicate)` definitions.
+- Duration-limited `Modification::CantBlock` effects (`fdn.rs`, `vow.rs`, `tla.rs`, `psal.rs`) and opponent-scoped `bfz.void_winnower`.
+- Frozen historical conformance receipts (`evidence-hob-3-4-skip-empty-combat.json` and older), `managym/src/cards/token_renames.rs`, `tests/fixtures/pinned_pilot/v11/game.json`, `managym/perf/baseline.json`, and `tests/public_api.json`.
 
 ## Passes
 
-### Pass 1: implemented in `98dfbfa870`
+### Pass 1 — Baseline pilot check, engine invariant, VOW migration, and directed Rust coverage
 
-One payload covers declaration, effect-made pairs, simultaneous card/token
-entry and blockerless blocks. Directed witnesses cover the four trigger forms,
-binding and targeting, deferred entry, orphaned blockers, damage, and the
-native board projections. Academy's `decision_surface_view` reads the same
-native fields. See the review checkpoint for the remaining damage and
-state-hash decisions.
+1. **Before-change baseline:** Ensure `.venv` is synced (`uv sync --locked --python 3.13 --extra dev --extra artifacts --extra play --no-install-package managym`), build and atomically install the baseline CPython 3.13 extension, and run `tests/model/test_pinned_pilot.py` and `tests/model/test_checkpoint_binding.py::test_champion_checkpoint_token_vocabulary_binds` to record baseline parity before any edit.
+2. **Migrate remaining empty-predicate definitions (`managym/cards/src/vow.rs`):** Replace `BlockRestriction::CantBlock(CardPredicate::default())` on `Volt-Charged Berserker`, `Falkenrath Forebear`, and `Blood Hypnotist` with `StaticAbility::Restriction(StaticRestriction { kind: Restriction::CantBlock, scope: StaticScope::This, unless: None })`.
+3. **Engine invariant & deduplication (`managym/src/flow/combat_actions.rs`):**
+   - In `Game::unconditional_block_prohibitions`, deduplicate returned `PermanentId`s while preserving order (so a permanent with both printed `Restriction::CantBlock` and `Modification::CantBlock` emits one own `RestrictionView`).
+   - In `Game::blocker_can_block_attacker`, add `debug_assert_ne!(*predicate, CardPredicate::default(), "unconditional cant-block must use Restriction::CantBlock, not BlockRestriction::CantBlock")` when matching `BlockRestriction::CantBlock(predicate)`.
+4. **Catalog-wide guard (`managym/cards/tests/cards/definitions.rs`):** Add `every_block_restriction_has_a_nonempty_predicate` scanning `authored_definitions()` plus `(managym_card_sets().meld_results)()` so no authored front face, back face, token, emblem, or meld result can use `CardPredicate::default()` in `BlockRestriction::CantBlock` or `BlockRestriction::CantBeBlockedBy`.
+5. **Directed Rust tests:**
+   - `managym/cards/tests/cards/vow.rs`:
+     - Update `voltaic_visionary_transforms_when_its_exiled_card_is_played` to assert `Restriction::CantBlock` (`StaticScope::This`), verify Volt-Charged Berserker is excluded from `eligible_blockers` / combat blocks, and reports `PermanentRestriction::CantBlock` (`source: None`) in `permanent_details`.
+     - Add directed blocking + `permanent_details` coverage for `Falkenrath Forebear` and `Blood Hypnotist` (including Blood Hypnotist's duration-limited `Modification::CantBlock` on an opponent's creature and deduplicated `permanent_details` when targeting itself).
+     - Extend `wanderlight_spirit_blocks_only_fliers` to confirm attacker-specific `BlockRestriction::CantBlock` does **not** report unconditional `PermanentRestriction::CantBlock` in `permanent_details`.
+   - `managym/cards/tests/cards/fdn.rs`:
+     - Add blocking + `eligible_blockers` + `permanent_details` coverage for `Vampire Soulcaller`.
+     - Extend `redcap_makes_nonblocking_rats_and_trades_one_for_a_counter_and_a_card` to assert `eligible_blockers` excludes the Rat tokens and `permanent_details` reports `PermanentRestriction::CantBlock` (`source: None`).
+   - `managym/cards/tests/cards/isd.rs`:
+     - Extend `cr_113_2a_vampire_interloper_cannot_block` to assert `permanent_details` reports `PermanentRestriction::CantBlock` (`source: None`), and verify that losing all abilities in Layer 6 restores Vampire Interloper's ability to block (CR 113.2a).
+   - Re-verify `bfz::void_winnower_keeps_only_even_mana_value_opposing_creatures_from_blocking` and `observability::every_static_and_cost_variant_reaches_the_learning_tokens`.
+6. **Pass 1 checks:** Run `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`, `cargo clippy --manifest-path managym/Cargo.toml --all-targets --all-features -- -D warnings`, and the debug nextest targets (`catalog`, `observability`, `vow`, `fdn`, `h_l`, `a_c`, and `rules_tests` for `cr_509_blockers` / `cr_613_continuous_effects`).
 
-### Pass 2: implemented in `32db495a82`
+### Pass 2 — Extension rebuild, checkpoint/pilot verification, and catalog-dependent fixture refresh
 
-Concept review 2 fixes: `make_creature_block` refuses a blocker already blocking a different live attacker (CR 510.1d damage assumes one), decision memory reads `is_blocking`, and only `CombatState::remove_from_combat` writes `orphaned_blockers`.
-
-### Pass 3: verified in `5f511bcf5f`
-
-Release verification passed on `0085664a28fd0b41dac6fcc0b685601eb9f2ce7c`. Keep `MATCH_STATE_HASH_VERSION = 42` for ship-review (review 2 choice 2a). Empty orphan lists keep their canonical bytes. The directed orphan test confirms that populated lists affect the state hash.
-
-### Pass 4: implemented in `04f0822768`
-
-`make_creature_block` and `Observation` share `Game::attacker_blocked_by`; the lookup uses `still_in_combat` to skip retained rows for departed attackers. This closes the remaining finding from review 3 (`b22245cdc0`); review 4 (`df9f68dbf0`) confirmed it.
-
-## Verification
-
-The publication sync brought in main at `60c5947856`. All 29 selected
-rules and semantic conformance checks passed on the synced engine,
-including the 14 frozen replay traces and their inventory. Five engine
-unit tests also passed, covering simultaneous entry, Scene, decision
-memory, public blocker bindings, and state edits during declaration.
-With the rebuilt CPython 3.13 extension, both Academy combat projection
-tests and the object-bound Command cold restore passed. The public API
-snapshot and formatting checks passed. Engine Budget remains with PR CI.
-
-The earlier printed-card QA and the 1,000-game observation comparison
-used `7bd946a171` as their base.
-
-The compression pass from `2ce6c9bfc1` passed all 33 focused nextest checks
-in 28.414 s after the build. These cover all CR 509 blocker cases, simultaneous
-entries, public blocker bindings, Scene, decision memory, the replay inventory
-and all 14 frozen traces.
-
-Pass 4 started at `e4a70ca6ea41a895f674dab77478353c6054020a`.
-
-- Nextest passed all 33 focused checks in 17.077 s (246.74 s with the build),
-  including the CR 509 blocker tests, simultaneous entries, Scene, decision
-  memory, public fact blocker bindings, and the inventory plus all 14 frozen
-  traces. Frozen checkpoint hashes and trace digests matched at hash version 42.
-- `uv run --no-sync python scripts/verify_plan.py run --base e4a70ca6ea41a895f674dab77478353c6054020a`
-  passed 2,832 Rust tests and 275 Python tests in 1,025.573 s. That includes
-  `blocking_one_attacker_differs_from_blocking_another`, which checks the
-  encoded Observation's blocker link. The receipt is `.cache/verify-plan.json`.
-- With the verifier-built extension, `uv run --no-sync python -m pytest -o addopts= -q tests/academy/test_play_modes.py::test_projection_states_combat_assignments_only_while_they_hold`
-  passed in 7.45 s. `cargo fmt --manifest-path managym/Cargo.toml --all --check`
-  and `git diff --check origin/main...HEAD` passed. Engine Budget digest and
-  timing checks remain with PR CI for this revision.
-
-Pass 3 started at `0085664a28fd0b41dac6fcc0b685601eb9f2ce7c`.
-The candidate reproduced the committed `bench_search` digest for each of
-seeds 1–3 and the `bench_steps` digest for 512 games and 115,897 decisions.
-Paired timing remains a PR CI check.
-[Engine Budget recording](https://github.com/loopflowstudio/manabot/actions/runs/47490472284)
-
-- Locked Python 3.13 sync supplied Maturin, pytest, and Pydantic. With the
-  verifier-built extension, `uv run --no-sync python scripts/public_api.py check`
-  matched `tests/public_api.json` in 3.69 s.
-- `uv run --no-sync python scripts/verify_plan.py run --base 439d62472b4596f9e91f4026c5054bf27be279dd`
-  passed 2,848 selected Rust tests and 275 Python tests in 1,839.281 s.
-  The receipt is `.cache/verify-plan-mtg-652-pass-3.json`.
-- The `test(frozen_)` filter on `semantic_conformance_tests` passed the inventory
-  check and all 14 frozen replay traces in 17.04 s, preserving the checkpoint
-  hashes and trace digests. `git diff --check origin/main...HEAD` also passed.
-
-Pass 2 started at `439d62472b4596f9e91f4026c5054bf27be279dd`.
-From `managym/`, the pass-1 nextest filter plus
-`decision_memory_records_blocking_after_the_attacker_leaves_combat` passed all
-18 tests in 1.162 s, including `frozen_ur_vs_gw_5eed`. The debug build took
-3m 18s and the command took 3m 21.73s. `cargo fmt --manifest-path managym/Cargo.toml --all --check`
-and `git diff --check` passed. The scoped verifier stopped in 0.274 s at
-its `maturin` and `pytest` preflight. Pass 3 completed the verifier and release checks.
-
-Pass base `723589102b32f3b0aa0accb0e4a061dbaf30169e` contained the plan, docs
-and sync. It supplied no implementation test result.
-
-From `managym/`, nextest filtered `rules_tests`, `semantic_conformance_tests`,
-and the engine library to `cr_509_blockers`,
-`simultaneous_token_and_card_entries_block`, `scene_shows_blockerless_attacker`,
-and `frozen_ur_vs_gw_5eed`. All 17 tests passed in 1.070 s after a 4m 58s
-debug build. `cargo fmt --manifest-path managym/Cargo.toml --all --check`
-and `git diff --check` passed. From `managym/`,
-`CARGO_BUILD_JOBS=2 uv run --no-sync --project .. cargo check --locked -p managym --features python`
-passed in 1m 27s.
-
-`uv run --no-sync python scripts/verify_plan.py run --base 723589102b32f3b0aa0accb0e4a061dbaf30169e`
-stopped at its environment check for `maturin` and `pytest`. The public API
-script required `pydantic`. Pass 3 completed those checks.
-
-## Review targets
-
-Review 4 (`df9f68dbf0`) met both review-3 targets and raised no findings; the review loop is done. Nothing remains for another pass.
-
-Open for ship-review (headless choices, all recommended "keep"): one live attacker per blocker (review question 1), `MATCH_STATE_HASH_VERSION = 42` (question 2; a state-hash contract that is hard to undo once replays record against it), no pre-declaration blocks (question 3). Engine Budget digest and paired timing for `04f0822768` are left to PR CI.
-
-## Deferred findings
-
-- Effect-made blocks write no public fact and no `BlockersDeclared`. The board still shows them through `PermanentData.blocked` / `blocking`. Drop: nothing disappears from a seat's view.
-- Pre-declaration block tracking. File a Task only when a card needs it (see Scope).
-- Multi-block (a creature blocking several attackers): CR 510.1d split decision, wider `PermanentData.blocking`, declaration support. File Task when a card needs it.
-- `first_strikers` reads the map directly and skips a first-strike orphan; only whether a first-strike damage step occurs differs. Drop.
-- `interchangeable.rs` keeps a local `is_blocked` closure beside `CombatState::is_blocked`; it predates the branch and runs mid-declaration, where a row can precede the mark. Drop (review 4 note).
-- Shared-mechanism precedent is Forge only; XMage and Phase unread. Drop (review 3 finding 2): no card on these routes, and managym's stricter 509.3a and one-attacker readings follow the rule text.
-- The verbs call `process_game_events` themselves; whether that is the right capture point inside a multi-step card effect waits for that card. Drop (review 3 note).
-
-## Docs
-
-- `docs/engine.md` (`### Block triggers and effect-added blockers` and updated `TriggerCondition::Blocks` / `BecomesBlocked` listing under `## Cards as programs`)
-- `managym/README.md` (`### Combat declaration and damage rules`)
-
-## Done when
-
-- Every CR 509.3a–d condition fires with the rule's multiplicity and counterpart/player/target binding across completed declarations, effect-made blocks, creatures entering blocking (token and card, single and batched) and blockerless blocks made once blockers are declared.
-- Already-blocked attackers never re-fire generic becomes-blocked. Blocking creatures, orphans included, never re-fire generic blocks. Entering blocking never fires blocks/blocks-a-creature, and blockerless blocks never fire by-a-creature.
-- Observation, Scene and `experience` agree on effect-added blocks, and existing replay identities and conformance digests are unchanged.
+1. **Rebuild and atomically install** the CPython 3.13 extension from `managym/` (`uv run --project .. --extra play maturin build --release -i ../.venv/bin/python -m Cargo.toml -o target/wheels`).
+2. **Post-change learning tokens & checkpoint compatibility:**
+   - `uv run --no-sync pytest tests/model/test_pinned_pilot.py tests/model/test_checkpoint_binding.py tests/semantic/test_static_ability_tokens.py tests/model/test_record_coverage.py tests/model/test_input_scales.py -q`
+   - `uv run --no-sync pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q`
+   - `uv run --no-sync python scripts/public_api.py check`
+   Confirm the pinned pilot and champion checkpoint vocabulary pass identically with zero `token_renames.rs` changes and zero `pinned_pilot.py record` churn.
+3. **Refresh Academy opening fixtures:**
+   - Run `uv run --no-sync python scripts/refresh_academy_fixtures.py` (verifies every recorded offer label matches before writing new `manifest_digest` / `state_digest`).
+   - Verify with `uv run --no-sync pytest tests/academy/test_learn_setup.py tests/academy/test_choice_navigation.py tests/academy/test_academy_drift_gates.py -q`.
+4. **Record new conformance receipt trio (`cant-block-static`), preserving prior frozen receipts:**
+   - Stage a copy of `conformance/semantic-kernel-w17-v6/{manifest.json,phase-matrix.json}`, run `cargo run --manifest-path managym/Cargo.toml --bin semantic_conformance -- record --root <staged-dir>`, copy its `evidence.json` to `conformance/semantic-kernel-w17-v6/evidence-cant-block-static.json`, and verify all 14 cases keep identical command counts (2,810 total) and outcomes. Update `managym/tests/semantic_conformance_tests.rs` to pin `evidence-cant-block-static.json`.
+   - Point `conformance/authored_match_receipt.py` at `conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-cant-block-static.json` and run `uv run --no-sync python scripts/generate_authored_match_receipt.py`; verify 174 commands and identical offers/events/winner.
+   - Update `conformance/authored_match_parity.py` (`RECEIPT_PATH`, `AUTHORITY_SHA256`, `TERMINAL_STATE`) for `conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-cant-block-static.json`, run `uv run --no-sync python -m conformance.authored_match_parity write` and `verify` (confirming `RUL5_PARITY_OK`, 1,050 viewer checks, zero divergence), and document the active receipt in `conformance/README.md`.
+5. **Final verification:**
+   - Run `(cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 --test semantic_conformance_tests)`
+   - Run `uv run --no-sync pytest tests/academy/test_authored_match_authority.py tests/academy/test_authored_match_parity.py -q`
+   - Run `uv run --no-sync python scripts/verify_plan.py run`
