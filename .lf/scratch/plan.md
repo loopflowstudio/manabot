@@ -205,15 +205,8 @@ Rules that follow:
 ### Pass 3 — built (`8b05b96b67`, `13cb062085`)
 - Deleted verify `competency`/`scenarios`/`scenario_validation`/`decision_profile`/`util`, `sim/action`, `eval/training_corpus`/`settings_fit`, `reports/self_play`, `semantic/policy_catalog` and the pre-v11 projection in `semantic/learning.py` (436 lines left: schema + `BoundSemanticPack` catalog binding). `decision_contract` kept (live; questions 32–34). Verified: `verify_plan.py run --base 56e17865aa` 434 passed in 328.5s; `tests/semantic tests/model tests/verify tests/sim` 1479 passed; `public_api.py check` clean.
 
-### Pass 4: CI reachability & deprecation-hygiene gates, boundaries, docs, and full validation
-- **Goal:** Prevent future dead-module and untagged-shim accumulation in CI, reconcile boundary/release tests and docs, and verify the entire repo.
-- **Changes:**
-  - Tag `manabot/managym/__init__.py` with `# compatibility: remove in 0.4.0 (manabot.managym engine alias)`.
-  - Add `tests/infra/test_module_hygiene.py` beside `tests/infra/test_release.py`:
-    1. BFS reachability over `manabot/` and `managym/academy/` from production roots (`pyproject.toml` scripts/entry-points, `managym/pyproject.toml` scripts, `PUBLIC_MODULES`, `scripts/`, `experiments/`, `managym/` outside `academy/`, `.github/workflows/`, `__main__.py`, plus dynamic loader edges like `manabot._process` and `manabot.backends.<name>.checkpoint`), failing on any unlisted test-only orphan module or stale allowlist entry.
-    2. Deprecation & shim hygiene check failing on any `DeprecationWarning`, `@deprecated`, or listed compatibility shim under `manabot/` and `managym/` lacking a `# compatibility: remove in X.Y.Z (<graph name>)` marker within its declaration window.
-  - Update `tests/test_package_boundaries.py`, `tests/infra/test_release.py`, `.github/workflows/manabot-integration.yml` (remove deleted test file names from ignore/run lists), `docs/training.md`, `docs/evaluation.md`, and `manabot/eval/AGENTS.md` / `manabot/AGENTS.md` references to deleted modules.
-  - Run the full validation suite: `scripts/public_api.py check`, `ruff check`, `tests/infra/`, `tests/test_package_boundaries.py`, `tests/test_public_api_contract.py`, `tests/eval/`, `tests/sim/`, `tests/verify/`, `tests/semantic/`, `tests/model/`, `tests/training/`, `tests/academy/test_configured_launch.py`, `tests/academy/test_watch.py`, and `python -m manabot.eval.cards verify --games 8`.
+### Pass 4 — built (`d99624be3c`, `0cabb55b2c`)
+- `tests/infra/test_module_hygiene.py` gates test-only modules (reasoned `TEST_ONLY`: `reports.update_metrics`, `sim.guidance`, `sim.search.mirror_tree`, `training.loops.minimal`) and unmarked `DeprecationWarning`/`@deprecated`/`sys.modules` aliases; runs in python-unit, integration (model group) and both protocol drift steps. Its first run deleted `_process`, `env.opponents`, `training.coordinates`, `academy.semantic_boundary` (+tests), moved `verify/{action_cases,representation,trigger_order}` to `tests/fixtures/`, tagged `manabot.managym` for 0.4.0 (question 35). Verified: `public_api.py check` clean; ruff clean on Task files; infra+boundaries+public API+academy launch/watch 515 passed; `tests/eval` 363; sim+verify+semantic 589; model 885; training 907; `cards verify --games 8` 8/8 audited in 14s; `verify_plan.py run --base b6fe70355f` 505 passed in 233.8s. Deferred to CI: Academy Playwright `unified-replay.spec.ts`; `check_loopflow_workflows.py` still fails on the unrelated `academy` graph labels.
 
 ## User-facing docs (written ahead of implementation)
 
