@@ -740,6 +740,9 @@ digests, simulation totals and zero cap hits. The 512 games retired
 synced main). Three-seed search retired 671,776,017,970 instructions
 (−0.027% versus the pass control, +1.46% versus synced main).
 
+The pass verifier from `c0c4ea73e6` through `d2ebd8cdf0` passed in
+275.078 s with 2,727 Rust and 234 Python tests. The next step is review.
+
 ---
 
 ## Slices (in build order, riskiest primitive first)
