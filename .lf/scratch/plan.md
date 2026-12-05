@@ -15,9 +15,12 @@ Exhaustively census every XMage and Forge rules test targeting any of managym's 
 
 - **Passing:** `"status":"tested"` pointing to an active passing `cards::<set>::<fn>` or `rules::<module>::<fn>` test.
 - **Failing (real divergence):** either fixed here if it meets the cheap-fix bar, or kept as a faithful failing test marked `#[ignore = "MTG-<n>: <reason>"]` with a filed `coverage` Task (scenario attached) and `"status":"tested"` in the ledger.
-- **Blocked by missing mechanic or substantive unauthored card:** `"status":"needs"` with reusable lowercase kebab-case slugs.
+- **Blocked by missing mechanic or substantive unauthored card:** `"status":"needs"` with reusable lowercase kebab-case slugs: the mechanic's slug when a mechanic is missing, the card's name (`panglacial-wurm` precedent) when only a card definition is.
+- **Not a two-player rules scenario:** `"status":"out-of-scope"` with the CR ledger's reason vocabulary: `multiplayer` (already used 36 times in `cr_examples.jsonl`) for `CardTestMultiPlayerBase` tests, and `upstream engine internals` for XMage rollback and Forge cache/serialization assertions. `needs` is only for work someone could author.
 
-Report the exact hit rate (catalog cards with upstream tests, scenarios ported, passed, fixed, failed/filed, needs, and why the per-card hit rate is 7.3% rather than padding).
+"Every" is a checked fact, not a hand count: `scripts/external_census.py` enumerates the in-scope upstream `@Test` methods at the pins and fails on any without a ledger row.
+
+Report the exact hit rate from that script and the ledger (catalog cards with upstream tests, cards whose only upstream tests are out of scope, scenarios ported, passed, fixed, failed/filed, needs, out-of-scope, and why the per-card hit rate is 7.3% rather than padding).
 
 ### First-slice demo (end of Pass 1)
 
@@ -42,6 +45,7 @@ CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
 uv run --no-project python scripts/card_tests.py
 uv run --no-sync python scripts/verify_plan.py run --base origin/main
 cargo fmt --manifest-path managym/Cargo.toml --all -- --check
+uv run --no-project python scripts/external_census.py   # exits 0: no in-scope upstream test lacks a row
 jq -r '[(.rule|split(".")[0]), .engine, .status] | @tsv' \
   managym/tests/fixtures/external_scenarios.jsonl | sort | uniq -c
 git grep -n 'ignore = "MTG-' -- managym/tests/rules managym/cards/tests/cards || true
@@ -57,10 +61,10 @@ Probed locally against all `1,843` cards from `managym_cards::catalog()` (`1,838
 
 | Source class | Upstream files | `@Test` / puzzles | Already in ledger | New in scope | Unique non-basic catalog cards | Disposition |
 |---|---:|---:|---:|---:|---:|---|
-| XMage dedicated catalog-card files (`cards/single/` 46, `cards/<topic>/` 23, other 2) | 71 | 237 | 7 | 230 | 71 | **Port all** (Passes 1–3; 2 XMage UI rollback methods in `DemonicPactTest` excluded as non-rules) |
+| XMage dedicated catalog-card files (`cards/single/` 46, `cards/<topic>/` 23, other 2) | 71 | 237 | 7 | 230 | 71 | **Port all** (Passes 1–3). The "other 2" are whole files outside `cards/`: `rollback/DemonicPactTest` (`testModes` ported; its 2 rollback methods are `out-of-scope` rows, `upstream engine internals`) and `multiplayer/BloodchiefAscensionTest` (all 3 methods are four-player `CardTestMultiPlayerBase` tests: `out-of-scope` rows, `multiplayer`) |
 | XMage recent-set mechanic suites (`PrepareTest`, `DisturbTest`, `WaterbendTest`, `EmpowerJaceEffectTest`, `OmenCardsTest`, `EarthbendTest`) | 6 | 64 | 0 | 64 | 23 | **Port all** (Pass 1) |
 | XMage non-dedicated `cards/<topic>/` card-subject methods (non-filler catalog card in file & method name, excl. 6 suites above) | 45 | 71 | 4 | 67 | 38 | **Port all** (Passes 1 & 3) |
-| Forge rules/game/simulation tests naming a catalog card (`forge/game/`, `forge/gamesimulationtests/`) | 15 | 90 | 15 | 75 | 17 | **Port all rules scenarios** (Pass 4; exclude pure Forge internal cache/serialization unit assertions if non-rules) |
+| Forge rules/game/simulation tests naming a catalog card (`forge/game/`, `forge/gamesimulationtests/`) | 15 | 90 | 15 | 75 | 17 | **Port all rules scenarios** (Pass 4; pure Forge internal cache/serialization unit assertions get `out-of-scope` rows, `upstream engine internals`) |
 | **In-scope subtotal** | **137** | **462** | **26** | **436** | **135 / 1,838 (7.3%)** | Every scenario recorded in `external_scenarios.jsonl` |
 | XMage filler/incidental mentions (`cards/single/<other>Test.java` or vanilla/staple dummies like `Hill Giant`, `Llanowar Elves`, `Counterspell`, `Lightning Bolt`) | ~900 | ~2,400+ | — | 0 | — | Excluded: tests an unauthored card using a catalog card as filler |
 | Forge `forge/ai/` heuristic & FlatMC tests | 103 | 1,689 | — | 0 | — | Excluded: tests Forge AI play-choice heuristics, not Magic rules |
@@ -75,8 +79,9 @@ Probed locally against all `1,843` cards from `managym_cards::catalog()` (`1,838
 
 ## Source of truth & affected surfaces
 
-- **Canonical ledger:** `managym/tests/fixtures/external_scenarios.jsonl` — keep #771's exact JSONL schema (`engine`, `source_file`, `source_test`, `rule`, `summary`, and `status: "tested" { test } | "needs" { needs }`), sorted by `(rule_number(rule), engine, source_file, source_test)` with unique `(engine, source_file, source_test)`. No new JSON fields or status variants.
-- **Offline guard:** `managym/tests/rules/external_scenarios_ledger.rs` + `managym/tests/rules/ledger_guard.rs` — already validates both `rules::<module>::<fn>` and `cards::<set>::<fn>` (across all 15 card test roots) plus `#[ignore = "MTG-<n>: <reason>"]`. No guard changes needed.
+- **Canonical ledger:** `managym/tests/fixtures/external_scenarios.jsonl` — keep #771's JSONL fields (`engine`, `source_file`, `source_test`, `rule`, `summary`, status), sorted by `(rule_number(rule), engine, source_file, source_test)` with unique `(engine, source_file, source_test)`. No new JSON fields. The status is the shared `ledger_guard::Status` both ledgers already deserialize: `tested { test }`, `needs { needs }`, `out-of-scope { reason }`. `rule` is the CR subrule the scenario turns on, also for single-card rows; find a card's rows by `source_file`.
+- **Offline guard:** `managym/tests/rules/external_scenarios_ledger.rs` + `managym/tests/rules/ledger_guard.rs` — already validates both `rules::<module>::<fn>` and `cards::<set>::<fn>` (across all 15 card test roots) plus `#[ignore = "MTG-<n>: <reason>"]`. One guard change in Pass 1: delete the `Status::OutOfScope { .. } => panic!` arm in `external_scenarios_ledger.rs` so the external ledger accepts the status its shared type and the CR ledger already have. #771 rejected it because its rows were a hand selection, where "out of scope" had no boundary; whole-file coverage gives it one.
+- **Census check:** `scripts/external_census.py` (stdlib only, reads source as text, never runs upstream code) is the committed form of the kickoff probe. It reads the two pinned checkouts in `.cache/external/` (creating the sparse checkouts when absent, so the recipe lives in code) and the catalog's card names, takes as whole-file scope every XMage test file named for a catalog card plus a short explicit list (the 6 mechanic suites and 15 Forge files), and prints each `@Test` method with no ledger row, exiting nonzero if any. It also prints the hit-rate counts for the PR. It needs the network once and is not part of CI; the offline guard stays the CI check. Topic card-subject methods remain a judged selection like #771's rows and are not enumerated. Rerun it when a card batch lands to see which upstream tests the new cards bring into scope.
 - **Test homes:**
   - Single-card ported tests go in `managym/cards/tests/cards/<set>.rs` (referenced as `cards::<set>::<fn>`), matching `managym/cards/tests/cards/README.md` and `cr_examples.jsonl`. All 53 affected set test files already exist and are mounted in their Cargo test roots.
   - Multi-card or general rules scenarios (especially Forge `forge/game/` and `forge/gamesimulationtests/`) go in `managym/tests/rules/cr_<section>_*.rs` (referenced as `rules::<module>::<fn>`).
@@ -87,13 +92,14 @@ Probed locally against all `1,843` cards from `managym_cards::catalog()` (`1,838
   - *Forbidden:* Never weaken a test whose point is an interaction with an unauthored card's unique mechanic (`fuse`, `splice`, `mutate`, `commander`, `multiplayer`, `miracle`, etc.); record `status: "needs"` with reusable lowercase kebab-case slugs.
 - **Cheap-fix bar & divergence triage:**
   - Fix here if it is a localized bug in `managym/src/flow/` or a single card definition in `managym/cards/src/<set>.rs` (~≤100 LOC) with **no** `managym-state` enum/field additions, **no** observation/schema/API changes, **no** new cards, and **no** curated-fixture digest churn (verify `rules_tests`, `conformance_tests`, `catalog`, `observability`, and `scripts/engine_budget.py` if `src/flow/` changed).
-  - Otherwise file a `coverage` Task (`lf task create --wave coverage` with the upstream `(engine, source_file, source_test)`, repro, and CR citation; run `lf task sync` for its `MTG-<n>`), commit the faithful failing test with `#[ignore = "MTG-<n>: <reason>"]`, and record `"status":"tested"` in `external_scenarios.jsonl`.
+  - Otherwise file one `coverage` Task per root cause, not per scenario (`lf task create --wave coverage` listing every upstream `(engine, source_file, source_test)` it explains, one repro, and the CR citation; run `lf task sync` for its `MTG-<n>`; check open `coverage` Tasks first and reuse one that names the same cause). Several witnesses may cite the same `MTG-<n>`. Commit the faithful failing test with `#[ignore = "MTG-<n>: <reason>"]`, and record `"status":"tested"` in `external_scenarios.jsonl`.
 - **Reproducible local cache (gitignored):** `.cache/external/xmage` and `.cache/external/forge` are sparse checkouts at the two pinned commits (`git init`, `git sparse-checkout set ...`, `git fetch --depth 1 --filter=blob:none origin <pin>`). Tests remain 100% offline with zero network calls or external-repo dependencies.
 
 ## Boundaries & security
 
 - **Latency & CI budget:** Every ported test uses constructed positions with native `skip_trivial` enabled and runs in `< 1s` in debug (`cargo nextest --profile ci` caps any test at 5 minutes; `CARGO_BUILD_JOBS=2 --test-threads 2` locally).
 - **Build scope:** Batch affected card test roots in a single `cargo nextest run -p managym-cards --test ...` invocation per pass; leave full workspace runs to `scripts/verify_plan.py run`.
+- **Delivery size:** 436 scenarios will run well past the 5k-line PR ceiling. Every pass leaves the ledger valid and the census script reporting only later passes' files, so each pass can publish on its own; decide the split at `ship-review` (see `questions.md`).
 - **Security:** No auth, secrets, outbound runtime data, or untrusted input. `lf security-review` is not needed.
 
 ## What goes
@@ -121,7 +127,8 @@ Exercises managym's newest sets and mechanics first (`Waterbend`, `Earthbend`, `
   - `sos` (1 file, 2): `JoinedResearchersTest` (2); `fin` (1 file, 1): `EsperOriginsTest` (1)
 - **6 recent-set mechanic suites (64 `@Test`, 0 existing):** `PrepareTest` (32), `DisturbTest` (13), `WaterbendTest` (8), `EmpowerJaceEffectTest` (5), `OmenCardsTest` (4), `EarthbendTest` (2).
 - **17 recent-set card-subject topic methods (0 existing):** `Magma Pummeler` (4), `The Mechanist, Aerial Artisan` (2), `Radiant Grace` (2), `Serpentine Ambush` (2), `Eagle's Rescue` (1), `Tetsuko Umezawa, Pursuer` (1), `Geistlight Snare` (1), `Wolfkin Outcast` (1), `Esper Origins` (1), `Elrond, Moon-Reader` (1), plus `Scavenger Regent` / `Deathcap Glade` / `Howlpack Piper` catalog-card cases.
-- Update `managym/README.md` ledger docs for single-card witness placement and `cards/tests/cards` bug grep.
+- Before porting: add `scripts/external_census.py` and delete the external guard's `OutOfScope` panic arm, so every later row has a status to land in and each pass ends on a shrinking census.
+- Update `managym/README.md` ledger docs: the ledger now holds whole upstream files as well as selected tests, single-card witnesses go in `cards/tests/cards/<set>.rs`, `out-of-scope` shares the CR ledger's reasons, the census command, and the `cards/tests/cards` bug grep.
 - Verify with the First-slice demo commands above.
 
 ### Pass 2 — High-complexity older dedicated XMage card files (84 new scenarios across 13 files)
@@ -133,11 +140,11 @@ Covers the densest, gnarliest rules-interaction cards in the older catalog:
 
 ### Pass 3 — Remaining 31 dedicated XMage card files + older topic card-subject methods (106 new scenarios)
 
-- **31 remaining dedicated files (56 new / 57 `@Test`, 1–3 tests each):** `AngelicDestinyTest`, `MasterThiefTest`, `TirelessTrackerTest`, `AlteredEgoTest`, `EssenceOfTheWildTest`, `BanisherPriestTest`, `GratuitousViolenceTest`, `DemonicPactTest` (rules method `testModes`; 2 rollback-UI methods documented as non-rules), `MimicVatTest`, `StrokeOfMidnightTest`, `PowerWordKillTest`, `DeathBaronTest`, `CondemnTest`, `LathrilBladeOfTheElvesTest`, `RuneOfFlightTest`, `OmniscienceTest`, `DisaTheRestlessTest`, `OrbOfDreamsTest`, `HeartbeatOfSpringTest`, `ElvishRefuelerTest`, `MelekIzzetParagonTest`, `ImprisonedInTheMoonTest`, `CrashThroughTest`, `EatenByPiranhasTest`, `ElvishArchdruidTest`, `NecrodominanceTest`, `SplinterTwinTest`, `CancelTest`, `GoblinBushwhackerTest`, `BloodchiefAscensionTest` (multiplayer methods recorded as `needs: ["multiplayer"]`), `GatekeeperOfMalakirTest` (already in ledger).
+- **31 remaining dedicated files (56 new / 57 `@Test`, 1–3 tests each):** `AngelicDestinyTest`, `MasterThiefTest`, `TirelessTrackerTest`, `AlteredEgoTest`, `EssenceOfTheWildTest`, `BanisherPriestTest`, `GratuitousViolenceTest`, `DemonicPactTest` (rules method `testModes`; 2 rollback methods `out-of-scope`, `upstream engine internals`), `MimicVatTest`, `StrokeOfMidnightTest`, `PowerWordKillTest`, `DeathBaronTest`, `CondemnTest`, `LathrilBladeOfTheElvesTest`, `RuneOfFlightTest`, `OmniscienceTest`, `DisaTheRestlessTest`, `OrbOfDreamsTest`, `HeartbeatOfSpringTest`, `ElvishRefuelerTest`, `MelekIzzetParagonTest`, `ImprisonedInTheMoonTest`, `CrashThroughTest`, `EatenByPiranhasTest`, `ElvishArchdruidTest`, `NecrodominanceTest`, `SplinterTwinTest`, `CancelTest`, `GoblinBushwhackerTest`, `BloodchiefAscensionTest` (all 3 methods `out-of-scope`, `multiplayer`), `GatekeeperOfMalakirTest` (already in ledger).
 - **50 new older-set card-subject topic methods** across 27 catalog cards (`Etali, Primal Storm`, `Void Winnower`, `Witness Protection`, `Glasspool Mimic`, `Black Sun's Zenith`, `Sundial of the Infinite`, `Joraga Invocation`, `Viridian Joiner`, `Bribery`, `Chandra, Torch of Defiance`, `Arbiter of the Ideal`, `Time Stop`, `Steel Hellkite`, `Wall of Omens`, `Omniscience`, `Garruk's Horde`, `Croaking Counterpart`, `Ajani's Pridemate` / `Arc Trail`, `Angel of Vitality`, `Gnarlid Colony`, `Felidar Cub`, etc.).
 - Verify `rules_tests` and all touched card test roots.
 
 ### Pass 4 — All 15 Forge rules/simulation test files naming catalog cards (75 new scenarios) + final hit-rate report & full verification
 
-- Port/triage all remaining rules scenarios across the 15 Forge files (`PerfPatchRulesTest` 24, `PerfPatchFollowUpRulesTest` 8, `ComprehensiveRulesSection104` 12, `EndTurnCleanupPriorityTest` 5 new, `CastDuringResolutionPriorityTest` 4 new, `CombatExplainerTest` 4 new, `GrantedCastTest` 4 new, `BeamMeUpTest` 5, `CopyOrderOnStackTest` 2, `ManaRefundServiceTest` 2, `SimultaneousEntryTriggerTest` 1 new, `ReplacementHandlerTest` 1, `CancelledCastDuringResolutionTest` 1, `TurnBasedActionCastPriorityTest` 1, `UntapStepCastTest` 1 new). Pure Forge internal cache-implementation assertions (if any have no Magic rules content) are documented in the census rather than padded.
-- Run the full Final acceptance check (`rules_tests`, `scripts/card_tests.py`, `scripts/verify_plan.py run`, `cargo fmt --check`, `--run-ignored only` for every filed `MTG-` witness) and write the final hit-rate & divergence report in `.lf/scratch/plan.md` for PR delivery.
+- Port/triage all remaining rules scenarios across the 15 Forge files (`PerfPatchRulesTest` 24, `PerfPatchFollowUpRulesTest` 8, `ComprehensiveRulesSection104` 12, `EndTurnCleanupPriorityTest` 5 new, `CastDuringResolutionPriorityTest` 4 new, `CombatExplainerTest` 4 new, `GrantedCastTest` 4 new, `BeamMeUpTest` 5, `CopyOrderOnStackTest` 2, `ManaRefundServiceTest` 2, `SimultaneousEntryTriggerTest` 1 new, `ReplacementHandlerTest` 1, `CancelledCastDuringResolutionTest` 1, `TurnBasedActionCastPriorityTest` 1, `UntapStepCastTest` 1 new). Pure Forge internal cache-implementation assertions (if any have no Magic rules content) get `out-of-scope` rows with reason `upstream engine internals`.
+- Run the full Final acceptance check (`rules_tests`, `scripts/card_tests.py`, `scripts/verify_plan.py run`, `cargo fmt --check`, `scripts/external_census.py`, `--run-ignored only` for every filed `MTG-` witness) and write the final hit-rate & divergence report in `.lf/scratch/plan.md` for PR delivery.

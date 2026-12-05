@@ -1417,3 +1417,13 @@ eventual stats. The existing CR 611.3c test separately checks entry-trigger timi
 - **Allow pure vanilla/removal dummy substitution (`Grizzly Bears` → `Runeclaw Bear`, `Terminate` → `Murder`) inside dedicated catalog-card tests, while recording substantive unauthored interactions (`fuse`, `splice`, `mutate`, `commander`, `multiplayer`, `miracle`) as `needs`.** Passed over: marking every dedicated test that uses `Grizzly Bears` as `needs` (which would have blocked 17 of 71 dedicated files needlessly).
 - **Start Pass 1 with recent sets (`hob`, `fra`, `vow`, `tla`, `sos`, `fin`, `tdm`) and their mechanic suites (`Prepare`, `Disturb`, `Waterbend`, `Empower`, `Omen`, `Earthbend`)** rather than alphabetical order, because managym's newest mechanics carry the highest divergence risk and validate the porting workflow first.
 - **Pin local upstream reads to gitignored `.cache/external/{xmage,forge}` sparse checkouts at #771's exact commits** (`2fa03deedc0950efa2a41563ea01c86823962524` and `068513f95dba4820cd02d9c7c96581559f364fda`). Passed over: fetching 137+ files over `gh api` or committing any external test files.
+
+
+## MTG-758 plan concept review (headless, 2026-12-04)
+
+Applied to `plan.md`; each is reversible by editing rows or deleting one script.
+
+- **The external ledger accepts `out-of-scope`.** This reverses the kickoff's "no status variants" line and #771's guard, which panics on it. Reason: the plan had `multiplayer` under `needs` while `cr_examples.jsonl` files 36 multiplayer rows under `out-of-scope`, and its other exclusions (XMage rollback, Forge cache assertions) lived only in scratch, which is deleted before landing. Passed over: leaving excluded methods unrecorded.
+- **`scripts/external_census.py` makes "every" checkable.** Passed over: the #771 precedent of an uncommitted provenance check reported in the PR body. The catalog grows by a card batch at a time, so a hand count of 462 is stale at the next merge.
+- **One `coverage` Task per root cause**, not per failing scenario.
+- **Open for a person at `ship-review`:** whether MTG-758 lands as one PR or one per pass. 436 ported scenarios will exceed the 5k-line ceiling; the plan keeps every pass independently publishable.
