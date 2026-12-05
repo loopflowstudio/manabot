@@ -277,7 +277,9 @@ impl Game {
         // card comes back to the same rank. The surrounding instruction owns
         // publication of the resulting top, including during announcements.
         if let Some(state) = self.state.library_top_exposures_mut().as_mut() {
-            let revealed = std::mem::take(&mut state[player.0].revealed);
+            let seat = &mut state[player.0];
+            let mut revealed = std::mem::take(&mut seat.revealed);
+            revealed.append(&mut seat.instruction);
             for object in revealed {
                 // Sampling can deal a previously seen physical card to
                 // another hidden zone without making a rules move.

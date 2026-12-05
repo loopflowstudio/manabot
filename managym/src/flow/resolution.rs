@@ -2478,6 +2478,7 @@ impl Game {
                             owner: player,
                             definition,
                         });
+                        self.reveal_in_library(&[object_id]);
                         object_ids.push(object_id);
                         if self.object_matches_predicate(object_id, predicate, Asker::Frame(frame))
                         {
@@ -3033,6 +3034,7 @@ impl Game {
                     self.reveal_hand(owner);
                 } else {
                     self.reveal_cards(&objects);
+                    self.reveal_in_library(&objects);
                 }
                 // Revealing shows identity (CR 701.20a). Its library position
                 // becomes public only where the instruction names one: the top
@@ -3817,6 +3819,7 @@ impl Game {
                     }
                     self.emit(GameEvent::CardRevealed { owner, definition });
                 }
+                self.reveal_in_library(&revealed);
                 // Choosing every revealed card (or none) leaves nothing to decide.
                 if *count == 0 || *count >= revealed.len() {
                     let (selected, unselected) = if *count == 0 {
@@ -4013,6 +4016,7 @@ impl Game {
                 let opponent = self.next_player(owner);
                 if *public {
                     self.reveal_cards(&looked);
+                    self.reveal_in_library(&looked);
                     self.reveal_library_objects(owner, &looked);
                 } else {
                     self.remember_library_objects(owner, &looked);
@@ -4082,6 +4086,7 @@ impl Game {
                     .reveal_library_top(frame.controller)
                     .into_iter()
                     .collect();
+                self.reveal_in_library(&frame.this_way);
                 None
             }
             Effect::PutTopCardsInHand { count } => {

@@ -756,7 +756,12 @@ fn foundations_5f_campus_guide() {
     let cursor = s.game().state.events.len();
     let mut fork = fork_selecting(&s, forest);
     settle(&mut fork);
-    assert_eq!(library_top(&fork, 0), forest);
+    let top = library_top(&fork, 0);
+    assert_eq!(top, crate::support::inspect::now(&fork, forest));
+    assert_ne!(
+        top, forest,
+        "the revealed Forest moved to the top (CR 701.20d)"
+    );
     assert!(fork.game().state.events.iter().skip(cursor).any(|event| matches!(
         event,
         GameEvent::CardRevealed { owner: PlayerId(0), definition: shown } if *shown == definition

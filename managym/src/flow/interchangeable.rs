@@ -276,8 +276,13 @@ impl<'a> ReferenceCensus<'a> {
         } = state;
 
         if let Some(exposure) = library_top_exposure {
-            for top in exposure.iter() {
-                self.mark_opt_object(top.current);
+            for seat in exposure.iter() {
+                self.mark_opt_object(seat.current);
+                // A card the resolving instruction revealed is no longer
+                // interchangeable with its unrevealed copies.
+                for &object in &seat.instruction {
+                    self.mark_object(object);
+                }
             }
         }
 

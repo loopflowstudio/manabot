@@ -145,6 +145,10 @@ impl Game {
             }
 
             if let Some(space) = action_space {
+                debug_assert!(
+                    space.kind != ActionSpaceKind::Priority || !self.has_instruction_reveals(),
+                    "a library reveal outlived its instruction"
+                );
                 let (space, aliases) = self.fold_action_space(space);
                 if space.actions.is_empty() {
                     return Err(AgentError(format!(
