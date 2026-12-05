@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-732 concept review: the built plan</title>
+<title>MTG-767 concept review: the plan, before code</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,133 +848,101 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-732 concept review: the built plan</h1>
+<h1>MTG-767 concept review: the plan, before code</h1>
 
-<p>Area: how a standing TLA trial decides which checkpoint plays which opponent on which deals, in <code>manabot/eval/tla_control.py</code>. One researcher's laptop declares the trial and reads endpoints from it; rented Etude workers play the tournaments the same declaration schedules. Reviewed at <code>2a5bb0d6a7</code>, the first pass with code.</p>
+<p>Area: how card definitions say "becomes a [creature type] artifact creature" (CR 205.1b), for one engine catalog whose content digest is pinned by Academy fixtures and conformance receipts. Reviewed at <code>3bfb370b9f</code>; no production code has changed yet.</p>
 
-<p><strong>Verdict: advance.</strong> The code now has the concepts the plan review asked for, each once. All five review targets hold. Four below-bar notes wait for ship-review; none needs a person.</p>
+<p><strong>Result: the plan's rule reading and engine choice are right; its scope was one card short.</strong> <code>plan.md</code> now also moves Sanguine Statuette, which has the same wording and the same defect. No engine, schema or policy-input change is needed, and nothing here needs a person's decision.</p>
 
-<h2>Domain versus code</h2>
-
-<table>
-<thead><tr><th>Domain concept</th><th>Before this pass</th><th>At HEAD</th><th>Match</th></tr></thead>
-<tbody>
-<tr><td>A comparison: one saved checkpoint against one opponent on a set of deals, in one family</td><td>Implicit in each <code>job(...)</code> call</td><td><code>Comparison</code>, four fields, none nullable</td><td>Yes</td></tr>
-<tr><td>An endpoint: the row a researcher cites for one declared seed and one control run</td><td>Chosen a second time by <code>seed_endpoint</code>; deals recovered by <code>assemble().resolve()</code> and a checkpoint-key join</td><td><code>Endpoint</code>, pointing at the same <code>Comparison</code> object the scheduler plays, or giving <code>missing</code></td><td>Yes</td></tr>
-<tr><td>The deal set a pair plays</td><td>Only as tournament slices</td><td>The whole set on the <code>Comparison</code>; <code>comparison_jobs</code> alone cuts at <code>DEALS</code></td><td>Yes, with one exception (note 1)</td></tr>
-<tr><td>A tournament: Etude's packing of comparisons sharing an opponent and a deal slice</td><td>Built beside the selection logic, twice</td><td>One projection, <code>comparison_jobs(plan)</code></td><td>Yes</td></tr>
-<tr><td>A delivery: which run supplied a deal's result</td><td><code>read_endpoint_deals</code></td><td>Unchanged; <code>endpoint_results</code> takes no run name</td><td>Yes</td></tr>
-</tbody>
-</table>
-
-<h2>Review targets</h2>
+<h2>Domain vs code concepts</h2>
 
 <table>
-<thead><tr><th>Target</th><th>Status</th><th>Evidence</th></tr></thead>
-<tbody>
-<tr><td>1. <code>Comparison</code> is always playable; <code>Endpoint</code> is the declared row; the three boundaries are told apart</td><td>Met</td><td>Types below. <code>test_plan_distinguishes_final_save_shared_update_and_active_time</code> pins final save 800, shared update 400 and active-time 300 as three different checkpoints of one run.</td></tr>
-<tr><td>2. The heuristic stays symbolic until the job projection; that projection alone cuts base from top-up</td><td>Met</td><td><code>plan_comparisons</code> runs with <code>corpus_input</code>, <code>trophy_environment</code>, <code>trophy_heuristic</code> and <code>statsdb</code> patched to fail. The cut is one branch in <code>comparison_jobs</code>.</td></tr>
-<tr><td>3. Ordered <code>EvalJob</code> equality against the pass base</td><td>Met, reproduced</td><td>Re-run independently in this review: the module at <code>1bf486baab</code> loaded beside HEAD, 36 fixture states (two presets, three cohorts, both seed orders, three speeds, running and finished, a checkpointless line), 385 jobs, lists equal.</td></tr>
-<tr><td>4. Endpoint matches equal the jobs' resolved matches; the readout builds no jobs</td><td>Met</td><td><code>test_comparison_plan_projects_the_same_pairs_to_jobs_and_reports</code> compares key and contents over six preset and cohort cells. <code>assemble</code> is no longer imported.</td></tr>
-<tr><td>5. Public API, environment identity, report declarations, evidence and docs unchanged</td><td>Met</td><td>The diff touches one internal module and two test files. <code>docs/experiments.md</code> calls <code>endpoint_results</code> with the same arguments.</td></tr>
-</tbody>
+<tr><th>Rules concept</th><th>Code concept</th><th>Match</th></tr>
+<tr><td>"becomes a [type] artifact creature": replaces creature types, keeps card types and other subtypes</td><td><code>Modification::SetCreatureTypes</code></td><td>Matches. The layer pass drops creature subtypes, keeps <code>Clue</code>, appends the new list.</td></tr>
+<tr><td>"in addition to its other types" / "It's still a land": keeps everything</td><td><code>Modification::AddSubtypes</code></td><td>Matches for the seven cards that print a retention clause.</td></tr>
+<tr><td>The Mechanist, Sanguine Statuette: first wording</td><td><code>AddSubtypes</code></td><td><strong>Mismatch.</strong> Both keep the prior creature type.</td></tr>
+<tr><td>Chimeric Staff: first wording</td><td><code>SetCreatureTypes</code></td><td>Matches; it is the precedent.</td></tr>
+<tr><td>What a viewer sees after a set</td><td><code>PermanentData.creature_types = Some([...])</code>, <code>temp_subtypes</code> empty</td><td>Matches the existing <code>lci</code>/<code>snc</code>/<code>emn</code> contract. Tensor and LLM text read it.</td></tr>
 </table>
 
-<h2>Biggest mismatch, now closed: the endpoint was picked twice</h2>
+<p>The engine already has one type per rule. The defect is two definitions picking the wrong one.</p>
+
+<div class="lf-codeblock" data-path="managym/src/flow/layers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/layers.rs:3561-3570</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="3561"><td class="lf-ln lf-ln-single">3561</td><td>                Modification::SetCreatureTypes(types) =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="3562"><td class="lf-ln lf-ln-single">3562</td><td>                    let view = self.view_mut(id);</td></tr>
+<tr class="lf-code-row" data-line="3563"><td class="lf-ln lf-ln-single">3563</td><td>                    view.creature_types_set = true;</td></tr>
+<tr class="lf-code-row" data-line="3564"><td class="lf-ln lf-ln-single">3564</td><td>                    let details = view.details_mut();</td></tr>
+<tr class="lf-code-row" data-line="3565"><td class="lf-ln lf-ln-single">3565</td><td>                    details.creature_types = CreatureTypes::default();</td></tr>
+<tr class="lf-code-row" data-line="3566"><td class="lf-ln lf-ln-single">3566</td><td>                    details.subtypes.retain(|s| !is_creature_type(s));</td></tr>
+<tr class="lf-code-row" data-line="3567"><td class="lf-ln lf-ln-single">3567</td><td>                    details.subtypes.extend(types.iter().cloned());</td></tr>
+<tr class="lf-code-row" data-line="3568"><td class="lf-ln lf-ln-single">3568</td><td>                    details.added_subtypes.retain(|s| !is_creature_type(s));</td></tr>
+<tr class="lf-code-row" data-line="3569"><td class="lf-ln lf-ln-single">3569</td><td>                    self.object_mut(id).dirty |= DIRTY_TYPES;</td></tr>
+<tr class="lf-code-row" data-line="3570"><td class="lf-ln lf-ln-single">3570</td><td>                }</td></tr>
+</tbody></table></div></div>
+
+<h2>Biggest mismatch and recommendation</h2>
+
+<p>The plan excluded "other cards using <code>AddSubtypes</code>" wholesale. Sorting them by printed wording leaves exactly one more card on The Mechanist's row.</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p>At <code>1bf486baab</code>, the scheduler and the readout each chose the endpoint. The readout then rebuilt every job, resolved its schedule and joined matches back to seeds by checkpoint key.</p>
-<pre><code>candidate_roster(...)        # mode-specific roster
-comparison_jobs(roster, ...) # picks endpoints while building jobs
-seed_endpoint(...)           # picks them again for the readout
-assemble([job.recorded()]).resolve(...)  # reverse join</code></pre>
+<p><strong>Plan as written:</strong> fix The Mechanist only.</p>
+<div class="lf-codeblock" data-path="managym/cards/src/vow.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/src/vow.rs:3729-3734</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="3729"><td class="lf-ln lf-ln-single">3729</td><td>                            becomes(Modification::BecomeCreature),</td></tr>
+<tr class="lf-code-row" data-line="3730"><td class="lf-ln lf-ln-single">3730</td><td>                            becomes(Modification::AddSubtypes(vec![&quot;Vampire&quot;.into()])),</td></tr>
+<tr class="lf-code-row" data-line="3731"><td class="lf-ln lf-ln-single">3731</td><td>                            becomes(Modification::base_pt(Some(3), Some(3))),</td></tr>
+<tr class="lf-code-row" data-line="3732"><td class="lf-ln lf-ln-single">3732</td><td>                            becomes(Modification::AddKeywords(Keywords::of(&amp;[Keyword::Haste]))),</td></tr>
+<tr class="lf-code-row" data-line="3733"><td class="lf-ln lf-ln-single">3733</td><td>                        ],</td></tr>
+<tr class="lf-code-row" data-line="3734"><td class="lf-ln lf-ln-single">3734</td><td>                        vec![],</td></tr>
+</tbody></table></div></div>
+<p>Sanguine Statuette keeps <code>AddSubtypes</code>. A token copy of it that The Mechanist made a Construct, then animated by a Blood sacrifice, is a Construct Vampire. A later Task fixing it pays a second full receipt refresh.</p>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p>At HEAD, one pure function picks; two projections read it.</p>
-<pre><code>plan = plan_comparisons(state, training=, preset=, version=)
-comparison_jobs(plan)        # plan.comparisons -> EvalJob
-planned_matches(endpoint.comparison)  # plan.endpoints -> Match keys</code></pre>
+<p><strong>Plan now (proposed, not yet built):</strong> both cards use the Chimeric Staff form.</p>
+<div class="lf-codeblock" data-path="managym/cards/src/usg.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/src/usg.rs:152-158</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="152"><td class="lf-ln lf-ln-single">152</td><td>                        Modification::AddTypes(vec![CardType::Artifact, CardType::Creature]),</td></tr>
+<tr class="lf-code-row" data-line="153"><td class="lf-ln lf-ln-single">153</td><td>                    ),</td></tr>
+<tr class="lf-code-row" data-line="154"><td class="lf-ln lf-ln-single">154</td><td>                    Effect::until_end_of_turn(</td></tr>
+<tr class="lf-code-row" data-line="155"><td class="lf-ln lf-ln-single">155</td><td>                        ObjectSelector::This,</td></tr>
+<tr class="lf-code-row" data-line="156"><td class="lf-ln lf-ln-single">156</td><td>                        Modification::SetCreatureTypes(vec![&quot;Construct&quot;.into()]),</td></tr>
+<tr class="lf-code-row" data-line="157"><td class="lf-ln lf-ln-single">157</td><td>                    ),</td></tr>
+<tr class="lf-code-row" data-line="158"><td class="lf-ln lf-ln-single">158</td><td>                    Effect::until_end_of_turn(</td></tr>
+</tbody></table></div></div>
+<p>One digest move, one receipt set, named <code>artifact-creature-types</code> for the rule since it no longer covers one card. New test: <code>vow::sanguine_statuette_replaces_a_prior_creature_type_with_vampire</code>.</p>
 
   </div>
 </div>
 
 
-<div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:169-198</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="169"><td class="lf-ln lf-ln-single">169</td><td>type Opponent = Literal[&quot;heuristic&quot;] | CheckpointPlayer</td></tr>
-<tr class="lf-code-row" data-line="170"><td class="lf-ln lf-ln-single">170</td><td></td></tr>
-<tr class="lf-code-row" data-line="171"><td class="lf-ln lf-ln-single">171</td><td></td></tr>
-<tr class="lf-code-row" data-line="172"><td class="lf-ln lf-ln-single">172</td><td>@dataclass(frozen=True)</td></tr>
-<tr class="lf-code-row" data-line="173"><td class="lf-ln lf-ln-single">173</td><td>class Comparison[Player: Opponent]:</td></tr>
-<tr class="lf-code-row" data-line="174"><td class="lf-ln lf-ln-single">174</td><td>    family: Family</td></tr>
-<tr class="lf-code-row" data-line="175"><td class="lf-ln lf-ln-single">175</td><td>    candidate: CheckpointRecord</td></tr>
-<tr class="lf-code-row" data-line="176"><td class="lf-ln lf-ln-single">176</td><td>    opponent: Player</td></tr>
-<tr class="lf-code-row" data-line="177"><td class="lf-ln lf-ln-single">177</td><td>    deals: range</td></tr>
-<tr class="lf-code-row" data-line="178"><td class="lf-ln lf-ln-single">178</td><td></td></tr>
-<tr class="lf-code-row" data-line="179"><td class="lf-ln lf-ln-single">179</td><td></td></tr>
-<tr class="lf-code-row" data-line="180"><td class="lf-ln lf-ln-single">180</td><td>@dataclass(frozen=True)</td></tr>
-<tr class="lf-code-row" data-line="181"><td class="lf-ln lf-ln-single">181</td><td>class Endpoint:</td></tr>
-<tr class="lf-code-row" data-line="182"><td class="lf-ln lf-ln-single">182</td><td>    family: EndpointFamily</td></tr>
-<tr class="lf-code-row" data-line="183"><td class="lf-ln lf-ln-single">183</td><td>    seed: int</td></tr>
-<tr class="lf-code-row" data-line="184"><td class="lf-ln lf-ln-single">184</td><td>    control: ControlRun</td></tr>
-<tr class="lf-code-row" data-line="185"><td class="lf-ln lf-ln-single">185</td><td>    comparison: Comparison[CheckpointPlayer] | None</td></tr>
-<tr class="lf-code-row" data-line="186"><td class="lf-ln lf-ln-single">186</td><td>    missing: EndpointMissing | None = None</td></tr>
-<tr class="lf-code-row" data-line="187"><td class="lf-ln lf-ln-single">187</td><td>    competing_lines: tuple[str, ...] = ()</td></tr>
-<tr class="lf-code-row" data-line="188"><td class="lf-ln lf-ln-single">188</td><td></td></tr>
-<tr class="lf-code-row" data-line="189"><td class="lf-ln lf-ln-single">189</td><td></td></tr>
-<tr class="lf-code-row" data-line="190"><td class="lf-ln lf-ln-single">190</td><td>@dataclass(frozen=True)</td></tr>
-<tr class="lf-code-row" data-line="191"><td class="lf-ln lf-ln-single">191</td><td>class ComparisonPlan:</td></tr>
-<tr class="lf-code-row" data-line="192"><td class="lf-ln lf-ln-single">192</td><td>    name: str</td></tr>
-<tr class="lf-code-row" data-line="193"><td class="lf-ln lf-ln-single">193</td><td>    preset: Preset</td></tr>
-<tr class="lf-code-row" data-line="194"><td class="lf-ln lf-ln-single">194</td><td>    selected: Cohort</td></tr>
-<tr class="lf-code-row" data-line="195"><td class="lf-ln lf-ln-single">195</td><td>    games: int</td></tr>
-<tr class="lf-code-row" data-line="196"><td class="lf-ln lf-ln-single">196</td><td>    comparisons: tuple[Comparison[Opponent], ...]</td></tr>
-<tr class="lf-code-row" data-line="197"><td class="lf-ln lf-ln-single">197</td><td>    endpoints: tuple[Endpoint, ...]</td></tr>
-<tr class="lf-code-row" data-line="198"><td class="lf-ln lf-ln-single">198</td><td></td></tr>
-</tbody></table></div></div>
-
-<p>The readout's projection is five lines, and the test proves it yields the same <code>Match</code> objects Etude resolves from the jobs:</p>
-
-<div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:556-561</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="556"><td class="lf-ln lf-ln-single">556</td><td>def planned_matches(comparison: Comparison[CheckpointPlayer]) -&gt; tuple[Match, ...]:</td></tr>
-<tr class="lf-code-row" data-line="557"><td class="lf-ln lf-ln-single">557</td><td>    players = (checkpoint_player(comparison.candidate.ref), comparison.opponent)</td></tr>
-<tr class="lf-code-row" data-line="558"><td class="lf-ln lf-ln-single">558</td><td>    return tuple(</td></tr>
-<tr class="lf-code-row" data-line="559"><td class="lf-ln lf-ln-single">559</td><td>        Match(players=players, config=as_config(held_out_deal(index)), index=0)</td></tr>
-<tr class="lf-code-row" data-line="560"><td class="lf-ln lf-ln-single">560</td><td>        for index in comparison.deals</td></tr>
-<tr class="lf-code-row" data-line="561"><td class="lf-ln lf-ln-single">561</td><td>    )</td></tr>
+<p>The Mechanist today:</p>
+<div class="lf-codeblock" data-path="managym/cards/src/tla.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/src/tla.rs:9503-9511</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="9503"><td class="lf-ln lf-ln-single">9503</td><td>                    Effect::until_end_of_turn(</td></tr>
+<tr class="lf-code-row" data-line="9504"><td class="lf-ln lf-ln-single">9504</td><td>                        ObjectSelector::Target(TargetSpec::permanent_you_control(CardPredicate {</td></tr>
+<tr class="lf-code-row" data-line="9505"><td class="lf-ln lf-ln-single">9505</td><td>                            token: true,</td></tr>
+<tr class="lf-code-row" data-line="9506"><td class="lf-ln lf-ln-single">9506</td><td>                            card_type: Some(CardType::Artifact),</td></tr>
+<tr class="lf-code-row" data-line="9507"><td class="lf-ln lf-ln-single">9507</td><td>                            ..Default::default()</td></tr>
+<tr class="lf-code-row" data-line="9508"><td class="lf-ln lf-ln-single">9508</td><td>                        })),</td></tr>
+<tr class="lf-code-row" data-line="9509"><td class="lf-ln lf-ln-single">9509</td><td>                        Modification::AddSubtypes(vec![&quot;Construct&quot;.into()]),</td></tr>
+<tr class="lf-code-row" data-line="9510"><td class="lf-ln lf-ln-single">9510</td><td>                    ),</td></tr>
+<tr class="lf-code-row" data-line="9511"><td class="lf-ln lf-ln-single">9511</td><td>                    Effect::until_end_of_turn(</td></tr>
 </tbody></table></div></div>
 
 <h2>Findings</h2>
 
-<p>All four are below the bar for another pass. They are recorded under <code>## Deferred findings</code> in the plan.</p>
-
-<div class="lf-decision" data-decision-id="n1">
+<div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. An off-grid final save records a tournament slice</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
+    <span class="lf-decision-title">Sanguine Statuette shares the rule and the defect</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Note.</em> A <code>Comparison</code>'s deals are the pair's whole set everywhere except here: a final save off the progress grid gets <code>range(DEALS, ENDPOINT_DEALS)</code>, because that is all the old schedule played for it.</p>
-<div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:279-288</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="279"><td class="lf-ln lf-ln-single">279</td><td>                continue</td></tr>
-<tr class="lf-code-row" data-line="280"><td class="lf-ln lf-ln-single">280</td><td>            saves_at[update].append(c)</td></tr>
-<tr class="lf-code-row" data-line="281"><td class="lf-ln lf-ln-single">281</td><td>            if update &gt;= 0 and update % preset.checkpoint_every == 0:</td></tr>
-<tr class="lf-code-row" data-line="282"><td class="lf-ln lf-ln-single">282</td><td>                comparisons.append(</td></tr>
-<tr class="lf-code-row" data-line="283"><td class="lf-ln lf-ln-single">283</td><td>                    Comparison(</td></tr>
-<tr class="lf-code-row" data-line="284"><td class="lf-ln lf-ln-single">284</td><td>                        &quot;heuristic&quot;, c, &quot;heuristic&quot;, full if c is final else base</td></tr>
-<tr class="lf-code-row" data-line="285"><td class="lf-ln lf-ln-single">285</td><td>                    )</td></tr>
-<tr class="lf-code-row" data-line="286"><td class="lf-ln lf-ln-single">286</td><td>                )</td></tr>
-<tr class="lf-code-row" data-line="287"><td class="lf-ln lf-ln-single">287</td><td>            elif c is final:</td></tr>
-<tr class="lf-code-row" data-line="288"><td class="lf-ln lf-ln-single">288</td><td>                comparisons.append(Comparison(&quot;heuristic&quot;, c, &quot;heuristic&quot;, top_up))</td></tr>
-</tbody></table></div></div>
-<p>All four presets in use end on their grid, so the branch is reached only by a synthetic fixture. Changing it would change what such a preset schedules, which is new behavior and not this Task.</p>
+<p><em>This work.</em> One line in <code>vow.rs</code> plus one test. Applied to <code>plan.md</code> (rule table, source of truth, pass step 1, acceptance check). Reversible: drop the vow edit.</p>
 </div>
-  <div data-choice="n1" data-label="1. An off-grid final save records a tournament slice">
+  <div data-choice="f1" data-label="Sanguine Statuette shares the rule and the defect">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -982,15 +950,15 @@ planned_matches(endpoint.comparison)  # plan.endpoints -> Match keys</code></pre
 </div>
 
 
-<div class="lf-decision" data-decision-id="n2">
+<div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. Endpoint holds two optional fields where exactly one is set</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
+    <span class="lf-decision-title">Record receipts after syncing main</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Note.</em> <code>comparison</code> is set exactly when <code>missing</code> is not; the planner guarantees it, the type does not. <code>EndpointResult</code>, which experiments and the docs already read, has the same shape (<code>candidate</code>, <code>control_pin</code>, <code>missing</code>). A union here would not reach the callers without reshaping that record. Cost if wanted later: about 20 lines plus every reader of <code>EndpointResult.missing</code>.</p>
+<p><em>This work.</em> The receipts bind <code>content_digest</code>, so any card change landing on <code>main</code> first forces a re-record. <code>origin/main</code> has not moved since kickoff and <code>valakut-other-mountains</code> is still the active set in all three pins. Added as pass step 0.</p>
 </div>
-  <div data-choice="n2" data-label="2. Endpoint holds two optional fields where exactly one is set">
+  <div data-choice="f2" data-label="Record receipts after syncing main">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -998,15 +966,15 @@ planned_matches(endpoint.comparison)  # plan.endpoints -> Match keys</code></pre
 </div>
 
 
-<div class="lf-decision" data-decision-id="n3">
+<div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. ComparisonPlan.games is an Etude quota</span>
+    <span class="lf-decision-title">Keep BecomeCreature; do not switch to AddTypes([Artifact, Creature])</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Note.</em> <code>games</code> exists because Etude divides a slot's games across every line of the job and role. It is a scheduling fact that only <code>comparison_jobs</code> reads. It stays in the plan because it is derived from the same admitted lines and scope check, and moving it would pass <code>state</code> to the projection again.</p>
+<p><em>Note.</em> The target must be an artifact to be legal at resolution, and any later type removal wins by timestamp either way, so the two forms cannot differ for this card. The plan's choice stands.</p>
 </div>
-  <div data-choice="n3" data-label="3. ComparisonPlan.games is an Etude quota">
+  <div data-choice="f3" data-label="Keep BecomeCreature; do not switch to AddTypes([Artifact, Creature])">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1014,15 +982,15 @@ planned_matches(endpoint.comparison)  # plan.endpoints -> Match keys</code></pre
 </div>
 
 
-<div class="lf-decision" data-decision-id="n4">
+<div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">4. TimeComparison keeps an endpoint flag</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
+    <span class="lf-decision-title">Academy renders neither creature_types nor temp_subtypes</span>
+    <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Note.</em> <code>time_comparisons</code> still returns its own record with <code>endpoint: bool</code>. There it means one thing, the save nearest the time overlap, and <code>plan_comparisons</code> turns it into a deal range straight away. Its tests call it directly. Unchanged by the diff.</p>
+<p><em>Separate outcome, small.</em> <code>academy/ui/src/lib/types.ts</code> carries both fields and no component reads them, so a person watching sees no type-line change when a Thopter becomes a Construct. Older than this Task and outside its diff. Recorded under <code>## Deferred findings</code>.</p>
 </div>
-  <div data-choice="n4" data-label="4. TimeComparison keeps an endpoint flag">
+  <div data-choice="f4" data-label="Academy renders neither creature_types nor temp_subtypes">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1030,13 +998,26 @@ planned_matches(endpoint.comparison)  # plan.endpoints -> Match keys</code></pre
 </div>
 
 
-<p>Carried from the plan review and still true: <code>EndpointResult.deals</code> is now in deal order (1, 2, 3) where it was in seating-name order (1, 10, 100). The test that reads <code>deals[1]</code> passes unedited, and no experiment reads positions.</p>
+<div class="lf-decision" data-decision-id="f5">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">One &#39;becomes&#39; effect is written as four effects with four copies of the target</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>Note.</em> The rules have one effect, one target, one timestamp; 19 definitions repeat the selector per modification. This diff neither adds to nor edits that shape. Recorded under <code>## Deferred findings</code>.</p>
+</div>
+  <div data-choice="f5" data-label="One &#39;becomes&#39; effect is written as four effects with four copies of the target">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
 
 <h2>Open questions</h2>
-
-<p>None. <code>manabot.eval.tla_control</code> is internal, match keys and tournament names are unchanged, and no stored evidence is rewritten. Full CI is deferred to the PR.</p>
+<p>None. Nothing in this Task is irreversible: receipts are additive and the prior set stays frozen.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-732"},"directory":"/Users/jack/src/manabot.mtg-732-plan-tla-checkpoint","base":"89052b7c386b5370d523bbc3791e2ad47ce5652a","head":"2a5bb0d6a7","path":".lf/scratch/concept-review.html","build_id":"6b7cb3711184ce33","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-767"},"directory":"/Users/jack/src/manabot.mtg-767-replace-prior-creature","base":"64e7b6478a8e0ed91a903671edbf5a909191a189","head":"3bfb370b9f","path":".lf/scratch/concept-review.html","build_id":"cddd8c40d9d1ea4a","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

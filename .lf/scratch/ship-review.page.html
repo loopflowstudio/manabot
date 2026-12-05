@@ -1,138 +1,117 @@
-<h1>MTG-732 ship review: Plan TLA checkpoint comparisons once for scheduling and reporting</h1>
+<h1>MTG-767 ship review: Replace prior creature types when artifact animations set a new one</h1>
 
-<p><strong>Status (headless ship-review).</strong> Implemented in <code>96cc0c2463</code>, concept-reviewed at <code>2a5bb0d6a7</code> (all five review targets met, verdict <strong>advance</strong>), compressed in <code>4f53b93e53</code>, QA-verified against a real smoked trial copy and merge-base <code>89052b7c38</code> in <code>aa3d4871db</code>, and open in <a href="https://github.com/loopflowstudio/manabot/pull/789">PR #789</a>. Excluding <code>.lf/</code>, the diff touches three files: <code>manabot/eval/tla_control.py</code> (+209/&minus;245, 743 &rarr; 707 lines, net &minus;36) and two test modules (<code>tests/eval/test_tla_control.py</code> +13/&minus;4, <code>tests/eval/test_tla_endpoints.py</code> +124). <code>managym/</code> is untouched, so CI skipped <code>Engine Budget</code>; integration and packaging jobs on PR #789 remain in progress and are deferred to CI. No polish edits or follow-up Tasks are needed.</p>
+<p><strong>Status (headless ship-review).</strong> Implemented in <code>63aaa4f7b8</code>, compressed in <code>7c37c7eef7</code>, QA-verified through <code>managym.Env</code> in <code>21e6fbdae4</code>, and open in <a href="https://github.com/loopflowstudio/manabot/pull/791">PR #791</a> (head <code>e87ec9acaf</code> against base <code>64e7b6478a</code>). Excluding <code>.lf/</code> and regenerated JSON receipts/fixtures, the change touches two card definitions (<code>managym/cards/src/tla.rs</code>, <code>managym/cards/src/vow.rs</code>), their card tests, and the four conformance receipt pins. No engine or state code under <code>managym/src/</code> or <code>managym/state/</code> changed. One deferred Academy UI finding cleared the Task bar and was filed as <strong>MTG-777</strong> in the <code>academy</code> wave; CI checks on PR #791 (including <code>Engine Budget</code>) are still in progress and deferred to CI.</p>
 
 <h2>What changes for the person</h2>
 
-<p>Standing TLA trial authors and report readers now trace every scheduled tournament and every cited endpoint score to the same pure selection function, <code>plan_comparisons</code>. The mode-specific roster (<code>candidate_roster</code>), duplicate endpoint picker (<code>seed_endpoint</code>), and Etude schedule reverse join (<code>assemble().resolve()</code>) are gone.</p>
+<p>Under CR 205.1b, an effect that turns an artifact into a "[subtype] artifact creature" without an "in addition to its other types" clause replaces any existing creature types while keeping non-creature card types and subtypes. Previously both <strong>The Mechanist, Aerial Artisan</strong> (<code>tla.rs</code>) and <strong>Sanguine Statuette</strong> (<code>vow.rs</code>) used <code>Modification::AddSubtypes</code>, which appended the new creature type onto whatever creature types the permanent already had.</p>
 
 <ul>
-  <li><strong>Three boundaries stay distinct in one plan.</strong> On a longer candidate horizon, the final candidate save (<code>heuristic</code> top-up and <code>anchors</code>), last shared control grid update (<code>equal-updates</code>), and comparable active-time boundary (<code>equal-time</code>) are selected once and projected without drifting apart.</li>
-  <li><strong>Zero changes to the trial workflow or stored evidence.</strong> <code>experiments/tla_trial_template.py</code>, <code>docs/experiments.md</code>, <code>control_report</code>, <code>read_endpoint_deals(..., run=...)</code>, tournament names, match keys, and public API surfaces are unchanged. In QA against an isolated smoke store, <code>control_evaluations</code> and <code>endpoint_results</code> matched merge-base <code>89052b7c38</code> byte-for-byte apart from the heuristic <code>Code</code> object's recorded git commit.</li>
+  <li><strong>The Mechanist, Aerial Artisan</strong> animating a 1/1 Thopter token now makes it a 3/1 flying <strong>Construct</strong> artifact creature (losing <code>Thopter</code>) until cleanup restores <code>Thopter</code>. Animating a Clue token keeps the <code>Clue</code> artifact subtype alongside <code>Construct</code> and retains the Clue's draw ability.</li>
+  <li><strong>Sanguine Statuette</strong> animated by sacrificing a Blood token now replaces any prior creature type with <strong>Vampire</strong> (e.g., a token copy of Sanguine Statuette animated into a Construct by The Mechanist becomes only a 3/3 hasty <code>Vampire</code> artifact creature when Blood is sacrificed).</li>
+  <li><strong>Observations and LLM text</strong> expose the replacement via <code>PermanentData.creature_types</code> (the observation field for an effect-set creature-type list; <code>temp_subtypes</code> stays empty because the type was set, not added).</li>
 </ul>
 
-<p>Inspect the planned boundaries directly on the synthetic three-boundary fixture (pure Python, no disk or network I/O):</p>
+<p>Real LLM text output from QA (<code>capture_text_decision(env).text</code> on a release build at <code>7c37c7eef7</code>):</p>
 
-<pre><code>uv run --no-sync python -m pytest tests/eval/test_tla_endpoints.py -k "comparison_plan or distinguishes"</code></pre>
+<pre><code># Thopter token after Mechanist resolves (was 1/1 flying Thopter artifact creature):
+3/1, flying, creature types set to Construct   # Thopter gone; next turn restores 1/1 Thopter
 
-<p>Real output of <code>plan_comparisons</code> on that fixture (candidate running to <code>u800</code> at 116.7 s/update against <code>tla-v2</code> <code>MEDIUM</code> controls ending at <code>u400</code>):</p>
+# Clue token after Mechanist resolves (was 0/0 noncreature artifact):
+3/1 artifact creature, flying, animated yes, creature types set to Construct
+# Offer list still includes: Activate ability of P2 (Clue Token)
 
-<pre><code>comparisons: 17 games/slot: 1
-heuristic     u800 vs heuristic (range(0, 160))
-anchors       u800 vs tla_trophies_colab_500k_v2/w160l8@40902-u2000 (range(160, 192))
-equal-time    seed=40901 control=screen-ep2@40901 -&gt; u300 vs tla_aligned_bf16/screen-ep2@40901-u400 (range(0, 160))
-equal-time    seed=40901 control=screen-ep2@40902 -&gt; u300 vs tla_aligned_bf16/screen-ep2@40902-u400 (range(0, 160))
-equal-updates seed=40901 control=screen-ep2@40901 -&gt; u400 vs tla_aligned_bf16/screen-ep2@40901-u400 (range(0, 160))
-equal-updates seed=40901 control=screen-ep2@40902 -&gt; u400 vs tla_aligned_bf16/screen-ep2@40902-u400 (range(0, 160))</code></pre>
+# Stack label for Mechanist's activated ability:
+S1: activated ability [D8]; controller You; source P1 (The Mechanist, Aerial Artisan);
+Target artifact token you control becomes a creature in addition to its other types until end of turn.
+Target artifact token you control has base power and toughness 3/1 until end of turn.
+Target artifact token you control becomes Construct until end of turn.
+Target artifact token you control gains flying until end of turn; ability 1; targets clause 1: P2 (Clue Token).</code></pre>
+
+<p>Run both card witnesses and the active conformance pins from <code>managym/</code>:</p>
+
+<pre><code>CARGO_BUILD_JOBS=2 cargo nextest run -p managym -p managym-cards \
+  --test tla --test vow --test semantic_conformance_tests --test-threads 2 \
+  -E 'test(tla::the_mechanist_) | test(vow::sanguine_statuette_) | test(=frozen_ur_vs_gw_5eed) | test(=frozen_case_inventory_covers_the_complete_manifest_and_evidence)'</code></pre>
 
 <h2>How it works</h2>
 
-<lf-component name="before-after">
-<slot name="before">
-<p>Before this branch, scheduling and endpoint reading ran two separate selection paths and bridged them by rebuilding Etude jobs and joining back on checkpoint keys.</p>
-<pre><code>candidate_roster(..., endpoint=...)      # mode-specific roster
-comparison_jobs(roster, ...)             # picks endpoints while building jobs
-seed_endpoint(...)                       # picks endpoints again for readout
-assemble([job.recorded()]).resolve(...)  # reverse join by (learner, pin) key</code></pre>
-</slot>
-<slot name="after">
-<p>Now one pure planner produces both the playable pairs and the per-(seed, control) endpoint rows; each consumer projects only what it owns.</p>
-<pre><code>plan = plan_comparisons(state, training=..., preset=..., version=...)
-control_evaluations(...)  # plan.comparisons -&gt; Etude EvalJobs (splits base/top-up)
-endpoint_results(...)     # plan.endpoints -&gt; planned_matches -&gt; read_endpoint_deals</code></pre>
-</slot>
-</lf-component>
-
-<h3>Core types future work builds on</h3>
+<p>The engine's layer evaluator (<code>managym/src/flow/layers.rs</code>, unchanged) already separates CR 205.1b replacement (<code>Modification::SetCreatureTypes</code>, which strips prior creature subtypes via <code>is_creature_type</code> while keeping artifact/land/enchantment subtypes) from retention (<code>Modification::AddSubtypes</code>). Both cards now select <code>SetCreatureTypes</code>, matching the existing precedent on <strong>Chimeric Staff</strong> (<code>managym/cards/src/usg.rs</code>).</p>
 
 <table>
   <thead>
-    <tr><th>Type / Function</th><th>Role</th><th>Ordering &amp; key invariants</th></tr>
+    <tr><th>Rules wording / surface</th><th>Engine representation</th><th>Effect</th></tr>
   </thead>
   <tbody>
     <tr>
-      <td><code>Comparison[Player]</code></td>
-      <td>One playable <code>(family, candidate, opponent, deals)</code> pair.</td>
-      <td>No nullable fields and no <code>endpoint</code> flag. <code>opponent</code> is <code>"heuristic"</code> or a frozen <code>CheckpointPlayer</code>. Ordered by family (<code>heuristic</code>, <code>equal-time</code>, <code>equal-updates</code>, <code>anchors</code>) and <code>state.lines</code> so <code>equal-time</code> keeps Etude's first claim on shared matches.</td>
+      <td>"becomes a [type] artifact creature" (The Mechanist, Sanguine Statuette, Chimeric Staff)</td>
+      <td><code>Modification::BecomeCreature</code> + <code>Modification::SetCreatureTypes</code></td>
+      <td>Drops prior creature subtypes, preserves non-creature subtypes (<code>Clue</code>), sets <code>PermanentData.creature_types = Some([...])</code> with empty <code>temp_subtypes</code>.</td>
     </tr>
     <tr>
-      <td><code>Endpoint</code></td>
-      <td>One declared <code>(family, seed, control)</code> row for reporting.</td>
-      <td>Ordered by <code>training.seeds</code> &times; <code>controls</code>. Points to the exact <code>Comparison[CheckpointPlayer]</code> object in <code>plan.comparisons</code>, or sets <code>missing</code> (and <code>competing_lines</code> on ambiguity).</td>
+      <td>"in addition to its other types" / "It's still a land" (7 other cards)</td>
+      <td><code>Modification::AddSubtypes</code></td>
+      <td>Unchanged; appends subtypes without stripping prior creature types.</td>
     </tr>
     <tr>
-      <td><code>ComparisonPlan</code></td>
-      <td>Pure output of <code>plan_comparisons</code>: <code>games</code>, <code>comparisons</code>, <code>endpoints</code>.</td>
-      <td>Zero I/O (no <code>corpus_input</code>, <code>trophy_environment</code>, <code>trophy_heuristic</code>, or <code>statsdb</code>). Enforces single <code>(job, role)</code> scope across all entry points.</td>
-    </tr>
-    <tr>
-      <td><code>planned_matches</code></td>
-      <td>Projects a <code>Comparison[CheckpointPlayer]</code> to Etude <code>Match</code> keys.</td>
-      <td>Produces field-for-field identical <code>Match</code> objects and keys to <code>assemble([job.recorded()]).resolve(...)</code> in natural deal order <code>comparison.deals</code>.</td>
+      <td>Catalog-bound receipts &amp; fixtures</td>
+      <td><code>ContentPack.content_digest</code> (<code data-no-check>4b96470d1c48…5a441ac</code>)</td>
+      <td>Active conformance receipts moved to suffix <code>artifact-creature-types</code>; five Academy opening fixtures refreshed from recorded offers; prior <code>valakut-other-mountains</code> receipts stay frozen.</td>
     </tr>
   </tbody>
 </table>
 
-<h3>Types and pure planner</h3>
+<h3>Card definitions</h3>
 
-<lf-diff path="manabot/eval/tla_control.py" lines="168-194">
-  <lf-note line="172"><code>Comparison</code> is generic over <code>Opponent = Literal["heuristic"] | CheckpointPlayer</code>, so <code>Endpoint.comparison</code> narrows directly to <code>Comparison[CheckpointPlayer]</code> without runtime casts.</lf-note>
+<lf-diff path="managym/cards/src/tla.rs" lines="9462-9506">
+  <lf-note line="9465">Local <code>becomes</code> closure matches <code>sanguine_statuette</code> in <code>vow.rs</code> so the target predicate and until-end-of-turn duration are declared once.</lf-note>
+  <lf-note line="9496">Switching <code>AddSubtypes</code> to <code>SetCreatureTypes</code> drops <code>Thopter</code> while keeping <code>Clue</code> and <code>Artifact</code>.</lf-note>
 </lf-diff>
 
-<lf-diff path="manabot/eval/tla_control.py" lines="270-364">
-  <lf-note line="286">Off-grid final saves keep only <code>range(DEALS, ENDPOINT_DEALS)</code> so synthetic off-grid presets preserve their previous Etude schedule; all presets in use end on their grid.</lf-note>
-  <lf-note line="298"><code>equal-time</code> is appended before <code>equal-updates</code> so Etude assigns any shared pending match to <code>equal-time</code> first.</lf-note>
-  <lf-note line="319"><code>dict(held).items()</code> keeps each seed's last save at the shared update (covering same-target continuations) while progress points retain every save.</lf-note>
-  <lf-note line="346">Missing reasons are assigned once per declared seed in priority order: ambiguity, absent line, no checkpoints, then family-specific gap.</lf-note>
+<lf-diff path="managym/cards/src/vow.rs" lines="3725-3736">
+  <lf-note line="3730">Same CR 205.1b wording as The Mechanist; folding this one-line fix in avoids a second catalog-digest receipt refresh later.</lf-note>
 </lf-diff>
 
-<h3>Job and readout projections</h3>
+<h3>Existing layer implementation (unchanged)</h3>
 
-<lf-diff path="manabot/eval/tla_control.py" lines="433-451">
-  <lf-note line="437"><code>trophy_heuristic</code> hashes tracked files via Etude source versioning, so it is materialized only here when building jobs.</lf-note>
-  <lf-note line="439">Only the Etude job projection cuts <code>heuristic</code> and <code>equal-time</code> at <code>DEALS</code> (32) into base + <code>-endpoint</code> top-up tournaments, keeping running tournaments stable when a run finishes.</lf-note>
+<lf-file path="managym/src/flow/layers.rs" lines="3561-3570"></lf-file>
+
+<h3>Card regressions</h3>
+
+<lf-diff path="managym/cards/tests/cards/tla.rs" lines="6648-6694">
+  <lf-note line="6653"><code>SetCreatureTypes</code> populates <code>creature_types</code> and leaves <code>temp_subtypes</code> empty, matching the <code>lci</code>/<code>snc</code>/<code>emn</code> contract.</lf-note>
+  <lf-note line="6666">Un-ignored XMage witness from <code>managym/tests/fixtures/external_scenarios.jsonl</code> (<code>test_BecomeArtifactCreature_TheMechanistAerialArtisan_1</code>), extended with observation and next-turn cleanup checks.</lf-note>
 </lf-diff>
 
-<lf-diff path="manabot/eval/tla_control.py" lines="546-598">
-  <lf-note line="546"><code>planned_matches</code> builds the exact <code>Match</code> objects Etude resolves from <code>Seating</code>, eliminating <code>assemble()</code> and the checkpoint-key reverse join.</lf-note>
-  <lf-note line="593">One <code>read_endpoint_deals</code> query fetches all scheduled endpoint deals; <code>islice(deals, len(pair.deals))</code> slices them back onto each row in natural deal order.</lf-note>
+<lf-diff path="managym/cards/tests/cards/vow.rs" lines="4237-4271">
+  <lf-note line="4255">Copies Sanguine Statuette with Relm's Sketching, animates the token copy into a Construct with The Mechanist, then sacrifices Blood to prove Vampire displaces Construct.</lf-note>
 </lf-diff>
+
+<h2>Engine performance impact</h2>
+
+<p>The diff touches <code>managym/</code> (card definitions, card/conformance tests, and Academy opening fixtures), so CI triggers <code>Engine Budget</code> on PR #791. <strong>CI status:</strong> <code>Engine Budget</code> is still running on head <code>e87ec9acaf</code> (currently building candidate benchmarks; final numbers are deferred to CI / <code>land</code>).</p>
+
+<ul>
+  <li><strong>Hot-path and allocation impact: none.</strong> Zero files changed under <code>managym/src/</code> or <code>managym/state/</code>. <code>Modification::SetCreatureTypes</code> is an existing enum variant evaluated in the same layer pass.</li>
+  <li><strong>Benchmark exposure: none.</strong> Neither <em>The Mechanist, Aerial Artisan</em> nor <em>Sanguine Statuette</em> appears in the curated <code>ur-lessons-vs-gw-allies</code> decks exercised by <code>bench_search</code> or <code>bench_steps</code>, and those benchmark digests do not fold in <code>ContentPack.content_digest</code> (the hash of registered card definitions). <code>managym/perf/baseline.json</code> is therefore untouched (reference <code>142f2748d6</code>: <code>bench_steps</code> 30,176 steps/s across 115,897 steps / 512 games, digest <code>3012881727928954212</code>; <code>bench_search</code> 71.979 s total, 1.699 s worst reply across seeds 1–3).</li>
+</ul>
 
 <h2>Trade-offs &amp; security</h2>
 
 <ul>
-  <li><strong>Intentional behavior change: <code>EndpointResult.deals</code> order.</strong> Deals are now returned in natural deal order (<code>deal-1, deal-2, &hellip;, deal-160</code>) rather than <code>assemble()</code>'s lexicographic seating-name order (<code>deal-1, deal-10, deal-100, &hellip;</code>). Position <code>0</code> is unchanged (deal 1); position <code>1</code> is now deal 2 instead of deal 10. No experiment or doc indexes deal positions, and the one test checking <code>deals[1].run is None</code> passes unedited.</li>
-  <li><strong>Pure planner vs embedding provenance.</strong> Keeping <code>plan_comparisons</code> free of filesystem, git, and DuckDB I/O avoids ~60 ms of source-file hashing when no jobs are scheduled and lets planning tests run completely offline. The trade-off is representing the heuristic symbolically as <code>"heuristic"</code> until <code>control_evaluations</code> materializes <code>trophy_heuristic(HEURISTIC_VERSION)</code>.</li>
-  <li><strong>Whole deal ranges vs tournament slices.</strong> Storing <code>range(ENDPOINT_DEALS)</code> on terminal comparisons lets <code>endpoint_results</code> read the whole set directly while <code>control_evaluations</code> cuts at <code>DEALS</code> to preserve running tournament identity. Storing slices instead would have forced the readout to merge base and top-up pairs back together.</li>
-  <li><strong>Latest-only <code>endpoint_results</code> (no <code>run</code> parameter).</strong> Concept review reversed the kickoff plan's optional <code>run</code> argument because one endpoint's deals legitimately span multiple runs (base tournament, <code>-endpoint</code> top-up, a shared <code>equal-updates</code> run, or a local recovery replay). Reproducing a single sealed run stays on <code>read_endpoint_deals(..., run=...)</code>, as <code>experiments/tla_scene_throughput.py</code> already uses.</li>
-  <li><strong>Two types in two orders.</strong> Splitting playable <code>Comparison</code> (in <code>state.lines</code> order, which Etude <code>EvalJob</code> equality checks) from declared <code>Endpoint</code> (in <code>training.seeds</code> order) avoids nullable fields and a three-meaning <code>endpoint</code> flag on one combined record.</li>
-  <li><strong>Security.</strong> <code>manabot/eval/tla_control.py</code> is an internal offline/launcher planner with no new external input surfaces, credential handling, network calls, or shell invocations. The DuckDB query in <code>read_endpoint_deals</code> stays parameterized and untouched. <code>lf security-review</code> is not needed.</li>
+  <li><strong>Settled default — keep <code>Modification::BecomeCreature</code> alongside <code>SetCreatureTypes</code>.</strong> Passed over switching to <code>AddTypes([Artifact, Creature])</code> (the <code>usg.chimeric_staff</code> form). Because The Mechanist's target selector requires an artifact token at both targeting and resolution, and any later type-removing effect wins by timestamp either way, both forms behave identically while <code>BecomeCreature</code> avoids emitting extra shared-effect program tokens.</li>
+  <li><strong>Settled default — include <code>vow.sanguine_statuette</code> in one digest move.</strong> Folding Sanguine Statuette into MTG-767 shares the single refresh of the five Academy fixtures and three conformance receipt sets (named <code>artifact-creature-types</code> for the rule while leaving <code>valakut-other-mountains</code> frozen).</li>
+  <li><strong>Settled default — expose replacement through <code>PermanentData.creature_types</code> only.</strong> Passed over mirroring <code>SetCreatureTypes</code> into <code>temp_subtypes</code>; keeping <code>temp_subtypes</code> empty preserves the established <code>lci</code>/<code>snc</code>/<code>emn</code> contract used by policy encoding and LLM text.</li>
+  <li><strong>Security.</strong> Card-definition, test, and static JSON fixture updates only; no network, credential, filesystem, or untrusted-input surface changed (<code>lf security-review</code> not needed).</li>
 </ul>
 
 <h2>Outside findings</h2>
 
-<p>All four deferred notes from concept review and both pre-existing QA rough edges sit below the bar for code edits or follow-up Tasks and are dropped.</p>
-
-<lf-component name="decision" id="f1" title="1. Off-grid final saves record a tournament slice (range(32, 160))" recommendation="Drop">
-  <p>Every other <code>Comparison</code> holds a pair's whole deal range; an off-grid final save records <code>range(DEALS, ENDPOINT_DEALS)</code> because that is all the prior schedule played. Every preset in use ends on its checkpoint grid, so this branch is reachable only in synthetic fixtures. Switching it to <code>range(ENDPOINT_DEALS)</code> would add 32 base games and alter scheduling parity.</p>
+<lf-component name="decision" id="f1" title="Academy UI renders static printed type lines and ignores creature_types and temp_subtypes" recommendation="File Task">
+  <p><strong>Action taken (headless): filed as Task <code>MTG-777</code> in the <code>academy</code> wave</strong> (<em>Display effective creature types and temp subtypes on Academy permanents</em>).</p>
+  <p><code>PermanentState</code> in <code>academy/ui/src/lib/types.ts</code> (lines 140 and 166) already carries <code>temp_subtypes</code> and <code>creature_types</code> from the engine, but <code>BoardCard.svelte</code> (lines 264, 269) and <code>Inspect.svelte</code> (line 51) render only the printed <code>face.type_line</code>. Anyone watching or inspecting a game in Academy therefore sees no type-line change when The Mechanist, Sanguine Statuette, Chimeric Staff, or Eaten by Piranhas changes creature types. Policy tensors and LLM text already expose the replacement.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Endpoint pairs optional comparison and missing fields instead of a union" recommendation="Drop">
-  <p><code>plan_comparisons</code> guarantees exactly one of <code>Endpoint.comparison</code> or <code>Endpoint.missing</code> is set, while the type leaves both optional. <code>EndpointResult</code>, which experiments and <code>docs/experiments.md</code> read directly, uses the same optional-pair shape. Tightening <code>Endpoint</code> into a union belongs only with a wider reshape of <code>EndpointResult</code> (~20 lines plus every caller).</p>
+<lf-component name="decision" id="f2" title="Multi-modification 'becomes' abilities emit four effects repeating the target selector" recommendation="Drop">
+  <p><strong>Action taken (headless): dropped.</strong> Rules model an animation as one continuous effect with one target, while 19 card definitions (including <code>tla.rs</code> and <code>vow.rs</code>) emit one <code>Effect::until_end_of_turn</code> per modification. The compress pass tidied <code>tla.rs</code> into a local <code>becomes</code> closure matching <code>vow.rs</code>; runtime target resolution and timestamps are identical, so refactoring 19 definitions and the effect schema does not clear the Task bar.</p>
 </lf-component>
-
-<lf-component name="decision" id="f3" title="3. ComparisonPlan.games is an Etude-only scheduling quota" recommendation="Drop">
-  <p>Only <code>control_evaluations</code> reads <code>ComparisonPlan.games</code>. Keeping it on the plan avoids re-deriving admitted scopes or passing <code>state.lines</code> through the job projection a second time.</p>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="4. TimeComparison keeps its internal endpoint flag" recommendation="Drop">
-  <p><code>time_comparisons</code> is unchanged by this branch and has direct unit tests; within that helper, <code>endpoint: bool</code> means only the save nearest the active-time overlap, which <code>plan_comparisons</code> converts to a deal range immediately.</p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="5. Pre-existing QA rough edges (locked SDK schema check and unplayed report notes)" recommendation="Drop">
-  <p>QA noted two pre-existing environment behaviors unchanged by this branch: running the <code>docs/experiments.md</code> snippet against a shared <code>~/.etude</code> written by a newer CLI fails under locked <code>etude-sdk 0.5.1</code> (<code>launcher.sqlite needs etude &gt;= 0.5.3</code>; workaround documented in <code>.lf/qa/experiments.md</code> using an isolated <code>ETUDE_HOME</code>), and an unplayed trial's report renders ~320 "which nothing holds" notes above its curves (already documented in <code>docs/experiments.md</code>).</p>
-</lf-component>
-
-<h2>Open questions</h2>
-
-<p>None. All contract checks, offline job-parity comparisons (36 fixture states / 385 jobs), and smoked-trial comparisons against merge-base <code>89052b7c38</code> match; remaining CI jobs run on PR #789.</p>
