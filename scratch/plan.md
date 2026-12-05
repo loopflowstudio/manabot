@@ -277,14 +277,7 @@ rollout samples.
 
 ### Profile-backed optimization slices
 
-- **Skip the final tax lookup for an empty declaration.** Read the suffix
-  of `combat.attack_targets` starting at `already_attacking` before asking
-  for the layered tax rules. Delete the board lookup when that suffix is
-  empty. Keep the payment and resume path for a nonempty declaration.
-  Compare the 512-game board count with the 243,413 control, then rerun
-  uninstrumented steps and search. Exercise zero declared attackers,
-  creatures already attacking, and Dáin's player tax, planeswalker
-  exemption and joint payment at sizes 4/8/16.
+- **Empty attack declarations** — done in `0cc244f6fa`. Across 512 games, 9,431 fewer layer boards were built.
 - **Validate the Goblin selected for payment once.** At execution,
   `pay_mana_chosen_cost` rebuilds every legal sacrifice offer to validate
   one object. Share the per-candidate eligibility and complete-payment
@@ -319,6 +312,39 @@ both wider replies and higher per-simulation cost, but their short profiles
 did not isolate a redundant branch-specific operation. General rollout,
 layer evaluation and coupled-payment search remain follow-ups for
 `engine-performance`.
+
+### Empty attack declarations
+
+On the M4 Max, the synced pass start `debd471ead` and the change used the
+same locked release examples with workspace defaults. Each default
+workload ran once per revision under `/usr/bin/time -l`.
+
+| Workload | Pass-start retired instructions | With the empty-declaration check | Change |
+|---|---:|---:|---:|
+| 512 games | 37,274,492,135 | 37,114,461,683 | −0.43% |
+| Search, three seeds | 671,628,099,239 | 666,678,368,557 | −0.74% |
+
+Both versions finished 117,146 steps with digest `14376018159429316568`.
+All 120 search action counts, all simulation totals and all three full
+score digests matched. Neither curated workload hit a cap.
+
+With counters enabled, layer board builds fell from 252,844 to 243,413,
+matching the profile's empty-declaration control. Trigger indexes stayed
+at 191,146 and the payment witness digest stayed at `10683495634731161688`.
+The 87 Dáin rows at sizes 4/8/16 retained their outputs, payment witnesses
+and aggregate digest `cd301efa3ab6ed516c1b3f43c3dbe4e9ab70e0e3248d052cab0febadaf4f1b99`.
+Ten search rows needed fewer boards. Peak RSS for the Dáin workload was
+41.4 MiB in both runs.
+
+Nine directed debug checks passed in 98.92 s including the build. They
+cover the cold layer board with an already-attacking token, empty and
+taxed declarations, planeswalkers, grouped payment and the layer and
+payment oracles. The HOB history benchmark self-test passed in 37.75 s
+including the build. The pass verifier against `debd471ead` passed in
+338.565 s (3 conformance, 303 rules, 2,375 card, 40 engine and 232
+Python tests). Both edited Rust files pass rustfmt. Workspace rustfmt
+reports the same line wrapping in `managym/src/agent/env/snapshot.rs`
+on the pass-start commit.
 
 ---
 

@@ -488,3 +488,9 @@ main's new ledger rows, preserving the existing row order.
 Keep the HOB 3 plan and tour at their current paths for the coverage graph.
 Both Tasks' working notes are in `scratch/questions.md`. The Scene plan
 and tour are in main commit `31a2adc5c3`.
+
+## MTG-705 attack-tax measurement
+
+Use the synced pass-start commit `debd471ead` as the paired control. It
+includes changes to layer reads and decisions since the profile at
+`a46e359423`. Keep the earlier control as a check on attribution.

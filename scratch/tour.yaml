@@ -1,4 +1,4 @@
-at: 3a4702e9ff6f164ef7cca2a1b2081df52b819c75
+at: 0cc244f6fa58d43fe2ca4687d41cd0aba55d9dd8
 first:
   - path: scratch/plan.md
     why: The 48-card cohort, six shared mechanisms and verification
@@ -11,7 +11,7 @@ first:
   - path: managym/src/flow/enduring_story.rs
     why: Storied's enduring-story designation, synced at event boundaries
   - path: managym/src/flow/combat_actions.rs
-    why: Joint attack-tax affordability and payment before declaration
+    why: Only newly declared attackers need the attack-tax board lookup
   - path: managym/src/flow/mana.rs
     why: Payment receipts on spells and chosen-sacrifice mana abilities
   - path: managym/src/flow/mana/coupled.rs
@@ -35,6 +35,8 @@ first:
   - path: managym/cards/tests/cards/hob.rs
     why: Directed behavior and interaction tests
   - path: managym/cards/tests/cards/observability.rs
+  - path: managym/examples/bench_states/hob_history.rs
+    why: Dáin's attack declarations and joint payment at three sizes
 hide:
   - path: conformance/semantic-kernel-w17-v6/evidence-hob-3-event-history.json
     why: Re-recorded digests; commands unchanged
