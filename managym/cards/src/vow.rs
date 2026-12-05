@@ -7,20 +7,21 @@ use managym_state::permission::{
 };
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition, DamageKind,
-        DamageRecipientFilter, DayNight, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
-        EffectValue, Except, LibraryEnd, LinkedExile, Modes, ObjectProperty, ObjectSelector,
-        PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter, TargetRelation,
-        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
-        Whose,
+        Ability, Actor, Aggregate, AttachHost, AttackSize, AttackedKind, CompareOp, Condition,
+        DamageKind, DamageRecipientFilter, DayNight, DelayedEvent, DelayedExpiry, DelayedFrequency,
+        Effect, EffectValue, Except, LibraryEnd, LinkedExile, Modes, ObjectProperty,
+        ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter,
+        TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount,
+        TurnStep, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
         BlockRestriction, CardDefinition, CardType, CardTypes, CombatRule, DamageRecipient,
         DamageSource, DamageTransform, EntersUnder, EntryChoiceKind, EntryCopyScope, EntryScope,
-        GraveyardMover, InsetSpell, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
-        Redirect, ReplacementEffect, Restriction, SacrificeCost, SourceQuality, SpellCostReduction,
-        StaticAbility, StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope,
+        GraveyardMover, InheritedAbilitySource, InsetSpell, Keyword, Keywords, ManaAbility,
+        PrintedCharacteristics, Redirect, ReplacementEffect, Restriction, SacrificeCost,
+        SourceQuality, SpellCostReduction, StaticAbility, StaticContinuous, StaticKeywordGrant,
+        StaticRestriction, StaticScope,
     },
     effect::{CopyException, EffectDuration, MaxHandSize, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaExpiry, ManaRestriction, ManaSpending},
@@ -1844,7 +1845,7 @@ fn overcharged_amalgam() -> CardDefinition {
             requirement: TargetRequirement::one(TargetSpec::spell_or_ability()),
             effects: vec![Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec::spell_or_ability()),
-                exile: false,
+                exile_if: None,
             }],
         }])],
         format!("Flash\nFlying\n{EXPLOIT}\nWhen this creature exploits a creature, counter target spell, activated ability, or triggered ability."),
@@ -2324,9 +2325,10 @@ fn patchwork_crawler() -> CardDefinition {
                 ],
                 ..Default::default()
             }],
-            statics: vec![StaticAbility::HasActivatedAbilitiesOfExiled(
-                CardPredicate::creature(),
-            )],
+            statics: vec![StaticAbility::HasActivatedAbilitiesOf {
+                source: InheritedAbilitySource::ExiledWithSource,
+                predicate: CardPredicate::creature(),
+            }],
             ..creature(
                 "Patchwork Crawler",
                 "{1}{U}",
@@ -2731,7 +2733,7 @@ fn olivia_crimson_bride() -> CardDefinition {
                             attacking: true,
                             under: None,
                             with_counter: None,
-                            add_type: None,
+                            entry_modifications: Vec::new(),
                             linked: None,
                             attach_to: None,
                         },
@@ -3125,7 +3127,7 @@ fn edgar_charmed_groom() -> CardDefinition {
                     attacking: false,
                     under: Some(PlayerSelector::Owner),
                     with_counter: None,
-                    add_type: None,
+                    entry_modifications: Vec::new(),
                     linked: None,
                     attach_to: None,
                 }],
@@ -3197,7 +3199,7 @@ fn syphon_essence() -> CardDefinition {
                     what: ObjectSelector::Target(TargetSpec::spell_matching(
                         CardPredicate::creature_or_planeswalker(),
                     )),
-                    exile: false,
+                    exile_if: None,
                 },
                 Effect::create_tokens(BLOOD, 1),
             ],
@@ -5828,9 +5830,11 @@ fn radiant_grace() -> CardDefinition {
                     attacking: false,
                     under: None,
                     with_counter: None,
-                    add_type: None,
+                    entry_modifications: Vec::new(),
                     linked: None,
-                    attach_to: Some(PlayerSelector::Target(Box::new(TargetSpec::opponent()))),
+                    attach_to: Some(AttachHost::Player(PlayerSelector::Target(Box::new(
+                        TargetSpec::opponent(),
+                    )))),
                 }],
             }],
             ..aura("Radiant Grace", TargetSpec::creature(), text_box)
@@ -6435,7 +6439,7 @@ fn geistlight_snare() -> CardDefinition {
             targeting: vec![TargetRequirement::one(TargetSpec::spell())],
             spell_effects: vec![Effect::CounterUnlessPays {
                 cost: PaymentCost::Mana(ManaCost::parse("{3}")),
-                exile: false,
+                exile_if: None,
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -6916,7 +6920,7 @@ fn wash_away() -> CardDefinition {
                 not_cast_from_owners_hand,
                 ..TargetSpec::spell()
             }),
-            exile: false,
+            exile_if: None,
         }]
     };
     cleave(
@@ -7297,7 +7301,6 @@ fn cemetery_prowler() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Vigilance]),
             abilities: vec![enters_or_attacks(vec![exile_from_a_graveyard(None, Vec::new())])],
             statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                first_on_own_turn: false,
                 predicate: CardPredicate::default(),
                 condition: Condition::Always,
                 generic: EffectValue::SharedCardTypesWithExiledWithSource,
@@ -7329,7 +7332,7 @@ fn exile_face_down_to_look_at(what: ObjectSelector) -> Vec<Effect> {
             attacking: false,
             under: None,
             with_counter: None,
-            add_type: None,
+            entry_modifications: Vec::new(),
             linked: Some(LinkedExile::WithSource),
             attach_to: None,
         },
@@ -7734,7 +7737,7 @@ fn grolnok_the_omnivore() -> CardDefinition {
                         attacking: false,
                         under: None,
                         with_counter: Some(CounterKind::Croak.into()),
-                        add_type: None,
+                        entry_modifications: Vec::new(),
                         linked: None,
                         library_end: None,
                         unrevealed: false,
@@ -8220,7 +8223,7 @@ fn biolume_egg() -> CardDefinition {
         attacking: false,
         under: Some(PlayerSelector::Owner),
         with_counter: None,
-        add_type: None,
+        entry_modifications: Vec::new(),
         linked: None,
         attach_to: None,
     };

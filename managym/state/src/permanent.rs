@@ -75,6 +75,9 @@ pub enum CounterKind {
     Invitation,
     /// Vanishing (CR 702.63a) puts, removes and counts these.
     Time,
+    /// Each one on an Equipment gives the creature it equips +1/+0 (layer
+    /// 7c), whatever abilities the Equipment has.
+    Hone,
 }
 
 impl CounterKind {
@@ -116,7 +119,17 @@ impl CounterKind {
             CounterKind::Suspect => "suspect",
             CounterKind::Invitation => "invitation",
             CounterKind::Time => "time",
+            CounterKind::Hone => "hone",
         }
+    }
+
+    /// Counters whose layer 7c power/toughness change the layers apply
+    /// (CR 613.4c): +1/+1, -1/-1, and hone on an Equipment.
+    pub fn modifies_pt(self) -> bool {
+        matches!(
+            self,
+            Self::PlusOnePlusOne | Self::MinusOneMinusOne | Self::Hone
+        )
     }
 
     pub fn keyword(self) -> Option<Keyword> {
@@ -127,7 +140,7 @@ impl CounterKind {
         }
     }
 
-    pub const ALL: [CounterKind; 35] = [
+    pub const ALL: [CounterKind; 36] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -163,6 +176,7 @@ impl CounterKind {
         CounterKind::Suspect,
         CounterKind::Invitation,
         CounterKind::Time,
+        CounterKind::Hone,
     ];
 }
 

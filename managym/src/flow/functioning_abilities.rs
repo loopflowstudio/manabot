@@ -123,11 +123,11 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         StaticAbility::Continuous(_)
         | StaticAbility::HexproofFrom(_)
         | StaticAbility::Protection(_)
-        | StaticAbility::ControllerHas(_)
+        | StaticAbility::ControllerHas { .. }
         | StaticAbility::SpellsCantBeCountered(_)
-        | StaticAbility::CastSpellsAsThoughFlash(_)
+        | StaticAbility::CastSpellsAsThoughFlash { .. }
         | StaticAbility::GrantsAnyColorManaAbility(_)
-        | StaticAbility::HasActivatedAbilitiesOfExiled(_)
+        | StaticAbility::HasActivatedAbilitiesOf { .. }
         | StaticAbility::CantBeBlockedIf(_)
         | StaticAbility::PlayersCantGainLife
         | StaticAbility::CantAttackOrBlockUnlessYouControlAnother(_)
@@ -138,7 +138,6 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::SkipStep(_)
         | StaticAbility::OpponentsCastOnlyFromHand
         | StaticAbility::AdditionalLandPlayEachPlayer
-        | StaticAbility::AdditionalLandPlay
         | StaticAbility::CantLoseAndOpponentsCantWin
         | StaticAbility::ActivatedAbilitiesCostLess { .. }
         | StaticAbility::Ward(_)
@@ -843,7 +842,7 @@ mod tests {
             CastChoices::default(),
         );
         assert!(game.static_ability_functions(spell_on_stack, &StaticAbility::CantBeCountered));
-        let mut batch = game.counter_spells([spell_on_stack], None, ZoneType::Graveyard);
+        let mut batch = game.counter_spells([spell_on_stack], None, |_| false);
         let _ = game.advance_event_batch(&mut batch, None);
         assert_eq!(
             game.state.zones.zone_of(spell_on_stack),

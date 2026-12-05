@@ -903,7 +903,7 @@ fn counter_ability(
     s.game_mut().state[instant].targeting = vec![TargetRequirement::one(TargetSpec::ability())];
     s.game_mut().state[instant].spell_effects = vec![Effect::Counter {
         what: ObjectSelector::Target(TargetSpec::ability()),
-        exile: false,
+        exile_if: None,
     }];
     s.set_player_mana_pool(0, "R");
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -8652,7 +8652,7 @@ fn source_power_limits_trigger_modes_and_is_rechecked_after_savor() {
         agent::action::Action,
         state::{
             ability::{
-                Ability, Actor, Effect, EffectValue, ObjectSelector, TargetRequirement, TargetSpec,
+                Ability, Actor, Effect, ObjectSelector, TargetRequirement, TargetSpec,
                 TriggerCondition,
             },
             game_object::Target,

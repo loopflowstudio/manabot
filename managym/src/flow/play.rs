@@ -52,7 +52,6 @@ use crate::{
         },
         predicate::{CardPredicate, GraveyardArrival},
         stack_object::ActivatedAbilityOnStack,
-        subtype::CreatureTypes,
         zone::ZoneType,
     },
 };
@@ -162,7 +161,7 @@ impl CastChoices {
         let mana_value = self.mana_value(card, face);
         prohibitions.iter().any(|prohibition| {
             game.with_predicate_source(
-                Asker::Source(prohibition.source),
+                prohibition.source.map_or(Asker::Rules, Asker::Source),
                 &prohibition.spells,
                 |source| {
                     prohibition.spells.matches_printing_with_source(
@@ -278,13 +277,12 @@ impl Game {
     }
 
     fn additional_land_plays(&self, player: PlayerId) -> u32 {
+        let land_play = crate::state::effect::Modification::AdditionalLandPlay;
         let granted = self
             .player_effects(player)
-            .filter(|effect| {
-                effect.modification == crate::state::effect::Modification::AdditionalLandPlay
-            })
-            .count() as u32;
-        self.with_layer_board(|board| board.play_rules[player.0].extra_land_plays) + granted
+            .filter(|effect| effect.modification == land_play)
+            .count();
+        (granted + self.static_player_rules(player, &land_play)) as u32
     }
 
     pub fn can_pay_mana_cost(&self, player: PlayerId, cost: &ManaCost) -> bool {
@@ -560,7 +558,12 @@ impl Game {
                 let terms = &permission.terms;
                 let signature = RouteCast {
                     mana: self.casting_mana_cost_with_permission(object, cast, Some(permission)),
-                    additional: terms.additional_costs.clone(),
+                    additional: terms
+                        .additional_costs
+                        .iter()
+                        .cloned()
+                        .chain(permission.life_cost(spell))
+                        .collect(),
                     spending: terms.spending,
                     leave_stack: terms.leave_stack,
                     waterbend: terms.cost == PlayCost::WaterbendManaValue,
@@ -730,7 +733,14 @@ impl Game {
         let extra = permission
             .as_ref()
             .map_or(&[][..], |p| p.terms.additional_costs.as_slice());
-        let mut costs = spell.payment_costs().chain(extra).peekable();
+        let life = permission
+            .as_ref()
+            .and_then(|permission| permission.life_cost(spell));
+        let mut costs = spell
+            .payment_costs()
+            .chain(extra)
+            .chain(life.as_ref())
+            .peekable();
         if costs.peek().is_none() {
             return Vec::new();
         }
@@ -898,20 +908,6 @@ impl Game {
             let StaticAbility::SpellsCostLess(reduction) = ability else {
                 return;
             };
-            if reduction.first_on_own_turn
-                && (self.active_player() != player
-                    || self.state.turn.casts.this_turn[player.0]
-                        .iter()
-                        .any(|cast| {
-                            self.recorded_cast_matches_predicate(
-                                *cast,
-                                &reduction.predicate,
-                                Asker::Source(source.object),
-                            )
-                        }))
-            {
-                return;
-            }
             if cast.matches_spell(
                 self,
                 object,
@@ -1358,7 +1354,7 @@ impl Game {
         // CR 118.9a: a free cast cannot also take an alternative cost.
         let card = cast.spell(&self.state[object]);
         let alternative = self.alternative_cost_available(player, object, cast);
-        let optional = card.optional_cost().is_some() || card.bargain();
+        let optional = card.optional_cost().is_some() || card.bargain() || card.gift().is_some();
         if (alternative || optional) && self.can_pay_cast(player, object, kicked) {
             if self.can_pay_cast(player, object, cast)
                 && self
@@ -2120,16 +2116,14 @@ impl Game {
             .zip(targeting.chosen.iter().copied());
         let candidates =
             |clause| self.legal_spell_targets(targeting.player, targeting.object, spell, clause);
-        candidates(requirement)
-            .filter(|target| {
-                self.can_add_clause_target(
-                    requirement,
-                    x,
-                    targeting.clause_targets(clause),
-                    *target,
-                ) && self.relations_admit(requirements, clause, *target, pairs.clone(), candidates)
-            })
-            .collect()
+        let chosen = targeting.clause_targets(clause);
+        let legal = candidates(requirement).filter(|target| {
+            self.can_add_clause_target(requirement, x, chosen.clone(), *target)
+                && self.relations_admit(requirements, clause, *target, pairs.clone(), candidates)
+        });
+        self.with_partners(requirement, x, chosen.clone(), legal, |targets| {
+            targets.collect()
+        })
     }
 
     /// Handle a ChooseTarget action for the pending cast.
@@ -3000,7 +2994,7 @@ impl Game {
         let priced = self.activation_priced_by_targets(player, ability)
             && !self.equip_cost_waivable(player, ability);
         let legal = |clause| self.legal_clause_targets(clause, player, ability_source);
-        let mut candidates = legal(clause).filter(|target| {
+        let candidates = legal(clause).filter(|target| {
             self.can_add_clause_target(clause, x, chosen.clone(), *target)
                 && self.relations_admit(requirements, requirement, *target, pairs.clone(), legal)
                 && (!priced || {
@@ -3019,36 +3013,28 @@ impl Game {
                     })
                 })
         });
-        if !clause.shares_creature_type || chosen.clone().count() + 1 >= clause.min {
+        self.with_partners(clause, x, chosen.clone(), candidates, read)
+    }
+
+    /// While a shared-trait clause still needs another target, a candidate
+    /// is legal only if some other candidate satisfies the relation with it.
+    fn with_partners<R>(
+        &self,
+        clause: &TargetRequirement,
+        x: i32,
+        chosen: impl Iterator<Item = Target> + Clone,
+        mut candidates: impl Iterator<Item = Target>,
+        read: impl FnOnce(&mut dyn Iterator<Item = Target>) -> R,
+    ) -> R {
+        if !clause.needs_partner() || chosen.clone().count() + 1 >= clause.min {
             return read(&mut candidates);
         }
-        // A candidate's only legal partner may be last in the traversal.
         let candidates: Vec<_> = candidates.collect();
         read(&mut candidates.iter().copied().filter(|target| {
             candidates.iter().any(|partner| {
                 self.can_add_clause_target(clause, x, chosen.clone().chain([*target]), *partner)
             })
         }))
-    }
-
-    /// Whether the permanents among `targets` have a creature type in common
-    /// ("that share a creature type").
-    pub(super) fn targets_share_creature_type(
-        &self,
-        targets: impl Iterator<Item = Target>,
-    ) -> bool {
-        let mut common: Option<CreatureTypes> = None;
-        for target in targets {
-            let Target::Permanent(id) = target else {
-                return false;
-            };
-            let types = self.characteristics(id).creature_types.clone();
-            common = Some(match common {
-                None => types,
-                Some(common) => common.intersection(&types),
-            });
-        }
-        common.is_some_and(|common| !common.is_empty())
     }
 
     /// The pending activation targeting.

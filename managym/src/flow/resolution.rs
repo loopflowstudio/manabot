@@ -27,11 +27,11 @@ use crate::{
     },
     state::{
         ability::{
-            effect_target_requirements, Aggregate, CastFrom, CastManaValue, CastWindow, CompareOp,
-            Condition, CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
-            EffectValue, Except, LibraryEnd, LinkedChooser, LinkedExile, Modes, ObjectProperty,
-            ObjectSelector, PlayerSelector, PropertyValue, Scope, TargetRequirement, TargetSpec,
-            TriggerRule, ValueNeeds,
+            effect_target_requirements, Aggregate, AttachHost, CastFrom, CastManaValue, CastWindow,
+            CompareOp, Condition, CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency,
+            Effect, EffectValue, Except, LibraryEnd, LinkedChooser, LinkedExile, Modes,
+            ObjectProperty, ObjectSelector, PlayerSelector, PropertyValue, Scope,
+            TargetRequirement, TargetSpec, TargetsTogether, TriggerRule, ValueNeeds,
         },
         binding::ZoneSelection,
         card::{
@@ -167,7 +167,7 @@ pub(crate) fn stacked_trigger_rule(trigger: &TriggeredAbilityOnStack) -> Trigger
     match &trigger.inline_effects {
         Some(effects) => TriggerRule {
             event: super::triggers::granted_event(
-                trigger.source_lki.as_ref(),
+                trigger.source_lki.as_deref(),
                 trigger.acquired,
                 trigger.ability_index,
             ),
@@ -614,6 +614,13 @@ impl ValueEnv for GameValueEnv<'_> {
             ObjectSelector::Paid(how) => {
                 Some(aggregate.properties(self.frame?.spent.paid_as(*how).filter_map(live_or_lki)))
             }
+            // A remembered permanent that has left is read as it last
+            // existed (CR 608.2h): "that creature deals damage equal to its power".
+            ObjectSelector::Remembered => Some(aggregate.properties(
+                self.frame?.remembered.iter().filter_map(|binding| {
+                    live_or_lki(binding.object).or_else(|| property_of(binding.object))
+                }),
+            )),
             _ => aggregate.read(|add| {
                 self.for_each_object(of, |object, view| {
                     let value = if let Some((id, view)) = view {
@@ -1081,9 +1088,13 @@ impl Game {
         let Some(targets) = self.resolution_targets(&stacked, source) else {
             if let StackObject::Spell(spell) = stacked {
                 self.run_frame(EffectFrame {
-                    batch: Some(
-                        self.graveyard_batch(EventBinding::Countered { by: None }, [spell.object]),
-                    ),
+                    batch: Some(self.graveyard_batch(
+                        EventBinding::Countered {
+                            by: None,
+                            exiled: Vec::new(),
+                        },
+                        [spell.object],
+                    )),
                     completion: FrameCompletion::Continue,
                     ..EffectFrame::new(spell.controller, Vec::new())
                 });
@@ -1112,7 +1123,18 @@ impl Game {
         targets: Vec<ResolutionTarget>,
     ) {
         let object = spell.object;
-        let effects = self.state[object].spell_effects_for_modes(&spell.chosen_modes);
+        let mut effects = self.state[object].spell_effects_for_modes(&spell.chosen_modes);
+        // CR 702.174b: the promised opponent gets the gift before the
+        // spell's other effects.
+        if let (true, Some(gift)) = (spell.kicked, self.state[object].gift()) {
+            effects.insert(
+                0,
+                Effect::ForPlayer {
+                    player: PlayerSelector::EachOpponent,
+                    effects: vec![Effect::create_tokens(gift.token(), 1)],
+                },
+            );
+        }
         let frame = EffectFrame {
             source_identity: Some(source),
             kicked: spell.kicked,
@@ -1162,22 +1184,29 @@ impl Game {
         });
     }
 
-    /// Counter a spell by an effect (CR 701.6a), putting it into `to` (its
-    /// owner's graveyard unless the effect says otherwise); a spell that
-    /// can't be countered stays on the stack (CR 101.2).
+    /// Counter each counterable spell (CR 701.6a). Remember which spells this
+    /// instruction exiles before replacements can change their destination.
     pub(crate) fn counter_spells(
         &self,
         spells: impl IntoIterator<Item = ObjectId>,
         by: Option<ObjectId>,
-        to: ZoneType,
+        exile: impl Fn(ObjectId) -> bool,
     ) -> EventBatch {
-        self.event_batch(
-            EventBinding::Countered { by },
-            spells
-                .into_iter()
-                .filter(|object| self.spell_can_be_countered(*object))
-                .map(|object| self.zone_move_proposal(object, to, ZoneEntry::default())),
-        )
+        let mut exiled = Vec::new();
+        let events: Vec<_> = spells
+            .into_iter()
+            .filter(|object| self.spell_can_be_countered(*object))
+            .map(|object| {
+                let to = if exile(object) {
+                    exiled.push(object);
+                    ZoneType::Exile
+                } else {
+                    ZoneType::Graveyard
+                };
+                self.zone_move_proposal(object, to, ZoneEntry::default())
+            })
+            .collect();
+        self.event_batch(EventBinding::Countered { by, exiled }, events)
     }
 
     fn spell_can_be_countered(&self, object: ObjectId) -> bool {
@@ -1482,17 +1511,14 @@ impl Game {
             })
             .collect();
         for (index, requirement) in requirements.iter().enumerate() {
-            if requirement.shares_creature_type {
-                self.require_shared_creature_type(&mut slots, index);
-            }
-            if requirement.distinct_card_types
-                && !self.targets_have_distinct_card_types(
-                    slots
-                        .iter()
-                        .filter(|slot| slot.requirement == index && slot.legal)
-                        .map(|slot| slot.target),
-                )
-            {
+            let Some(together) = requirement.together else {
+                continue;
+            };
+            let clause = slots
+                .iter()
+                .filter(|slot| slot.requirement == index)
+                .map(|slot| slot.target);
+            if !self.targets_hold_together(together, clause) {
                 for slot in slots.iter_mut().filter(|slot| slot.requirement == index) {
                     slot.legal = false;
                 }
@@ -1500,35 +1526,6 @@ impl Game {
         }
         self.require_target_relations(&mut slots, &requirements);
         slots.iter().any(|slot| slot.legal).then_some(slots)
-    }
-
-    /// Match each card to a distinct one of its types. A multitype card may
-    /// move to a different assignment as more targets are announced.
-    pub(super) fn targets_have_distinct_card_types(
-        &self,
-        targets: impl Iterator<Item = Target>,
-    ) -> bool {
-        let mut assignments = vec![0_u16];
-        for target in targets {
-            let Some(object) = self.target_object(target) else {
-                return false;
-            };
-            let types = &self.state[object].types.types;
-            let mut next = Vec::new();
-            for assignment in assignments {
-                next.extend(types.iter().filter_map(|&kind| {
-                    let bit = card_type_bit(kind);
-                    (assignment & bit == 0).then_some(assignment | bit)
-                }));
-            }
-            if next.is_empty() {
-                return false;
-            }
-            next.sort_unstable();
-            next.dedup();
-            assignments = next;
-        }
-        true
     }
 
     /// Clause relations at resolution (CR 608.2b). "Attached to that
@@ -1573,39 +1570,89 @@ impl Game {
         }
     }
 
-    /// "That share a creature type" (CR 608.2b): a target stays legal only
-    /// while it shares a creature type with each other target of its clause.
-    /// A departed target counts with its creature types as it last existed
-    /// on the battlefield (CR 608.2h), and is itself illegal.
-    fn require_shared_creature_type(&self, slots: &mut [ResolutionTarget], requirement: usize) {
-        let members: Vec<usize> = (0..slots.len())
-            .filter(|&index| slots[index].requirement == requirement)
-            .collect();
-        let types: Vec<CreatureTypes> = members
-            .iter()
-            .map(|&index| self.last_known_creature_types(slots[index].target))
-            .collect();
-        for (member, &index) in members.iter().enumerate() {
-            let own = &types[member];
-            slots[index].legal &= types
-                .iter()
-                .enumerate()
-                .all(|(other, theirs)| other == member || theirs.shares(own));
+    /// Whether a clause's targets stand to each other as `together` asks
+    /// (CR 115.1). The same reading serves announcement and resolution
+    /// (CR 608.2b): each target is read as it is now, a departed permanent
+    /// as it last existed on the battlefield (CR 608.2h), and a target with
+    /// neither reading drops out of the comparison. A graveyard card's owner
+    /// fixes its graveyard even after it leaves.
+    pub(crate) fn targets_hold_together(
+        &self,
+        together: TargetsTogether,
+        targets: impl Iterator<Item = Target>,
+    ) -> bool {
+        match together {
+            TargetsTogether::ShareCreatureType => targets
+                .filter_map(|target| self.last_known_creature_types(target))
+                .reduce(|common, types| common.intersection(&types))
+                .is_some_and(|common| !common.is_empty()),
+            TargetsTogether::ShareCardType => targets
+                .filter_map(|target| self.last_known_card_types(target))
+                .reduce(|common, types| common & types)
+                .is_some_and(|common| common != 0),
+            TargetsTogether::DistinctCardTypes => {
+                let mut assignments = vec![0_u16];
+                for types in targets.filter_map(|target| self.last_known_card_types(target)) {
+                    let mut next: Vec<u16> = assignments
+                        .iter()
+                        .flat_map(|&assignment| {
+                            (0..u16::BITS)
+                                .map(|bit| 1 << bit)
+                                .filter(move |&bit| types & bit != 0 && assignment & bit == 0)
+                                .map(move |bit| assignment | bit)
+                        })
+                        .collect();
+                    if next.is_empty() {
+                        return false;
+                    }
+                    next.sort_unstable();
+                    next.dedup();
+                    assignments = next;
+                }
+                true
+            }
+            TargetsTogether::SameGraveyard => {
+                let mut owners = targets.map(|target| match target {
+                    Target::GraveyardCard(id) => {
+                        self.state.objects.get(id.slot()).map(|object| object.owner)
+                    }
+                    _ => None,
+                });
+                let first = owners.next().flatten();
+                first.is_some() && owners.all(|owner| owner == first)
+            }
         }
     }
 
     /// A permanent target's creature types: current ones while it remains,
     /// else as it last existed on the battlefield (CR 608.2h).
-    fn last_known_creature_types(&self, target: Target) -> CreatureTypes {
+    fn last_known_creature_types(&self, target: Target) -> Option<CreatureTypes> {
+        let Target::Permanent(id) = target else {
+            return None;
+        };
+        self.with_permanent_or_lki(
+            id,
+            |_| self.layer_view(id).creature_types.clone(),
+            |lki| lki.creature_types.clone(),
+        )
+    }
+
+    /// A target's card types as a [`card_type_bit`] mask: a permanent's
+    /// current ones, else as it last existed on the battlefield (CR 608.2h);
+    /// a graveyard card's while it remains there.
+    fn last_known_card_types(&self, target: Target) -> Option<u16> {
         match target {
-            Target::Permanent(id) => self
-                .with_permanent_or_lki(
-                    id,
-                    |_| self.layer_view(id).creature_types.clone(),
-                    |lki| lki.creature_types.clone(),
-                )
-                .unwrap_or_default(),
-            _ => CreatureTypes::default(),
+            Target::Permanent(id) => self.with_permanent_or_lki(
+                id,
+                |_| types_mask(&self.layer_view(id).types),
+                |lki| types_mask(&lki.battlefield.types),
+            ),
+            Target::GraveyardCard(object) => self
+                .state
+                .object(object)
+                .ok()
+                .map(|card| types_mask(&card.types)),
+            _ => None,
         }
     }
 
@@ -2122,7 +2169,7 @@ impl Game {
                 attacking,
                 under,
                 with_counter,
-                add_type,
+                entry_modifications,
                 linked,
                 attach_to,
             } => {
@@ -2157,22 +2204,31 @@ impl Game {
                     Some(PlayerSelector::Owner) => None,
                     Some(selector) => Some(self.selected_player(selector, frame)?),
                 };
-                // "Attached to target opponent": nothing to attach to once
-                // that player is no longer a legal target.
+                // "Attached to target opponent" or "to target creature":
+                // nothing to attach to once that target is no longer legal.
                 let attached_to = match attach_to {
                     None => None,
-                    Some(selector) => Some(AttachmentTarget::of_player(
+                    Some(AttachHost::Player(selector)) => Some(AttachmentTarget::of_player(
                         self.selected_player(selector, frame)?,
                     )),
+                    Some(AttachHost::Permanent(selector)) => {
+                        let host = *self.selected_permanents(selector, frame).first()?;
+                        Some(AttachmentTarget::Permanent(self.permanent_object(host)?))
+                    }
                 };
                 let mut counters = Counters::default();
                 if let Some(entry) = with_counter {
                     counters.change(entry.kind, self.effect_value(&entry.count, frame).max(0));
                 }
-                let type_grant = add_type.map(|card_type| super::proposed_event::EntryTypeGrant {
-                    card_type,
-                    source: source.and_then(|source| self.observed_source_definition(source)),
-                    controller: frame.controller,
+                let entry_modifications = (!entry_modifications.is_empty()).then(|| {
+                    std::sync::Arc::new(super::proposed_event::EntryModifications {
+                        modifications: entry_modifications
+                            .iter()
+                            .map(|m| m.resolve(|value| self.effect_value(value, frame)))
+                            .collect(),
+                        source: source.and_then(|source| self.observed_source_definition(source)),
+                        controller: frame.controller,
+                    })
                 });
                 let library_top_departure = matches!(what, ObjectSelector::LibraryTop(_));
                 let mut events = Vec::new();
@@ -2211,7 +2267,7 @@ impl Game {
                                 EntryFace::Front
                             },
                             counters: counters.clone(),
-                            type_grant,
+                            entry_modifications: entry_modifications.clone(),
                             controller,
                             attached_to,
                             library_top_departure,
@@ -2845,6 +2901,29 @@ impl Game {
                 );
                 None
             }
+            Effect::ExchangeControl { what } => {
+                let pair = self.selected_permanents(what, frame);
+                let [first, second] = pair[..] else {
+                    return None;
+                };
+                let first_controller = self.live_permanent(first).controller;
+                let second_controller = self.live_permanent(second).controller;
+                if first_controller == second_controller {
+                    return None;
+                }
+                for (player, id) in [(second_controller, first), (first_controller, second)] {
+                    let affected = self.affected_permanent(id);
+                    self.record_continuous(
+                        frame.source(),
+                        frame.source_ref(),
+                        player,
+                        affected,
+                        Modification::Control,
+                        EffectDuration::Indefinite,
+                    );
+                }
+                None
+            }
             Effect::Airbend { what } => {
                 let events: Vec<_> = self
                     .select(what, frame)
@@ -3211,20 +3290,20 @@ impl Game {
                 }
                 None
             }
-            Effect::Counter { what, exile } => {
+            Effect::Counter { what, exile_if } => {
                 if let (ObjectSelector::Target(_), Some(Target::StackAbility(ability))) =
                     (what, self.present_primary_target(frame))
                 {
                     self.counter_ability(ability, frame.source());
                     return None;
                 }
-                let to = if *exile {
-                    ZoneType::Exile
-                } else {
-                    ZoneType::Graveyard
-                };
-                frame.batch =
-                    Some(self.counter_spells(self.select(what, frame), frame.source(), to));
+                let batch =
+                    self.counter_spells(self.select(what, frame), frame.source(), |object| {
+                        exile_if.as_ref().is_some_and(|predicate| {
+                            self.object_matches_predicate(object, predicate, Asker::Frame(frame))
+                        })
+                    });
+                frame.batch = Some(batch);
                 None
             }
             Effect::BecomeCopy {
@@ -3537,11 +3616,20 @@ impl Game {
                 }
                 None
             }
-            Effect::Attach { attachment, what } => {
+            Effect::Attach {
+                attachment, what, ..
+            } => {
                 if !attachment.is_this() {
+                    // "Become attached ... this way" (CR 701.3b) names only
+                    // the attachments that moved, bound as `Moved`.
+                    let selected = self.selected_permanents(attachment, frame);
+                    frame.moved.clear();
+                    frame.moved_from = Default::default();
                     let host = *self.selected_permanents(what, frame).first()?;
-                    for attachment in self.selected_permanents(attachment, frame) {
-                        self.attach_permanent_to(attachment, host);
+                    for attachment in selected {
+                        if self.attach_permanent_to(attachment, host) {
+                            frame.moved.extend(self.permanent_object(attachment));
+                        }
                     }
                     return None;
                 }
@@ -4019,7 +4107,7 @@ impl Game {
                     modes: modes.clone(),
                 })
             }
-            Effect::CounterUnlessPays { cost, exile } => {
+            Effect::CounterUnlessPays { cost, exile_if } => {
                 // CounterUnlessPays serves both chosen-target spells (It'll
                 // Quench Ya!) and ward's triggering spell or ability. No
                 // triggered ability with an optional spell target may use it,
@@ -4039,7 +4127,13 @@ impl Game {
                     Vec::new(),
                 );
                 payment.counters_on_decline = Some(target);
-                payment.exiles_countered = *exile;
+                // The spell cannot change while its controller decides.
+                payment.exiles_countered = match (target, exile_if) {
+                    (Target::StackSpell(spell), Some(predicate)) => {
+                        self.object_matches_predicate(spell, predicate, Asker::Frame(frame))
+                    }
+                    _ => false,
+                };
                 Some(payment.decision())
             }
             Effect::TargetCreaturesDealPowerDamageToLastTarget => {
@@ -4126,7 +4220,7 @@ impl Game {
                             attacking: false,
                             under: Some(PlayerSelector::Owner),
                             with_counter: None,
-                            add_type: None,
+                            entry_modifications: Vec::new(),
                             linked: None,
                             attach_to: None,
                         }]),
@@ -4347,14 +4441,23 @@ impl Game {
         }
     }
 
-    /// The first object `what` names. A triggering permanent that has left
-    /// is read as it last existed (CR 608.2h), for verbs that use its
+    /// The first object `what` names. A triggering or remembered permanent
+    /// that has left is read as it last existed (CR 608.2h), for verbs that use its
     /// characteristics: a copy's values, a damage source.
     fn select_one_or_lki(&self, what: &ObjectSelector, frame: &EffectFrame) -> Option<ObjectId> {
         if let (ObjectSelector::Triggering, Some(Target::Permanent(id))) = (what, frame.context) {
             return self
                 .permanent_object(id)
                 .or_else(|| self.departed_permanent_lki(id).map(|lki| lki.object));
+        }
+        if *what == ObjectSelector::Remembered {
+            return frame
+                .remembered
+                .iter()
+                .map(|binding| binding.object)
+                .find(|&object| {
+                    self.state.live(object).is_some() || self.object_lki(object).is_some()
+                });
         }
         self.select(what, frame).into_iter().next()
     }
@@ -4729,21 +4832,27 @@ impl Game {
             .and_then(|source| self.lookup_current_permanent(source).ok())
     }
 
-    /// Attach the battlefield permanent `attachment` to the permanent `host`
-    /// (CR 701.3a). Nothing happens once either has left the battlefield, for
-    /// an object attaching to itself, or when the host has protection from
-    /// the attachment (CR 702.16c).
-    pub(crate) fn attach_permanent_to(&mut self, attachment: PermanentId, host: PermanentId) {
-        if attachment == host || self.state.permanents[attachment].is_none() {
-            return;
-        }
-        let Some(object) = self.permanent_object(host) else {
-            return;
+    /// Returns true when the attachment changes hosts. An attachment already
+    /// on this host keeps its timestamp (CR 701.3b).
+    pub(crate) fn attach_permanent_to(
+        &mut self,
+        attachment: PermanentId,
+        host: PermanentId,
+    ) -> bool {
+        let Some(current) = self.state.permanents[attachment].as_ref() else {
+            return false;
         };
-        if self.protected_from_permanent(host, attachment) {
-            return;
+        let Some(object) = self.permanent_object(host) else {
+            return false;
+        };
+        if attachment == host
+            || current.attached_to == Some(AttachmentTarget::Permanent(object))
+            || self.protected_from_permanent(host, attachment)
+        {
+            return false;
         }
         self.attach(attachment, AttachmentTarget::Permanent(object));
+        true
     }
 
     /// Attach the resolving Aura to `player` if it can enchant them.

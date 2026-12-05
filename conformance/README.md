@@ -4,7 +4,7 @@ Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
   traces must match the per-case `trace_sha256` in
-  `evidence-hob-3-event-history-ability-resolution.json`.
+  `evidence-hob-3-4.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
@@ -20,22 +20,21 @@ Current-world (w17) corpora with executable consumers:
 - `public-commitment-parity-w17-v2/` — Academy public-commitment parity
   (`scripts/verify-public-commitment-parity`).
 
-The active `hob-3-event-history-ability-resolution` receipts bind the third
-Hobbit batch (storied, attack taxes, mana provenance, equip pricing,
-activation and counter triggers, parity choices) with abilities remaining
-on the stack through resolution. In the first combined recording, stack
-residency changed 11 of 14 trace digests while preserving command counts,
-outcomes and terminal hashes. Correcting Uncover the Moon-Letters then
-changed the catalog digest and the state hashes derived from it. Comparing
-the two combined recordings preserved all 2,810 Commands and their offers,
-events and outcomes. Academy retains all 174 Commands and records the
-resolving stack entry at revisions 53, 66, 71 and 90 across live, headless
-and replay.
+The active `hob-3-4` receipts bind HOB 3 event history and payment provenance
+with HOB 4 casting permissions and attachments. Compared with the HOB 4
+recording, all 14 semantic cases retain their command counts (2,810 total)
+and outcomes. The authored Academy match retains its 174 Commands, offers,
+viewer presentation events and winner across 1,050 viewer comparisons.
 
-The retained `hob-2-play-permissions` receipts cover the second Hobbit batch
+The `hob-4-adventures` receipts bind the catalog with 32 additional Hobbit
+cards. All 14 semantic traces retain their command counts (2,810 total) and
+outcomes, with new trace and terminal state digests. The authored Academy
+match retains its 174 commands, offers, presentation events and winner.
+Its semantic events use the current catalog's definition IDs.
+
+The `hob-2-play-permissions` receipts cover the second Hobbit batch
 (amass, recruit, draw replacements and replacement-triggered reflexive
 abilities) and the shared play permission and hand size programs.
-
 Match-state hash version 42 encodes the shared terms, exact permission
 routes and announced stack departure. The `play-permissions` and
 `fra-special-guests-hob-batch-1-vow-commons` receipts retain their original
@@ -46,14 +45,14 @@ abilities on the stack during suspended resolution. Eleven of its 14 trace
 digests differ from `hob-2-play-permissions`. Command counts, outcomes and
 terminal state hashes match for every case.
 
-The retained authored Academy authority and parity receipts for
-`hob-2-play-permissions` also capture stack residency. Rules state changes at
-four suspended choices (revisions 53, 66, 71 and 90). The program inventory
-adds Water Tribe Rallier's activation at revision 66 and Compassionate
-Healer's trigger at revision 71. Decision-memory records 23, 27, 32 and 39
-retain the resolving ability's source, changing viewer 0's live digests
-from revision 53 through the terminal checkpoint. The 174 Commands, offers,
-events and terminal rules witness match the original recording.
+The authored Academy authority and parity receipts for `hob-2-play-permissions`
+also capture stack residency. Rules state changes at four suspended choices
+(revisions 53, 66, 71 and 90). The program inventory adds Water Tribe
+Rallier's activation at revision 66 and Compassionate Healer's trigger at
+revision 71. Decision-memory records 23, 27, 32 and 39 retain the resolving
+ability's source, changing viewer 0's live digests from revision 53 through
+the terminal checkpoint. The 174 Commands, offers, events and terminal rules
+witness match the original recording.
 
 Match-state hash version 41 covers day or night and the completed turn's
 active seat, casts and player histories, including combat damage dealt to

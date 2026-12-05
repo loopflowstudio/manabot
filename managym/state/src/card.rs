@@ -539,6 +539,8 @@ pub enum Restriction {
     /// "Can't attack alone" (CR 508.1c, 506.5): it may be declared only
     /// alongside another creature declared in the same step.
     CantAttackAlone,
+    /// "Can't attack" (CR 508.1c), checked only as attackers are declared.
+    CantAttack,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -1539,7 +1541,6 @@ impl ActivationRestrictions {
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct SpellCostReduction {
-    pub first_on_own_turn: bool,
     pub predicate: CardPredicate,
     pub condition: Condition,
     /// Generic mana less, read as the spell's cost is determined: a fixed
@@ -1696,37 +1697,47 @@ pub enum EntersUnder {
     EnchantedPlayer,
 }
 
-/// Which triggered abilities a "triggers an additional time" static covers
-/// (CR 603.2d), and while when it is conditional ("as long as you have an
-/// enduring story").
+/// Which triggered abilities trigger an additional time (CR 603.2d), with
+/// an optional condition such as "as long as you have an enduring story".
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AdditionalTriggers {
-    pub predicate: CardPredicate,
+    pub scope: StaticScope,
     pub condition: Option<crate::ability::Condition>,
 }
 
 impl AdditionalTriggers {
-    pub fn of(predicate: CardPredicate) -> Self {
+    pub fn of(scope: StaticScope) -> Self {
         Self {
-            predicate,
+            scope,
             condition: None,
         }
     }
 }
 
-/// An unconditional static serializes as its bare predicate, the program
-/// learned before the condition existed.
+/// Preserve the learned program for unconditional "you control" statics.
 impl serde::Serialize for AdditionalTriggers {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
         let Some(condition) = &self.condition else {
-            return self.predicate.serialize(serializer);
+            return match &self.scope {
+                StaticScope::YouControl(predicate) => predicate.serialize(serializer),
+                scope => scope.serialize(serializer),
+            };
         };
         let mut state = serializer.serialize_struct("AdditionalTriggers", 2)?;
-        state.serialize_field("predicate", &self.predicate)?;
+        state.serialize_field("scope", &self.scope)?;
         state.serialize_field("condition", condition)?;
         state.end()
     }
+}
+
+/// Where a static ability finds the cards whose activated abilities it has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum InheritedAbilitySource {
+    /// The cards this object's linked abilities exiled (CR 607.2a).
+    ExiledWithSource,
+    /// The cards in the graveyards of these players (CR 404).
+    Graveyard(crate::ability::Actor),
 }
 
 /// A static ability (CR 604), interpreted by the rules engine.
@@ -1741,20 +1752,36 @@ pub enum StaticAbility {
     AnyNumberInDeck,
     HexproofFrom(SourceQuality),
     Protection(SourceQuality),
-    ControllerHas(Box<crate::effect::Modification>),
+    /// The controller has this player rule ("You have hexproof"), while
+    /// `condition` holds for them ("As long as you control another Elf, you
+    /// may play an additional land on each of your turns", CR 305.2).
+    ControllerHas {
+        modification: Box<crate::effect::Modification>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        condition: Option<Condition>,
+    },
     SpellsCantBeCountered(CardPredicate),
     /// One continuous effect whose parts may apply in different layers.
     Continuous(StaticContinuous),
     PlayPermission(Arc<StaticPlay>),
-    /// The controller may cast spells as though they had flash.
-    CastSpellsAsThoughFlash(CardPredicate),
+    /// The controller may cast matching spells as though they had flash,
+    /// while `condition` holds as the spell is announced (CR 601.3b).
+    CastSpellsAsThoughFlash {
+        predicate: CardPredicate,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        condition: Option<Condition>,
+    },
     /// Each matching permanent you control has "{T}: Add one mana of any
     /// color."
     GrantsAnyColorManaAbility(CardPredicate),
-    /// "This has all activated abilities of all [matching] cards exiled with
-    /// it": the cards its linked abilities exiled (CR 607.2a), read in layer
-    /// 6 at this ability's timestamp.
-    HasActivatedAbilitiesOfExiled(CardPredicate),
+    /// "This has all activated abilities of all [matching] cards [in a zone]",
+    /// read in layer 6 at this ability's timestamp (CR 613.1f). Only the
+    /// abilities that function on the battlefield apply; each donor card's
+    /// abilities are acquired together as one set (CR 607.5).
+    HasActivatedAbilitiesOf {
+        source: InheritedAbilitySource,
+        predicate: CardPredicate,
+    },
     /// "This creature can't be blocked as long as [condition]."
     CantBeBlockedIf(Condition),
     /// "Players can't gain life."
@@ -1813,9 +1840,6 @@ pub enum StaticAbility {
     /// "Each player may play an additional land on each of their turns"
     /// (CR 305.2): one more land play per such permanent, for every player.
     AdditionalLandPlayEachPlayer,
-    /// "You may play an additional land on each of your turns" (CR 305.2):
-    /// one more land play per such permanent, for its controller.
-    AdditionalLandPlay,
     CantLoseAndOpponentsCantWin,
     /// "Activated abilities of [predicate] you control cost {generic} less to
     /// activate. This effect can't reduce the mana in that cost to less than
@@ -1905,9 +1929,10 @@ pub enum StaticAbility {
     /// (CR 305.7): they lose all other land types and abilities and have
     /// that basic land type's mana ability.
     SetsLandType(StaticLandType),
-    /// "If a triggered ability of a [predicate] you control triggers, that
-    /// ability triggers an additional time" (CR 603.2d). Each such permanent
-    /// adds one occurrence.
+    /// "If a triggered ability of [a permanent in scope] triggers, that
+    /// ability triggers an additional time" (CR 603.2d): "a [predicate] you
+    /// control" (`YouControl`) or "equipped creature" (`Attached`). Each
+    /// such ability adds one occurrence.
     TriggersAdditionalTime(AdditionalTriggers),
     /// A triggered ability this card grants while on the battlefield
     /// ("Other Allies you control have prowess").
@@ -1974,6 +1999,22 @@ impl StateBasedActions {
 }
 
 impl StaticAbility {
+    /// "You have [modification]", unconditionally.
+    pub fn controller_has(modification: crate::effect::Modification) -> Self {
+        Self::ControllerHas {
+            modification: Box::new(modification),
+            condition: None,
+        }
+    }
+
+    /// "You may cast [predicate] spells as though they had flash."
+    pub fn cast_as_though_flash(predicate: CardPredicate) -> Self {
+        Self::CastSpellsAsThoughFlash {
+            predicate,
+            condition: None,
+        }
+    }
+
     pub fn play_scope(&self) -> Option<PlayScope> {
         match self {
             Self::PlayPermission(play) => Some(play.from),
@@ -2133,6 +2174,11 @@ pub enum AdditionalCost {
         cost: ManaCost,
         condition: Condition,
     },
+    /// Gift (CR 702.174): the caster may promise an opponent a gift as the
+    /// spell is cast. Chosen like kicker, which marks the spell kicked ("if
+    /// the gift was promised"); the opponent gets it before the spell's other
+    /// effects as it resolves.
+    Gift(GiftKind),
     /// Cleave (CR 702.148): "You may cast this spell by paying [cost] rather
     /// than paying its mana cost." A cleaved cast selects the card's
     /// [`InsetSpell::Cleave`] text, which keeps this ability; its mana cost,
@@ -2560,6 +2606,29 @@ impl std::ops::Deref for ObjectDefinition {
     }
 }
 
+/// What a promised gift gives the opponent (CR 702.174b).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+pub enum GiftKind {
+    /// "Gift a Treasure": the opponent creates a Treasure token.
+    Treasure,
+}
+
+impl GiftKind {
+    /// The token the promised opponent creates.
+    pub fn token(self) -> &'static str {
+        match self {
+            Self::Treasure => "token.treasure",
+        }
+    }
+
+    /// The gift as the card names it ("a Treasure").
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Treasure => "a Treasure",
+        }
+    }
+}
+
 /// The cost a spell's caster may choose to pay as it is cast. One choice
 /// (`PendingChoice::KickerChoice`) and one flag (`kicked`) record the answer
 /// for every kind, so a reader names the taken cost from this, not the flag.
@@ -2574,6 +2643,8 @@ pub enum CastOption<'a> {
     AlternativeMana(&'a ManaCost),
     /// Exile a card from hand rather than pay the mana cost.
     ExileFromHand,
+    /// Promise an opponent a gift (CR 702.174a).
+    Gift(GiftKind),
 }
 
 impl CastOption<'_> {
@@ -2584,6 +2655,7 @@ impl CastOption<'_> {
             Self::Kicker => ("kicked", "kicker"),
             Self::FlashSurcharge(_) => ("cast as though it had flash", "flash surcharge"),
             Self::Bargain => ("bargained", "bargain"),
+            Self::Gift(_) => ("cast with its gift promised", "gift"),
             Self::AlternativeMana(_) | Self::ExileFromHand => {
                 ("cast for its alternative cost", "alternative cost")
             }
@@ -2661,6 +2733,7 @@ impl PrintedCharacteristics {
             | AdditionalCost::Improvise
             | AdditionalCost::Delve
             | AdditionalCost::Bargain
+            | AdditionalCost::Gift(_)
             | AdditionalCost::AlternativeMana { .. }
             | AdditionalCost::Cleave(_)
             | AdditionalCost::ExileFromHandAlternative { .. }
@@ -2680,6 +2753,8 @@ impl PrintedCharacteristics {
             Some(CastOption::FlashSurcharge(cost))
         } else if self.bargain() {
             Some(CastOption::Bargain)
+        } else if let Some(gift) = self.gift() {
+            Some(CastOption::Gift(gift))
         } else {
             self.optional_cost().map(|_| CastOption::Kicker)
         }
@@ -2688,6 +2763,14 @@ impl PrintedCharacteristics {
     pub fn flash_surcharge(&self) -> Option<&ManaCost> {
         self.additional_costs.iter().find_map(|cost| match cost {
             AdditionalCost::FlashSurcharge(cost) => Some(cost),
+            _ => None,
+        })
+    }
+
+    /// The gift the caster may promise (CR 702.174).
+    pub fn gift(&self) -> Option<GiftKind> {
+        self.additional_costs.iter().find_map(|cost| match cost {
+            AdditionalCost::Gift(gift) => Some(*gift),
             _ => None,
         })
     }

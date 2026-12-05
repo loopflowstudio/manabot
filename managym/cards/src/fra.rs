@@ -13,8 +13,8 @@ use managym_state::{
         DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
         Except, HistoryTurn, KeywordAction, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty,
         ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter,
-        SpellTargetQuantifier, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
-        TurnStep, Whose,
+        SpellTargetQuantifier, TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition,
+        TriggerSubject, TurnStep, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -3459,7 +3459,7 @@ fn countersculpt() -> CardDefinition {
             ]))],
             spell_effects: [Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec::spell()),
-                exile: false,
+                exile_if: None,
             }]
             .into_iter()
             .chain(Effect::empower_jace(1))
@@ -3581,7 +3581,7 @@ fn gallia_tragic_host() -> CardDefinition {
                     transformed: false,
                     attacking: false,
                     under: None,
-                    add_type: None,
+                    entry_modifications: Vec::new(),
                     linked: None,
                     attach_to: None,
                 }],
@@ -3811,7 +3811,6 @@ fn geist_of_saint_thalia() -> CardDefinition {
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Flying]),
             statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                first_on_own_turn: false,
                 predicate: CardPredicate::noncreature(),
                 condition: Condition::Always,
                 generic: 1.into(),
@@ -4068,7 +4067,7 @@ fn uldaros_theorix() -> CardDefinition {
                 intervening_if: None,
                 effects: vec![Effect::TargetClause {
                     requirement: TargetRequirement {
-                        distinct_card_types: true,
+                        together: Some(TargetsTogether::DistinctCardTypes),
                         ..TargetRequirement::up_to(8, nonland.clone())
                     },
                     effects: vec![
@@ -4102,7 +4101,6 @@ fn tam_the_possibility() -> CardDefinition {
             toughness: Some(4),
             text_box: "Planeswalker spells you cast cost {1} less to cast.\n{W}{U}{B}{R}{G}, {T}: Proliferate X times, where X is the number of planeswalker types among planeswalkers you control. (To proliferate, choose any number of permanents and/or players, then give each another counter of each kind already there.)".into(),
             statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                first_on_own_turn: false,
                 predicate: CardPredicate::card_type(CardType::Planeswalker),
                 condition: Condition::Always,
                 generic: 1.into(),
@@ -6063,7 +6061,7 @@ fn return_with_finality(cost: &str, condition: Condition) -> ActivatedAbilityDef
             ..Default::default()
         },
         effects: vec![Effect::Move {
-            add_type: None,
+            entry_modifications: Vec::new(),
             what: ObjectSelector::This,
             to: ZoneType::Battlefield,
             tapped: false,
@@ -7453,7 +7451,7 @@ fn icy_reception() -> CardDefinition {
                     requirement: TargetRequirement::one(target),
                     effects: vec![Effect::CounterUnlessPays {
                         cost: PaymentCost::Mana(ManaCost::parse("{3}")),
-                        exile: false,
+                        exile_if: None,
                     }],
                 }],
                 vec![Effect::until_end_of_turn(
@@ -7508,7 +7506,7 @@ fn precise_redaction() -> CardDefinition {
                     colors_any: vec![Color::White, Color::Black],
                     ..Default::default()
                 })),
-                exile: false,
+                exile_if: None,
             }],
             text_box: "Counter target white or black spell.".into(),
             ..Default::default()
@@ -8414,7 +8412,7 @@ fn theorix_charm() -> CardDefinition {
                     )),
                     effects: vec![Effect::CounterUnlessPays {
                         cost: PaymentCost::Mana(ManaCost::parse("{2}")),
-                        exile: false,
+                        exile_if: None,
                     }],
                 }],
                 vec![Effect::until_end_of_turn(

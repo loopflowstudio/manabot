@@ -77,7 +77,7 @@ fn an_offer_you_cant_refuse() -> CardDefinition {
                     what: ObjectSelector::Target(TargetSpec::spell_matching(
                         CardPredicate::noncreature(),
                     )),
-                    exile: false,
+                    exile_if: None,
                 },
                 // Its controller as it is or last existed, whether or not
                 // the spell could be countered.

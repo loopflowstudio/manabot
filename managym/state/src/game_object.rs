@@ -1243,6 +1243,7 @@ impl PrintedCharacteristics {
             Effect::Attach {
                 attachment: ObjectSelector::This,
                 what,
+                ..
             } => what.target_spec(),
             _ => None,
         })

@@ -7,7 +7,8 @@ use managym_state::ability::{
     Ability, Actor, Aggregate, AttackSize, CompareOp, Condition, DamageKind, DamageRecipientFilter,
     Effect, EffectValue, EntryCounters, Except, KeywordAction, LibraryEnd, ObjectProperty,
     ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope, TargetRelation,
-    TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
+    TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition, TriggerSubject, TurnCount,
+    TurnStep,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -1904,7 +1905,6 @@ fn archmage_of_runes() -> CardDefinition {
             power: Some(3),
             toughness: Some(6),
             statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                first_on_own_turn: false,
                 predicate: instant_or_sorcery(),
                 condition: Condition::Always,
                 generic: 1.into(),
@@ -1961,8 +1961,8 @@ fn niv_mizzet_visionary() -> CardDefinition {
             power: Some(5),
             toughness: Some(5),
             keywords: Keywords::of(&[Keyword::Flying]),
-            statics: vec![StaticAbility::ControllerHas(Box::new(
-                Modification::MaxHandSize(MaxHandSize::Unlimited),
+            statics: vec![StaticAbility::controller_has(Modification::MaxHandSize(
+                MaxHandSize::Unlimited,
             ))],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::DealsDamage {
@@ -2930,7 +2930,7 @@ fn refute() -> CardDefinition {
             spell_effects: vec![
                 Effect::Counter {
                     what: ObjectSelector::Target(TargetSpec::spell()),
-                    exile: false,
+                    exile_if: None,
                 },
                 Effect::draw_cards(1.into()),
                 Effect::discard(),
@@ -3445,9 +3445,7 @@ fn high_fae_trickster() -> CardDefinition {
             power: Some(4),
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Flash, Keyword::Flying]),
-            statics: vec![StaticAbility::CastSpellsAsThoughFlash(
-                CardPredicate::default(),
-            )],
+            statics: vec![StaticAbility::cast_as_though_flash(CardPredicate::default())],
             text_box: rules_text.into(),
             ..Default::default()
         },
@@ -3588,7 +3586,9 @@ fn loot_exuberant_explorer() -> CardDefinition {
             subtypes: vec!["Beast".into(), "Noble".into()],
             power: Some(1),
             toughness: Some(4),
-            statics: vec![StaticAbility::AdditionalLandPlay],
+            statics: vec![StaticAbility::controller_has(
+                Modification::AdditionalLandPlay,
+            )],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{4}{G}{G}"),
                 costs: vec![PaymentCost::source(How::Tapped)],
@@ -3664,7 +3664,7 @@ fn tinybones_bauble_burglar() -> CardDefinition {
                         attacking: false,
                         under: None,
                         with_counter: Some(CounterKind::Stash.into()),
-                        add_type: None,
+                        entry_modifications: Vec::new(),
                         linked: None,
                         attach_to: None,
                     }],
@@ -3981,7 +3981,7 @@ fn nine_lives_familiar() -> CardDefinition {
                                 .minus(1)
                                 .non_negative(),
                         }),
-                        add_type: None,
+                        entry_modifications: Vec::new(),
                         linked: None,
                         attach_to: None,
                         library_end: None,
@@ -4531,7 +4531,7 @@ fn soul_shackled_zombie() -> CardDefinition {
                 TriggerSubject::This,
                 vec![Effect::TargetClause {
                     requirement: TargetRequirement {
-                        same_graveyard: true,
+                        together: Some(TargetsTogether::SameGraveyard),
                         ..TargetRequirement::up_to(2, grave_card.clone())
                     },
                     effects: vec![
@@ -4765,9 +4765,7 @@ fn crystal_barricade() -> CardDefinition {
                 },
                 transform: DamageTransform::PreventAll,
             }],
-            statics: vec![StaticAbility::ControllerHas(Box::new(
-                Modification::Hexproof,
-            ))],
+            statics: vec![StaticAbility::controller_has(Modification::Hexproof)],
             text_box: text_box.into(),
             ..Default::default()
         },

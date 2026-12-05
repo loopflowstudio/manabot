@@ -371,6 +371,7 @@ class LegacyCastPermissionView(ProtocolModel):
     prepared: bool = Field(default=False, exclude_if=lambda value: not value)
     face_down: bool = Field(default=False, exclude_if=lambda value: not value)
     play_lands: bool = Field(default=False, exclude_if=lambda value: not value)
+    pay_life: bool = Field(default=False, exclude_if=lambda value: not value)
     condition: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
@@ -509,6 +510,7 @@ class PermanentRestriction(str, Enum):
     DOESNT_UNTAP = "doesnt_untap"
     MUST_ATTACK = "must_attack"
     CANT_ATTACK_ALONE = "cant_attack_alone"
+    CANT_ATTACK = "cant_attack"
 
 
 class RestrictionView(ProtocolModel):

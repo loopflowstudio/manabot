@@ -357,6 +357,9 @@ impl Game {
                         CastOption::Bargain => {
                             Some("Bargain: sacrifice an artifact, enchantment or token".into())
                         }
+                        CastOption::Gift(gift) => {
+                            Some(format!("Promise an opponent a gift: {}", gift.name()))
+                        }
                         CastOption::FlashSurcharge(cost) => Some(format!(
                             "Pay {} more to cast as though it had flash",
                             cost_description(cost)

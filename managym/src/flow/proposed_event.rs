@@ -98,8 +98,10 @@ pub(crate) struct ZoneEntry {
     pub library_end: Option<LibraryEnd>,
     /// Battlefield: enters tapped.
     pub tapped: bool,
+    /// Battlefield: continuous effects already applying as it enters
+    /// (CR 611.2e). Boxed so ordinary moves stay small and allocate nothing.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub type_grant: Option<EntryTypeGrant>,
+    pub entry_modifications: Option<Arc<EntryModifications>>,
     /// Battlefield: enters attacking this defender (CR 508.4).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attack_target: Option<super::combat::AttackTarget>,
@@ -140,12 +142,28 @@ pub(crate) struct ZoneEntry {
     pub inspected_library_departure: bool,
 }
 
-/// A continuous effect already applying when its object enters (CR 611.2e).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
-pub(crate) struct EntryTypeGrant {
-    pub card_type: CardType,
+/// Continuous effects already applying when an object enters (CR 611.2e),
+/// resolved as the instruction moving it resolves. They become indefinite
+/// records with the entrant's timestamp.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct EntryModifications {
+    pub modifications: Vec<Modification>,
     pub source: Option<CardDefId>,
     pub controller: PlayerId,
+}
+
+impl EntryModifications {
+    /// Whether an entrant whose own types include Land (`printed_land`) is a
+    /// land after these type-changing effects (CR 305.1, "a land enters").
+    pub fn is_land(&self, printed_land: bool) -> bool {
+        self.modifications
+            .iter()
+            .fold(printed_land, |land, modification| match modification {
+                Modification::AddTypes(types) => land || types.contains(&CardType::Land),
+                Modification::SetTypes { types, .. } => types.contains(&CardType::Land),
+                _ => land,
+            })
+    }
 }
 
 /// What a card shows as it enters the battlefield. The forms exclude one
@@ -938,6 +956,14 @@ pub(crate) enum EventBinding {
     Countered {
         #[serde(serialize_with = "crate::state::game_object::exact")]
         by: Option<ObjectId>,
+        /// The countered spells the instruction itself sends to exile
+        /// ("exile it instead", CR 614.1a): only their exile arrivals are
+        /// "that card". A spell some other replacement exiles is not one.
+        #[serde(
+            skip_serializing_if = "Vec::is_empty",
+            serialize_with = "crate::state::game_object::exact"
+        )]
+        exiled: Vec<ObjectId>,
     },
     /// A Destroy instruction, including when its zone moves end in exile.
     Destroyed,
@@ -2046,12 +2072,23 @@ impl Game {
         }
         let player = self.entry_controller(object_id, entry);
         let enchant = face.enchant().filter(|_| !face.types.is_creature());
+        let aura = super::resolution::TargetingSource::printed(player, face);
+        let can_enchant = |id: PermanentId, spec: &crate::state::ability::TargetSpec| {
+            self.permanent_matches_spec(id, spec, player, Asker::Source(object_id))
+                && !self.protected_from(id, |quality| aura.matches(quality))
+        };
         if let Some(attachment) = entry.attached_to {
-            // CR 303.4g: an Aura that can't enchant the stated player stays put.
-            if let Some(seat) = attachment.player() {
-                if !enchant.is_some_and(|spec| self.can_enchant_player(seat, spec, player)) {
-                    pending.prevented = true;
-                }
+            // CR 303.4g: an Aura that can't enchant the stated object or
+            // player stays where it is.
+            let legal = enchant.is_some_and(|spec| match attachment.player() {
+                Some(seat) => self.can_enchant_player(seat, spec, player),
+                None => attachment
+                    .object()
+                    .and_then(|host| self.lookup_current_permanent(host).ok())
+                    .is_some_and(|id| can_enchant(id, spec)),
+            });
+            if !legal {
+                pending.prevented = true;
             }
             return None;
         }
@@ -2064,15 +2101,11 @@ impl Game {
                     .filter(|&seat| self.can_enchant_player(seat, spec, player))
                     .map(Target::Player),
             );
-            let aura = super::resolution::TargetingSource::printed(player, face);
             candidates.extend(
                 seats
                     .into_iter()
                     .flat_map(|seat| self.iter_battlefield_permanents(seat))
-                    .filter(|&id| {
-                        self.permanent_matches_spec(id, spec, player, Asker::Source(object_id))
-                            && !self.protected_from(id, |quality| aura.matches(quality))
-                    })
+                    .filter(|&id| can_enchant(id, spec))
                     .map(Target::Permanent),
             );
         }

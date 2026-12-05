@@ -1297,6 +1297,10 @@
         "own_turn_only": {
           "type": "boolean"
         },
+        "pay_life": {
+          "description": "Casting a spell with it pays life equal to the spell's mana value rather than its mana cost.",
+          "type": "boolean"
+        },
         "play_lands": {
           "description": "A land face may be played with it (\"you may play\"); otherwise it casts spells only.",
           "type": "boolean"
@@ -2219,7 +2223,8 @@
         "cant_attack_or_block",
         "doesnt_untap",
         "must_attack",
-        "cant_attack_alone"
+        "cant_attack_alone",
+        "cant_attack"
       ]
     },
     "PlayerControlView": {

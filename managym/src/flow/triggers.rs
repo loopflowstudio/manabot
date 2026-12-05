@@ -156,7 +156,7 @@ pub(crate) struct TriggerSourceSnapshot {
     controller: PlayerId,
     #[serde(skip)]
     definition: CardDefId,
-    pub(crate) lki: Option<ObjectLki>,
+    pub(crate) lki: Option<Arc<ObjectLki>>,
     /// A card discarded from hand: only its abilities that function in a
     /// hand see the discard (CR 113.6m, 603.10a).
     #[serde(skip)]
@@ -175,7 +175,7 @@ impl From<ObjectLki> for TriggerSourceSnapshot {
             object: lki.object,
             controller: lki.controller,
             definition: lki.definition_id,
-            lki: Some(lki),
+            lki: Some(Arc::new(lki)),
             discarded: false,
         }
     }
@@ -490,7 +490,7 @@ impl Game {
         if let Some(effects) = &trigger.inline_effects {
             return Some(TriggerRule {
                 event: granted_event(
-                    trigger.source_lki.as_ref(),
+                    trigger.source_lki.as_deref(),
                     trigger.acquired,
                     trigger.ability_index,
                 ),
@@ -625,19 +625,7 @@ impl Game {
         chosen: impl Iterator<Item = Target> + Clone,
         target: Target,
     ) -> bool {
-        // A graveyard card's owner fixes which graveyard it was targeted in,
-        // even if that appearance has left before a copied spell is retargeted.
-        let graveyard = |target| match target {
-            Target::GraveyardCard(id) => {
-                self.state.objects.get(id.slot()).map(|object| object.owner)
-            }
-            _ => None,
-        };
-        let same_graveyard = !requirement.same_graveyard
-            || graveyard(target)
-                .is_some_and(|owner| chosen.clone().all(|other| graveyard(other) == Some(owner)));
-        same_graveyard
-            && !chosen.clone().any(|previous| previous == target)
+        !chosen.clone().any(|previous| previous == target)
             && (!requirement.total_mana_value_x
                 || self.target_mana_value(target)
                     + chosen
@@ -645,10 +633,9 @@ impl Game {
                         .map(|target| self.target_mana_value(target))
                         .sum::<u32>()
                     <= x as u32)
-            && (!requirement.distinct_card_types
-                || self.targets_have_distinct_card_types(chosen.clone().chain([target])))
-            && (!requirement.shares_creature_type
-                || self.targets_share_creature_type(chosen.chain([target])))
+            && requirement
+                .together
+                .is_none_or(|together| self.targets_hold_together(together, chosen.chain([target])))
     }
 
     /// Whether `target`, in clause `clause`, keeps the clause's relation to
@@ -2169,37 +2156,49 @@ impl Game {
     }
 
     /// Extra occurrences of one of `source`'s triggered abilities: one for
-    /// each permanent its controller controls whose "triggers an additional
-    /// time" covers the source (CR 603.2d), as the source is or last was.
+    /// each "triggers an additional time" static whose scope covers the
+    /// source (CR 603.2d), as the source is or last was. An Equipment's
+    /// "equipped creature" still names the creature it was attached to as
+    /// that creature leaves, until state-based actions unattach it (CR
+    /// 603.10a).
     fn additional_trigger_times(&self, source: &TriggerSourceSnapshot) -> usize {
+        use crate::state::card::StaticAbility;
+        let Some(permanent) = self
+            .lookup_current_permanent(source.object)
+            .ok()
+            .or_else(|| source.lki.as_ref().map(|lki| lki.permanent))
+        else {
+            return 0;
+        };
         let mut extra = 0usize;
-        self.for_each_functioning_static(Some(source.controller), |grantor, ability| {
-            if let crate::state::card::StaticAbility::TriggersAdditionalTime(additional) = ability {
-                let predicate = &additional.predicate;
-                if additional.condition.as_ref().is_some_and(|condition| {
-                    !self.condition_holds(
-                        condition,
-                        source.controller,
-                        None,
-                        Some(grantor.object),
-                        None,
-                    )
-                }) {
-                    return;
-                }
-                let matches = source.lki.as_ref().map_or_else(
-                    || {
-                        self.object_matches_predicate(
-                            source.object,
-                            predicate,
-                            Asker::Source(grantor.object),
-                        )
-                    },
-                    |lki| self.lki_matches_predicate(lki, predicate, Asker::Source(grantor.object)),
-                );
-                if matches {
-                    extra += 1;
-                }
+        self.for_each_functioning_static(None, |grantor, ability| {
+            let StaticAbility::TriggersAdditionalTime(additional) = ability else {
+                return;
+            };
+            if additional.condition.as_ref().is_some_and(|condition| {
+                !self.condition_holds(
+                    condition,
+                    grantor.controller,
+                    None,
+                    Some(grantor.object),
+                    None,
+                )
+            }) {
+                return;
+            }
+            let asker = Asker::Source(grantor.object);
+            if self.matches_static_scope(
+                &additional.scope,
+                grantor.permanent,
+                grantor.controller,
+                permanent,
+                source.controller,
+                |predicate| match &source.lki {
+                    Some(lki) => self.lki_matches_predicate(lki, predicate, asker),
+                    None => self.object_matches_predicate(source.object, predicate, asker),
+                },
+            ) {
+                extra += 1;
             }
         });
         extra
@@ -2408,7 +2407,7 @@ impl Game {
         });
         let id = self.next_trigger_id();
         self.state.pending_triggers_mut().push(PendingTrigger {
-            source_lki,
+            source_lki: source_lki.map(Arc::new),
             context,
             inline_effects: Some(effects),
             ..PendingTrigger::new(id, controller, source, 0)
