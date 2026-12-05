@@ -1,29 +1,18 @@
-# MTG-767 decisions and assumptions
+# MTG-764 decisions and assumptions
 
 Headless kickoff choices (reversible, recorded for ship-review):
 
-1. **Keep `Modification::BecomeCreature` alongside `Modification::SetCreatureTypes(vec!["Construct".into()])`.**
-   - The Mechanist only targets an artifact token you control (`CardPredicate { token: true, card_type: Some(CardType::Artifact), .. }`), so the target is already an artifact when targeted and at resolution. `BecomeCreature` adds `CardType::Creature` while retaining `Artifact` and any other prior card types (CR 205.1b) without emitting the extra shared-effect `program` tokens that `Modification::AddTypes(vec![CardType::Artifact, CardType::Creature])` attaches.
-   - Alternative passed over: switching `BecomeCreature` to `AddTypes(vec![CardType::Artifact, CardType::Creature])` (as `usg.chimeric_staff` does). That only differs if a static effect with an earlier timestamp removes `Artifact` after resolution; the Task brief specifies using `SetCreatureTypes` in `tla.rs`.
+1. **Keep the field name `from_prepared` across engine, observation, v11, Scene, and Experience instead of renaming it to `is_prepare_spell`.**
+   - `StackObjectData.from_prepared` is on the published `0.3.x` Python surface (`managym/__init__.pyi`, `tests/public_api.json`), v11 `stack::FROM_PREPARED` and Scene `ObjectNode.from_prepared` are named policy columns, `CastChoices.from_prepared` is registered in `token_renames.rs`, and `StackEntryView.from_prepared` is on the `experience-v1` protocol. Keeping the name avoids a breaking minor-release change, column migration, or compatibility shim while correcting the rules value emitted into the flag.
+   - Alternative passed over: adding a separate `prepare_spell` flag or renaming `from_prepared` with a deprecation wrapper. That would duplicate a boolean concept across every stack projection for no rules distinction.
 
-2. **Update the Clue test's observation check from `temp_subtypes` to `creature_types`.**
-   - Probed `managym/src/flow/layers.rs` and `managym/src/agent/observation.rs`: `SetCreatureTypes` sets `creature_types_set = true` and populates `PermanentData.creature_types = Some(vec!["Construct"])` while intentionally leaving `PermanentData.temp_subtypes` empty (matching `managym/cards/tests/cards/lci.rs:86-87`, `"set, not added"`).
-   - Alternative passed over: making `SetCreatureTypes` also push to `added_subtypes` / `temp_subtypes`. That would contradict the established `lci.rs` / `snc.rs` / `emn.rs` contract and change engine layer semantics across all `SetCreatureTypes` cards.
+2. **Do not add a new `was_cast` field on `SpellOnStack` / `StackObjectData` for this fix.**
+   - Probed every `spell.cast_from`, `TriggerCondition::Prepared`, `SpellEntry`, and copy site in `managym/src/`: stack copies never emit `GameEvent::SpellCast`, never append to `turn.casts`, clear `spell.spent` to empty (`mana_spent == 0`), reset `leave_stack` to `Normal`, and have `is_card() == false` / `card_of() == None`, so every existing "was cast" / "cast from <zone>" guard already excludes stack copies.
+   - Alternative passed over: adding `was_cast: bool` to `SpellOnStack` and `StackObjectData` / v11 / Scene. Because prepared spells cast from exile are themselves `ObjectKind::SpellCopy` (`is_copy == true`), a viewer cannot tell a 0-mana cast prepare spell from a stack copy via `is_copy` alone; if a future card requires an on-stack rules predicate distinguishing "was cast" from "was copied" for non-card spells (beyond `SpellCast` triggers and `spent`), that can add a dedicated `was_cast` field cleanly without blocking CR 723.3d.
 
-3. **Name the new active conformance and parity receipts `artifact-creature-types` and keep `valakut-other-mountains` frozen.**
-   - Follows the exact precedent of `cd80069563` (MTG-768: `valakut-other-mountains`), keeping historical receipts immutable while binding current `ContentPack.content_digest` and match-state hash v42.
+3. **Render `from_prepared` in LLM text observations (`manabot/semantic/text_observation.py`) as `"prepared spell"` instead of `"cast from a prepared copy"`.**
+   - Once copies preserve `from_prepared == true`, `"cast from a prepared copy"` would misstate that a stack copy was cast. `"prepared spell"` matches `ability_description.rs` (`"(a prepared spell)"`), `Codie, Ravenous Codex`'s oracle text, and Academy's `'prepared'` badge while staying truthful for both the original cast and its stack copies.
+   - Alternative passed over: `"prepare spell"` (verbatim CR 723.3d phrasing). Reversible one-string change if ship-review prefers CR terminology over card-text terminology.
 
-4. **Leave `managym/perf/baseline.json` untouched.**
-   - Probed `managym/examples/` and `conformance/semantic-kernel-w17-v6/`: `The Mechanist, Aerial Artisan` does not appear in any `bench_search` or `bench_steps` decklist, and those benchmark digests do not hash `ContentPack.content_digest`.
-
-Concept review (plan pass):
-
-5. **`vow.sanguine_statuette` moves with The Mechanist.** Its text ("become a 3/3 Vampire artifact creature") is the same CR 205.1b wording and it used the same `AddSubtypes`. Folding it in costs one line and one test and shares the receipt refresh; leaving it would need a second full refresh later. Because two cards now move, the receipt set is named `artifact-creature-types` for the rule instead of `mechanist-creature-types`. Reversible: drop the vow edit and test to return to the single-card plan.
-
-Implementation used the verifier's optimized dev extension for regeneration,
-within the implement step's build scope. The native Rust recorder and the
-rebuilt Python extension agreed on the new catalog digest.
-
-The compress pass follows Sanguine Statuette's local `becomes` closure
-for The Mechanist. Keeping four ordered modifications gives each ability
-one place to declare its target and duration with the same catalog data.
+4. **Leave conformance receipts, Academy opening fixtures, pinned pilot fixtures, and `managym/perf/baseline.json` unchanged.**
+   - Probed `conformance/`, `academy/`, `protocol/`, and `managym/tests/fixtures/`: no checked-in replay, opening fixture, or benchmark workload casts a prepare spell (`Codie, Ravenous Codex` appears only in catalog listings), and no card definition is modified.
