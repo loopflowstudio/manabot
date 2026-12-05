@@ -523,7 +523,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             inputs=(corpus_input(),),
             setup=machine_setup(" --extra artifacts --extra evaluation --extra mlx"),
             extras=("artifacts", "evaluation", "mlx"),
-            max_hours=8,
+            max_hours=float(os.environ.get("MANABOT_TREE_HOURS", "8")),
             max_usd=max(Decimal(0), Decimal(15) - state.committed_usd),
             max_attempts=1,
         )
