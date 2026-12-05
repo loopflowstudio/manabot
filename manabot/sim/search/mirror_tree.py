@@ -97,6 +97,7 @@ def mirror_tree(
     include_own: bool,
     check: Callable[[], None],
     action_overflow: str = "error",
+    threads: int = 8,
     alpha: float = 0.02,
     beta: float = 1.0,
     pool_hero: bool = False,
@@ -237,7 +238,7 @@ def mirror_tree(
                 skip_trivial=skip_trivial,
                 decision_memory_include_own=include_own,
                 decision_events=layout.policy_history,
-                threads=min(8, n),
+                threads=min(threads, n),
             )
             outcomes = step_buffers(n)
             vector.set_observation_layout(outcomes, layout, action_overflow)

@@ -12,6 +12,7 @@ from functools import partial
 from hashlib import sha256
 from itertools import islice
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter, time_ns
@@ -56,6 +57,7 @@ from manabot.policy.inference import Evaluator
 from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path
 from manabot.sim.heuristic import HEURISTIC_VERSION, require_heuristic_version
 from manabot.sim.registration import EvalPrecision
+from manabot.sim.search.flat_mirror import SearchChoice as SearchChoice, flat_mirror
 from manabot.sim.search.mirror_tree import mirror_tree
 import managym
 from managym.decision import Command, DecisionFrame
@@ -64,14 +66,12 @@ from managym.replay import walk
 from managym.search import (
     FloatArray,
     PhysicalSearchWorld,
+    RolloutValues,
     Root,
     physical_search_worlds,
     policy_probabilities,
-    regularized_update,
-    restrict_prior,
     rollout_values,
     sample_search_target,
-    worlds_for_rollouts,
 )
 
 if TYPE_CHECKING:
@@ -81,6 +81,9 @@ ARENA = "tla-search-benchmark"
 SCREEN = range(192, 208)
 CONFIRM = range(208, 272)
 RESERVE = range(272, 436)
+CHOICE_SECONDS = 120
+HISTORICAL_TIMING = "placement unverified (historical evidence)"
+UNVERIFIED_ALLOCATION = "placement unverified (no matching Etude allocation)"
 
 
 class SearchArm(StrictModel):
@@ -96,17 +99,6 @@ class SearchArm(StrictModel):
 
 
 @dataclass(frozen=True)
-class SearchChoice:
-    action: int
-    reason: str
-    root_branches: int = 0
-    depth: int = 0
-    commands: int = 0
-    mean_leaf_ply: float = 0.0
-    truncated_decisions: int = 0
-
-
-@dataclass(frozen=True)
 class DecisionContext:
     evaluator: Evaluator
     layout: managym.ObservationLayout
@@ -117,12 +109,26 @@ class DecisionContext:
     deadline: float
     draw_worlds: Callable[[int], Sequence[PhysicalSearchWorld]]
     action_overflow: str
+    threads: int
 
     def check_deadline(self) -> None:
         check_deadline(self.deadline)
 
     def forward(self, batch: managym.ObservationBatch) -> tuple[np.ndarray, np.ndarray]:
         return self.evaluator.forward(self.evaluator.prepare(batch))
+
+    def rollout_values(
+        self, roots: Sequence[Root], *, depth: int
+    ) -> list[RolloutValues]:
+        return rollout_values(
+            roots,
+            self.forward,
+            self.layout,
+            depth=depth,
+            action_overflow=self.action_overflow,
+            threads=self.threads,
+            check=self.check_deadline,
+        )
 
 
 type Chooser = Callable[[DecisionContext, SearchArm], SearchChoice]
@@ -135,34 +141,19 @@ def raw_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
 
 def flat_mirror_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
     """The floor-gated plain-interior incumbent from MTG-720 (2e0f7d828a)."""
-    restricted, actions = restrict_prior(ctx.prior, 0.01)
-    if np.count_nonzero(ctx.prior >= 0.01) <= 1:
-        return SearchChoice(int(ctx.prior.argmax()), "floor-skip")
-    if len(actions) == 1:
-        return SearchChoice(actions[0], "single-retained")
-    worlds = ctx.draw_worlds(worlds_for_rollouts(arm.budget or 32, len(actions)))
-    root = Root.from_physical_worlds(ctx.actor, worlds, actions)
-    (result,) = rollout_values(
-        [root],
+    return flat_mirror(
+        ctx.prior,
+        ctx.draw_worlds,
         ctx.forward,
         ctx.layout,
+        gate="floor",
+        root_floor=0.01,
+        budget=arm.budget or 32,
         depth=arm.positive_int("depth", 12),
+        seed=ctx.seed,
+        threads=ctx.threads,
         action_overflow=ctx.action_overflow,
         check=ctx.check_deadline,
-    )
-    q = np.full_like(ctx.prior, np.nan)
-    q[actions] = result.pooled
-    target = regularized_update(
-        restricted, q, np.full_like(ctx.prior, 1 / len(ctx.prior)), alpha=0.02, beta=1
-    )
-    return SearchChoice(
-        sample_search_target(target, seed=ctx.seed),
-        "search",
-        result.commands.size,
-        int(result.commands.max()),
-        int(result.commands.sum()),
-        float(result.commands.mean()),
-        result.truncated_decisions,
     )
 
 
@@ -191,6 +182,7 @@ def mirror_tree_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
         include_own=worlds[0].decision_memory_include_own,
         check=ctx.check_deadline,
         action_overflow=ctx.action_overflow,
+        threads=ctx.threads,
     )
     return SearchChoice(
         sample_search_target(tree.policy, seed=ctx.seed),
@@ -210,9 +202,36 @@ BUILT_IN_CHOOSERS: Mapping[str, Chooser] = {
 }
 
 
-def check_deadline(deadline: float) -> None:
-    if perf_counter() >= deadline:
-        raise TimeoutError("search decision exceeded its deadline")
+class SearchDeadline(TimeoutError):
+    def __init__(self, now: float) -> None:
+        self.now = now
+        super().__init__("search deadline exceeded")
+
+    def evidence(
+        self,
+        *,
+        revision: int,
+        arm: str,
+        choice_started: float,
+        leg_started: float,
+        leg_seconds: float,
+        limit: Literal["choice", "leg"],
+        chosen_at: float | None = None,
+    ) -> str:
+        seconds = CHOICE_SECONDS if limit == "choice" else leg_seconds
+        choice_elapsed = (self.now if chosen_at is None else chosen_at) - choice_started
+        return (
+            f"{limit} deadline ({seconds:g} s) exceeded at revision {revision}, "
+            f"arm {arm}, choice elapsed {choice_elapsed:.3f} s, "
+            f"leg elapsed {self.now - leg_started:.3f} s"
+        )
+
+
+def check_deadline(deadline: float) -> float:
+    now = perf_counter()
+    if now >= deadline:
+        raise SearchDeadline(now)
+    return now
 
 
 def predict_root(
@@ -238,6 +257,7 @@ def decision_context(
     seed: int,
     deadline: float,
     action_overflow: str = "error",
+    threads: int = 1,
 ) -> DecisionContext:
     # Extend a common prefix only when requested. The live Env stays inside
     # the sampler and every returned world is a detached snapshot.
@@ -270,12 +290,21 @@ def decision_context(
         deadline,
         draw_worlds,
         action_overflow,
+        threads,
     )
+
+
+class SearchExecution(StrictModel):
+    placement: str = Field(pattern=r"^[a-z0-9][a-z0-9-]*$")
+    threads: int = Field(gt=0, strict=True)
 
 
 class SearchDeal(Deal):
     # Etude keys include conditions. Changing a timing pass must not change its deals.
     pass_id: str
+    search_execution: SearchExecution | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 def search_pairing(deal: SearchDeal) -> PairingSpec:
@@ -298,6 +327,7 @@ def play_search_match(
     """Admit one evaluator for both neural seats and retain complete deal evidence."""
     started_ms = time_ns() // 1_000_000
     deal = SearchDeal.model_validate(match.config)
+    execution = deal.search_execution
     first, second = match.players
     if not isinstance(first, CheckpointPlayer):
         raise ValueError("search requires a checkpoint candidate")
@@ -348,6 +378,7 @@ def play_search_match(
                     evaluator,
                     space,
                     record_path,
+                    threads=execution.threads if execution else 8,
                 )
             except Exception as exc:
                 raise ValueError(f"deal {deal.seed}, leg {leg.index}: {exc}") from exc
@@ -374,6 +405,8 @@ def play_search_match(
         execution={
             "inference": asdict(evaluator.execution),
             "search": {
+                **(execution.model_dump(mode="json") if execution else {}),
+                "attempt": os.environ.get("ETUDE_ATTEMPT"),
                 "started_ms": started_ms,
                 "peak_rss_bytes": peak_rss_bytes(),
                 "peak_cuda_reserved_bytes": peak_cuda_reserved_bytes(
@@ -392,6 +425,8 @@ def play_search_leg(
     evaluator: Evaluator,
     space: ObservationSpace,
     record: Path,
+    *,
+    threads: int,
 ) -> tuple[int | None, float, list[Row]]:
     options = dict(
         decision_memory=space.config.max_decision_records > 0,
@@ -429,41 +464,58 @@ def play_search_leg(
                     ).generate_state(1, dtype=np.uint64)[0]
                 )
                 counts[actor] += 1
-                deadline = min(clock + 120, started + spec.game_seconds)
+                leg_deadline = started + spec.game_seconds
+                choice_deadline = clock + CHOICE_SECONDS
+                deadline = min(choice_deadline, leg_deadline)
                 seated = seats[participant]
-                if seated is None:
-                    assert heuristic is not None
-                    choice = SearchChoice(heuristic.select_action(obs), "heuristic")
-                    offers = frame.offers
-                    root_cut = 0
-                else:
-                    choose, arm = seated
-                    prior, _ = predict_root(evaluator, space.layout, obs, overflow)
-                    ctx = decision_context(
-                        env,
-                        frame,
-                        evaluator,
-                        space.layout,
-                        prior,
-                        seed,
-                        deadline,
-                        overflow,
-                    )
-                    offers = ctx.offers
-                    root_cut = int(len(offers) < len(frame.offers))
-                    choice = choose(ctx, arm)
-                if not 0 <= choice.action < len(offers):
-                    raise ValueError(
-                        f"chooser returned illegal offer index {choice.action}"
-                    )
-                offer = offers[choice.action]
-                check_deadline(deadline)
+                arm_name = seated[1].algorithm if seated is not None else "heuristic"
+                try:
+                    check_deadline(deadline)
+                    if seated is None:
+                        assert heuristic is not None
+                        choice = SearchChoice(heuristic.select_action(obs), "heuristic")
+                        offers = frame.offers
+                        root_cut = 0
+                    else:
+                        choose, arm = seated
+                        prior, _ = predict_root(evaluator, space.layout, obs, overflow)
+                        ctx = decision_context(
+                            env,
+                            frame,
+                            evaluator,
+                            space.layout,
+                            prior,
+                            seed,
+                            deadline,
+                            overflow,
+                            threads,
+                        )
+                        offers = ctx.offers
+                        root_cut = int(len(offers) < len(frame.offers))
+                        choice = choose(ctx, arm)
+                    if not 0 <= choice.action < len(offers):
+                        raise ValueError(
+                            f"chooser returned illegal offer index {choice.action}"
+                        )
+                    offer = offers[choice.action]
+                    chosen_at = check_deadline(deadline)
+                except SearchDeadline as exc:
+                    raise TimeoutError(
+                        exc.evidence(
+                            revision=frame.revision,
+                            arm=f"{participant} ({arm_name})",
+                            choice_started=clock,
+                            leg_started=started,
+                            leg_seconds=spec.game_seconds,
+                            limit="choice" if choice_deadline < leg_deadline else "leg",
+                        )
+                    ) from exc
                 decisions.append(
                     {
                         "seat": PARTICIPANTS.index(participant),
                         "game": leg.index,
                         "revision": revision,
-                        "seconds": perf_counter() - clock,
+                        "seconds": chosen_at - clock,
                         **asdict(choice),
                         "root_truncated": root_cut,
                     }
@@ -474,6 +526,20 @@ def play_search_leg(
                 _, obs, _, ended, truncated, _ = capture.command(
                     env, command.to_json(), transition_only=False
                 )
+                try:
+                    check_deadline(leg_deadline)
+                except SearchDeadline as exc:
+                    raise TimeoutError(
+                        exc.evidence(
+                            revision=frame.revision,
+                            arm=f"{participant} ({arm_name})",
+                            choice_started=clock,
+                            leg_started=started,
+                            leg_seconds=spec.game_seconds,
+                            limit="leg",
+                            chosen_at=chosen_at,
+                        )
+                    ) from exc
                 if truncated:
                     raise ValueError("game truncated")
                 if ended:
@@ -498,6 +564,7 @@ class SearchDeployment:
     checkpoint: CheckpointRef
     precision: EvalPrecision
     device: Literal["cpu", "mlx", "cuda"]
+    search_execution: SearchExecution = SearchExecution(placement="local", threads=1)
     workers: int = 1
 
 
@@ -517,6 +584,17 @@ def search_environment(*, extra_sources: Sequence[Path] = ()) -> Environment:
             "card_digest": managym.world_identity()["card_digest"],
         },
     )
+
+
+def search_tournament_name(
+    deployment: str,
+    panel: str,
+    pass_id: str,
+    arm: SearchArm,
+    opponent: SearchArm | None,
+) -> str:
+    rival = opponent.algorithm if opponent is not None else "heuristic"
+    return f"{deployment}-{panel}-{pass_id}-{arm.algorithm}-vs-{rival}"
 
 
 def search_eval_jobs(
@@ -556,6 +634,7 @@ def search_eval_jobs(
         "device": deployment.device,
         "workers": deployment.workers,
         "precision": deployment.precision,
+        **deployment.search_execution.model_dump(mode="json"),
     }
     environment = environment.model_copy(
         update={"config": {**environment.config, "execution": execution}}
@@ -570,7 +649,9 @@ def search_eval_jobs(
             play=play,
             workers=deployment.workers,
             tournament=Benchmark(
-                name=f"{deployment.name}-{panel}-{pass_id}-{arm.algorithm}-vs-{rival.name}",
+                name=search_tournament_name(
+                    deployment.name, panel, pass_id, arm, opponent
+                ),
                 environment=environment,
                 seatings=tuple(
                     Seating(
@@ -579,6 +660,7 @@ def search_eval_jobs(
                         config=SearchDeal(
                             **held_out_deal(index, deployment.precision).model_dump(),
                             pass_id=pass_id,
+                            search_execution=deployment.search_execution,
                         ).model_dump(mode="json"),
                         games=1,
                     )
@@ -674,6 +756,8 @@ class DealResult:
     work: SearchWork | None = None
     execution: dict[str, JsonValue] | None = None
     delivered_ms: int | None = None
+    timing_issue: str | None = None
+    original_failure: str | None = None
 
     @property
     def key(self) -> tuple[int, tuple[int, int] | None]:
@@ -690,12 +774,76 @@ class SearchRun:
     environment: Environment
     deals: tuple[DealResult, ...]
 
+    @property
+    def timing_fingerprint(self) -> str | None:
+        complete = [deal for deal in self.deals if deal.score is not None]
+        if not complete or any(
+            deal.timing_issue or not deal.execution for deal in complete
+        ):
+            return None
+        fingerprints = {
+            json.dumps(deal.execution.get("inference"), sort_keys=True)
+            for deal in complete
+        }
+        (fingerprint,) = fingerprints if len(fingerprints) == 1 else (None,)
+        return fingerprint if fingerprint != "null" else None
+
+
+def timing_issue(
+    environment: Environment,
+    deal: SearchDeal,
+    execution: Mapping[str, JsonValue],
+    launch: str | None,
+    allocations: Mapping[tuple[str, str], str],
+) -> str | None:
+    scheduled = environment.config.get("execution")
+    if not isinstance(scheduled, dict) or "placement" not in scheduled:
+        return HISTORICAL_TIMING
+    placement, threads = scheduled["placement"], scheduled.get("threads")
+    if (
+        deal.search_execution is None
+        or deal.search_execution.placement != placement
+        or deal.search_execution.threads != threads
+    ):
+        return "match placement or native threads do not match the held environment"
+    search = execution.get("search")
+    if not isinstance(search, dict):
+        return "missing worker search execution"
+    if search.get("placement") != placement or search.get("threads") != threads:
+        return "worker placement or native threads do not match the held environment"
+    inference = execution.get("inference")
+    if (
+        not isinstance(inference, dict)
+        or not inference.get("backend")
+        or not isinstance(inference.get("layout"), dict)
+        or type(inference.get("compiled")) is not bool
+        or any(
+            inference.get(key) != scheduled.get(key) for key in ("device", "precision")
+        )
+    ):
+        return "missing or incompatible worker inference execution"
+    attempt = search.get("attempt")
+    if placement == "local" and attempt is None:
+        return None
+    if (
+        not launch
+        or not isinstance(attempt, str)
+        or (launch, attempt) not in allocations
+    ):
+        return UNVERIFIED_ALLOCATION
+    if allocations[launch, attempt] != placement:
+        return f"Etude allocation {allocations[launch, attempt]} does not match held placement {placement}"
+    return None
+
 
 def search_results(
     db: "DuckDBPyConnection",
     run: str,
     held: TournamentRun,
     retries: Sequence[str] = (),
+    *,
+    launches: Mapping[str, str] = {},
+    allocations: Mapping[tuple[str, str], str] = {},
 ) -> SearchRun:
     """Read the held schedule, filling gaps only from named, matching replays."""
     matches = {call.match.key: call.match for call in assemble([held]).schedule()}
@@ -734,6 +882,14 @@ def search_results(
             row[1] for row in db.execute("pragma table_info('plays')").fetchall()
         }
         if "replay_sha256" in plays_columns:
+            legacy_skip = (
+                "(ends_with(d.reason, 'skip') or d.reason = 'single-retained')"
+            )
+            skip = (
+                f"coalesce(d.skipped, {legacy_skip})"
+                if "skipped" in decision_columns
+                else legacy_skip
+            )
             cutoffs = ", ".join(
                 f"coalesce(sum(d.{column}) filter (where d.seat = 0), 0)"
                 if column in decision_columns
@@ -763,7 +919,7 @@ def search_results(
                         sum(d.root_branches) filter (where d.seat = 0),
                         sum(d.commands) filter (where d.seat = 0),
                         count(*) filter (
-                            where d.seat = 0 and (ends_with(d.reason, 'skip') or d.reason = 'single-retained')
+                            where d.seat = 0 and {skip}
                         ),
                         {cutoffs}
                     from complete c join search_decisions d using (run, match)
@@ -776,28 +932,70 @@ def search_results(
             }
     results = []
     for key, deal in configurations.items():
-        attempt = next((name for name in attempts if (name, key) in measured), run)
-        state, error, execution, wall = by_match.get(
-            (attempt, key), (None, None, None, None)
-        )
-        row = measured.get((attempt, key))
-        reason = error or {
-            None: "no delivery",
-            "done": "incomplete replay or timing rows",
-        }.get(state, state)
-        results.append(
-            DealResult(
-                seed=deal.seed,
-                run=attempt if state is not None else None,
-                score=row[0] if row else None,
-                missing=None if row else reason,
-                times=(row[1], row[2]) if row else ((), ()),
-                pools=(deal.first, deal.second),
-                work=row[3] if row else None,
-                execution=json.loads(execution) if execution else None,
-                delivered_ms=wall,
+        failures = []
+        unverified = None
+        for attempt in attempts:
+            state, error, serialized, wall = by_match.get(
+                (attempt, key), (None, None, None, None)
             )
-        )
+            execution = json.loads(serialized) if serialized else None
+            row = measured.get((attempt, key))
+            issue = (
+                timing_issue(
+                    environment,
+                    deal,
+                    execution or {},
+                    launches.get(attempt),
+                    allocations,
+                )
+                if row is not None
+                else None
+            )
+            reason = error or {
+                None: "no delivery",
+                "done": "incomplete replay or timing rows",
+            }.get(state, state)
+            original_unverified = attempt == run and issue in (
+                HISTORICAL_TIMING,
+                UNVERIFIED_ALLOCATION,
+            )
+            if row is None or (issue and not original_unverified):
+                if state is not None or attempt == run:
+                    failures.append(
+                        f"{attempt}: {issue or reason}"
+                        if attempt != run
+                        else issue or reason
+                    )
+                continue
+            delivery = DealResult(
+                seed=deal.seed,
+                run=attempt,
+                score=row[0],
+                times=(row[1], row[2]),
+                pools=(deal.first, deal.second),
+                work=row[3],
+                execution=execution,
+                delivered_ms=wall,
+                timing_issue=issue,
+                original_failure=failures[0] if attempt != run else None,
+            )
+            if original_unverified:
+                unverified = delivery
+                failures.append(issue)
+                continue
+            results.append(delivery)
+            break
+        else:
+            results.append(
+                unverified
+                or DealResult(
+                    seed=deal.seed,
+                    run=run if (run, key) in by_match else None,
+                    missing="; ".join(failures),
+                    pools=(deal.first, deal.second),
+                    delivered_ms=by_match.get((run, key), (None, None, None, None))[3],
+                )
+            )
     return SearchRun(
         held.tournament.name,
         pass_id,

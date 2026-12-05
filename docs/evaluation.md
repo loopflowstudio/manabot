@@ -735,6 +735,7 @@ import numpy as np
 from experiments.search_ladder import W64_DEPLOYMENT
 from manabot.eval.search_benchmark import (
     BUILT_IN_CHOOSERS,
+    RAW,
     DecisionContext,
     SearchArm,
     SearchChoice,
@@ -746,7 +747,6 @@ from manabot.eval.search_benchmark import (
 from managym.search import (
     Root,
     regularized_update,
-    rollout_values,
     sample_search_target,
     worlds_for_rollouts,
 )
@@ -754,7 +754,7 @@ from managym.search import (
 
 def choose_top2_flat(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
     if float(ctx.prior.max()) >= 0.98:
-        return SearchChoice(int(ctx.prior.argmax()), reason="confidence-skip")
+        return SearchChoice(int(ctx.prior.argmax()), reason="confidence-skip", skipped=True)
 
     order = np.argsort(-ctx.prior, kind="stable")[:2]
     restricted = np.zeros_like(ctx.prior)
@@ -763,14 +763,7 @@ def choose_top2_flat(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
 
     worlds = ctx.draw_worlds(worlds_for_rollouts(arm.budget or 16, len(order)))
     root = Root.from_physical_worlds(ctx.actor, worlds, order.tolist())
-    (result,) = rollout_values(
-        [root],
-        ctx.forward,
-        ctx.layout,
-        depth=int(arm.params.get("depth", 12)),
-        action_overflow=ctx.action_overflow,
-        check=ctx.check_deadline,
-    )
+    (result,) = ctx.rollout_values([root], depth=arm.positive_int("depth", 12))
     q = np.full_like(ctx.prior, np.nan)
     q[order] = result.pooled
     target = regularized_update(
@@ -804,7 +797,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         deployment=W64_DEPLOYMENT,
         environment=ENVIRONMENT,
         play=canonical_play,
-        arms=(CANDIDATE,),
+        arms=(RAW, CANDIDATE),
         panel="screen",
     )
 ```
@@ -812,8 +805,10 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 Seat the algorithm using serializable `SearchArm` values (only the algorithm
 name, optional integer `budget`, and JSON-safe `params` travel in Etude seat
 configs—no live objects or dynamic plugin installation). A skipped root (such
-as `confidence-skip` above) returns without calling `ctx.draw_worlds`, drawing
-zero worlds.
+as `confidence-skip` above) sets `skipped=True` and returns without drawing
+worlds. The reason is for diagnosis, not how the skip rate is counted. Seat
+`RAW` alongside the candidate to measure the raw-vs-raw intercept on the same
+16 positions.
 
 ### Running the ladder CLI
 
@@ -840,7 +835,9 @@ mirror_tree  4/4   4/4       0.488   0.574  0.0%   2.6         164.0      128 (i
 
 Etude reads the initial w64 screen by default. Set `MANABOT_SEARCH_STAGE`
 to a JSON file selecting `deployment`, `panel`, `pass_id`, `workers`, and
-`comparisons`. Each comparison has a `name`, a `candidate` search arm, an
+`comparisons`. Set `search_execution` to the Etude on-demand or pool and
+native thread count, for example `{"placement": "colab-g4-s8", "threads": 1}`
+(the ladder default). Each comparison has a `name`, a `candidate` search arm, an
 `opponent` (default raw, `null` for the trophy heuristic), and optional
 `target_seconds`. Use `positions` for explicit deal indices, or `deals` to
 take a prefix of the panel. A one-deal probe uses its own `pass_id` and
@@ -855,8 +852,13 @@ checkpoint, or environment. The current checkout need not match the worker's
 scoring revision.
 
 ```bash
-uv run --extra evaluation python -m experiments.search_ladder summarize \
-  --experiment top2_flat --input .runs/top2-flat --run <held-run>
+uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' \
+  etude launch experiments/top2_flat.py --rent colab-g4-s8
+uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' python -m experiments.search_ladder summarize \
+  --experiment top2_flat --input r2://manabot/jobs/top2_flat --run <held-run>
+uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' python -m experiments.search_ladder calibrate \
+  --experiment top2_flat --input r2://manabot/jobs/top2_flat --run <held-run> \
+  --comparison top2_flat --target 0.5
 uv run --extra evaluation python -m experiments.search_ladder calibrate \
   --input .runs/search-ladder --run <held-screen> --stage screen.json \
   --comparison flat --target 0.5
@@ -870,12 +872,22 @@ files, give one per run or use `--stage initial` for the built-in stage.
 Without stage files, use the recorded pass ID or algorithm as the comparison.
 A null `next_budget` freezes the closest measured budget for confirmation.
 
+For launched Colab timings, run `summarize` and `calibrate` with a client
+compatible with the selected Etude launcher. Use
+`uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' ...` with the 0.5.3 launcher.
+The reader joins each delivery's worker attempt to its held allocation. Without
+the allocation, the summary shows the original replay scores but cannot verify
+placement or match timing. Historical screens without placement in their
+schedule show their observed latencies, labeled unverified, and cannot set a new
+budget.
+
 Once a screen or confirmation stops, retry missing deals from the original
 Etude stage and exact scoring source with `etude queue --retry-failed`. Keep the
 original run as `--run` and pass the resulting launch or member ID as
 `--retry-run` to `summarize` or `calibrate`. The reader keeps the original
 schedule and its complete deliveries. It fills gaps only with a complete
-four-leg replay for the same match key and environment from a named retry.
+four-leg replay for the same match key, environment and execution class from a
+named retry, and still shows the original failure.
 
 The report shows scores and signed differences with whole-deal 95% intervals,
 paired and scheduled deal counts, latency and target compliance, and the
@@ -891,7 +903,8 @@ and the execution actually reported by the worker.
   `Evaluator` (`prepare`, `forward`), `layout`, acting seat `actor`, root
   viewer `prior`, retained native `offers` in order, checkpoint
   `action_overflow`, decision `seed`, `deadline`,
-  `check_deadline()`, and lazy `draw_worlds(n)` backed by seeded
+  `check_deadline()`, `threads`, `rollout_values(roots, depth=...)`, and lazy
+  `draw_worlds(n)` backed by seeded
   clone-and-determinize (`physical_search_worlds`). The harness owns the
   per-decision clock, the seeded action convention, the live `Env` step, and
   Command replay. Two live games that differ only in hidden information present
@@ -912,11 +925,13 @@ and the execution actually reported by the worker.
   preparation and ends when the chooser returns a legal action index; it
   includes skips, world generation, and synchronous leaf inference, while
   Command replay runs outside the clock. Calibration and confirmation use the
-  **same execution configuration** (worker count, host placement, device,
-  precision, and backend) for a given checkpoint, with one resident evaluator
+  **same execution configuration** (worker count, placement class, native
+  search threads, device, precision, and backend) for a given checkpoint. It
+  can span leases in that class, with one resident evaluator
   per worker shared across both seats. Within one checkpoint, inputs,
   preparation, value semantics, sampling, precision, and backend are identical
-  across arms.
+  across arms. A timeout identifies the binding choice or leg deadline, native
+  revision, seated arm and elapsed time.
 - **Budget calibration.** Integer budgets are calibrated on the 16-deal
   open-deck screen (`192..207`) only. An affine `t_raw`-subtracted update
   proposes the next integer budget with its step factor clamped to

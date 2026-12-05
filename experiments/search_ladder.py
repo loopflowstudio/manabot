@@ -13,10 +13,12 @@ import json
 from math import isfinite
 import os
 from pathlib import Path
+import re
 from tempfile import TemporaryDirectory
 from typing import Literal
 
 from etude.checkpoints import CheckpointRef
+from etude.errors import EtudeError, LauncherError
 from etude.eval.records import Match, TournamentRun
 from etude.eval.result import Result
 from etude.jobs import EvalJob, ExperimentState
@@ -30,6 +32,7 @@ from manabot.eval.pairing import PairingSpec
 from manabot.eval.search_benchmark import (
     BUILT_IN_CHOOSERS,
     CONFIRM,
+    HISTORICAL_TIMING,
     RAW,
     SCREEN,
     BudgetTiming,
@@ -39,6 +42,7 @@ from manabot.eval.search_benchmark import (
     SearchChoice,
     SearchDeal,
     SearchDeployment,
+    SearchExecution,
     SearchRun,
     Timing,
     calibrate_budget,
@@ -48,6 +52,7 @@ from manabot.eval.search_benchmark import (
     search_environment,
     search_eval_jobs,
     search_results,
+    search_tournament_name,
 )
 from manabot.eval.tla_trophy_deals import held_out_deal
 from manabot.infra.identity import StrictModel
@@ -56,6 +61,7 @@ import managym
 
 EXPERIMENT = "search_ladder"
 STAGE_FILE = "MANABOT_SEARCH_STAGE"
+COLAB_G4 = SearchExecution(placement="colab-g4-s8", threads=1)
 W64_DEPLOYMENT = SearchDeployment(
     "w64",
     CheckpointRef(
@@ -72,6 +78,7 @@ W64_DEPLOYMENT = SearchDeployment(
     ),
     "float32",
     "cuda",
+    search_execution=COLAB_G4,
 )
 W384_DEPLOYMENT = SearchDeployment(
     "w384l8",
@@ -89,6 +96,7 @@ W384_DEPLOYMENT = SearchDeployment(
     ),
     "bf16",
     "cuda",
+    search_execution=COLAB_G4,
 )
 DEPLOYMENTS = {
     deployment.name: deployment for deployment in (W64_DEPLOYMENT, W384_DEPLOYMENT)
@@ -109,6 +117,7 @@ class Stage(StrictModel):
     panel: Literal["screen", "confirm"] = "screen"
     pass_id: str = Field(default="initial", pattern=r"^[a-z0-9-]+$")
     workers: int = Field(default=1, gt=0)
+    search_execution: SearchExecution = COLAB_G4
     deals: int | None = Field(default=None, gt=0)
     positions: tuple[int, ...] | None = Field(default=None, min_length=1)
     comparisons: tuple[Comparison, ...] = Field(min_length=1)
@@ -144,7 +153,11 @@ def stage_positions(stage: Stage) -> Sequence[int]:
 def jobs_for(stage: Stage) -> list[EvalJob]:
     from experiments.search_ladder import play as canonical_play
 
-    deployment = replace(DEPLOYMENTS[stage.deployment], workers=stage.workers)
+    deployment = replace(
+        DEPLOYMENTS[stage.deployment],
+        workers=stage.workers,
+        search_execution=stage.search_execution,
+    )
     positions = stage_positions(stage)
     if len({comparison.name for comparison in stage.comparisons}) != len(
         stage.comparisons
@@ -186,8 +199,12 @@ class MeasuredComparison:
     target: float | None = None
 
 
-def held_members(listing: RunListing, experiment: str, run: str) -> dict[str, str]:
-    folders: dict[str, str] = {}
+def held_members(
+    listing: RunListing,
+    experiment: str,
+    run: str,
+) -> dict[str, tuple[str, str | None]]:
+    folders = {}
     for folder in listing.folders.get(run, ()):
         declaration = listing.declaration(folder)
         if declaration is None or declaration.experiment != experiment:
@@ -200,10 +217,52 @@ def held_members(listing: RunListing, experiment: str, run: str) -> dict[str, st
         for prefix in prefixes:
             key = prefix + "tournament.json"
             if key in listing.objects:
-                folders.setdefault(prefix.rstrip("/").rsplit("/", 1)[-1], key)
+                parent_prefix = folder.removesuffix(declaration.id + "/")
+                parent = (
+                    listing.declaration(parent_prefix)
+                    if parent_prefix != folder
+                    else None
+                )
+                launch = (
+                    declaration.id
+                    if declaration.members is not None
+                    else parent.id
+                    if parent and declaration.id in (parent.members or ())
+                    else None
+                )
+                folders.setdefault(prefix.rstrip("/").rsplit("/", 1)[-1], (key, launch))
     if not folders:
         raise ValueError(f"{experiment}/{run}: no held Etude tournament manifests")
     return folders
+
+
+def retained_allocations(
+    experiment: str, launches: set[str]
+) -> dict[tuple[str, str], str]:
+    """Join the exact worker attempt to the launcher's assigned machine class."""
+    if not launches:
+        return {}
+    from etude.launch.client import standing
+
+    try:
+        rows = standing(experiment)
+    except (EtudeError, LauncherError, OSError):
+        return {}
+    allocations = {}
+    for row in rows:
+        record, status = row.record, row.status
+        if record.id not in launches or not status.attempt or not status.machine:
+            continue
+        launch = record.launch
+        if launch.rent and re.fullmatch(
+            re.escape(launch.rent) + r"-[a-f0-9]+", status.machine
+        ):
+            placement = launch.rent
+        else:
+            placement = launch.pool
+        if placement:
+            allocations[record.id, status.attempt] = placement
+    return allocations
 
 
 def held_comparisons(
@@ -216,32 +275,59 @@ def held_comparisons(
     from etude.eval.query import statsdb
 
     folders = held_members(listing, experiment, run)
-    retry_members = [
-        member
+    retry_members = {
+        member: location
         for retry in retries
-        for member in held_members(listing, experiment, retry)
-    ]
+        for member, location in held_members(listing, experiment, retry).items()
+    }
+    manifests = {
+        name: TournamentRun.model_validate_json(listing.storage.get(key))
+        for name, (key, _) in folders.items()
+    }
+    launches = {
+        name: launch
+        for name, (_, launch) in (folders | retry_members).items()
+        if launch is not None
+    }
+    uses_placement = any(
+        "placement" in held.tournament.environment.config.get("execution", {})
+        for held in manifests.values()
+    )
+    allocations = (
+        retained_allocations(experiment, set(launches.values()))
+        if uses_placement
+        else {}
+    )
 
     with statsdb(experiment, listing) as db:
         records = [
             search_results(
                 db,
                 name,
-                TournamentRun.model_validate_json(listing.storage.get(key)),
-                retry_members,
+                held,
+                tuple(retry_members),
+                launches=launches,
+                allocations=allocations,
             )
-            for name, key in folders.items()
+            for name, held in manifests.items()
         ]
     if stage is None:
-        comparisons = [MeasuredComparison(record.pass_id, record) for record in records]
+        comparisons = [MeasuredComparison(record.name, record) for record in records]
         return comparisons, []
 
-    by_pass = {record.pass_id: record for record in records}
+    by_name = {record.name: record for record in records}
     comparisons = []
     missing = []
     for comparison in stage.comparisons:
         pass_id = f"{stage.pass_id}-{comparison.name}"
-        record = by_pass.pop(pass_id, None)
+        name = search_tournament_name(
+            stage.deployment,
+            stage.panel,
+            pass_id,
+            comparison.candidate,
+            comparison.opponent,
+        )
+        record = by_name.pop(name, None)
         if record is None:
             missing.append(comparison.name)
         else:
@@ -250,7 +336,7 @@ def held_comparisons(
             )
     # Labels must never hide a held schedule.
     comparisons.extend(
-        MeasuredComparison(record.pass_id, record) for record in by_pass.values()
+        MeasuredComparison(record.name, record) for record in by_name.values()
     )
     if not any(record.pass_id.startswith(stage.pass_id + "-") for record in records):
         raise ValueError(
@@ -313,6 +399,7 @@ def diagnostics(
     for deal in deals:
         execution = deal.execution or {}
         inference = execution.get("inference")
+        search = execution.get("search")
         if isinstance(inference, dict):
             layout = inference.get("layout")
             description = (
@@ -325,8 +412,12 @@ def diagnostics(
                 f"{inference.get('backend')} {inference.get('device')} "
                 f"{inference.get('precision')} {description}"
                 f"{' compiled' if inference.get('compiled') else ''}"
+                + (
+                    f", {search['placement']} / {search['threads']} native thread(s)"
+                    if isinstance(search, dict) and "placement" in search
+                    else ""
+                )
             )
-        search = execution.get("search")
         if isinstance(search, dict):
             started = search.get("started_ms")
             if deal.run and isinstance(started, int):
@@ -372,6 +463,8 @@ def render_results(
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |",
     ]
     missing = []
+    retry_notes = []
+    timing_notes = []
     runs = set()
     for comparison in comparisons:
         run = comparison.run
@@ -392,25 +485,36 @@ def render_results(
         if interval is None:
             cells.extend(["—", "—", counts, "—", direct_delta(deals), "—", "—"])
         else:
-            timing = Timing.measure(
-                [time for deal in complete for time in deal.times[0]]
+            fingerprint = run.timing_fingerprint
+            issues = {deal.timing_issue for deal in complete if deal.timing_issue}
+            historical = issues == {HISTORICAL_TIMING}
+            if fingerprint is None:
+                timing_notes.append(
+                    f"- {comparison.label}: {', '.join(sorted(issues)) or 'mixed or missing inference execution'}"
+                )
+            timing = (
+                Timing.measure([time for deal in complete for time in deal.times[0]])
+                if fingerprint or historical
+                else None
             )
-            compliance = (
-                "—" if target is None else "yes" if timing.meets(target) else "missed"
-            )
+            compliance = "—"
+            if timing and target is not None and fingerprint:
+                compliance = "yes" if timing.meets(target) else "missed"
             opponent_timing = "—"
             ratio = "—"
-            if run.opponent is not None and run.opponent.algorithm != "raw":
+            if timing and run.opponent is not None and run.opponent.algorithm != "raw":
                 other = Timing.measure(
                     [time for deal in complete for time in deal.times[1]]
                 )
                 opponent_timing = f"{other.mean:.4f} / {other.p95:.4f}"
-                if target is not None:
+                if target is not None and fingerprint:
                     opponent_timing += " (met)" if other.meets(target) else " (missed)"
                 ratio = f"{timing.mean / other.mean:.2f}×"
             cells.extend(
                 [
-                    f"{timing.mean:.4f} / {timing.median:.4f} / {timing.p95:.4f}",
+                    f"{timing.mean:.4f} / {timing.median:.4f} / {timing.p95:.4f}"
+                    if timing
+                    else "—",
                     compliance,
                     counts,
                     f"{interval.mean:.1%} [{interval.lower:.1%}, {interval.upper:.1%}]",
@@ -431,6 +535,11 @@ def render_results(
             if deal.missing:
                 detail = " ".join(deal.missing.split())
                 missing.append(f"- {comparison.label}, deal {deal.seed}: {detail}")
+            if deal.original_failure and deal.original_failure != "no delivery":
+                detail = " ".join(deal.original_failure.split())
+                retry_notes.append(
+                    f"- {comparison.label}, deal {deal.seed}: {detail} (replayed in `{deal.run}`)"
+                )
     if len(work) > 3:
         lines.extend(work)
         lines.extend(
@@ -446,6 +555,8 @@ def render_results(
                 high.run.opponent != low.run.opponent
                 or high.run.checkpoint != low.run.checkpoint
                 or high.run.environment.identity != low.run.environment.identity
+                or not high.run.timing_fingerprint
+                or high.run.timing_fingerprint != low.run.timing_fingerprint
             ):
                 continue
             matched = {
@@ -472,6 +583,10 @@ def render_results(
         lines.extend(["", "Not yet held: " + ", ".join(unheld)])
     if missing:
         lines.extend(["", "### Missing deals", "", *missing])
+    if retry_notes:
+        lines.extend(["", "### Recovered deals", "", *retry_notes])
+    if timing_notes:
+        lines.extend(["", "### Timing provenance", "", *timing_notes])
     return "\n".join(lines)
 
 
@@ -511,6 +626,7 @@ def calibrate(
             if (
                 not raw
                 and row.label != comparison
+                and record.pass_id != comparison
                 and record.candidate.algorithm != comparison
             ):
                 continue
@@ -523,16 +639,18 @@ def calibrate(
                 raise ValueError(
                     f"{record.name} needs all {len(SCREEN)} replayed screen deals"
                 )
-            fingerprints = {
-                json.dumps((deal.execution or {}).get("inference"), sort_keys=True)
-                for deal in deals
-            }
-            runtime = (record.checkpoint, record.environment.identity, fingerprints)
-            if len(fingerprints) != 1 or (
-                deployment is not None and runtime != deployment
-            ):
+            fingerprint = record.timing_fingerprint
+            if fingerprint is None:
+                detail = next(
+                    (deal.timing_issue for deal in deals if deal.timing_issue), None
+                )
                 raise ValueError(
-                    "calibration requires one deployment and the same screen execution settings"
+                    f"{record.name}: {detail or 'mixed or missing inference execution'}"
+                )
+            runtime = (record.checkpoint, record.environment.identity, fingerprint)
+            if deployment is not None and runtime != deployment:
+                raise ValueError(
+                    "calibration requires one deployment and the same screen execution settings, including placement and native threads"
                 )
             deployment = runtime
             timing = Timing.measure([time for deal in deals for time in deal.times[0]])
@@ -670,9 +788,7 @@ def smoke(deals: int) -> str:
                         str(calibration.next_budget or calibration.closest.budget)
                         + f" ({calibration.reason})"
                     )
-                skips = sum(str(row["reason"]).endswith("skip") for row in rows) / len(
-                    rows
-                )
+                skips = sum(bool(row["skipped"]) for row in rows) / len(rows)
                 depth = sum(int(row["depth"]) for row in rows) / len(rows)
                 commands = sum(int(row["commands"]) for row in rows) / len(rows)
                 lines.append(

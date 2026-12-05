@@ -134,15 +134,15 @@ uv run python -m experiments.hand_belief demo --seed 7
 `experiments/search_ladder.py` runs the shared open-deck TLA search meta-benchmark
 ([`manabot.eval.search_benchmark`](../docs/evaluation.md#search-evaluation))
 across the `raw → ~0.1 s → ~0.5 s → ~2.0 s/decision` compute ladder for two
-pinned deployments (`w64` fp32 and `w384l8` bf16 on shared Colab L4 CUDA).
+pinned deployments (`w64` fp32 and `w384l8` bf16 on shared Colab G4 CUDA).
 Run the CPU smoke locally and quote a one-deal CUDA probe on Etude:
 
 ```sh
 uv run --extra artifacts python -m experiments.search_ladder smoke --deals 1
 MANABOT_SEARCH_STAGE=probe.json \
-  uv run --extra artifacts --extra evaluation etude launch experiments/search_ladder.py \
-    --rent colab-l4-4x-s2 --source r2://manabot/jobs/search_ladder --quote
-uv run --extra evaluation python -m experiments.search_ladder summarize \
+  uv run --with 'etude-sdk[eval,s3]==0.5.3' --extra artifacts --extra evaluation \
+    etude launch experiments/search_ladder.py --rent colab-g4-s8 --quote
+uv run --with 'etude-sdk[eval,s3]==0.5.3' --extra evaluation python -m experiments.search_ladder summarize \
   --run <held-probe> --stage probe.json --input r2://manabot/jobs/search_ladder
 ```
 
@@ -150,12 +150,13 @@ uv run --extra evaluation python -m experiments.search_ladder summarize \
   (`raw`, `flat_mirror`, `mirror_tree`, and a registered chooser) and prints
   latency, skip, depth, and calibration diagnostics offline.
 - Calibration runs on screen deals `192..207` (16 deals) under the same worker
-  count, device, precision, and placement used for confirmation on deals
+  count, native search threads, device, precision, and placement class used for confirmation on deals
   `208..271` (64 deals; reserve `272..435`). Budgets freeze before confirmation,
   and `raw` vs `trophy_heuristic` anchors each deployment on the same confirm
   deals.
 - `MANABOT_SEARCH_STAGE` selects the stage JSON for Etude. Specify
-  `max_hours_per_job` and `max_usd_per_job` when quoting a paid provider. Use
+  `max_hours_per_job` and `max_usd_per_job` when quoting a paid provider, and
+  keep the stage's `search_execution.placement` equal to that Etude target. Use
   `calibrate` to propose the next budget from an exact 16-deal screen. A probe
   uses `"deals": 1` and a distinct pass ID.
 - `summarize --run <held-run>` reads the stored schedule, reports any missing or

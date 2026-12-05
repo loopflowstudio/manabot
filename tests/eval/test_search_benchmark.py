@@ -4,12 +4,16 @@ from collections.abc import Iterator
 from dataclasses import replace
 import json
 from pathlib import Path
+import shutil
 import sys
 from time import perf_counter
 
 from etude.controller.declarations import asked, read_experiment
+from etude.errors import EtudeError
+from etude.eval.records import Environment, TournamentRun
 from etude.eval.result import Result
 from etude.jobs import ExperimentState
+from etude.records import RunRecord
 import numpy as np
 import pytest
 import torch
@@ -18,6 +22,7 @@ from experiments import search_ladder
 from manabot.env.match import Match as EngineMatch
 from manabot.eval import search_benchmark as search
 from manabot.eval.agents import resident_policies
+from manabot.eval.pairing import PARTICIPANTS, pairing_legs
 from manabot.policy.game_input import require_search_space
 from manabot.sim.matchup import DeckMatchup
 import managym
@@ -172,6 +177,10 @@ def test_discovery_runs_registered_chooser_in_etude_worker(
     )
     assert "2/2 preliminary" in replayed and "### Missing deals" not in replayed
     assert "Deliveries: `held-chooser`, `replayed-deal`" in replayed
+    assert (
+        "41093: incomplete replay or timing rows (replayed in `replayed-deal`)"
+        in replayed
+    )
     assert "1/2 preliminary" in search_ladder.summarize(
         state.experiment, "held-chooser", store
     )
@@ -259,6 +268,55 @@ def test_hidden_state_cannot_reach_chooser_and_skips_draw_no_worlds(
     )
 
 
+def test_filtering_and_ladder_keep_the_same_seeded_flat_choice(
+    checkpoint: Path,
+) -> None:
+    from experiments import search_filtering
+    from experiments.eval_throughput import checkpoint_ref
+
+    resident = resident_policies("cpu").forward(
+        checkpoint_ref(checkpoint, "test"), "float32"
+    )
+    space = require_search_space(resident.inputs.space)
+    env = managym.Env(seed=11)
+    obs, _ = env.reset(EngineMatch().to_rust())
+    frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
+    prior, _ = search.predict_root(resident.active, space.layout, obs)
+    assert len(prior) == len(frame.offers)
+    filtering = search_filtering.CONTROL.model_copy(update={"budget": 4, "depth": 2})
+    ladder = search.SearchArm(algorithm="flat_mirror", budget=4, params={"depth": 2})
+
+    def compare(weights: np.ndarray, seed: int) -> search.SearchChoice:
+        ctx = search.decision_context(
+            env,
+            frame,
+            resident.active,
+            space.layout,
+            weights,
+            seed,
+            perf_counter() + 10,
+            threads=1,
+        )
+        current = search.flat_mirror_choice(ctx, ladder)
+        historical = search_filtering.flat_choice(
+            filtering,
+            env,
+            weights,
+            resident.active,
+            seed,
+            ctx.check_deadline,
+        )
+        assert current == historical
+        return current
+
+    for seed in (37, 738):
+        selected = compare(np.full_like(prior, 1 / len(prior)), seed)
+        assert not selected.skipped and selected.commands >= selected.root_branches >= 2
+    floor = np.zeros_like(prior)
+    floor[0] = 1
+    assert compare(floor, 37) == search.SearchChoice(0, "floor-skip", skipped=True)
+
+
 def test_calibration_freezes_by_band_floor_and_repeated_budget() -> None:
     def row(budget: int, mean: float) -> search.BudgetTiming:
         return search.BudgetTiming(budget, search.Timing(mean, mean, mean))
@@ -298,7 +356,16 @@ def test_colab_screen_declares_cuda_with_pinned_precision(
         assert job.tournament is not None
         assert len(job.tournament.seatings) == len(search.SCREEN)
         (match,) = job.tournament.seatings[0].matches()
-        assert search.SearchDeal.model_validate(match.config).precision == precision
+        deal = search.SearchDeal.model_validate(match.config)
+        assert deal.precision == precision
+        assert deal.search_execution == search_ladder.COLAB_G4
+        assert job.tournament.environment.config["execution"] == {
+            "device": "cuda",
+            "precision": precision,
+            "workers": 1,
+            "placement": "colab-g4-s8",
+            "threads": 1,
+        }
 
 
 @pytest.mark.parametrize(
@@ -322,6 +389,15 @@ def test_ladder_cli_preserves_etude_bucket_uri(
         search_ladder.main()
 
 
+INFERENCE = {
+    "backend": "torch",
+    "device": "cpu",
+    "precision": "float32",
+    "layout": {"attention": "padded", "facts": "used_columns"},
+    "compiled": False,
+}
+
+
 def measured(
     label: str,
     deals: tuple[search.DealResult, ...],
@@ -330,8 +406,6 @@ def measured(
     opponent: search.SearchArm | None = search.RAW,
     target: float | None = None,
 ) -> search_ladder.MeasuredComparison:
-    from etude.eval.records import Environment
-
     return search_ladder.MeasuredComparison(
         label,
         search.SearchRun(
@@ -341,7 +415,9 @@ def measured(
             opponent=opponent,
             checkpoint=search_ladder.W64_DEPLOYMENT.checkpoint,
             environment=Environment(name="search-fixture", files="0" * 64),
-            deals=deals,
+            deals=tuple(
+                replace(deal, execution={"inference": INFERENCE}) for deal in deals
+            ),
         ),
         target,
     )
@@ -413,30 +489,315 @@ def test_calibration_rejects_partial_or_wrong_screen(
         search_ladder.calibrate("test", [("held", None)], tmp_path, "flat", 0.5)
 
 
-def test_calibration_uses_observed_budgets_on_exact_screen(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def stored_result(
+    seconds: float,
+    *,
+    inference=INFERENCE,
+    execution=None,
+    reason: str = "delegated",
+    skipped: bool | None = None,
+) -> Result:
+    from hashlib import sha256
+
+    blobs = [f"replay fixture {leg}".encode() for leg in range(4)]
+    return Result(
+        blobs=blobs,
+        tables={
+            "plays": [
+                {
+                    "seat": 0,
+                    "game": leg,
+                    "score": 0.5,
+                    "valid": True,
+                    "replay_sha256": sha256(blob).hexdigest(),
+                }
+                for leg, blob in enumerate(blobs)
+            ],
+            "search_decisions": [
+                {
+                    "seat": seat,
+                    "game": leg,
+                    "seconds": seconds,
+                    "depth": 0,
+                    "mean_leaf_ply": 0.0,
+                    "root_branches": 0,
+                    "commands": 0,
+                    "reason": reason,
+                    **({"skipped": skipped} if skipped is not None else {}),
+                }
+                for leg in range(4)
+                for seat in (0, 1)
+            ],
+        },
+        execution={"inference": inference, "search": execution or {}},
+    )
+
+
+def test_calibrate_cli_reads_raw_and_custom_members_with_one_pass_id(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture,
 ) -> None:
-    raw = tuple(
-        search.DealResult(
-            40900 + i, score=0.5, pools=(2 * i, 2 * i + 1), times=((0.02,), (0.02,))
-        )
-        for i in search.SCREEN
-    )
-    flat = tuple(replace(deal, times=((0.49,), (0.02,))) for deal in raw)
+    from etude.eval.tournament import evaluating
 
-    def held(*args: object) -> tuple[list[search_ladder.MeasuredComparison], list[str]]:
-        return [
-            measured("raw", raw, candidate=search.RAW),
-            measured("flat", flat, candidate=search_ladder.FLAT),
-        ], []
-
-    monkeypatch.setattr(search_ladder, "held_comparisons", held)
-    result = json.loads(
-        search_ladder.calibrate("test", [("held", None)], tmp_path, "flat", 0.5)
+    custom = search.SearchArm(algorithm="top2_flat", budget=32)
+    root = tmp_path / "test" / "group"
+    for job, seconds in zip(
+        search.search_eval_jobs(
+            deployment=replace(
+                search_ladder.W64_DEPLOYMENT,
+                device="cpu",
+                search_execution=search.SearchExecution(placement="local", threads=1),
+            ),
+            environment=Environment(name="test", files="0" * 64),
+            play=search_benchmark_experiment.play,
+            arms=(search.RAW, custom),
+            panel="screen",
+            pass_id="initial-top2",
+        ),
+        (0.02, 0.49),
+        strict=True,
+    ):
+        with evaluating(
+            job.tournament, experiment="test", directory=root, run=job.tournament.name
+        ) as run:
+            for match in run.matches:
+                run.store(
+                    match,
+                    stored_result(
+                        seconds, execution={"placement": "local", "threads": 1}
+                    ),
+                )
+    raw, candidate = sorted(
+        path.name for path in (root / "test").iterdir() if path.is_dir()
     )
+    (root / "run.json").write_text(
+        RunRecord(
+            id="test/group",
+            experiment="test",
+            kind="evaluation",
+            members=(f"test/{raw}", f"test/{candidate}"),
+        ).model_dump_json()
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "search_ladder",
+            "calibrate",
+            "--experiment",
+            "test",
+            "--input",
+            str(tmp_path),
+            "--run",
+            "group",
+            "--comparison",
+            "top2_flat",
+            "--target",
+            "0.5",
+        ],
+    )
+    search_ladder.main()
+    result = json.loads(capsys.readouterr().out)
+    assert result["raw_seconds"] == pytest.approx(0.02)
     assert result["closest_budget"] == 32
     assert result["closest_mean_seconds"] == pytest.approx(0.49)
     assert result["next_budget"] is None
+
+    stage = search_ladder.Stage(
+        comparisons=(
+            search_ladder.Comparison(name="top2", candidate=custom, target_seconds=0.5),
+        )
+    )
+    report = search_ladder.summarize("test", "group", tmp_path, stage)
+    assert "top2_flat vs raw (top2)" in report and "raw vs raw" in report
+    assert "Not yet held" not in report
+    # If only the custom arm exists, calibration explicitly names the missing raw screen.
+    shutil.rmtree(root / "test" / raw)
+    with pytest.raises(ValueError, match="needs a raw vs raw screen"):
+        search_ladder.main()
+
+
+@pytest.mark.parametrize("changed", ["placement", "threads"])
+def test_calibration_rejects_a_different_execution_series(
+    changed: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    deals = tuple(
+        search.DealResult(
+            d.seed, score=0.5, pools=(d.first, d.second), times=((0.1,), (0.02,))
+        )
+        for d in map(search_ladder.held_out_deal, search.SCREEN)
+    )
+    raw = measured("raw", deals, candidate=search.RAW)
+    flat = measured("flat", deals)
+
+    def configured(row, **execution):
+        return replace(
+            row,
+            run=replace(
+                row.run,
+                environment=Environment(
+                    name="test",
+                    files="0" * 64,
+                    config={"execution": execution},
+                ),
+            ),
+        )
+
+    conditions = {"placement": "colab-g4-s8", "threads": 1}
+    other = {**conditions, changed: "colab-l4-4x-s2" if changed == "placement" else 8}
+    monkeypatch.setattr(
+        search_ladder,
+        "held_comparisons",
+        lambda *_: (
+            [configured(raw, **other), configured(flat, **conditions)],
+            [],
+        ),
+    )
+    with pytest.raises(ValueError, match="same screen execution settings"):
+        search_ladder.calibrate("test", [("held", None)], tmp_path, "flat", 0.5)
+
+
+def test_named_retry_checks_worker_threads_and_etude_allocation(tmp_path: Path) -> None:
+    from etude.eval.query import statsdb
+    from etude.eval.tournament import evaluating
+
+    (job,) = search.search_eval_jobs(
+        deployment=search_ladder.W64_DEPLOYMENT,
+        environment=Environment(name="test", files="0" * 64),
+        play=search_benchmark_experiment.play,
+        arms=(search_ladder.FLAT,),
+        panel="screen",
+        positions=(192, 193),
+    )
+    with evaluating(
+        job.tournament, experiment="test", directory=tmp_path, run="held"
+    ) as held:
+        first, second = held.matches
+        with pytest.raises(EtudeError, match="leg deadline"):
+            held.fail(first, TimeoutError("leg deadline at revision 17"))
+        common = {"placement": "colab-g4-s8", "threads": 1, "attempt": "lease-a"}
+        inference = {**INFERENCE, "device": "cuda"}
+        held.store(second, stored_result(0.49, inference=inference, execution=common))
+
+    for name, attempt, threads, found_inference in (
+        ("wrong-lease", "lease-l4", 1, inference),
+        ("wrong-threads", "lease-b", 8, inference),
+        ("missing-inference", "lease-b", 1, None),
+        ("good-retry", "lease-b", 1, inference),
+    ):
+        with evaluating(
+            job.tournament,
+            experiment="test",
+            directory=tmp_path,
+            matches=[first],
+            run=name,
+        ) as retry:
+            retry.store(
+                first,
+                stored_result(
+                    0.49,
+                    inference=found_inference,
+                    reason="renamed by delegate",
+                    skipped=True,
+                    execution={**common, "threads": threads, "attempt": attempt},
+                ),
+            )
+    leases = {
+        ("test/original", "lease-a"): "colab-g4-s8",
+        ("test/l4", "lease-l4"): "colab-l4-4x-s2",
+        ("test/g4", "lease-b"): "colab-g4-s8",
+    }
+    launches = {
+        "held": "test/original",
+        "wrong-lease": "test/l4",
+        **dict.fromkeys(
+            ("wrong-threads", "missing-inference", "good-retry"), "test/g4"
+        ),
+    }
+    manifest = TournamentRun.model_validate_json(
+        (tmp_path / "test" / "held" / "tournament.json").read_bytes()
+    )
+    invalid = ("wrong-lease", "wrong-threads", "missing-inference")
+    with statsdb("test", tmp_path) as db:
+        rejected = search.search_results(
+            db,
+            "held",
+            manifest,
+            invalid,
+            allocations=leases,
+            launches=launches,
+        )
+        failure = next(deal for deal in rejected.deals if deal.score is None)
+        assert all(
+            reason in failure.missing
+            for reason in (
+                "leg deadline at revision 17",
+                "Etude allocation colab-l4-4x-s2",
+                "worker placement or native threads",
+                "missing or incompatible worker inference",
+            )
+        )
+        verified = search.search_results(
+            db,
+            "held",
+            manifest,
+            (*invalid, "good-retry"),
+            allocations=leases,
+            launches=launches,
+        )
+    assert verified.timing_fingerprint
+    recovered = next(deal for deal in verified.deals if deal.run == "good-retry")
+    assert "leg deadline at revision 17" in recovered.original_failure
+    assert recovered.work.skips == 4
+
+
+def test_historical_deal_retains_unverified_placement_and_suffix_skips(
+    tmp_path: Path,
+) -> None:
+    from etude.eval.query import statsdb
+    from etude.eval.tournament import evaluating
+
+    (job,) = search.search_eval_jobs(
+        deployment=search_ladder.W64_DEPLOYMENT,
+        environment=Environment(name="test", files="0" * 64),
+        play=search_benchmark_experiment.play,
+        arms=(search_ladder.FLAT,),
+        panel="screen",
+        positions=(192,),
+    )
+    tournament = job.tournament.model_copy(
+        update={
+            "environment": Environment(
+                name="test",
+                files="0" * 64,
+                config={
+                    "execution": {
+                        "device": "cuda",
+                        "precision": "float32",
+                        "workers": 1,
+                    },
+                },
+            ),
+        }
+    )
+    with evaluating(
+        tournament, experiment="test", directory=tmp_path, run="legacy"
+    ) as run:
+        run.store(run.matches[0], stored_result(0.1048, reason="floor-skip"))
+    manifest = TournamentRun.model_validate_json(
+        (tmp_path / "test" / "legacy" / "tournament.json").read_bytes()
+    )
+    with statsdb("test", tmp_path) as db:
+        result = search.search_results(db, "legacy", manifest)
+    (deal,) = result.deals
+    assert deal.score == 0.5 and deal.work.skips == 4
+    assert result.timing_fingerprint is None
+    report = search_ladder.summarize("test", "legacy", tmp_path)
+    assert "placement unverified (historical evidence)" in report
+    assert "0.1048 / 0.1048 / 0.1048" in report
 
 
 def test_probe_and_reserve_have_explicit_deal_indices() -> None:
@@ -509,7 +870,13 @@ def test_search_retains_same_native_prefix_in_root_and_simulation(
 
     # Compare native packed actions on both algorithms' first interior ply.
     forwards = []
+    vectors = []
     forward = search.DecisionContext.forward
+    native_vector = managym.VectorEnv
+
+    def vector(count: int, **options: object) -> managym.VectorEnv:
+        vectors.append((count, options["threads"]))
+        return native_vector(count, **options)
 
     def trace(
         self: search.DecisionContext, batch: managym.ObservationBatch
@@ -519,9 +886,12 @@ def test_search_retains_same_native_prefix_in_root_and_simulation(
         return forward(self, batch)
 
     monkeypatch.setattr(search.DecisionContext, "forward", trace)
+    monkeypatch.setattr(managym, "VectorEnv", vector)
     flat = search.flat_mirror_choice(
         ctx, search.SearchArm(algorithm="flat_mirror", budget=2, params={"depth": 2})
     )
+    assert vectors and all(count > 1 and threads == 1 for count, threads in vectors)
+    vectors.clear()
     flat_first = forwards[0]
     forwards.clear()
     tree = search.mirror_tree_choice(
@@ -530,7 +900,75 @@ def test_search_retains_same_native_prefix_in_root_and_simulation(
             algorithm="mirror_tree", budget=6, params={"depth": 2, "worlds": 1}
         ),
     )
+    assert vectors and all(count > 1 and threads == 1 for count, threads in vectors)
     assert flat_first == forwards[0]
     assert flat_first[0] == [cap, cap]
     assert flat.truncated_decisions >= 2 and tree.truncated_decisions >= 2
     assert 0 <= flat.action < cap and 0 <= tree.action < cap
+
+    vectors.clear()
+    from managym.search import Root
+
+    (delegated,) = ctx.rollout_values(
+        [Root.from_physical_worlds(ctx.actor, [world], [0, 1])],
+        depth=1,
+    )
+    assert delegated.commands.tolist() == [[1, 1]]
+    assert vectors == [(2, 1)]
+
+
+@pytest.mark.parametrize(("leg_elapsed", "limit"), [(1.0, "choice"), (3550.0, "leg")])
+def test_search_deadline_names_binding_clock(
+    checkpoint: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    leg_elapsed: float,
+    limit: str,
+) -> None:
+    from experiments.eval_throughput import checkpoint_ref
+    from manabot.policy.game_input import game_input
+
+    pin = checkpoint_ref(checkpoint, "test")
+    resident = resident_policies("cpu").forward(pin, "float32")
+    space = require_search_space(resident.inputs.space)
+    deployment = search.SearchDeployment("test", pin, "float32", "cpu")
+    (job,) = search.search_eval_jobs(
+        deployment=deployment,
+        environment=Environment(name="test", files="0" * 64),
+        play=search_benchmark_experiment.play,
+        arms=(search.RAW,),
+        panel="screen",
+        positions=(192,),
+    )
+    (match,) = job.tournament.seatings[0].matches()
+    spec = replace(
+        search_ladder.smoke_pairing(search.SearchDeal.model_validate(match.config)),
+        game_seconds=3600,
+    )
+    settings = game_input(space, seat_mana=True).settings
+    leg = next(iter(pairing_legs(match, spec, dict.fromkeys(PARTICIPANTS, settings))))
+    readings = iter((0.0, leg_elapsed, leg_elapsed, leg_elapsed + 121.0))
+    monkeypatch.setattr(search, "perf_counter", lambda: next(readings))
+
+    def late(ctx: search.DecisionContext, arm: search.SearchArm) -> search.SearchChoice:
+        ctx.check_deadline()
+        raise AssertionError("expected the deadline to bind")
+
+    seconds = 120 if limit == "choice" else 3600
+    with pytest.raises(
+        TimeoutError,
+        match=(
+            rf"{limit} deadline \({seconds} s\) exceeded at revision \d+, "
+            rf"arm \w+ \(raw\), choice elapsed 121\.000 s, leg elapsed {leg_elapsed + 121:.3f} s"
+        ),
+    ):
+        search.play_search_leg(
+            spec,
+            leg,
+            dict.fromkeys(PARTICIPANTS, (late, search.RAW)),
+            None,
+            resident.active,
+            space,
+            tmp_path / "deadline.jsonl",
+            threads=1,
+        )

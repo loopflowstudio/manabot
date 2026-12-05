@@ -3,21 +3,17 @@
 How much does flat mirror search gain as decision time increases, and does a
 mirror tree improve on it at the same time budget? The earlier
 [MTG-183 study](search-mirror.md) found diminishing returns from additional
-world draws. For each of the two TLA deployments, the prediction is that flat
-mirror at 2.0 s will score at least five percentage points higher against raw
-than flat mirror at 0.1 s. A second prediction is that the mirror tree will
-score at least 55% in its direct 0.5 s duel with flat mirror. A paired 95%
-interval entirely below the corresponding threshold rules out that predicted
-gain on the panel. An interval spanning the threshold leaves the prediction
-unresolved. The cumulative Etude rental cap is **USD 20** for probes,
+world draws. Measure the gain against raw and compare flat and tree both
+head-to-head and against raw at matched time. Choose a default from the
+observed effect, uncertainty and cost. The cumulative Etude rental cap is **USD 20** for probes,
 calibration, confirmation, and retries.
 
 ## Deployments
 
-| Deployment | Frozen raw checkpoint | Inference | Placement |
-| --- | --- | --- | --- |
-| w64 | `tla_trophies_floor/tau-x2@40902`, update 1,000 | float32, compact CUDA | Shared Colab L4 |
-| w384l8 | `tla_fdn_champion/w384l8@65501`, update 800 | bf16, compact CUDA | Shared Colab L4 |
+| Deployment | Frozen raw checkpoint | Inference |
+| --- | --- | --- |
+| w64 | `tla_trophies_floor/tau-x2@40902`, update 1,000 | float32, compact CUDA |
+| w384l8 | `tla_fdn_champion/w384l8@65501`, update 800 | bf16, compact CUDA |
 
 The curves describe two deployments. Checkpoint, training seed, update and
 precision vary together. Changing search also changes
@@ -28,8 +24,9 @@ spends its decision budget.
 ## Method
 
 Calibrate integer budgets on 16 open-deck TLA deals (indices 192–207), using
-the raw decision time as the intercept. Keep worker count, placement, backend,
-precision, and layout fixed from calibration through confirmation. Freeze the
+the raw-vs-raw decision time as the intercept. Keep worker count, placement
+class, native search threads, backend, precision, and layout fixed from
+calibration through confirmation. Freeze the
 closest measured budget for each arm before confirming on fresh deals
 208–271. Each deal crosses both decks with both seats. Each deployment also
 seats raw against the versioned trophy heuristic as a strength anchor. Deals
@@ -58,13 +55,23 @@ candidate-to-incumbent mean ratio in the direct duel.
 
 ## Leaderboard
 
+### Shared Colab L4
+
 | Comparison | Target mean decision time | w64 | w384l8 |
 | --- | ---: | --- | --- |
 | Raw vs trophy heuristic | — | Awaiting confirmation | Awaiting confirmation |
-| Flat mirror vs raw | 0.10 s | Awaiting calibration | Awaiting calibration |
+| Flat mirror vs raw | 0.10 s | Flat-32 frozen by mean, 0.1048 s mean / 0.2268 s p95 (tail miss), `evals-dd2becd563ac`. Confirmation pending. | Unfrozen, flat-20 screen incomplete |
 | Flat mirror vs raw | 0.50 s | Awaiting calibration | Awaiting calibration |
 | Flat mirror vs raw | 2.00 s | Awaiting calibration | Awaiting calibration |
 | Mirror tree vs flat mirror | 0.50 s | Awaiting calibration | Awaiting calibration |
+
+### Shared Colab G4
+
+Both widths need a new raw-vs-raw timing baseline, one-worker, one-native-thread
+probe and complete screen. No G4 latencies or scores yet. L4 budgets are starting
+guesses, not G4 calibration evidence.
+
+## L4 run history
 
 The offline implementation exercises the worker, calibration and replay paths
 with a small fixture. On December 5 the live w64 screen resolved all 48

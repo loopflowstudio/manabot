@@ -397,3 +397,17 @@ Settled design lives in the plan's "Design" section. Open for ship-review:
   layout and conformance receipts, including the new FIN receipts. The
   branch added no conformance receipts to supersede. The held L4 series
   still belongs to its original scorer.
+
+- **Timing provenance (reversible).** Set placement to the Etude on-demand
+  or pool name, not the individual lease. The worker records its attempt
+  beside native threads and inference. The reader joins the attempt to the
+  launcher's retained assignment. Restore historical latencies as labeled
+  evidence only. The pinned SDK can read the blocks, but the current launcher
+  needs the Etude 0.5.3 overlay to verify an allocation. Do not guess a class
+  from a CUDA result when that launcher evidence is missing.
+
+- **Reuse the synced engine build (reversible).** The old local extension
+  predates `combat_damage_source`. Use the existing CPython 3.13 extension
+  from the matching `manabot.fra-and-vow-training` engine source for focused
+  tests only. The fresh native rebuild, worker discovery and full diff
+  verifier remain with CI.
