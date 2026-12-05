@@ -1,83 +1,91 @@
-<h1>MTG-732 concept review: the built plan</h1>
+<h1>MTG-763 concept review: the plan</h1>
 
-<p>Area: how a standing TLA trial decides which checkpoint plays which opponent on which deals, in <code>manabot/eval/tla_control.py</code>. One researcher's laptop declares the trial and reads endpoints from it; rented Etude workers play the tournaments the same declaration schedules. Reviewed at <code>2a5bb0d6a7</code>, the first pass with code.</p>
+<p>Area: how managym tracks a prepared permanent and the spell copy it keeps in exile, across phasing. It serves one engine process stepping games for training, search and Academy; every reader (legal actions, observations, Scene, state-based actions) sees the same <code>Game</code>. Reviewed at <code>a570975686</code>, before any code.</p>
 
-<p><strong>Verdict: advance.</strong> The code now has the concepts the plan review asked for, each once. All five review targets hold. Four below-bar notes wait for ship-review; none needs a person.</p>
+<p><strong>Result:</strong> the plan's central split is right and stays. Three parts of it were changed in <code>.lf/scratch/plan.md</code>: where phasing in is hooked, how many places enforce "no copy while phased out", and the rule number it cites. Nothing needs a person before implementation.</p>
 
 <h2>Domain versus code</h2>
 
 <table>
-<thead><tr><th>Domain concept</th><th>Before this pass</th><th>At HEAD</th><th>Match</th></tr></thead>
+<thead><tr><th>Domain concept</th><th>Code today</th><th>Plan after this review</th><th>Match</th></tr></thead>
 <tbody>
-<tr><td>A comparison: one saved checkpoint against one opponent on a set of deals, in one family</td><td>Implicit in each <code>job(...)</code> call</td><td><code>Comparison</code>, four fields, none nullable</td><td>Yes</td></tr>
-<tr><td>An endpoint: the row a researcher cites for one declared seed and one control run</td><td>Chosen a second time by <code>seed_endpoint</code>; deals recovered by <code>assemble().resolve()</code> and a checkpoint-key join</td><td><code>Endpoint</code>, pointing at the same <code>Comparison</code> object the scheduler plays, or giving <code>missing</code></td><td>Yes</td></tr>
-<tr><td>The deal set a pair plays</td><td>Only as tournament slices</td><td>The whole set on the <code>Comparison</code>; <code>comparison_jobs</code> alone cuts at <code>DEALS</code></td><td>Yes, with one exception (note 1)</td></tr>
-<tr><td>A tournament: Etude's packing of comparisons sharing an opponent and a deal slice</td><td>Built beside the selection logic, twice</td><td>One projection, <code>comparison_jobs(plan)</code></td><td>Yes</td></tr>
-<tr><td>A delivery: which run supplied a deal's result</td><td><code>read_endpoint_deals</code></td><td>Unchanged; <code>endpoint_results</code> takes no run name</td><td>Yes</td></tr>
+<tr><td>The permanent is prepared (a designation that lasts until its copy is cast, it is unprepared, or it leaves)</td><td>No state of its own. "Prepared" means <code>prepared_copy(source).is_some()</code></td><td>A <code>Modification::Prepared</code> record on the permanent, read by <code>is_prepared</code></td><td>Yes</td></tr>
+<tr><td>The copy of its prepare spell in exile</td><td>A <code>SpellCopy</code> in exile with a <code>PlayKeyword::Prepared</code> grant naming the permanent</td><td>Unchanged. The grant links copy to permanent and no longer answers "is it prepared"</td><td>Yes</td></tr>
+<tr><td>Phasing out: the copy goes, the designation stays</td><td>Nothing happens; the old copy stays castable-looking in exile</td><td><code>record_continuous</code> removes the copy beside the existing leave-combat step</td><td>Yes</td></tr>
+<tr><td>Phasing in: the controller makes a new copy from the current prepare spell</td><td>Nothing happens</td><td><code>phase_in</code> makes it, after control is refreshed</td><td>Yes, after fix 1</td></tr>
+<tr><td>Phased out is a status that ends only by phasing in</td><td><code>Modification::PhasedOut</code> record; its own doc says phasing in ends it. Six tests give it a duration anyway</td><td>Unchanged</td><td>Partly (note 5)</td></tr>
 </tbody>
 </table>
 
-<h2>Review targets</h2>
+<p>The reference engines agree on the split. XMage keeps <code>prepared</code> and <code>preparedSpellCopyId</code> as two fields and calls <code>removePreparedCopy</code> in <code>phaseOut</code> and <code>createPreparedCopy</code> in <code>phaseIn</code>. Phase keeps <code>prepared</code> on the object through phasing and lets the next state-based check remove the copy. Forge stores the designation as an effect object that remembers the copy; its phasing path was not read.</p>
 
-<table>
-<thead><tr><th>Target</th><th>Status</th><th>Evidence</th></tr></thead>
-<tbody>
-<tr><td>1. <code>Comparison</code> is always playable; <code>Endpoint</code> is the declared row; the three boundaries are told apart</td><td>Met</td><td>Types below. <code>test_plan_distinguishes_final_save_shared_update_and_active_time</code> pins final save 800, shared update 400 and active-time 300 as three different checkpoints of one run.</td></tr>
-<tr><td>2. The heuristic stays symbolic until the job projection; that projection alone cuts base from top-up</td><td>Met</td><td><code>plan_comparisons</code> runs with <code>corpus_input</code>, <code>trophy_environment</code>, <code>trophy_heuristic</code> and <code>statsdb</code> patched to fail. The cut is one branch in <code>comparison_jobs</code>.</td></tr>
-<tr><td>3. Ordered <code>EvalJob</code> equality against the pass base</td><td>Met, reproduced</td><td>Re-run independently in this review: the module at <code>1bf486baab</code> loaded beside HEAD, 36 fixture states (two presets, three cohorts, both seed orders, three speeds, running and finished, a checkpointless line), 385 jobs, lists equal.</td></tr>
-<tr><td>4. Endpoint matches equal the jobs' resolved matches; the readout builds no jobs</td><td>Met</td><td><code>test_comparison_plan_projects_the_same_pairs_to_jobs_and_reports</code> compares key and contents over six preset and cohort cells. <code>assemble</code> is no longer imported.</td></tr>
-<tr><td>5. Public API, environment identity, report declarations, evidence and docs unchanged</td><td>Met</td><td>The diff touches one internal module and two test files. <code>docs/experiments.md</code> calls <code>endpoint_results</code> with the same arguments.</td></tr>
-</tbody>
-</table>
+<p>Holding the designation as a record instead of a <code>Permanent</code> field differs from XMage and Phase and is the right call here: the record reaches observations, learning tokens, LLM text and Scene through existing paths, ends on departure through <code>end_effects_on</code>, and leaves the permanent's size and the published layout alone. <code>Saddled</code> and <code>PhasedOut</code> are stored the same way. The new token is an addition, so the pinned pilot is unaffected.</p>
 
-<h2>Biggest mismatch, now closed: the endpoint was picked twice</h2>
+<h2>Biggest mismatch: phasing in had no owner</h2>
+
+<p>The kickoff plan put the remake inside <code>end_effects</code>, the private filter every expiry and every departure runs through, so that a <code>PhasedOut</code> record ending by duration would also remake the copy. No card does that. The only producer is Teferi's Protection, which records <code>Indefinite</code>:</p>
+
+<lf-file path="managym/cards/src/c17.rs" lines="38-43"></lf-file>
+
+<p>Phasing in already has one owner, and it already holds the list the remake needs:</p>
+
+<lf-file path="managym/src/flow/effects.rs" lines="450-493"></lf-file>
 
 <lf-component name="before-after">
 <slot name="before">
-<p>At <code>1bf486baab</code>, the scheduler and the readout each chose the endpoint. The readout then rebuilt every job, resolved its schedule and joined matches back to seeds by checkpoint key.</p>
-<pre><code>candidate_roster(...)        # mode-specific roster
-comparison_jobs(roster, ...) # picks endpoints while building jobs
-seed_endpoint(...)           # picks them again for the readout
-assemble([job.recorded()]).resolve(...)  # reverse join</code></pre>
+<p><strong>Kickoff plan</strong></p>
+<ul>
+<li><code>end_effects</code> collects objects whose <code>PhasedOut</code> record is ending, calls <code>refresh_control()</code>, then <code>recreate_prepared_inset</code> for each.</li>
+<li>The generic record filter now creates zone objects and refreshes control, including when <code>end_effects_on</code> calls it in the middle of a zone move.</li>
+<li><code>phase_in</code> refreshes control a second time afterwards.</li>
+<li><code>grant_player</code> also refuses a prepared grant when the source is phased out or unprepared, and the state-based action reads that.</li>
+<li>Six lifecycle functions.</li>
+</ul>
 </slot>
 <slot name="after">
-<p>At HEAD, one pure function picks; two projections read it.</p>
-<pre><code>plan = plan_comparisons(state, training=, preset=, version=)
-comparison_jobs(plan)        # plan.comparisons -> EvalJob
-planned_matches(endpoint.comparison)  # plan.endpoints -> Match keys</code></pre>
+<p><strong>Plan now (proposed, not built)</strong></p>
+<ul>
+<li><code>phase_in</code>, after its existing <code>refresh_control()</code>: for each object in <code>phasing_in</code>, if <code>is_prepared</code>, <code>create_prepared_copy</code>.</li>
+<li><code>end_effects</code> is untouched.</li>
+<li><code>grant_player</code>, <code>preparation_source</code> and the state-based action are untouched. The copy and its grant are removed at phase-out and at unprepare, so there is nothing for a permission check to refuse.</li>
+<li>One query and four verbs: <code>is_prepared</code>, <code>prepare_inset</code>, <code>unprepare_inset</code>, <code>create_prepared_copy</code>, <code>remove_prepared_copy</code>. This is XMage's shape.</li>
+</ul>
 </slot>
 </lf-component>
-
-<lf-file path="manabot/eval/tla_control.py" lines="169-198"></lf-file>
-
-<p>The readout's projection is five lines, and the test proves it yields the same <code>Match</code> objects Etude resolves from the jobs:</p>
-
-<lf-file path="manabot/eval/tla_control.py" lines="556-561"></lf-file>
 
 <h2>Findings</h2>
 
-<p>All four are below the bar for another pass. They are recorded under <code>## Deferred findings</code> in the plan.</p>
-
-<lf-component name="decision" id="n1" title="1. An off-grid final save records a tournament slice" recommendation="Drop">
-<p><em>Note.</em> A <code>Comparison</code>'s deals are the pair's whole set everywhere except here: a final save off the progress grid gets <code>range(DEALS, ENDPOINT_DEALS)</code>, because that is all the old schedule played for it.</p>
-<lf-file path="manabot/eval/tla_control.py" lines="279-288"></lf-file>
-<p>All four presets in use end on their grid, so the branch is reached only by a synthetic fixture. Changing it would change what such a preset schedules, which is new behavior and not this Task.</p>
+<lf-component name="decision" id="f1" title="1. Hook phasing in at phase_in, not end_effects" recommendation="Fix here">
+<p><em>This work. Applied to the plan.</em> The cost is one case: a test that phases a prepared permanent out with <code>EndOfTurn</code> gets no copy when the record expires. No card and no existing test does this; the new tests phase out with <code>Indefinite</code>.</p>
 </lf-component>
 
-<lf-component name="decision" id="n2" title="2. Endpoint holds two optional fields where exactly one is set" recommendation="Drop">
-<p><em>Note.</em> <code>comparison</code> is set exactly when <code>missing</code> is not; the planner guarantees it, the type does not. <code>EndpointResult</code>, which experiments and the docs already read, has the same shape (<code>candidate</code>, <code>control_pin</code>, <code>missing</code>). A union here would not reach the callers without reshaping that record. Cost if wanted later: about 20 lines plus every reader of <code>EndpointResult.missing</code>.</p>
+<lf-component name="decision" id="f2" title="2. One owner for the copy's existence" recommendation="Fix here">
+<p><em>This work. Applied to the plan.</em> The kickoff plan enforced "a phased-out or unprepared permanent has no copy" three times: immediate removal, a gate in <code>grant_player</code>, and the state-based action reading that gate. The gate also put an effects lookup on every prepared-grant evaluation during legal-action generation. Immediate removal stays; the gate is dropped. The state-based action keeps its present job of removing the copy after its source leaves.</p>
 </lf-component>
 
-<lf-component name="decision" id="n3" title="3. ComparisonPlan.games is an Etude quota" recommendation="Drop">
-<p><em>Note.</em> <code>games</code> exists because Etude divides a slot's games across every line of the job and role. It is a scheduling fact that only <code>comparison_jobs</code> reads. It stays in the plan because it is derived from the same admitted lines and scope check, and moving it would pass <code>state</code> to the projection again.</p>
+<lf-component name="decision" id="f3" title="3. The rule number is probably 722.3, not 723.3" recommendation="Fix here">
+<p><em>This work. Plan and questions now say 722.3, with a check required.</em> XMage (<code>PermanentImpl.setPrepared</code>, "Rule 722.3a", "Rule 722.3c") and Phase (<code>prepared_linked_copy_sba.rs</code>, "CR 722.3c") both cite 722.3. This engine cites 723.1 for ending the turn:</p>
+<lf-file path="managym/state/src/ability.rs" lines="2866-2868"></lf-file>
+<p>I did not read the rules text itself. The implement pass confirms the number before it writes a citation into code or docs.</p>
 </lf-component>
 
-<lf-component name="decision" id="n4" title="4. TimeComparison keeps an endpoint flag" recommendation="Drop">
-<p><em>Note.</em> <code>time_comparisons</code> still returns its own record with <code>endpoint: bool</code>. There it means one thing, the save nearest the time overlap, and <code>plan_comparisons</code> turns it into a deal range straight away. Its tests call it directly. Unchanged by the diff.</p>
+<lf-component name="decision" id="f4" title="4. docs/engine.md still describes prepared as a link" recommendation="Fix here">
+<p><em>This work. Added to the plan.</em> The guide says "a creature with a prepare spell and no linked copy gains one" and that the FRA upkeep triggers "check the link". After this change a phased-in prepared permanent whose current values have no prepare spell is prepared with no copy, so those sentences would be wrong.</p>
+<lf-file path="docs/engine.md" lines="2685-2700"></lf-file>
 </lf-component>
 
-<p>Carried from the plan review and still true: <code>EndpointResult.deals</code> is now in deal order (1, 2, 3) where it was in seating-name order (1, 10, 100). The test that reads <code>deals[1]</code> passes unedited, and no experiment reads positions.</p>
+<lf-component name="decision" id="f5" title="5. A phase-out with a duration exists only in tests" recommendation="File Task">
+<p><em>Separate outcome, small: six test edits and one <code>debug_assert!</code>.</em> <code>sba.rs</code>, <code>statics.rs</code>, <code>functioning_abilities.rs</code>, <code>state_edit/tests.rs</code> and the <code>vow</code> and <code>c17</code> card tests phase a permanent out with <code>EndOfTurn</code> or <code>UntilYourNextTurn</code>. A record that expires that way phases the permanent in without going through <code>phase_in</code>, so it skips whatever phasing in owns, now including the remake. This diff does not edit that mechanism; it is recorded under <code>## Deferred findings</code>.</p>
+</lf-component>
+
+<h2>Notes</h2>
+
+<ul>
+<li><strong>Cast rollback.</strong> The plan unprepares in <code>push_spell_to_stack</code> and relies on an abandoned cast restoring the record. I did not trace the abort path. The plan now carries a test for it, to be dropped with a stated reason if no abort is reachable after the push.</li>
+<li><strong>Immediate removal versus the next state-based check.</strong> XMage removes the copy at phase-out, Phase at the next check. No player acts between Teferi's Protection resolving and that check, so the choice is not observable; immediate removal also clears the grant.</li>
+<li><strong>Two readings of one fact while phased in.</strong> A viewer sees both the <code>Prepared</code> record on the permanent and the exiled copy with its edge to the permanent. They are two domain things, and the record is the only signal while the permanent is phased out, so both stay.</li>
+</ul>
 
 <h2>Open questions</h2>
 
-<p>None. <code>manabot.eval.tla_control</code> is internal, match keys and tournament names are unchanged, and no stored evidence is rewritten. Full CI is deferred to the PR.</p>
+<p>None that block. The rule number (finding 3) is the one item a person may already know the answer to.</p>

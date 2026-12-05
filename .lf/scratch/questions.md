@@ -9,14 +9,18 @@ Headless kickoff choices (reversible):
      - `Permanent.prepared: bool`: would require either breaking v11 permanent columns / `FactKind` category size + published `managym.Permanent` API or leaving phased-out prepared designations unobservable in policy input and Scene.
      - Side table on `CastPermissions`: would leave phased-out prepared designations unobservable and duplicate departure cleanup and interchangeability logic.
 
-2. **Remove the exiled prepared copy immediately on phase-out in `record_continuous`, backed by `grant_player` / SBA.**
-   - Matches `unprepare_inset` (immediate removal) and `remove_permanent_from_combat` in `record_continuous`, so immediate post-phase-out inspection sees zero exiled copies without waiting for a priority round while SBA (`sba.rs:365`) independently enforces the same invariant via `preparation_source`.
-   - Alternative passed over: SBA-only cleanup, which would leave the copy in exile until the next SBA check and leave stale grants across phase-out.
+2. **Remove the exiled prepared copy immediately on phase-out in `record_continuous`; the lifecycle verbs alone own the copy.**
+   - Matches `remove_permanent_from_combat` in `record_continuous` and XMage's `phaseOut`. Phase removes it at the next state-based check instead; no player acts in between, so the two are indistinguishable here.
+   - Concept review dropped the planned `grant_player` gate: with the copy and its grant removed at phase-out and at unprepare, a permission-time check would guard a state that cannot exist.
 
-3. **Handle prepared inset recreation in `end_effects` whenever any `Modification::PhasedOut` record ends on a live permanent, after `refresh_control()`.**
-   - Unifies `phase_in` (CR 702.26a) with any duration-bounded `PhasedOut` expiry (`EndOfTurn` in tests, or future source-bound phasing effects) behind one path and guarantees the recreated copy uses the permanent's current controller.
-   - Alternative passed over: hooking only `Game::phase_in`, which would miss non-`Indefinite` `PhasedOut` expiry.
+3. **Remake the copy in `Game::phase_in`, after `refresh_control()`.**
+   - `phase_in` already computes the permanents phasing in, and XMage and Phase both hook the phase-in operation itself.
+   - Concept review replaced the kickoff choice of hooking `end_effects`. That hook existed to cover a `PhasedOut` record expiring by duration, which no card produces (six tests use it as a shortcut), and it would have made the generic record filter refresh control and create objects, including when it runs inside a zone move.
+   - Consequence: a test that phases a prepared permanent out with `EndOfTurn` gets no copy back when the record expires. Tests here use `Indefinite`.
 
-4. **Phasing in while copying an object with no prepare spell creates no copy and leaves the prepared designation intact (CR 723.3).**
-   - CR 723.3 removes the prepared designation only on casting the associated copy, `Effect::Unprepare`, or leaving the battlefield. If the permanent has no `InsetSpell::Prepared` at phase-in, `create_prepared_copy` simply does nothing.
+4. **Phasing in while copying an object with no prepare spell creates no copy and leaves the prepared designation intact (CR 722.3).**
+   - CR 722.3 removes the prepared designation only on casting the associated copy, `Effect::Unprepare`, or leaving the battlefield. If the permanent has no `InsetSpell::Prepared` at phase-in, `create_prepared_copy` simply does nothing.
    - Alternative passed over: clearing `Modification::Prepared` when phasing in without an inset.
+
+5. **Rule numbers: cite CR 722.3, pending a check of the rules text.**
+   - Kickoff wrote 723.3. XMage and Phase both cite 722.3a-c for the prepared designation, and this engine already cites 723.1 for ending the turn. Confirm against the Comprehensive Rules before a citation lands in code or docs.
