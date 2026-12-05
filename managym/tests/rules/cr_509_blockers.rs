@@ -147,10 +147,11 @@ fn cr_509_3f_recoloring_a_blocker_does_not_retroactively_trigger() {
                 }),
             },
             intervening_if: None,
-            effects: vec![Effect::at_end_of_combat(
+            program: vec![Effect::at_end_of_combat(
                 ObjectSelector::Triggering,
                 vec![Effect::destroy(ObjectSelector::Remembered)],
-            )],
+            )]
+            .into(),
         },
     );
     clear_summoning_sickness(&mut s, bear);
@@ -225,7 +226,7 @@ fn cr_509_3_becomes_blocked_distinguishes_plain_and_per_blocker_triggers() {
                     by,
                 },
                 intervening_if: None,
-                effects: vec![Effect::gain_life(1)],
+                program: vec![Effect::gain_life(1)].into(),
             },
         );
         s.advance_to_step(StepKind::DeclareAttackers);
@@ -276,7 +277,7 @@ fn cr_509_3_blocks_distinguishes_plain_and_per_attacker_triggers() {
                     attacker: predicate,
                 },
                 intervening_if: None,
-                effects: vec![Effect::gain_life(1)],
+                program: vec![Effect::gain_life(1)].into(),
             },
         );
         s.advance_to_step(StepKind::DeclareAttackers);
@@ -338,7 +339,7 @@ fn effect_block_fixture() -> (Scenario, [PermanentId; 2], PermanentId) {
     .map(|condition| Ability::Triggered {
         condition,
         intervening_if: None,
-        effects: vec![Effect::gain_life(1)],
+        program: vec![Effect::gain_life(1)].into(),
     })
     .collect();
 
@@ -594,7 +595,7 @@ fn cr_509_effect_block_trigger_resolves_on_counterpart_and_chosen_target() {
             by: Some(CardPredicate::creature()),
         },
         intervening_if: None,
-        effects: vec![Effect::TargetClause {
+        program: vec![Effect::TargetClause {
             requirement: TargetRequirement::one(spec.clone()),
             effects: vec![
                 Effect::exile(ObjectSelector::Triggering),
@@ -605,7 +606,8 @@ fn cr_509_effect_block_trigger_resolves_on_counterpart_and_chosen_target() {
                 },
                 Effect::put_counters(ObjectSelector::Target(spec), CounterKind::PlusOnePlusOne, 1),
             ],
-        }],
+        }]
+        .into(),
     }];
     let blocker_card = card_of(&s, blocker);
     s.decline_block();

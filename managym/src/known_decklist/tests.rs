@@ -426,7 +426,7 @@ fn known_decklist_keeps_a_printing_after_its_capture_expires() {
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::ThisTurn,
             remember: Some(ObjectSelector::Moved),
-            effects: vec![Effect::exile(ObjectSelector::Remembered)],
+            program: vec![Effect::exile(ObjectSelector::Remembered)].into(),
         }],
     );
     frame.bind_source(Some(source), Some(source));
@@ -499,7 +499,7 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::Never,
                 remember: Some(ObjectSelector::Moved),
-                effects: vec![Effect::exile(ObjectSelector::Remembered)],
+                program: vec![Effect::exile(ObjectSelector::Remembered)].into(),
             }],
         );
         frame.bind_source(Some(source), Some(source));

@@ -353,12 +353,19 @@ across suspended decisions (CR 608.2b). All target selectors (`Target`,
 `Targets`, `ClauseTarget`, `AllTargets`) read those retained legal slots without
 falling back to the source, triggering context, or another clause; live
 presence checks separately prevent following departed objects (CR 400.7).
-A trigger's controller chooses its modes before their targets as it goes on
-the stack, including for inherited and delayed abilities. The stack shows
-the chosen modes. An intervening "if" must hold both when the ability
-triggers and when it resolves (CR 603.4). When a trigger needs an explicit
-program in the observation, it includes that condition during placement,
-on the stack, and in a suspended resolution.
+A trigger's controller chooses modes from its `TriggerProgram` before
+choosing targets during placement (CR 700.2b). The stack shows the chosen
+modes. An intervening "if" must hold when the ability fires and again when
+it starts resolving (CR 603.4). Observations project the condition and
+program together as a `TriggerRuleBody`. A suspended resolution shows its
+selected effects, and the trigger stays on the stack until it finishes.
+
+An inherited trigger keeps its source, donor definition and ability slot
+through placement, copying and resolution. Per-turn counts use the source
+incarnation, printed face or acquired grant, and slot. See the
+[resolution contracts](../docs/engine.md#resolution-contracts) for event
+descriptions, once-each-turn uses and departed spell copies.
+
 Mode and target choices, changes of target, and resolution all check
 source-relative restrictions. A power bound reads the live source's
 effective power or its last battlefield power after departure. “Another”
@@ -414,7 +421,7 @@ viewers can see whether a creature died this turn, including a token or a
 land copying a creature. Exile does not count. The fact resets each turn.
 
 Delayed abilities compose event matching, frequency, expiry, captured subjects
-and effects. `CreateDelayedTrigger.event` only matches the event;
+and a `TriggerProgram`. `CreateDelayedTrigger.event` only matches the event;
 `DelayedFrequency::Once` consumes its watcher on the first match, even if the
 occurrence is countered or later does nothing. `EachMatch` keeps waiting until
 `DelayedExpiry::ThisTurn` removes the watcher at cleanup, or `Never` supplies no

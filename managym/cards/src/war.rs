@@ -91,7 +91,7 @@ fn liliana_dreadhorde_general() -> CardDefinition {
                     CardPredicate::creature(),
                 )),
                 intervening_if: None,
-                effects: vec![Effect::draw_cards(1.into())],
+                program: vec![Effect::draw_cards(1.into())].into(),
             }],
             activated_abilities: vec![
                 loyalty(1, vec![Effect::create_tokens("token.zombie_2_2_b", 1)]),
@@ -182,10 +182,11 @@ fn mayhem_devil() -> CardDefinition {
                 condition: TriggerCondition::Sacrificed {
                     subject: TriggerSubject::any(CardPredicate::default()),
                 },
-                effects: vec![Effect::deal_damage(
+                program: vec![Effect::deal_damage(
                     1,
                     ObjectSelector::Target(TargetSpec::any_target()),
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

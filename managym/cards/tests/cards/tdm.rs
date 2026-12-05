@@ -254,13 +254,14 @@ fn countered_omen_keeps_its_cast_profile_for_the_waiting_trigger() {
         Ability::Triggered {
             condition: TriggerCondition::casts(Actor::Opponent, CardPredicate::default()),
             intervening_if: None,
-            effects: vec![Effect::If {
+            program: vec![Effect::If {
                 condition: Condition::TriggeringSpellMatches(CardPredicate::instant_or_sorcery()),
                 then: vec![Effect::GainLife {
                     amount: EffectValue::Fixed(1),
                 }],
                 otherwise: vec![],
-            }],
+            }]
+            .into(),
         },
     );
 

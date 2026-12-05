@@ -40,12 +40,12 @@ fn bakersbane_duo() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::EntersTheBattlefield { subject: managym_state::ability::TriggerSubject::This },
                     intervening_if: None,
-                    effects: vec![Effect::create_tokens("token.food", 1)],
+                    program: vec![Effect::create_tokens("token.food", 1)].into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::Expend(4),
                     intervening_if: None,
-                    effects: vec![Effect::until_end_of_turn(ObjectSelector::This, Modification::pump(1, 1))],
+                    program: vec![Effect::until_end_of_turn(ObjectSelector::This, Modification::pump(1, 1))].into(),
                 },
             ],
             text_box: "When this creature enters, create a Food token.\nWhenever you expend 4, this creature gets +1/+1 until end of turn. (You expend 4 as you spend your fourth total mana to cast spells during a turn.)".into(),
@@ -65,7 +65,7 @@ fn lunar_convocation() -> CardDefinition {
     let end_step = |condition, effect| Ability::Triggered {
         condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
         intervening_if: Some(condition),
-        effects: vec![effect],
+        program: vec![effect].into(),
     };
     CardDefinition {
         key: "blb.lunar_convocation",
@@ -211,10 +211,11 @@ fn bark_knuckle_boxer() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Expend(4),
                 intervening_if: None,
-                effects: vec![Effect::until_end_of_turn(
+                program: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

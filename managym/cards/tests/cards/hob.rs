@@ -8731,11 +8731,12 @@ fn check_wizards_staff_dies_damage(simultaneous: bool) {
         .push(Ability::Triggered {
             condition: TriggerCondition::dies(TriggerSubject::This),
             intervening_if: None,
-            effects: vec![Effect::DealDamageToPlayer {
+            program: vec![Effect::DealDamageToPlayer {
                 by: None,
                 player: PlayerSelector::EachOpponent,
                 amount: ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
-            }],
+            }]
+            .into(),
         });
     s.game_mut().state[host_object]
         .abilities
@@ -8748,11 +8749,12 @@ fn check_wizards_staff_dies_damage(simultaneous: bool) {
                 }),
             },
             intervening_if: None,
-            effects: vec![Effect::put_counters(
+            program: vec![Effect::put_counters(
                 ObjectSelector::This,
                 CounterKind::PlusOnePlusOne,
                 1,
-            )],
+            )]
+            .into(),
         });
     let wipe = simultaneous.then(|| move_to_hand(&mut s, "Day of Judgment"));
     activate(&mut s, staff, 1);

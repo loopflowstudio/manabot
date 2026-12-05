@@ -234,11 +234,12 @@ fn balthier_and_fran() -> CardDefinition {
                     Per::Object,
                 ),
                 intervening_if: Some(Condition::FirstOfTurn(TurnOccurrence::CombatPhase)),
-                effects: vec![Effect::OptionalPayment {
+                program: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::parse("{1}{R}{G}")),
                     if_paid: vec![Effect::AdditionalCombatPhase { attackers: None }],
                     if_declined: Vec::new(),
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -263,7 +264,7 @@ fn yshtola_rhul() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
                 intervening_if: None,
-                effects: vec![
+                program: vec![
                     Effect::exile(ObjectSelector::Target(TargetSpec::creature_you_control())),
                     Effect::return_to_owner(ObjectSelector::Moved, false, None),
                     Effect::If {
@@ -271,7 +272,8 @@ fn yshtola_rhul() -> CardDefinition {
                         then: vec![Effect::AdditionalEndStep],
                         otherwise: Vec::new(),
                     },
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -300,10 +302,11 @@ fn genji_glove() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::attacks(TriggerSubject::Attached, Per::Object),
                 intervening_if: Some(Condition::FirstOfTurn(TurnOccurrence::CombatPhase)),
-                effects: vec![
+                program: vec![
                     Effect::untap(ObjectSelector::Triggering),
                     Effect::AdditionalCombatPhase { attackers: None },
-                ],
+                ]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{3}"))],
             text_box: text_box.into(),
@@ -343,14 +346,15 @@ fn vivi_ornitier() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
                 intervening_if: None,
-                effects: vec![
+                program: vec![
                     Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
                     Effect::DealDamageToPlayer {
                         by: None,
                         player: PlayerSelector::EachOpponent,
                         amount: EffectValue::Fixed(1),
                     },
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -380,7 +384,7 @@ fn cecil() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::SourceDealsDamage,
                 intervening_if: None,
-                effects: vec![
+                program: vec![
                     Effect::LoseLife {
                         player: PlayerSelector::You,
                         amount: EffectValue::TriggeringAmount,
@@ -400,7 +404,8 @@ fn cecil() -> CardDefinition {
                         ],
                         otherwise: vec![],
                     },
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..creature.clone()
@@ -414,7 +419,7 @@ fn cecil() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 intervening_if: None,
-                effects: vec![Effect::until_end_of_turn(
+                program: vec![Effect::until_end_of_turn(
                     ObjectSelector::Each {
                         of: Scope::BATTLEFIELD,
                         predicate: CardPredicate {
@@ -426,7 +431,8 @@ fn cecil() -> CardDefinition {
                         exact_mana_value: None,
                     },
                     Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
-                )],
+                )]
+                .into(),
             }],
             text_box: back_text.into(),
             ..creature
@@ -449,7 +455,7 @@ fn fang() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::OnceEachTurn { condition: Box::new(TriggerCondition::LeavesGraveyard { whose: Actor::You, predicate: CardPredicate::default(), per: Per::Batch }) },
                 intervening_if: None,
-                effects: vec![Effect::draw_cards(EffectValue::Fixed(1)), Effect::LoseLife { player: PlayerSelector::You, amount: EffectValue::Fixed(1) }],
+                program: vec![Effect::draw_cards(EffectValue::Fixed(1)), Effect::LoseLife { player: PlayerSelector::You, amount: EffectValue::Fixed(1) }].into(),
             }],
             text_box: "Whenever one or more cards leave your graveyard, you draw a card and you lose 1 life. This ability triggers only once each turn.\n(Melds with Vanille, Cheerful l'Cie.)".into(),
             ..Default::default()
@@ -481,7 +487,7 @@ fn vanille() -> CardDefinition {
                         subject: TriggerSubject::This,
                     },
                     intervening_if: None,
-                    effects: vec![
+                    program: vec![
                         Effect::MillCards {
                             player: None,
                             count: 2.into(),
@@ -495,14 +501,15 @@ fn vanille() -> CardDefinition {
                             vec![Effect::return_to_hand(ObjectSelector::Selected)],
                             vec![],
                         ),
-                    ],
+                    ]
+                    .into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::beginning_of(TurnStep::FirstMain, Actor::You),
                     intervening_if: Some(Condition::OwnsMeldPair {
                         partner: FANG.into(),
                     }),
-                    effects: vec![Effect::OptionalPayment {
+                    program: vec![Effect::OptionalPayment {
                         cost: PaymentCost::Mana(ManaCost::parse("{3}{B}{G}")),
                         if_paid: vec![
                             Effect::ExileMeldPair {
@@ -514,7 +521,8 @@ fn vanille() -> CardDefinition {
                             },
                         ],
                         if_declined: vec![],
-                    }],
+                    }]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -549,7 +557,7 @@ pub fn ragnarok() -> MeldResultDefinition {
         abilities: vec![Ability::Triggered {
             condition: TriggerCondition::dies(TriggerSubject::This),
             intervening_if: None,
-            effects: vec![
+            program: vec![
                 Effect::TargetClause {
                     requirement: TargetRequirement::one(destroy.clone()),
                     effects: vec![Effect::Destroy {
@@ -563,7 +571,8 @@ pub fn ragnarok() -> MeldResultDefinition {
                         ZoneType::Battlefield,
                     )],
                 },
-            ],
+            ]
+            .into(),
         }],
         text_box: text_box.into(),
         ..Default::default()
@@ -670,11 +679,12 @@ fn sazh_s_chocobo() -> CardDefinition {
                         ..Default::default()
                     }),
                 },
-                effects: vec![Effect::put_counters(
+                program: vec![Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::PlusOnePlusOne,
                     1,
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -722,12 +732,13 @@ fn the_fire_crystal() -> CardDefinition {
                         event: DelayedEvent::EndStep { your_turn: false },
                         frequency: DelayedFrequency::Once,
                         expiry: DelayedExpiry::Never,
-                        effects: vec![Effect::Sacrifice {
+                        program: vec![Effect::Sacrifice {
                             who: PlayerSelector::You,
                             what: ObjectSelector::Remembered,
                             optional: false,
                             exploit: false,
-                        }],
+                        }]
+                        .into(),
                     },
                 ],
                 ..Default::default()
@@ -787,7 +798,7 @@ fn dies_trigger(effects: Vec<Effect>) -> Ability {
     Ability::Triggered {
         condition: TriggerCondition::dies(TriggerSubject::This),
         intervening_if: None,
-        effects,
+        program: effects.into(),
     }
 }
 

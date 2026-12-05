@@ -35,7 +35,7 @@ fn proft_s_eidetic_memory() -> CardDefinition {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                    program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
@@ -44,13 +44,14 @@ fn proft_s_eidetic_memory() -> CardDefinition {
                         TurnCount::CardsDrawn,
                         2,
                     )),
-                    effects: vec![Effect::put_counters(
+                    program: vec![Effect::put_counters(
                         ObjectSelector::Target(TargetSpec::creature_you_control()),
                         CounterKind::PlusOnePlusOne,
                         EffectValue::this_turn_count(PlayerSelector::You, TurnCount::CardsDrawn)
                             .minus(1)
                             .non_negative(),
-                    )],
+                    )]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
