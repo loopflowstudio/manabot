@@ -916,3 +916,26 @@ Keep MTG-660’s plan, QA pages and tour at the active scratch paths.
 The MTG-746 and trajectory-boundary versions remain in main at
 `0bd39f924b` and `ab834416e6`. Keep both additions to the engine QA guide
 and all sets of decisions.
+
+## MTG-660 ship-review (headless)
+
+- Inspected CI run 47475400707 on PR #767 (`142f2748d6`): all Rust, Python,
+  Protocol, Semantic Conformance, Academy, and Integration suites passed except
+  `Engine Budget` (5 expected digest/step-count moves; all timing metrics faster:
+  `bench_steps` +5.1% to 30,176.3/s with 1,250 fewer steps, `bench_search` total
+  −2.6% to 71.979 s, worst reply −4.7% to 1.699 s) and 7 tests in
+  `Integration (experiment)` caused by 92 obsolete empty-combat `Pass priority`
+  entries in `tests/fixtures/current-capacity-w17-smart-payment.json`.
+- Adopted CI run 47475400707 into `managym/perf/baseline.json` and pruned the
+  92 skipped empty-combat passes from
+  `tests/fixtures/current-capacity-w17-smart-payment.json` (commit `c3cc41af09`).
+- Filed combined follow-up Task `412720` in the `engine` wave (pending Linear
+  sync via `lf task sync 412720`) covering both concept-review-2 conformance
+  findings: retiring/reviving `conformance/public_commitment_parity.py` +
+  `scripts/verify-public-commitment-parity` and keeping one current receipt per
+  conformance corpus.
+- Kept settled defaults (`CombatState::attacker_removed`, hash emitting it
+  whenever set at `MATCH_STATE_HASH_VERSION = 42`, Academy stops unchanged) and
+  left minor Academy UI rough edges from QA (`prompt.ts` next-step guess, button
+  truncation, replay divergence counter wording) dropped unless Jack Heart wants
+  to promote any of them. Advanced to delivery.

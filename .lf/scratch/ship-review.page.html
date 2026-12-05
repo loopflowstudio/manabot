@@ -1,191 +1,233 @@
-<h1>MTG-731 ship review: one trajectory boundary representation for learner credit</h1>
+<h1>MTG-660 ship review: skip Declare blockers and Combat damage when nothing attacks (CR 508.8)</h1>
 
-<p><strong>Status.</strong> Built and published in PR #765 against <code>0bd39f924b</code>. Headless ship-review kept the built defaults, filed follow-up Task <code>cee9b5</code> (pending Linear sync via <code>lf task sync cee9b5</code>) for the 0.4.0 public batch-boundary reader, and advanced to delivery. Questions 1 and 2 remain yours to revisit if you want either reversible choice changed.</p>
+<p><strong>Status.</strong> Built, verified in QA, and published in PR #767 against <code>ab834416e6</code>. Headless ship-review diagnosed CI run 47475400707, adopted the paired <code>Engine Budget</code> reference into <code>managym/perf/baseline.json</code>, pruned 92 skipped empty-combat passes from <code>tests/fixtures/current-capacity-w17-smart-payment.json</code> (<code>c3cc41af09</code>), filed follow-up Task <code>412720</code> in the <code>engine</code> wave (pending Linear sync via <code>lf task sync 412720</code>) for conformance corpus hygiene, and advanced to delivery. Questions 1–3 below remain yours if you want any of those choices reversed.</p>
 
 <h2>1. What was built</h2>
 
-<p>Learner credit now resolves same-viewer trajectory endpoints once per rollout into a single internal <code>TrajectoryBoundaries</code> record on <code>BatchTargets</code>, in original <code>[T, E]</code> decision row order. Adding a credit clock, return estimator or trajectory diagnostic no longer requires branching on rectangular column layouts vs packed <code>TrajectorySpan</code> layouts or carrying a second calling convention.</p>
+<p>When a combat phase has no creatures declared as attackers and no creatures put onto the battlefield attacking, <code>managym</code> now jumps straight from <strong>Declare attackers</strong> to <strong>End of combat</strong> (CR 508.8), skipping both <strong>Declare blockers</strong> and <strong>Combat damage</strong> completely—no turn-based actions, no <code>StepStarted</code> events, no triggers, and no priority windows.</p>
 
 <ul>
-  <li><strong>One boundary record across every learner consumer:</strong> scalar GAE (<code>transition_gae</code>), categorical loss/draw/win returns (<code>categorical_lambda_returns</code>), terminal-distance diagnostics (<code>selection_diagnostics</code>), <code>bootstrapped_tail_fraction</code>, snapshot sibling scoring (<code>replace_root_targets</code>), and the offline credit probe (<code>CreditRows</code>) all read <code>TrajectoryBoundaries</code>.</li>
-  <li><strong>No critic forward on complete games:</strong> when <code>boundaries.cuts</code> has no cuts, <code>compute_batch_targets</code> skips <code>bootstrap_predictions</code> (even if <code>next_obs</code> retains an unread reset row) and supplies an empty tensor sized by the learning rule.</li>
-  <li><strong>Smaller production code, unchanged public surface:</strong> 9 Python files under <code>manabot/</code> changed with <code>+239 / -241</code> lines (−2 net). <code>tests/public_api.json</code> is unchanged, <code>RolloutBatch</code> / <code>AdmittedRollout</code> keep their <code>0.3.x</code> contracts, and standalone loops still call <code>rl.transition_gae(rewards, values, ends, next_value, gamma, lam)</code> and <code>rl.categorical_lambda_returns(...)</code> by <code>ends</code>.</li>
-  <li><strong>No engine or security surface touched:</strong> <code>managym/</code> has no diff (no Engine Budget impact), and no auth, credentials, telemetry, untrusted-input or deployment paths changed.</li>
+  <li><strong>Academy and Full control:</strong> Holding a castable instant (such as Opt or Lightning Bolt) with Full control enabled no longer stops in phantom Declare blockers or Combat damage windows during an empty combat. Passing in Declare attackers now lands directly in End of combat, matching the primary button’s “To end of combat” label. Combats with attackers still run blockers, damage, and instant windows unchanged.</li>
+  <li><strong>Training, search, and native trivial-decision skipping (<code>skip_trivial</code>, which auto-takes single-action forced decisions):</strong> Players holding instants no longer receive illegal priority windows in Declare blockers or Combat damage on empty combats, eliminating 1,250 decisions across the 512-game benchmark corpus.</li>
+  <li><strong>Public fact log (<code>PublicFactLog</code>, the engine’s viewer-visible event record for hand-belief models):</strong> Skipping Declare blockers removes the spurious empty <code>BlockersDeclared</code> groups and Declare blockers / Combat damage pass facts on empty combats while keeping <code>AttackersDeclared</code>.</li>
+  <li><strong>Scene policy input (<code>step_after_passes</code>, the predicted next step when both players pass on an empty stack):</strong> During Declare attackers priority with no attackers, <code>step_after_passes</code> now reports <code>COMBAT_END</code> instead of <code>COMBAT_DECLARE_BLOCKERS</code>, matching the step actually entered.</li>
+  <li><strong>CR 508.8 edge cases preserved:</strong> If any creature was declared as an attacker or entered attacking (CR 508.4), Declare blockers and Combat damage still run even if every attacker leaves combat (dies, bounces, phases out, or changes control) during Declare attackers priority. Each additional combat phase (CR 500.8) resets the rule independently.</li>
 </ul>
 
-<p><strong>How to try it:</strong> <code>uv run --no-sync python scripts/public_api.py check &amp;&amp; uv run --no-sync python -m pytest tests/training/test_returns.py tests/training/test_trajectory_boundaries.py tests/training/test_snapshot_rollouts.py tests/eval/test_credit_assignment_probe.py -q</code></p>
+<p><strong>How to try it:</strong> <code>uv run --no-sync python -c 'import managym; g=managym.Env(seed=42); o,_=g.reset([managym.PlayerConfig("Alice",{"Island":20,"Opt":20}),managym.PlayerConfig("Bob",{"Mountain":40})]); o=g.step(0)[0]; o=g.step(0)[0]; c=lambda o,t: g.step(next(i for i,a in enumerate(o.action_space.actions) if a.action_type==t))[0]; o=c(o,managym.ActionEnum.PRIORITY_PLAY_LAND); s=[]; [s.append(str(o.turn.step)) or (o:=c(o,managym.ActionEnum.PRIORITY_PASS_PRIORITY)) for _ in range(5)]; print(" -&gt; ".join(s))'</code></p>
 
 <h3>Real output</h3>
 
-<p>Worked example from <code>manabot/policy/README.md</code> (one packed column: a two-row win followed by a one-row cut):</p>
-<pre>advantages: [[0.625], [0.5], [0.25]]
-returns: [[0.75], [1.0], [0.5]]
-terminal_distances: [[1], [0], [-1]]
-bootstrapped_tail_fraction: 0.5
-public API matches tests/public_api.json</pre>
+<p>Default <code>skip_trivial=True</code> walkthrough holding a castable Opt (<code>docs/engine.md</code>):</p>
+<pre>StepEnum.PrecombatMainStep -&gt; StepEnum.CombatBegin -&gt; StepEnum.CombatDeclareAttackers -&gt; StepEnum.CombatEnd -&gt; StepEnum.PostcombatMainStep</pre>
 
-<p>Paired CPU <code>etude train</code> comparison from QA across all six collection layouts (this branch vs detached merge base <code>879aee0a37</code>, identical native engine, comparing every saved <code>out/policies/*.safetensors</code> tensor and every numeric metric except wall time, RSS and <code>host_load</code>):</p>
-<pre>complete-scalar: 12 policies, 12 identical, max |Δw|=0;       differing metrics: host_load only
-complete-wdl:    12 policies, 12 identical, max |Δw|=0;       differing metrics: host_load only
-quota-one-wdl:   12 policies,  3 identical, max |Δw|=1.19e-07; differing=159 (all float32 rounding)
-quota-both-ppo:   8 policies,  8 identical, max |Δw|=0;       differing metrics: host_load only
-snapshot-wdl:    12 policies, 12 identical, max |Δw|=0;       differing metrics: host_load only
-snapshot-ppo:     8 policies,  8 identical, max |Δw|=0;       differing metrics: host_load only</pre>
+<p>QA browser walkthrough in Academy with Full control on, hero holding four Lightning Bolts against Passive (no attacks):</p>
+<pre>t1 you COMBAT_BEGIN              | To attackers
+t1 you COMBAT_DECLARE_ATTACKERS  | To end of combat
+t1 you COMBAT_END                | To main 2
+t2 opponent COMBAT_BEGIN         | To attackers
+t2 opponent COMBAT_DECLARE_ATTACKERS | To end of combat
+t2 opponent COMBAT_END           | To main 2</pre>
 
-<p>Offline credit probe on the real <code>tla_fdn_champion/w384l8@65501</code> u400 parent (both <code>filter-replay</code> and <code>branch-probe</code> summaries matched the merge base identically), and the QA-repaired shape diagnostics on the documented Torch wrappers:</p>
-<pre>gae 1-D ends         -&gt; ValueError ends must be nonempty [T,E] rows; got (6,)
-gae T=0              -&gt; ValueError ends must be nonempty [T,E] rows; got (0, 3)
-gae wrong next_value -&gt; ValueError transition_gae requires one next value per column of ends [T,E]; got (6, 3) and (4,)
-wdl wrong bootstrap  -&gt; ValueError categorical_lambda_returns requires ends [T,E] and bootstrap [E,3]; got (6, 3) and (2, 3)</pre>
+<lf-component name="before-after">
+  <div slot="before"><p><strong>Before (base engine):</strong> In an empty combat with instants in hand, Declare attackers’ button said “To end of combat”, then play stopped in Declare blockers (“To damage”) and again in Combat damage.</p><img src="qa/660-base-phantom-blockers.png" alt="Base engine stopping in Declare blockers during an empty combat" width="100%"></div>
+  <div slot="after"><p><strong>After (this branch):</strong> Passing Declare attackers lands directly in End of combat, matching the button and CR 508.8.</p><img src="qa/660-empty-end.png" alt="Branch engine advancing directly from Declare attackers to End of combat" width="100%"></div>
+</lf-component>
+
+<p>QA 120-game randomized stress check (60 seeds × both <code>skip_trivial</code> modes with Lightning Bolt and Razor Rings):</p>
+<pre>decisions in blockers/damage with no attacker seen: [] 0
+skip=False attacked=False reached_blk_or_dmg=False turns=2338
+skip=False attacked=True  reached_blk_or_dmg=True  turns=432
+skip=True  attacked=False reached_blk_or_dmg=False turns=2402
+skip=True  attacked=True  reached_blk_or_dmg=False turns=204   # forced passes skipped as before
+skip=True  attacked=True  reached_blk_or_dmg=True  turns=182</pre>
 
 <h2>2. How it works</h2>
 
-<h3>One boundary record and backward wave walk</h3>
+<h3>Remembering a removed attacker in one place</h3>
 
-<p><code>TrajectoryBoundaries</code> validates invariants at construction, freezes its five arrays read-only, and drives both estimators and diagnostics without sorting rows by distance.</p>
+<p><code>CombatState.attack_targets</code> already records every creature declared as an attacker or put onto the battlefield attacking (CR 508.4) and retains rows across death and bounce. The only operation that deletes an attacker row before Declare blockers is <code>CombatState::remove_from_combat</code> (phase-out, control change, or state edit). A single boolean, <code>attacker_removed</code>, captures that loss at its sole write site, and <code>had_attackers()</code> answers CR 508.8 from the rows plus that flag.</p>
 
-<lf-diff path="manabot/policy/returns.py" lines="21-96">
-  <lf-note line="45">Rejects any row that is both terminal and cut, and requires every column's last row to finish at a terminal or cut.</lf-note>
-  <lf-note line="48">Reverse running minimum gives every row's trajectory endpoint in one vectorized pass; reused by terminal_distances and snapshot sibling scoring.</lf-note>
-  <lf-note line="74">Compress pass replaced np.argsort with a direct backward step from np.nonzero(self.last), keeping only active trajectories in each wave.</lf-note>
+<lf-diff path="managym/src/flow/combat.rs">
+  <lf-note line="67">CombatState lives behind Option&lt;Box&lt;CombatState&gt;&gt; on GameState, so this bool adds 0 bytes to inline GameState/Game sizes and resets automatically at each BeginningOfCombat.</lf-note>
+  <lf-note line="110">One derived predicate covers declared attackers, creatures entering attacking (CR 508.4), dead/bounced attackers, and removed attackers (CR 506.4).</lf-note>
+  <lf-note line="136">Only set when an attack_targets row is removed; removing a blocker never flips this flag.</lf-note>
 </lf-diff>
 
-<h3>Single-path host return estimators</h3>
+<h3>One skip predicate for both progression and prediction</h3>
 
-<p>Both host estimators drop their <code>bootstrap_indexes is None</code> branches and <code>bootstrap_cuts</code> helper. Every cut row indexes frozen viewer predictions via <code>_cut_predictions</code>, and categorical cut rows receive the frozen distribution directly.</p>
+<p><code>Game::skipped_step</code> is the single authority for step skipping (combining CR 614.10 replacement skips and CR 508.8 empty-combat skips). Both live turn progression (<code>advance_to_next_step</code>) and Scene’s prediction (<code>step_after_passes</code>) loop over it, so they cannot disagree. In the compress pass, ordinary and skipped advancement unified onto <code>TrackedState::advance_step_from</code> so skipping empty combat steps avoids invalidating derived layer/trigger caches mid-turn.</p>
 
-<lf-diff path="manabot/policy/returns.py" lines="111-219">
-  <lf-note line="138">Scalar GAE overwrites the following value at cut rows from next_value[bootstrap_indexes[cuts]], regardless of rectangular or packed layout.</lf-note>
-  <lf-note line="199">Unified cut rule (Question 2): rectangular open columns now receive exact p instead of (1 - trace_lambda) * p + trace_lambda * p.</lf-note>
+<lf-diff path="managym/src/flow/tick.rs">
+  <lf-note line="200">Scene’s step_after_passes calls the same skipped_step loop used by turn advancement.</lf-note>
+  <lf-note line="278">TrackedState (the revision-tracked wrapper around GameState) advances from the current or last skipped step without bumping layer/trigger revisions unless the turn number changes.</lf-note>
+  <lf-note line="297">Both DeclareBlockers and CombatDamage skip when combat is absent or had_attackers() is false; EndOfCombat is never skipped.</lf-note>
 </lf-diff>
 
-<h3>Rollout boundary resolution</h3>
-
-<p><code>trajectory_boundaries(batch)</code> maps both explicit-span packed batches and rectangular column batches into <code>TrajectoryBoundaries</code>. Existing published methods delegate to it with unchanged contracts.</p>
-
-<lf-diff path="manabot/training/rollout/collection.py" lines="560-590"></lf-diff>
-<lf-diff path="manabot/training/rollout/collection.py" lines="630-637">
-  <lf-note line="631">Module-level internal function outside __all__. Publishing a batch-level reader is tracked in follow-up Task cee9b5.</lf-note>
+<lf-diff path="managym/src/flow/game.rs" lines="990-1005">
+  <lf-note line="994">Replaces advance_step(); also avoids unnecessary cache invalidation on CR 614.10 skips.</lf-note>
 </lf-diff>
 
-<p>Unchanged context: published <code>RolloutBatch.bootstrap_indexes()</code> still returns <code>None</code> for rectangular batches (the reason for <code>cee9b5</code>):</p>
+<h3>Match-state hash identity without a version bump</h3>
 
-<lf-file path="manabot/training/rollout/collection.py" lines="550-559"></lf-file>
+<p><code>CanonicalCombat</code> (the deterministic serialization struct hashed into every match-state digest) includes <code>attacker_removed</code> with <code>skip_serializing_if = "Not::not"</code>, so a combat whose attacker was removed hashes apart from a genuinely empty combat while keeping <code>MATCH_STATE_HASH_VERSION = 42</code> byte-identical for all normal states.</p>
 
-<h3>Learner target computation and snapshot sibling scoring</h3>
-
-<p><code>compute_batch_targets</code> resolves <code>boundaries</code> once, skips <code>bootstrap_predictions</code> when no cuts exist, runs host estimators directly on NumPy rollout arrays (removing the previous host→device→host round-trip), and stores <code>boundaries</code> on <code>BatchTargets</code>. In the compress pass (<code>fcab572a5a</code>), <code>grouped_roots</code> was narrowed to validate <code>(snapshot_id, seat)</code> and return root row indexes, so <code>replace_root_targets</code> reads endpoints solely through <code>boundaries</code>.</p>
-
-<lf-diff path="manabot/training/updates/targets.py" lines="83-144">
-  <lf-note line="111">grouped_roots keeps span identity validation (snapshot_id, seat) and hands only root decision row indexes to scoring.</lf-note>
-  <lf-note line="127">WDL siblings read their already-frozen endpoint targets directly via boundaries.last_step, with no span or bootstrap argument.</lf-note>
+<lf-diff path="managym/src/state/hash.rs" lines="172-212">
+  <lf-note line="180">Omitted unless true; preserves byte-identical v42 hashes whenever no attacker was removed from combat.</lf-note>
 </lf-diff>
 
-<lf-diff path="manabot/training/updates/targets.py" lines="218-298">
-  <lf-note line="227">Complete-game batches with no cuts skip the bootstrap critic forward pass and allocate an empty tensor sized by the learning rule.</lf-note>
-  <lf-note line="238">Host estimators run directly on batch.rewards and batch.values; results move to device once after sibling replacement.</lf-note>
-</lf-diff>
+<h3>Consumer comment and fixture alignment</h3>
 
-<h3>Standalone Torch wrappers</h3>
+<p>Academy’s <code>ACTIVE_COMBAT_STOP_STEPS</code> behavior stays unchanged (stops hold only while creatures are currently attacking), with its comment updated to distinguish UI stops from the engine’s CR 508.8 skip. Five live Academy opening fixtures dropped 40 obsolete empty-combat passes, the capacity witness fixture dropped 92 obsolete passes across <code>wan</code>, <code>drill140</code>, and <code>drill270</code>, and the semantic and authored-match conformance receipts re-recorded with identical command counts and outcomes.</p>
 
-<p><code>manabot.backends.torch.rl</code> keeps the documented <code>ends</code> calling convention for custom loops and <code>minimal.py</code>, drops the unused <code>bootstrap_indexes=</code> and <code>counter=</code> keywords, and validates <code>ends</code> and bootstrap widths before delegating.</p>
-
-<lf-diff path="manabot/backends/torch/rl.py" lines="243-327">
-  <lf-note line="243">Added during QA (a7038a8393) so malformed ends or mismatched bootstrap shapes report the caller's argument names and dimensions.</lf-note>
-</lf-diff>
+<lf-diff path="managym/academy/server.py" lines="284-289"></lf-diff>
 
 <h2>3. Key data structures and APIs</h2>
 
 <table>
-  <thead>
-    <tr><th>Type / Entry point</th><th>Module &amp; visibility</th><th>Contract</th></tr>
-  </thead>
+  <thead><tr><th>Type / Surface</th><th>Location</th><th>Contract</th></tr></thead>
   <tbody>
     <tr>
-      <td><code>TrajectoryBoundaries</code></td>
-      <td><code>manabot.policy.returns</code> (internal, pure NumPy)</td>
-      <td>Frozen dataclass holding read-only <code>[T, E]</code> arrays: <code>terminals</code> (bool), <code>bootstrap_indexes</code> (intp, <code>&gt;= 0</code> at cuts, <code>-1</code> elsewhere), and derived <code>cuts</code>, <code>last</code> (<code>terminals | cuts</code>), <code>last_step</code> (int64 row of each trajectory's endpoint). Provides <code>of_columns(terminals)</code>, <code>terminal_distances()</code>, <code>reverse_waves()</code>, and <code>bootstrapped_tail_fraction</code>.</td>
+      <td><code>CombatState.attacker_removed: bool</code></td>
+      <td><code>managym/src/flow/combat.rs</code></td>
+      <td>Serialized with <code>skip_serializing_if = "Not::not"</code>. Set exclusively in <code>CombatState::remove_from_combat</code> when deleting an <code>attack_targets</code> entry. Cleared per combat phase via <code>Box::default()</code> at <code>BeginningOfCombat</code> and dropped at <code>EndOfCombat</code>.</td>
     </tr>
     <tr>
-      <td><code>trajectory_boundaries(batch)</code></td>
-      <td><code>manabot.training.rollout.collection</code> (internal, outside <code>__all__</code>)</td>
-      <td>Resolves any <code>RolloutBatch</code> (rectangular or packed with explicit <code>TrajectorySpan</code>s) into a <code>TrajectoryBoundaries</code> indexed into the original <code>batch.next_obs</code>.</td>
+      <td><code>CombatState::had_attackers(&amp;self) -&gt; bool</code></td>
+      <td><code>managym/src/flow/combat.rs</code></td>
+      <td><code>!self.attack_targets.is_empty() || self.attacker_removed</code>. Internal truth for CR 508.8.</td>
     </tr>
     <tr>
-      <td><code>BatchTargets.boundaries</code></td>
-      <td><code>manabot.training.updates.targets</code> (internal)</td>
-      <td>The single resolved <code>TrajectoryBoundaries</code> for <code>BatchTargets.batch</code>, consumed by <code>ppo.py</code> and <code>damped_policy.py</code> for <code>selection_diagnostics</code> and <code>bootstrapped_tail_fraction</code>.</td>
+      <td><code>Game::skipped_step(&amp;self, (usize, usize)) -&gt; Option&lt;usize&gt;</code></td>
+      <td><code>managym/src/flow/tick.rs</code></td>
+      <td>Single skip predicate shared by <code>advance_to_next_step</code> and <code>step_after_passes</code> (CR 614.10 + CR 508.8).</td>
     </tr>
     <tr>
-      <td><code>selection_diagnostics(..., boundaries, action_types)</code></td>
-      <td><code>manabot.training.updates.selection</code> (internal)</td>
-      <td>Replaces <code>(ends, segment_ends=None)</code> with one <code>TrajectoryBoundaries</code>, fixing a quiet footgun where passing <code>batch.dones</code> alone measured distances across cuts.</td>
+      <td><code>TrackedState::advance_step_from(&amp;mut self, step: usize)</code></td>
+      <td><code>managym/src/flow/game.rs</code></td>
+      <td>Sets <code>current_step</code> and advances turn state; bumps <code>characteristics</code>, <code>triggers</code>, and <code>history</code> revisions only when <code>turn_number</code> increments.</td>
     </tr>
     <tr>
-      <td><code>CreditRows.boundaries</code></td>
-      <td><code>manabot.eval.credit_assignment_probe</code> (internal)</td>
-      <td>Replaces <code>dones</code> + optional <code>bootstrap_indexes</code> on offline credit probe rows; <code>scripts/credit_assignment_probe.py</code> builds it with <code>trajectory_boundaries(batch)</code>.</td>
+      <td><code>CanonicalCombat.attacker_removed: bool</code></td>
+      <td><code>managym/src/state/hash.rs</code></td>
+      <td>Included in <code>deterministic_hash()</code> when true; <code>MATCH_STATE_HASH_VERSION</code> remains <code>42</code>.</td>
     </tr>
     <tr>
-      <td><code>rl.transition_gae</code>, <code>rl.categorical_lambda_returns</code></td>
-      <td><code>manabot.backends.torch.rl</code> (documented, unpublished)</td>
-      <td>Retain their documented <code>ends</code> signatures for standalone loops and <code>minimal.py</code> via <code>TrajectoryBoundaries.of_columns</code>; removed unused <code>bootstrap_indexes=</code> and <code>counter=</code> kwargs.</td>
-    </tr>
-    <tr>
-      <td><code>RolloutBatch</code>, <code>AdmittedRollout</code></td>
-      <td>Published API (<code>tests/public_api.json</code>)</td>
-      <td>Unchanged on <code>0.3.x</code>. <code>segment_ends()</code> and <code>bootstrapped_tail_fraction()</code> delegate to <code>trajectory_boundaries(self)</code> with identical return values.</td>
+      <td>Published Python / Rust / Schema APIs</td>
+      <td><code>tests/public_api.json</code>, <code>managym/__init__.pyi</code>, <code>protocol/*.schema.json</code></td>
+      <td>Unchanged (verified by <code>scripts/public_api.py check</code>).</td>
     </tr>
   </tbody>
 </table>
 
-<h2>4. Trade-offs and invariants going forward</h2>
+<h2>4. Trade-offs, engine performance, and invariants going forward</h2>
 
-<h3>Settled defaults</h3>
+<h3>Engine Budget diagnosis (paired CI run 47475400707)</h3>
+
+<p><code>Engine Budget</code> is CI’s same-runner release benchmark comparing candidate <code>142f2748d6</code> against previous reference <code>a4cecfce85</code> on <code>ubuntu-24.04</code> (Intel Xeon 6975P-C, 4 vCPU) in <code>candidate / reference / reference / candidate</code> order. No inline struct size changed (<code>GameState</code>, <code>TrackedState</code>, <code>Game</code>, <code>Object</code>, <code>Permanent</code>, <code>DerivedCache</code> unchanged in debug and release) and no heap allocations were added; skipping empty combats avoids per-step setup, blocker scans, damage resolution, priority action spaces, and mid-turn cache invalidation.</p>
+
+<table>
+  <thead><tr><th>Metric</th><th>Reference (<code>a4cecfce85</code>)</th><th>Candidate (<code>142f2748d6</code>)</th><th>Delta</th><th>Digest / Status</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><code>bench_steps</code> throughput (512 games)</td>
+      <td>28,709.0 /s (117,147 steps)</td>
+      <td>30,176.3 /s (115,897 steps)</td>
+      <td><strong>+5.1% faster</strong> (−1,250 steps, −1.1%)</td>
+      <td>Digest moved (<code>1676816197134017414</code> → <code>3012881727928954212</code>)</td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> total (seeds 1–3)</td>
+      <td>73.889 s</td>
+      <td>71.979 s</td>
+      <td><strong>−2.6% faster</strong></td>
+      <td>All 3 seed digests moved (deliberate)</td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> worst reply</td>
+      <td>1.784 s</td>
+      <td>1.699 s</td>
+      <td><strong>−4.7% faster</strong></td>
+      <td>Within budget</td>
+    </tr>
+    <tr>
+      <td>— Seed 1 (8,448 vs 8,640 sims)</td>
+      <td>33.813 s (worst 1.784 s)</td>
+      <td>31.326 s (worst 1.699 s)</td>
+      <td>−7.4% total (−5.3% /sim), −4.7% worst</td>
+      <td><code>5672197869059552103</code> → <code>16887867001761502607</code></td>
+    </tr>
+    <tr>
+      <td>— Seed 2 (7,168 vs 7,232 sims)</td>
+      <td>20.738 s (worst 1.091 s)</td>
+      <td>18.779 s (worst 1.015 s)</td>
+      <td>−9.4% total (−8.6% /sim), −6.9% worst</td>
+      <td><code>18223045793411486107</code> → <code>4762082723140902459</code></td>
+    </tr>
+    <tr>
+      <td>— Seed 3 (6,656 vs 6,720 sims)</td>
+      <td>19.338 s (worst 1.212 s)</td>
+      <td>21.874 s (worst 1.192 s)</td>
+      <td>+13.1% total, −1.6% worst</td>
+      <td><code>9481023092729342986</code> → <code>5016026495055840944</code></td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>Seed 3 diagnosis (trajectory shift, not overhead):</strong> In the CI artifact’s per-decision samples, candidate and reference share identical <code>action_counts</code> for Seed 3’s first 12 decisions (indices 0–11) before an empty combat skip shifts decision 12 onward. Every single one of those 12 shared pre-divergence decisions ran <strong>3.0% to 12.5% faster</strong> on the candidate (e.g., decision 0: <code>0.534 s</code> vs <code>0.578 s</code>; decision 2: <code>1.163 s</code> vs <code>1.212 s</code>; decision 10: <code>0.367 s</code> vs <code>0.420 s</code>). After decision 12, the skipped empty combat shifts Seed 3’s 40-decision window into deeper midgame positions, explaining the +2.54 s total while worst reply still improved by 1.6%. Commit <code>c3cc41af09</code> adopts run 47475400707 into <code>managym/perf/baseline.json</code> at the existing 10% tolerance.</p>
+
+<h3>Choices made on your behalf and settled trade-offs</h3>
+
 <ul>
-  <li><strong>Boundaries live on <code>BatchTargets</code>, not <code>AdmittedRollout</code>.</strong> <code>AdmittedRollout</code> is policy × batch (built 2–3 times per snapshot update) and is a published opaque handle; <code>BatchTargets</code> is already the once-per-rollout credit record checked against its batch.</li>
-  <li><strong>No live-column compaction of <code>next_obs</code>.</strong> Keeping one <code>next_obs</code> coordinate space preserves chunked <code>bootstrap_predictions</code> and <code>test_memory_execution_rows.py</code>; complete-game updates skip the critic forward entirely whenever <code>not boundaries.cuts.any()</code>.</li>
-  <li><strong>Torch is the sole training backend.</strong> Per MTG-733 (<code>8dff6fcdab</code>), MLX is inference-only and untouched.</li>
-  <li><strong>Passed over / dropped:</strong> removing the unread reset row from complete-game <code>next_obs</code> (transport layout change with no compute left to save), compacting dead fixed-horizon bootstrap columns (unused layout), and caching <code>reverse_waves</code> (the compress pass removed sorting altogether).</li>
+  <li><strong>Store <code>attacker_removed</code> instead of kickoff’s <code>had_attackers</code> field:</strong> Concept review 1 replaced three write sites and three names with one boolean written only in <code>remove_from_combat</code>. Passed over: keeping removed rows in <code>attack_targets</code> (touches ~13 readers and changes <code>still_in_combat</code>) or checking <code>attack_targets.is_empty()</code> alone (wrong under CR 508.8 after phase-out or control change).</li>
+  <li><strong>Hash emits <code>attacker_removed</code> whenever set (v42 unchanged):</strong> A combat with one attacker removed and one still attacking hashes apart from one where only the second was declared; those states already differ in turn history (<code>record_attack</code>), so no transposition is lost.</li>
+  <li><strong>Keep <code>DeclareAttackers</code> priority (CR 508.2), <code>AttackersDeclared</code> public fact, and Academy stop keys unchanged:</strong> Both players still get priority after declaration even when nobody attacks, and <code>EndOfCombat</code> triggers and expirations always run.</li>
+  <li><strong>Frozen checkpoints and pre-change saved games:</strong> Existing Scene checkpoints now see <code>(COMBAT_DECLARE_ATTACKERS, step_after_passes=COMBAT_END)</code> without any vocabulary or schema change. Academy games saved mid-empty-combat under the old engine refuse live resume with <code>record_diverged</code> and offer their stopped Replay (verified in QA).</li>
+  <li><strong>Known accepted corner case:</strong> An Academy state edit that removes a partly declared attacker while attacker declaration is still open flips <code>attacker_removed</code>, causing that combat to run blockers and damage with no attackers. Only an interactive state edit reaches this; ordinary play has no priority window during declaration.</li>
+  <li><strong>Security surface:</strong> No auth, credentials, telemetry, outbound data, untrusted input parsing, or deployment paths changed; <code>lf security-review</code> is not needed.</li>
 </ul>
 
-<h3>Invariants that must hold</h3>
-<ul>
-  <li><strong>Boundary validity:</strong> every <code>TrajectoryBoundaries</code> is nonempty 2D, all five arrays are read-only, no row is both terminal and cut, and every column's last row is terminal or cut. Cut indexes are bounds-checked against frozen predictions in <code>_cut_predictions</code>.</li>
-  <li><strong>Bootstrap ownership:</strong> <code>bootstrap_predictions</code> is the chunk loop only and expects at least one cut; <code>compute_batch_targets</code> decides whether cuts exist and owns the empty tensor width from the learning rule.</li>
-  <li><strong>Package boundaries:</strong> <code>manabot/policy/returns.py</code> stays pure NumPy (framework-free); <code>tests/public_api.json</code> stays unchanged until a minor release.</li>
-</ul>
+<h2>5. Findings (outside this PR)</h2>
 
-<h2>5. Findings</h2>
-
-<lf-component name="decision" id="f1" title="1. Published RolloutBatch.bootstrap_indexes() and segment_ends() still return None on rectangular batches" recommendation="File Task">
-<p><strong>Filed as Task <code>cee9b5</code></strong> (Wave <code>self-play</code>; saved locally, pending Linear sync via <code>lf task sync cee9b5</code>). After this branch, <code>segment_ends()</code> has zero in-repo callers and <code>bootstrap_indexes()</code> has only <code>trajectory_boundaries</code>, while external callers still have to branch on <code>None</code> for rectangular batches. Deferred to <code>0.4.0</code> so <code>TrajectoryBoundaries</code> settles internally first and <code>0.3.x</code> stays patch-clean without an unapproved public API recording. When <code>cee9b5</code> lands, update the <code>selection_diagnostics</code> row in <code>docs/training-loop.md</code> to point to the published reader.</p>
+<lf-component name="decision" id="f1" title="1. Retire broken public-commitment verifier and keep one receipt per conformance corpus (Filed: Task 412720)" recommendation="File Task">
+  <p>Combines both concept-review-2 findings into one <code>engine</code>-wave Task (<code>412720</code>, pending Linear sync via <code>lf task sync 412720</code>):</p>
+  <ul>
+    <li><code>conformance/public_commitment_parity.py</code> (705 lines) and <code>scripts/verify-public-commitment-parity</code> fail on their first check on both <code>main</code> and this branch (authority SHA mismatch: expects <code data-no-check>39ec3796</code>, file hashes <code data-no-check>48f7a851</code>) and are not run in CI. Recommended path: delete the verifier and script while keeping <code>conformance/public-commitment-parity-w17-v2/</code> as read-only evidence (or re-record and wire into CI if the property still matters).</li>
+    <li><code>conformance/authored-match-w17-v2/</code> now holds 38 files (44 MB) and <code>authored-match-parity-w17-v2/</code> holds 16 MB while runtime reads only the newest file; this PR added 60,084 receipt lines beside ~1,000 lines of real change. Overwriting one current receipt per corpus (keeping history in git) removes the per-PR bloat across all three corpora.</li>
+  </ul>
+  <lf-file path="conformance/public_commitment_parity.py" lines="82-90"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Snapshot sibling credit: keep post-compress boundary scoring or restore span reads" recommendation="Drop">
-<p><strong>Kept as built (open as Question 1).</strong> At <code>ecb1b3e6cc</code>, concept review flagged that <code>replace_root_targets</code> took both spans and boundaries. The subsequent compress pass (<code>fcab572a5a</code>) resolved the in-loop overlap: <code>grouped_roots</code> validates <code>(snapshot_id, seat)</code> on spans and returns <code>list[list[int]]</code> root rows, and <code>replace_root_targets</code> consumes only <code>roots</code> and <code>boundaries</code> (reading frozen WDL endpoint targets directly in four lines). Restoring pre-branch span reads (<code>span.stop</code>, <code>span.bootstrap_index</code>) would remove sibling credit from the boundary consumers and narrow the Task direction; both forms produce bit-identical targets and the choice is internal and reversible.</p>
+<lf-component name="decision" id="f2" title="2. Academy primary button guesses “To end of combat” from live attackers instead of step_after_passes" recommendation="Drop">
+  <p>QA finding 1: <code>academy/ui/src/lib/board/prompt.ts</code> checks whether any permanent currently has <code>attacking: true</code> to relabel the Declare attackers pass button. After an attacker is declared and then removed from combat during Declare attackers priority (phase-out or control change), the engine enters Declare blockers while the button says “To end of combat”. Fixing this cleanly requires adding <code>step_after_passes</code> to the Academy <code>ExperienceFrame</code> protocol. Dropped for now because the case is rare and protocol-expanding; promote to a Task if you want Academy’s button driven by the engine.</p>
+  <lf-file path="academy/ui/src/lib/board/prompt.ts" lines="218-225"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Exact frozen distribution p at rectangular categorical cuts" recommendation="Drop">
-<p><strong>Kept as built (open as Question 2).</strong> Rectangular batches previously interpolated <code>(1 - trace_lambda) * p + trace_lambda * p</code> at open column ends, while packed batches took <code>p</code> directly. Writing <code>p</code> directly for every layout removes the last layout branch in <code>categorical_lambda_returns</code>. Paired CPU training confirmed bit-identity across all five other layouts and float32 rounding drift of at most <code>2.98e-8</code> on targets and <code>1.19e-7</code> on weights in rectangular one-seat exact-quota WDL (identical discrete counts).</p>
+<lf-component name="decision" id="f3" title="3. Academy UI polish from QA: button text truncation and divergence step counter wording" recommendation="Drop">
+  <p>Two pre-existing Academy rough edges noticed during QA: (a) at 1440×900, the primary button truncates “To end of combat” to “To end of co…” beside its Space hint; (b) on a diverged pre-change game, the resume refusal names “step 23” while the replay banner names “through step 17” (two different counters for the same divergence point). Both are pre-existing and minor; dropped here rather than filing separate micro-Tasks.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Transport layout changes and reverse_waves caching" recommendation="Drop">
-<p><strong>Dropped.</strong> Removing complete-game reset observations from <code>next_obs</code> alters rollout transport for zero remaining forward cost; compacting dead fixed-horizon columns adds a second <code>next_obs</code> coordinate space for an unused layout; caching <code>reverse_waves</code> is unnecessary now that <code>fcab572a5a</code> walks endpoints backward without sorting.</p>
+<lf-component name="decision" id="f4" title="4. Keep removed attackers as rows in attack_targets instead of attacker_removed" recommendation="Drop">
+  <p>Carried from concept review 1 (finding 4): keeping removed rows in <code>attack_targets</code> would avoid the boolean but change the meaning of <code>still_in_combat</code> across ~13 readers (damage, blocks, layers, Scene, hash). Kept dropped.</p>
 </lf-component>
 
 <h2>6. Questions</h2>
 
-<p><em>Headless ship-review kept the built defaults (<strong>1a</strong>, <strong>2a</strong>) and filed <code>cee9b5</code> so delivery can proceed. Both choices are internal and cheap to reverse if you prefer the alternative.</em></p>
-
-<div data-choice="q1" data-label="1. Snapshot sibling credit">
-  <p><strong>1. Snapshot sibling credit (<code>f2</code>):</strong> keep the built post-compress split (<code>grouped_roots</code> validates spans and emits root row indexes; <code>replace_root_targets</code> reads endpoints from <code>boundaries</code>) or restore pre-branch span reads?</p>
-  <button data-value="1a">1a. Keep the built split (default taken; honors Task direction, WDL reads frozen endpoints directly)</button>
-  <button data-value="1b">1b. Restore span.stop / span.bootstrap_index reads in replace_root_targets and drop sibling credit from the docs</button>
+<div data-choice="q1" data-label="1. Public-commitment verifier in Task 412720">
+  <p>1. When Task <code>412720</code> cleans up <code>conformance/public_commitment_parity.py</code>, which path should it take?</p>
+  <button data-value="a">1a. Delete the verifier and script, keep the receipts as read-only evidence (recommended; avoids maintaining an unrun 705-line verifier)</button>
+  <button data-value="b">1b. Re-record against the current authority and wire it into CI (costs one extra CI parity check and future receipt refreshes)</button>
+  <button data-value="c">1c. Keep only the single-receipt corpus cleanup in <code>412720</code> and leave the verifier untouched</button>
 </div>
 
-<div data-choice="q2" data-label="2. Rectangular categorical cut rounding">
-  <p><strong>2. Categorical cuts (<code>f3</code>):</strong> keep exact frozen distribution <code>p</code> at every cut (up to <code>2.98e-8</code> target / <code>1.19e-7</code> weight float32 rounding drift on rectangular one-seat exact-quota WDL; all packed arms bit-identical) or restore the interpolated form for rectangular batches?</p>
-  <button data-value="2a">2a. Keep exact p at every cut (default taken; single estimator rule)</button>
-  <button data-value="2b">2b. Restore (1 - lam) * p + lam * p on rectangular cuts to preserve bit-identical pre-branch rounding</button>
+<div data-choice="q2" data-label="2. Conformance corpus receipt convention in Task 412720">
+  <p>2. Should Task <code>412720</code> switch the three conformance corpora to overwrite one current receipt file (history in git) and delete superseded named receipts?</p>
+  <button data-value="a">2a. Yes — one current receipt per corpus, reclaim ~60 MB and stop 60k-line PR diffs (recommended)</button>
+  <button data-value="b">2b. No — keep accumulating named receipt files in the tree</button>
+</div>
+
+<div data-choice="q3" data-label="3. Expose step_after_passes to Academy UI">
+  <p>3. Should we file an Academy protocol follow-up to expose <code>step_after_passes</code> in <code>ExperienceFrame</code> so the Declare attackers button stays accurate after a mid-step attacker removal?</p>
+  <button data-value="a">3a. Leave dropped — the phase-out/control-change edge case is too rare to justify a wire schema change (recommended)</button>
+  <button data-value="b">3b. File an Academy Task to wire <code>step_after_passes</code> into the frame (and optionally fix the “To end of co…” truncation alongside it)</button>
 </div>

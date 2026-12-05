@@ -1,4 +1,4 @@
-at: a7bfe890d9236fc0646e406b7b7bf641a94ed827
+at: c3cc41af094d0606e87eb89eb8e43e779e459b84
 first:
   - path: docs/engine.md
     why: Play through empty combat with a castable instant
@@ -22,10 +22,14 @@ first:
     why: Scene reports the next combat step
   - path: managym/cards/tests/cards/tla.rs
     why: Lion-Turtle restrictions at the intended combat steps
+  - path: managym/perf/baseline.json
+    why: Adopted CI Engine Budget reference for CR 508.8
   - path: conformance/README.md
     why: Seeded games and authored replay results
   - path: managym/academy/fixtures/
     why: Live openings omit skipped priority passes
+  - path: tests/fixtures/current-capacity-w17-smart-payment.json
+    why: Capacity tapes drop 92 skipped empty-combat passes
 hide:
   - path: conformance/semantic-kernel-w17-v6/evidence-skip-empty-combat.json
     why: Regenerated digests summarized in the conformance README
