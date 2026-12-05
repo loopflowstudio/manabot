@@ -1,0 +1,26 @@
+<h1>MTG-788 Explore (Round 4 — Settled): Clean Lever A + De-Noised Value Lens</h1>
+
+<p><strong>Status: Settled ("build this").</strong> Design recorded in <code>.lf/scratch/plan.md</code>, open threads in <code>.lf/scratch/questions.md</code>. Incorporates independent reviews from <strong>Fable</strong> (<code>.lf/scratch/feedback-fable.md</code>) and <strong>Astra</strong> (<code>.lf/scratch/feedback-astra.md</code>), grounded in <code>experiments/reports/tla_frontier_snapshots.md</code> and Dec 1 <code>origin/jack-heart/better-v</code> (<code>1a9d996c4</code>).</p>
+
+<h2>Six bugs caught and fixed before writing code</h2>
+<table>
+<thead>
+<tr><th>Round 3 assumption</th><th>Bug caught by Fable &amp; Astra</th><th>Settled Round 4 fix</th></tr>
+</thead>
+<tbody>
+<tr><td>Shared-deck CRN for <code>V</code> targets &amp; "free" online <code>GapMSE</code></td><td>CRN lowers variance of <em>differences</em>, but <strong>raises</strong> variance of the <em>mean</em> (<code>V</code> target) and breaks split-half independence (<code>cov &gt; 0</code>)</td><td><strong>Independent</strong> <code>shuffle_libraries(seed_i)</code> per sibling in Lever A; leave split-half <code>GapMSE</code> to Piece 1</td></tr>
+<tr><td><code>filter_scope="actor_critic"</code> on <code>K=4</code> restarts</td><td>Unanimous groups (<code>[1,1,1,1]</code>) have RLOO <code>A=0</code> → dropped from critic → biases 90% boards toward ~71%</td><td>Keep <strong>all</strong> restart roots (unanimous included) in critic loss; log <code>roots_reaching_critic_loss</code></td></tr>
+<tr><td><code>replace_root_targets</code> alone (~10 / 16,384 rows)</td><td>Non-root restart rows decay at decision-clock <code>value_lambda=0.8</code> (~1.2% weight 20 steps back)</td><td>Add <code>restart_value_lambda=1.0</code> on restarted complete games</td></tr>
+<tr><td><code>critic_residual</code> PLR on fixed hidden hands</td><td><code>shuffle_libraries</code> keeps opponent's hand fixed; PLR replays extreme hidden bombs and memorizes them</td><td><strong>Uniform</strong> bank draw over observable board-filtered roots</td></tr>
+<tr><td>Sidecar Pairwise-CE (16–32 roots × 2 × N=4–8) in Wave 1</td><td>128–512 continuations/update (~10× over budget), ~20 pp SE coin-flip labels under unclipped BCE, single-attacker vs whole-attack lethal</td><td><strong>Defer Lever B</strong> until Wave 1 reads out; time a real batch &amp; keep inside damped update later</td></tr>
+<tr><td>Single-seed 2×2 + 120-board sharp-combat bank</td><td>Single-seed 2×2 can't resolve 2–3 pp effects; policy-dependent 120-board bank drifts &amp; costs ~100 rollouts/board</td><td>Cut combined arm &amp; 1B; run <strong>2 control seeds + late restarts + midgame restarts</strong> from fresh u400 parent (raw weights)</td></tr>
+</tbody>
+</table>
+
+<h2>Settled Increment 1 &amp; Wave 1 Plan</h2>
+<ol>
+<li><strong>Piece 1 — Lean Value Lens (ported from <code>1a9d996c4</code>):</strong> 32–64+ held-out roots, independent pilot draws (to define <code>15% ≤ p ≤ 85%</code> contested slice) + independent scoring halves (<code>16 + 16</code>) → unbiased <code>GapRMSE</code>, <code>r</code>, progress-decile curve, and hellbent/hand slices. Plus zero-cost online progress-aligned error and snapshot root accounting.</li>
+<li><strong>Piece 2 — Redesigned Lever A (zero Rust changes):</strong> Observable <code>BoardFilter</code> via <code>slot_metadata</code> using full turns <code>(turn + 1) // 2</code>, independent sibling <code>shuffle_libraries</code>, uniform bank draw, all restart roots in critic loss, <code>restart_value_lambda=1.0</code>, <code>horizon=None</code>, 80% fresh / 20% restart starts.</li>
+<li><strong>Step 0 (<code>$0</code>):</strong> Run Piece 1 on the fresh current-<code>main</code> TLA+FDN <code>w384l8</code> u400 parent checkpoint split by progress decile before launching Wave 1.</li>
+<li><strong>Wave 1 (4 warm-Adam arms, 200u, raw weights, pinned u401 LR/<code>tau</code>):</strong> <code>control-a</code>, <code>control-b</code>, <code>late-restarts</code>, <code>midgame-restarts</code> — judged primarily on 512-game held-out H2H pooled over u100/u150/u200, explained by Piece 1.</li>
+</ol>
