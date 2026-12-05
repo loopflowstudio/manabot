@@ -761,33 +761,18 @@ fn relms_sketching() -> CardDefinition {
     }
 }
 
-fn creature_card(
+/// A card of exactly these types.
+fn typed_card<const N: usize>(
     key: &'static str,
     scryfall_id: &'static str,
+    types: [CardType; N],
     printed: PrintedCharacteristics,
 ) -> CardDefinition {
     CardDefinition {
         key,
         scryfall_id,
         printed: PrintedCharacteristics {
-            types: CardTypes::new([CardType::Creature]),
-            ..printed
-        },
-        ..Default::default()
-    }
-}
-
-fn spell_card(
-    key: &'static str,
-    scryfall_id: &'static str,
-    card_type: CardType,
-    printed: PrintedCharacteristics,
-) -> CardDefinition {
-    CardDefinition {
-        key,
-        scryfall_id,
-        printed: PrintedCharacteristics {
-            types: CardTypes::new([card_type]),
+            types: CardTypes::new(types),
             ..printed
         },
         ..Default::default()
@@ -814,9 +799,10 @@ fn each_opponent(effects: Vec<Effect>) -> Effect {
 }
 
 fn coeurl() -> CardDefinition {
-    creature_card(
+    typed_card(
         "fin.coeurl",
         "7604b534-5480-42fa-bc36-bbae730f8582",
+        [CardType::Creature],
         PrintedCharacteristics {
             name: "Coeurl".into(),
             mana_cost: Some(ManaCost::parse("{1}{W}")),
@@ -840,10 +826,10 @@ fn coeurl() -> CardDefinition {
 
 fn the_crystals_chosen() -> CardDefinition {
     let text_box = "Create four 1/1 colorless Hero creature tokens. Then put a +1/+1 counter on each creature you control.";
-    spell_card(
+    typed_card(
         "fin.the_crystals_chosen",
         "d4df4373-0ee6-44e3-81c6-0881c070014c",
-        CardType::Sorcery,
+        [CardType::Sorcery],
         PrintedCharacteristics {
             name: "The Crystal's Chosen".into(),
             mana_cost: Some(ManaCost::parse("{5}{W}{W}")),
@@ -862,9 +848,10 @@ fn the_crystals_chosen() -> CardDefinition {
 }
 
 fn dwarven_castle_guard() -> CardDefinition {
-    creature_card(
+    typed_card(
         "fin.dwarven_castle_guard",
         "e17c0d27-e88d-4ba9-acbb-3f916cee3d7e",
+        [CardType::Creature],
         PrintedCharacteristics {
             name: "Dwarven Castle Guard".into(),
             mana_cost: Some(ManaCost::parse("{1}{W}")),
@@ -881,10 +868,10 @@ fn dwarven_castle_guard() -> CardDefinition {
 fn moogles_valor() -> CardDefinition {
     let text_box = "For each creature you control, create a 1/2 white Moogle creature token with lifelink. Then creatures you control gain indestructible until end of turn.";
     let yours = || ObjectSelector::each_you_control(CardPredicate::creature());
-    spell_card(
+    typed_card(
         "fin.moogles_valor",
         "caa838a7-60a9-4791-af5b-194f7574c4c8",
-        CardType::Instant,
+        [CardType::Instant],
         PrintedCharacteristics {
             name: "Moogles' Valor".into(),
             mana_cost: Some(ManaCost::parse("{3}{W}{W}")),
@@ -903,10 +890,10 @@ fn moogles_valor() -> CardDefinition {
 
 fn ultima() -> CardDefinition {
     let text_box = "Destroy all artifacts and creatures. End the turn. (Exile all spells and abilities from the stack, including this card. The player whose turn it is discards down to their maximum hand size. Damage wears off, and \"this turn\" and \"until end of turn\" effects end.)";
-    spell_card(
+    typed_card(
         "fin.ultima",
         "39504a0e-f63f-4907-afd7-c4492f6b8a3b",
-        CardType::Sorcery,
+        [CardType::Sorcery],
         PrintedCharacteristics {
             name: "Ultima".into(),
             mana_cost: Some(ManaCost::parse("{3}{W}{W}")),
@@ -928,9 +915,10 @@ fn ultima() -> CardDefinition {
 
 fn dragoons_wyvern() -> CardDefinition {
     let text_box = "Flying\nWhen this creature enters, create a 1/1 colorless Hero creature token.";
-    creature_card(
+    typed_card(
         "fin.dragoons_wyvern",
         "d92bce20-308e-4841-aaf8-8e20698292e7",
+        [CardType::Creature],
         PrintedCharacteristics {
             name: "Dragoon's Wyvern".into(),
             mana_cost: Some(ManaCost::parse("{2}{U}")),
@@ -955,10 +943,10 @@ fn magic_damper() -> CardDefinition {
     let mut spell_effects =
         Effect::pump_and_grant_until_end_of_turn(target(), 1, 1, Keyword::Hexproof);
     spell_effects.push(Effect::untap(target()));
-    spell_card(
+    typed_card(
         "fin.magic_damper",
         "44921b2e-5938-4f63-92b9-0b719a2f8c68",
-        CardType::Instant,
+        [CardType::Instant],
         PrintedCharacteristics {
             name: "Magic Damper".into(),
             mana_cost: Some(ManaCost::parse("{U}")),
@@ -970,9 +958,10 @@ fn magic_damper() -> CardDefinition {
 }
 
 fn hecteyes() -> CardDefinition {
-    creature_card(
+    typed_card(
         "fin.hecteyes",
         "8680d052-c07b-4d9b-bda9-b5f69f44f424",
+        [CardType::Creature],
         PrintedCharacteristics {
             name: "Hecteyes".into(),
             mana_cost: Some(ManaCost::parse("{1}{B}")),
@@ -990,9 +979,10 @@ fn hecteyes() -> CardDefinition {
 
 fn malboro() -> CardDefinition {
     let text_box = "Bad Breath — When this creature enters, each opponent discards a card, loses 2 life, and exiles the top three cards of their library.\nSwampcycling {2} ({2}, Discard this card: Search your library for a Swamp card, reveal it, put it into your hand, then shuffle.)";
-    creature_card(
+    typed_card(
         "fin.malboro",
         "e46d8048-03ce-4e07-ba24-f41ba6140a4e",
+        [CardType::Creature],
         PrintedCharacteristics {
             name: "Malboro".into(),
             mana_cost: Some(ManaCost::parse("{4}{B}{B}")),
@@ -1020,10 +1010,10 @@ fn malboro() -> CardDefinition {
 }
 
 fn overkill() -> CardDefinition {
-    spell_card(
+    typed_card(
         "fin.overkill",
         "ae075e71-d33d-4d6c-b4a5-0b47dd6fd196",
-        CardType::Instant,
+        [CardType::Instant],
         PrintedCharacteristics {
             name: "Overkill".into(),
             mana_cost: Some(ManaCost::parse("{2}{B}")),
@@ -1038,10 +1028,10 @@ fn overkill() -> CardDefinition {
 }
 
 fn sephiroths_intervention() -> CardDefinition {
-    spell_card(
+    typed_card(
         "fin.sephiroths_intervention",
         "cf7df82f-937a-443f-813f-2bcc6944c5c0",
-        CardType::Instant,
+        [CardType::Instant],
         PrintedCharacteristics {
             name: "Sephiroth's Intervention".into(),
             mana_cost: Some(ManaCost::parse("{3}{B}")),
@@ -1057,9 +1047,10 @@ fn sephiroths_intervention() -> CardDefinition {
 
 fn shinra_reinforcements() -> CardDefinition {
     let text_box = "When this creature enters, mill three cards and you gain 3 life. (To mill three cards, put the top three cards of your library into your graveyard.)";
-    creature_card(
+    typed_card(
         "fin.shinra_reinforcements",
         "7367b257-1a8c-4593-a307-7116e36e0342",
+        [CardType::Creature],
         PrintedCharacteristics {
             name: "Shinra Reinforcements".into(),
             mana_cost: Some(ManaCost::parse("{2}{B}")),
@@ -1082,9 +1073,10 @@ fn shinra_reinforcements() -> CardDefinition {
 
 fn undercity_dire_rat() -> CardDefinition {
     let text_box = "Rat Tail — When this creature dies, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")";
-    creature_card(
+    typed_card(
         "fin.undercity_dire_rat",
         "274788f4-fbf3-4a15-bdc0-f513a2fde30d",
+        [CardType::Creature],
         PrintedCharacteristics {
             name: "Undercity Dire Rat".into(),
             mana_cost: Some(ManaCost::parse("{1}{B}")),
@@ -1103,9 +1095,10 @@ fn undercity_dire_rat() -> CardDefinition {
 
 fn hill_gigas() -> CardDefinition {
     let text_box = "Trample, haste\nMountaincycling {2} ({2}, Discard this card: Search your library for a Mountain card, reveal it, put it into your hand, then shuffle.)";
-    creature_card(
+    typed_card(
         "fin.hill_gigas",
         "2a8b3e1e-5c10-4360-ac1c-83b2e026278c",
+        [CardType::Creature],
         PrintedCharacteristics {
             name: "Hill Gigas".into(),
             mana_cost: Some(ManaCost::parse("{4}{R}{R}")),
@@ -1125,9 +1118,10 @@ fn hill_gigas() -> CardDefinition {
 
 fn sabotender() -> CardDefinition {
     let text_box = "Reach\nLandfall — Whenever a land you control enters, this creature deals 1 damage to each opponent.";
-    creature_card(
+    typed_card(
         "fin.sabotender",
         "12df1295-8b08-4c8e-bac9-55b4f514c0be",
+        [CardType::Creature],
         PrintedCharacteristics {
             name: "Sabotender".into(),
             mana_cost: Some(ManaCost::parse("{1}{R}")),
@@ -1151,9 +1145,10 @@ fn sabotender() -> CardDefinition {
 
 fn balamb_t_rexaur() -> CardDefinition {
     let text_box = "Trample\nWhen this creature enters, you gain 3 life.\nForestcycling {2} ({2}, Discard this card: Search your library for a Forest card, reveal it, put it into your hand, then shuffle.)";
-    creature_card(
+    typed_card(
         "fin.balamb_t_rexaur",
         "e5857b1b-73bc-458e-b26b-7ed8bef785f3",
+        [CardType::Creature],
         PrintedCharacteristics {
             name: "Balamb T-Rexaur".into(),
             mana_cost: Some(ManaCost::parse("{4}{G}{G}")),
@@ -1173,10 +1168,10 @@ fn balamb_t_rexaur() -> CardDefinition {
 }
 
 fn blitzball_shot() -> CardDefinition {
-    spell_card(
+    typed_card(
         "fin.blitzball_shot",
         "ec8ab637-3d7d-4712-9f83-8920f808f715",
-        CardType::Instant,
+        [CardType::Instant],
         PrintedCharacteristics {
             name: "Blitzball Shot".into(),
             mana_cost: Some(ManaCost::parse("{1}{G}")),
@@ -1193,9 +1188,10 @@ fn blitzball_shot() -> CardDefinition {
 }
 
 fn goobbue_gardener() -> CardDefinition {
-    creature_card(
+    typed_card(
         "fin.goobbue_gardener",
         "b7c3544a-5dd5-423e-8a40-ac4803db8adc",
+        [CardType::Creature],
         PrintedCharacteristics {
             name: "Goobbue Gardener".into(),
             mana_cost: Some(ManaCost::parse("{1}{G}")),
@@ -1217,10 +1213,10 @@ fn a_realm_reborn() -> CardDefinition {
         effects: vec![Effect::any_color_mana()],
         ..Default::default()
     };
-    spell_card(
+    typed_card(
         "fin.a_realm_reborn",
         "d1af74e4-38d5-44b5-85e1-4d13f6970453",
-        CardType::Enchantment,
+        [CardType::Enchantment],
         PrintedCharacteristics {
             name: "A Realm Reborn".into(),
             mana_cost: Some(ManaCost::parse("{4}{G}{G}")),
@@ -1242,10 +1238,10 @@ fn tap_source() -> Vec<PaymentCost> {
 
 fn instant_ramen() -> CardDefinition {
     let text_box = "Flash\nWhen this artifact enters, draw a card.\n{2}, {T}, Sacrifice this artifact: You gain 3 life.";
-    spell_card(
+    typed_card(
         "fin.instant_ramen",
         "ef7011f4-fc08-4b15-973d-d15357cbe744",
-        CardType::Artifact,
+        [CardType::Artifact],
         PrintedCharacteristics {
             name: "Instant Ramen".into(),
             mana_cost: Some(ManaCost::parse("{2}")),
@@ -1268,9 +1264,10 @@ fn instant_ramen() -> CardDefinition {
 }
 
 fn iron_giant() -> CardDefinition {
-    artifact_creature(
+    typed_card(
         "fin.iron_giant",
         "e48cf6d5-4d32-4b66-80be-3495ecd3e906",
+        [CardType::Artifact, CardType::Creature],
         PrintedCharacteristics {
             name: "Iron Giant".into(),
             mana_cost: Some(ManaCost::parse("{7}")),
@@ -1286,9 +1283,10 @@ fn iron_giant() -> CardDefinition {
 
 fn pupu_ufo() -> CardDefinition {
     let text_box = "Flying\n{T}: You may put a land card from your hand onto the battlefield.\n{3}: Until end of turn, this creature's base power becomes equal to the number of Towns you control.";
-    artifact_creature(
+    typed_card(
         "fin.pupu_ufo",
         "989b52f7-d8a5-4488-9a5d-f14a1d48686d",
+        [CardType::Artifact, CardType::Creature],
         PrintedCharacteristics {
             name: "PuPu UFO".into(),
             mana_cost: Some(ManaCost::parse("{2}")),
@@ -1335,10 +1333,10 @@ fn pupu_ufo() -> CardDefinition {
 
 fn ring_of_the_lucii() -> CardDefinition {
     let text_box = "{T}: Add {C}{C}.\n{2}, {T}, Pay 1 life: Tap target nonland permanent.";
-    spell_card(
+    typed_card(
         "fin.ring_of_the_lucii",
         "75761f1e-9449-4c58-8265-8abac71dafc1",
-        CardType::Artifact,
+        [CardType::Artifact],
         PrintedCharacteristics {
             name: "Ring of the Lucii".into(),
             mana_cost: Some(ManaCost::parse("{4}")),
@@ -1360,38 +1358,17 @@ fn ring_of_the_lucii() -> CardDefinition {
     )
 }
 
-fn artifact_creature(
-    key: &'static str,
-    scryfall_id: &'static str,
-    printed: PrintedCharacteristics,
-) -> CardDefinition {
-    CardDefinition {
-        key,
-        scryfall_id,
-        printed: PrintedCharacteristics {
-            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
-            ..printed
-        },
-        ..Default::default()
-    }
-}
-
 /// A `Land — Town`.
 fn town(
     key: &'static str,
     scryfall_id: &'static str,
     printed: PrintedCharacteristics,
 ) -> CardDefinition {
-    CardDefinition {
-        key,
-        scryfall_id,
-        printed: PrintedCharacteristics {
-            types: CardTypes::new([CardType::Land]),
-            subtypes: subtypes(&["Town"]),
-            ..printed
-        },
-        ..Default::default()
-    }
+    let printed = PrintedCharacteristics {
+        subtypes: subtypes(&["Town"]),
+        ..printed
+    };
+    typed_card(key, scryfall_id, [CardType::Land], printed)
 }
 
 fn adventurers_inn() -> CardDefinition {

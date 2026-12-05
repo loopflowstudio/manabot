@@ -1000,7 +1000,10 @@ struct Fact {
     id: i32,
     detail: i32,
     values: [i64; 2],
-    effect: Option<(i64, i32, Option<i32>)>,
+    /// Duration code and timestamp of the effect that states this fact.
+    effect: Option<(i64, i32)>,
+    /// Registry key of the definition the fact cites.
+    source_definition: Option<i32>,
 }
 
 /// The facts `PlayerData`, `CardData` and `PermanentData` state as open
@@ -1016,7 +1019,8 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                 id: 0,
                 detail: 0,
                 values: [i64::from(legendary), 0],
-                effect: Some((0, 0, definition)),
+                effect: None,
+                source_definition: definition,
             });
         }
     }
@@ -1028,6 +1032,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
             detail: 0,
             values: [value, 0],
             effect: None,
+            source_definition: None,
         })
     };
     for player in [&obs.agent, &obs.opponent] {
@@ -1207,6 +1212,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                     detail: value,
                     values: [kind as i64, ordinal as i64],
                     effect: None,
+                    source_definition: None,
                 });
             }
         }
@@ -1218,6 +1224,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                 detail: name_value(attackers),
                 values: [0; 2],
                 effect: None,
+                source_definition: None,
             });
         }
     }
@@ -1231,7 +1238,8 @@ fn facts(obs: &Observation) -> Vec<Fact> {
             id: name_value("CopyEffect"),
             detail: 0,
             values: [0; 2],
-            effect: Some((2, permanent.timestamp(), Some(copy.registry_key))),
+            effect: Some((2, permanent.timestamp())),
+            source_definition: Some(copy.registry_key),
         });
         for exception in &copy.exceptions {
             copy_exception_facts(permanent.id, exception, &mut out);
@@ -1245,7 +1253,8 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                 id: name_value(&format!("CounterKind::{kind}")),
                 detail: 0,
                 values: [0; 2],
-                effect: Some((0, timestamp, None)),
+                effect: Some((0, timestamp)),
+                source_definition: None,
             });
         }
     }
@@ -1259,6 +1268,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                 detail: value,
                 values: [kind as i64, ordinal as i64],
                 effect: None,
+                source_definition: None,
             });
         }
     }
@@ -1279,6 +1289,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                     detail: name_value(detail),
                     values: [token_kind as i64, ordinal as i64],
                     effect: None,
+                    source_definition: None,
                 });
             }
         }
@@ -1295,6 +1306,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                     detail: value,
                     values: [kind as i64, ordinal as i64],
                     effect: None,
+                    source_definition: None,
                 });
             }
         }
@@ -1314,6 +1326,7 @@ fn permission_facts(obs: &Observation, out: &mut Vec<Fact>) {
                 detail: value,
                 values: [i64::from(kind), ordinal as i64],
                 effect: None,
+                source_definition: None,
             });
         }
     };
@@ -1377,7 +1390,8 @@ fn copy_exception_facts(object: i32, effect: &ContinuousEffectData, out: &mut Ve
             id,
             detail: token_value,
             values: [token_kind as i64, ordinal as i64],
-            effect: Some((duration, effect.timestamp, effect.source_registry_key)),
+            effect: Some((duration, effect.timestamp)),
+            source_definition: effect.source_registry_key,
         });
     }
     for detail in if details.is_empty() { vec![0] } else { details } {
@@ -1387,7 +1401,8 @@ fn copy_exception_facts(object: i32, effect: &ContinuousEffectData, out: &mut Ve
             id,
             detail,
             values,
-            effect: Some((duration, effect.timestamp, effect.source_registry_key)),
+            effect: Some((duration, effect.timestamp)),
+            source_definition: effect.source_registry_key,
         });
     }
 }
@@ -1442,14 +1457,12 @@ fn encode_facts(
                 .values
                 .map(|n| Cell::Payload(n, fact.kind.payload_divisor())),
         );
-        if let Some((duration, timestamp, source)) = fact.effect {
-            // Duration 0 is a definition reference without effect provenance.
-            if duration != 0 {
-                row[fact::DURATION] = Integer(duration);
-                row[fact::TIMESTAMP] = Integer(ranks[&timestamp]);
-            }
-            row[fact::SOURCE_DEFINITION] = Integer(source.map_or(0, |key| i64::from(key) + 1));
+        if let Some((duration, timestamp)) = fact.effect {
+            row[fact::DURATION] = Integer(duration);
+            row[fact::TIMESTAMP] = Integer(ranks[&timestamp]);
         }
+        row[fact::SOURCE_DEFINITION] =
+            Integer(fact.source_definition.map_or(0, |key| i64::from(key) + 1));
         row[fact::VALID] = Integer(1);
         out.write(Table::Facts, 0, slot, &row)?;
     }
@@ -1674,6 +1687,29 @@ mod tests {
         assert_eq!(batch.tables["facts"].offsets, [0, 2]);
         assert_eq!(batch.tables["card_turn_state"].offsets, [0, 1, 2]);
         assert_eq!(batch.tables["card_turn_state"].values, [0, 0]);
+    }
+
+    #[test]
+    fn effect_provenance_and_cited_definitions_fill_separate_fact_columns() {
+        let mut obs = sample_observation();
+        obs.agent_permanents[0].keyword_counter_timestamps = [("Trample".into(), 7)].into();
+        obs.opponent.combat_damage_sources = vec![(Some(4), true)];
+        let encoded = encode(&obs, &ObservationEncoderConfig::default()).unwrap();
+        let rows = encoded.rows("facts");
+        let of_kind = |kind: super::FactKind| {
+            rows.iter()
+                .find(|row| row[fact::KIND] == f32::from(kind as u8))
+                .unwrap()
+        };
+        let counter = of_kind(super::FactKind::KeywordCounterTimestamp);
+        assert!(
+            counter[fact::TIMESTAMP] > 0.0,
+            "a counter keeps its timestamp rank"
+        );
+        assert_eq!(counter[fact::SOURCE_DEFINITION], 0.0);
+        let hit = of_kind(super::FactKind::CombatDamageSource);
+        assert_eq!(hit[fact::TIMESTAMP], 0.0);
+        assert_eq!(hit[fact::SOURCE_DEFINITION], 5.0, "registry key + 1");
     }
 
     #[test]
