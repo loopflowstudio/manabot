@@ -1345,6 +1345,27 @@ sequences.
   serialized changes, and FIN 2 meets the front door first. Alternative: ship
   as built and let FIN 2 add them. Ship-review can revisit.
 
+## MTG-757 pass 3
+
+- Started at `d82f674cdffceb860d74e379f2649eb34d756e24`.
+- Use `CostSubject::activated(source)` and
+  `CostModification::reduce_with_floor(subject, amount, minimum_mana)` for
+  Training Grounds and the related fixtures. The floor lives on the reduction
+  constructor. Keep Bilbo's `CastOrigin::OutsideHand` explicit at its single
+  catalog site. Integers and `EffectValue` select generic mana amounts and
+  `ManaCost` selects a pip amount.
+- `cargo check --locked -p managym-cards` passed in 0.93 seconds after
+  import cleanup. Focused debug nextest passed 42 tests in 360.92 seconds
+  including the build. The six CR 601.2f scenarios, catalog shape and guard,
+  token retirement and observability checks passed, and all 14 frozen
+  semantic-conformance traces and the installed catalog digest matched.
+- The compiled engine test for the counter-dependent coupled fee discount
+  passed separately in 0.02 seconds.
+- Release `bench_steps` reproduced digest `3012881727928954212` over 512
+  games and 115,897 actions. The workload took 13.55 seconds and the
+  command took 271.48 seconds including the build. Engine Budget CI
+  compares timings on the same runner.
+
 ## MTG-757 sync with MTG-754
 
 Keep the MTG-757 plan, concept review and tour at the active scratch paths.

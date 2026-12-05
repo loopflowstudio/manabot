@@ -242,29 +242,15 @@ interactive reduction-order prompts.
 Concept review 2 (`776487bf36`, `.lf/scratch/concept-review.page.html`) found
 all six earlier targets met (rider fields gone; four `CostChange` variants;
 no `CostTiming`/`ActivationKind`; the guard's two negatives; Training Grounds
-order pinned; `fold_mana_cost` owns increase → reduce). Its one finding: a
-modifier still takes a five-field literal wrapped in
-`StaticAbility::CostModification(std::sync::Arc::new(..))`, so writing one is
-not as short as the card text. Headless choice (review Q1a, recommended): fix
-it in this Task. Passed over: ship as built and let FIN 2 add builders — every
-new card would copy the `Arc` and two `None`s.
+order pinned; `fold_mana_cost` owns increase → reduce). It asked for an
+authoring API that handles defaults and allocates the shared static.
 
-The next concept review passes when:
-
-1. `impl From<CostModification> for StaticAbility` owns the `Arc`; no catalog
-   or test call site writes `Arc::new` around a `CostModification`.
-2. Builders exist beside the type in `managym/state/src/cost_modification.rs`:
-   `CostSubject::spells(predicate)` (origin `Any`), `CostSubject::equip()`,
-   `CostModification::{increase, reduce, alternative, loyalty}`, and
-   `.who(actor)` / `.when(condition)` / `.if_targets(target)` setters.
-   Thalia reads `CostModification::increase(CostSubject::spells(CardPredicate::noncreature()), ManaCost::parse("{1}")).who(Actor::Opponent).into()`.
-3. All catalog static sites and ability `cost_modifications` lists use the
-   builders; a struct literal remains only where no builder fits (say which).
-   Examples in `docs/engine.md#cost-modifications` and
-   `managym/cards/AGENTS.md` use the same builders.
-4. Nothing serialized moves: no token recording, `bench_steps` digest
-   (`3012881727928954212`) or conformance receipt changes; `definitions`,
-   `cr_601_2f*`, `token_renames::tests` and `observability` stay green.
+Pass 3 (`8375641f64`) adds the builders in
+`managym/state/src/cost_modification.rs` and migrates the catalog, fixtures and
+authoring docs. `From<CostModification> for StaticAbility` owns the `Arc`.
+Bilbo's `CostSubject::Spells` names `CastOrigin::OutsideHand` explicitly.
+The serializer witness and frozen semantic conformance cases pin the existing
+representation. [Pass 3 verification](questions.md#mtg-757-pass-3)
 
 ## Deferred findings
 

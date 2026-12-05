@@ -1,9 +1,13 @@
-at: 2c8b333e0e6622e796f68dcdb21bf23dba648aeb
+at: 8375641f64fb9796105b363ea153f841403c5f1c
 first:
   - path: docs/engine.md
     why: Card authoring examples and pricing order
   - path: managym/state/src/cost_modification.rs
-    why: Subject, target, condition, and change
+    why: Composable rules data and card authoring builders
+  - path: managym/cards/src/fra.rs
+    why: Spell increases and an equip ability's own reduction
+  - path: managym/cards/src/hob.rs
+    why: Equip discounts, alternate payment, and outside-hand costs
   - path: managym/src/flow/cost_modification.rs
     why: The shared mana fold and announcement pricing
   - path: managym/src/flow/functioning_abilities.rs
@@ -12,10 +16,8 @@ first:
     why: Functioning sources and finalized activation prices
   - path: managym/src/flow/payment.rs
     why: Target prices and the equip alternative at payment
-  - path: managym/cards/src/hob.rs
-    why: Equip discounts, alternate payment, and outside-hand costs
   - path: managym/cards/tests/cards/definitions.rs
-    why: Catalog checks for supported combinations and bindings
+    why: Serialized defaults and the catalog pricing guard
   - path: managym/cards/tests/cards/observability.rs
     why: Real printings that witness the new tokens
   - path: managym/src/cards/token_renames.rs
