@@ -1,22 +1,28 @@
-at: 99603f7664ae68a5e55d995d404e20cd53728020
+at: 296c4d903232b555526946f411c873ff1b3c9ca1
 first:
   - path: docs/academy.md
-    why: Replay continuity for saved games and older links
+    why: Saved game recovery and the scope of forks
+  - path: protocol/README.md
+    why: Shared Experience schema and fixture
+  - path: managym/src/agent/decision_surface.rs
+    why: Native candidate bindings for the action-aligned offers
   - path: managym/academy/trace.py
-    why: Compact game record and incremental serialization
+    why: Stored decisions and both presentation tracks
   - path: managym/academy/attempts.py
     why: Older SQLite records upgrade on read
   - path: managym/academy/recording.py
-    why: Recorded positions reassemble actor-safe frames
+    why: Replay and Watch read the same trace
+  - path: managym/academy/play_protocol.py
+    why: Requests the browser can send
   - path: managym/academy/server.py
-    why: Play and resume commit the same trace shape
-  - path: academy/ui/src/lib/recording.ts
-    why: Replay consumes only the public decision fields
-  - path: conformance/authored_match_parity.py
-    why: Frozen replay witnesses read the compact trace
-  - path: tests/academy/test_resume.py
-    why: Resume and upgrade preserve stored decisions
-  - path: tests/academy/test_watch.py
-    why: Acting history and spectator visibility stay intact
-  - path: managym/src/agent/decision_surface.rs
-    why: Native offers retain direct candidate bindings
+    why: Single-frame replies and retained game recovery
+  - path: academy/ui/src/lib/socket.svelte.ts
+    why: Browser recovery and Command reconciliation
+  - path: conformance/authority_probe.py
+    why: Checkout capture of exact transitions and checkpoints
+  - path: tests/academy/test_server.py
+    why: Live frame delivery and indexed request rejection
+  - path: tests/academy/test_academy_drift_gates.py
+    why: Browser reachability and shared protocol consumption
+  - path: .github/workflows/ci.yml
+    why: Protocol drift checks run on Academy changes

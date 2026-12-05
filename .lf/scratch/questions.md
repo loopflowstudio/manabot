@@ -36,6 +36,13 @@ rows resumed at `42d7eed889127320af762d94dba0edb2ac357fadfd6c266b615a511d475ef03
 Reading and reopening left the old JSON untouched. One further Command
 produced a compact row with 20 steps.
 
+Pass 4 uses the existing unsupported-message reply for the retired indexed
+action. The route check reads full path templates in History and Replay,
+including the two preview variants. The WebSocket comparison ran the original
+and compact serializers on the same installed engine with fixed game IDs and
+time. Play used UR Lessons against random GW Allies with deal seed 0 and auto
+pass off. The measurements are the raw UTF-8 sizes of the first observation.
+
 ---
 
 # MTG-731 decisions and assumptions
