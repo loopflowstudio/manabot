@@ -3679,7 +3679,7 @@ fn tinybones_bauble_burglar() -> CardDefinition {
                         attacking: false,
                         under: None,
                         with_counter: Some(CounterKind::Stash.into()),
-                        add_type: None,
+                        entry_modifications: Vec::new(),
                         linked: None,
                         attach_to: None,
                     }],
@@ -4007,7 +4007,7 @@ fn nine_lives_familiar() -> CardDefinition {
                                 .minus(1)
                                 .non_negative(),
                         }),
-                        add_type: None,
+                        entry_modifications: Vec::new(),
                         linked: None,
                         attach_to: None,
                         library_end: None,

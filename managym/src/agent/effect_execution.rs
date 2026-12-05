@@ -1210,8 +1210,8 @@ impl<'a> Projection<'a> {
             let counters: Vec<_> = entry.counters.iter().collect();
             self.field("entry counters", &counters);
         }
-        if let Some(grant) = entry.type_grant {
-            self.field("entry type", &grant.card_type);
+        if let Some(entry) = &entry.entry_modifications {
+            self.field("entry modifications", &entry.modifications);
         }
         if let Some(spell) = entry.spell.as_ref().filter(|spell| spell.x != 0) {
             self.field("entry X", &spell.x);

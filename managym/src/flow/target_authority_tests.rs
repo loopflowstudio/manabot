@@ -1190,7 +1190,7 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
             attacking: false,
             under: Some(PlayerSelector::Owner),
             with_counter: None,
-            add_type: None,
+            entry_modifications: Vec::new(),
             linked: None,
             attach_to: None,
         }],

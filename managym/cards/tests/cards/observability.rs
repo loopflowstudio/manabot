@@ -3159,7 +3159,7 @@ fn every_object_and_player_selector_reaches_the_learning_tokens() {
             attacking: false,
             under: Some(player),
             with_counter: None,
-            add_type: None,
+            entry_modifications: Vec::new(),
             linked: None,
             attach_to: None,
         };

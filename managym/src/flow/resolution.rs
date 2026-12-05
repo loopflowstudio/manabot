@@ -2087,7 +2087,7 @@ impl Game {
                 attacking,
                 under,
                 with_counter,
-                add_type,
+                entry_modifications,
                 linked,
                 attach_to,
             } => {
@@ -2134,10 +2134,15 @@ impl Game {
                 if let Some(entry) = with_counter {
                     counters.change(entry.kind, self.effect_value(&entry.count, frame).max(0));
                 }
-                let type_grant = add_type.map(|card_type| super::proposed_event::EntryTypeGrant {
-                    card_type,
-                    source: source.and_then(|source| self.observed_source_definition(source)),
-                    controller: frame.controller,
+                let entry_modifications = (!entry_modifications.is_empty()).then(|| {
+                    std::sync::Arc::new(super::proposed_event::EntryModifications {
+                        modifications: entry_modifications
+                            .iter()
+                            .map(|m| m.resolve(|value| self.effect_value(value, frame)))
+                            .collect(),
+                        source: source.and_then(|source| self.observed_source_definition(source)),
+                        controller: frame.controller,
+                    })
                 });
                 let library_top_departure = matches!(what, ObjectSelector::LibraryTop(_));
                 let mut events = Vec::new();
@@ -2176,7 +2181,7 @@ impl Game {
                                 EntryFace::Front
                             },
                             counters: counters.clone(),
-                            type_grant,
+                            entry_modifications: entry_modifications.clone(),
                             controller,
                             attached_to,
                             library_top_departure,
@@ -4091,7 +4096,7 @@ impl Game {
                             attacking: false,
                             under: Some(PlayerSelector::Owner),
                             with_counter: None,
-                            add_type: None,
+                            entry_modifications: Vec::new(),
                             linked: None,
                             attach_to: None,
                         }]),

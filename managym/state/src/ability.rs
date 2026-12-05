@@ -2542,9 +2542,12 @@ pub enum Effect {
         under: Option<PlayerSelector>,
         #[serde(skip_serializing_if = "Option::is_none")]
         with_counter: Option<EntryCounters>,
-        /// CR 611.2e: the entrant has this additional type during the entry.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        add_type: Option<super::card::CardType>,
+        /// CR 611.2e: continuous effects that apply to each entrant as it
+        /// enters ("They are Food artifacts"), so replacement effects and
+        /// entry triggers see the modified permanent. They last
+        /// indefinitely, with the entrant's timestamp.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        entry_modifications: Vec<Modification<EffectValue>>,
         #[serde(skip_serializing_if = "Option::is_none")]
         linked: Option<LinkedExile>,
         /// An Aura entering the battlefield enters attached to this player
@@ -3940,6 +3943,10 @@ impl Effect {
                 read == ContextRead::TriggeringObject
             }
             Self::ApplyContinuous { modification, .. } => modification_reads(modification),
+            Self::Move {
+                entry_modifications,
+                ..
+            } => entry_modifications.iter().any(modification_reads),
             Self::CreateTokenCopy {
                 count, exceptions, ..
             } => {
@@ -4030,6 +4037,12 @@ impl Effect {
     pub fn may_become_creature(&self) -> bool {
         match self {
             Self::ApplyContinuous { modification, .. } => modification.grants_creature_type(),
+            Self::Move {
+                entry_modifications,
+                ..
+            } => entry_modifications
+                .iter()
+                .any(Modification::grants_creature_type),
             _ => self.any_child_effect(Self::may_become_creature),
         }
     }
@@ -4808,7 +4821,7 @@ impl Effect {
             attacking: false,
             under: None,
             with_counter: None,
-            add_type: None,
+            entry_modifications: Vec::new(),
             linked: None,
             attach_to: None,
         }
@@ -4858,7 +4871,7 @@ impl Effect {
             attacking: false,
             under: None,
             with_counter: None,
-            add_type: None,
+            entry_modifications: Vec::new(),
             linked: None,
             attach_to: None,
         }
@@ -4892,7 +4905,7 @@ impl Effect {
                 attacking: false,
                 under,
                 with_counter: with_counter.map(Into::into),
-                add_type: None,
+                entry_modifications: Vec::new(),
                 linked: None,
                 attach_to: None,
             },
@@ -4912,7 +4925,7 @@ impl Effect {
             to: ZoneType::Battlefield,
             tapped,
             with_counter,
-            add_type: None,
+            entry_modifications: Vec::new(),
             under: Some(PlayerSelector::Owner),
             transformed: false,
             attacking: false,
@@ -4968,7 +4981,7 @@ impl Effect {
             attacking: false,
             under: None,
             with_counter: None,
-            add_type: None,
+            entry_modifications: Vec::new(),
             linked: None,
             attach_to: None,
         }
@@ -5001,7 +5014,7 @@ impl Effect {
             attacking: false,
             under: None,
             with_counter: None,
-            add_type: None,
+            entry_modifications: Vec::new(),
             linked: Some(linked),
             attach_to: None,
         }

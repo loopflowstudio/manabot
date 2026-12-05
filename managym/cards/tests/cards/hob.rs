@@ -4498,3 +4498,125 @@ fn thranduil_loots_when_another_legendary_elf_enters() {
     enter_and_settle(&mut s, "Thranduil, Sindarin Liege");
     assert_eq!(hand(&s, 0).len(), 1, "drew two, discarded one");
 }
+
+/// CR 611.2e: Supper for Spiders' returned creature cards are Food
+/// artifacts as they enter, so artifact-entry observers see them and
+/// creature-entry observers do not. Legendary and printed abilities stay.
+/// Tom, Bert, and William return once as a noncreature artifact and stay
+/// in the graveyard when they leave as one.
+#[test]
+fn supper_for_spiders_and_tom_bert_william_enter_as_noncreature_artifacts() {
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        inspect::{hand, zone_of},
+        play::{cast, move_and_settle, spend_colorless},
+    };
+    use managym::state::{card::CardType, zone::ZoneType};
+
+    let types = |s: &crate::support::game::Scenario, id| {
+        let view = s.game().characteristics(id);
+        (
+            view.types.types.iter().copied().collect::<Vec<_>>(),
+            view.subtypes.clone(),
+            view.is_legendary,
+        )
+    };
+
+    // Tom's own dies trigger goes on the stack above Supper and returns Tom
+    // first, as a noncreature artifact under its owner; Supper returns the
+    // rest as Food.
+    let mut s = five_color_setup(&[
+        "Supper for Spiders",
+        "Tom, Bert, and William",
+        "Thranduil, the Elvenking",
+        "Gray Ogre",
+        "Hinterland Sanctifier",
+        "Fateful Discovery",
+    ]);
+    s.force_permanent_on_battlefield(0, "Hinterland Sanctifier");
+    s.force_permanent_on_battlefield(0, "Fateful Discovery");
+    let dying = [
+        s.force_permanent_on_battlefield(1, "Tom, Bert, and William"),
+        s.force_permanent_on_battlefield(1, "Thranduil, the Elvenking"),
+        s.force_permanent_on_battlefield(1, "Gray Ogre"),
+        s.force_permanent_on_battlefield(0, "Gray Ogre"),
+    ];
+    let milled = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    for id in dying {
+        let object = s.game().permanent_object(id).unwrap();
+        move_card(&mut s, object, ZoneType::Graveyard);
+    }
+    let (hand_before, life_before) = (hand(&s, 0).len(), s.life(0));
+    cast(&mut s, "Supper for Spiders");
+    spend_colorless(&mut s);
+    settle(&mut s);
+
+    let tom = s.battlefield_permanents_named(1, "Tom, Bert, and William");
+    assert_eq!(tom.len(), 1);
+    let (card_types, subtypes, legendary) = types(&s, tom[0]);
+    assert_eq!(card_types, vec![CardType::Artifact]);
+    assert!(subtypes.is_empty() && legendary);
+
+    let ogres = s.battlefield_permanents_named(0, "Gray Ogre");
+    assert_eq!(
+        ogres.len(),
+        1,
+        "the opponent's Ogre, not mine or the milled one"
+    );
+    assert_eq!(zone_of(&s, milled), Some(ZoneType::Graveyard));
+    let thranduil = s.battlefield_permanents_named(0, "Thranduil, the Elvenking");
+    assert_eq!(thranduil.len(), 1);
+    for id in [ogres[0], thranduil[0]] {
+        let (card_types, subtypes, _) = types(&s, id);
+        assert_eq!(card_types, vec![CardType::Artifact]);
+        assert_eq!(subtypes, vec!["Food".to_string()]);
+    }
+    assert!(types(&s, thranduil[0]).2, "still legendary");
+    // Two artifacts entered under your control (Fateful Discovery draws
+    // twice); no creature did (Hinterland Sanctifier gains nothing).
+    assert_eq!(hand(&s, 0).len(), hand_before + 2);
+    assert_eq!(s.life(0), life_before);
+
+    // The granted Food ability.
+    assert_eq!(
+        s.game().characteristics(ogres[0]).activated_abilities.len(),
+        1
+    );
+    activate(&mut s, ogres[0], 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(0), life_before + 3);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+
+    // Tom draws for the sacrificed creature's power, dies as a creature and
+    // returns once as a noncreature legendary artifact.
+    let mut s = five_color_setup(&["Tom, Bert, and William", "Gray Ogre"]);
+    let tom = s.force_permanent_on_battlefield(0, "Tom, Bert, and William");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let before = hand(&s, 0).len();
+    activate(&mut s, tom, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(
+        hand(&s, 0).len(),
+        before + 2 - 1,
+        "draw two for the Ogre, discard one"
+    );
+
+    let object = s.game().permanent_object(tom).unwrap();
+    move_and_settle(&mut s, object, ZoneType::Graveyard);
+    let tom = s.battlefield_permanents_named(0, "Tom, Bert, and William")[0];
+    let (card_types, subtypes, supertypes) = types(&s, tom);
+    assert_eq!(card_types, vec![CardType::Artifact]);
+    assert!(subtypes.is_empty(), "no longer a Troll");
+    assert!(supertypes, "still legendary");
+    assert_eq!(s.game().characteristics(tom).activated_abilities.len(), 1);
+
+    let object = s.game().permanent_object(tom).unwrap();
+    let gone = move_and_settle(&mut s, object, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, gone), Some(ZoneType::Graveyard));
+    assert!(s
+        .battlefield_permanents_named(0, "Tom, Bert, and William")
+        .is_empty());
+}

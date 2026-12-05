@@ -2992,7 +2992,7 @@ fn returning_attacking_outside_combat_just_enters() {
                     attacking: true,
                     under: None,
                     with_counter: None,
-                    add_type: None,
+                    entry_modifications: Vec::new(),
                     linked: None,
                     attach_to: None,
                 }],

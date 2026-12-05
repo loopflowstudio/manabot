@@ -457,7 +457,7 @@ pub(super) struct EnteringPermanent {
     permanent: Permanent,
     id: PermanentId,
     mana_value: u8,
-    type_grant: Option<super::proposed_event::EntryTypeGrant>,
+    entry_modifications: Option<Arc<super::proposed_event::EntryModifications>>,
     prepared: bool,
     from: Option<ZoneType>,
     meld_partner: Option<CardId>,
@@ -491,7 +491,7 @@ impl EnteringPermanent {
             record,
             mana_value,
             id: PermanentId(game.state.permanents.len()),
-            type_grant: terms.type_grant,
+            entry_modifications: terms.entry_modifications.clone(),
             prepared: terms.prepared,
             from,
             meld_partner: match terms.face {
@@ -518,7 +518,7 @@ impl EnteringPermanent {
     pub(super) fn unmodified_view(&self) -> Option<Arc<Characteristics>> {
         (self.record.statics.is_empty()
             && self.permanent.counters.is_empty()
-            && self.type_grant.is_none())
+            && self.entry_modifications.is_none())
         .then(|| {
             build_seed(
                 self.id,
@@ -1731,15 +1731,22 @@ pub(super) fn evaluate_board<T>(
             }
         }
         if let Some(entry) = input.entry(id) {
-            if let Some(grant) = entry.type_grant {
+            let modifications = entry
+                .entry_modifications
+                .iter()
+                .flat_map(|entry| entry.modifications.iter());
+            for (i, modification) in modifications.enumerate() {
+                let Some(layer) = layer(modification) else {
+                    continue;
+                };
                 let node = DynamicNode::resolved(
                     AbilityOrigin::Effect(p.timestamp),
                     p.object,
                     id,
-                    NodeKey::from_3(slot, usize::MAX, 0),
+                    NodeKey::from_3(slot, usize::MAX, i),
                     p.timestamp,
-                    Layer::Type,
-                    Operation::Modify(Modification::AddTypes(vec![grant.card_type])),
+                    layer,
+                    Operation::Modify(modification.clone()),
                 );
                 active_layers |= node.layers();
                 nodes.push(EvalNode::Dynamic(node));
@@ -3119,10 +3126,12 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             Condition::LandEnteredThisTurn
                 if self.input.arrival().is_some_and(|entry| {
                     entry.permanent.controller == self.controller_of(source)
-                        && (entry.record.types.is_land()
-                            || entry
-                                .type_grant
-                                .is_some_and(|g| g.card_type == CardType::Land))
+                        && entry
+                            .entry_modifications
+                            .as_ref()
+                            .map_or(entry.record.types.is_land(), |modifications| {
+                                modifications.is_land(entry.record.types.is_land())
+                            })
                 }) =>
             {
                 true

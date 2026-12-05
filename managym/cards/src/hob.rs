@@ -54,6 +54,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         my_precious(),
         thranduil_sindarin_liege(),
         thranduil_the_elvenking(),
+        supper_for_spiders(),
+        tom_bert_and_william(),
         laketown_mariners(),
         gollum_silent_slinker(),
         gloin_the_mighty(),
@@ -396,7 +398,7 @@ fn laketown_mariners() -> CardDefinition {
                     attacking: false,
                     under: Some(PlayerSelector::Owner),
                     with_counter: None,
-                    add_type: None,
+                    entry_modifications: Vec::new(),
                     linked: None,
                     attach_to: None,
                 },
@@ -759,6 +761,112 @@ fn thranduil_the_elvenking() -> CardDefinition {
     }
 }
 
+fn supper_for_spiders() -> CardDefinition {
+    let text_box = "Put onto the battlefield under your control all creature cards in your opponents' graveyards that were put there from the battlefield this turn. They are Food artifacts with \"{2}, {T}, Sacrifice this artifact: You gain 3 life.\" (They lose all other types and subtypes.)";
+    let food = ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{2}"),
+        costs: vec![
+            PaymentCost::source(How::Tapped),
+            PaymentCost::source(How::Sacrificed),
+        ],
+        effects: vec![Effect::gain_life(3)],
+        ..Default::default()
+    };
+    hob_instant(
+        "hob.supper_for_spiders",
+        "5b25e454-06bb-43ca-9a9f-57164f7a70c4",
+        "Supper for Spiders",
+        "{1}{B}",
+        text_box,
+        vec![Effect::Move {
+            unrevealed: false,
+            face_down: false,
+            library_end: None,
+            what: ObjectSelector::ZoneMatching {
+                except: None,
+                zone: ZoneType::Graveyard,
+                owner: Actor::Opponent,
+                predicate: CardPredicate {
+                    from_battlefield_this_turn: true,
+                    ..CardPredicate::creature()
+                },
+            },
+            to: ZoneType::Battlefield,
+            tapped: false,
+            transformed: false,
+            attacking: false,
+            under: Some(PlayerSelector::You),
+            with_counter: None,
+            entry_modifications: vec![
+                Modification::SetTypes {
+                    types: vec![CardType::Artifact],
+                    subtypes: vec!["Food".into()],
+                },
+                Modification::GrantActivated(Box::new(food)),
+            ],
+            linked: None,
+            attach_to: None,
+        }],
+    )
+}
+
+fn tom_bert_and_william() -> CardDefinition {
+    let text_box = "{1}, Sacrifice another creature: Draw cards equal to the sacrificed creature's power, then discard a card.\nWhen Tom, Bert, and William die, if they were a creature, return them to the battlefield. They're an artifact. (They're no longer a creature.)";
+    hob_creature(
+        "hob.tom_bert_and_william",
+        "211a9764-3c60-46ba-bb53-e6692640ec8f",
+        "Tom, Bert, and William",
+        "{3}{B}{G}",
+        &["Troll"],
+        (5, 5),
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}"),
+                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
+                    count: 1,
+                    predicate: CardPredicate::creature(),
+                    another: true,
+                })],
+                effects: vec![
+                    Effect::draw_cards(
+                        ObjectSelector::Paid(How::Sacrificed)
+                            .property(ObjectProperty::Power, Aggregate::Sum),
+                    ),
+                    Effect::discard(),
+                ],
+                ..Default::default()
+            }],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Dies {
+                    subject: TriggerSubject::This,
+                },
+                intervening_if: Some(Condition::TriggeringMatches(CardPredicate::creature())),
+                effects: vec![Effect::Move {
+                    unrevealed: false,
+                    face_down: false,
+                    library_end: None,
+                    what: ObjectSelector::This,
+                    to: ZoneType::Battlefield,
+                    tapped: false,
+                    transformed: false,
+                    attacking: false,
+                    under: None,
+                    with_counter: None,
+                    entry_modifications: vec![Modification::SetTypes {
+                        types: vec![CardType::Artifact],
+                        subtypes: vec![],
+                    }],
+                    linked: None,
+                    attach_to: None,
+                }],
+            }],
+            supertypes: vec!["Legendary".into()],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
 fn glamdring_foe_hammer() -> CardDefinition {
     let text = "Instant and sorcery spells you cast cost {X} less to cast, where X is equipped creature's power.\nEquip {2}";
     let adventure_text = "Mill six cards, then put all instant and sorcery cards from among them into your hand. (Then exile this card. You may cast the artifact later from exile.)";
@@ -904,7 +1012,7 @@ fn gandalf_goblins_bane() -> CardDefinition {
                 attacking: false,
                 under: None,
                 with_counter: None,
-                add_type: None,
+                entry_modifications: Vec::new(),
                 linked: None,
                 attach_to: None,
             },

@@ -3587,7 +3587,7 @@ fn gallia_tragic_host() -> CardDefinition {
                     transformed: false,
                     attacking: false,
                     under: None,
-                    add_type: None,
+                    entry_modifications: Vec::new(),
                     linked: None,
                     attach_to: None,
                 }],
@@ -6067,7 +6067,7 @@ fn return_with_finality(cost: &str, condition: Condition) -> ActivatedAbilityDef
             ..Default::default()
         },
         effects: vec![Effect::Move {
-            add_type: None,
+            entry_modifications: Vec::new(),
             what: ObjectSelector::This,
             to: ZoneType::Battlefield,
             tapped: false,

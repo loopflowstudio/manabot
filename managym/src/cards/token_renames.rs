@@ -108,6 +108,8 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "/StaticAbility::HasActivatedAbilitiesOfExiled",
         Some("/StaticAbility::HasActivatedAbilitiesOf"),
     ),
+    // An entry's added type is one of its CR 611.2e entry modifications.
+    (Field, "add_type", Some("entry_modifications")),
     // Every library placement is an `Effect::Move` to a `LibraryEnd`;
     // "second from the top" is `LibraryEnd::FromTop(2)`.
     (Variant, "Effect::PlaceTargetInLibrary", None),

@@ -98,8 +98,10 @@ pub(crate) struct ZoneEntry {
     pub library_end: Option<LibraryEnd>,
     /// Battlefield: enters tapped.
     pub tapped: bool,
+    /// Battlefield: continuous effects already applying as it enters
+    /// (CR 611.2e). Boxed so ordinary moves stay small and allocate nothing.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub type_grant: Option<EntryTypeGrant>,
+    pub entry_modifications: Option<Arc<EntryModifications>>,
     /// Battlefield: enters attacking this defender (CR 508.4).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attack_target: Option<super::combat::AttackTarget>,
@@ -140,12 +142,28 @@ pub(crate) struct ZoneEntry {
     pub inspected_library_departure: bool,
 }
 
-/// A continuous effect already applying when its object enters (CR 611.2e).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
-pub(crate) struct EntryTypeGrant {
-    pub card_type: CardType,
+/// Continuous effects already applying when an object enters (CR 611.2e),
+/// resolved as the instruction moving it resolves. They become indefinite
+/// records with the entrant's timestamp.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct EntryModifications {
+    pub modifications: Vec<Modification>,
     pub source: Option<CardDefId>,
     pub controller: PlayerId,
+}
+
+impl EntryModifications {
+    /// Whether an entrant whose own types include Land (`printed_land`) is a
+    /// land after these type-changing effects (CR 305.1, "a land enters").
+    pub fn is_land(&self, printed_land: bool) -> bool {
+        self.modifications
+            .iter()
+            .fold(printed_land, |land, modification| match modification {
+                Modification::AddTypes(types) => land || types.contains(&CardType::Land),
+                Modification::SetTypes { types, .. } => types.contains(&CardType::Land),
+                _ => land,
+            })
+    }
 }
 
 /// What a card shows as it enters the battlefield. The forms exclude one

@@ -1348,7 +1348,7 @@ fn bounded_return_description(
         attacking: false,
         under: None,
         with_counter: None,
-        add_type: None,
+        entry_modifications,
         linked: None,
         library_end: None,
         unrevealed: false,
@@ -1358,6 +1358,9 @@ fn bounded_return_description(
     else {
         return None;
     };
+    if !entry_modifications.is_empty() {
+        return None;
+    }
     if moved != spec || !spec.accepts_zone(ZoneType::Graveyard) {
         return None;
     }
@@ -2407,18 +2410,17 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             PlayerSelector::You => format!("{}{}acrifice {}", if *exploit { "Exploit: " } else { "" }, if *optional { "You may s" } else { "S" }, selector_description(triggering, what)),
             _ => format!("{} sacrifices {} they control", player_description(who), selector_description(triggering, what)),
         },
-        Move { what, to, tapped, transformed, attacking, under, with_counter, add_type, linked, library_end, unrevealed, face_down: _, attach_to } => {
+        Move { what, to, tapped, transformed, attacking, under, with_counter, entry_modifications, linked, library_end, unrevealed, face_down: _, attach_to } => {
             if let Some(end) = library_end { library_placement(&selector_description(triggering, what), *end) }
             else if *unrevealed && *to == ZoneType::Hand { format!("Put {} into its owner's hand without revealing it", selector_description(triggering, what)) }
             else {
                 let mut text = move_description(triggering, what, *to, *tapped, *transformed, *attacking, under.as_ref(), with_counter.as_ref(), *linked);
-                if let Some(kind) = add_type {
-                    let article = if matches!(kind, CardType::Artifact | CardType::Enchantment | CardType::Instant) { "an" } else { "a" };
-                    let card_type = card_type(*kind);
-                    text.push_str(&format!(". It is {article} {card_type} in addition to its other types"));
-                }
                 if let Some(player) = attach_to {
                     text.push_str(&format!(" attached to {}", player_description(player)));
+                }
+                for modification in entry_modifications {
+                    text.push_str(". As it enters, ");
+                    text.push_str(&continuous_description_in(triggering, &ObjectSelector::Moved, modification, EffectDuration::Indefinite));
                 }
                 text
             }
@@ -3637,7 +3639,7 @@ mod tests {
                     attacking: false,
                     under: Some(PlayerSelector::Owner),
                     with_counter: None,
-                    add_type: None,
+                    entry_modifications: Vec::new(),
                     linked: None,
                     library_end: None,
                     attach_to: None,
