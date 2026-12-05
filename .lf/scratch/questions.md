@@ -261,3 +261,8 @@ Settled design lives in the plan's "Design" section. Open for ship-review:
   `manabot/eval/search_seat.py:106` does. Passed over: widening root, flat
   rollouts and tree layout to all offers, which measures a different
   deployment and needs its own baseline.
+
+- **Sync onto `76f9aaac2c` (reversible).** Keep the active MTG-738 plan,
+  review pages, decisions and tour at the shared scratch paths. MTG-227's
+  scratch versions remain in the incoming parent. Take main's engine,
+  conformance receipts and FRA/VOW curriculum unchanged.

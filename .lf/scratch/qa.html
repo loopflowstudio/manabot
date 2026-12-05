@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-732 QA: TLA comparison planning, driven as a trial author</title>
+<title>MTG-227 QA: deathtouch expires at the state-based check</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,45 +848,65 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-732 QA: TLA comparison planning, driven as a trial author</h1>
+<h1>MTG-227 QA: deathtouch expires at the state-based check</h1>
+<p><strong>Result:</strong> Gray Ogre survives the loss of indestructible in the directed game. Both seats' observations match across the 1,400 sampled games. Both engines are release wheels: the branch at <code>eae4bdd7d9</code> and its merge base <code>64e7b6478a</code>. Each was loaded from <code>.runs/qa-227/*-site</code> through <code>managym.Env</code>.</p>
 
-<p>Copied <code>experiments/tla_trial_template.py</code> to a throwaway trial and ran the documented
-trial-author commands on the M4 Max: <code>etude check</code>, <code>etude smoke</code>,
-<code>etude eval</code> rerun, <code>etude report</code>, and the
-<code>docs/experiments.md</code> endpoint-readout snippet. Each scheduling and readout result was
-also compared with the merge-base (<code>89052b7c38</code>) on the same stored runs. No rentals; one
-smoke update (the documented ~3.5 min fixture size).</p>
+<h2>1. Directed game: the protection leaves after a deathtouch hit</h2>
+<p>Seat 0 has Fynn, the Fangbearer, plus Bite Down, Bite Down and Disenchant in hand. Seat 1 has The Walls of Ba Sing Se and a Gray Ogre, which the Walls make indestructible. The game uses real casts, targets and mana payments. Only the setup is forced, through the <code>scenario_*</code> helpers. Script: <code>.runs/qa-227/directed.py</code>.</p>
+<div class="lf-before-after">
+  <div class="lf-before-after-pane">
+    <div class="lf-before-after-label">Before</div>
+    <h4>Base 64e7b6478a: bug reproduced</h4><pre>[start] p1 battlefield=[('The Walls of Ba Sing Se', 30, 0, False), ('Gray Ogre', 2, 0, True)] p1 graveyard=[]
+  PayOrNot -&gt; ['Forest']
+  PayOrNot -&gt; ['Forest']
+[after Bite Down #1] p1 battlefield=[('The Walls of Ba Sing Se', 30, 0, False), ('Gray Ogre', 2, 1, True)] p1 graveyard=[]
+  PayOrNot -&gt; ['Forest']
+[after Disenchant on Walls] p1 battlefield=[] p1 graveyard=['The Walls of Ba Sing Se', 'Gray Ogre']
+no action for cast Bite Down: [('ActionEnum.DeclareAttacker', ['Fynn, the Fangbearer']), ('ActionEnum.DeclareAttacker', ['Fynn, the Fangbearer'])]</pre><p>The Ogre dies the moment Disenchant removes the Walls. The earlier deathtouch hit was already checked, so this death is wrong.</p>
+  </div>
+  <div class="lf-before-after-pane">
+    <div class="lf-before-after-label">After</div>
+    <h4>Branch eae4bdd7d9: fixed</h4><pre>[start] p1 battlefield=[('The Walls of Ba Sing Se', 30, 0, False), ('Gray Ogre', 2, 0, True)] p1 graveyard=[]
+  PayOrNot -&gt; ['Forest']
+  PayOrNot -&gt; ['Forest']
+[after Bite Down #1] p1 battlefield=[('The Walls of Ba Sing Se', 30, 0, False), ('Gray Ogre', 2, 1, True)] p1 graveyard=[]
+  PayOrNot -&gt; ['Forest']
+[after Disenchant on Walls] p1 battlefield=[('Gray Ogre', 2, 1, False)] p1 graveyard=['The Walls of Ba Sing Se']
+[spell resolved through skipped priority, before combat] p1 battlefield=[] p1 graveyard=['The Walls of Ba Sing Se', 'Gray Ogre']
+[after Bite Down #2] p1 battlefield=[] p1 graveyard=['The Walls of Ba Sing Se', 'Gray Ogre']</pre><p>The Ogre survives losing indestructible with 1 damage. The second hit reaches its toughness of 2, so this sequence does not distinguish fresh deathtouch from lethal marked damage. The Zetalpa rules test does: both hits together are below 8 toughness.</p>
+  </div>
+</div>
 
-<h2>Nothing broke</h2>
-<p>No fixes were needed. Nothing is known broken.</p>
+<p>Control without the Walls on the branch: the first Bite Down kills the Ogre as usual.</p>
+<pre>[start] p1 battlefield=[('Gray Ogre', 2, 0, False)] p1 graveyard=[]
+  PayOrNot -&gt; ['Forest']
+  PayOrNot -&gt; ['Forest']
+  decision DeclareAttacker 0 [('DeclareAttacker', ['Fynn, the Fangbearer']), ('DeclareAttacker', ['Fynn, the Fangbearer'])]
+  decision Priority 1 [('PriorityPlayLand', [None]), ('PriorityPassPriority', [])]
+  decision Priority 1 [('PriorityPlayLand', [None]), ('PriorityPassPriority', [])]
+[after Bite Down #1] p1 battlefield=[] p1 graveyard=['Gray Ogre']</pre>
 
-<h2>Scenarios</h2>
+<h2>2. Paired random games: observations match</h2>
+<p>The same seeds and random actions ran on both engines (<code>.runs/qa-227/paired.py</code>). Each decision hashed both seats' <code>toJSON()</code>.</p>
 <table>
-<tr><th>Scenario</th><th>Result</th></tr>
-<tr><td>First arrival: <code>etude check</code> on the copy</td><td>ok, 2 runs, $12.00 cap, same text as the docs</td></tr>
-<tr><td><code>etude smoke --keep</code></td><td>train passed in 176.9 s (2 checkpoints); eval scheduled <code>tla-v2-medium-epochs-2-heuristic</code>, 32 matches played in 12.2 s; report drawn. 3 min 11 s total.</td></tr>
-<tr><td>Returning author: <code>etude eval --source &lt;store&gt;</code> rerun</td><td><code>eval tla-v2-medium-epochs-2-heuristic: nothing to play</code> (2.2 s)</td></tr>
-<tr><td><code>etude report --source &lt;store&gt;</code></td><td>Page renders. 322 "which nothing holds" notes for unplayed control seatings, as documented ("about 320"). Visible text identical to the merge-base's page.</td></tr>
-<tr><td>Endpoint-readout snippet from the docs</td><td>8 rows: seed 40901 <code>no-comparable-time</code> (equal-time) / <code>no-final-update</code> (equal-updates); seed 40902 <code>no-training-line</code> (smoke trains one seed).</td></tr>
-<tr><td>Scheduler jobs + readout, branch vs merge-base, same store</td><td>Identical JSON except the heuristic <code>Code</code>'s recorded <code>commit</code> (it records git HEAD).</td></tr>
-<tr><td>Bad input: <code>SMALL</code> preset, unknown <code>tla-v9</code></td><td>Both entry points raise the same <code>ValueError</code> messages as the merge-base.</td></tr>
+<tr><th>Games</th><th>Hash</th><th>Differ</th><th>Errors</th></tr>
+<tr><td>1,000 deathtouch deck (Typhoid Rats, Nighthawk, Fynn, Bite Down…) vs indestructible deck (Bark-Knuckle Boxer, Make a Stand, Valorous Stance, Heroic Intervention…)</td><td>toJSON</td><td>0</td><td>0</td></tr>
+<tr><td>400 authored (elemental-world-v2, ur-lessons-vs-gw-allies)</td><td>toJSON</td><td>0</td><td>0</td></tr>
+<tr><td>Same 1,000 deathtouch games</td><td>toJSON + state_digest</td><td>79</td><td>0</td></tr>
 </table>
+<p>The digest includes the per-permanent deathtouch record. In the three divergent games inspected (seeds 20068, 20119 and 20207), the first difference was at an indestructible creature holding damage: Fateshaper Aspirant 2/5 and Bark-Knuckle Boxer, twice. No observation diverged in this sample.</p>
 
-<h2>What this could not reach</h2>
+<h2>Not checked</h2>
 <ul>
-<li><b>Control families with real games.</b> Smoke checkpoints (u0, u1) sit on no control grid and have no comparable active time, so the equal-time, equal-updates and anchor families plan nothing. Those paths stay covered by the fixture parity (13 + 36 offline states, 268 + 385 jobs) and the 50 scheduler/endpoint tests, not by a live run. Reaching them for real needs a trained MEDIUM candidate (≥100 updates on an L4), which is a rented run.</li>
-<li><b>Stored trials.</b> No experiment in R2 was scheduled through <code>control_evaluations</code>: the one copy that existed (<code>tla_w384l8_promotion</code>) never got a machine and was deleted.</li>
+<li>Academy UI: this is an engine-only change with no new observation field, so there was no browser walk. The play matches across 1,400 paired games.</li>
+<li>The Rust regression tests were not rerun here. The plan records the seven selected tests as passing after compression at this HEAD.</li>
+<li>Only 3 of the 79 digest differences were inspected directly.</li>
 </ul>
 
-<h2>Rough edges (pre-existing, unchanged by this branch)</h2>
-<ul>
-<li>The docs' endpoint-readout snippet fails against the shared <code>~/.etude</code> with the locked SDK: <code>launcher.sqlite needs etude &gt;= 0.5.3</code>. Setting <code>ETUDE_HOME</code> to the smoke store works. Recorded in <code>.lf/qa/experiments.md</code>.</li>
-<li>An unplayed trial's report is ~320 warning cards before any curve. Documented behavior, but it buries the page.</li>
-</ul>
-
-<p>Drivers and outputs: <code>.runs/qa732/</code> (ignored).</p>
+<h2>Recorded</h2>
+<p>The directed-game and digest-versus-toJSON pairing recipe is now in <code>.lf/qa/engine.md</code> under "Damage-history SBAs".</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-732"},"directory":"/Users/jack/src/manabot.mtg-732-plan-tla-checkpoint","base":"89052b7c386b5370d523bbc3791e2ad47ce5652a","head":"4f53b93e53","path":".lf/scratch/qa.html","build_id":"669df92f64f15a76","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-227"},"directory":"/Users/jack/src/manabot.mtg-227-clear-deathtouch-damage","base":"64e7b6478a8e0ed91a903671edbf5a909191a189","head":"ff762d4d56","path":".lf/scratch/qa.html","build_id":"a6feb7c758b2af10","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
