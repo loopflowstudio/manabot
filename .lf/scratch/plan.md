@@ -156,13 +156,11 @@ Explicitly excluded:
 
 ## Review targets
 
-Both targets from the built review of `fde094b1c2` now hold. A limited grant
-spends its use on firing, even if it fails to resolve. Two recipients of one
-static grant have separate uses, both reset at turn change. Observations read
-one source range and the canonical turn puts acquired uses under
-`acquired_ability_triggers`. The workspace has one `AbilityKey` type.
-The headless demo and receipt checks passed. See `questions.md` for commands
-and timings.
+None open. The second built review (`5782535514`) confirmed both targets
+from the review of `fde094b1c2`: `ability_triggers_this_turn` is the only
+store for once-each-turn uses, and `AbilityKey` names one type
+(`CoverageKey` is the catalog one). Phase, Forge and XMage each keep one
+per-turn store for printed and gained triggers.
 
 ## Deferred findings
 
@@ -170,6 +168,7 @@ and timings.
 - `program: bool`, `inherited_from` and `acquired` beside `inline` encode four provenance kinds as field combinations. An enum is a separate outcome; `acquired` is read by linked exile and the canonical frame spells each field.
 - A continuous-effect program trigger (`program: true`) shows its event in the text description but not in learning tokens. Projecting `InlineTrigger.event` there adds tokens to existing checkpoints: separate outcome, needs a pilot decision.
 - `TriggerEvent::Delayed` could carry its `DelayedTriggerEvent` for wording ("at the beginning of the next end step"). Outside the brief.
+- A granted trigger with no grant key gets a printed firing key from `TriggerAbility::key` but no key from `TriggeredAbilityOnStack::ability_key`, so a `MayOnceEachTurn` option on it would be offered nothing. No Layer 6 producer or card reaches it; speculative.
 - Engine Budget paired timings and digest parity are a PR CI check; `managym/perf/baseline.json` is unchanged.
 
 ## Docs

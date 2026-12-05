@@ -1,17 +1,16 @@
-<h1>MTG-625 concept review: the built trigger occurrence, and one count that still has two homes</h1>
+<h1>MTG-625 concept review: the built trigger occurrence, with one count in one place</h1>
 
 <p><strong>Area:</strong> managym's triggered-ability occurrence, from firing (<code>flow/triggers.rs</code>) through the
 waiting list, the stack (<code>state/src/stack_object.rs</code>), copies and the resolving frame
 (<code>flow/resolution.rs</code>), plus the surfaces that read it: learning tokens, the shared text description and
 the per-turn tallies. One engine build serves training, search forks and Academy, and a frozen champion checkpoint
-reads the tokens. <strong>Stage:</strong> built review of <code>fde094b1c2</code> (four implementation passes after
-the plan review).</p>
+reads the tokens. <strong>Stage:</strong> second built review, of <code>5782535514</code> (implementation pass 5
+after the review of <code>fde094b1c2</code>).</p>
 
-<p><strong>Verdict: iterate once.</strong> All four review targets from the plan review hold on <code>HEAD</code>.
-The build exposed one split the plan had deferred on a reason that is no longer true: an acquired ability's
-once-each-turn use now lives in two stores, and the observation adds them together. A second, smaller item rides
-along: the crate now has two unrelated types named <code>AbilityKey</code>. Both are internal; neither changes a
-token, a public API or a rule outcome.</p>
+<p><strong>Verdict: advance.</strong> The last review set two targets and pass 5 met both. An ability's per-turn
+use now has one store for printed and acquired abilities alike, and the workspace has one type named
+<code>AbilityKey</code>. Nothing new meets the bar for another pass. Five notes wait for ship-review; one of them
+(the <code>inline_effects</code> wire key) needs a person.</p>
 
 <h2>Review targets</h2>
 
@@ -19,44 +18,39 @@ token, a public API or a rule outcome.</p>
   <thead><tr><th>Target</th><th>Status</th><th>Evidence on <code>HEAD</code></th></tr></thead>
   <tbody>
     <tr>
-      <td>1. Non-modal tokens are unchanged</td>
+      <td>1. Fold <code>used_trigger_grants</code> into <code>ability_triggers_this_turn</code></td>
       <td>Met</td>
-      <td>Pass 1 compared rules and program token spans for all 1,990 non-modal definitions: identical; exactly the
-        26 modal definitions changed. Catalog sources are unchanged since.
-        <code>tests/model/test_checkpoint_binding.py</code> and <code>test_pinned_pilot.py</code>: 22 passed in
-        this review, no re-record.</td>
+      <td><code>UsedTriggerGrants</code>, <code>GrantClock</code> and <code>EffectiveTrigger::clock</code> have no
+        occurrence under <code>managym/</code>, <code>docs/</code>, <code>tests/</code> or <code>scripts/</code>.
+        <code>TriggerAbility::key</code> builds the key for both origins; the firing check and the spend each
+        make one call. <code>once_each_turn_used</code> reads one range. The canonical turn writes acquired uses
+        under <code>acquired_ability_triggers</code>. All 14 semantic replay hashes are unchanged (pass 5), so no
+        receipt was re-recorded.</td>
     </tr>
     <tr>
-      <td>2. One carried rule</td>
+      <td>2. One type named <code>AbilityKey</code></td>
       <td>Met</td>
-      <td><code>PendingTrigger</code> and <code>TriggeredAbilityOnStack</code> hold
-        <code>inline: Option&lt;Box&lt;InlineTrigger&gt;&gt;</code> and no <code>intervening_if</code> or
-        <code>event</code>. <code>TriggerEvent</code> is <code>Condition | Delayed | Reflexive</code>.
-        <code>Effect::TriggerModes</code> survives only as the source of a token rename. The wire key is still
-        spelled <code>inline_effects</code> (note 1).</td>
+      <td>The coverage type is <code>CoverageKey</code> (<code>flow/ability_coverage.rs:43</code>);
+        <code>state::ability::AbilityKey</code> is the only definition.</td>
     </tr>
     <tr>
-      <td>3. One per-turn ability key</td>
-      <td>Met as written</td>
-      <td><code>OnceEachTurnKey</code> and <code>TriggerResolutionKey</code> do not exist; both maps in
-        <code>flow/turn.rs</code> key on <code>AbilityKey</code>; <code>ability_face</code> is
-        <code>ability_key.map(|_| triggered.source_definition_id)</code>, never the donor. Koh's
-        per-grant counts, Earth Kingdom General allowance and donor-slot tests pass (25 card tests run here).
-        The target stopped one store short: finding 1.</td>
-    </tr>
-    <tr>
-      <td>4. Two owners of departed spell data</td>
-      <td>Met</td>
-      <td><code>EffectFrame</code> has no <code>departed_spell</code>; <code>frame_departed_spell</code> reads the
-        resolving stack entry and checks its context. <code>SpellLki.copiable</code>,
-        <code>trigger_names_spell</code> and both release scans are gone (the remaining <code>lki.copiable</code>
-        is <code>ObjectLki</code>'s, for departed permanents). Ward with Teach by Example passes.</td>
+      <td>Earlier targets (stable non-modal tokens, one carried rule, one per-turn key, two owners of departed
+        spell data)</td>
+      <td>Still met</td>
+      <td>Pass 5 touched none of those types. Checkpoint binding and the pinned v11 pilot passed 22 tests in pass 5
+        with no re-record.</td>
     </tr>
   </tbody>
 </table>
 
-<p>Run in this review: 35 CR 603 and state-hash rules tests, 25 Koh / Cityscape Leveler / Ward card tests, 22
-checkpoint-binding and pinned-pilot tests. All passed.</p>
+<p>Run in this review: the four directed tests for the fold
+(<code>granted_targeted_trigger_spends_on_firing_even_if_it_does_not_resolve</code>,
+<code>cr_613_two_recipients_of_one_static_grant_have_independent_turn_limits</code>,
+<code>cr_603_10a_two_departing_doublers_triple_but_once_each_turn_stays_once</code> and the carrier token test). All
+passed. The first two exercise the scenarios the last review cited: a limited grant spends on firing even when its
+intervening condition fails at resolution, and two recipients of one static grant hold separate uses that reset at
+the turn change. The full verifier run is recorded in <code>questions.md</code> (3,055 Rust and 276 Python
+tests).</p>
 
 <h2>Domain concepts against code concepts</h2>
 
@@ -83,10 +77,10 @@ checkpoint-binding and pinned-pilot tests. All passed.</p>
     <tr>
       <td>"This ability" this turn: one ability of one object, in the set it was printed in or acquired with
         (CR 607.1, 607.5)</td>
-      <td><code>AbilityKey { source, set, index }</code> for resolution counts and for
-        <code>MayOnceEachTurn</code>; <code>(ObjectId, GrantClock)</code> in <code>used_trigger_grants</code> for
-        an acquired "triggers only once each turn"</td>
-      <td><strong>No.</strong> Two spellings of the same acquired identity (finding 1)</td>
+      <td><code>AbilityKey { source, set, index }</code> keys firing limits, <code>MayOnceEachTurn</code> and
+        resolution counts, in <code>ability_triggers_this_turn</code> and
+        <code>ability_resolutions_this_turn</code></td>
+      <td>Yes (closed in pass 5)</td>
     </tr>
     <tr>
       <td>A trigger that copies "that spell" uses the spell as it last existed on the stack (CR 608.2h)</td>
@@ -103,107 +97,55 @@ checkpoint-binding and pinned-pilot tests. All passed.</p>
   </tbody>
 </table>
 
-<h2>Biggest mismatch: an acquired ability's once-each-turn use has two stores</h2>
+<h2>Biggest mismatch, now closed: one store for an ability's use this turn</h2>
 
-<p>Before this branch the split was clean. <code>ability_triggers_this_turn</code> held printed abilities only, and
-<code>used_trigger_grants</code> held acquired ones. The branch gave the first map an acquired half, so that Koh
-inheriting Earth Kingdom General is offered its once-each-turn option. It left the second store in place. The two
-keys now name the same thing:</p>
+<p>The last review found an acquired ability's once-each-turn use in two stores, picked by which rule wrote it. Pass
+5 removed the second store. This is the shape that was recommended, as built:</p>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong><code>HEAD</code></strong></p>
+<p><strong><code>fde094b1c2</code></strong></p>
 <pre>// flow/turn.rs
 pub ability_triggers_this_turn: BTreeMap&lt;AbilityKey, u32&gt;,
 pub used_trigger_grants: UsedTriggerGrants,
-//   = Vec&lt;(ObjectId, GrantClock)&gt;
-//   GrantClock { grant: GrantKey, ability_index }
-
-// AbilityKey { source: ObjectId,
-//              set: AbilitySet::Acquired(GrantKey),
-//              index }</pre>
-<p>Which store an acquired use lands in depends on the writer: a firing limit
-(<code>TriggerCondition::OnceEachTurn</code>) writes the grant list, a resolution option
-(<code>Effect::MayOnceEachTurn</code>) writes the map. A printed ability writes the map in both cases.</p>
+//   = Vec&lt;(ObjectId, GrantClock)&gt;</pre>
+<p>A firing limit on an acquired ability wrote the grant list; a resolution option wrote the map; the observation
+added the two.</p>
 </slot>
 <slot name="after">
-<p><strong>Recommended</strong></p>
+<p><strong><code>HEAD</code></strong></p>
 <pre>// flow/turn.rs
-pub ability_triggers_this_turn: BTreeMap&lt;AbilityKey, u32&gt;,
-
-// firing, flow/triggers.rs
-TriggerAbility::Granted(slot) =&gt; AbilityKey {
-    source,
-    set: AbilitySet::Acquired(grant.acquired?),
-    index: grant.ability_index,
-}</pre>
-<p><code>UsedTriggerGrants</code>, <code>GrantClock</code> and <code>EffectiveTrigger::clock</code> go. The
-canonical turn writes these uses in the <code>acquired_ability_triggers</code> field this branch already added.</p>
+pub ability_triggers_this_turn: BTreeMap&lt;AbilityKey, u32&gt;,</pre>
+<p>Every writer builds one key and calls <code>spend_once_each_turn</code>. Net 9 lines removed across 18 files,
+tests included.</p>
 </slot>
 </lf-component>
 
-<p>The observation shows the cost of leaving it. One number, "how many once-each-turn abilities has this permanent
-used", is the sum of the grant list and a filtered range of the map:</p>
+<lf-file path="managym/src/flow/triggers.rs" lines="84-100"></lf-file>
 
-<lf-file path="managym/src/agent/observation.rs" lines="1837-1851"></lf-file>
+<p>One behavior changed and it is the better one. A limited grant without a grant key used to hit
+<code>expect("limited grant clock")</code>; it now falls back to the source's printed set, the same key its printed
+path uses.</p>
 
-<p>The firing check picks a store by origin:</p>
-
-<lf-file path="managym/src/flow/triggers.rs" lines="1073-1086"></lf-file>
-
-<p><strong>Reference engines keep one store.</strong> Read from source in this review. XMage
-(<code>TriggeredAbilityImpl</code>) keys the per-turn count on
-<code>"lastTurnTriggeredCount|" + getOriginalId()</code> scoped to the source, with no branch for gained
-abilities. Forge (<code>Trigger.limitByActivations</code>, <code>triggerRun</code>) counts on the host card keyed by
-the trigger's ability, and its <code>intrinsic</code> flag never reaches the limit code. Phase was not checked.
-Neither engine separates a firing limit from a "do this only once each turn" option by whether the ability was
-gained; XMage separates them by purpose for every ability, which managym's printed path does not, so folding
-makes the acquired path behave as the printed one already does.</p>
+<p><strong>Reference engines.</strong> XMage and Forge were read from source in the last review; both keep one
+per-turn store with no branch for gained abilities. Phase is now checked too: <code>GameState</code> holds one
+<code>triggers_fired_this_turn: HashSet&lt;TriggerDefinitionRef&gt;</code>, and granted triggers get indices past
+the printed ones so the same <code>(object, index)</code> key never collides
+(<code>crates/engine/src/game/triggers.rs</code>). All three agree with the fold. managym's key is finer than
+Phase's on one point the rules require: it names the acquiring effect (CR 607.5), so Koh switching to a new donor
+starts a fresh count.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="b1" title="1. Fold used_trigger_grants into ability_triggers_this_turn" recommendation="Fix here">
-<p><em>This work.</em> The plan deferred this with "the diff does not touch that mechanism". The built diff adds the
-acquired key space beside it and edits the reader that sums both, so the reason no longer holds, and the
-repository's review rule is to close a split the branch extends.</p>
-<p>What changes:</p>
-<ul>
-  <li><code>flow/triggers.rs</code>: the <code>TriggerAbility::Granted</code> arms of the firing check and the
-    spend build an acquired <code>AbilityKey</code> and use the same map and <code>spend_once_each_turn</code> as
-    the printed arms.</li>
-  <li><code>flow/turn.rs</code>, <code>state/src/ability.rs</code>: delete <code>UsedTriggerGrants</code>,
-    <code>GrantClock</code> and <code>EffectiveTrigger::clock</code>.</li>
-  <li><code>agent/observation.rs</code>: <code>once_each_turn_used</code> reads one range. Its value is
-    unchanged.</li>
-  <li><code>state/hash.rs</code>, <code>flow/interchangeable.rs</code>: the canonical
-    <code>used_trigger_grants</code> field goes; those uses appear under
-    <code>acquired_ability_triggers</code>. The interchangeability walk visits the key's source and its grant's
-    objects as it does for the list today.</li>
-</ul>
-<p><strong>Cost and what moves.</strong> About a hundred lines, net deletion. The canonical digest of a state in
-which an acquired once-each-turn trigger has fired this turn changes. The <code>trigger-identity</code> replay
-receipts were recorded two commits ago on this branch and have no consumer yet; if any of the 14 semantic cases or
-the Academy fixtures holds such a state, re-record them under the same name with the same Commands and outcomes.
-No token, observation value, offer or public API changes.</p>
-<p><strong>Check.</strong> A granted once-each-turn trigger (the existing
-<code>granted_targeted_trigger…</code> and limited-grant tests in <code>cr_603_triggers.rs</code> and
-<code>cr_613_continuous_effects.rs</code>) still fires once per turn per recipient; two permanents under one static
-grant keep separate uses; <code>once_each_turn_used</code> reports the same count.</p>
-</lf-component>
+<p>None at the bar for another pass. One observation from reading the fold:</p>
 
-<lf-component name="decision" id="b2" title="2. Two types named AbilityKey in one crate" recommendation="Fix here">
-<p><em>This work.</em> The branch added <code>state::ability::AbilityKey</code> (an ability of one object this
-turn). <code>flow::ability_coverage::AbilityKey</code> already existed (a catalog ability,
-<code>(CardDefId, AbilityKind, usize)</code>, for coverage counts):</p>
-<lf-file path="managym/src/flow/ability_coverage.rs" lines="43-43"></lf-file>
-<p><code>flow/triggers.rs</code> imports the first and calls into the module that defines the second. The
-repository naming rule is not to reuse an established term for an unrelated concept, even internally. The docs
-written for this change already publish <code>AbilityKey</code> as the per-turn key, so the cheaper rename is the
-coverage type to <code>CoverageKey</code> (crate-private, about forty mechanical sites in
-<code>flow/ability_coverage.rs</code>, <code>conformance/</code> and one test in
-<code>flow/proposed_event.rs</code>). Renaming the new type instead is equally acceptable if another open Task is
-editing coverage.</p>
-</lf-component>
+<ul>
+  <li><em>Note, speculative.</em> The firing key and the stack key disagree for a granted trigger with no grant key:
+    <code>TriggerAbility::key</code> gives it the printed set, <code>TriggeredAbilityOnStack::ability_key</code>
+    gives it <code>None</code>. Such a trigger with a <code>MayOnceEachTurn</code> option would be offered nothing.
+    Every Layer 6 producer in <code>flow/layers.rs</code> sets a grant key, and no card reaches the case, so this
+    stays a note for ship-review.</li>
+</ul>
 
 <h2>Notes (deferred to ship-review)</h2>
 
@@ -230,5 +172,5 @@ editing coverage.</p>
 
 <h2>Open questions</h2>
 
-<p>None new. The plan review's question (is a pinned-pilot re-record covered by the brief) did not arise: the pilot
-passes unchanged.</p>
+<p>None new. Note 1 (renaming the <code>inline_effects</code> wire key) is the one choice left for a person; it
+clashes with "serialized keys keep their spelling" and does not block this work.</p>

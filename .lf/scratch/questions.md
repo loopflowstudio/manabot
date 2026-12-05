@@ -183,3 +183,10 @@ Headless kickoff choices (reversible, recorded for ship-review):
   their recorded prompts and state digests. No fixtures, Commands, outcomes
   or checkpoints were re-recorded. Paired timings and digests remain for
   the PR's Engine Budget check.
+
+## Second built concept review (`5782535514`)
+
+- Both targets hold; decision is advance. Four directed fold tests passed
+  here (0.064 seconds). Phase was read from source this time: one
+  `triggers_fired_this_turn` set, granted triggers indexed past printed ones.
+- Still for a person at ship-review: renaming the `inline_effects` wire key.
