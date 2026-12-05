@@ -539,3 +539,145 @@ fn cr_603_6a_entrant_sees_a_permanent_moved_earlier_in_the_same_event() {
     settle(&mut s);
     s.assert_life(0, 21);
 }
+
+fn double_triggers_you_control(s: &mut Scenario, doubler: PermanentId) {
+    use managym::state::card::AdditionalTriggers;
+    let card = card_of(s, doubler);
+    s.game_mut().state[card]
+        .statics
+        .push(StaticAbility::TriggersAdditionalTime(
+            AdditionalTriggers::of(StaticScope::YouControl(CardPredicate::default())),
+        ));
+}
+
+fn gain_on(s: &mut Scenario, source: PermanentId, condition: TriggerCondition, life: i32) {
+    let card = card_of(s, source);
+    inject_ability(
+        s,
+        card,
+        Ability::Triggered {
+            condition,
+            intervening_if: None,
+            effects: vec![Effect::gain_life(life)],
+        },
+    );
+}
+
+#[test]
+fn cr_603_10a_doubler_dying_in_the_batch_still_doubles_dies_triggers() {
+    let mut s = five_color_setup(&["Day of Judgment", "Sol Ring", "Gray Ogre", "Bear Cub"]);
+    let watcher = s.force_permanent_on_battlefield(0, "Sol Ring");
+    watch(
+        &mut s,
+        watcher,
+        TriggerCondition::dies(TriggerSubject::any(CardPredicate::creature())),
+    );
+    let doubler = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    double_triggers_you_control(&mut s, doubler);
+    s.force_permanent_on_battlefield(1, "Bear Cub");
+    destroy_permanent_types(&mut s, vec![CardType::Creature]);
+    settle(&mut s);
+    s.assert_life(0, 24);
+}
+
+#[test]
+fn cr_603_10a_two_departing_doublers_triple_but_once_each_turn_stays_once() {
+    let mut s = five_color_setup(&[
+        "Day of Judgment",
+        "Sol Ring",
+        "Gray Ogre",
+        "Hill Giant",
+        "Bear Cub",
+    ]);
+    let watcher = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let dies = || TriggerCondition::dies(TriggerSubject::any(CardPredicate::creature()));
+    gain_on(&mut s, watcher, dies(), 1);
+    gain_on(
+        &mut s,
+        watcher,
+        TriggerCondition::OnceEachTurn {
+            condition: Box::new(dies()),
+        },
+        10,
+    );
+    for name in ["Gray Ogre", "Hill Giant"] {
+        let doubler = s.force_permanent_on_battlefield(0, name);
+        double_triggers_you_control(&mut s, doubler);
+    }
+    destroy_permanent_types(&mut s, vec![CardType::Creature]);
+    settle(&mut s);
+    s.assert_life(0, 20 + 2 * 3 + 10);
+}
+
+#[test]
+fn cr_603_10a_doubler_without_abilities_before_the_batch_does_not_double() {
+    let mut s = five_color_setup(&["Day of Judgment", "Sol Ring", "Gray Ogre", "Bear Cub"]);
+    let watcher = s.force_permanent_on_battlefield(0, "Forest");
+    watch(
+        &mut s,
+        watcher,
+        TriggerCondition::dies(TriggerSubject::any(CardPredicate::creature())),
+    );
+    let doubler = s.force_permanent_on_battlefield(0, "Sol Ring");
+    double_triggers_you_control(&mut s, doubler);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let suppressor = s.force_permanent_on_battlefield(1, "Bear Cub");
+    let card = card_of(&s, suppressor);
+    s.game_mut().state[card]
+        .statics
+        .push(StaticAbility::continuous(
+            StaticScope::All(CardPredicate::card_type(CardType::Artifact)),
+            None,
+            vec![Modification::LoseAllAbilities],
+        ));
+    destroy_permanent_types(&mut s, vec![CardType::Creature]);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert!(permanent_of(&s, card_of(&s, doubler)).is_some());
+    settle(&mut s);
+    s.assert_life(0, 22);
+}
+
+#[test]
+fn cr_603_10a_doubler_leaving_the_graveyard_doubles_entries_but_not_departures() {
+    use crate::support::game::plant_in_graveyard;
+    use managym::state::ability::{Actor, Per};
+
+    let mut s = response_priority_setup(&[
+        "Rise of the Dark Realms",
+        "Sol Ring",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    let watcher = s.force_permanent_on_battlefield(0, "Sol Ring");
+    gain_on(
+        &mut s,
+        watcher,
+        TriggerCondition::LeavesGraveyard {
+            whose: Actor::You,
+            predicate: CardPredicate::default(),
+            per: Per::Object,
+        },
+        1,
+    );
+    let watcher_card = card_of(&s, watcher);
+    inject_ability(
+        &mut s,
+        watcher_card,
+        Ability::when_enters(
+            TriggerSubject::any(CardPredicate::creature()),
+            vec![Effect::gain_life(10)],
+        ),
+    );
+    let doubler = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.game_mut().state[doubler]
+        .statics
+        .push(StaticAbility::TriggersAdditionalTime(
+            managym::state::card::AdditionalTriggers::of(StaticScope::YouControl(
+                CardPredicate::default(),
+            )),
+        ));
+    plant_in_graveyard(&mut s, 0, "Hill Giant");
+    cast(&mut s, "Rise of the Dark Realms");
+    settle(&mut s);
+    s.assert_life(0, 20 + 2 + 2 * 2 * 10);
+}
