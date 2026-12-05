@@ -1,11 +1,11 @@
 //! The step a priority pass leads to reads the same skip rule the turn
-//! follows (CR 614.10, CR 500.11).
+//! follows (CR 614.10, CR 500.11, CR 508.8).
 
 use std::collections::BTreeMap;
 
 use crate::{
     agent::action::Action,
-    flow::{game::Game, turn::StepKind},
+    flow::{combat::AttackTarget, game::Game, turn::StepKind},
     state::{
         effect::{Affected, EffectDuration, Modification},
         game_object::PlayerId,
@@ -48,6 +48,15 @@ fn at(game: &Game, player: usize, step: StepKind) -> bool {
     game.active_player() == PlayerId(player) && game.state.turn.current_step_kind() == step
 }
 
+fn assert_passes_to(game: &mut Game, expected: StepKind) {
+    let player = game.active_player();
+    let current = game.visible_step();
+    assert_eq!(game.step_after_passes(), expected);
+    pass_until(game, |game| game.visible_step() != current);
+    assert_eq!(game.active_player(), player);
+    assert_eq!(game.visible_step(), expected);
+}
+
 #[test]
 fn passing_in_upkeep_leads_past_a_skipped_draw_step() {
     let mut game = necrodominance_game();
@@ -59,11 +68,7 @@ fn passing_in_upkeep_leads_past_a_skipped_draw_step() {
     );
 
     pass_until(&mut game, |game| at(game, 0, StepKind::Upkeep));
-    assert_eq!(game.step_after_passes(), StepKind::Main);
-    pass_until(&mut game, |game| {
-        game.state.turn.current_step_kind() != StepKind::Upkeep
-    });
-    assert_eq!(game.state.turn.current_step_kind(), StepKind::Main);
+    assert_passes_to(&mut game, StepKind::Main);
 }
 
 #[test]
@@ -79,12 +84,35 @@ fn passing_in_the_main_phase_leads_past_skipped_combat() {
         Modification::SkipsCombatPhasesNextTurn,
         EffectDuration::Indefinite,
     );
-    assert_eq!(game.step_after_passes(), StepKind::PostcombatMain);
-    pass_until(&mut game, |game| {
-        game.state.turn.current_step_kind() != StepKind::Main
-    });
-    assert_eq!(
-        game.state.turn.current_step_kind(),
-        StepKind::PostcombatMain
-    );
+    assert_passes_to(&mut game, StepKind::PostcombatMain);
+}
+
+#[test]
+fn passing_after_declaration_predicts_the_next_combat_step() {
+    let mut empty = necrodominance_game();
+    pass_until(&mut empty, |game| at(game, 0, StepKind::DeclareAttackers));
+
+    let mut joined = empty.clone();
+    let attacker = joined
+        .create_token_attacking(
+            "token.goblin_1_1_r",
+            PlayerId(0),
+            AttackTarget::Player(PlayerId(1)),
+        )
+        .unwrap();
+    let mut removed = joined.clone();
+    removed
+        .state
+        .combat
+        .as_mut()
+        .unwrap()
+        .remove_from_combat(attacker);
+
+    for (mut game, expected) in [
+        (empty, StepKind::EndOfCombat),
+        (joined, StepKind::DeclareBlockers),
+        (removed, StepKind::DeclareBlockers),
+    ] {
+        assert_passes_to(&mut game, expected);
+    }
 }

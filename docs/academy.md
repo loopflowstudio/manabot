@@ -1275,14 +1275,16 @@ least one legal play other than passing priority and activating mana abilities
 (untapped lands or mana-producing abilities alone never hold priority, even with
 **Mana floats** enabled), and either the stack is nonempty (with stack stops on)
 or the current step is checked. **Declare attackers** and **Declare blockers**
-stops hold only while creatures are attacking; if no creatures attack, or if the
-only attacker leaves combat before blockers, those steps auto-pass without
-phantom prompts. To pause before combat on an empty board, set a stop on
-**Beginning of combat** or turn on **Full control**.
+stops hold only while creatures are attacking. When no creature is declared as
+an attacker or enters attacking, the engine skips **Declare blockers** and
+**Combat damage** entirely (CR 508.8) and **Declare attackers** auto-passes.
+If every attacker leaves combat before blockers, the engine still enters
+**Declare blockers** and the stop auto-passes. To pause during an empty combat,
+set a stop on **Beginning of combat** or turn on **Full control**.
 
 | Setting | Default and effect |
 |---|---|
-| **Auto-pass outside stops** | On. Automatically passes priority outside active stops, and whenever your only legal actions are passing and mana abilities. Turn it off for **Full control** (the Menu badge reads **full control** and the step bar reads **Full control: every priority choice pauses**): every priority window with more than one legal action pauses, including empty combat and mana floats. |
+| **Auto-pass outside stops** | On. Automatically passes priority outside active stops, and whenever your only legal actions are passing and mana abilities. Turn it off for **Full control** (the Menu badge reads **full control** and the step bar reads **Full control: every priority choice pauses**): every priority window with more than one legal action pauses, including empty-combat windows (**Beginning of combat**, **Declare attackers** and **End of combat**) and mana floats. |
 | **Your turn** | Stops in **First main**, **Declare attackers** (while attacking), **Declare blockers** (while attacking) and **Second main**. |
 | **Opponent turn** | Stops in **Declare attackers** (while attacking), **Declare blockers** (while attacking) and **End step**. |
 | **Stop when the stack offers a response choice** | On. Pauses whenever the stack is nonempty and you have a non-mana play, even at an unchecked step. |

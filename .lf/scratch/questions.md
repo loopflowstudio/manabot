@@ -916,6 +916,100 @@ tour on the active scratch paths. That main revision retains the
 MTG-736 versions. The combined notes retain both Tasks' decisions
 and the MTG-693 sync decision.
 
+## MTG-660 kickoff (headless)
+
+Choices made for review (details in `.lf/scratch/plan.md`):
+
+- Track `had_attackers: bool` on `CombatState` (set on nonempty attacker
+  declaration commit and when a creature enters attacking, preserved across
+  `remove_from_combat`) rather than testing `attack_targets.is_empty()` alone,
+  so removing all declared attackers from combat during `DeclareAttackers`
+  priority still enters `DeclareBlockers` and `CombatDamage` per CR 508.8.
+- Keep `MATCH_STATE_HASH_VERSION = 42` by emitting `had_attackers_removed` in
+  `CanonicalCombat` only when `had_attackers && attack_targets.is_empty()`.
+- Add `TrackedState::advance_step_from(step)` so `skip_steps_if_required` avoids
+  a `DerefMut` cache invalidation on every empty combat.
+- Keep `DeclareAttackers` priority (CR 508.2), `record_public_attackers`, and
+  Academy's `ACTIVE_COMBAT_STOP_STEPS` behavior unchanged; skipping
+  `DeclareBlockers` removes the empty `BlockersDeclared` public fact groups
+  directly.
+
+## MTG-660 realign after concept review 1 (headless)
+
+- Took review recommendation 1a: store `attacker_removed`, set only in
+  `CombatState::remove_from_combat`, replacing the kickoff's `had_attackers`
+  field and its two write sites. Alternative: kickoff's design (three names).
+- Took 2a: the hash emits the same field whenever set; version stays 42.
+- `skipped_step` returns `Some(step)` for both skipped combat steps.
+- Removed-attacker test uses Teferi's Protection (phase-out) in declare
+  attackers priority.
+
+## MTG-660 sync
+
+Keep the MTG-660 plan, concept review and tour at the active scratch paths.
+The MTG-736 versions are in the incoming main commit `23f3098b02`.
+The shared questions file carries notes from both sides.
+
+## MTG-660 consumer verification
+
+Use `23f3098b02` for the local release comparison to isolate CR 508.8. Build
+the release examples in separate target directories and use the same command
+and Cargo workspace defaults on both sides. The local reference reproduced
+all committed Engine Budget digests. Adopt the CI candidate measurement at
+ship review.
+
+The historical public-commitment verifier expects the original authority
+receipt SHA `39ec3796e6b09bc4775aa29894274e82e88b96aaed3f440b252ca54d7b34b1dc`.
+The supplied authority file hashes to
+`48f7a8511df4337d52140af5b90f6b783270a370014177d1d35c9b0a2a689175`
+on both the synced base and candidate. Its receipt belongs to the recording
+revision. The current authored authority and parity use their own new
+`skip-empty-combat` receipts.
+
+## MTG-660 compress
+
+Ordinary and skipped steps use the same tracked advancement. The CR 508.8
+check stays beside whole-phase and single-step skips so both prediction and
+play consume it. The existing receipts remain the replay reference.
+
+## QA (MTG-660)
+
+- Academy's `prompt.ts` labels the Declare attackers primary "To end of combat"
+  from `permanent.attacking`; after an attacker is removed from combat the
+  engine enters Declare blockers instead. The engine's `step_after_passes`
+  would be the single source, but exposing it in the frame is a protocol
+  change outside this Task. Noted on `qa.page.html`, not fixed.
+
+## MTG-660 publish sync
+
+Keep MTG-660’s plan, QA pages and tour at the active scratch paths.
+The MTG-746 and trajectory-boundary versions remain in main at
+`0bd39f924b` and `ab834416e6`. Keep both additions to the engine QA guide
+and all sets of decisions.
+
+## MTG-660 ship-review (headless)
+
+- Inspected CI run 47475400707 on PR #767 (`142f2748d6`): all Rust, Python,
+  Protocol, Semantic Conformance, Academy, and Integration suites passed except
+  `Engine Budget` (5 expected digest/step-count moves; all timing metrics faster:
+  `bench_steps` +5.1% to 30,176.3/s with 1,250 fewer steps, `bench_search` total
+  −2.6% to 71.979 s, worst reply −4.7% to 1.699 s) and 7 tests in
+  `Integration (experiment)` caused by 92 obsolete empty-combat `Pass priority`
+  entries in `tests/fixtures/current-capacity-w17-smart-payment.json`.
+- Adopted CI run 47475400707 into `managym/perf/baseline.json` and pruned the
+  92 skipped empty-combat passes from
+  `tests/fixtures/current-capacity-w17-smart-payment.json` (commit `c3cc41af09`).
+- Filed combined follow-up Task `412720` in the `engine` wave (pending Linear
+  sync via `lf task sync 412720`) covering both concept-review-2 conformance
+  findings: retiring/reviving `conformance/public_commitment_parity.py` +
+  `scripts/verify-public-commitment-parity` and keeping one current receipt per
+  conformance corpus.
+- Kept settled defaults (`CombatState::attacker_removed`, hash emitting it
+  whenever set at `MATCH_STATE_HASH_VERSION = 42`, Academy stops unchanged) and
+  left minor Academy UI rough edges from QA (`prompt.ts` next-step guess, button
+  truncation, replay divergence counter wording) dropped unless Jack Heart wants
+  to promote any of them. Advanced to delivery.
+
 ## MTG-707 sync with MTG-736 and MTG-693
 
 Keep the HOB 4 plan, concept review and tour at their working paths, and keep
@@ -989,6 +1083,13 @@ Keep the saved Replay browser proof and use its position counter to wait for
 each seek. The failed run reached the following human decision while capturing
 the bot's search table. Both themes pass with each seek awaited.
 
+## MTG-660 sync with MTG-707
+
+Keep MTG-660's plan and reviews at the active scratch paths and both sets of
+decisions in this log. Main at `145eab78b0` retains the HOB 4 review files.
+Reuse the shortened Academy Command sequences and regenerate their witnesses
+and the conformance receipts against the combined engine and catalog.
+
 ## MTG-754 realign after concept review (headless)
 
 Adopted every recommended answer from `concept-review.page.html` before any
@@ -997,3 +1098,10 @@ are the record of failures; (3) `MTG-<n>` only, sync before committing an
 ignore; (4) 60–85 counts tested rows. Also: tests filed in `cr_NNN_*.rs`,
 one shared guard helper, pins only in the README, passes in catalog order.
 All reversible; listed under "Design choices made for review" in the plan.
+
+## MTG-754 sync with MTG-660
+
+Keep MTG-754's plan and concept review at the active scratch paths and preserve
+both Tasks' decision notes. The MTG-660 plan and concept review are available
+at `df32d944ee`. Check the incoming CR 508.8 witnesses when selecting combat
+scenarios so the ledger can reuse tests where they cover the same behavior.

@@ -251,12 +251,12 @@
           "label": "Cast Man-o'-War"
         }
       ],
-      "digest": "3817519db30f6b6a9d20b5c40e5f851b5b59c3d0d53b45e4c13034f02cccdc3b",
+      "digest": "61ae23bfce016f08d056a391d67a7c9fd5a8f9c9197a91bf84815e81580b2dee",
       "frame": {
         "protocol": 1,
-        "match_id": "MVWo1U0lJ0sYef9cgmlSJQ",
+        "match_id": "cjNXPNVk1BqdHBPP0JFxeg",
         "revision": 76,
-        "frame_hash": "c35cf08f252986c53345773320086a4e1ec30a8779a6176c3df2cb57f33e3a00",
+        "frame_hash": "6274787676417668b001fff16d328a93bd1b7e5ce29fe3f519cda0cacd1d4a2c",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
@@ -3338,27 +3338,11 @@
           "label": "Pass priority"
         },
         {
-          "offer_id": 1,
-          "label": "Pass priority"
-        },
-        {
-          "offer_id": 1,
-          "label": "Pass priority"
-        },
-        {
           "offer_id": 0,
           "label": "Play Mountain"
         },
         {
           "offer_id": 4,
-          "label": "Pass priority"
-        },
-        {
-          "offer_id": 2,
-          "label": "Pass priority"
-        },
-        {
-          "offer_id": 2,
           "label": "Pass priority"
         },
         {
@@ -3446,17 +3430,17 @@
           "label": "Pass priority"
         }
       ],
-      "digest": "c2ca54a2cc61d2b0efba3adc8d81701c25b7eeca39cabf09e4abfed8cf81226d",
+      "digest": "68e883432a9e0d84e495fe7d18f4c2351d9a11d18f52f813a3777aa44bf85eb4",
       "frame": {
         "protocol": 1,
-        "match_id": "z9A03h50kwVdIVUcrPvysA",
-        "revision": 60,
-        "frame_hash": "b01e173a67e9c953817e049f0eb1b8f5e4974e9bf4d0cbda482b9dc8f95cbb27",
+        "match_id": "KTuNhElvRYwEdpZNGDmfYQ",
+        "revision": 56,
+        "frame_hash": "6b9013562d329752b44dc022955640056e11e94edb0642366e7eab1b75ee07ea",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
         "prompt": {
-          "id": 61,
+          "id": 57,
           "actor": 0,
           "kind": "learn",
           "title": "Learn",
@@ -3484,6 +3468,7 @@
               "moved: an unrevealed object."
             ],
             "recent_facts": [
+              "South Pole Voyager was cast; its announced costs are committed.",
               "South Pole Voyager finished resolving.",
               "Divide by Zero was cast; its announced costs are committed."
             ],
@@ -6241,12 +6226,12 @@
           "label": "Pass priority"
         }
       ],
-      "digest": "7a745f9a0327617b9883927976688448e565e87a28937ab8e46e30d467d28e6d",
+      "digest": "da45c79d4437e8acbe54beaaef6f9b9b5fb565b6620f1209929b874445deb32b",
       "frame": {
         "protocol": 1,
-        "match_id": "0ZvuOj0i_C5RdwVFOF_tyw",
+        "match_id": "xNV86jclS-PQ8KIfqdj2zg",
         "revision": 9,
-        "frame_hash": "f3f551e750678af5c0c8c790efc49ef331872d5cda7317249daaf9878aefc493",
+        "frame_hash": "36f9f88675ae86c8c79b2e27ebe2f51cb84b5fdb5da66e3de8a33c99aa86412d",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
@@ -8932,12 +8917,12 @@
           "label": "Cast Callous Inspector"
         }
       ],
-      "digest": "7687a1da1f1d9dc2c1bbcb8d59716bd6758cb728eb84a754d3a37231149ef4da",
+      "digest": "d3c436d91892dabc66f6f36ead4a218068434efba1e1be88bc1fb8e82f254c3c",
       "frame": {
         "protocol": 1,
-        "match_id": "L-Zct0Mo3ZX3rnkhLBuAMw",
+        "match_id": "95keysHhpXeEz1DooDi1wQ",
         "revision": 7,
-        "frame_hash": "324b3444f1c2f1e63a3531d01397b6d016d98f259220a9272dc0800cc1195a2f",
+        "frame_hash": "18de7eaae2791822ad5f2a9c9eda833119a7500e8aa5878cda285839168612ef",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
@@ -11516,22 +11501,6 @@
         },
         {
           "offer_id": 1,
-          "label": "Pass priority"
-        },
-        {
-          "offer_id": 1,
-          "label": "Pass priority"
-        },
-        {
-          "offer_id": 1,
-          "label": "Pass priority"
-        },
-        {
-          "offer_id": 1,
-          "label": "Pass priority"
-        },
-        {
-          "offer_id": 1,
           "label": "Play Plains"
         },
         {
@@ -11612,22 +11581,6 @@
         },
         {
           "offer_id": 1,
-          "label": "Pass priority"
-        },
-        {
-          "offer_id": 1,
-          "label": "Pass priority"
-        },
-        {
-          "offer_id": 1,
-          "label": "Pass priority"
-        },
-        {
-          "offer_id": 1,
-          "label": "Pass priority"
-        },
-        {
-          "offer_id": 1,
           "label": "Play Plains"
         },
         {
@@ -11649,22 +11602,6 @@
         {
           "offer_id": 1,
           "label": "Do not attack with Llanowar Elves"
-        },
-        {
-          "offer_id": 1,
-          "label": "Pass priority"
-        },
-        {
-          "offer_id": 1,
-          "label": "Pass priority"
-        },
-        {
-          "offer_id": 1,
-          "label": "Pass priority"
-        },
-        {
-          "offer_id": 1,
-          "label": "Pass priority"
         },
         {
           "offer_id": 1,
@@ -11739,17 +11676,17 @@
           "label": "Target Savannah Lions"
         }
       ],
-      "digest": "9db56a1cb23894081aa5aea557d4ae6032efd55214f03289e36ba7ec594c9625",
+      "digest": "c44bafa940f9eefaede6550ceee612c2c25aab5508fe02955a60094b4dac39e1",
       "frame": {
         "protocol": 1,
-        "match_id": "ah54uCyu0ZQr9qJcYn69-w",
-        "revision": 96,
-        "frame_hash": "c4ac53b24b7536bc43a65f93943d81210915fdd8603d8bfebb9880e472cc2b8b",
+        "match_id": "2rhl7SFfuQjt-rqHUqXcsA",
+        "revision": 84,
+        "frame_hash": "da53f1c428be9ae13b5b2df5d25673f4ce11602625a367090edcadec4cf45339",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
         "prompt": {
-          "id": 97,
+          "id": 85,
           "actor": 0,
           "kind": "pay_or_not",
           "title": "Payment",
