@@ -465,6 +465,7 @@ def search(
 class Panel(Deal):
     phase: Phase
     backend: Literal["mlx", "cuda"]
+    calibration_host: str | None = None
     # These become part of Etude's match identity even on repeated timing passes.
     timing_arms: tuple[str, ...] = ()
 
@@ -527,6 +528,10 @@ def timed_choice(
 def play(match: Match[Panel]) -> Result:
     match_started = perf_counter()
     deal = Panel.model_validate(match.config)
+    if deal.calibration_host and platform.node() != deal.calibration_host:
+        raise ValueError(
+            f"confirmation requires calibration host {deal.calibration_host}, got {platform.node()}"
+        )
     left, right = match.players
     if (
         not isinstance(left, CheckpointPlayer)
@@ -770,6 +775,9 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                 **held_out_deal(i, "bf16" if champion else "float32").model_dump(),
                 phase=phase,
                 backend=backend,
+                calibration_host=os.environ.get("JACE_HOST")
+                if phase == "confirmation"
+                else None,
                 timing_arms=timing,
             ),
             games=1,

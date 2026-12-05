@@ -178,7 +178,7 @@ Etude recorded USD 1.12 for earlier runs. The two G4 calibrations have pending c
 | Width-64 & width-384 CUDA calibration vs loose flat | `a95282eee5` | Not admitted | Colab L4 (`colab-l4-4x-s2`, CUDA) | Unadmitted (no open L4 slots; unpriced new-rental quotes): 0/4 deals per width | 0.00 |
 | Width-64 G4 calibration vs loose flat | `911d9163f9` | `jace_vs_manabot_search/evals-6e74ce70f591` | `colab-g4-s8-1fbbb017ce74`, CUDA `fp32` | Succeeded: 4/4 deals, 16 games, 178 roots | ~0.02 |
 | Width-384 G4 calibration vs loose flat | `911d9163f9` | `jace_vs_manabot_search/evals-d81cf970155e` | `colab-g4-s8`, CUDA `bf16` | Succeeded: 4/4 deals, 16 games, 226 roots | ~0.03 |
-| Width-64 G4 expanded loose-flat calibration | `5a17bc3c44` | `jace_vs_manabot_search/evals-df2a5684ea4b` | `colab-g4-s8`, CUDA `fp32` | Admitted, 4 deals planned | Pending |
+| Width-64 G4 expanded loose-flat calibration | `5a17bc3c44` | `jace_vs_manabot_search/evals-df2a5684ea4b` | `colab-g4-s8`, CUDA `fp32` | Succeeded: 4/4 deals, 16 games, 178 roots | ~0.02 |
 | Width-384 G4 expanded loose-flat calibration | `7ac9e8eebe` | `jace_vs_manabot_search/evals-c458224e8c18` | `colab-g4-s8`, CUDA `bf16` | Admitted, 4 deals planned | Pending |
 | Width-64 & width-384 confirmation | — | Not launched | — | 0/24 deals per width (blocked on calibration) | 0.00 |
 
@@ -195,7 +195,7 @@ Etude recorded USD 1.12 for earlier runs. The two G4 calibrations have pending c
 
 ### Artifacts and reproduction
 
-All completed run archives and the retained mirror-backup failure Command trace are published to the artifact store and indexed in [`experiments/data.manifest.json`](../data.manifest.json) (412 replay-verified games including completed blocks of the partial screen; every replay SHA-256 matched its archived game bytes, and all latency and prior readings were finite):
+All completed run archives and the retained mirror-backup failure Command trace are published to the artifact store and indexed in [`experiments/data.manifest.json`](../data.manifest.json) (428 replay-verified games including completed blocks of the partial screen; every replay SHA-256 matched its archived game bytes, and all latency and prior readings were finite):
 
 ```sh
 uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-2e687ef85508.zip
@@ -206,6 +206,7 @@ uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_m
 uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-7a3e01cc60e2.zip
 uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-6e74ce70f591.zip
 uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-d81cf970155e.zip
+uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-df2a5684ea4b.zip
 uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/failures/40931-mirror-backup.jsonl
 ```
 
@@ -227,3 +228,5 @@ The Etude declaration in `experiments/jace_vs_manabot_search.py` selects stages 
 - **2026-12-05 19:27 UTC** — Width-64 G4 calibration completed on 178 common positions. Loose flat averaged 0.10744 s/decision (p95 0.33555 s). S2 at 1, 2, 4, 8 and 16 worlds took 1.300×, 1.416×, 1.574×, 3.044× and 3.586× its mean time. All 16 replay hashes verified. Keep S2 at one world and time loose flat at 16, 24, 32, 48, 64 and 96 worlds on the same deals. Width 384 entered setup on the same shared G4.
 
 - **2026-12-05 19:40 UTC** — Width-384 G4 calibration completed on 226 common positions. Loose flat averaged 0.16931 s/decision (p95 0.47471 s). S2 at 1, 2, 4, 8 and 16 worlds took 1.279×, 1.293×, 1.363×, 2.500× and 2.937× its mean time. All 16 replay hashes verified. Etude admitted the same 16–96-world mirror calibration at this width.
+
+- **2026-12-05 19:46 UTC** — Freeze the width-64 CUDA confirmation at one-world S2 versus 32-world loose flat. On the same 178 roots the means were 0.13301 and 0.12620 s (ratio 1.054) and p95s were 0.41271 and 0.37139 s. Loose flat at 16, 24, 48, 64 and 96 worlds gave ratios of 1.302, 1.170, 0.898, 0.780 and 0.629. All four calibration deals replayed. Fresh duels require calibration host `cadbcc95923b` on `colab-g4-s8-1fbbb017ce74`.
