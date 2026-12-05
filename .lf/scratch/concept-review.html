@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-240 concept review: the plan</title>
+<title>MTG-240 concept review: the built change</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,99 +848,105 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-240 concept review: the plan</h1>
+<h1>MTG-240 concept review: the built change</h1>
 
-<p>Area: how one permanent's static abilities, the abilities other effects grant it, and its keyword counters are ordered in layer 6, in <code>managym/src/flow/layers.rs</code>, for one engine whose every observation path reads the same <code>Characteristics</code>. Reviewed at <code data-no-check>c972d9209d</code>, before any code exists.</p>
+<p>Area: how one permanent's printed, copied and granted static abilities and its keyword counters are ordered in layer 6, in <code>managym/src/flow/layers.rs</code>, for one engine whose every observation path reads the same <code>Characteristics</code>. Reviewed at <code data-no-check>dd28471853</code> against base <code data-no-check>0ceae02f9d</code>.</p>
 
-<p><strong>Result: the plan's model is right and now buildable. Three things changed in <code>plan.md</code>: the second sort key is named for the fact it holds, an unlisted behaviour change became a named defect with a real-card test, and an unreachable fix was cut down to its one token.</strong> No public API, wire format or policy input moves.</p>
+<p><strong>Result: the new type matches the rule, and one of its five call sites feeds it the wrong object timestamp. Iterate once to fix that site, pin it with a test, and correct one table cell in <code>docs/engine.md</code>.</strong> No public API, wire format, policy input or catalog token moves.</p>
 
 <h2>Domain vs code concepts</h2>
 
 <table>
 <tr><th>Rules concept</th><th>Code concept</th><th>State</th></tr>
-<tr><td><strong>Timestamp of a static ability's effect</strong> (CR 613.7a): the later of the object's timestamp and the timestamp of the effect that created the ability.</td><td><code>StaticEntry.timestamp</code>, clamped at the <code>GrantStatic</code> site</td><td><strong>Matches</strong> for granted statics. <strong>Mismatch for copies</strong>: line 1729 lets the copy record's timestamp replace the permanent's, so a re-attach never renews it.</td></tr>
-<tr><td><strong>Relative order kept across a renewal</strong> (CR 613.7a, second sentence): when the object gets a new timestamp, all its statics move together and keep their order.</td><td>Nothing. Ties fall to <code>NodeKey</code>, whose first element is a permanent slot.</td><td><strong>Missing.</strong> The order depends on which storage slot the grantor landed in.</td></tr>
-<tr><td><strong>Timestamp of a counter</strong> (CR 613.7c): when it was put on.</td><td><code>Permanent.keyword_counter_timestamps</code>, with a fallback for counters the permanent entered with</td><td><strong>Mismatch in the fallback</strong>: it reads the renewable <code>timestamp</code> where it means the entry <code>id</code>. No catalog card reaches it.</td></tr>
-<tr><td><strong>When an object acquired an ability</strong> (CR 607.5)</td><td><code>GrantKey.timestamp</code> on granted triggers</td><td><strong>Matches</strong>, and is the same fact the missing tie-break needs.</td></tr>
+<tr><td><strong>Timestamp of a static ability's effect</strong> (CR 613.7a, first sentence): the later of the object's timestamp and the timestamp of the effect that created the ability.</td><td><code>EffectTimestamp::new(object, acquired).effective</code></td><td><strong>Matches</strong> for printed statics, copied statics, records, counters and emblems. <strong>Mismatch for granted statics</strong>: the <code>object</code> argument is the host seed's <em>effective</em> timestamp, which already folds in a live copy effect that did not create the granted ability.</td></tr>
+<tr><td><strong>Relative order kept across a renewal</strong> (CR 613.7a, second sentence)</td><td><code>EffectTimestamp.acquired</code>, second in the derived <code>Ord</code>, ahead of <code>NodeKey</code></td><td><strong>Matches.</strong> Storage slot no longer decides order between a host's printed statics and its grants.</td></tr>
+<tr><td><strong>Timestamp of a counter</strong> (CR 613.7c)</td><td><code>Permanent.keyword_counter_timestamps</code>, else <code>Permanent.id</code></td><td><strong>Matches</strong> in the engine. v11 cannot rank an entry counter on a renewed attachment; no catalog card reaches it (deferred).</td></tr>
+<tr><td><strong>When an object acquired an ability</strong> (CR 607.5)</td><td><code>GrantKey.timestamp</code> on triggers, <code>EffectTimestamp.acquired</code> on statics</td><td><strong>Matches.</strong> Same fact, same word, both private to <code>layers.rs</code>.</td></tr>
+</table>
+
+<h2>Review targets from the plan review</h2>
+
+<table>
+<tr><th>Target</th><th>State</th><th>Evidence</th></tr>
+<tr><td>Second sort key named <code>acquired</code></td><td>Met</td><td><code>EffectTimestamp { effective, acquired }</code></td></tr>
+<tr><td>Copied-static renewal is a named defect with a test that fails on the base</td><td>Met, with a changed witness</td><td>Copy Artifact rewrites the definition and passed on the base; <code>cr_613_7e_a_live_copy_renews_the_copied_hammers_statics_on_attach</code> uses an end-of-turn <code>Effect::BecomeCopy</code> record instead.</td></tr>
+<tr><td>Entry keyword counter stays one token</td><td>Met</td><td><code>.unwrap_or(p.id)</code> plus <code>cr_613_7c_entry_keyword_counter_keeps_its_timestamp_on_attach</code></td></tr>
+<tr><td>Each defect's test seen red first</td><td>Met as recorded</td><td><code>plan.md</code> pass 1 and <code>questions.md</code> "Implementation probes". Not re-run on the base in this review.</td></tr>
+<tr><td>Older-grantor tie stated and asserted</td><td>Met</td><td><code>cr_613_7a_hammer_renewal_preserves_older_and_newer_granted_statics</code>; <code>docs/engine.md</code> table</td></tr>
+<tr><td>Same keywords on every projection</td><td>Met</td><td><code>tests/verify/test_shared_effect_transport.py</code>, Hammer / Rune / Charm with trivial skipping on</td></tr>
 </table>
 
 <h2>Biggest mismatch and recommendation</h2>
 
-<p>The rule has two halves and the code keeps one. The kickoff plan added the second half as a field called <code>relative_timestamp</code>. That name describes its use in a sort; the value is when the object got the ability, which the same function already computes two hundred lines earlier under the word <code>acquired</code>.</p>
+<p><code>EffectTimestamp::new</code> takes "the object's timestamp" and "when it acquired the ability". Four call sites pass exactly that. The grant site passes the host seed's <code>effective</code>, which for a host under a live copy effect is <code>max(Permanent.timestamp, copy timestamp)</code>. The copy effect created the copied abilities; it did not create the granted one, and it did not give the object a new timestamp.</p>
 
-<div class="lf-codeblock" data-path="managym/src/flow/layers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/layers.rs:1318-1331</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1318"><td class="lf-ln lf-ln-single">1318</td><td>    fn timestamp_key&lt;&#39;a&gt;(</td></tr>
-<tr class="lf-code-row" data-line="1319"><td class="lf-ln lf-ln-single">1319</td><td>        &amp;&#39;a self,</td></tr>
-<tr class="lf-code-row" data-line="1320"><td class="lf-ln lf-ln-single">1320</td><td>        seeds: &amp;&#39;a [Option&lt;Arc&lt;SourceSeed&gt;&gt;],</td></tr>
-<tr class="lf-code-row" data-line="1321"><td class="lf-ln lf-ln-single">1321</td><td>    ) -&gt; (bool, PublicId, &amp;&#39;a [usize]) {</td></tr>
-<tr class="lf-code-row" data-line="1322"><td class="lf-ln lf-ln-single">1322</td><td>        match self {</td></tr>
-<tr class="lf-code-row" data-line="1323"><td class="lf-ln lf-ln-single">1323</td><td>            Self::Seed {</td></tr>
-<tr class="lf-code-row" data-line="1324"><td class="lf-ln lf-ln-single">1324</td><td>                slot, node_index, ..</td></tr>
-<tr class="lf-code-row" data-line="1325"><td class="lf-ln lf-ln-single">1325</td><td>            } =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="1326"><td class="lf-ln lf-ln-single">1326</td><td>                let s = seed_node(seeds, *slot, *node_index);</td></tr>
-<tr class="lf-code-row" data-line="1327"><td class="lf-ln lf-ln-single">1327</td><td>                (!s.plan.cda, s.timestamp, s.key.as_slice())</td></tr>
-<tr class="lf-code-row" data-line="1328"><td class="lf-ln lf-ln-single">1328</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="1329"><td class="lf-ln lf-ln-single">1329</td><td>            Self::Dynamic(d) =&gt; (!self.cda(seeds), d.timestamp, d.key.as_slice()),</td></tr>
-<tr class="lf-code-row" data-line="1330"><td class="lf-ln lf-ln-single">1330</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="1331"><td class="lf-ln lf-ln-single">1331</td><td>    }</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/src/flow/layers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/layers.rs:3421</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="3421"><td class="lf-ln lf-ln-single">3421</td><td>        let acquired = Some(GrantKey::new(grantor, ctx.timestamp, static_slot));</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/src/flow/layers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/layers.rs:3773-3779</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="3773"><td class="lf-ln lf-ln-single">3773</td><td>                    let key = ctx.key.extended(id.0, ordinal);</td></tr>
-<tr class="lf-code-row" data-line="3774"><td class="lf-ln lf-ln-single">3774</td><td>                    let entry = StaticEntry {</td></tr>
-<tr class="lf-code-row" data-line="3775"><td class="lf-ln lf-ln-single">3775</td><td>                        origin,</td></tr>
-<tr class="lf-code-row" data-line="3776"><td class="lf-ln lf-ln-single">3776</td><td>                        key,</td></tr>
-<tr class="lf-code-row" data-line="3777"><td class="lf-ln lf-ln-single">3777</td><td>                        timestamp: ctx.timestamp.max(self.input.permanent(id).timestamp),</td></tr>
-<tr class="lf-code-row" data-line="3778"><td class="lf-ln lf-ln-single">3778</td><td>                        ability: (**ability).clone(),</td></tr>
-<tr class="lf-code-row" data-line="3779"><td class="lf-ln lf-ln-single">3779</td><td>                    };</td></tr>
+<div class="lf-codeblock" data-path="managym/src/flow/layers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/layers.rs:3788-3800</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -3774,7 +3791,10 @@ impl&lt;I: LayerInput&gt; Eval&lt;&#39;_, &#39;_, I&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3774" data-line="3791"><td class="lf-ln lf-ln-old">3774</td><td class="lf-ln lf-ln-new">3791</td><td class="lf-sign"> </td><td>                    let entry = StaticEntry {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3775" data-line="3792"><td class="lf-ln lf-ln-old">3775</td><td class="lf-ln lf-ln-new">3792</td><td class="lf-sign"> </td><td>                        origin,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3776" data-line="3793"><td class="lf-ln lf-ln-old">3776</td><td class="lf-ln lf-ln-new">3793</td><td class="lf-sign"> </td><td>                        key,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3794"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3794</td><td class="lf-sign">+</td><td>                        timestamp: EffectTimestamp::new(</td></tr>
+<tr class="lf-add lf-code-row" data-line="3795"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3795</td><td class="lf-sign">+</td><td>                            self.seeds[id.0].as_ref().unwrap().timestamp.effective,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3796"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3796</td><td class="lf-sign">+</td><td>                            ctx.timestamp,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3797"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3797</td><td class="lf-sign">+</td><td>                        ),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3778" data-line="3798"><td class="lf-ln lf-ln-old">3778</td><td class="lf-ln lf-ln-new">3798</td><td class="lf-sign"> </td><td>                        ability: (**ability).clone(),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3779" data-line="3799"><td class="lf-ln lf-ln-old">3779</td><td class="lf-ln lf-ln-new">3799</td><td class="lf-sign"> </td><td>                    };</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3780" data-line="3800"><td class="lf-ln lf-ln-old">3780</td><td class="lf-ln lf-ln-new">3800</td><td class="lf-sign"> </td><td>                    if let Some(granted) = granted {</td></tr>
 </tbody></table></div></div>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><strong>Kickoff plan</strong></p>
-<pre>(!cda, timestamp, relative_timestamp, key)</pre>
-<p>A second timestamp with no stated meaning. A reader has to work out from five assignment sites that it is "the timestamp before clamping".</p>
+<p><strong>Now</strong></p>
+<pre>EffectTimestamp::new(
+    self.seeds[id.0].as_ref().unwrap().timestamp.effective,
+    ctx.timestamp,
+)</pre>
+<p>A granted static's timestamp jumps forward when its host becomes a copy. The base had this half right: <code>ctx.timestamp.max(permanent.timestamp)</code>.</p>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><strong>Plan now (proposed, not built)</strong></p>
-<pre>(!cda, timestamp, acquired, key)</pre>
-<p><code>timestamp</code> is CR 613.7a's first sentence, <code>acquired</code> its second. Printed: the entry id or copy timestamp. Granted: the granting effect's timestamp. Records and counters: their own timestamp. <code>key</code> only orders one source's statics in definition order.</p>
+<p><strong>Proposed, not built</strong></p>
+<pre>EffectTimestamp::new(
+    self.input.permanent(id).timestamp,
+    ctx.timestamp,
+)</pre>
+<p>Every call site passes the object's own timestamp. The <code>unwrap()</code> on the seed goes away with it.</p>
 
   </div>
 </div>
 
 
-<p>The rule text, since the plan's quote looked too convenient and turned out to be exact:</p>
-<blockquote>613.7a. … If the effect that created the ability has the later timestamp and the object the ability is on receives a new timestamp, each continuous effect generated by static abilities of that object receives a new timestamp as well, but the relative order of those timestamps remains the same. Example: Rune of Flight … Colossus Hammer …</blockquote>
+<p><strong>Witness.</strong> Hammer equips a creature, Rune of Flight enchants the Hammer (T2), an end-of-turn <code>LoseKeywords(Flying)</code> resolves on the creature (T3), then an end-of-turn <code>BecomeCopy</code> makes the Hammer a copy of an Equipment with no flying removal (T4). The Rune's grant belongs at T2, so the creature has no flying until cleanup. The code puts the grant at T4, after the removal, and the creature flies. A copy of another Hammer does not show it: the copied removal lands at T4 too and hides the difference.</p>
 
-<p>Reference engines give nothing to copy. Phase clamps the same way (<code>host_timestamp.max(recipient_timestamp)</code>) and sorts ties by <code>(timestamp, controller, source_id)</code>, the same storage-order dependence this Task removes. Forge reads the host card's layer timestamp for every static on it. XMage was not checked.</p>
+<p><strong>Reach.</strong> Hall of Echoes is the one catalog card that makes a live copy record, and it is a land that becomes a creature, so any lord-style <code>GrantStatic</code> reaches it. Seeing a wrong keyword also needs a third order-sensitive effect between the grant and the copy, which is narrow. The reason to fix it now is that this diff introduced it, the fix is one argument, and the published table states the wrong rule.</p>
+
+<p><strong>Probe.</strong> I swapped the argument locally, ran <code>cargo test --test rules_tests cr_613</code> (53 passed), and reverted. Nothing in the suite pins either choice, so the fix needs the witness above as its test.</p>
+
+<div class="lf-codeblock" data-path="docs/engine.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">docs/engine.md:1917</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1917"><td class="lf-ln lf-ln-single">1917</td><td>| Granted static ability (`Modification::GrantStatic`) | Later of the granting effect&#39;s timestamp and the host permanent&#39;s effective timestamp | Granting effect&#39;s timestamp, preserving printed-vs-granted and multi-grant order across host re-attachments. If a grantor is older than its host so their effective timestamps tie from entry, the older-acquired grant applies before the host&#39;s printed statics and keeps that order across renewals |</td></tr>
+</tbody></table></div></div>
+
+<h2>Shared mechanism: <code>EffectTimestamp</code></h2>
+
+<p>One private type holds both halves of CR 613.7a, and the derived ordering is the rule. Applying an effect still hands only <code>effective</code> to <code>NodeContext</code> and <code>GrantKey</code>, so nothing downstream learned a second timestamp. <code>NodeKey</code> is unchanged, which keeps <code>coverage_static_source</code> and the inline key allocation as they were.</p>
+
+<p>Reference engines, carried from the plan review: Phase clamps the same way and breaks ties by <code>(timestamp, controller, source_id)</code>, the storage dependence this Task removes. Forge reads the host card's layer timestamp for every static on it, so it has no second key either. XMage was not checked. Neither engine has precedent for the older-grantor tie; the choice here is recorded in <code>questions.md</code> item 8 and flips with one comparison.</p>
 
 <h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. The copy change was in the plan but not in its list of defects</span>
+    <span class="lf-decision-title">1. Granted statics take a copy effect&#39;s timestamp from their host</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> The kickoff plan rewrote line 1729 to <code>max(copy_timestamp, p.timestamp)</code> as a side effect of threading the new field. That is a rules change with a reachable card: <code>Copy Artifact</code> copying <code>Colossus Hammer</code>. A creature that gained flying from a resolved effect and is then equipped with the copy should lose flying; today the copy's static still applies at the copy record's timestamp, before the grant.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/layers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/layers.rs:1725-1729</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1725"><td class="lf-ln lf-ln-single">1725</td><td>        let (source, copy_timestamp) = match input.entry(id) {</td></tr>
-<tr class="lf-code-row" data-line="1726"><td class="lf-ln lf-ln-single">1726</td><td>            Some(entrant) =&gt; (Cow::Borrowed(&amp;entrant.record), None),</td></tr>
-<tr class="lf-code-row" data-line="1727"><td class="lf-ln lf-ln-single">1727</td><td>            None =&gt; game.copiable_object_with_timestamp(p.object),</td></tr>
-<tr class="lf-code-row" data-line="1728"><td class="lf-ln lf-ln-single">1728</td><td>        };</td></tr>
-<tr class="lf-code-row" data-line="1729"><td class="lf-ln lf-ln-single">1729</td><td>        let timestamp = copy_timestamp.unwrap_or(p.timestamp);</td></tr>
-</tbody></table></div></div>
-<p>The plan now names it as defect 3 with a directed test. I did not run the scenario: if the test is green on the base commit, the plan says to leave the line alone.</p>
+<p><em>This work.</em> One argument at the <code>GrantStatic</code> site, one directed Rust test using the witness above, and the "Granted static ability" row in <code>docs/engine.md</code> changed from "the host permanent's effective timestamp" to the host permanent's timestamp. Recorded under <code>## Review targets</code> in <code>plan.md</code>.</p>
 </div>
-  <div data-choice="f1" data-label="1. The copy change was in the plan but not in its list of defects">
+  <div data-choice="f1" data-label="1. Granted statics take a copy effect&#39;s timestamp from their host">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -950,14 +956,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. The entry keyword-counter fix has no card</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">2. v11 cannot rank an entry keyword counter after its attachment renews</span>
+    <span class="lf-decision-rec">Recommended: Defer</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work, cut down.</em> The only keyword counters are <code>DoubleStrike</code> and <code>Trample</code>. All three cards that place them use <code>Effect::put_counters</code>, which records the timestamp, and none is an Aura or Equipment. The fix is one token (<code>p.timestamp</code> → <code>p.id</code>) and stays with one constructed test. The plan's rule citation was 613.7d; the counter rule is 613.7c.</p>
-<p><em>Note, deferred.</em> After the fix, a re-attached permanent's entry counter applies at a timestamp v11 does not rank. Unreachable today. The first card that needs it should record the counter's timestamp when <code>attach</code> renews the permanent's.</p>
+<p><em>Separate outcome, small; note.</em> The engine reads <code>Permanent.id</code>; v11 sees only the renewed timestamp and explicit entries. No catalog card enters as an attachment with a keyword counter. The first one should record the counter's timestamp when <code>Game::attach</code> renews the permanent's.</p>
 </div>
-  <div data-choice="f2" data-label="2. The entry keyword-counter fix has no card">
+  <div data-choice="f2" data-label="2. v11 cannot rank an entry keyword counter after its attachment renews">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -967,13 +972,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. Tests must fail before the fix</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">3. Face-up, face-down and transform renewals are not modelled</span>
+    <span class="lf-decision-rec">Recommended: Defer</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> The existing <code>cr_613_7a_rune_keeps_its_flying_grant_after_the_hammer_reattaches</code> passes on the base commit because the Hammer happens to sit in a lower slot than the Rune. A new test with the same shape would also pass and prove nothing. The plan now requires each defect's test to be seen red first.</p>
+<p><em>Separate outcome, small.</em> <code>Game::attach</code> is the only writer of <code>Permanent.timestamp</code>; CR 613.7f/g name three more. The diff neither adds to nor edits that mechanism, and <code>docs/engine.md</code> states the limit.</p>
 </div>
-  <div data-choice="f3" data-label="3. Tests must fail before the fix">
+  <div data-choice="f3" data-label="3. Face-up, face-down and transform renewals are not modelled">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -983,29 +988,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">4. A grant older than its host: which goes first?</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">4. The observation&#39;s copy timestamp falls back to the renewable timestamp</span>
+    <span class="lf-decision-rec">Recommended: Defer</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work; reversible.</em> A grantor at T0 and a host entering at T1 tie at T1 from the start, with no renewal involved, and the CR does not order them. With <code>acquired</code> the grant applies first and stays first across renewals. The plan states the choice and asserts it once.</p>
+<p><em>Note.</em> <code>CopyData</code> in <code>managym/src/agent/observation.rs</code> reports <code>copy_timestamp.unwrap_or(permanent.timestamp)</code> where layers now reads <code>unwrap_or(p.id)</code> for the same "when did it get these abilities" fact. The diff does not touch it and changing it moves an observed value, so it waits for a Task that owns that field.</p>
 </div>
-  <div data-choice="f4" data-label="4. A grant older than its host: which goes first?">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f5">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">5. Face-up, face-down and transform renewals are not modelled</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
-  </div>
-  <div class="lf-decision-body">
-<p><em>Separate outcome, small.</em> <code>Game::attach</code> is the only writer of <code>Permanent.timestamp</code>; CR 613.7f/g name three more. This diff neither adds to nor edits that mechanism. Recorded under deferred findings.</p>
-</div>
-  <div data-choice="f5" data-label="5. Face-up, face-down and transform renewals are not modelled">
+  <div data-choice="f4" data-label="4. The observation&#39;s copy timestamp falls back to the renewable timestamp">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1014,9 +1003,9 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 
 <h2>Open questions</h2>
-<p>None that block. Nothing here is irreversible: every change is private to <code>layers.rs</code> plus tests and two doc comments.</p>
+<p>None that block. Nothing is irreversible: the change is private to <code>layers.rs</code> plus tests and docs. Unrestricted Rust suites, the release build and Engine Budget remain for CI.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-240"},"directory":"/Users/jack/src/manabot.mtg-240-apply-keyword-grants","base":"53d535a912142a418e1b09eee224be331433db2c","head":"c972d9209d","path":".lf/scratch/concept-review.html","build_id":"e6d3d237fd2a2e4a","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-240"},"directory":"/Users/jack/src/manabot.mtg-240-apply-keyword-grants","base":"0ceae02f9dfd257fbf1172bfbbb8853ce7c01e18","head":"dd28471853","path":".lf/scratch/concept-review.html","build_id":"430e2f831743f5da","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
