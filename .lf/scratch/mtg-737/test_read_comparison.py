@@ -2,7 +2,7 @@ from dataclasses import replace
 from pathlib import Path
 from runpy import run_path
 
-from etude.errors import EtudeError
+from etude.errors import EtudeError, RetryRequested
 from etude.eval.records import Benchmark, Code, Environment, Seating
 from etude.eval.tournament import evaluating
 from etude.jobs import EvalJob, ExperimentState
@@ -57,7 +57,7 @@ def test_replayed_deals_and_missing_legs(
         benchmark,
         experiment=readout["EXPERIMENT"],
         directory=track,
-        matches=[matches[deal.seed] for deal in (complete, invalid, failed)],
+        matches=list(matches.values()),
     ) as active:
         match = matches[complete.seed]
         active.store(match, deal_result(match, (1, 0.5, 0, 1), tmp_path / "blobs"))
@@ -67,6 +67,9 @@ def test_replayed_deals_and_missing_legs(
         )
         result.tables["plays"][2]["failure"] = "game wall-clock budget exhausted"
         active.store(match, result)
+        assert active.fail_pending(
+            RetryRequested("evaluation received SIGTERM"), [matches[missing.seed]]
+        )
         with pytest.raises(EtudeError, match="match_failed"):
             active.fail(matches[failed.seed], ValueError("fixture error"))
 
@@ -88,6 +91,7 @@ def test_replayed_deals_and_missing_legs(
     assert issue(invalid)["leg_failures"] == {2: "game wall-clock budget exhausted"}
     assert issue(invalid)["missing_replay_legs"] == [2]
     assert issue(missing)["missing_legs"] == [0, 1, 2, 3]
+    assert issue(missing)["status"] == "missing"
     assert issue(failed)["status"] == "failed"
     tables = readout["score_tables"](
         readout["summaries"](scores),

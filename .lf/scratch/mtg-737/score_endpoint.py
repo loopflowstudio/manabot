@@ -1,7 +1,7 @@
 """Resume the frozen Scene endpoint on the writer engine with a 300 s leg cap."""
 
 import argparse
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import replace
 import hashlib
 from inspect import getsource
@@ -116,6 +116,23 @@ def endpoint_deliveries(
     return deliveries
 
 
+def terminal_failures(
+    keys: Collection[str], db: DuckDBPyConnection, environment: Environment
+) -> dict[str, str | None]:
+    """Do not replay game errors; Etude marks interrupted work as retryable."""
+    return dict(
+        db.execute(
+            """
+            select m.match, m.error from matches m join runs r using (run)
+            where r.environment = ? and m.state = 'failed' and not m.retry
+              and m.match in (select unnest(?::varchar[]))
+            qualify row_number() over (partition by m.match order by m.wall_ms desc, m.run desc) = 1
+            """,
+            [environment.identity, list(keys)],
+        ).fetchall()
+    )
+
+
 def scheduled(job: EvalJob, state: ExperimentState) -> dict[str, list[Match]]:
     recorded = job.recorded().bind(state.lines, experiment=state.experiment)
     groups: dict[str, list[Match]] = {}
@@ -171,57 +188,37 @@ def score_stage(
     storage = storage_from_uri(track)
     with statsdb(EXPERIMENT, storage) as db:
         deliveries = endpoint_deliveries(matches, db, sources)
-    pending = [match for match in matches if deliveries[match.key][1].score is None]
-    if pending:
-        # Use an explicit run for the selected subset. Previously delivered 300 s
-        # results, including invalid deals, stay sealed and are never replayed.
-        with statsdb(EXPERIMENT, storage) as db:
-            failed = {
-                key
-                for (key,) in db.execute(
-                    """
-                    select distinct m.match from matches m join runs r using (run)
-                    where r.environment = ? and m.state = 'failed'
-                      and m.match in (select unnest(?::varchar[]))
-                    """,
-                    [amended.identity, [match.key for match in pending]],
-                ).fetchall()
-            }
+        # A delivered match can lack a score, e.g. if one leg timed out.
+        # It stays sealed. Only unplayed or infrastructure-interrupted deals resume.
+        pending = [match for match in matches if deliveries[match.key][1].run is None]
+        failed = terminal_failures([match.key for match in pending], db, amended)
+    new = [match for match in pending if match.key not in failed]
+    if new:
+        here = fetch_checkpoints(new, state, (), checkpoint_dir)
         new = [
-            match
-            for match in pending
-            if match.key not in failed and deliveries[match.key][1].run is None
+            match.model_copy(
+                update={
+                    "players": tuple(relocate_player(p, here) for p in match.players)
+                }
+            )
+            for match in new
         ]
-        if new:
-            here = fetch_checkpoints(new, state, (), checkpoint_dir)
-            new = [
-                match.model_copy(
-                    update={
-                        "players": tuple(
-                            relocate_player(p, here) for p in match.players
-                        )
-                    }
-                )
-                for match in new
-            ]
-            run = f"{job.name}-300s-{digest([amended.identity, sorted(m.key for m in new)])[:12]}"
-            amended_tournament = tournament.model_copy(update={"environment": amended})
-            print(f"{run}: scoring {len(new)} deals", flush=True)
-            with evaluating(
-                amended_tournament,
-                experiment=EXPERIMENT,
-                matches=new,
-                directory=track,
-                run=run,
-                resume=True,
-                lines=state.lines,
-            ) as active:
-                # The importable callbacks also work in Etude worker children.
-                from score_endpoint import play_fdn, play_tla
+        run = f"{job.name}-300s-{digest([amended.identity, sorted(m.key for m in new)])[:12]}"
+        amended_tournament = tournament.model_copy(update={"environment": amended})
+        print(f"{run}: scoring {len(new)} deals", flush=True)
+        with evaluating(
+            amended_tournament,
+            experiment=EXPERIMENT,
+            matches=new,
+            directory=track,
+            run=run,
+            resume=True,
+            lines=state.lines,
+        ) as active:
+            # The importable callbacks also work in Etude worker children.
+            from score_endpoint import play_fdn, play_tla
 
-                active.play_batch(
-                    play_fdn if stage == "fdn" else play_tla, workers=workers
-                )
+            active.play_batch(play_fdn if stage == "fdn" else play_tla, workers=workers)
     with statsdb(EXPERIMENT, storage) as db:
         final = endpoint_deliveries(matches, db, sources)
     missing = sum(deal.score is None for _, deal in final.values())

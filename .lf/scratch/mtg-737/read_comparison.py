@@ -28,6 +28,7 @@ from score_endpoint import (
     frozen_panel,
     scheduled,
     scorer_files,
+    terminal_failures,
 )
 
 from experiments import tla_scene_encoder_2x2 as study
@@ -261,17 +262,7 @@ def evidence_scores(
                     )
                     if failure:
                         leg_failures.setdefault(key, {})[leg] = failure
-            failures = dict(
-                db.execute(
-                    """
-                select m.match, m.error from matches m join runs r using (run)
-                where r.environment = ? and m.state = 'failed'
-                  and m.match in (select unnest(?::varchar[]))
-                qualify row_number() over (partition by m.match order by m.wall_ms desc, m.run desc) = 1
-                    """,
-                    [sources[-1].identity, list(matches)],
-                ).fetchall()
-            )
+            failures = terminal_failures(matches.keys(), db, sources[-1])
             for first, second in study.COMPARISONS[stage]:
                 for seed in study.SEEDS:
                     tag = study.comparison_tag(stage, first, second, seed)
