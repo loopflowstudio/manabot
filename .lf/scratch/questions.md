@@ -61,3 +61,26 @@ Headless kickoff choices (reversible, recorded for ship-review):
   card targets, conformance, state hashing and the bench state fixtures) and
   eight passing Python files (297 tests). Engine Budget and the frozen
   semantic replay checks remain in Pass 4.
+
+## Implementation pass 2
+
+- Use Hei Bai with Firebender Ascension for the nonzero-slot witness. The
+  attack trigger is slot 1, takes a real stack copy, and suspends on a
+  sacrifice selection. Appa's existing modal test checks that its placing
+  frame joins the donor even before a mode has been chosen.
+- Keep the printed `ability` slot and once-each-turn offer JSON unchanged.
+  The source, face and grant already sit beside the slot on a canonical
+  resolution frame. Acquired turn counts have optional fields of their own.
+- A state occurrence must keep its condition event when the test swaps its
+  instructions. Olivia's fixture now replaces only the program, so it
+  proves that the same granted state trigger stays live through suspension.
+- Pass start `3c8926f26b2a2711c8d6abd1f59426f95d917d85`. Directed nextest
+  checks passed 17 Koh/Leveler/Ty Lee card cases, six resolution and loop
+  cases, and the corrected Olivia case. The verifier also passed the added
+  Appa placement assertions.
+- `uv run --no-sync python scripts/verify_plan.py run --base 3c8926f26b2a2711c8d6abd1f59426f95d917d85`
+  passed on `2aa116568b` in 191.983 seconds. The receipt covers 3,047 Rust
+  tests and eight Python files (297 passing tests). Checkpoint binding and
+  pinned v11 passed 22 tests on the rebuilt extension in 8.51 seconds, with
+  no re-record. Engine Budget, the frozen semantic replay audit and Academy
+  checks remain for Pass 4.

@@ -19,7 +19,7 @@ CARGO_BUILD_JOBS=2 cargo nextest run --locked --profile ci --ignore-default-filt
   -p managym --test rules_tests --test-threads 2 \
   -E 'test(cr_603) | test(match_state_hash)'
 CARGO_BUILD_JOBS=2 cargo nextest run --locked --profile ci --ignore-default-filter \
-  -p managym-cards --test tla --test bro --test stx --test-threads 2 \
+  -p managym-cards --test tla --test a_c --test s_z --test-threads 2 \
   -E 'test(koh_the_face_stealer) | test(cityscape_leveler) | test(ward_)'
 
 # 2. Rebuild extension, then verify hashed token renames + champion vocabulary + pinned v11 pilot:
@@ -144,17 +144,7 @@ Explicitly excluded:
 
 ### Pass 1 — Built in `d008559b56` and `7c1f53f029`: `TriggerProgram` and `TriggerRuleBody` own modal placement and projected rules. Event kinds now travel inline. Pass 2 adds donor, slot, count and cast identity.
 
-### Pass 2 — Trigger identity, event provenance, and reader audit
-1. Add `inherited_from` to `EffectiveTrigger`, `PendingTrigger`, and `TriggeredAbilityOnStack`; replace `OnceEachTurnKey` with `AbilityKey` in both per-turn maps. Pass 1 removed `granted_event` and `ObjectLki::granted_trigger` once the inline rule carried its event.
-2. Fix `check_triggers_for_event` to pass `grant.ability_index`, populate `inherited_from` in `Operation::Inherit` and `with_grant`, convert `cast_triggers` (`YouCastThis`) to printed `PendingTrigger`s, and check each producer's `TriggerEvent` (condition, delayed, reflexive).
-3. Update all audited readers: `ability_description.rs` (neutral wording on `Reflexive`, `"delayed ability"` on `Delayed`, condition wording on `Condition`), `continuation.rs` (`inherited_from` on pending + stacked frames, `trigger_damage` reading `TriggerRule::condition()`), `resolution.rs` (`EffectFrame` identity, `copiable_ability`, `catalog_join_misses` for inherited/modal triggers), `turn.rs`/`decision.rs`/`payment.rs`/`observation.rs`/`hash.rs`/`interchangeable.rs` (`AbilityKey`, including `MayOnceEachTurn`).
-4. Add directed regression tests:
-   - Koh inheriting a TLA non-modal 2-trigger witness (`Appa, Steadfast Guardian` and/or `Sokka, Bold Boomeranger` / `Fire Lord Azula`) firing slot 1: checks nonzero `ability_index == 1`, `inherited_from`, Koh source/controller, shared observation event label, stack copy, and suspended resolution.
-   - Koh inheriting `South Pole Voyager` and `Venom Connoisseur`: verifies independent resolution counts and `stack_object.ability_resolutions`.
-   - Koh inheriting `Olivia's Attendants`: verifies `trigger_damage` reports dealt damage rather than consulting Koh's face.
-   - Koh inheriting `Earth Kingdom General`: the once-each-turn option is offered, is spent under an `Acquired` key, and is offered again after Koh re-chooses the card through a new grant the same turn.
-   - A delayed trigger on the stack whose source's printed slot 0 has resolved this turn reports `ability_resolutions == 0`.
-   - `Cityscape Leveler`: verifies `"When you cast this spell"` cast-trigger label, a genuinely delayed trigger (`"delayed ability"`, e.g. Unearth end-step exile), and a reflexive trigger using neutral wording without `"delayed ability"`.
+### Pass 2 — Built in `bc10bd0bbb` and `2aa116568b`: donor/slot identity, per-grant counts, and printed cast triggers. Pass 3 moves departed spell copy data without changing this trigger identity.
 
 ### Pass 3 — Departed spell copy ownership on triggers (MTG-683 follow-up)
 1. Add `departed_spell: Option<Arc<CopiableSpell>>` to `PendingTrigger` and `TriggeredAbilityOnStack`; attach it lazily in `zones.rs` when a spell leaves the stack to every matching waiting/stacked trigger.
