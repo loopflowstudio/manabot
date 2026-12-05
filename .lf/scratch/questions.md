@@ -960,3 +960,13 @@ Tasks' decisions in this log.
 Keep the HOB 4 plan, review pages and tour at their active scratch paths.
 The MTG-731 versions remain in main at `ab834416e6`. Keep both Tasks' decision
 notes here.
+
+## MTG-707 conformance receipts
+
+Keep the existing corpus versions and name the three new receipts
+`hob-4-adventures` so the prior recordings stay addressable. The Rust
+inventory and Academy's revision-zero witness reproduced the failed head's
+digests. The new catalog changes all 14 Rust trace and terminal state
+digests. Their command counts and outcomes match. Academy retains the
+174-command tape, offers, presentation events and winner, with semantic
+events renumbered by catalog definition ID.
