@@ -1,211 +1,219 @@
-<h1>MTG-660 concept review 2 (built): the rule and the code line up; nothing to change in the engine</h1>
+<h1>MTG-652 concept review 1 (plan, nothing built): the event is right; the state around it is three fields too big</h1>
 
-<p><strong>Area taken.</strong> How the engine decides which steps of a turn are played and how a combat
-remembers that it had attackers, with the whole CR 508.8 change in it, read against its base
-<code>23f3098b02</code>. The use is ordinary training, search and Academy games on <code>managym</code>, where
-many combats have no attackers. I also followed the change out to its consumers: Scene's
-<code>step_after_passes</code>, the public fact log, Academy stops and fixtures, and the conformance receipts.</p>
+<p><strong>Area taken.</strong> How <code>managym</code> knows that a creature is blocking, that an attacker is
+blocked, and who hears about it: <code>CombatState</code>, the <code>BlocksAssigned</code> trigger event, the
+battlefield entry record, and the readers in triggers, statics, hash, Observation, Scene and Academy's grouped
+declaration. The use is ordinary training, search and Academy games, where blocks come from the blocker
+declaration; effect-made blocks are a rules-correctness route with no authored card behind it yet. The branch
+holds only <code>plan.md</code>, so this reviews the whole thing the plan builds.</p>
 
-<p><strong>Verdict.</strong> The built change is the design review 1 asked for: one stored fact with one writer,
-one skip predicate with one owner. Review targets 1 to 3 hold. Target 4 holds for the focused suites and is
-open for the full suites, which have not run because the branch has no PR yet. The two findings are about
-the conformance directory this change had to re-record, not about the rule; both are separate outcomes.</p>
+<p><strong>Verdict.</strong> One shared event read by one matcher is the right centre, and its four facts map
+one to one onto CR 509.3a–d. Around it the plan adds three <code>CombatState</code> fields, three hash fields,
+a changed blocker offer and a changed Academy declaration to serve a block made <em>before</em> blockers are
+declared, which no card can do and which the rules leave undefined. Cut that, store the CR 509.1g fact once,
+and the change is one payload, one stored fact, two verbs and one entry field.</p>
 
-<h2>Review targets</h2>
-
-<table>
-  <thead><tr><th>Target</th><th>Met?</th><th>What I saw</th></tr></thead>
-  <tbody>
-    <tr>
-      <td>1. One fact, <code>attacker_removed</code>, one writer; same field in the hash; hash version 42</td>
-      <td>yes</td>
-      <td>The only write is in <code>CombatState::remove_from_combat</code>, inside the branch that deletes an
-      attacker row. Nothing writes it at the declaration commit or in <code>install_permanent</code>.
-      <code>CanonicalCombat</code> carries the same name with the same skip rule.
-      <code>MATCH_STATE_HASH_VERSION</code> is 42.</td>
-    </tr>
-    <tr>
-      <td>2. One predicate in <code>skipped_step</code> returning <code>Some(step)</code> for both steps; doc names CR 508.8</td>
-      <td>yes</td>
-      <td><code>skipped_without_attackers</code> covers both steps and the doc comment names CR 614.10 and
-      CR 508.8.</td>
-    </tr>
-    <tr>
-      <td>3. Directed tests that would fail if the feature broke</td>
-      <td>yes</td>
-      <td>All seven cases are present. The public-fact test runs both <code>skip_trivial</code> modes with a
-      castable Lightning Bolt and asserts the cast is offered at every visited step. The Teferi's Protection
-      test checks the removed attacker's combat, the hash difference and the reset in the additional combat
-      in one walk. The entering-attacking test checks the damage landed (life 19).</td>
-    </tr>
-    <tr>
-      <td>4. Full Rust debug suite, re-records, public API check, targeted Python suites</td>
-      <td>partly</td>
-      <td>Focused Rust and Python suites, the semantic and authored re-records and the public API check
-      passed (plan, Passes). Not run: the full Rust workspace and the Academy browser suites, left for CI,
-      and there is no PR for this branch yet. Clippy with warnings denied stops on seven lints in
-      <code>managym/state</code> whose sources match the base. The plan's
-      <code>public_commitment_parity verify</code> line cannot pass on the base or on this branch
-      (finding 1).</td>
-    </tr>
-  </tbody>
-</table>
-
-<h2>Walking it</h2>
-
-<p>A person plays a turn with no attack. They pass in beginning of combat and in declare attackers, and the
-game is in end of combat. Nothing to configure and nothing new to learn. With an instant in hand the two
-empty windows no longer appear, in either <code>skip_trivial</code> mode.</p>
-
-<p>The failure real play meets is an attacker that stops attacking before blockers. Death and bounce keep the
-row, so the combat is visibly non-empty. Phasing out and control change delete the row, and that is where
-the flag is set:</p>
-
-<lf-diff path="managym/src/flow/combat.rs"></lf-diff>
-
-<p>The rule has one owner, shared by turn progression and by the policy input:</p>
-
-<lf-diff path="managym/src/flow/tick.rs"></lf-diff>
+<p>The plan has no <code>## Review targets</code> section; this is the first review. It also has no
+<code>## Shared mechanisms</code> note for the new event (finding 5).</p>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
-  <thead><tr><th>What a person knows</th><th>Code concept (built)</th><th>Lines up?</th><th>Comment</th></tr></thead>
+  <thead><tr><th>What a player knows</th><th>What the plan's code has</th><th>Match</th><th>What is wrong</th></tr></thead>
   <tbody>
     <tr>
-      <td>"Nobody attacked, so combat goes straight to its end"</td>
-      <td><code>Game::skipped_step</code>, read by <code>skip_steps_if_required</code> and <code>step_after_passes</code></td>
-      <td>yes</td>
-      <td>One authority. Scene's column and the step actually entered agree in the Rust and Python tests.</td>
+      <td>An attacker <em>becomes blocked</em>, once per combat (509.1h, 509.3c)</td>
+      <td><code>CombatState.blocked</code> (exists) + <code>BlockAssignment.became_blocked</code></td>
+      <td>yes</td><td></td>
     </tr>
     <tr>
-      <td>"This combat had an attacker"</td>
-      <td><code>CombatState::had_attackers()</code> = rows present or <code>attacker_removed</code></td>
-      <td>yes</td>
-      <td>One derived question over one stored fact. The rows stay the record of who attacked.</td>
+      <td>A creature <em>blocks an attacker</em>: one new pair (509.3b, 509.3d)</td>
+      <td><code>attacker_to_blockers</code> (exists) + <code>BlockAssignment.blocked_by</code></td>
+      <td>yes</td><td></td>
     </tr>
     <tr>
-      <td>"A creature came in attacking" (CR 508.4)</td>
-      <td>the <code>attack_targets</code> row pushed by <code>install_permanent</code></td>
-      <td>yes</td>
-      <td>No extra code; the directed test goes through the row.</td>
-    </tr>
-    <tr>
-      <td>Players still get a window in declare attackers (CR 508.2)</td>
-      <td>unchanged priority and <code>AttackersDeclared</code> fact</td>
-      <td>yes</td>
-      <td>The public-fact test asserts the fact is still recorded.</td>
-    </tr>
-    <tr>
-      <td>Academy stops hold only "while attacking"</td>
-      <td><code>ACTIVE_COMBAT_STOP_STEPS</code> + <code>_has_attackers(obs)</code></td>
-      <td>yes</td>
-      <td>A different question from the engine's (attacking now, not attacked this combat), and
-      <code>docs/academy.md</code> says which is which. Still needed for declare attackers and for a blockers
-      step whose attackers all left.</td>
-    </tr>
-    <tr>
-      <td>Skipping a step costs nothing</td>
-      <td><code>TrackedState::advance_step_from</code></td>
-      <td>yes</td>
-      <td>One caller. It also covers the CR 614.10 skips, which used to invalidate derived caches.</td>
-    </tr>
-    <tr>
-      <td>"The conformance checks say the engine still plays the recorded games"</td>
-      <td>semantic and authored receipts (re-recorded here); <code>conformance/public_commitment_parity.py</code></td>
+      <td>A creature <em>is a blocking creature</em> and stays one after its attacker leaves (509.1g)</td>
+      <td><code>CombatState.blocking</code> written on every block, <em>or</em> membership in
+      <code>attacker_to_blockers</code>; the hash derives a third form, <code>orphaned_blockers</code></td>
       <td>no</td>
-      <td>The first two are live. The third is a verifier that nothing runs and that stops at its first
-      check on the base and on this branch. (Finding 1)</td>
+      <td>One idea, three representations, joined by an <code>||</code> so hand-built fixtures still work. Finding 2.</td>
     </tr>
     <tr>
-      <td>"The receipt is what the engine does today"</td>
-      <td>38 files in <code>conformance/authored-match-w17-v2/</code>, one read</td>
+      <td>(nothing: a player never sees a block exist before blockers are declared)</td>
+      <td><code>already_blocked</code>, <code>already_blocking</code>, their hash fields, the
+      <code>can_block</code> exclusion, the <code>declared_blocks</code> slice</td>
       <td>no</td>
-      <td>One current record sits among 37 superseded ones. (Finding 2)</td>
+      <td>A concept the code has and the game does not. Finding 1, the biggest mismatch.</td>
+    </tr>
+    <tr>
+      <td>A creature is put onto the battlefield blocking (506.3, 509.3a–d)</td>
+      <td><code>ZoneEntry.blocking: Option&lt;ObjectId&gt;</code>, <code>EventResult.entered_blocking</code>,
+      <code>BlockAssignment.entered_blocking</code>, three <code>Game</code> helpers</td>
+      <td>partly</td>
+      <td>The entry field is right and mirrors <code>attack_target</code>. <code>blocking</code> would then name
+      four different things. Findings 3 and 4.</td>
+    </tr>
+    <tr>
+      <td>An effect makes a creature block; an effect makes an attacker blocked</td>
+      <td><code>Game::make_creature_block</code>, <code>Game::make_attacker_blocked</code></td>
+      <td>yes</td>
+      <td>Two actions, two verbs, each the single owner. No card calls them yet; see question 2.</td>
+    </tr>
+    <tr>
+      <td>"Whenever … blocks / becomes blocked" hears every route</td>
+      <td>one <code>GameEvent::BlocksAssigned</code>, matched only in <code>triggers.rs</code></td>
+      <td>yes</td>
+      <td>Forge does the same from its effects (finding 5).</td>
     </tr>
   </tbody>
 </table>
 
-<h2>Biggest mismatch: a verifier that cannot verify</h2>
+<h2>Biggest mismatch: blocks before the declaration</h2>
 
-<p>The plan's acceptance list runs <code>python -m conformance.public_commitment_parity verify</code>. It
-fails before it touches the engine: it expects the authority receipt to hash to a value starting
-<code data-no-check>39ec3796</code>, and the file it reads hashes to <code data-no-check>48f7a851</code> on both the base
-and this branch. No workflow runs it. This branch handled that by rewording the README:</p>
+<p>Walk the common game. Attackers are declared, the defender declares blockers, then a spell such as Flash
+Foliage or Curtain of Light resolves. Every route the Task names happens <em>after</em> the declaration, where
+"blocked" and "unblocked" exist: CR 509.1h creates both states at the declaration, and 509.3c fires for an
+effect "only if the attacking creature was an unblocked creature at that time". From memory, every printed card
+on these routes is timing-restricted to the declare blockers step or later, or targets an "unblocked attacking
+creature"; I did not check this against a card database. The engine's catalog has no card on any of the three
+routes (the only text match is Taunting Challenge, a block requirement).</p>
 
-<lf-diff path="conformance/README.md" lines="17-22"></lf-diff>
+<p>The plan copies <code>already_attacking</code> onto the blocking side. That field earns its place: CR 508.4
+puts creatures onto the battlefield attacking before the declaration, and authored cards do it. Nothing puts a
+block there. Today's completion code can keep reading the whole map, because the map is empty when the
+declaration starts.</p>
 
-<lf-file path="conformance/public_commitment_parity.py" lines="83-86"></lf-file>
+<lf-file path="managym/src/flow/tick.rs" lines="535-563"></lf-file>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Today</strong></p>
+<p><strong>Plan as written</strong></p>
 <ul>
-  <li><code>conformance/public_commitment_parity.py</code> (705 lines) and
-  <code>scripts/verify-public-commitment-parity</code> are in the tree.</li>
-  <li>The README lists the script as runnable "at its recording revision".</li>
-  <li>A person who runs it at <code>HEAD</code> gets an SHA mismatch and has to work out that it is not
-  their change.</li>
+  <li><code>CombatState</code> gains <code>blocking</code>, <code>already_blocked</code>,
+  <code>already_blocking: BTreeMap&lt;PermanentId, usize&gt;</code>.</li>
+  <li><code>on_step_start(DeclareBlockers)</code> snapshots two of them; completion slices every attacker's
+  blockers past a prefix.</li>
+  <li><code>can_block</code> stops offering creatures that already block; <code>declared_blocks</code> in
+  Academy's grouped declaration slices the same prefix.</li>
+  <li><code>CanonicalCombat</code> gains three skip-if-empty fields.</li>
+  <li>Test group 6 and half of group 4 exist to prove this path.</li>
 </ul>
 </slot>
 <slot name="after">
-<p><strong>Proposed</strong> (separate outcome)</p>
+<p><strong>Proposed</strong></p>
 <ul>
-  <li>Keep the receipt directory as frozen evidence.</li>
-  <li>Delete the verifier module and its script, and say in the README that the receipt is read-only
-  evidence from its recording commit.</li>
-  <li>Or, if public-commitment parity is still a property worth holding, re-record it against the current
-  authority and run it in CI beside authored-match parity.</li>
+  <li><code>CombatState</code> gains one field, <code>orphaned_blockers</code> (finding 2).</li>
+  <li>The two verbs and the entering-blocking install do nothing before the blocker declaration has completed,
+  the same way they already do nothing with no combat or a departed attacker. One test pins it.</li>
+  <li>The declaration's start, <code>can_block</code>, <code>eligible_blockers</code>,
+  <code>declared_blocks</code>, <code>BlockersDeclared</code> and <code>record_public_blockers</code> are not
+  touched. Completion only changes the payload it builds: every declared attacker is newly blocked, every
+  declared blocker newly blocking.</li>
+  <li><code>CanonicalCombat</code> gains one skip-if-empty field. Hash version stays 42.</li>
 </ul>
 </slot>
 </lf-component>
 
+<p><strong>Tested against a counterexample.</strong> Suppose a future card does make a block during the declare
+attackers step. With the proposal the effect does nothing, which is wrong for that card and visible in its
+first test; the fix then is the plan's three fields, added with the card that proves the rules reading. With
+the plan as written, the engine instead commits now to "an attacker that is not yet blocked or unblocked counts
+as unblocked for 509.3c", a reading the rules do not state, and changes which blockers every Academy and
+training game is offered on the strength of it. What must survive either way: declaration-route triggers, the
+existing completed-declaration tests, digests. Both keep them.</p>
+
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Retire or revive the public-commitment verifier" recommendation="File Task">
-<p>Separate outcome. The diff neither adds to nor edits this mechanism; it only reworded one README line.
-The fix is a deletion of the module and script with the receipts kept, or a re-record plus a CI job. It
-needs someone to say whether the property still matters. For this Task, the plan's acceptance step 2 should
-drop the <code>public_commitment_parity verify</code> line so the stated checks are ones that can pass.</p>
+<lf-component name="decision" id="f1" title="1. Drop pre-declaration block tracking" recommendation="Fix here">
+<p>This work. Remove <code>already_blocked</code>, <code>already_blocking</code>,
+<code>already_blocking_count</code>, their hash fields, the <code>can_block</code> change and the
+<code>declared_blocks</code> slice from the plan, and test group 6 with them. The three effect routes act only
+once blockers have been declared; before that they return <code>false</code> / enter non-blocking and emit
+nothing. Passed over: building it now for symmetry with <code>already_attacking</code>. That adds a precondition
+on one rare path instead of state on every combat, and it is undone by adding fields, not by a migration.
+It narrows the plan's own outcome sentence, so it is question 1.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Keep one current receipt per conformance corpus" recommendation="File Task">
-<p>Separate outcome. This change is about 1,000 lines of code, tests, docs and fixtures, plus 60,084 lines of
-new receipts in a 61,149-line diff. The authored authority directory now holds 38 files and 46 MB; code reads
-only the newest (nothing references <code>hob-2-play-permissions</code> after this branch). Overwriting one
-receipt per corpus would leave history in git, make an engine change's diff show what moved, and stop every
-rules PR from looking 60 times its size. It changes an established convention across three corpora, which is
-why it is not folded in here.</p>
+<lf-component name="decision" id="f2" title="2. Store the CR 509.1g fact once: orphaned_blockers" recommendation="Fix here">
+<p>This work. The plan writes <code>combat.blocking</code> in <code>declare_blocker</code>, in both verbs and in
+<code>install_permanent</code>, then has <code>is_blocking</code> also scan <code>attacker_to_blockers</code>
+because fixtures skip the write, then has the hash subtract one from the other. The map already says who is
+blocking. The only thing it loses is a blocker whose attacker left combat:</p>
+<lf-file path="managym/src/flow/combat.rs" lines="133-148"></lf-file>
+<p>Store exactly that: <code>orphaned_blockers: Vec&lt;PermanentId&gt;</code>, written only here when an
+attacker's row is deleted (and cleared of a blocker that itself leaves), the same shape as
+<code>attacker_removed</code> beside it. <code>is_blocking</code> is "in the map or orphaned" with no fallback
+clause, the hash field is the state field, and <code>declare_blocker</code> gains no write on the hot path.
+Then every reader goes through <code>is_blocking</code>: <code>permanent_in_combat</code>, Scene's flag, the
+509.3a check. Native <code>PermanentData.blocking</code> is the attacker's id and stays <code>None</code> for an
+orphan, which is true: it blocks nobody.</p>
 </lf-component>
 
-<h3>Notes (no action)</h3>
+<lf-component name="decision" id="f3" title="3. One entry concept, not three helpers" recommendation="Fix here">
+<p>This work. The entry field is the concept; <code>create_token_attacking</code> is the one precedent helper and
+only tests call it. Keep <code>create_token_blocking</code> to match it. Reach the simultaneous-batch and
+card-move cases in tests through the entry-taking paths that already exist, and add
+<code>create_tokens_blocking</code> or <code>move_onto_battlefield_blocking</code> only if a test cannot reach
+<code>ZoneEntry</code> any other way. Three public <code>Game</code> methods with no card behind them are
+surface that the first real card will reshape.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. Stop reusing the word blocking" recommendation="Fix here">
+<p>This work, names only. As planned, <code>blocking</code> would be: the attacker a new permanent enters
+blocking (<code>ZoneEntry</code>), the set of blocking creatures (<code>CombatState</code>), the attacker a
+permanent blocks (<code>PermanentData</code>), and a yes/no flag (Scene). Finding 2 removes the second. Name the
+entry field for what it holds, beside <code>attack_target</code>: <code>blocked_attacker</code>. In the payload,
+<code>entered_blocking: true</code> with a nonempty <code>newly_blocking</code> is a state the type allows and
+the rules forbid; say so in the field's doc comment and assert it in debug where the payload is built. The
+event keeps its name <code>BlocksAssigned</code>; its doc comment must stop saying "nonempty list of blockers
+from one completed declaration".</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Write the shared-mechanism note, with what the other engines do" recommendation="Fix here">
+<p>This work, in <code>plan.md</code> under <code>## Shared mechanisms</code>. What I read:</p>
 <ul>
-  <li>Attacker rows are pushed as each attacker is declared, so during the declaration choices
-  <code>step_after_passes</code> reads end of combat until the first "attack" and declare blockers after it.
-  That is true to the state at each choice.</li>
-  <li>Frozen Scene checkpoints now meet one pair they never saw in training (step declare attackers,
-  <code>step_after_passes</code> end of combat) and no longer get the two empty-combat windows. No column,
-  token or vocabulary changed.</li>
-  <li>Accepted from review 1 and unchanged: an Academy state edit that removes a partly declared attacker
-  while declaration is open sets the flag, so that combat runs blockers and damage with no attackers. Only an
-  edit reaches it.</li>
-  <li><code>managym/README.md</code> and <code>docs/engine.md</code> each describe the rule. They overlap in
-  three sentences; the README adds the public-fact and <code>step_after_passes</code> consequences and links
-  to the guide. Left as is.</li>
-  <li>Review 1's finding 4 (keep removed attackers as rows) stays dropped for the reason given there.</li>
+  <li><strong>Forge</strong>, <code>forge-game/.../ability/effects/BlockEffect.java</code>: an effect-made block
+  skips a pair that already exists, runs <code>AttackerBlockedByCreature</code> and <code>Blocks</code> per new
+  pair, and runs <code>AttackerBlocked</code> only when <code>!wasBlocked</code>. It does <em>not</em> check
+  whether the blocker was already a blocking creature, so it re-fires 509.3a; the plan's
+  <code>newly_blocking</code> is stricter and matches the rule text.
+  <code>BecomesBlockedEffect.java</code> runs <code>AttackerBlocked</code> with an empty blocker list, guarded
+  by "got blocked this combat". Both use the same trigger types as the declaration: precedent for one shared
+  event.</li>
+  <li><strong>XMage</strong> and <strong>Phase</strong>: not read. My one fetch of XMage's
+  <code>BecomeBlockedTargetEffect</code> returned nothing. The note should cite them or record no precedent.</li>
+</ul>
+<p>The note also names the directed test for each route and its source scenario, which the plan's test list
+has only as groups.</p>
+</lf-component>
+
+<h2>Notes (speculative, not fixes)</h2>
+<ul>
+  <li>The two verbs call <code>process_game_events</code> and <code>settle_event_boundary</code> themselves. The
+  declaration only emits and lets the step settle. When a card effect calls a verb mid-resolution, settling
+  inside it may put triggers on the stack before the rest of that effect finishes. With no card, this cannot be
+  judged; if the tests can settle after the call, leave the verbs emit-only.</li>
+  <li>An effect-made block writes no public fact and no <code>BlockersDeclared</code> event. Walking two
+  decisions from the defender's seat, the new pair is still on the board through
+  <code>PermanentData.blocked</code> / <code>blocking</code>, so nothing disappears. A blocked-without-a-blocker
+  attacker shows only <code>blocked</code>, which is all there is to show.</li>
+  <li>Damage assignment for a blocker added after the declaration reads <code>attacker_to_blockers</code> at the
+  damage step; I did not trace whether the first-strike snapshot or assignment order needs the newcomer placed.
+  The plan's blockerless test covers damage; the effect-made and entering routes should assert it too.</li>
 </ul>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Public-commitment verifier">
-  <p>1. What happens to the public-commitment verifier?</p>
-  <button data-value="a">1a. Delete the verifier and script, keep the receipts as evidence (recommended)</button>
-  <button data-value="b">1b. Re-record it and run it in CI</button>
-  <button data-value="c">1c. Leave it</button>
+<div data-choice="q1" data-label="1. Blocks made before blockers are declared">
+  <p>1. The plan's outcome covers an effect adding a block at any time in combat. Should the engine support one
+  before the blocker declaration?</p>
+  <button data-value="a">1a. No: the routes do nothing until blockers are declared (recommended, finding 1)</button>
+  <button data-value="b">1b. Yes: keep the plan's pre-declaration tracking</button>
 </div>
 
-<div data-choice="q2" data-label="2. Superseded conformance receipts">
-  <p>2. Should each conformance corpus keep only its current receipt, with earlier ones in git history?</p>
-  <button data-value="a">2a. Yes, file it as its own Task (recommended)</button>
-  <button data-value="b">2b. No, keep accumulating named receipts</button>
+<div data-choice="q2" data-label="2. Producers with no card">
+  <p>2. Nothing in the catalog uses any of the three effect routes; the kickoff chose engine verbs over unused
+  <code>Effect</code> variants. Is test-only reach the intended end state of this Task?</p>
+  <button data-value="a">2a. Yes: engine verbs and directed tests, cards later (recommended; matches <code>create_token_attacking</code>)</button>
+  <button data-value="b">2b. Author one card per route here so each producer has a real caller</button>
 </div>
