@@ -1044,7 +1044,9 @@ impl ReadSet {
             | Condition::PermanentLeftThisTurn { .. }
             | Condition::WarpedThisTurn { .. }
             | Condition::DealtNoncombatDamage { .. }
+            | Condition::DealtCombatDamageBy { .. }
             | Condition::PerformedThisTurn { .. }
+            | Condition::FirstOfTurn(_)
             | Condition::SourceDealtCombatDamage => self.state.history = true,
             Condition::UnspentManaAtLeast { .. } => self.state.mana = true,
             Condition::AnyGraveyardAtLeast { .. } => self.state.graveyard.any = true,
@@ -1114,6 +1116,7 @@ pub(super) fn mana_ability_reads(ability: &ActivatedAbilityDefinition) -> Option
             }
             Effect::AddMana { amount, .. }
             | Effect::AddOneColorManaValue { amount, .. }
+            | Effect::AddManaCombination { amount, .. }
             | Effect::GainLife { amount }
             | Effect::DrainLife { amount }
             | Effect::LoseLife { amount, .. }
@@ -2223,25 +2226,36 @@ fn finish_object(
     // here so `characteristics()` shares this immutable view without
     // cloning or rebuilding restrictions.
     if dirty & (DIRTY_TYPES | DIRTY_ACTIVATIONS) != 0 && !view.activated_abilities.is_empty() {
-        let shared = view
-            .activated_abilities
-            .iter()
-            .map(|ability| &ability.mana_cost.purpose)
-            .find(|purpose| {
-                matches!(purpose, SpendingContext::Activate {
-                    zone: ZoneType::Battlefield,
-                    source,
-                } if source.describes(&view.subtypes, view.creature_types.is_all(), view.is_creature()))
-            })
-            .cloned();
-        let purpose = shared.unwrap_or_else(|| SpendingContext::Activate {
-            zone: ZoneType::Battlefield,
-            source: SpendingObject::new(
+        let shared =
+            view.activated_abilities
+                .iter()
+                .find_map(|ability| match &ability.mana_cost.purpose {
+                    SpendingContext::Activate {
+                        zone: ZoneType::Battlefield,
+                        source,
+                        ..
+                    } if source.describes(
+                        &view.subtypes,
+                        view.creature_types.is_all(),
+                        &view.types,
+                    ) =>
+                    {
+                        Some(source.clone())
+                    }
+                    _ => None,
+                });
+        let source = shared.unwrap_or_else(|| {
+            SpendingObject::new(
                 view.subtypes.iter().map(String::as_str),
                 view.creature_types.is_all(),
-                view.is_creature(),
-            ),
+                &view.types,
+            )
         });
+        let purpose = |equip: bool| SpendingContext::Activate {
+            zone: ZoneType::Battlefield,
+            source: source.clone(),
+            equip,
+        };
         let resolve_entry_mana = dirty & DIRTY_ACTIVATIONS != 0
             && view.activated_abilities.iter().any(|ability| {
                 matches!(
@@ -2256,14 +2270,15 @@ fn finish_object(
             || view
                 .activated_abilities
                 .iter()
-                .any(|ability| ability.mana_cost.purpose != purpose)
+                .any(|ability| ability.mana_cost.purpose != purpose(ability.equip))
         {
             for ability in &mut view.to_mut().details_mut().activated_abilities {
                 if resolve_entry_mana {
                     ability.resolve_fixed_entry_mana(chosen);
                 }
-                if ability.mana_cost.purpose != purpose {
-                    ability.mana_cost.purpose = purpose.clone();
+                let expected = purpose(ability.equip);
+                if ability.mana_cost.purpose != expected {
+                    ability.mana_cost.purpose = expected;
                 }
             }
         }
@@ -2313,21 +2328,24 @@ fn assert_finished(view: &Characteristics, statics: &[StaticEntry], record: &Obj
         );
     }
     if let Some(first) = view.activated_abilities.first() {
-        let expected_purpose = &first.mana_cost.purpose;
+        let SpendingContext::Activate {
+            zone: ZoneType::Battlefield,
+            source: expected_source,
+            ..
+        } = &first.mana_cost.purpose
+        else {
+            panic!("incremental finish_object diverged on activation spending context");
+        };
         debug_assert!(
-            matches!(
-                expected_purpose,
-                SpendingContext::Activate {
-                    zone: ZoneType::Battlefield,
-                    source,
-                } if source.describes(&view.subtypes, view.creature_types.is_all(), view.is_creature())
-            ),
+            expected_source.describes(&view.subtypes, view.creature_types.is_all(), &view.types),
             "incremental finish_object diverged on activation spending context"
         );
         debug_assert!(
-            view.activated_abilities
-                .iter()
-                .all(|ability| ability.mana_cost.purpose == *expected_purpose),
+            view.activated_abilities.iter().all(|ability| matches!(
+                &ability.mana_cost.purpose,
+                SpendingContext::Activate { zone: ZoneType::Battlefield, source, equip }
+                    if source == expected_source && *equip == ability.equip
+            )),
             "incremental finish_object diverged on shared activation spending context"
         );
     }

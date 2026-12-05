@@ -83,7 +83,7 @@ impl PaymentModel<'_> {
             coupled: None,
             cache: None,
         };
-        let mut obligations = Self::activation_obligations(ability);
+        let mut obligations = ability.obligations();
         obligations.extend_from_slice(pending);
         remainder
             .search(pool.clone(), obligations, SourcePolicy::All)

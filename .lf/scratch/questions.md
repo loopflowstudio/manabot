@@ -389,3 +389,11 @@ Settled design lives in the plan's "Design" section. Open for ship-review:
   `search_program.md` stated "≥5 pp" and "≥55%" predictions with
   rule-out/unresolved verdicts; the Done-when and wave direction say no
   pre-registered verdicts. Rewrite as question, method, confounds and cap.
+
+- **Sync onto `7ecaa35f17` (reversible).** Keep the MTG-738 plan, notes,
+  concept review and tour at the active scratch paths. The incoming MTG-452
+  and MTG-711 scratch versions remain in main at `7ecaa35f17`; the FIN
+  handoff also remains in `scratch/plan.md`. Keep main's rules, observation
+  layout and conformance receipts, including the new FIN receipts. The
+  branch added no conformance receipts to supersede. The held L4 series
+  still belongs to its original scorer.
