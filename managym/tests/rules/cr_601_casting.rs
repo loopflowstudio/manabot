@@ -189,3 +189,168 @@ fn cr_601_2h_altar_s_reap_keeps_thunderscape_familiar_discount() {
     settle(&mut s);
     s.assert_zone_size(0, ZoneType::Hand, 2);
 }
+
+#[test]
+fn cr_601_2f_noncreature_tax_applies_to_its_controllers_spell() {
+    use crate::support::{
+        inspect::{top_spell, zone_of},
+        play::{cast_card, castable, settle, target_opponent},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_unfunded_setup(&["Thalia, Guardian of Thraben", "Lightning Bolt"]);
+    s.game_mut().skip_trivial = true;
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Thalia, Guardian of Thraben");
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    assert!(!castable(&mut s, bolt));
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
+
+    s.force_permanent_on_battlefield(1, "Mountain");
+    s.allow_priority_floats();
+    s.set_player_mana_pool(0, "RR");
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 2);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    s.assert_life(1, 17);
+}
+
+#[test]
+fn cr_601_3a_even_mana_value_prohibition_checks_announced_x() {
+    use crate::support::{
+        inspect::{top_spell, zone_of},
+        play::{cast_card, choose_mode, settle, target_opponent},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            ability::{Effect, EffectValue, ObjectSelector, TargetSpec},
+            mana::ManaCost,
+            player::ManaPayment,
+        },
+    };
+
+    let mut s = five_color_unfunded_setup(&["Void Winnower", "Rolling Thunder"]);
+    s.game_mut().skip_trivial = true;
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(1, "Void Winnower");
+    s.force_permanent_on_battlefield(1, "Mountain");
+    s.allow_priority_floats();
+    let spell = move_to_hand(&mut s, "Rolling Thunder");
+    // Use Blaze's single-target spell program and {X}{R} price.
+    s.game_mut().state[spell].mana_cost = Some(ManaCost::parse("{X}{R}"));
+    s.game_mut().state[spell].spell_effects = vec![Effect::deal_damage(
+        EffectValue::X,
+        ObjectSelector::Target(TargetSpec::any_target()),
+    )];
+    s.set_player_mana_pool(0, "RRRRR");
+    cast_card(&mut s, spell);
+    let mut values: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect();
+    values.sort_unstable();
+    assert_eq!(values, [0, 2, 4]);
+
+    choose_mode(&mut s, 4);
+    target_opponent(&mut s);
+    assert_eq!(top_spell(&s).x, 4);
+    assert_eq!(top_spell(&s).spent.total(), 5);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    s.assert_life(1, 16);
+}
+
+#[test]
+fn cr_601_3_alternative_hand_cost_does_not_reach_an_opponents_hand() {
+    use crate::support::{
+        inspect::{has_action, top_spell},
+        play::{choose, settle, target_opponent},
+    };
+    use managym::{agent::action::Action, flow::cast_permission::PlayRoute};
+
+    let mut s = response_priority_setup(&["Omniscience", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Omniscience");
+    let mine = move_to_hand(&mut s, "Lightning Bolt");
+    let theirs = move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Hand);
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    let routes: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::CastSpell { object, route, .. } if *object == mine => *route,
+            _ => None,
+        })
+        .collect();
+    assert_eq!(routes.len(), 2);
+    assert!(routes.contains(&PlayRoute::Hand));
+    assert!(routes
+        .iter()
+        .any(|route| matches!(route, PlayRoute::Static { .. })));
+    assert!(!has_action(&s, |action| matches!(
+        action, Action::CastSpell { object, .. } if *object == theirs
+    )));
+    choose(&mut s, |action| {
+        matches!(
+            action, Action::CastSpell { object, route: Some(PlayRoute::Static { .. }), .. } if *object == mine
+        )
+    });
+    target_opponent(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 0);
+    settle(&mut s);
+    s.assert_life(1, 17);
+}
+
+#[test]
+fn cr_601_3_permission_opens_an_opponents_exiled_graveyard_card() {
+    use crate::support::{
+        inspect::{now, top_spell, zone_of},
+        play::{cast_card, castable, settle, target_opponent},
+    };
+    use managym::state::{
+        ability::{Actor, Effect, ObjectSelector},
+        permission::{PlayDuration, PlayTerms},
+        predicate::CardPredicate,
+    };
+
+    let mut s = response_priority_setup(&["Divination", "Lightning Bolt"]);
+    let bolt = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+    let spell = move_to_hand(&mut s, "Divination");
+    // Exile graveyard cards and let the resolving player cast them this turn.
+    s.game_mut().state[spell].spell_effects = vec![
+        Effect::exile(ObjectSelector::graveyard(
+            Actor::AnyPlayer,
+            CardPredicate::default(),
+        )),
+        Effect::GrantPlay {
+            what: ObjectSelector::Moved,
+            until: PlayDuration::ThisTurn,
+            terms: Box::new(PlayTerms::default()),
+        },
+    ];
+    s.set_player_mana_pool(0, "2UR");
+    assert!(!castable(&mut s, bolt));
+    cast_card(&mut s, spell);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+    assert_eq!(top_spell(&s).controller, PlayerId(0));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().state[now(&s, bolt)].owner, PlayerId(1));
+    s.assert_life(1, 17);
+}
