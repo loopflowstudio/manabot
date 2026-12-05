@@ -259,8 +259,7 @@ impl Game {
 
     /// Unresolved availability checks have no chosen prefix. For spells they
     /// also precede price checks, and related clauses count their raw candidates
-    /// here while predecessor clauses test their forward relation. Burglar's
-    /// Plot likewise checks for a shared card type only once targeting starts.
+    /// here while predecessor clauses test their forward relation.
     fn clause_candidates<R>(
         &self,
         context: TargetContext,
@@ -353,7 +352,7 @@ impl Game {
                     })
                 })
         });
-        let look_for_partner = clause.needs_partner() && !(availability && spell.is_some());
+        let look_for_partner = clause.needs_partner();
         if !look_for_partner || targets.current_count() + 1 >= context.minimum(clause) {
             return read(&mut eligible);
         }
