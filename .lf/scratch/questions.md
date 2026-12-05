@@ -1011,3 +1011,9 @@ events renumbered by catalog definition ID.
 Keep the saved Replay browser proof and use its position counter to wait for
 each seek. The failed run reached the following human decision while capturing
 the bot's search table. Both themes pass with each seek awaited.
+
+## MTG-737 realign after interrupted grid (headless, 2026-12-04)
+
+- Took all four concept-review "Fix here" findings at 35931e9b41 into the next pass: cast projection on the synced engine, depth-8 regrouped Blackwell parity, group-placement quote, fresh cohort.
+- Lifted the `managym` exclusion for the Scene cast projection only (two arms stopped there). Alternative: wait on MTG-699; passed over because it blocks the study. Flagged for ship-review.
+- `lf task status` for MTG-699/MTG-744 returned no readable fields: their state is unknown; check before relying on their fixes.
