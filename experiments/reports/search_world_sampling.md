@@ -2,7 +2,7 @@
 
 Would a different distribution of hands or library orders improve a frozen policy's game score at the same mean decision time? This finding compares each change head-to-head with its own physical-deal mirror incumbent on held-out TLA trophy pools. The strongest confound is that replacing duplicate hands also replaces independent future draws, and an expensive sampler can afford fewer worlds. We first measure the estimators on identical positions, then play fresh four-game blocks at calibrated budgets. The cumulative Etude ceiling is **USD 15**, including setup, retries and any replication. Width 64 runs on the free mini-r2. The unit of inference is the deal for this checkpoint.
 
-**Calibration requires a retry.** Four games replayed successfully, but Etude refused their decision table. No calibration measurements or head-to-head scores were delivered.
+**Calibration retry queued.** Four games replayed successfully, but Etude refused their decision table. No calibration measurements or head-to-head scores were delivered.
 
 ## Question
 
@@ -69,6 +69,7 @@ World counts, timing ratios, estimator variances and paired scores await calibra
 | Stage | Commit | Etude run ID | Machine | Launcher cost |
 | --- | --- | --- | --- | ---: |
 | Calibration | `778a1e37b00af0ccd4167646e50ad3941c0ee269` | `search_world_sampling/evals-837b52be8046` | mini-r2 (owned), failed | $0.00 |
+| Calibration retry | `d9a80d5ed72314cbc4d62738df6e68489e3b7d3b` | `search_world_sampling/evals-837b52be8046-2` | mini-r2 (owned), queued | $0.00 |
 
 ### Before the prerequisite merges (2026-12-04)
 
@@ -94,4 +95,4 @@ World counts, timing ratios, estimator variances and paired scores await calibra
 
 - **2026-12-04:** After syncing PRs #723 and #736, all required symbols imported and Etude validated four calibration matches. The worker installs the MLX extra. Etude queued calibration behind other work on the owned pool under the stored USD 15 ceiling.
 
-- **2026-12-04, calibration delivery fix.** Etude refused a NumPy scalar in `decisions.ess` after the first four-leg block. The worker now emits a Python float, checked with Etude’s table validator. All four records for seed 41101 replay to completion (164, 240, 178 and 146 Commands) and are published under `experiments/data/search_world_sampling/evals-837b52be8046`. [MTG-739](loopflow://manabot/task/MTG-739)
+- **2026-12-04, calibration delivery fix.** Etude refused a NumPy scalar in `decisions.ess` after the first four-leg block. The worker now emits a Python float, checked with Etude’s table validator. The retry uses Etude’s environment identity in the tournament name so the corrected scorer can submit the same four deals. All four records for seed 41101 replay to completion (164, 240, 178 and 146 Commands) and are published under `experiments/data/search_world_sampling/evals-837b52be8046`. [MTG-739](loopflow://manabot/task/MTG-739)
