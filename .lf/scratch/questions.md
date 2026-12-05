@@ -910,3 +910,7 @@ decisions here. The MTG-746 concept review remains in main commit
 For the Bolg measurement, use the synced `09f63efde7` control. Limit the
 board scan to mana abilities, where the asker is the ability's source.
 Frame and linked-ability sacrifice predicates keep their linked exile context.
+
+For MTG-705 decision pass 3, use the latest synced main parent for the
+whole-branch comparison and the saved uninstrumented candidate run. The
+review head differs from that measured candidate only in scratch notes.

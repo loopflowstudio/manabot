@@ -644,6 +644,66 @@ self-test passed in 36.66 s. The pass verifier against `09f63efde7` passed
 in 284.543 s across 3 conformance, 304 rules, 2,380 card, 40 vector engine
 and 234 Python tests. All profile-backed HOB slices are ready for review.
 
+### Engine performance review, decision pass 3
+
+**Iterate on Bolg’s zero-mana fee.** The ward repair and the sacrifice scan
+met the previous review’s criteria. The candidate groups the Forests after
+ward counters the spell and retains Smaug’s Treasure provenance until the
+draw. Review reproduced the 1.81% instruction saving on Bolg’s board from
+the paired receipts. All 28 ordered sacrifice outcomes and payment witnesses,
+402 HOB work rows and 51 checkpoint captures matched their control. Eight
+directed debug checks passed again, including both card regressions, stale
+and reserved sacrifices, and the payment and layer cache checks.
+
+The synced main parent was `0bd39f924b`. Review head `37f69a2993` has the
+same engine, content and benchmark sources as the measured `4c3a0186b9`.
+The default locked release examples used the same curated inputs and Cargo
+profile on the M4 Max. The table pairs a fresh main run with the saved
+candidate run. Wall times on the shared host do not establish a speedup.
+
+| Workload | Main instructions | Candidate instructions | Change |
+|---|---:|---:|---:|
+| 512 games | 36,830,079,151 | 37,210,005,604 | +1.03% |
+| Three-seed search | 662,139,186,008 | 671,959,538,637 | +1.48% |
+
+Both builds and the separate candidate CPU profiles matched on 117,147
+steps, all four budget digests, 120 action counts, three full score digests
+and simulation totals, with zero curated cap hits. Of 35,602 search
+samples in `flat_mc_scores`, 2,832 included storied reconciliation and
+2,581 of those included board construction. The earlier omission control
+showed that later readers can pay that construction cost. General layer
+construction and rollout performance remain with `engine-performance`.
+
+Bolg’s priority search still expanded 755 / 1,566 / 3,802 payment states
+at a fixed 28 simulations. Its search profile across both checkpoints put
+155 of 182 samples in coupled payment, including 35 in
+`pure_payment_model` under `CoupledSearch::visit`. LLDB isolated extra
+work while offering the new card’s sacrifice choice. Each candidate has
+already been selected on its fork when `CoupledSearch::expand` constructs
+and reserves a source model. Bolg owes zero mana. The solver proceeds to
+`fund_upfront` without consulting that model.
+
+| Goblin offers | Model constructions in one offer enumeration | Battlefield permanents visited between selecting each Goblin and funding, summed over all offers |
+|---:|---:|---:|
+| 4 | 13 | 44 |
+| 8 | 25 | 152 |
+| 16 | 49 | 560 |
+
+The visit count covers only the interval from `apply_mana_cost_choice` to
+`fund_upfront` inside `mana_chosen_cost_actions`. At 16 offers it is 16
+scans of 35 permanents. This identifies quadratic work on the card’s own
+decision, independently of rollout width. Elrond’s choose-X and Key’s
+namesake replies also grow faster than board size as their replies widen.
+Their profiles have not isolated another redundant card operation.
+
+In `managym/src/flow/mana/coupled.rs`, test deferring source-model
+construction until expansion needs sources. Keep the native funding,
+reservation and witness rules. On `bolgs-company-goblin-payment`, require
+zero source visits in the measured interval and fewer release instructions
+with all 28 outcomes and witnesses intact. Recheck nonzero fees, nested
+payments, reserved objects, the six HOB recipes and both default examples.
+The size of the possible saving remains unmeasured.
+
 ---
 
 ## Slices (in build order, riskiest primitive first)
