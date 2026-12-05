@@ -10,9 +10,11 @@ use crate::support::{
 };
 use managym::{
     agent::action::Action,
+    flow::turn::StepKind,
     state::{
-        card::SpellProfile,
-        game_object::{ObjectId, ObjectKind, PlayerId, Target},
+        card::{Keyword, SpellProfile},
+        effect::{EffectDuration, Modification},
+        game_object::{ObjectId, ObjectKind, PermanentId, PlayerId, Target},
         zone::ZoneType,
     },
 };
@@ -538,6 +540,11 @@ fn prepared_copy_survives_only_if_cast_before_its_source_leaves() {
             .len(),
         1
     );
+    phase_out(&mut s, glasswright);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!s.game().is_phased_out(glasswright));
+    s.assert_zone_size(0, ZoneType::Exile, 0);
 }
 
 #[test]
@@ -646,36 +653,46 @@ fn blinking_glasswright_replaces_its_prepared_copy() {
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }
 
-fn glasswright_with_a_different_inset() -> (Scenario, managym::state::game_object::PermanentId) {
-    use managym::{
-        cards::content_pack::default_content_pack,
-        state::effect::{EffectDuration, Modification},
-    };
-
-    let mut s =
-        response_priority_setup(&["Goblin Glasswright", "Quill-Blade Laureate", "Gray Ogre"]);
-    let glasswright = enter_battlefield(&mut s, "Goblin Glasswright");
-    let original = only_exiled(&s, "Craft with Pride");
-    let laureate = s.force_permanent_on_battlefield(1, "Quill-Blade Laureate");
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let laureate = &s.game().state[card_of(&s, laureate)];
+fn copy_permanent(
+    s: &mut Scenario,
+    original: PermanentId,
+    targets: &[PermanentId],
+    duration: EffectDuration,
+) {
+    use managym::cards::content_pack::default_content_pack;
+    let original = &s.game().state[card_of(s, original)];
     let values = std::sync::Arc::new(managym::state::game_object::CopiableValues {
-        definition_id: laureate.definition_id.catalog_id(),
-        definition: default_content_pack().object_row(laureate),
+        definition_id: original.definition_id.catalog_id(),
+        definition: default_content_pack().object_row(original),
         faces: None,
         copy_overrides_faces: false,
         copy: None,
     });
-    for target in [glasswright, ogre] {
+    for &target in targets {
         let affected = s.game().affected_permanent(target).unwrap();
         s.game_mut().apply_continuous(
             None,
             PlayerId(0),
             [affected],
             Modification::Copy(values.clone()),
-            EffectDuration::Indefinite,
+            duration,
         );
     }
+}
+
+fn glasswright_with_a_different_inset() -> (Scenario, PermanentId) {
+    let mut s =
+        response_priority_setup(&["Goblin Glasswright", "Quill-Blade Laureate", "Gray Ogre"]);
+    let glasswright = enter_battlefield(&mut s, "Goblin Glasswright");
+    let original = only_exiled(&s, "Craft with Pride");
+    let laureate = s.force_permanent_on_battlefield(1, "Quill-Blade Laureate");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    copy_permanent(
+        &mut s,
+        laureate,
+        &[glasswright, ogre],
+        EffectDuration::Indefinite,
+    );
     assert_eq!(
         s.game().characteristics(glasswright).name,
         "Quill-Blade Laureate"
@@ -690,42 +707,166 @@ fn changing_copiable_values_leaves_preparation_as_it_was() {
     glasswright_with_a_different_inset();
 }
 
-#[test]
-#[ignore = "MTG-763: phasing leaves the original prepared copy in exile"]
-fn prepared_designation_remakes_the_current_inset_when_phasing_in() {
-    use managym::{
-        flow::turn::StepKind,
-        state::effect::{EffectDuration, Modification},
-    };
-
-    let (mut s, glasswright) = glasswright_with_a_different_inset();
-    let affected = s.game().affected_permanent(glasswright).unwrap();
+fn phase_out(s: &mut Scenario, permanent: PermanentId) {
+    let affected = s.game().affected_permanent(permanent).unwrap();
     s.game_mut().apply_continuous(
         None,
-        PlayerId(1),
+        PlayerId(0),
         [affected],
         Modification::PhasedOut,
         EffectDuration::Indefinite,
     );
-    assert!(s.game().is_phased_out(glasswright));
+    assert!(s.game().is_phased_out(permanent));
+}
+
+#[test]
+fn prepared_designation_remakes_the_current_inset_when_phasing_in() {
+    use crate::support::inspect::keywords;
+    let (mut s, glasswright) = glasswright_with_a_different_inset();
+    let original = only_exiled(&s, "Craft with Pride");
+    phase_out(&mut s, glasswright);
+    assert_eq!(s.game().state.zones.zone_of(original), None);
     s.advance_to_active_step(1, StepKind::Main);
-    let exile_while_phased = s.zone_size(0, ZoneType::Exile);
+    assert!(s.game().is_phased_out(glasswright));
+    s.assert_zone_size(0, ZoneType::Exile, 0);
 
     s.advance_to_active_step(0, StepKind::Main);
     assert!(!s.game().is_phased_out(glasswright));
-    let phase_in_exile = s
-        .game()
-        .state
-        .zones
-        .zone_objects(ZoneType::Exile, PlayerId(0));
-    let inset = phase_in_exile
-        .iter()
-        .map(|object| s.game().state[*object].name.as_str())
-        .collect::<Vec<_>>();
+    let copy = only_exiled(&s, "Twofold Intent");
+    assert_ne!(copy, original);
+    s.set_player_mana_pool(0, "CW");
+    cast_card(&mut s, copy);
+    // There is no cancel action at this prompt. Until choice and payment
+    // commit the cast, the same copy is still in exile.
+    assert_eq!(only_exiled(&s, "Twofold Intent"), copy);
+    assert!(s.choose_target(Target::Permanent(glasswright)));
+    assert!(crate::support::inspect::top_spell(&s).from_prepared);
+    settle(&mut s);
+    assert!(keywords(&s, glasswright).has(Keyword::DoubleStrike));
+
+    phase_out(&mut s, glasswright);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!s.game().is_phased_out(glasswright));
+    s.assert_zone_size(0, ZoneType::Exile, 0);
+}
+
+#[test]
+fn prepared_permanent_without_an_inset_keeps_its_designation_on_phase_in() {
+    let mut root = response_priority_setup(&["Goblin Glasswright", "Gray Ogre"]);
+    let glasswright = enter_battlefield(&mut root, "Goblin Glasswright");
+    let original = only_exiled(&root, "Craft with Pride");
+    let ogre = root.force_permanent_on_battlefield(1, "Gray Ogre");
+    for duration in [EffectDuration::Indefinite, EffectDuration::EndOfTurn] {
+        let mut s = root.clone();
+        copy_permanent(&mut s, ogre, &[glasswright], duration);
+        assert_eq!(s.game().characteristics(glasswright).name, "Gray Ogre");
+        phase_out(&mut s, glasswright);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(!s.game().is_phased_out(glasswright));
+        assert!(s
+            .game()
+            .state
+            .effects
+            .on(card_of(&s, glasswright))
+            .any(|effect| effect.modification == Modification::Prepared));
+        if duration == EffectDuration::EndOfTurn {
+            assert_ne!(only_exiled(&s, "Craft with Pride"), original);
+        } else {
+            s.assert_zone_size(0, ZoneType::Exile, 0);
+        }
+    }
+}
+
+#[test]
+fn teferis_protection_remakes_each_prepared_copy_for_its_own_source() {
+    use crate::support::play::cast;
+    use managym::state::permission::PlayKeyword;
+
+    let mut s = five_color_setup(&["Goblin Glasswright", "Teferi's Protection"]);
+    let sources = [0, 1].map(|_| {
+        let permanent = enter_battlefield(&mut s, "Goblin Glasswright");
+        card_of(&s, permanent)
+    });
+    let links = |s: &Scenario| {
+        s.game()
+            .state
+            .cast_permissions
+            .grants
+            .iter()
+            .filter(|grant| grant.keyword == Some(PlayKeyword::Prepared))
+            .map(|grant| (grant.source.unwrap(), grant.object))
+            .collect::<Vec<_>>()
+    };
+    let before = links(&s);
     assert_eq!(
-        (exile_while_phased, inset.as_slice()),
-        (0, &["Twofold Intent"][..])
+        before.iter().map(|(source, _)| *source).collect::<Vec<_>>(),
+        sources
     );
+
+    cast(&mut s, "Teferi's Protection");
+    settle(&mut s);
+    assert!(links(&s).is_empty());
+    s.assert_zone_size(0, ZoneType::Exile, 1);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    let after = links(&s);
+    assert_eq!(
+        after.iter().map(|(source, _)| *source).collect::<Vec<_>>(),
+        sources
+    );
+    assert_ne!(after[0].1, after[1].1);
+    for ((_, old), (_, new)) in before.into_iter().zip(after) {
+        assert_eq!(s.game().state.zones.zone_of(old), None);
+        assert_eq!(s.game().state.zones.zone_of(new), Some(ZoneType::Exile));
+        assert_eq!(s.game().state[new].name, "Craft with Pride");
+    }
+}
+
+#[test]
+fn prepared_copy_is_recreated_under_the_controller_after_phasing_in() {
+    let mut root = response_priority_setup(&["Goblin Glasswright"]);
+    let glasswright = enter_battlefield(&mut root, "Goblin Glasswright");
+    let original = only_exiled(&root, "Craft with Pride");
+    let affected = root.game().affected_permanent(glasswright).unwrap();
+    let controller = |s: &Scenario| {
+        s.game().state.permanents[glasswright]
+            .as_ref()
+            .unwrap()
+            .controller
+    };
+    for (duration, caster) in [
+        (EffectDuration::EndOfTurn, 0),
+        (EffectDuration::Indefinite, 1),
+    ] {
+        let mut s = root.clone();
+        s.game_mut().apply_continuous(
+            None,
+            PlayerId(1),
+            [affected],
+            Modification::Control,
+            duration,
+        );
+        assert_eq!(controller(&s), PlayerId(1));
+        phase_out(&mut s, glasswright);
+        // Both branches phase in on player 1's untap. Only the expired
+        // control effect returns the permanent to player 0 on phase-in.
+        s.advance_to_active_step(1, StepKind::Main);
+        assert!(!s.game().is_phased_out(glasswright));
+        assert_eq!(controller(&s), PlayerId(caster));
+        s.assert_zone_size(1 - caster, ZoneType::Exile, 0);
+        let copies = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Exile, PlayerId(caster));
+        assert_eq!(copies.len(), 1);
+        let copy = copies[0];
+        assert_ne!(copy, original);
+        assert_eq!(s.game().state[copy].name, "Craft with Pride");
+        assert_eq!(s.game().state[copy].owner, PlayerId(caster));
+    }
 }
 
 #[test]

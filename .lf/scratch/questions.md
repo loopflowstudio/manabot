@@ -18,9 +18,15 @@ Headless kickoff choices (reversible):
    - Concept review replaced the kickoff choice of hooking `end_effects`. That hook existed to cover a `PhasedOut` record expiring by duration, which no card produces (six tests use it as a shortcut), and it would have made the generic record filter refresh control and create objects, including when it runs inside a zone move.
    - Consequence: a test that phases a prepared permanent out with `EndOfTurn` gets no copy back when the record expires. Tests here use `Indefinite`.
 
-4. **Phasing in while copying an object with no prepare spell creates no copy and leaves the prepared designation intact (CR 722.3).**
-   - CR 722.3 removes the prepared designation only on casting the associated copy, `Effect::Unprepare`, or leaving the battlefield. If the permanent has no `InsetSpell::Prepared` at phase-in, `create_prepared_copy` simply does nothing.
+4. **Phasing in while copying an object with no prepare spell creates no copy and leaves the prepared designation intact (CR 723.3).**
+   - CR 723.3 removes the prepared designation only on casting the associated copy, `Effect::Unprepare`, or leaving the battlefield. If the permanent has no `InsetSpell::Prepared` at phase-in, `create_prepared_copy` simply does nothing.
    - Alternative passed over: clearing `Modification::Prepared` when phasing in without an inset.
 
-5. **Rule numbers: cite CR 722.3, pending a check of the rules text.**
-   - Kickoff wrote 723.3. XMage and Phase both cite 722.3a-c for the prepared designation, and this engine already cites 723.1 for ending the turn. Confirm against the Comprehensive Rules before a citation lands in code or docs.
+5. **Use CR 723.3 from the pinned 2026-11-06 rule ledger.**
+   - The equivalent XMage and Phase witnesses use older 722.3 numbering.
+
+6. **Test the announced cast before payment commits.**
+   - The native targeting and payment prompts provide no cancel action, and
+     `commit_spell_payment` moves the copy and unprepares its source. The
+     Twofold Intent scenario checks the same copy remains in exile at the
+     target prompt. No synthetic rollback path was added.
