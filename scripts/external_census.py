@@ -18,8 +18,6 @@ else:
     from card_tests import CARD_ROOT, registered_sets
 
 
-XMAGE_TESTS = "Mage.Tests/src/test/java/org/mage/test"
-FORGE_TESTS = "forge-gui-desktop/src/test/java/forge"
 LEDGER = Path("managym/tests/fixtures/external_scenarios.jsonl")
 BASICS = {"plains", "island", "swamp", "mountain", "forest"}
 
@@ -83,14 +81,14 @@ XMAGE = Upstream(
     "xmage",
     "https://github.com/magefree/mage.git",
     "2fa03deedc0950efa2a41563ea01c86823962524",
-    XMAGE_TESTS,
+    "Mage.Tests/src/test/java/org/mage/test",
     XMAGE_SUITES,
 )
 FORGE = Upstream(
     "forge",
     "https://github.com/Card-Forge/forge.git",
     "068513f95dba4820cd02d9c7c96581559f364fda",
-    FORGE_TESTS,
+    "forge-gui-desktop/src/test/java/forge",
     FORGE_SUITES,
 )
 
@@ -99,10 +97,9 @@ def name_key(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKD", name).casefold())
 
 
-def catalog_names(root: Path) -> tuple[set[str], dict[str, str]]:
-    """Return non-basic owners and the normalized face names that identify them."""
+def catalog_faces(root: Path) -> dict[str, str]:
+    """Map each normalized non-basic face name to its card's front face."""
     cards = root / CARD_ROOT
-    owners = set()
     faces = {}
     for card_set in registered_sets(cards):
         source = (cards / "src" / f"{card_set}.rs").read_text(encoding="utf-8")
@@ -117,7 +114,6 @@ def catalog_names(root: Path) -> tuple[set[str], dict[str, str]]:
             for key in keys:
                 front = name_key(key)
                 if front not in BASICS:
-                    owners.add(front)
                     faces[front] = front
             if len(keys) != 1:
                 continue
@@ -136,7 +132,7 @@ def catalog_names(root: Path) -> tuple[set[str], dict[str, str]]:
                         f"Cannot read the back face of {card_set}.{keys[0]}"
                     )
                 faces[name_key(name[1])] = name_key(keys[0])
-    return owners, faces
+    return faces
 
 
 def git(path: Path, *args: str) -> str:
@@ -222,7 +218,8 @@ def census(root: Path, faces: dict[str, str]) -> tuple[set[SourceTest], dict[str
 
 
 def check(root: Path) -> bool:
-    owners, faces = catalog_names(root)
+    faces = catalog_faces(root)
+    owners = set(faces.values())
     tests, subjects = census(root, faces)
     rows = {}
     for line in (root / LEDGER).read_text(encoding="utf-8").splitlines():
@@ -237,7 +234,7 @@ def check(root: Path) -> bool:
     missing = tests - rows.keys()
     statuses = Counter(rows[key] for key in tests & rows.keys())
     dedicated = set(subjects.values())
-    playable_or_missing = {
+    in_scope = {
         subjects[key[1]]
         for key in tests
         if key[1] in subjects and rows.get(key) != "out-of-scope"
@@ -251,7 +248,7 @@ def check(root: Path) -> bool:
         f"cards with dedicated XMage files: {len(dedicated)} ({len(dedicated) / len(owners):.1%})"
     )
     print(
-        f"dedicated XMage subjects with only out-of-scope rows: {len(dedicated - playable_or_missing)}"
+        f"dedicated XMage subjects with only out-of-scope rows: {len(dedicated - in_scope)}"
     )
     print(
         "whole-file ledger rows: "

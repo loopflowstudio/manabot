@@ -597,33 +597,6 @@ expects blocker ordering.
 [Forge](https://github.com/Card-Forge/forge/tree/068513f95dba4820cd02d9c7c96581559f364fda) ·
 [Phase](https://github.com/phase-rs/phase/tree/9afbeabdbb819761a01ea3b4b3267247befe4f8d)
 
-Run the offline guard in debug from the repository root. After adding a card
-batch, run `scripts/external_census.py` (stdlib only, no native rebuild, not
-part of CI) to check whether every `@Test` in whole-file scope has a ledger
-row; on first run it creates gitignored sparse checkouts at the pinned commits
-under `.cache/external/` (needing network once) and reads them offline
-afterward.
-
-```bash
-CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
-  --test rules_tests -E 'test(external_scenarios)' --test-threads 2
-uv run --no-project python scripts/external_census.py
-```
-
-```text
-    PASS [   0.02s] managym::rules_tests rules::external_scenarios_ledger::external_scenarios_ledger_is_valid
-     Summary [   0.03s] 1 test run: 1 passed, 0 skipped
-
-catalog: 1838 non-basic cards
-whole-file scope: 92 files, 391 tests (xmage 301, forge 90)
-missing ledger rows: 0
-```
-
-If any whole-file upstream `@Test` lacks a row, `scripts/external_census.py`
-prints each missing `(engine, source_file, source_test)` and exits nonzero.
-Selected topic-file and Phase rows stay curated in the ledger and are verified
-by the offline guard.
-
 Each JSON line identifies one upstream test by `(engine, source_file,
 source_test)`. Use `xmage`, `forge` or `phase` for the engine. Copy the
 repository-relative path and test name from the pinned revision. Record the CR
@@ -663,8 +636,21 @@ card's rows by `source_file`) and describe the behavior in a one-line
 The offline guard checks row order, source uniqueness, status fields, test
 references, and that every engine has at least one tested row.
 [Ledger guard](tests/rules/external_scenarios_ledger.rs)
+After adding a card batch, `scripts/external_census.py` checks that every
+`@Test` in whole-file scope has a row; it prints each missing `(engine,
+source_file, source_test)` and exits nonzero. It is stdlib only and not part of
+CI. Its first run makes gitignored sparse checkouts at the pinned commits under
+`.cache/external/` (network once) and later runs read them offline. Selected
+topic-file and Phase rows stay curated by hand.
+
+Run these from the repository root:
 
 ```bash
+# Check the ledger, then its whole-file coverage at the pins.
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  --test rules_tests -E 'test(external_scenarios)' --test-threads 2
+uv run --no-project python scripts/external_census.py
+
 # Run all active rules witnesses, or count ledger rows by rule section, engine and status.
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   --test rules_tests --test-threads 2
@@ -683,6 +669,17 @@ CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   --test rules_tests --run-ignored only --test-threads 2
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   -p managym-cards --test hob --run-ignored only --test-threads 2
+```
+
+The census prints:
+
+```text
+catalog: 1838 non-basic cards
+whole-file scope: 92 files, 391 tests (xmage 301, forge 90)
+cards with dedicated XMage files: 71 (3.9%)
+dedicated XMage subjects with only out-of-scope rows: 4
+whole-file ledger rows: 59 needs, 51 out-of-scope, 281 tested
+missing ledger rows: 0
 ```
 
 ### Native allocator
