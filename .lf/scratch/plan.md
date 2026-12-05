@@ -61,7 +61,7 @@ All selected Rust catalog, observability, and card behavior tests pass in debug,
 ### Pass 1 — Baseline pilot check, engine invariant, VOW migration, and directed Rust coverage
 
 1. **Before-change baseline:** Ensure `.venv` is synced (`uv sync --locked --python 3.13 --extra dev --extra artifacts --extra play --no-install-package managym`), build and atomically install the baseline CPython 3.13 extension, and run `tests/model/test_pinned_pilot.py` and `tests/model/test_checkpoint_binding.py::test_champion_checkpoint_token_vocabulary_binds` to record baseline parity before any edit.
-2. **One short spelling (`managym/state/src/card.rs`, card sets):** Add `StaticAbility::restriction(scope: StaticScope, kind: Restriction) -> Self` beside `controller_has`, building `Self::Restriction(StaticRestriction { scope, kind, unless: None })`. Replace `BlockRestriction::CantBlock(CardPredicate::default())` on `Volt-Charged Berserker`, `Falkenrath Forebear`, and `Blood Hypnotist` (`managym/cards/src/vow.rs`) with `StaticAbility::restriction(StaticScope::This, Restriction::CantBlock)`, and move the three existing own-scope sites (`isd.vampire_interloper`, `fdn.vampire_soulcaller`, `token.rat`) onto it so all six "this creature can't block" definitions read the same. Point the `Restriction::CantBlock` and `BlockRestriction::CantBlock` doc comments at the constructor. The other `unless: None` restriction literals (14 sites, other kinds or scopes) may stay as they are.
+2. **One short spelling (`managym/state/src/card.rs`, card sets):** Add `StaticAbility::restriction(scope: StaticScope, kind: Restriction) -> Self` beside `controller_has`, building `Self::Restriction(StaticRestriction { scope, kind, unless: None })`. Replace `BlockRestriction::CantBlock(CardPredicate::default())` on `Volt-Charged Berserker`, `Falkenrath Forebear`, and `Blood Hypnotist` (`managym/cards/src/vow.rs`) with `StaticAbility::restriction(StaticScope::This, Restriction::CantBlock)`, and move the four existing own-scope sites (`isd.vampire_interloper`, `fdn.vampire_soulcaller`, `token.rat`, `hob.gollum_the_abandoned` in `managym/cards/src/hob.rs:6251`) onto it so all seven "this creature can't block" definitions read the same. Point the `Restriction::CantBlock` and `BlockRestriction::CantBlock` doc comments at the constructor. The other `unless: None` restriction literals (other kinds or scopes) may stay as they are.
 3. **Source deduplication (`managym/src/flow/combat_actions.rs`):**
    - In `Game::unconditional_block_prohibitions`, deduplicate returned `PermanentId`s while preserving first-seen order, non-adjacent repeats included (so a permanent with both printed `Restriction::CantBlock` and `Modification::CantBlock` emits one own `RestrictionView` even with an external source such as Void Winnower between them).
    - No assertion in `Game::blocker_can_block_attacker`; step 4 owns the nonempty-predicate rule.
@@ -98,3 +98,10 @@ All selected Rust catalog, observability, and card behavior tests pass in debug,
    - Run `(cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 --test semantic_conformance_tests)`
    - Run `uv run --no-sync pytest tests/academy/test_authored_match_authority.py tests/academy/test_authored_match_parity.py -q`
    - Run `uv run --no-sync python scripts/verify_plan.py run`
+
+## Docs
+
+Edited in place before implementation:
+- `docs/engine.md` (`### Blocking restrictions` — three-type rule, Falkenrath Forebear / Blood Hypnotist / Wanderlight Spirit examples, eligibility & `permanent_details` behavior, and catalog nonempty-predicate guard)
+- `managym/README.md` (`### Combat declaration and damage rules` — concise summary linking to `docs/engine.md#blocking-restrictions`)
+- `managym/cards/AGENTS.md` (`### Effects and abilities` — card-authoring constraint for `StaticAbility::restriction`, `Modification::CantBlock`, and nonempty `BlockRestriction` predicates)

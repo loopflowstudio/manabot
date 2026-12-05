@@ -1869,6 +1869,13 @@ battlefield blocking, or make an attacker blocked without a blocker. Each
 route sets the combat state used by damage, observations and block triggers.
 [Block triggers and effect-added blockers (CR 509.3)](../docs/engine.md#block-triggers-and-effect-added-blockers)
 
+Unconditional static "can't block" rules (`StaticAbility::restriction(..., Restriction::CantBlock)`)
+and duration-limited `Modification::CantBlock` effects exclude the creature from
+eligible blockers and report `PermanentRestriction::CantBlock` once per source in
+permanent details; attacker-specific `BlockRestriction::CantBlock(predicate)`
+requires a nonempty predicate and filters only matching attacker–blocker pairs.
+[Blocking restrictions (CR 509.1b)](../docs/engine.md#blocking-restrictions)
+
 ### Reading creature types and counted bonuses
 
 Taurean Mauler has every creature type in every zone. Master Piandao can
