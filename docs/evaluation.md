@@ -544,7 +544,7 @@ count fixed.
 | Option | Default and meaning |
 | --- | --- |
 | `--runner` | `vector` (default, standalone Manabot workers), `managed` (Etude persistent worker pool via `active.play_batch`), or `scalar` (single-process scalar reference). |
-| `--device` | With `--runner managed`, Etude picks the lane. Omit `--device` for the worker default, which ignores ambient `MANABOT_EVAL_DEVICE` and uses MLX on Metal when available, falling back to MPS. Explicit choices must belong to Etude's lane (`mlx` or `mps` on Metal, `cuda` on CUDA, `cpu` on CPU). Scalar and vector use `MANABOT_EVAL_DEVICE`, then `ETUDE_EVAL_DEVICE`, then the first available device in the order CUDA, MLX, MPS, CPU. |
+| `--device` | With `--runner managed`, Etude picks the lane. The worker default ignores ambient `MANABOT_EVAL_DEVICE` and selects MLX on Metal when it can score the checkpoint, then MPS or CPU. Explicit choices must belong to Etude's lane (`mlx` or `mps` on Metal, `cuda` on CUDA, `cpu` on CPU). With the scalar or vector throughput runner, device selection reads `MANABOT_EVAL_DEVICE`, then `ETUDE_EVAL_DEVICE`, then picks the first available compatible device in the order CUDA, MLX, MPS, CPU. |
 | `--workers` | Vector only. Maximum standalone Manabot workers. Defaults by device are below. On `--runner managed`, Etude sizes its pool from the host's hardware (overridable with `ETUDE_EVAL_WORKERS`). |
 | `--deals` | 128 for `vector` and `managed`, 32 for `scalar`. Each deal uses two distinct held-out pools. The corpus supports 436 deals from 873 playable pools. |
 | `--checkpoint` | Use a local v11 policy. Omitting it generates the seeded `w384l8` checkpoint. `--random-width 160` selects `w160l8`. |

@@ -68,8 +68,9 @@ restore the full action width.
 
   - `attention: AttentionLayout`: `"padded"` (default, full object table; also
     used by MLX Metal evaluation),
-    `"used_columns"` (columns valid in at least one row; Torch CPU
-    inference), `"bucketed_columns"` (used columns padded with empty columns
+    `"used_columns"` (columns valid in at least one row; Torch CPU inference
+    and direct MLX policy preparation with `inference=True`),
+    `"bucketed_columns"` (used columns padded with empty columns
     via `buckets.bucket` to a power of two; Torch MPS inference),
     or `"live_tokens"` (flat `live_index` / `live_offsets` for Torch CUDA).
     When `belief` is present,
@@ -77,7 +78,8 @@ restore the full action width.
     token.
   - `facts: FactLayout`: `"padded"` (default; also used by MLX Metal
     evaluation), `"used_columns"` (columns valid
-    in at least one row for unbucketed Torch CPU inference), or
+    in at least one row for unbucketed Torch CPU inference and direct MLX
+    policy preparation with `inference=True`), or
     `"bucketed_live_rows"`
     (live facts padded to a power of two of at least 64 for Torch MPS).
 

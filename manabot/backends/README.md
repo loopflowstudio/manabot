@@ -32,15 +32,16 @@ the same `Prepared` host contract.
 
 ## Which backend on Apple Silicon
 
-- **Training:** PyTorch runs all recipes (`cpu` default; optional `mps` for
-  float32 self-play).
+- The local PyTorch recipe defaults to `cpu`. Pass `device="mps"` for
+  float32 self-play on Apple Silicon.
   [Training devices](../../docs/training.md#run-training) ·
   [Training precision](../../docs/training.md#reduced-precision)
 - **Managed evaluation:** `manabot.eval.agent_loader` selects `cuda`, `mlx`,
   `mps`, or `cpu` in order. On Apple Silicon with `--extra mlx`, supported v11
-  checkpoints run on MLX Metal (`bf16` at `hidden_dim >= 160`, two workers by
-  default). Scene checkpoints and v11 checkpoints with an unsupported
-  `ModelConfig` field automatically fall back to Torch MPS (or CPU).
+  checkpoints run on MLX Metal (`bf16` at `hidden_dim >= 160`). The standalone
+  vector runner uses up to two MLX workers by default. Scene checkpoints and
+  v11 checkpoints with a nondefault unsupported `ModelConfig` field fall back
+  to Torch MPS or CPU on a Mac.
   [Etude evaluation](../../docs/evaluation.md#etude-evaluation) ·
   [MLX Metal evaluation](mlx.md)
 
@@ -78,6 +79,11 @@ Model changes land in PyTorch (`manabot/backends/torch/policy.py`); if a new
 `tests/eval/test_etude_agents.py` requires every `ModelConfig` field to be
 classified as either MLX-supported or Torch-only (falling back to MPS on Mac
 auto-selection).
+
+The `v3-parity-rerun` job in `experiments/tla_compile.py` compares compiled and
+eager CUDA forwards on the same captured Torch update. `torch/capture.py`
+records and reloads the minibatches and their loss settings.
+[Recorded comparison](../../experiments/reports/tla_compile.md#same-row-v3-numerical-check-tla_compilev3-parity-rerun40901)
 
 ## Who chooses a backend
 

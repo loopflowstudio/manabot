@@ -4,10 +4,10 @@
 inference backend for fast Apple Silicon Metal evaluation. It loads portable
 v11 `.safetensors` policy checkpoints
 ([policy checkpoints](README.md#policy-checkpoints)) and scores host-prepared
-[`Prepared`](../policy/README.md) batches through
-`manabot/eval/agent_loader.py` (`PolicyCache`, `eval/vector.py`,
-`eval/workers.py`, and managed Etude evaluations). Academy search uses the same
-inference backend to read policy logits and critic values.
+[`Prepared`](../policy/README.md) batches. Vector and managed Etude workers
+load policies through `manabot.eval.agent_loader` and keep them resident in
+`manabot.eval.agents.PolicyCache`. Academy search uses the same inference
+backend to read policy logits and critic values.
 
 Training, belief and hand-prediction models, and local scalar CPU evaluation
 (`manabot/eval/local.py`) run on PyTorch ([backends](README.md)). Model changes
@@ -22,18 +22,26 @@ Install the optional `mlx` extra alongside `evaluation` on Apple Silicon:
 uv sync --extra evaluation --extra mlx
 ```
 
-Managed and standalone vector evaluations automatically select MLX on Metal
-for supported v11 checkpoints (two workers and `bf16` at `hidden_dim >= 160` by
-default; see [Etude evaluation](../../docs/evaluation.md#etude-evaluation)):
+On Apple Silicon, managed and standalone vector evaluations select MLX for
+supported v11 checkpoints and use `bf16` by default at `hidden_dim >= 160`.
+Standalone vector evaluation defaults to two workers when there are enough
+games to fill both vectors. Fetch the held-out trophy corpus and play two
+deals with a seeded `w160l8` checkpoint.
 
 ```sh
+uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
 uv run --extra evaluation --extra mlx python -m experiments.eval_throughput \
-  --checkpoint ~/.etude/track/local/out/policies/00000002-ema.safetensors \
-  --deals 8 --output-dir .runs/mlx-eval-check
+  --random-width 160 --deals 2 --slots 4 --replay-workers 1 \
+  --output-dir .runs/mlx-eval-check
 ```
 
+Pass `--checkpoint PATH` in place of `--random-width 160` to score a saved
+policy. The evaluation guide describes Etude's worker pool and CLI options.
+[Etude evaluation](../../docs/evaluation.md#etude-evaluation)
+
 From Python, `manabot.eval.agent_loader.load_with_precision` (or `mlx_logits`)
-is the standard evaluation entry point. Directly through the backend resolver:
+is the standard evaluation entry point. The same forward is available through
+the backend resolver.
 
 ```python
 from pathlib import Path
@@ -99,17 +107,17 @@ MLX supports these v11 `ModelConfig` features:
   `belief_hidden_zone_vocab_size`), and `decision_memory` (`gru` with serving
   fold and `transformer`, 1 or 4 summaries).
 
-The evaluation loader declares the set of `ModelConfig` fields the MLX forward
-implements. A test in `tests/eval/test_etude_agents.py` checks that each
-`ModelConfig` field has a support decision.
+`manabot.backends.inference.MLX_MODEL_FIELDS` declares the set of `ModelConfig`
+fields the MLX forward implements. A test in `tests/eval/test_etude_agents.py`
+checks that each `ModelConfig` field has a support decision.
 
-- **Automatic selection (`select_device(checkpoints=(path,))`):** checks whether MLX can score the
-  checkpoint header. Scene checkpoints and any v11 checkpoint with an
-  unsupported `ModelConfig` field set off its default automatically fall back
-  to Torch MPS (or CPU) instead of crashing.
-- **Explicit request (`--device mlx` or `mlx_logits`):** refuses unsupported
-  checkpoints with `ValueError` naming Scene or the unsupported `ModelConfig`
-  field.
+- `select_device(checkpoints=(path,))` checks whether MLX can score the
+  checkpoint from its header. Scene checkpoints and v11 checkpoints with a
+  nondefault unsupported `ModelConfig` field fall back to Torch MPS or CPU on a
+  Mac.
+- An explicit `--device mlx` request or call to `mlx_logits` refuses an
+  unsupported checkpoint with `ValueError` naming Scene or the unsupported
+  `ModelConfig` field.
 
 ## Surface and layout mapping
 
@@ -145,24 +153,24 @@ the selected compute dtype, and caches the encoded card catalog on Metal.
 
 ## Compute precision
 
-`manabot.backends.mlx.arrays.default_precision(hidden_dim)` and
-`manabot.eval.agent_loader.recommended_eval_precision("mlx", model)` select
-`bfloat16` (`bf16`) at `hidden_dim >= 160` and `float32` below it.
+`manabot.backends.mlx.arrays.default_precision(hidden_dim)` returns `"bfloat16"`
+at `hidden_dim >= 160` and `"float32"` below it. The evaluation loader uses the
+same cutoff and spells its precision `"bf16"`.
 
 - Passing `precision="float32"` or `precision="bfloat16"` to `resolve("mlx", precision=...)`
   fixes the compute dtype; omitting `precision` follows the loaded policy's
   width.
-- Explicit `bf16` requires Apple Silicon Metal (`ValueError("precision bf16
-  requires MLX with Metal support")` otherwise). `tf32` is CUDA-only and raises
-  `ValueError("precision tf32 requires CUDA")`.
+- The evaluation loader raises `ValueError` with `precision bf16 requires MLX
+  with Metal support` when asked for MLX `bf16` without Metal. On MLX, `tf32`
+  raises `ValueError` with `precision tf32 requires CUDA`.
 - Floating weights and activations run in the selected dtype; attention runs
   eagerly (with `attention_qk_norm` and `attention_exclusive` promoted to
   float32), and final logits are promoted to `float32` before returning to the
   host.
 
 Compare MLX logits with PyTorch on Apple Silicon in `float32` and `bfloat16`.
-The cases include policies with hashed records, a catalog, GRU memory and
-transformer memory.
+The cases include hashed records, catalog programs, recent events, belief rows,
+GRU memory and transformer memory.
 
 ```sh
 uv run --extra dev --extra evaluation --extra mlx python -m pytest \

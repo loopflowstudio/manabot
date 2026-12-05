@@ -12,6 +12,7 @@ import torch
 from manabot.backends.inference import PolicyEvaluator
 from manabot.backends.torch.checkpoint import save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
+from manabot.belief import CompatibleDealBeliefModel, encode_belief
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace, encode_policy_batch
@@ -20,7 +21,9 @@ from manabot.eval.agents import V11Evaluation, policy_cache, prepare_batch
 from manabot.infra.config import ModelConfig, ObservationConfig, RewardConfig
 from manabot.infra.identity import file_sha256
 from manabot.policy.checkpoint import read_container
+from manabot.policy.prepare import V11Prepared
 import managym
+from tests.belief.support import fixture_history, fixture_schema, fixture_space
 
 
 @pytest.fixture(autouse=True)
@@ -32,7 +35,13 @@ def metal() -> None:
 @pytest.mark.parametrize(
     "model",
     [
-        ModelConfig(world=managym.WORLD_SETUP, value_aggregation="historical_mean"),
+        ModelConfig(
+            world=managym.WORLD_SETUP,
+            value_aggregation="historical_mean",
+            recent_events=True,
+            belief_count_buckets=3,
+            belief_card_vocab_size=3,
+        ),
         ModelConfig(attention_on=False),
         ModelConfig(
             world=managym.WORLD_SETUP,
@@ -55,7 +64,7 @@ def metal() -> None:
             value_aggregation="attention_readout",
         ),
     ],
-    ids=["catalog", "hashed", "gru", "transformer"],
+    ids=["catalog-events-belief", "hashed", "gru", "transformer"],
 )
 def test_metal_logits_and_search_values_match_torch_at_both_precisions(
     tmp_path: Path, model: ModelConfig
@@ -68,16 +77,15 @@ def test_metal_logits_and_search_values_match_torch_at_both_precisions(
             "attention_layers": 2 if model.attention_on else 1,
         }
     )
-    space = ObservationSpace(
-        ObservationConfig(
+    observation = ObservationConfig(policy_history_version=int(model.recent_events))
+    if model.decision_memory != "none":
+        observation = ObservationConfig(
             max_decision_records=64,
             max_decision_reference_details=2048,
             max_decision_references=64,
             max_decision_members=512,
         )
-        if model.decision_memory != "none"
-        else ObservationConfig()
-    )
+    space = ObservationSpace(observation)
     agent = ActorCritic(space, model)
     if model.decision_memory != "none":
         # Fresh policies have zero memory gates and would hide a broken fold.
@@ -85,7 +93,18 @@ def test_metal_logits_and_search_values_match_torch_at_both_precisions(
             agent.attention.memory_gate.fill_(0.5)
     match = Match()
     path = tmp_path / "policy.safetensors"
-    save_checkpoint(agent, space, path, player_configs=match.to_rust())
+    belief_view = schema = None
+    if model.belief_count_buckets:
+        history = fixture_history()
+        world = fixture_space(history)
+        schema = fixture_schema(world)
+        posterior = CompatibleDealBeliefModel().update(
+            previous=None, world_space=world, viewer_history=history
+        )
+        belief_view = encode_belief(posterior.belief, schema)
+    save_checkpoint(
+        agent, space, path, player_configs=match.to_rust(), belief_schema=schema
+    )
     ref = CheckpointRef(
         address="fixture/metal",
         artifact=ArtifactRef(
@@ -104,7 +123,16 @@ def test_metal_logits_and_search_values_match_torch_at_both_precisions(
         observations.append(obs)
     finally:
         env.close()
-    batch = prepare_batch(encode_policy_batch(space, observations), inputs.spec)
+    rows = encode_policy_batch(space, observations)
+    if belief_view is not None:
+        batch = agent.prepare(
+            rows, inference=True, belief=belief_view.rows(len(observations))
+        )
+        assert isinstance(batch, V11Prepared)
+        assert batch.events is not None and batch.events.validity.any()
+        assert batch.belief is not None and batch.belief.validity.any()
+    else:
+        batch = prepare_batch(rows, inputs.spec)
     if model.decision_memory != "none":
         assert batch.memory is not None
         assert max(batch.memory.lengths) > 0

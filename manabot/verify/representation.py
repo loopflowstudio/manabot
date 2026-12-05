@@ -7,11 +7,10 @@ source, duration and activation order needed by transport and model assertions.
 from collections.abc import Callable
 from typing import Literal
 
-from managym.decision_capture import DecisionInput
-
 from manabot.semantic.text_observation import capture_text_decision, submit_response
 from manabot.verify.text_observation import priority_root
 import managym
+from managym.decision_capture import DecisionInput
 
 
 def _submit_offer(env: managym.Env, wanted: Callable[[str, str], bool]) -> None:

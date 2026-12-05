@@ -387,7 +387,7 @@ For non-breaking additions on the current `0.Y.x` line, update
 [Patch-clean main](#patch-clean-main) for breaking changes and minor rollovers.
 
 **Policy backends.** Update, policy-input, or backend changes need
-`uv run --extra dev pytest tests/model/test_torch_backend_protocol.py tests/model/test_torch_container_load.py tests/model/test_prepare_rows.py tests/model/test_mlx_backend.py tests/test_package_boundaries.py -q`.
+`uv run --extra dev --extra evaluation python -m pytest tests/model/test_torch_backend_protocol.py tests/model/test_torch_container_load.py tests/model/test_prepare_rows.py tests/model/test_mlx_backend.py tests/eval/test_etude_agents.py tests/test_package_boundaries.py -q`.
 MLX cases skip where `mlx` is unavailable; run them on Apple Silicon with
 `--extra mlx` to verify MLX Metal forward parity (`float32` and `bfloat16`),
 `ModelConfig` field classification, and unsupported-checkpoint fallback to MPS.

@@ -86,7 +86,6 @@ def local_search_source_sha256() -> str:
         "manabot/backends/torch/belief.py",
         "manabot/belief/sampling_data.py",
         "manabot/belief/checkpoint.py",
-        "manabot/backends/mlx/belief.py",
     )
     return sampling_digest({path: file_sha256(root / path) for path in paths})
 
