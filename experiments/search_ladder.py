@@ -67,7 +67,7 @@ W64_DEPLOYMENT = SearchDeployment(
         ),
     ),
     "float32",
-    "mlx",
+    "cuda",
 )
 W384_DEPLOYMENT = SearchDeployment(
     "w384l8",

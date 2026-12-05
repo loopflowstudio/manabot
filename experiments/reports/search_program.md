@@ -16,11 +16,11 @@ calibration, confirmation, and retries.
 
 | Deployment | Frozen raw checkpoint | Inference | Placement |
 | --- | --- | --- | --- |
-| w64 | `tla_trophies_floor/tau-x2@40902`, update 1,000 | float32 | Owned `mini-r2` |
-| w384l8 | `tla_fdn_champion/w384l8@65501`, update 800 | bf16, compact CUDA | Shared RunPod L40S or RTX PRO 6000 |
+| w64 | `tla_trophies_floor/tau-x2@40902`, update 1,000 | float32, compact CUDA | Shared Colab L4 |
+| w384l8 | `tla_fdn_champion/w384l8@65501`, update 800 | bf16, compact CUDA | Shared Colab L4 |
 
-The curves describe two deployments. Checkpoint, training seed, update,
-precision, hardware, and backend vary together. Changing search also changes
+The curves describe two deployments. Checkpoint, training seed, update and
+precision vary together. Changing search also changes
 the positions a match reaches. Record the time distribution, skip rate,
 effective depth, and simulated Commands alongside scores to show where each arm
 spends its decision budget.
@@ -69,7 +69,12 @@ The offline implementation exercises the worker, calibration and replay paths
 with a small fixture. On December 5 the live w64 screen resolved all 48
 scheduled deal blocks, and Etude declined placement because the `mini-r2`
 pool had no free machine. The `search_ladder` delivery store held zero runs.
-No budget has been frozen and there is no ladder spend or deployment score.
+No budget had been frozen and there was no ladder spend or deployment score.
+
+On December 5 at 16:18 UTC, placement changed to existing `colab-l4-4x-s2`
+leases for both deployments before any delivery. Both use one evaluator
+worker per job. The w64 checkpoint keeps fp32 and moves from MLX to CUDA.
+Calibration and confirmation must use the same placement class and worker count.
 
 ## Research roadmap
 

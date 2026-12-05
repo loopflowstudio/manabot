@@ -1,0 +1,11 @@
+{
+  "deployment": "w64",
+  "pass_id": "colab-initial",
+  "max_hours_per_job": 2,
+  "max_usd_per_job": "1.00",
+  "comparisons": [
+    {"name": "raw", "candidate": {"algorithm": "raw"}},
+    {"name": "flat", "candidate": {"algorithm": "flat_mirror", "budget": 32}},
+    {"name": "tree", "candidate": {"algorithm": "mirror_tree", "budget": 128}}
+  ]
+}

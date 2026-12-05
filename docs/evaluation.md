@@ -1013,7 +1013,7 @@ prints paired whole-deal bootstrap 95% confidence intervals, target-latency
 compliance, and the in-duel candidate/incumbent latency ratio:
 
 ```text
-Deployment: w64 (fp32, mini-r2) — confirm panel 208..271 (64 deals, 256 legs)
+Deployment: w64 (fp32, Colab L4) — confirm panel 208..271 (64 deals, 256 legs)
 arm          target_s  budget  mean_s  p95_s  compliance  deals  vs_raw (95% CI)
 raw          -         -       0.004   0.007  -           64/64  50.0%  -
 flat_mirror  0.10      24      0.098   0.119  ok          64/64  58.2% [52.4%, 64.0%]
@@ -1088,10 +1088,10 @@ deals: 64/64 complete  score: 47.7% [42.0%, 53.4%]  latency_ratio: 1.14x (cand/i
 - **Deployment curves.** The standing ladder in
   [`experiments/search_ladder.py`](../experiments/search_ladder.py) tracks two
   separate deployment curves (`raw → ~0.1 s → ~0.5 s → ~2.0 s/decision`):
-  `w64` (`tla_trophies_floor/tau-x2@40902` u1000, fp32 on owned `mini-r2`) and
-  `w384l8` (`tla_fdn_champion/w384l8@65501` u800, bf16 on a shared RunPod CUDA
-  template). Because checkpoint, seed, update, precision, hardware, and backend
-  all differ, read them as deployment curves rather than a width ablation. The
+  `w64` (`tla_trophies_floor/tau-x2@40902` u1000, fp32) and
+  `w384l8` (`tla_fdn_champion/w384l8@65501` u800, bf16), both on shared Colab
+  L4 CUDA. Checkpoint, seed, update and precision differ, so read them as
+  deployment curves rather than a width ablation. The
   living leaderboard and roadmap live in
   [`experiments/reports/search_program.md`](../experiments/reports/search_program.md).
 

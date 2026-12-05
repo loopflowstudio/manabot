@@ -134,15 +134,16 @@ uv run python -m experiments.hand_belief demo --seed 7
 `experiments/search_ladder.py` runs the shared open-deck TLA search meta-benchmark
 ([`manabot.eval.search_benchmark`](../docs/evaluation.md#search-evaluation))
 across the `raw → ~0.1 s → ~0.5 s → ~2.0 s/decision` compute ladder for two
-pinned deployments (`w64` fp32 on owned `mini-r2` and `w384l8` bf16 on a shared
-RunPod CUDA template):
+pinned deployments (`w64` fp32 and `w384l8` bf16 on shared Colab L4 CUDA).
+Run the CPU smoke locally and quote the first CUDA screen on Etude:
 
 ```sh
 uv run --extra artifacts python -m experiments.search_ladder smoke --deals 1
-mkdir -p .runs/search-ladder
-ETUDE_TRACK_DIR="$PWD/.runs/search-ladder" uv run --extra artifacts --extra evaluation --extra mlx \
-  etude eval experiments/search_ladder.py
-uv run --extra evaluation python -m experiments.search_ladder summarize --input .runs/search-ladder
+MANABOT_SEARCH_STAGE=screen.json \
+  uv run --extra artifacts --extra evaluation etude launch experiments/search_ladder.py \
+    --rent colab-l4-4x-s2 --source r2://manabot/jobs/search_ladder --quote
+uv run --extra evaluation python -m experiments.search_ladder summarize \
+  --stage screen.json --input r2://manabot/jobs/search_ladder
 ```
 
 - `smoke --deals 1` plays four replay-verified open-deck fixture legs per arm
@@ -153,9 +154,10 @@ uv run --extra evaluation python -m experiments.search_ladder summarize --input 
   `208..271` (64 deals; reserve `272..435`). Budgets freeze before confirmation,
   and `raw` vs `trophy_heuristic` anchors each deployment on the same confirm
   deals.
-- `MANABOT_SEARCH_STAGE` selects the stage JSON for Etude. Use `calibrate` to
-  propose the next screen budget and `summarize --stage` to read that stage's
-  declared schedule.
+- `MANABOT_SEARCH_STAGE` selects the stage JSON for Etude. Specify
+  `max_hours_per_job` and `max_usd_per_job` when quoting a paid provider. Use
+  `calibrate` to propose the next screen budget and `summarize --stage` to read
+  that stage's declared schedule.
 - `summarize --input <dir>` reads the declared schedule, reports any missing or
   incomplete deals with their reasons, and renders the paired whole-deal
   bootstrap leaderboard tables (95% CIs, target compliance, and in-duel latency

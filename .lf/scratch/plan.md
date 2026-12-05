@@ -6,12 +6,12 @@ Brief: "Build the shared meta-search evaluation harness and incumbent ladder so 
 
 A researcher evaluating a search idea (`MTG-720`, `MTG-739`, `MTG-740`, `MTG-641`, later ones) writes a small chooser, names it in the shared internal harness `manabot/eval/search_benchmark.py`, and runs it through one open-deck TLA protocol: a 16-deal screen that calibrates its integer budget to a target decision latency, then a frozen confirmation panel scored with paired whole-deal bootstrap 95% CIs. `experiments/reports/search_program.md` is the living leaderboard and roadmap, seeded with the `raw → ~0.1 s → ~0.5 s → ~2.0 s/decision` ladder for two deployments:
 
-- w64 `tla_trophies_floor/tau-x2@40902` u1000, fp32, on owned `mini-r2` (`$0.00`).
+- w64 `tla_trophies_floor/tau-x2@40902` u1000, fp32, on shared Colab L4 CUDA.
   `r2://manabot/jobs/tla_trophies_floor/tau-x2@40902/out/policies/00001000-raw.safetensors` (sha256 `e99899b9…0bd`, 5,671,666 B).
-- w384l8 `tla_fdn_champion/w384l8@65501` u800, bf16, RunPod CUDA with MTG-693's compact CUDA default.
+- w384l8 `tla_fdn_champion/w384l8@65501` u800, bf16, on shared Colab L4 with MTG-693's compact CUDA default.
   `r2://manabot/jobs/tla_fdn_champion/w384l8@65501/out/policies/00000800-raw.safetensors` (sha256 `07581df3…29b`, 106,746,778 B).
 
-These are **two deployment curves**, not a width effect: checkpoint, seed, update, precision, hardware and backend all differ. A width ablation is a separate study.
+These are **two deployment curves**, not a width effect: checkpoint, seed, update and precision differ. A width ablation is a separate study.
 
 **Done when:**
 - A non-built-in chooser, registered in a few dozen lines, runs through Etude discovery in a fresh worker, plays four replay-verified crossed legs, calibrates against a target latency and appears in the standard leaderboard tables with paired whole-deal 95% CIs, without a custom Etude runner.
@@ -69,9 +69,10 @@ The next review passes when, on a branch that contains MTG-693's `inference.py` 
 ## Passes
 
 1. **Sync and harness, offline.** Built `c2c37963d7` with the replay-checked runner, Etude declarations and calibration/summary CLI, covering review targets 1–6.
-2. **w64 ladder on `mini-r2`.** Screen `192..207` → calibrate `flat_mirror` at 0.1/0.5/2.0 s and `mirror_tree` at 0.5 s → confirm `208..271` vs `raw`, the 0.5 s duel, and the `raw`-vs-heuristic anchor. Teaches whether 16-deal calibration holds the band on real hardware. Pass 2 opened the real R2 delivery store and requested an Etude placement quote. The store has zero runs and Etude returned `cannot launch on mini-r2: no free machine`. Resume at the initial screen when the owned slot is free. Recheck MTG-739 confirmation exposure before freezing the scoring panel.
-3. **w384l8 on shared RunPod template.** Throughput/memory probe first, then calibration and confirmation in one execution configuration, sized from launcher spend. Terminate rentals; record spend once.
-4. **Report, publish, ledger.** `summarize` into the report with conclusions, publish `experiments/data/search_ladder/`, append `ledger.tsv`, run the demo checks.
+2. **Hosted delivery reader and first placement check.** Built `8a3a624ea2` and recorded the unavailable `mini-r2` slot in `695fbf56b1`. No jobs were submitted on MLX.
+3. **Both initial Colab screens.** Quote and launch `search-ladder/w64-screen.json` and `search-ladder/w384l8-screen.json`, keeping one worker per job and the USD 20 aggregate limit. Use early verified delivery for the throughput probe.
+4. **Calibrate and confirm.** Read both screens at their scoring revision. Calibrate `flat_mirror` at 0.1/0.5/2.0 s and `mirror_tree` at 0.5 s. Size from measured throughput and remaining budget. Recheck MTG-739 panel exposure, then freeze budgets and confirm on `208..271` against `raw`, with the 0.5 s duel and each raw-vs-heuristic anchor. Keep the calibration placement and worker count. Confirm deletion of any new, unshared rentals and record settled spend.
+5. **Report, publish, ledger.** `summarize` into the report with conclusions, publish `experiments/data/search_ladder/`, append `ledger.tsv`, run the demo checks.
 
 ## Pass 1 verification
 

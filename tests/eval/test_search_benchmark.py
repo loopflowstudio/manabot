@@ -231,6 +231,32 @@ def test_calibration_freezes_by_band_floor_and_repeated_budget() -> None:
 
 
 @pytest.mark.parametrize(
+    ("deployment", "precision"), [("w64", "float32"), ("w384l8", "bf16")]
+)
+def test_colab_screen_declares_cuda_with_pinned_precision(
+    deployment: str, precision: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stage = search_ladder.INITIAL.model_copy(update={"deployment": deployment})
+    stage_path = tmp_path / "screen.json"
+    stage_path.write_text(stage.model_dump_json())
+    monkeypatch.setenv(search_ladder.STAGE_FILE, str(stage_path))
+    discovered = read_experiment(Path(search_ladder.__file__)).eval
+    assert discovered is not None
+    jobs = asked(discovered, ExperimentState(experiment=search_ladder.EXPERIMENT))
+    assert len(jobs) == len(stage.comparisons)
+    for job in jobs:
+        assert job.workers == 1
+        assert "mlx" not in job.extras
+        assert {item.name: item.value for item in job.environment} == {
+            "MANABOT_EVAL_DEVICE": "cuda"
+        }
+        assert job.tournament is not None
+        assert len(job.tournament.seatings) == len(search.SCREEN)
+        (match,) = job.tournament.seatings[0].matches()
+        assert search.SearchDeal.model_validate(match.config).precision == precision
+
+
+@pytest.mark.parametrize(
     "arguments",
     [("summarize",), ("calibrate", "--comparison", "flat", "--target", "0.5")],
 )

@@ -223,3 +223,10 @@ Settled design lives in the plan's "Design" section. Open for ship-review:
     --with 'etude-sdk[eval,s3]==0.5.3' etude launch experiments/search_ladder.py \
     --pool mini-r2 --source r2://manabot/jobs/search_ladder --quote
   ```
+
+- **Colab placement.** Use existing `colab-l4-4x-s2` slots for both screens.
+  Keep one worker and retain fp32 for w64 and bf16 for w384l8. Start with the
+  declared budgets 32 and 128 and use the first delivered deals as the
+  throughput probe. Bound the grouped screen windows at six and nine hours,
+  respectively. The stage files under `search-ladder/` reproduce the match
+  keys. Read the actual lease and cost admission before any follow-up.
