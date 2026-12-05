@@ -30,6 +30,12 @@ Read when the change touches experiment launches or reports (`experiments/`).
   `launch.params` as `--kebab-name value` arguments and compare the request's
   `job.config` with `record.launch.spec.config` byte for byte (a JSON string).
   `params` alone differ by launch arguments and prove nothing.
+  An Etude server reached over SSH needs its provider and storage credentials
+  in the server request process. Inject the required Doppler values through
+  SSH standard input. A priced offer still needs provider admission. When
+  source publication outlasts a multi-run admission reservation, freeze the
+  common revision once with `etude.launch.source.freeze` before requesting
+  admission and reuse the returned source position for those runs.
 - Live experiment report from the mini's evaluation: rsync
   `mini-heart.local:etude-eval/<study>/track/` into `.runs/`, then
   `ETUDE_TRACK_DIR=<copy> doppler run -p manabot -c prd -- uv run --extra

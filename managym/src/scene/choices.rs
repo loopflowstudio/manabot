@@ -37,6 +37,7 @@ use crate::{
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, ManaCost},
         payment::{How, Toward},
+        permission::LeaveStack,
         predicate::CardPredicate,
         zone::ZoneType,
     },
@@ -174,7 +175,7 @@ impl<'game> Projection<'game> {
             definition,
             cast.profile,
             &face.spell_effects_for_modes(chosen),
-            cast.leave_stack == crate::state::permission::LeaveStack::ExileInsteadOfGraveyard,
+            cast.leave_stack,
         )?;
         self.ask_on(node);
         Ok(node)
@@ -386,8 +387,7 @@ impl<'game> Projection<'game> {
                         literal(Some(TextTerm::PayCost.word()), pips(&cost)?),
                     );
                 }
-                if cast.leave_stack == crate::state::permission::LeaveStack::ExileInsteadOfGraveyard
-                {
+                if cast.leave_stack == LeaveStack::ExileInsteadOfGraveyard {
                     append_term(
                         &mut operands,
                         literal(
@@ -2062,7 +2062,52 @@ impl<'game> Projection<'game> {
                         route,
                         player,
                     } => {
-                        let grant = match game.resolved_play_route(a) {
+                        let resolved = game.resolved_play_route(a);
+                        if let Some((route, permission)) = resolved
+                            .and_then(|route| {
+                                game.resolve_play_permission(*object, route)
+                                    .map(|permission| (route, permission))
+                            })
+                            .filter(|(_, permission)| {
+                                permission.terms.leave_stack == LeaveStack::Exile
+                            })
+                        {
+                            let cast = game
+                                .selected_priority_cast(*player, *object, *profile, Some(route))
+                                .map_err(|_| unsupported(a))?;
+                            let cost = game
+                                .fixed_cast_cost_choices(*player, *object, cast)
+                                .and_then(|cast| {
+                                    game.effective_spell_cost(*player, *object, cast, None)
+                                })
+                                .or_else(|| game.casting_mana_cost(*object, cast))
+                                .ok_or_else(|| unsupported(a))?;
+                            let (mut text, focus) = view.play_offer(
+                                *object,
+                                *profile,
+                                Some(TextTerm::CastSpell.word()),
+                                None,
+                            )?;
+                            let mut price = pips(&cost)?;
+                            // The printed route may require an additional cost
+                            // even when its mana price matches a granted route.
+                            match route {
+                                PlayRoute::SelfCard(_) => {
+                                    price.push(TextTerm::PrintedFlashback.word());
+                                }
+                                PlayRoute::Grant(_) | PlayRoute::Static { .. } => {
+                                    price.push(TextTerm::GrantedFlashback.word());
+                                }
+                                _ => {}
+                            }
+                            price.extend(program(&permission.terms.additional_costs)?);
+                            append_term(
+                                &mut text,
+                                literal(Some(TextTerm::Flashback.word()), price),
+                            );
+                            return Ok((text, focus));
+                        }
+                        let grant = match resolved {
                             Some(PlayRoute::Grant(key))
                                 if game.state.zones.zone_of(*object) == Some(ZoneType::Exile) =>
                             {

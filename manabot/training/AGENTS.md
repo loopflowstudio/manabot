@@ -111,8 +111,9 @@ relocated evidence and resumed runs keep the same meaning.
 
 Etude report labels are the text metrics `run/kind` and `run/recipe`; explicit
 declaration kind/job fields take precedence. `RunData.points` reads numeric
-metrics only: read text through the stored block's series columns without
-decoding the entire update history.
+metrics only. Read text through the stored block's series columns without
+decoding the entire update history. Call `read_all` without a `metrics` filter
+when the reader needs text columns.
 
 Etude requires every declared clock on each row, table and checkpoint. A
 missing checkpoint clock warns and skips recording; verify the recorded

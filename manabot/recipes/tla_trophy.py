@@ -21,6 +21,7 @@ from manabot.infra.config import (
 from manabot.recipes.builders import REFERENCE_UPDATES, SelfPlayRecipe
 from manabot.recipes.tla_trophy_cohort import LARGE, LARGE_40902, MEDIUM, Preset
 from manabot.recipes.tla_trophy_pools import ROOT, corpus_input, deck, playable
+from manabot.scene.config import SceneConfig
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import (
     DampedPolicyLearning,
@@ -99,14 +100,19 @@ def stabilized_w384l8() -> ModelConfig:
     )
 
 
-def settings(config: Config) -> SelfPlay:
+def settings(
+    config: Config,
+    *,
+    scene: SceneConfig | None = None,
+    schedule_steps: int = LARGE.updates,
+) -> SelfPlay:
     pools = playable("train")
     local = config.device == "cpu"
-    model = stabilized_w384l8()
+    model = stabilized_w384l8() if scene is None else None
     learning = DampedPolicyLearning(
         gradient="damped_policy",
         iteration_schedule=IterationSchedule(
-            steps=LARGE.updates, reference_steps=REFERENCE_UPDATES
+            steps=schedule_steps, reference_steps=REFERENCE_UPDATES
         ),
         tau_scale=0.1,
         advantage_quantile=0.75,
@@ -115,7 +121,9 @@ def settings(config: Config) -> SelfPlay:
         epochs=1,
         logit_z_loss=1e-4,
     )
-    precision = recommended_training_precision(config.device, model)
+    architecture = scene or model
+    assert architecture is not None
+    precision = recommended_training_precision(config.device, architecture)
     return SelfPlay(
         deck_source=UniformDecks(
             decks=tuple(map(deck, pools)),
@@ -134,6 +142,7 @@ def settings(config: Config) -> SelfPlay:
             max_events=32,
         ),
         model=model,
+        scene=scene,
         learning=learning,
         device=config.device,
         streams=config.streams,
@@ -141,6 +150,7 @@ def settings(config: Config) -> SelfPlay:
         transitions=1 if local else 64,
         workers=config.workers,
         precision=precision,
+        collection_rows=config.rows if scene is not None else None,
         bootstrap_rows=config.rows,
         learner_rows=config.rows,
         checkpoint_every=config.checkpoint_every,
@@ -152,6 +162,7 @@ def settings(config: Config) -> SelfPlay:
             warmup=100,
             max_game_actions=40_000,
             recover_capacity=True,
+            unreadable_threshold=0.01 if scene is not None else 0,
         ),
     )
 

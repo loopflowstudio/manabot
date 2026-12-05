@@ -16,6 +16,7 @@ from manabot.policy.checkpoint import (
     read_safetensors,
     write_safetensors,
 )
+from manabot.scene.config import Encoder
 from manabot.scene.rows import SceneRows, SceneSpace
 import managym
 from managym._managym import _scene
@@ -32,9 +33,11 @@ def test_scene_layouts_share_printed_programs() -> None:
 
 
 @torch.no_grad()
+@BACKEND.runtime.scoped(1, "float32", "cpu")
+@pytest.mark.parametrize("encoder", ["gru", "transformer"])
 @pytest.mark.parametrize("card_frames", [False, True])
 def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
-    tmp_path: Path, card_frames: bool
+    tmp_path: Path, encoder: Encoder, card_frames: bool
 ) -> None:
     players = [
         managym.PlayerConfig("p0", {"Island": 12, "Octopus Form": 12}),
@@ -46,7 +49,9 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
         ObservationConfig(max_actions=64, action_overflow="first-legal"),
         card_frames=card_frames,
     )
-    policy = ScenePolicy(16, 2, depth=1, space=space, card_frames=card_frames).eval()
+    policy = ScenePolicy(
+        160, 5, depth=8, encoder=encoder, space=space, card_frames=card_frames
+    ).eval()
     rows = SceneRows.from_scene(
         _scene(env, card_frames=card_frames),
         space.settings.max_actions,

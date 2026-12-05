@@ -5,12 +5,10 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
-from manabot.infra.config import (
-    ModelConfig,
-    cuda_bf16_model_supported,
-)
+from manabot.infra.config import ModelConfig, cuda_bf16_model_supported
 from manabot.infra.schema import Strict
 from manabot.policy.credit_clock import Clock
+from manabot.scene.config import SceneConfig
 
 BatchClosure = Literal["exact-quota", "complete-games"]
 
@@ -244,7 +242,7 @@ TrainingDevice = Literal["cpu", "mps", "cuda"]
 
 def recommended_training_precision(
     device: TrainingDevice,
-    model: ModelConfig,
+    model: ModelConfig | SceneConfig,
 ) -> Precision:
     """Use bf16 for compatible CUDA models and float32 on CPU and MPS."""
     if device not in ("cpu", "mps", "cuda"):

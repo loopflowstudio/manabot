@@ -212,17 +212,15 @@ class ProgramTable[A](NamedTuple):
     gru_gather: A | None
     gru_sizes: tuple[int, ...]
     pool_tokens: A
-    pool_rows: A
+    pool_offsets: A
     divisor: A
     card_definitions: tuple[int, ...]
     card_rows: A
-    card_batch: CardBatch[A] | None
 
 
-class CardBatch[A](NamedTuple):
-    programs: ProgramTable[A]
-    text: A
-    card: A
+class PrintingPrograms[A](NamedTuple):
+    table: ProgramTable[A]
+    rows: A
 
 
 class ProgramRanges:
@@ -284,12 +282,7 @@ class ProgramRanges:
         row = 1 + len(self.ranges) + len(self.cards)
         return self.ranges.setdefault((program, start, end), row)
 
-    def table[A](
-        self,
-        array: Callable[[np.ndarray], A],
-        *,
-        prepare_cards: bool = False,
-    ) -> ProgramTable[A]:
+    def table[A](self, array: Callable[[np.ndarray], A]) -> ProgramTable[A]:
         words, numbers = [], []
         offsets = [0]
         groups: dict[int, list[range]] = {}
@@ -327,11 +320,15 @@ class ProgramRanges:
                 )
             )
         schedule = pack(lengths) if lengths else None
-        pool_tokens, pool_rows = [], []
-        divisor = [1] * (1 + len(self.ranges) + len(self.cards))
+        pool_tokens = []
+        rows = 1 + len(self.ranges) + len(self.cards)
+        pool_lengths = np.zeros(rows + 1, dtype=np.int64)
+        divisor = [1] * rows
+        # Ranges were assigned in row order. Absent text and printing rows
+        # have empty spans in the runtime token table.
         for (program, start, end), row in self.ranges.items():
             pool_tokens.extend(range(offsets[program] + start, offsets[program] + end))
-            pool_rows.extend([row] * (end - start))
+            pool_lengths[row + 1] = end - start
             # Short programs use the embedding sum; long programs and their
             # instruction spans use the mean of contextual token states.
             if offsets[program + 1] - offsets[program] > 2:
@@ -345,34 +342,28 @@ class ProgramRanges:
             else None,
             schedule.sizes if schedule is not None else (),
             array(np.asarray(pool_tokens, np.int64)),
-            array(np.asarray(pool_rows, np.int64)),
+            array(pool_lengths.cumsum()),
             array(np.asarray(divisor, np.float32)),
             tuple(self.cards),
             array(
                 np.fromiter(self.cards.values(), dtype=np.int64, count=len(self.cards))
             ),
-            prepare_card_batch(tuple(self.cards), self.catalog, array, self.encoder)
-            if prepare_cards and self.cards
-            else None,
         )
 
 
-def prepare_card_batch[A](
-    definitions: tuple[int, ...],
+def prepare_printing[A](
+    definition: int,
     catalog: ProgramCatalog,
     array: Callable[[np.ndarray], A],
     encoder: Encoder,
-) -> CardBatch[A]:
+) -> PrintingPrograms[A]:
     ranges = ProgramRanges(encoder, catalog)
-    text, card = [], []
-    for row, definition in enumerate(definitions):
-        for program in catalog.card_bank[definition]:
-            text.append(ranges.expanded_reference(program, 0, len(program)))
-            card.append(row)
-    return CardBatch(
-        ranges.table(array),
-        array(np.asarray(text, dtype=np.int64)),
-        array(np.asarray(card, dtype=np.int64)),
+    rows = [
+        ranges.expanded_reference(program, 0, len(program))
+        for program in catalog.card_bank[definition]
+    ]
+    return PrintingPrograms(
+        ranges.table(array), array(np.asarray(rows, dtype=np.int64))
     )
 
 
@@ -597,7 +588,6 @@ def prepare[A](
     array: Callable[[np.ndarray], A],
     *,
     encoder: Encoder,
-    prepare_cards: bool,
 ) -> list[SceneInput[A]]:
     native = [scene for scene in scenes if isinstance(scene, _Scene)]
     packed: Iterator[SceneRow] = iter(())
@@ -610,7 +600,6 @@ def prepare[A](
         vocabulary,
         array,
         encoder=encoder,
-        prepare_cards=prepare_cards,
         node_features=lambda values, readings: array(
             read_node_values(values, readings)
         ),
@@ -624,7 +613,6 @@ def bind_rows[A](
     array: Callable[[np.ndarray], A],
     *,
     encoder: Encoder,
-    prepare_cards: bool,
     node_features: Callable[[np.ndarray, tuple[ColumnReading, ...]], A],
 ) -> tuple[tuple[SceneNodes[A], ...], ProgramTable[A]]:
     if any(scene.card_frames != vocabulary.card_frames for scene in scenes):
@@ -634,7 +622,7 @@ def bind_rows[A](
         prepare_nodes(scene, vocabulary, ranges, array, node_features=node_features)
         for scene in scenes
     )
-    return nodes, ranges.table(array, prepare_cards=prepare_cards)
+    return nodes, ranges.table(array)
 
 
 def read_node_values(
@@ -650,7 +638,6 @@ def prepare_rows(
     vocabulary: Vocabulary,
     *,
     encoder: Encoder,
-    prepare_cards: bool,
 ) -> PreparedScene[np.ndarray]:
     rows.check_action_support()
     counts = rows.action_counts
@@ -659,7 +646,6 @@ def prepare_rows(
         vocabulary,
         np.asarray,
         encoder=encoder,
-        prepare_cards=prepare_cards,
         node_features=lambda values, _readings: values,
     )
     legal = np.arange(rows.action_capacity) < counts[:, None]

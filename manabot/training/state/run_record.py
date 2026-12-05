@@ -21,6 +21,7 @@ from manabot.infra.files import atomic_json, atomic_output
 from manabot.infra.identity import canonical_json, canonical_sha256, file_sha256
 from manabot.model.world import checkpoint_source
 from manabot.policy.inference import InferenceExecution
+from manabot.scene.config import SceneConfig
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import Learning
 from manabot.training.state.policy_sources import AdmittedPolicies, retain_policy
@@ -65,7 +66,8 @@ class SnapshotRequirements(TypedDict, total=False):
 
 
 class AdmittedSettings(TypedDict):
-    model: dict[str, object]
+    model: NotRequired[dict[str, object]]
+    scene: NotRequired[SceneConfig | None]
     observation: dict[str, object]
     learning: dict[str, object]
     # compatibility: remove in 0.4.0 (implicit training saves)

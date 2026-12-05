@@ -1396,6 +1396,8 @@ device for each deal with a Scene seat and records it in the batch results. All-
 receipts record the shared decision settings.
 
 Scene training starts with fresh weights and resumes from its rolling save.
+Pass the configuration as `SelfPlay.scene` with history-free observation
+settings.
 The checkpoint records `policy_input: "scene"`, decision settings, architecture,
 learned word keys and ordered node columns. Older checkpoints identify their
 layout by the saved columns alone. The loader reports the writing revision
@@ -1407,9 +1409,16 @@ keeps its own attention sequence and legal action slots. Unreadable decisions
 retain their layout for replay.
 [Game failure ledger](../docs/training.md#game-failures)
 
+Each printing has its own packed program layout. Reusing one cached vector
+leaves the other vectors unchanged, and the learner recomputes each vector
+from current weights with gradients.
+
 The original w64l2 L4 run passed the collection-to-learner parity gate.
-CUDA BF16 on-policy critic parity remains open at w160l8 (MTG-744).
-[Scene throughput report](../experiments/reports/tla_scene_throughput.md#december-4-l4-optimization)
+The independent printing layout passed the CUDA BF16 gate on Blackwell at
+w160l8 for both program encoders. The earlier eager w160l8 L4 probe exceeded
+the critic tolerance (MTG-744).
+[Blackwell parity results](../experiments/reports/tla_scene_scale.md#printing-independent-cuda-gate) ·
+[L4 throughput report](../experiments/reports/tla_scene_throughput.md#december-4-l4-optimization)
 
 Reports read Etude runs. Saved regime run records have no reader here
 ([saved regimes](../docs/training.md#saved-regimes)).

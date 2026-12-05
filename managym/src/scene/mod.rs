@@ -48,6 +48,7 @@ use crate::{
         },
         payment::{How, PaymentReceipt, Toward},
         permanent::CounterKind,
+        permission::LeaveStack,
         stack_object::StackObject,
         zone::ZoneType,
     },
@@ -465,16 +466,20 @@ impl Projection<'_> {
         definition: CardDefId,
         profile: SpellProfile,
         effects: &[Effect],
-        exile_instead_of_graveyard: bool,
+        leave_stack: LeaveStack,
     ) -> Result<usize, SceneReadError> {
         let node = self.node(NodeData::Object(data), Some(definition), program(&effects)?);
         if let Some(word) = inset_word(profile) {
             self.nodes[node].programs.push(vec![word]);
         }
-        if exile_instead_of_graveyard {
-            self.nodes[node]
+        match leave_stack {
+            LeaveStack::Exile => self.nodes[node]
                 .programs
-                .push(replacements::exile_instead_of_graveyard()?);
+                .push(vec![TextTerm::Flashback.word()]),
+            LeaveStack::ExileInsteadOfGraveyard => self.nodes[node]
+                .programs
+                .push(replacements::exile_instead_of_graveyard()?),
+            LeaveStack::Normal | LeaveStack::AdventureExile => {}
         }
         Ok(node)
     }
@@ -733,7 +738,7 @@ impl Projection<'_> {
                     card.definition_id,
                     s.profile,
                     &card.spell_effects_for_modes(&s.chosen_modes),
-                    s.leave_stack == crate::state::permission::LeaveStack::ExileInsteadOfGraveyard,
+                    s.leave_stack,
                 )?
             }
             StackObject::TriggeredAbility(t) => self.node(

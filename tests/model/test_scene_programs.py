@@ -22,6 +22,7 @@ from tests.fixtures.scene_nodes import (
     enable_messages,
     focused_target,
     offer_edges,
+    tokens_in_program,
 )
 
 
@@ -54,7 +55,7 @@ def test_span_reads_the_preceding_context_only_in_contextual_encoders(
         )
         assert grad[0] != 0
     tokens = model.words(table.words) + model.number(table.numbers[:, None])
-    selected = table.pool_tokens[table.pool_rows == short]
+    selected = tokens_in_program(table, short)
     torch.testing.assert_close(result[short], tokens[selected].sum(0))
     assert torch.count_nonzero(result[0]) == 0
 
@@ -71,12 +72,12 @@ def test_live_target_offers_read_context_from_the_holders_program() -> None:
     assert scene.edge_source[scene.offer_edges].tolist() == [native.ask.holder] * 2
     (span,) = scene.edge_span[scene.offer_edges].unique()
     table = scene.programs
-    span_tokens = table.pool_tokens[table.pool_rows == span]
+    span_tokens = tokens_in_program(table, int(span))
     assert len(span_tokens) == native.ask.span.end - native.ask.span.start
     before_span = span_tokens[0] - 1
     holder_rows = scene.node_text[scene.text_node == native.ask.holder]
-    assert torch.any(
-        (table.pool_tokens == before_span) & torch.isin(table.pool_rows, holder_rows)
+    assert any(
+        before_span in tokens_in_program(table, row) for row in holder_rows.tolist()
     )
     table = table._replace(numbers=table.numbers.detach().requires_grad_())
     states = model.encode_scenes([scene], model.encode_programs(table))[0]
@@ -84,6 +85,30 @@ def test_live_target_offers_read_context_from_the_holders_program() -> None:
         states.bindings[scene.offer_edges, 0].sum(), table.numbers
     )
     assert grad[before_span] != 0
+
+
+def test_program_pooling_preserves_empty_and_overlapping_rows() -> None:
+    model = ScenePolicy(16, 2, depth=1)
+    text = ProgramRanges("gru", model.vocabulary.catalog)
+    kind = TOKEN_KINDS["integer"]
+    program = tuple((kind, number) for number in (1, 2, 3, 4))
+    whole = text.reference(program)
+    printing = text.printing(0)
+    span = text.reference(program, (1, 3))
+    short = text.reference(program[:2])
+    table = text.table(torch.from_numpy)
+    states = torch.tensor(
+        [[2.0], [4.0], [8.0], [10.0], [16.0], [32.0]], requires_grad=True
+    )
+    pooled = model.pool_programs(table, states)
+    torch.testing.assert_close(
+        pooled[[0, whole, printing, span, short], 0],
+        torch.tensor([0.0, 6.0, 0.0, 6.0, 48.0]),
+    )
+    (gradient,) = torch.autograd.grad(pooled.sum(), states)
+    torch.testing.assert_close(
+        gradient[:, 0], torch.tensor([0.25, 0.75, 0.75, 0.25, 1.0, 1.0])
+    )
 
 
 def test_definition_references_use_printed_content_in_contextual_spans() -> None:
@@ -190,21 +215,22 @@ def test_card_bank_reuses_inference_states_and_refreshes_after_weight_changes() 
         torch.manual_seed(609)
         model = ScenePolicy(32, 4, depth=1, encoder="transformer").eval()
     rows = SceneRows.from_scene(observe(env), 64)
+    inputs = on_device(model.prepare(rows, inference=True), "cpu")
 
     with (
         closing(model.scene_inference()) as inference,
-        patch.object(
-            model, "encode_program_tokens", wraps=model.encode_program_tokens
-        ) as encode,
+        patch.object(model, "encode_printing", wraps=model.encode_printing) as encode,
     ):
         cold = inference.evaluate_rows(rows)
-        assert encode.call_count == 2
+        assert tuple(call.args[0] for call in encode.call_args_list) == (
+            inputs.programs.card_definitions
+        )
+        encode.reset_mock()
         torch.testing.assert_close(inference.evaluate_rows(rows), cold)
-        assert encode.call_count == 3
+        encode.assert_not_called()
 
     with torch.no_grad():
         model.transformer[0].linear2.bias[0].add_(2)
-        inputs = on_device(model.prepare(rows, inference=True), "cpu")
         updated = model.forward_distribution(inputs)
     assert not torch.allclose(updated[0][inputs.legal], cold[0][inputs.legal])
 

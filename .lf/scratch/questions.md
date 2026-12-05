@@ -1563,3 +1563,14 @@ The final focused Python run passed all 13 checks.
 - Refreshed `.lf/scratch/tour.yaml`, compiled `.lf/scratch/ship-review.html`,
   and advanced to delivery; questions 1–4 remain open on the page for
   confirmation or reversal before merge.
+
+## MTG-699 publication review
+
+Keep the completed u300 encoder and native-v4 comparisons as the publication
+scope. The 2,175 remaining pairings require a verified-runtime CPU host with a
+sustained window. The 11 GiB VRAM gate ruled out the wide and contrast runs.
+
+Use `git show 2611b3cb0a:scratch/plan.md` for the Scene plan and
+`git show 2611b3cb0a:scratch/questions.md` for the review decisions through
+Review 11. The publication diff keeps main's shared scratch pages. Frozen
+score reproduction still uses `e7b6dc71b` and the `5470f623411d` extension.
