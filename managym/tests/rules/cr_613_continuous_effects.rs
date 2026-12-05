@@ -2192,3 +2192,113 @@ fn cr_611_3a_chosen_type_anthem_applies_to_later_entrants() {
     assert_eq!(s.game().characteristics(ogre).pt(), (1, 1));
     assert_eq!(s.game().characteristics(giant).pt(), (3, 3));
 }
+
+/// Forge `humility_removesAndRestoresKeywordsAndAbilities`: a Humility
+/// witness removes Serra Angel's keywords (layer 6) and makes it 1/1 (layer
+/// 7b); both return when the witness leaves the battlefield.
+#[test]
+fn cr_613_humility_removes_keywords_and_power_until_it_leaves() {
+    use managym::state::card::{CardType, StaticScope};
+    use managym::state::predicate::CardPredicate;
+
+    let mut s = Scenario::new(
+        deck_of("Plains", "Serra Angel"),
+        deck(&[("Mountain", 40)]),
+        613_104,
+    );
+    s.advance_to_active_step(0, StepKind::Main);
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    let printed = s.game().characteristics(angel);
+    assert!(printed.keywords.has(Keyword::Flying) && printed.keywords.has(Keyword::Vigilance));
+    assert_eq!(printed.pt(), (4, 4));
+
+    let humility = layer_fixture(
+        &mut s,
+        "Plains",
+        witness(
+            "Humility",
+            &[CardType::Enchantment],
+            "{2}{W}{W}",
+            vec![continuous(
+                StaticScope::All(CardPredicate::creature()),
+                vec![
+                    Modification::LoseAllAbilities,
+                    Modification::SetBasePt {
+                        power: Some(EffectValue::Fixed(1)),
+                        toughness: Some(EffectValue::Fixed(1)),
+                    },
+                ],
+            )],
+        ),
+    );
+    let humbled = s.game().characteristics(angel);
+    assert!(!humbled.keywords.has(Keyword::Flying));
+    assert!(!humbled.keywords.has(Keyword::Vigilance));
+    assert_eq!(humbled.pt(), (1, 1));
+
+    let object = card_of(&s, humility);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    let restored = s.game().characteristics(angel);
+    assert!(restored.keywords.has(Keyword::Flying) && restored.keywords.has(Keyword::Vigilance));
+    assert_eq!(restored.pt(), (4, 4));
+}
+
+/// Forge `bloodMoon_landTypeChangeRemovesIntrinsicAbilitiesAndRestores`:
+/// under a Blood Moon witness a nonbasic land is a Mountain with only the
+/// Mountain's mana ability (CR 305.7); a basic land is unaffected; the land
+/// gets its own abilities back when the witness leaves. Tranquil Cove stands
+/// in for Command Tower.
+#[test]
+fn cr_305_7_blood_moon_replaces_a_nonbasic_lands_abilities_until_it_leaves() {
+    use managym::state::{
+        ability::Condition,
+        card::{CardType, StaticAbility, StaticLandType},
+        predicate::CardPredicate,
+    };
+
+    let mut s = Scenario::new(
+        deck(&[("Tranquil Cove", 20), ("Forest", 10), ("Mountain", 10)]),
+        deck(&[("Mountain", 40)]),
+        305_007,
+    );
+    s.advance_to_active_step(0, StepKind::Main);
+    let cove = s.force_permanent_on_battlefield(0, "Tranquil Cove");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let own = s.game().characteristics(cove);
+    assert!(!own.has_subtype("Mountain"));
+    assert!(!own.triggered_abilities.is_empty());
+    let own_mana = own.activated_abilities.clone();
+
+    let moon = layer_fixture(
+        &mut s,
+        "Mountain",
+        witness(
+            "Blood Moon",
+            &[CardType::Enchantment],
+            "{2}{R}",
+            vec![StaticAbility::SetsLandType(StaticLandType {
+                predicate: CardPredicate::nonbasic_land(),
+                subtype: "Mountain".into(),
+                condition: Condition::Always,
+            })],
+        ),
+    );
+    let mooned = s.game().characteristics(cove);
+    assert!(mooned.has_subtype("Mountain"));
+    assert!(mooned.triggered_abilities.is_empty());
+    let [only] = mooned.activated_abilities.as_slice() else {
+        panic!("a Mountain has exactly one mana ability");
+    };
+    assert!(matches!(
+        only.effects.as_slice(),
+        [managym::state::ability::Effect::AddMana { mana, .. }]
+            if *mana == managym::state::mana::Mana::parse("R")
+    ));
+    assert!(!s.game().characteristics(forest).has_subtype("Mountain"));
+
+    let object = card_of(&s, moon);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    let restored = s.game().characteristics(cove);
+    assert!(!restored.has_subtype("Mountain"));
+    assert_eq!(restored.activated_abilities, own_mana);
+}

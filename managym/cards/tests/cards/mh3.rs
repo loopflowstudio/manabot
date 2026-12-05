@@ -441,3 +441,38 @@ fn consign_to_memory_counters_another_consigns_replicate_trigger() {
         "all three prowess triggers resolved"
     );
 }
+
+/// A creature Necrodominance exiles instead of putting into its owner's
+/// graveyard never dies (CR 700.4), so only the opponent's creature
+/// triggers a "whenever another creature dies" ability. An injected life
+/// trigger stands in for The Meathook Massacre.
+#[test]
+fn necrodominance_exiled_creatures_do_not_die() {
+    use crate::support::game::inject_ability;
+    use managym::state::{
+        ability::{Ability, Effect, TriggerCondition, TriggerSubject},
+        predicate::CardPredicate,
+    };
+
+    let mut s = necrodominance_setup(&["Gray Ogre", "Lightning Bolt"]);
+    let necro = card_of(&s, permanent_named(&s, "Necrodominance"));
+    inject_ability(
+        &mut s,
+        necro,
+        Ability::Triggered {
+            condition: TriggerCondition::dies(TriggerSubject::another(CardPredicate::creature())),
+            intervening_if: None,
+            effects: vec![Effect::gain_life(1)],
+        },
+    );
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let mine_card = card_of(&s, mine);
+    bolt(&mut s, mine);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, mine_card), Some(ZoneType::Exile));
+    s.assert_life(0, 20);
+    bolt(&mut s, theirs);
+    settle(&mut s);
+    s.assert_life(0, 21);
+}

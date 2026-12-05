@@ -182,6 +182,109 @@ fn valakut_deals_three_when_a_sixth_mountain_enters() {
     }
 }
 
+/// Resolve Valakut triggers aimed at player 1, accepting each "you may".
+fn settle_valakut(s: &mut crate::support::game::Scenario) {
+    use crate::support::play::choose;
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::game_object::Target,
+    };
+    for _ in 0..80 {
+        let space = s.action_space();
+        if space
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ChooseTarget { .. }))
+        {
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+        } else if space
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }))
+        {
+            choose(s, |a| matches!(a, Action::PayCost { .. }));
+        } else if space.kind == ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+        } else if s.game().state.stack_objects.is_empty()
+            && s.game().state.pending_triggers.is_empty()
+        {
+            return;
+        } else {
+            s.pass_priority();
+        }
+    }
+    panic!("Valakut triggers did not settle");
+}
+
+/// The intervening "if" counts Mountains other than the one that entered, so
+/// it still holds on resolution after that Mountain has left the battlefield.
+#[test]
+#[ignore = "MTG-768: Valakut counts six Mountains, not five others"]
+fn valakut_resolves_after_the_entering_mountain_leaves() {
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Valakut, the Molten Pinnacle"]);
+    s.force_permanent_on_battlefield(0, "Valakut, the Molten Pinnacle");
+    for _ in 0..5 {
+        s.force_permanent_on_battlefield(0, "Mountain");
+    }
+    let mountain = library_card(&s, 0, "Mountain");
+    let mountain = move_card(&mut s, mountain, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for _ in 0..4 {
+        if s.choose_target(Target::Player(PlayerId(1))) {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    let mountain = move_card(&mut s, mountain, ZoneType::Hand);
+    settle_valakut(&mut s);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, mountain),
+        Some(ZoneType::Hand)
+    );
+    s.assert_life(1, 17);
+}
+
+/// Six Mountains entering at once each see the other five, so each of the
+/// six Valakut triggers deals 3. A Valakut entering with them sees them
+/// enter, and nonbasic Mountains count like basic ones.
+#[test]
+fn valakut_triggers_for_each_of_six_mountains_entering_together() {
+    use crate::support::{game::plant_in_graveyard, play::cast};
+    let valakut = "Valakut, the Molten Pinnacle";
+    let lonely = "The Lonely Mountain";
+    let arms: [(&[&str], bool); 3] = [
+        (&["Mountain"; 6], false),
+        (&["Mountain"; 6], true),
+        (
+            &["Mountain", "Mountain", "Mountain", lonely, lonely, lonely],
+            true,
+        ),
+    ];
+    for (lands, valakut_returns) in arms {
+        let mut s = five_color_setup(&[valakut, lonely, "Splendid Reclamation"]);
+        for land in lands {
+            plant_in_graveyard(&mut s, 0, land);
+        }
+        if valakut_returns {
+            plant_in_graveyard(&mut s, 0, valakut);
+        } else {
+            s.force_permanent_on_battlefield(0, valakut);
+        }
+        cast(&mut s, "Splendid Reclamation");
+        spend_colorless(&mut s);
+        settle_valakut(&mut s);
+        let mountains = lands.iter().filter(|land| **land == "Mountain").count();
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Mountain").len(),
+            mountains
+        );
+        assert_eq!(s.battlefield_permanents_named(0, valakut).len(), 1);
+        s.assert_life(1, 2);
+    }
+}
+
 /// Drive the stack to rest, accepting each "you may" (an optional payment of
 /// no mana) when `accept`, declining it otherwise.
 fn settle_choosing(s: &mut crate::support::game::Scenario, accept: bool) {

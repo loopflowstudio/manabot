@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-649 concept review 2 (built, at cf40a375d4): three rules, three types; one guard, one short spelling</title>
+<title>MTG-758 concept review: the built census, at c8bd886379</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,191 +848,143 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-649 concept review 2 (built, at <code data-no-check>cf40a375d4</code>): three rules, three types; one guard, one short spelling</h1>
+<h1>MTG-758 concept review: the built census, at <code>c8bd886379</code></h1>
 
-<p><strong>Area taken.</strong> How <code>managym</code> says a creature can't block (CR 509.1b), from the card
-author's keyboard through <code>LayerBoard::restrictions</code>, <code>Game::can_block</code>, the pairwise
-<code>blocker_can_block_attacker</code>, and Academy's <code>permanent_details</code> badge. The use is ordinary
-training, search and Academy games on one laptop plus rented collectors, with card batches authored by headless
-runs. This pass read the built diff against <code data-no-check>0f43790005</code> (still
-<code>origin/main</code>) and compared it with what review 1 asked for.</p>
+<p><strong>Area taken.</strong> The external-engine scenario ledger
+(<code>managym/tests/fixtures/external_scenarios.jsonl</code>, 92 rows grown to 529), its offline guard,
+<code>scripts/external_census.py</code>, the ported witnesses in 37 card test files and five
+<code>tests/rules</code> modules, and the README section that teaches all of it. The use: one maintainer or a
+headless run on one checkout, offline at test time, who ports a scenario, later fixes a filed divergence, or
+lands a card batch and asks which upstream tests that batch brought into scope.</p>
 
-<p><strong>Verdict: advance.</strong> The built code is the plan. No finding blocks the outcome; two small ones
-wait for <code>ship-review</code>.</p>
+<p><strong>Verdict.</strong> Domain and code concepts line up. The branch touches no engine, state, card
+definition, observation, Command or decision shape (47 files, all tests, ledger, one script and two READMEs),
+so there is no rules mechanism to compare against Phase, Forge and XMage. The plan has no
+<code>## Review targets</code>; none is added. Three small findings wait for ship-review.</p>
 
-<h2>Domain vs code concepts</h2>
+<h2>What this pass checked, and what it saw</h2>
 
 <table>
-<thead><tr><th>Rules text</th><th>Code concept</th><th>Read by</th><th>Aligned?</th></tr></thead>
+<thead><tr><th>Check</th><th>Result</th></tr></thead>
 <tbody>
-<tr><td>"This creature can't block" / "[scope] can't block"</td>
-<td><code>Restriction::CantBlock</code> in a <code>StaticRestriction</code>, authored as
-<code>StaticAbility::restriction(scope, kind)</code></td>
-<td><code>block_prohibition_sources</code> → <code>can_block</code>, <code>eligible_blockers</code>, badge</td>
-<td>Yes, for all seven own-scope definitions (Vampire Interloper, Vampire Soulcaller, Rat token, Gollum the
-Abandoned, Volt-Charged Berserker, Falkenrath Forebear, Blood Hypnotist). Void Winnower keeps the long literal
-because it carries a scope predicate.</td></tr>
-<tr><td>"Can't block this turn"</td>
-<td><code>Modification::CantBlock</code> on an effect record</td>
-<td><code>Game::cant_block</code> → same iterator</td>
-<td>Yes. Unchanged.</td></tr>
-<tr><td>"Can't block [these] creatures", "can block only fliers"</td>
-<td><code>BlockRestriction::CantBlock(predicate)</code></td>
-<td><code>blocker_can_block_attacker</code> only</td>
-<td>Yes for <code>token.spirit</code>, Cipherbound Spirit, Wanderlight Spirit. No empty predicate remains, and
-the catalog test rejects the next one.</td></tr>
+<tr><td><code>uv run --no-project python scripts/external_census.py</code></td>
+<td>Exit 0. 92 files, 391 tests (XMage 301, Forge 90), 0 missing rows; 281 tested, 59 needs, 51 out of
+scope.</td></tr>
+<tr><td>Every XMage and Forge row (508) names a file and an <code>@Test</code> method that exist at the
+pins</td>
+<td>0 bad rows, checked with the script's own parser. This includes the 114 curated topic rows in 59 files
+that the census does not enumerate.</td></tr>
+<tr><td>No <code>needs</code> slug names a card the catalog already has</td>
+<td>0 hits across 63 distinct slugs.</td></tr>
+<tr><td>Out-of-scope reasons</td>
+<td>Exactly two values: <code>multiplayer</code> (16) and <code>upstream engine internals</code> (37).</td></tr>
+<tr><td>A witness shared by five upstream methods is a faithful port, not a loose reuse</td>
+<td><code>hob::bolg_counts_damage_actually_dealt_over_lethal</code> is a five-case table matching XMage's
+<code>BolgOfTheNorthTest</code> case for case (excess 3, boosted 6, indestructible 4, prevented 0, exact
+lethal 0), with the sixth method in its own test.</td></tr>
+<tr><td>Forge rules scenarios about unauthored cards (Humility, Blood Moon)</td>
+<td>Use the rules suite's existing <code>witness</code>/<code>layer_fixture</code> pattern and assert the
+layer result before, during and after. That is a rules witness, not a weakened card test.</td></tr>
 </tbody>
 </table>
 
-<h2>Review targets</h2>
-
-<p><code>plan.md</code> carried no <code>## Review targets</code> section. The three "Fix here" decisions from
-review 1 stand in for it:</p>
+<h2>Domain concepts against the code</h2>
 
 <table>
-<thead><tr><th>Asked for</th><th>Built</th><th>Evidence</th></tr></thead>
+<thead><tr><th>Domain concept</th><th>Where it lives</th><th>Fit</th></tr></thead>
 <tbody>
-<tr><td>One guard at the catalog, none in the engine</td><td>Met</td>
-<td><code>every_block_restriction_has_a_nonempty_predicate</code> walks the serialized form of every face,
-token, emblem and meld result, so granted abilities are covered too. <code>blocker_can_block_attacker</code> is
-untouched.</td></tr>
-<tr><td>Short spelling at every own-scope site</td><td>Met</td>
-<td>Seven sites, one more than planned: Gollum the Abandoned landed on main in between and was moved too.
-<code>grep "kind: Restriction::CantBlock" managym/cards/src</code> finds only Void Winnower.</td></tr>
-<tr><td>First-seen deduplication, non-adjacent repeats included</td><td>Met</td>
-<td><code>void_winnower_beside_a_creature_that_cant_block_reports_each_source_once</code>; pass 1 records that
-it fails with the deduplication removed.</td></tr>
+<tr><td>An upstream test</td><td>One JSONL row, unique on engine, file and method</td><td>Matches.</td></tr>
+<tr><td>The managym test that proves it</td>
+<td><code>cards::&lt;set&gt;::&lt;fn&gt;</code> or <code>rules::&lt;module&gt;::&lt;fn&gt;</code>, resolved by
+<code>ledger_guard.rs</code></td><td>Matches. Several rows may share a table-driven test.</td></tr>
+<tr><td>A known divergence</td>
+<td>Faithful failing test with <code>#[ignore = "MTG-&lt;n&gt;: …"]</code>; five of them, one Task per root
+cause (MTG-763, 764, 766, 767, 768)</td><td>Matches.</td></tr>
+<tr><td>Not a two-player rules scenario</td>
+<td><code>out-of-scope</code> with the CR ledger's reason vocabulary; the panic arm is gone</td>
+<td>Matches. This was the plan review's first mismatch.</td></tr>
+<tr><td>"Every" test of a catalog card</td>
+<td><code>scripts/external_census.py</code>, which exits nonzero on any unrecorded method</td>
+<td>Matches for the direction it checks. See the finding below for the other direction.</td></tr>
+<tr><td>Blocked until someone authors a mechanic or card</td>
+<td><code>needs</code> slugs</td>
+<td>Matches today. Nothing notices when the blocker lands.</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch and recommendation</h2>
+<h2>Biggest remaining mismatch: the census looks one way</h2>
 
-<p>None left in this area. What was the mismatch, and what closed it:</p>
+<p>The census answers "which upstream tests have no row". A ledger kept across card batches also goes stale
+the other way, and the script already holds everything needed to say so: the catalog's card names, the pinned
+sources and the rows.</p>
+
+<div class="lf-codeblock" data-path="scripts/external_census.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">scripts/external_census.py:232-247</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="232"><td class="lf-ln lf-ln-single">232</td><td>            raise ValueError(f&quot;Duplicate ledger row: {&#39; &#39;.join(key)}&quot;)</td></tr>
+<tr class="lf-code-row" data-line="233"><td class="lf-ln lf-ln-single">233</td><td>        rows[key] = row[&quot;status&quot;]</td></tr>
+<tr class="lf-code-row" data-line="234"><td class="lf-ln lf-ln-single">234</td><td></td></tr>
+<tr class="lf-code-row" data-line="235"><td class="lf-ln lf-ln-single">235</td><td>    files = {(engine, path) for engine, path, _ in tests}</td></tr>
+<tr class="lf-code-row" data-line="236"><td class="lf-ln lf-ln-single">236</td><td>    counts = Counter(engine for engine, _, _ in tests)</td></tr>
+<tr class="lf-code-row" data-line="237"><td class="lf-ln lf-ln-single">237</td><td>    missing = tests - rows.keys()</td></tr>
+<tr class="lf-code-row" data-line="238"><td class="lf-ln lf-ln-single">238</td><td>    statuses = Counter(rows[key] for key in tests &amp; rows.keys())</td></tr>
+<tr class="lf-code-row" data-line="239"><td class="lf-ln lf-ln-single">239</td><td>    dedicated = set(subjects.values())</td></tr>
+<tr class="lf-code-row" data-line="240"><td class="lf-ln lf-ln-single">240</td><td>    playable_or_missing = {</td></tr>
+<tr class="lf-code-row" data-line="241"><td class="lf-ln lf-ln-single">241</td><td>        subjects[key[1]]</td></tr>
+<tr class="lf-code-row" data-line="242"><td class="lf-ln lf-ln-single">242</td><td>        for key in tests</td></tr>
+<tr class="lf-code-row" data-line="243"><td class="lf-ln lf-ln-single">243</td><td>        if key[1] in subjects and rows.get(key) != &quot;out-of-scope&quot;</td></tr>
+<tr class="lf-code-row" data-line="244"><td class="lf-ln lf-ln-single">244</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="245"><td class="lf-ln lf-ln-single">245</td><td>    print(f&quot;catalog: {len(owners)} non-basic cards&quot;)</td></tr>
+<tr class="lf-code-row" data-line="246"><td class="lf-ln lf-ln-single">246</td><td>    print(</td></tr>
+<tr class="lf-code-row" data-line="247"><td class="lf-ln lf-ln-single">247</td><td>        f&quot;whole-file scope: {len(files)} files, {len(tests)} tests&quot;</td></tr>
+</tbody></table></div></div>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><strong><code>origin/main</code>.</strong> The attacker-specific type spells the unconditional rule, in one
-line. Legality stays right pairwise; the badge and <code>eligible_blockers</code> are wrong.</p>
-<pre>statics: vec![StaticAbility::BlockRestriction(
-    BlockRestriction::CantBlock(CardPredicate::default()),
-)],</pre>
+<p><strong>At HEAD</strong></p>
+<ul>
+<li>A batch authors Phantasmal Image. Its row still says
+<code>"needs":["phantasmal-image"]</code>; the census prints <code>missing ledger rows: 0</code> and exits
+0. The scenario stays unported until someone greps for it.</li>
+<li>A row's <code>source_test</code> is mistyped, or the pin moves and a method is renamed. The census
+reports the real method as missing and leaves the dead row in place. For a curated topic row it reports
+nothing.</li>
+</ul>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><strong>This branch.</strong> The right type is now the short spelling, and the wrong one fails a catalog
-test with the card's name and JSON pointer.</p>
-<pre>statics: vec![StaticAbility::restriction(
-    StaticScope::This,
-    Restriction::CantBlock,
-)],</pre>
+<p><strong>Recommended</strong></p>
+<ul>
+<li>Print each <code>needs</code> row whose slug is now a catalog card name, under the same nonzero exit.
+One set lookup through the existing <code>name_key</code>.</li>
+<li>Print each XMage or Forge row whose file or method is absent at the pin. One call to the existing
+<code>java_tests</code> per file.</li>
+<li>Both lists are empty today, so nothing else changes.</li>
+</ul>
 
   </div>
 </div>
 
 
-<div class="lf-codeblock" data-path="managym/state/src/card.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/card.rs:2012-2020</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="2012"><td class="lf-ln lf-ln-single">2012</td><td>    /// &quot;[scope] [kind]&quot;, unconditionally: `restriction(StaticScope::This,</td></tr>
-<tr class="lf-code-row" data-line="2013"><td class="lf-ln lf-ln-single">2013</td><td>    /// Restriction::CantBlock)` is &quot;This creature can&#39;t block.&quot;</td></tr>
-<tr class="lf-code-row" data-line="2014"><td class="lf-ln lf-ln-single">2014</td><td>    pub fn restriction(scope: StaticScope, kind: Restriction) -&gt; Self {</td></tr>
-<tr class="lf-code-row" data-line="2015"><td class="lf-ln lf-ln-single">2015</td><td>        Self::Restriction(StaticRestriction {</td></tr>
-<tr class="lf-code-row" data-line="2016"><td class="lf-ln lf-ln-single">2016</td><td>            kind,</td></tr>
-<tr class="lf-code-row" data-line="2017"><td class="lf-ln lf-ln-single">2017</td><td>            scope,</td></tr>
-<tr class="lf-code-row" data-line="2018"><td class="lf-ln lf-ln-single">2018</td><td>            unless: None,</td></tr>
-<tr class="lf-code-row" data-line="2019"><td class="lf-ln lf-ln-single">2019</td><td>        })</td></tr>
-<tr class="lf-code-row" data-line="2020"><td class="lf-ln lf-ln-single">2020</td><td>    }</td></tr>
-</tbody></table></div></div>
+<p>Roughly twenty lines of Python and two test cases. It does not block the outcome (the ledger is correct at
+HEAD), so it is a deferred finding with a "fix here" recommendation.</p>
 
-<p>The guard, which is the part that keeps this from happening a fourth time:</p>
-
-<div class="lf-codeblock" data-path="managym/cards/tests/cards/definitions.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/definitions.rs:722-753</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="722"><td class="lf-ln lf-ln-single">722</td><td>/// An empty attacker predicate makes &quot;can&#39;t block [predicate]&quot; read as an</td></tr>
-<tr class="lf-code-row" data-line="723"><td class="lf-ln lf-ln-single">723</td><td>/// unconditional &quot;can&#39;t block&quot;, which only `Restriction::CantBlock` reports</td></tr>
-<tr class="lf-code-row" data-line="724"><td class="lf-ln lf-ln-single">724</td><td>/// to eligibility and Academy.</td></tr>
-<tr class="lf-code-row" data-line="725"><td class="lf-ln lf-ln-single">725</td><td>#[test]</td></tr>
-<tr class="lf-code-row" data-line="726"><td class="lf-ln lf-ln-single">726</td><td>fn every_block_restriction_has_a_nonempty_predicate() {</td></tr>
-<tr class="lf-code-row" data-line="727"><td class="lf-ln lf-ln-single">727</td><td>    let empty = serde_json::to_value(CardPredicate::default()).expect(&quot;predicates serialize&quot;);</td></tr>
-<tr class="lf-code-row" data-line="728"><td class="lf-ln lf-ln-single">728</td><td>    let mut found = Vec::new();</td></tr>
-<tr class="lf-code-row" data-line="729"><td class="lf-ln lf-ln-single">729</td><td>    let mut scanned = 0;</td></tr>
-<tr class="lf-code-row" data-line="730"><td class="lf-ln lf-ln-single">730</td><td>    let mut check = |definition: &amp;PrintedCharacteristics| {</td></tr>
-<tr class="lf-code-row" data-line="731"><td class="lf-ln lf-ln-single">731</td><td>        let value = serde_json::to_value(definition).expect(&quot;definitions serialize&quot;);</td></tr>
-<tr class="lf-code-row" data-line="732"><td class="lf-ln lf-ln-single">732</td><td>        let before = found.len();</td></tr>
-<tr class="lf-code-row" data-line="733"><td class="lf-ln lf-ln-single">733</td><td>        empty_block_restrictions(&amp;value, &quot;&quot;, &amp;empty, &amp;mut found);</td></tr>
-<tr class="lf-code-row" data-line="734"><td class="lf-ln lf-ln-single">734</td><td>        for path in &amp;mut found[before..] {</td></tr>
-<tr class="lf-code-row" data-line="735"><td class="lf-ln lf-ln-single">735</td><td>            *path = format!(&quot;{}: {path}&quot;, definition.name);</td></tr>
-<tr class="lf-code-row" data-line="736"><td class="lf-ln lf-ln-single">736</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="737"><td class="lf-ln lf-ln-single">737</td><td>        scanned += definition</td></tr>
-<tr class="lf-code-row" data-line="738"><td class="lf-ln lf-ln-single">738</td><td>            .statics</td></tr>
-<tr class="lf-code-row" data-line="739"><td class="lf-ln lf-ln-single">739</td><td>            .iter()</td></tr>
-<tr class="lf-code-row" data-line="740"><td class="lf-ln lf-ln-single">740</td><td>            .filter(|ability| matches!(ability, StaticAbility::BlockRestriction(_)))</td></tr>
-<tr class="lf-code-row" data-line="741"><td class="lf-ln lf-ln-single">741</td><td>            .count();</td></tr>
-<tr class="lf-code-row" data-line="742"><td class="lf-ln lf-ln-single">742</td><td>    };</td></tr>
-<tr class="lf-code-row" data-line="743"><td class="lf-ln lf-ln-single">743</td><td>    authored_definitions().for_each(&amp;mut check);</td></tr>
-<tr class="lf-code-row" data-line="744"><td class="lf-ln lf-ln-single">744</td><td>    for meld in (managym_card_sets().meld_results)() {</td></tr>
-<tr class="lf-code-row" data-line="745"><td class="lf-ln lf-ln-single">745</td><td>        check(&amp;meld.printed);</td></tr>
-<tr class="lf-code-row" data-line="746"><td class="lf-ln lf-ln-single">746</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="747"><td class="lf-ln lf-ln-single">747</td><td>    assert!(</td></tr>
-<tr class="lf-code-row" data-line="748"><td class="lf-ln lf-ln-single">748</td><td>        scanned &gt;= 3,</td></tr>
-<tr class="lf-code-row" data-line="749"><td class="lf-ln lf-ln-single">749</td><td>        &quot;the scan reaches the catalog&#39;s block restrictions&quot;</td></tr>
-<tr class="lf-code-row" data-line="750"><td class="lf-ln lf-ln-single">750</td><td>    );</td></tr>
-<tr class="lf-code-row" data-line="751"><td class="lf-ln lf-ln-single">751</td><td>    assert!(found.is_empty(), &quot;{}&quot;, found.join(&quot;\n&quot;));</td></tr>
-<tr class="lf-code-row" data-line="752"><td class="lf-ln lf-ln-single">752</td><td>}</td></tr>
-<tr class="lf-code-row" data-line="753"><td class="lf-ln lf-ln-single">753</td><td></td></tr>
-</tbody></table></div></div>
-
-<p>Deduplication stays off the hot path: <code>block_prohibition_sources</code> is still the allocation-free
-iterator <code>can_block</code> reads, and only the Academy detail view collects.</p>
-
-<div class="lf-codeblock" data-path="managym/src/flow/combat_actions.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/combat_actions.rs:144-171</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="144"><td class="lf-ln lf-ln-single">144</td><td>    /// Prohibitions that apply regardless of the attacker, with their</td></tr>
-<tr class="lf-code-row" data-line="145"><td class="lf-ln lf-ln-single">145</td><td>    /// imposing permanent. The target itself represents an own restriction</td></tr>
-<tr class="lf-code-row" data-line="146"><td class="lf-ln lf-ln-single">146</td><td>    /// or a resolved effect (&quot;can&#39;t block this turn&quot;).</td></tr>
-<tr class="lf-code-row" data-line="147"><td class="lf-ln lf-ln-single">147</td><td>    fn block_prohibition_sources&lt;&#39;a&gt;(</td></tr>
-<tr class="lf-code-row" data-line="148"><td class="lf-ln lf-ln-single">148</td><td>        &amp;&#39;a self,</td></tr>
-<tr class="lf-code-row" data-line="149"><td class="lf-ln lf-ln-single">149</td><td>        board: &amp;&#39;a LayerBoard,</td></tr>
-<tr class="lf-code-row" data-line="150"><td class="lf-ln lf-ln-single">150</td><td>        id: PermanentId,</td></tr>
-<tr class="lf-code-row" data-line="151"><td class="lf-ln lf-ln-single">151</td><td>    ) -&gt; impl Iterator&lt;Item = PermanentId&gt; + &#39;a {</td></tr>
-<tr class="lf-code-row" data-line="152"><td class="lf-ln lf-ln-single">152</td><td>        self.cant_block(id)</td></tr>
-<tr class="lf-code-row" data-line="153"><td class="lf-ln lf-ln-single">153</td><td>            .then_some(id)</td></tr>
-<tr class="lf-code-row" data-line="154"><td class="lf-ln lf-ln-single">154</td><td>            .into_iter()</td></tr>
-<tr class="lf-code-row" data-line="155"><td class="lf-ln lf-ln-single">155</td><td>            .chain(self.restriction_sources(board, id, Restriction::CantBlock))</td></tr>
-<tr class="lf-code-row" data-line="156"><td class="lf-ln lf-ln-single">156</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="157"><td class="lf-ln lf-ln-single">157</td><td></td></tr>
-<tr class="lf-code-row" data-line="158"><td class="lf-ln lf-ln-single">158</td><td>    /// Distinct sources that keep `id` from blocking, in first-seen order: a</td></tr>
-<tr class="lf-code-row" data-line="159"><td class="lf-ln lf-ln-single">159</td><td>    /// creature with its own &quot;can&#39;t block&quot; and a &quot;can&#39;t block this turn&quot; effect</td></tr>
-<tr class="lf-code-row" data-line="160"><td class="lf-ln lf-ln-single">160</td><td>    /// reports itself once.</td></tr>
-<tr class="lf-code-row" data-line="161"><td class="lf-ln lf-ln-single">161</td><td>    pub(crate) fn unconditional_block_prohibitions(&amp;self, id: PermanentId) -&gt; Vec&lt;PermanentId&gt; {</td></tr>
-<tr class="lf-code-row" data-line="162"><td class="lf-ln lf-ln-single">162</td><td>        self.with_layer_board(|board| {</td></tr>
-<tr class="lf-code-row" data-line="163"><td class="lf-ln lf-ln-single">163</td><td>            let mut sources = Vec::new();</td></tr>
-<tr class="lf-code-row" data-line="164"><td class="lf-ln lf-ln-single">164</td><td>            for source in self.block_prohibition_sources(board, id) {</td></tr>
-<tr class="lf-code-row" data-line="165"><td class="lf-ln lf-ln-single">165</td><td>                if !sources.contains(&amp;source) {</td></tr>
-<tr class="lf-code-row" data-line="166"><td class="lf-ln lf-ln-single">166</td><td>                    sources.push(source);</td></tr>
-<tr class="lf-code-row" data-line="167"><td class="lf-ln lf-ln-single">167</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="168"><td class="lf-ln lf-ln-single">168</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="169"><td class="lf-ln lf-ln-single">169</td><td>            sources</td></tr>
-<tr class="lf-code-row" data-line="170"><td class="lf-ln lf-ln-single">170</td><td>        })</td></tr>
-<tr class="lf-code-row" data-line="171"><td class="lf-ln lf-ln-single">171</td><td>    }</td></tr>
-</tbody></table></div></div>
-
-<h2>Findings and open questions</h2>
+<h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="b1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. The guard&#39;s coverage floor counts typed statics, not what the JSON walk visited</span>
-    <span class="lf-decision-rec">Recommended: Defer</span>
+    <span class="lf-decision-title">Census also reports rows that have gone stale</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Deferred to ship-review; a few lines in the test.</em> <code>scanned</code> counts
-<code>StaticAbility::BlockRestriction</code> values by type, while the check itself matches the JSON key
-<code>"BlockRestriction"</code>. If the enum's serialized spelling ever changed, the count would stay at 3 and
-the walk would find nothing. Counting the keys the walk visits would tie the floor to the check. The enum is
-externally tagged with no rename today, and <code>rejects_an_empty_block_restriction_predicate</code> pins the
-walker against that shape, so nothing is wrong now.</p>
+<p><em>This work, deferred to ship-review.</em> About twenty lines in <code>scripts/external_census.py</code>
+plus tests in <code>tests/infra/test_external_census.py</code>. Closes the loop the README promises ("after
+adding a card batch, run the census"): today that run finds new upstream files but not rows the batch
+unblocked.</p>
 </div>
-  <div data-choice="b1" data-label="1. The guard&#39;s coverage floor counts typed statics, not what the JSON walk visited">
+  <div data-choice="b1" data-label="Census also reports rows that have gone stale">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1042,15 +994,23 @@ walker against that shape, so nothing is wrong now.</p>
 
 <div class="lf-decision" data-decision-id="b2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. Fixed in this pass: a doc comment separated from its test</span>
+    <span class="lf-decision-title">Report and README show the numbers the script prints</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work, done.</em> The guard was inserted between
-<code>every_authored_subtype_has_a_category</code> and its CR 205.3 doc comment, leaving that comment on
-<code>empty_block_restrictions</code>. Moved back; comment-only edit in the test file.</p>
+<p><em>This work, deferred to ship-review.</em> Three small gaps between prose and output.</p>
+<ul>
+<li>The headline "135 / 1,838 (7.3%)" is the kickoff's hand count including topic methods. The script
+prints 71 dedicated-file cards (3.9%) and cannot derive 135. The PR should lead with the checked number and
+label the other as an estimate.</li>
+<li>The script prints "dedicated XMage subjects with only out-of-scope rows: 4". The final report omits it,
+though the plan asked for that line.</li>
+<li>The report never says how many divergences were fixed here. The answer is zero: no file under
+<code>managym/src</code> or <code>managym/cards/src</code> changed.</li>
+<li>The README's sample output shows three of the script's six lines.</li>
+</ul>
 </div>
-  <div data-choice="b2" data-label="2. Fixed in this pass: a doc comment separated from its test">
+  <div data-choice="b2" data-label="Report and README show the numbers the script prints">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1060,15 +1020,17 @@ walker against that shape, so nothing is wrong now.</p>
 
 <div class="lf-decision" data-decision-id="b3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. Note: Volt-Charged Berserker&#39;s exclusion is asserted, not walked</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
+    <span class="lf-decision-title">Three needs slugs overlap a neighbour</span>
+    <span class="lf-decision-rec">Recommended: Note</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Note.</em> Its test asserts the static and the badge; the blocker walk runs on Forebear, Soulcaller and
-Hypnotist through the same <code>block_prohibition_sources</code> path. A transformed-face walk would test
-transformation, which has its own tests.</p>
+<p><em>Note.</em> <code>optional-draw-replacement</code> sits beside the CR ledger's
+<code>draw-replacement</code>; <code>player-must-attack</code> beside <code>goad</code>;
+<code>poison-counters</code> beside the CR ledger's <code>toxic</code> and <code>infect</code>. Each pair
+names a different rule, so merging would lose information. Worth one look when the first of them is
+authored.</p>
 </div>
-  <div data-choice="b3" data-label="3. Note: Volt-Charged Berserker&#39;s exclusion is asserted, not walked">
+  <div data-choice="b3" data-label="Three needs slugs overlap a neighbour">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1076,61 +1038,28 @@ transformation, which has its own tests.</p>
 </div>
 
 
-<div class="lf-decision" data-decision-id="f4">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">4. Note: the guard is syntactic</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
-  </div>
-  <div class="lf-decision-body">
-<p><em>Note, speculative.</em> The catalog test rejects <code>CardPredicate::default()</code>. A predicate that is
-total for other reasons (say, bare <code>CardPredicate::creature()</code>, since every attacker is a creature)
-would pass the guard and reproduce the same gap. No authored card does this and no printed card reads that way.
-Nothing to build.</p>
-</div>
-  <div data-choice="f4" data-label="4. Note: the guard is syntactic">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
+<h2>Open question, carried from the plan review</h2>
+
+<div data-choice="q1" data-label="1. How MTG-758 lands">
+<p>1. The diff outside scratch is 47 files, +6,078 / −132, past the 5k line where a PR is called bad. It is
+all test code and ledger rows, with no production change, and every pass left the ledger valid. Ship-review
+decides.</p>
+<button data-value="a">1a. One PR (recommended: nothing in it can break a caller, and a split would publish a census that fails until the last part lands)</button>
+<button data-value="b">1b. Split by upstream source (XMage, then Forge)</button>
 </div>
 
+<h2>Notes</h2>
 
-<div class="lf-decision" data-decision-id="f5">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">5. Note: a static Modification::CantBlock would be invisible</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
-  </div>
-  <div class="lf-decision-body">
-<p><em>Note, speculative.</em> <code>Game::cant_block</code> reads effect records only, so a
-<code>StaticAbility::Continuous</code> carrying <code>Modification::CantBlock</code> ("enchanted creature can't
-block") would do nothing. No card authors one: all six uses are <code>Effect::until_end_of_turn</code>, and
-<code>Restriction::CantBlock</code> with <code>StaticScope</code> is the static spelling. The first Aura that
-needs it is the place to decide whether a guard is worth having.</p>
-</div>
-  <div data-choice="f5" data-label="5. Note: a static Modification::CantBlock would be invisible">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<h3>What held up under checking</h3>
 <ul>
-<li><strong>Base.</strong> <code>origin/main</code> is still <code data-no-check>0f43790005</code>, the merge
-base. It carries the three empty-predicate definitions and no fourth.</li>
-<li><strong>Receipts and fixtures.</strong> The <code>cant-block-static</code> trio keeps 2,810 semantic
-commands and the 174-decision authored match; only trace, state and content digests moved. Earlier receipts are
-untouched. Five Academy openings changed digests only.</li>
-<li><strong>Learning tokens.</strong> Both <code>BlockRestriction::CantBlock</code> and
-<code>Restriction::CantBlock</code> stay live in the catalog, so no token rename and no pinned-pilot churn; pass
-2 ran the pilot and checkpoint-binding tests green.</li>
-<li><strong>Other engines.</strong> No new rules mechanism: <code>Restriction::CantBlock</code> predates this
-branch (MTG-588) and the constructor builds the same value. No Phase, Forge or XMage comparison is owed.</li>
-<li><strong>No legacy clash.</strong> No published API, wire format, token name or checkpoint field moves.</li>
+<li>Topic card-subject rows remain a judged selection, as the README says. The census proves "every" for 92
+whole files and for nothing else; the report should keep that sentence.</li>
+<li>Two expected outcomes follow the Comprehensive Rules over XMage (Altered Ego under CR 107.3m, Muldrotha's
+choice at casting). Both are recorded in the plan and belong in the PR body.</li>
+<li>Not re-run in this pass: the Rust suites. The final acceptance at <code>8fa5f00669</code> ran them and
+only scratch changed after it.</li>
 </ul>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-649"},"directory":"/Users/jack/src/manabot.mtg-649-use-one-static","base":"0f43790005e81cdb842220b99c3eb52a53315fb1","head":"cf40a375d4","path":".lf/scratch/concept-review.html","build_id":"7f5ea39c2700899a","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-758"},"directory":"/Users/jack/src/manabot.ba5c84-run-every-xmage","base":"9e8e89dcc336ad9f519f174ffff8990ca700b72e","head":"c8bd886379","path":".lf/scratch/concept-review.html","build_id":"6f750daad499c083","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

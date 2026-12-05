@@ -515,6 +515,110 @@ fn tomik_grants_a_restriction_to_each_planeswalker_and_flying_to_a_countered_cre
 }
 
 #[test]
+fn no_admittance_creates_and_empowers_the_same_jace_token() {
+    use crate::support::{
+        game::response_priority_setup,
+        inspect::counters_of,
+        play::{cast, settle, target_opponent},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = response_priority_setup(&["No Admittance", "Jace's Machinations"]);
+    let mut machinations_first = s.clone();
+    cast(&mut machinations_first, "Jace's Machinations");
+    settle(&mut machinations_first);
+    let [fresh_jace] = machinations_first.battlefield_permanents_named(0, "Jace Token")[..] else {
+        panic!("Machinations creates one Jace token");
+    };
+    assert_eq!(
+        counters_of(&machinations_first, fresh_jace, CounterKind::Loyalty),
+        8
+    );
+
+    cast(&mut s, "No Admittance");
+    target_opponent(&mut s);
+    settle(&mut s);
+    let [jace] = s.battlefield_permanents_named(0, "Jace Token")[..] else {
+        panic!("one Jace token after the first empower");
+    };
+    assert_eq!(counters_of(&s, jace, CounterKind::Loyalty), 1);
+    s.assert_life(1, 17);
+
+    let mut repeated = s.clone();
+    cast(&mut repeated, "No Admittance");
+    target_opponent(&mut repeated);
+    settle(&mut repeated);
+    assert_eq!(
+        repeated.battlefield_permanents_named(0, "Jace Token"),
+        [jace]
+    );
+    assert_eq!(counters_of(&repeated, jace, CounterKind::Loyalty), 2);
+    repeated.assert_life(1, 14);
+
+    cast(&mut s, "Jace's Machinations");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Jace Token"), [jace]);
+    assert_eq!(counters_of(&s, jace, CounterKind::Loyalty), 9);
+    s.assert_life(1, 17);
+}
+
+#[test]
+fn doubled_empower_keeps_only_tokens_with_loyalty() {
+    use crate::support::{
+        game::response_priority_setup,
+        inspect::{card_of, counters_of},
+        play::{cast, resolve_top, select_card, settle, target_opponent},
+    };
+    use managym::state::{
+        card::{CardType, EntryScope, ReplacementEffect},
+        permanent::CounterKind,
+        predicate::CardPredicate,
+    };
+
+    let mut s = response_priority_setup(&["No Admittance", "Doubling Season", "Omniscience"]);
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    for extra_entry_counter in [false, true] {
+        let mut branch = s.clone();
+        if extra_entry_counter {
+            // Oath of Gideon's entry replacement, without its unrelated enters trigger.
+            let oath = branch.force_permanent_on_battlefield(0, "Omniscience");
+            let object = card_of(&branch, oath);
+            branch.game_mut().state[object].replacement_effects =
+                vec![ReplacementEffect::EntersWithCounters {
+                    on: EntryScope::OtherYouControl(Box::new(CardPredicate::card_type(
+                        CardType::Planeswalker,
+                    ))),
+                    kind: CounterKind::Loyalty,
+                    count: 1.into(),
+                    condition: None,
+                }];
+            branch.game_mut().state[object].statics.clear();
+        }
+        cast(&mut branch, "No Admittance");
+        target_opponent(&mut branch);
+        resolve_top(&mut branch);
+        let tokens = branch.battlefield_permanents_named(0, "Jace Token");
+        assert_eq!(tokens.len(), 2, "both tokens exist before the choice");
+        let [chosen, other] = tokens[..] else {
+            unreachable!()
+        };
+        let choice = card_of(&branch, chosen);
+        select_card(&mut branch, choice);
+        settle(&mut branch);
+        if extra_entry_counter {
+            assert_eq!(counters_of(&branch, chosen, CounterKind::Loyalty), 4);
+            assert_eq!(counters_of(&branch, other, CounterKind::Loyalty), 2);
+        } else {
+            assert_eq!(
+                branch.battlefield_permanents_named(0, "Jace Token"),
+                [chosen]
+            );
+            assert_eq!(counters_of(&branch, chosen, CounterKind::Loyalty), 2);
+        }
+    }
+}
+
+#[test]
 fn empower_choices_survive_doubling_and_spend_loyalty() {
     use crate::support::{
         game::{enter_battlefield, five_color_setup},
@@ -1500,6 +1604,57 @@ fn sanctum_lurker_keeps_zero_loyalty_planeswalkers_until_it_leaves() {
     target_opponent(&mut s);
     settle(&mut s);
     assert!(s.game().state.permanents[jace].is_none());
+}
+
+#[test]
+fn sanctum_lurker_protects_only_its_controllers_planeswalkers() {
+    use crate::support::{
+        game::response_priority_setup,
+        inspect::{card_of, counters_of, zone_of},
+        play::{activate, cast, offers_ability, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    let theorist = "The Theorist, Jace Beleren";
+    let mut s = response_priority_setup(&["Sanctum Lurker", "Lightning Bolt", theorist]);
+    let lurker_card = cast(&mut s, "Sanctum Lurker");
+    settle(&mut s);
+    let lurker = s.battlefield_permanents_named(0, "Sanctum Lurker")[0];
+    let [token] = s.battlefield_permanents_named(0, "Jace Token")[..] else {
+        panic!("Lurker's enters trigger creates a Jace token");
+    };
+    assert_eq!(counters_of(&s, token, CounterKind::Loyalty), 1);
+
+    let own = place_pw(&mut s, 0, theorist);
+    let other = place_pw(&mut s, 1, theorist);
+    let own_card = card_of(&s, own);
+    let other_card = card_of(&s, other);
+    for walker in [own, other] {
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(walker)));
+        settle(&mut s);
+    }
+    assert_eq!(zone_of(&s, own_card), Some(ZoneType::Battlefield));
+    assert_eq!(counters_of(&s, own, CounterKind::Loyalty), 0);
+    assert_eq!(zone_of(&s, other_card), Some(ZoneType::Graveyard));
+    assert!(offers_ability(&mut s, own, 0));
+    assert!(!offers_ability(&mut s, own, 1));
+    assert!(offers_ability(&mut s, own, 3));
+
+    for (mut branch, before) in [(s.clone(), 0), (s.clone(), 3)] {
+        crate::support::game::set_counters(&mut branch, own, CounterKind::Loyalty, before);
+        activate(&mut branch, own, 3);
+        settle(&mut branch);
+        assert_eq!(counters_of(&branch, own, CounterKind::Loyalty), before + 2);
+        branch.assert_life(0, 21);
+        branch.assert_life(1, 19);
+    }
+
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(lurker)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, lurker_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, own_card), Some(ZoneType::Graveyard));
 }
 
 /// Loyalty activations are events: Mind Sculptor draws only for one that
@@ -2953,6 +3108,43 @@ fn living_library_shuffles_into_owners_library() {
 }
 
 #[test]
+fn identity_echo_puts_only_the_first_hit_onto_the_battlefield() {
+    use crate::support::{
+        game::{pin_top, response_priority_setup},
+        inspect::{card_of, library, now, zone_of},
+        play::{activate, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = response_priority_setup(&[
+        "Identity Echo",
+        "Juggernaut",
+        "Lightning Bolt",
+        "Serra Angel",
+        "Hill Giant",
+    ]);
+    let echo = s.force_permanent_on_battlefield(0, "Identity Echo");
+    let creature = s.force_permanent_on_battlefield(0, "Juggernaut");
+    let untouched = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let creature_card = card_of(&s, creature);
+    let [bolt, angel, giant] =
+        pin_top(&mut s, &["Lightning Bolt", "Serra Angel", "Hill Giant"])[..]
+    else {
+        unreachable!()
+    };
+
+    activate(&mut s, echo, 0);
+    assert!(s.choose_target(Target::Permanent(creature)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, creature_card), Some(ZoneType::Exile));
+    assert!(s.game().state.permanents[untouched].is_some());
+    assert_eq!(zone_of(&s, angel), Some(ZoneType::Battlefield));
+    let library = library(&s, 0);
+    assert_eq!(library.first(), Some(&now(&s, bolt)));
+    assert_eq!(library.last(), Some(&now(&s, giant)));
+}
+
+#[test]
 fn identity_echo_exiles_and_puts_revealed_onto_battlefield() {
     use crate::support::{
         inspect::{card_of, counters_of, now, zone_of},
@@ -3470,6 +3662,62 @@ fn integrated_machinations_instant_speed_jace_token_on_opponents_turn() {
         &s,
         |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == token)
     ));
+}
+
+#[test]
+fn machinations_grants_only_jaces_loyalty_timing_until_end_of_turn() {
+    use crate::support::{
+        game::{force_new_card_in_hand, response_priority_setup},
+        inspect::{counters_of, zone_of},
+        play::{activate, cast_card, offers_ability, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{permanent::CounterKind, zone::ZoneType},
+    };
+
+    let jace_name = "The Theorist, Jace Beleren";
+    let mut s = response_priority_setup(&["Jace's Machinations", jace_name, "Ajani Resolute"]);
+    let spell = force_new_card_in_hand(&mut s, 0, "Jace's Machinations");
+    let jace = place_pw(&mut s, 0, jace_name);
+    let ajani = place_pw(&mut s, 0, "Ajani Resolute");
+    let ajani_loyalty = counters_of(&s, ajani, CounterKind::Loyalty);
+
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.set_player_mana_pool(0, "2U");
+    s.pass_priority();
+    assert!(!offers_ability(&mut s, jace, 0));
+    cast_card(&mut s, spell);
+    settle(&mut s);
+    s.pass_priority();
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    let [token] = s.battlefield_permanents_named(0, "Jace Token")[..] else {
+        panic!("one empowered token alongside the nontoken Jace");
+    };
+    assert_eq!(counters_of(&s, token, CounterKind::Loyalty), 8);
+    assert!(offers_ability(&mut s, jace, 0));
+    assert!(offers_ability(&mut s, token, 1));
+    assert!(!offers_ability(&mut s, ajani, 0));
+    assert_eq!(counters_of(&s, ajani, CounterKind::Loyalty), ajani_loyalty);
+    s.assert_life(0, 20);
+
+    let mut activated = s.clone();
+    activate(&mut activated, jace, 0);
+    settle(&mut activated);
+    assert_eq!(counters_of(&activated, jace, CounterKind::Loyalty), 4);
+    assert_eq!(
+        activated
+            .battlefield_permanents_named(0, "Illusion Token")
+            .len(),
+        1
+    );
+
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.pass_priority();
+    assert!(!offers_ability(&mut s, jace, 0));
+    assert!(!offers_ability(&mut s, token, 1));
+    assert_eq!(counters_of(&s, jace, CounterKind::Loyalty), 3);
 }
 
 #[test]
@@ -4421,6 +4669,130 @@ fn molten_tide_funds_a_cast_from_a_single_mountain_until_cleanup() {
     s.advance_to_active_step(0, StepKind::Main);
     let second = force_new_card_in_hand(&mut s, 0, "Lightning Strike");
     assert!(!castable(&mut s, second));
+}
+
+#[test]
+fn uldaros_exiles_distinct_types_and_limits_the_total_mana_value_of_casts() {
+    use crate::support::{
+        game::{plant_in_graveyard, response_priority_setup},
+        inspect::{card_of, hand, offered_cards, offered_targets, zone_of},
+        play::{cast, choose, resolve_top, select_card, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            game_object::{ObjectKind, Target},
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = response_priority_setup(&[
+        "Uldaros Theorix",
+        "Divination",
+        "Gray Ogre",
+        "Bear Cub",
+        "Lightning Bolt",
+        "Pacifism",
+    ]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let bear = plant_in_graveyard(&mut s, 0, "Bear Cub");
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let draw = plant_in_graveyard(&mut s, 0, "Divination");
+    let aura = plant_in_graveyard(&mut s, 0, "Pacifism");
+    cast(&mut s, "Uldaros Theorix");
+    resolve_top(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Uldaros Theorix").len(),
+        1
+    );
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    assert!(!offered_targets(&s).contains(&Target::GraveyardCard(bear)));
+
+    let mut single = s.clone();
+    choose(&mut single, |a| matches!(a, Action::Decline { .. }));
+    resolve_top(&mut single);
+    let [ogre_copy] = offered_cards(&single)[..] else {
+        panic!("only the selected Ogre is copied");
+    };
+    select_card(&mut single, ogre_copy);
+    settle(&mut single);
+    assert_eq!(zone_of(&single, ogre), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&single, bear), Some(ZoneType::Graveyard));
+    let [token] = single.battlefield_permanents_named(0, "Gray Ogre")[..] else {
+        panic!("the Ogre spell copy resolves as a permanent");
+    };
+    let token_card = card_of(&single, token);
+    assert_eq!(single.game().state[token_card].kind(), ObjectKind::Token);
+    cast(&mut single, "Lightning Bolt");
+    assert!(single.choose_target(Target::Permanent(token)));
+    settle(&mut single);
+    assert!(single
+        .battlefield_permanents_named(0, "Gray Ogre")
+        .is_empty());
+    assert_eq!(zone_of(&single, token_card), None);
+    assert_eq!(zone_of(&single, ogre), Some(ZoneType::Exile));
+
+    assert!(s.choose_target(Target::GraveyardCard(bolt)));
+    let mut decline = s.clone();
+    assert!(decline.choose_target(Target::GraveyardCard(aura)));
+    choose(&mut decline, |a| matches!(a, Action::Decline { .. }));
+    resolve_top(&mut decline);
+    choose(&mut decline, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut decline);
+    for original in [ogre, bolt, aura] {
+        assert_eq!(zone_of(&decline, original), Some(ZoneType::Exile));
+    }
+    assert_eq!(decline.zone_size(0, ZoneType::Exile), 3);
+    assert_eq!(decline.zone_size(0, ZoneType::Graveyard), 2);
+    assert!(decline
+        .battlefield_permanents_named(0, "Gray Ogre")
+        .is_empty());
+    assert!(hand(&decline, 0).is_empty());
+
+    assert!(s.choose_target(Target::GraveyardCard(draw)));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    resolve_top(&mut s);
+    for name in ["Divination", "Gray Ogre"] {
+        let copy = offered_cards(&s)
+            .into_iter()
+            .find(|&id| s.game().state[id].name == name)
+            .unwrap();
+        select_card(&mut s, copy);
+    }
+    assert!(offered_cards(&s).is_empty());
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    s.assert_life(1, 20);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+}
+
+#[test]
+fn uldaros_does_nothing_without_a_nonland_target_or_without_being_cast() {
+    use crate::support::{
+        game::{plant_in_graveyard, response_priority_setup},
+        inspect::zone_of,
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = response_priority_setup(&["Uldaros Theorix", "Gray Ogre", "Zombify"]);
+    let land = plant_in_graveyard(&mut s, 0, "Forest");
+    let mut reanimated = s.clone();
+    let sphinx = plant_in_graveyard(&mut reanimated, 0, "Uldaros Theorix");
+    let ogre = plant_in_graveyard(&mut reanimated, 0, "Gray Ogre");
+    cast(&mut reanimated, "Zombify");
+    assert!(reanimated.choose_target(Target::GraveyardCard(sphinx)));
+    settle(&mut reanimated);
+    assert_eq!(zone_of(&reanimated, sphinx), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&reanimated, ogre), Some(ZoneType::Graveyard));
+    assert_eq!(reanimated.zone_size(0, ZoneType::Exile), 0);
+
+    let sphinx = cast(&mut s, "Uldaros Theorix");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, sphinx), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Graveyard));
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
 }
 
 #[test]
