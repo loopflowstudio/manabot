@@ -401,8 +401,8 @@ mod tests {
     use crate::agent::action::Action;
     use std::thread;
 
-    fn resolution_env(card: &str) -> Env {
-        let mut env = Env::new(42, false, false);
+    fn resolution_env(card: &str, decision_memory: bool) -> Env {
+        let mut env = Env::new(42, false, false).with_decision_memory(decision_memory);
         let deck = BTreeMap::from([(card.into(), 12), ("Mountain".into(), 28)]);
         env.reset(vec![
             PlayerConfig::new("a", deck.clone()),
@@ -515,12 +515,14 @@ mod tests {
 
     #[test]
     fn cr_608_activated_ability_stays_visible_through_scry_and_exact_restore() {
-        let mut env = resolution_env("Mazemind Tome");
+        let mut env = resolution_env("Mazemind Tome", true);
         let game = env.game.as_mut().unwrap();
         let player = game.action_space().unwrap().player.unwrap();
+        let opponent = game.next_player(player);
         let tome = game
             .scenario_force_battlefield(player, "Mazemind Tome", true)
             .unwrap();
+        let source = game.observed_object_id(game.permanent_object(tome).unwrap());
         game.scenario_refresh_priority().unwrap();
         take_action(&mut env, |action| {
             matches!(action, Action::ActivateAbility {
@@ -550,6 +552,16 @@ mod tests {
             assert!(game.state.stack_objects.is_empty());
             assert_ne!(game.library_top_objects(player, 1), before);
             assert_eq!(game.action_space().unwrap().kind, ActionSpaceKind::Priority);
+            let observation = branch.observation_for_player(opponent.0).unwrap();
+            let record = observation.decision_memory.iter().last().unwrap();
+            assert_eq!(record.kind, "Scry");
+            assert!(
+                record.response.iter().any(|reference| {
+                    reference.appearance == Some(source.0)
+                        && reference.name.as_deref() == Some("Mazemind Tome")
+                }),
+                "the committed scry must name its resolving source"
+            );
         }
         assert_eq!(
             env.state_digest().unwrap(),
@@ -564,7 +576,7 @@ mod tests {
             stack_object::StackObject,
         };
 
-        let mut env = resolution_env("Emperor Crocodile");
+        let mut env = resolution_env("Emperor Crocodile", false);
         let game = env.game.as_mut().unwrap();
         let player = game.action_space().unwrap().player.unwrap();
         let crocodile = game
@@ -635,7 +647,7 @@ mod tests {
             },
         };
 
-        let mut env = resolution_env("Sublime Epiphany");
+        let mut env = resolution_env("Sublime Epiphany", false);
         let game = env.game.as_mut().unwrap();
         let player = game.action_space().unwrap().player.unwrap();
         let source = game

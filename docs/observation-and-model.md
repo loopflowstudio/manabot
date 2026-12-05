@@ -1451,7 +1451,9 @@ span. A changed public context prevents coalescing.
 
 Each record contains its order and turn/step, decision kind, life totals, hand
 sizes, board summary, untapped mana-source snapshots, what the choice responded
-to and the public projection of the chosen action. Historical characteristics
+to and the public projection of the chosen action. When a player commits a
+choice during resolution, the record's `response` includes a reference to the
+source of the resolving ability or spell. Historical characteristics
 are snapshots; leaving and returning objects do not rewrite them. Private
 choices remain unavailable, including after a later reveal. Open or closed
 decklists follow the match's native disclosure setting; memory grants no extra

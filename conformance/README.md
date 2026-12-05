@@ -33,6 +33,15 @@ abilities on the stack during suspended resolution. Eleven of its 14 trace
 digests differ from `hob-2-play-permissions`. Command counts, outcomes and
 terminal state hashes match for every case.
 
+The authored Academy authority and parity receipts for `hob-2-play-permissions`
+also capture stack residency. Rules state changes at four suspended choices
+(revisions 53, 66, 71 and 90). The program inventory adds Water Tribe
+Rallier's activation at revision 66 and Compassionate Healer's trigger at
+revision 71. Decision-memory records 23, 27, 32 and 39 retain the resolving
+ability's source, changing viewer 0's live digests from revision 53 through
+the terminal checkpoint. The 174 Commands, offers, events and terminal rules
+witness match the original recording.
+
 Match-state hash version 41 covers day or night and the completed turn's
 active seat, casts and player histories, including combat damage dealt to
 players and +1/+1 counters put on creatures. The `fra-rules-examples-vow-combined`,
