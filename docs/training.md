@@ -708,6 +708,81 @@ Evaluation is outside training and does not consume the training clock. Saved
 regimes with `schedule_clock="run_elapsed_budget"` divided elapsed wall time by
 a budget; they run only from the revision [saved regimes](#saved-regimes) names.
 
+### Deck schedules
+
+To ramp across deck groups inside one continuous self-play run—keeping one
+`IterationSchedule`, warm Adam moments, and live streams across stage
+transitions—pair a grouped `UniformDecks` source with `SelfPlay.deck_schedule`
+(internal module `manabot.training.deck_schedule`, off `PUBLIC_MODULES`):
+
+```python
+from manabot.training.deck_schedule import (
+    DeckSchedule,
+    DeckStage,
+    active_group_weights,
+)
+from manabot.training.decks import UniformDecks
+from managym import Deck
+
+fdn = (Deck({"Plains": 40}), Deck({"Mountain": 40}))
+vow = (Deck({"Island": 40}), Deck({"Swamp": 40}))
+source = UniformDecks(
+    decks=fdn + vow,
+    sampling="uniform-independent-v1",
+    group_sizes=(len(fdn), len(vow)),
+    decklists="closed",
+)
+schedule = DeckSchedule(
+    groups=("fdn", "vow"),
+    stages=(
+        DeckStage(name="fdn", weights=(1.0, 0.0), updates=200),
+        DeckStage(name="fdn-vow", weights=(0.25, 0.75), updates=None, blend_updates=10),
+    ),
+    same_group_prob=1.0,
+)
+for update in (200, 201, 205, 210):
+    print(update, [round(w, 4) for w in active_group_weights(schedule, update)])
+# 200 [1.0, 0.0]
+# 201 [0.925, 0.075]
+# 205 [0.625, 0.375]
+# 210 [0.25, 0.75]
+```
+
+Pass `deck_source=source` and `deck_schedule=schedule` on `SelfPlay` (separate
+from `SelfPlay.matchup_curriculum`). `SelfPlay.deck_source` remains the single
+owner of the decks; `DeckSchedule` carries only group labels, per-stage target
+weights and durations, and `same_group_prob` (default `1.0`). Validation
+requires `deck_source` with `sampling="uniform-independent-v1"` and
+`len(deck_schedule.groups) == len(deck_source.group_sizes)`.
+
+- Each `DeckStage` declares a `name`, nonnegative finite `weights` with positive
+  sum aligned to `DeckSchedule.groups`, a stage length `updates` (`None` on the
+  last stage only), and `blend_updates` (default `10`, at most `updates` when
+  `updates` is set so every transition blends from the previous stage's full
+  target).
+- `active_group_weights(schedule, update)` takes the 1-based `update` about to
+  be collected. Stage 0 and stages with `blend_updates=0` return the stage's
+  normalized target weights immediately. Later stages linearly interpolate
+  between the previous and current stages' normalized targets over
+  `blend_updates` updates (`alpha = min(elapsed / blend_updates, 1.0)`, where
+  the first update of the stage has `elapsed=1` and the `blend_updates`-th
+  update reaches `alpha=1.0`).
+- On startup or resume, the collector opens with
+  `active_group_weights(schedule, counts.updates + 1)` and
+  `schedule.same_group_prob` before its opening reset. After each update `u`,
+  the loop logs `deck_schedule/stage` (0-based active stage index) and
+  `deck_schedule/weight/<group>` (normalized weights used for update `u`), then
+  calls `set_group_weights` with `active_group_weights(schedule, u + 1)` before
+  `run.save()`. In-flight games finish with their original decks; settled slots
+  deal update `u + 1`'s next roots under the upcoming weights
+  ([weighted and matched-group deck rosters](engine-python.md#weighted-and-matched-group-deck-rosters)).
+- Active weights are a pure function of the saved `updates` clock, so `Counts`
+  stores no extra curriculum state and Etude stop-and-resume reproduces
+  identical draws across stage boundaries. `CollectionSettings` records
+  `deck_schedule` when set (omitted when `None`, leaving unscheduled run
+  digests unchanged), and resume refuses an added, removed, or modified
+  schedule.
+
 ### Learning from both seats
 
 `SelfPlay.learning_seats` defaults to `"both"` for current-self and
@@ -1095,7 +1170,8 @@ Rows use flat names: `loss`, `numerical/...`, `combat/...`,
 allocations (`memory/allocated_mps_bytes`,
 `memory/driver_allocated_mps_bytes`), process RSS (`coordinates/rss_bytes`), per-update
 peak device memory (`coordinates/vram_peak_bytes`), one-minute host load
-(`coordinates/host_load_1m`) and
+(`coordinates/host_load_1m`), `deck_schedule/stage` and
+`deck_schedule/weight/<group>` (when `SelfPlay.deck_schedule` is set), and
 `selection_groups/<action type>/<terminal distance>/rows`. Completed self-play
 outcomes are a row table, logged once per update with Etude's
 `run.log_table("self_play_outcomes", rows, **clocks(counts))`. Each row has `deck`
@@ -1570,7 +1646,9 @@ for warm-Adam forks.
 
 Before installing the learner tensors from a rolling save, resume validates
 model settings, learning settings (`Counts.learning`, read through the learning
-schema so older saves receive defaults for omitted fields), saved column readings,
+schema so older saves receive defaults for omitted fields), admitted collection
+settings (including `deck_schedule`, refusing an added, removed, or modified
+schedule), saved column readings,
 observation settings (compared semantically through
 `ObservationConfig.from_checkpoint` so older saves that omitted default
 observation fields still match), precision, EMA presence, lookup-buffer

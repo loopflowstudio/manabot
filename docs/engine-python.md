@@ -617,7 +617,8 @@ without requiring default `player_configs`.
   deals the slot's next scheduled seed and advances it by `seed_stride`,
   saturating at the maximum u64; passing an explicit `seed` deals that seed
   instead without advancing the slot's schedule. An explicit setup becomes the
-  default for subsequent fresh loads. With a uniform or training roster, omit
+  default for subsequent fresh loads. With a uniform or
+  [training roster](#weighted-and-matched-group-deck-rosters), omit
   the setup so the roster can draw the decks. Supply `player_policies` (for
   example `("heuristic:64", "agent")`) to override the `VectorEnv`'s policy pair
   for that game; omitting it uses the `VectorEnv`'s default pair, never the
@@ -668,6 +669,95 @@ digest even if the slot stays parked. For branch evidence,
 `RecordedVectorEnv.game_inputs(slot)` joins the original commitments and
 interventions to the attempted suffix on demand. Failure capture and durable
 journaling use the same replay inputs.
+
+### Weighted and matched-group deck rosters
+
+Partition a `VectorEnv` training roster into contiguous groups, weight each
+group's draw probability, control whether both seats draw from the same group,
+and shift group weights between games without restarting streams:
+
+```python
+import numpy as np
+import managym
+
+fdn = [
+    managym.PlayerConfig("fdn_0", {"Plains": 40}, world=managym.WORLD_SETUP),
+    managym.PlayerConfig("fdn_1", {"Mountain": 40}, world=managym.WORLD_SETUP),
+]
+vow = [
+    managym.PlayerConfig("vow_0", {"Island": 40}, world=managym.WORLD_SETUP),
+    managym.PlayerConfig("vow_1", {"Swamp": 40}, world=managym.WORLD_SETUP),
+]
+decks = fdn + vow
+
+layout = managym.ObservationLayout()
+state = {
+    "rewards": np.zeros(4, dtype=np.float64),
+    "terminated": np.zeros(4, dtype=np.uint8),
+    "truncated": np.zeros(4, dtype=np.uint8),
+}
+games = managym.VectorEnv(num_envs=4, seed=42)
+games.set_observation_layout(state, layout)
+games.set_training_decks(
+    decks,
+    distinct=False,
+    group_sizes=[len(fdn), len(vow)],
+    group_weights=[0.75, 0.25],
+    same_group_prob=1.0,
+)
+games.reset_all_into_buffers(managym.GameSetup([decks[0], decks[1]]))
+
+# Every game pairs two decks from the same group (same_group_prob=1.0).
+groups = [(s[0].name[:3], s[1].name[:3]) for s in games.current_player_configs()]
+print(all(a == b for a, b in groups))
+# True
+
+# Shift subsequent fresh roots to 100% VOW; slots 1..3 keep their in-flight decks.
+games.set_group_weights([0.0, 1.0])
+games.load_slots_into_buffers([managym.SlotLoad.fresh(0)])
+slot0 = games.current_player_configs()[0]
+print(slot0[0].name[:3], slot0[1].name[:3])
+# vow vow
+```
+
+`VectorEnv.set_training_decks(decks, distinct=True, *, group_sizes=None, group_weights=None, same_group_prob=0.0)`
+validates every deck and argument before replacing the roster; on any error,
+the previous roster stays intact. Every deck must be submitted to the world
+(`world=managym.WORLD_SETUP`, as returned by `Deck.player()`) and pass native
+admission.
+
+- `group_sizes` partitions `decks` into contiguous nonempty groups summing to
+  `len(decks)` and requires `distinct=False` (independent draws, mirrors
+  allowed).
+- `group_weights` accepts nonnegative finite weights with positive sum and
+  length `len(group_sizes)`, normalized internally to sum to `1.0`. Omitting it
+  draws groups uniformly (`1 / len(group_sizes)`). A group with weight `0.0`
+  has strictly zero draw probability.
+- `same_group_prob` (default `0.0`, finite in `[0.0, 1.0]`) sets seat pairing:
+  `1.0` pairs both seats from the same drawn group (matched-format play), `0.0`
+  draws each seat's group independently, and intermediate values match with
+  probability `same_group_prob` and draw independently otherwise. Within each
+  selected group, decks are drawn uniformly from the game's native seed.
+- Passing `group_weights` or `same_group_prob > 0.0` without `group_sizes` is
+  rejected. Omitting `group_weights` with `same_group_prob=0.0` follows the
+  unweighted uniform path bit-for-bit.
+
+`VectorEnv.set_group_weights(weights)` updates the normalized weights on an
+active grouped roster in place. In-flight games finish untouched; subsequent
+fresh roots (`reset_all_into_buffers` or `SlotLoad.fresh` without explicit
+`player_configs`) draw with the new weights. It rejects Elemental rosters,
+ungrouped rosters, empty or wrong-length vectors, non-finite or negative
+entries, and zero-sum vectors without modifying the active weights.
+
+`RecordedVectorEnv.set_training_decks` accepts the same keyword-only
+`group_weights` and `same_group_prob` arguments, and
+`RecordedVectorEnv.set_group_weights(weights)` forwards live updates while
+keeping the recorded `deck_source` identity in sync. When `group_weights` is
+set or `same_group_prob > 0.0` (including after `set_group_weights`), the
+recorded identity writes `"sampling_policy": "group-weighted-v1"` with the
+normalized `group_weights` and `same_group_prob`; an unweighted roster with
+`same_group_prob=0.0` keeps writing `"uniform-independent-v1"` (or
+`"uniform-distinct-v1"`) with no extra keys.
 
 ### Counterfactual state edits
 
