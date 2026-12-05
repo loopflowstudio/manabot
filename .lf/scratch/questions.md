@@ -473,6 +473,10 @@ card definition digests.
 
 - **Q1 → 1a (headless, for `ship-review`):** re-record the frozen Academy authority and parity receipts in this PR against the three-part list (4 suspended choices, 2 inventory rows, 4 decision-memory records 23/27/32/39 naming the resolving ability). Passed over 1b (filter the resolving object out of decision memory) and 1c (hold the PR).
 - **Q2 → 2a (headless, for `ship-review`):** adopt this PR's own Engine Budget CI run as the reference with the reason "expired spell copy records no longer distinguish their payments and targets". Passed over 2b (bring the CI comparison to a person first).
+- **Pass 6 receipt recording.** Reuse the active Academy receipt paths and
+  regenerate from the synced catalog. The older staged receipts supply the
+  expected changes, and the frozen receipts at `5f44ebdc48` supply the control
+  with the same catalog identities.
 
 ## MTG-706 sync with play permissions
 

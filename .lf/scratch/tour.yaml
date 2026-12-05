@@ -1,13 +1,13 @@
-at: 55a451fdfc12aaf2d7d0300a74d8806ebdb263cf
+at: 73928d5872099ea5bbd79f38f1d975bc62607cf2
 first:
   - path: docs/engine.md
     why: Resolving abilities and state-trigger suppression through choices
   - path: docs/observation-and-model.md
-    why: Resolving stack entries in v11 and Scene
+    why: Resolving stack entries in v11, Scene and decision memory
   - path: conformance/README.md
-    why: Semantic checkpoints changed during suspended resolution
+    why: Accepted semantic and Academy receipt changes
   - path: .lf/scratch/plan.md
-    why: Pass 5 Academy replay and Engine Budget evidence
+    why: Academy replay attribution and Engine Budget handoff
   - path: managym/state/src/stack_object.rs
     why: Copy data shares its lifetime with referring triggers
   - path: managym/src/flow/decision.rs
@@ -29,7 +29,7 @@ first:
   - path: managym/src/state/hash.rs
     why: Canonical state drops the duplicate trigger
   - path: managym/src/agent/env/snapshot.rs
-    why: Exact restore, v11 rows and nested casting
+    why: Exact restore, decision memory, v11 rows and nested casting
   - path: managym/src/scene/tests.rs
     why: The prompt links to the exact stack entry
   - path: managym/tests/rules/cr_608_resolution.rs
@@ -48,6 +48,12 @@ first:
     why: Sampling keeps all aliases of each hidden capture
   - path: managym/tests/semantic_conformance_tests.rs
     why: Seeded lockstep consumes the new receipt
+  - path: conformance/authored_match_parity.py
+    why: Parity binds the newly recorded authority bytes
   - path: conformance/semantic-kernel-w17-v6/evidence-hob-2-play-permissions-ability-resolution.json
-    why: Updated traces for the combined Hobbit catalog and stack residency
+    why: Updated traces for stack residency in the Hobbit catalog
+  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-hob-2-play-permissions.json
+    why: Four suspended rules witnesses and two inventory rows
+  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-hob-2-play-permissions.json
+    why: Viewer digests reflect resolving abilities and retained responses
 hide: []

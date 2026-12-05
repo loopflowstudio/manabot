@@ -7,8 +7,8 @@ Compared with main at `5f44ebdc48`, the same 11 cases as in the MTG-726 sync
 have new trace digests. Per-case command counts (2,810 total), outcomes and
 terminal state hashes match main's receipt.
 Earlier comparisons describe their respective builds. Pass 5 bounds retained
-spell copy data. Pass 6 covers decision memory as a stack reader and re-records
-the Academy receipts against the synchronized engine.
+spell copy data. Pass 6 covers decision memory as a stack reader and uses the
+synchronized engine to re-record the Academy receipts.
 
 ## User-visible outcome
 
@@ -184,41 +184,47 @@ moved to `7b6a7834c4` on main; adoption uses this PR's own CI run.
 
 ### Pass 6 — Decision memory as a stack reader; re-record Academy
 
-Review 4 findings 1–2 (Fix here). No engine change.
+Done in `73928d5872`, started at `1c86156c02`.
 
-1. Docs: add to the stack-residency text in `docs/observation-and-model.md`
-   (whole-game decision memory section) that a record of a choice made while
-   an ability resolves names that ability in `response`, as for a spell. The
-   plan's surface table already carries the row.
-2. Test: extend an existing directed suspended-ability-choice test (Pass 2,
-   e.g. Water Tribe Rallier look-and-select or the Mazemind Tome scry) with
-   decision memory enabled: the committed opponent record's `response` holds
-   the resolving ability's source reference. Breaking the reader (dropping
-   the resolving entry) must fail it.
-3. Re-record the frozen Academy authority and parity receipts from the staged
-   candidates, after confirming they still match the current engine. The PR
-   body lists the three-part accepted difference: rules state at 4 suspended
-   choices; 2 inventory rows; 4 decision-memory records (23, 27, 32, 39) with
-   viewer 0's live digest differing from revision 53 to terminal. Nothing
-   else may differ; if anything does, hold the pins and stop.
-   *(Re-recording frozen evidence: recommended 1a taken headless; marked for
-   `ship-review`. Passed over 1b, keeping the resolving object out of
-   `response`: needs a "which entry is resolving" filter, makes abilities
-   differ from spells, and drops the fact that says why the opponent chose.)*
-4. Engine Budget: after publication, download this PR's `engine-budget`
-   artifact and record it (`uv run scripts/engine_budget.py record --reason
-   "Expired spell copy records no longer distinguish their payments and
-   targets"`), citing the run's deltas in the PR body. *(Recommended 2a taken
-   headless; marked for `ship-review`; 2b brings the CI comparison to a person
-   first.)* This lands at publish, not in the implement step.
-5. Run `tests/academy/test_authored_match_{authority,parity}.py`, the
-   extended directed test, and the pinned pilot.
+The Mazemind Tome test reads the committed opponent record after accepting the
+scry choice in the live game and its exact restore. The observation docs
+describe the source reference in `response`.
+
+The staged Pass 5 Academy receipts predate the Hobbit sync (1,888 definitions
+versus 1,935). Regeneration against the synced catalog agreed with the three
+changes established in Pass 5 when compared with the synced baseline at
+`5f44ebdc48`. Include these changes in the PR body.
+
+- Rules witnesses and current observation digests move at suspended choices
+  53, 66, 71 and 90.
+- The program inventory gains Water Tribe Rallier's activation at revision
+  66 and Compassionate Healer's trigger at revision 71.
+- Decision-memory records 23, 27, 32 and 39 add the resolving ability's
+  source, affecting viewer 0's two live digests from revision 53 to terminal.
+  Removing those four references reproduces both frozen live digests at all
+  118 later non-suspended checkpoints.
+
+The 174 Commands, offers, events and terminal rules witness
+`da49eebd…26b9f` match the synced baseline. The comparisons are in
+`.cache/mtg683/receipts/authored-pass-6-{comparison,live-memory}.txt`.
+
+The scoped diff verifier passed 347 Rust and 269 Python tests in 132.777 s.
+The Academy receipt tests passed 8 in 31.78 s, and the pinned v11 pilot passed
+in 2.27 s. The directed Mazemind Tome test passed in 0.07 s and failed at
+the new assertion when the reader temporarily skipped the resolving ability.
+`cargo fmt --check` flagged an existing wrap in `GameSnapshot::compatible`.
+The transcripts and verifier receipt are in `.cache/mtg683/receipts/`.
+
+At publish, download the PR's `engine-budget` artifact and run
+`uv run scripts/engine_budget.py record --reason "expired spell copy records no longer distinguish their payments and targets"`.
+Cite the CI run's deltas in the PR body. Receipt adoption and the baseline
+decision are marked for `ship-review` in `questions.md`.
 
 ## Review targets
 
 For the next `concept-review` (after Pass 6):
 - `docs/observation-and-model.md` and the plan's surface table say decision memory records the resolving ability in `response`; a directed test with decision memory on fails if the resolving ability is dropped from the committed record.
-- The frozen Academy authority and parity receipts are re-recorded and pass; their difference from the base is exactly the three-part list (4 suspended choices, 2 inventory rows, 4 decision-memory records), stated in the plan and PR body.
+- The Academy authority and parity receipts are re-recorded and pass. The plan and `conformance/README.md` supply the three accepted changes for the PR body.
 - Engine Budget adoption is scheduled at publish with the reason "expired spell copy records no longer distinguish their payments and targets", covering both halves (mana receipts and nonland targets); timing within 10% on the CI run.
 - Prior targets (finish-ability token, single exit verb with `trigger_names_spell` release, clone, comments, `resolving_state_trigger` gone, nested-cast targeting, mana-free copy) stay met.
 
