@@ -19,10 +19,9 @@ extends: implement
   Run a narrow CPU smoke first to verify end-to-end collection, learning,
   checkpoint save/reopen, and replay before spending GPU budget.
 - Commit the opening question, comparisons, strongest confound, and cap before
-  scoring (expectations are optional). Never write a frozen switch rule,
-  pre-set promotion threshold, or automated verdict gate in the report or
-  experiment script—scripts report measurements, and decisions are made after
-  reading all evidence together. Record profiler timings, replayed game counts
+  scoring (expectations are optional). Leave the recommendation until after
+  scoring—keep experiment scripts focused on measurements rather than
+  hard-coded promotion thresholds. Record profiler timings, replayed game counts
   and checkpoint digests. Confirm rental deletion. While billing settles,
   proceed if settled spend, the maximum outstanding charges and the next launch
   cap together fit the approved budgets. Record the launcher's final cost once

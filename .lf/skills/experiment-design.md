@@ -15,9 +15,8 @@ recipe forward by integrating verified wins into its defaults.
 
 Start with the method prior runs support. When studying one choice, such as
 where to filter moves, vary it within that method. If a different search
-algorithm might help, compare it in its own arm. State what would teach us the
-candidate failed or where its trade-offs sit, without locking in a pre-set
-promotion threshold.
+algorithm might help, compare it in its own arm. Say what trade-offs or failure
+modes you are watching for, and leave the call until after scoring.
 
 1. Classify the run as a **finding** or **exploratory**. A finding will be
    cited as a claim about a method or playing strength. When unsure, treat
@@ -29,13 +28,12 @@ promotion threshold.
    question, what is measured against what, the strongest confound and a cost
    cap—and commit it before any scored run. Name the control, the matching
    clock (learner decisions, hours or dollars), independent training seeds
-   and paired evaluation deals. State the open decision and any expectation
-   separately, and leave the verdict until after scoring. Never write a frozen
-   switch rule, pre-set promotion bar (such as `>= 55%` or Bonferroni-widened
-   cutoffs), or automated decision logic in code—scripts report measurements
-   (point estimates, intervals, per-seed splits, speed, memory, guards), not
-   verdicts. Often the control is no more established than the trial, so do
-   not build incumbent-favoring gates into the design.
+   and paired evaluation deals. Write any expectation separately, and leave the
+   verdict until scoring. Keep experiment scripts focused on reporting
+   measurements (point estimates, intervals, per-seed splits, speed, memory,
+   guards) rather than hard-coding pass/fail promotion bars—often the control
+   is no more established than the trial, and a mechanical cutoff tends to
+   bias low-power comparisons toward doing nothing.
    If a signal matters at rare tactical decisions, define those positions
    before scoring and report performance there alongside the overall metric.
    Use game outcomes for claims about win rate.

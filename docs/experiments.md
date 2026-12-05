@@ -162,23 +162,22 @@ matter most on day one:
 
 A report does not trigger an automated decision; a person makes the final call
 with the report in hand, and the report's job is to bring a reasoned best guess
-rather than hiding behind a pre-set bar:
+using everything we know:
 
 - **Lead with the plain answer and a best guess:** state the effect, its
-  uncertainty, and which option you recommend picking given everything we know.
-- **Avoid conservatism bias under low power:** in many comparisons the control
-  is no more established than the trial (especially in new architectures or
-  early regimes). With two seeds and 64 deals, wide intervals mean a rule like
-  "95% lower bound > 50%" or "≥ 55%" will routinely reject real +2–4 pp wins
-  and force an unnecessary fallback to the control. Do not give up because a
-  high bar wasn't cleared—weigh point estimates, consistency across seeds,
-  speed, VRAM, stability, ceiling, intuition, and theory together to make the
-  best call and bring it for human approval.
-- **Price real ongoing cost, not novelty:** reserve a higher burden of proof
-  for changes that add real ongoing cost (extra code to maintain, slower
-  training, higher memory). For peer alternatives of comparable cost and
-  complexity, compare them symmetrically rather than giving the older option a
-  free advantage.
+  uncertainty, and which option looks best overall given the full context.
+- **Account for limited power instead of hiding behind a bar:** in many
+  comparisons the control is no more established than the trial (especially in
+  new architectures or early regimes). With two seeds and 64 deals, intervals
+  are often wide enough that a mechanical bar like "95% lower bound > 50%" or
+  "≥ 55%" turns modest wins into automatic fallbacks to the control. Weigh
+  point estimates, consistency across seeds, speed, VRAM, stability, ceiling,
+  intuition, and theory together to make your best guess and bring it for human
+  approval—saying plainly how confident you are and what could change the call.
+- **Weigh real ongoing cost directly:** changes that add ongoing cost (extra
+  code to maintain, slower training, higher memory) naturally need stronger
+  upside to earn their keep, while peer alternatives of comparable cost and
+  complexity can be judged symmetrically.
 - **Separate what the numbers support from what they do not:** one host, a
   replayed update, a noise floor measured from a repeat run, how many seeds.
 - **Recommend, with the reasoning, as a recommendation,** and name what would

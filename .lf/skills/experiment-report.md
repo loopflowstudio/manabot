@@ -16,19 +16,17 @@ win, update the launch command or template people copy for that workload.
 2. **Exploratory:** label the report "Exploratory" and state what was
    learned, the numbers and what changes next. Don't cite exploratory numbers
    as findings.
-3. **Finding:** decide after reading the numbers, never from a pre-set
-   threshold or frozen switch rule. Do not default back to the control just
-   because a low-power interval crosses 0 or 50%—often the control is no more
-   established than the trial. Weigh all available evidence together (point
+3. **Finding:** decide after reading the numbers, using all the evidence
+   together rather than a mechanical pre-set cutoff. Often the control is no
+   more established than the trial, so when intervals are wide, weigh point
    estimates, seed consistency, throughput, VRAM, stability, ceiling, code
-   complexity, and theoretical priors) to make a concrete **best-guess
-   recommendation** for human approval, stating the uncertainty and what would
-   change the call. Reserve higher skepticism for changes that add real ongoing
-   cost (slower runs, extra memory, or maintenance complexity), not for peer
-   alternatives of comparable cost. Report whole-deal paired differences with
-   uncertainty, using independent training seeds as the unit of replication.
-   Keep missing games in the denominator as missing—never zero, never dropped.
-   Name the strongest confound and keep refutations.
+   complexity, intuition, and theory together to bring a concrete **best-guess
+   recommendation** for human approval—along with the uncertainty and what
+   would change the call. Weigh real ongoing cost (slower runs, extra memory,
+   maintenance complexity) directly against the upside. Report whole-deal
+   paired differences with uncertainty, using independent training seeds as the
+   unit of replication. Keep missing games in the denominator as missing—never
+   zero, never dropped. Name the strongest confound and keep refutations.
 4. Separate learned skill from deck strength, rules changes and exposure, and
    policy-only compute from search-assisted compute.
 5. Write for a reader, not as a process log. Answer each question in plain

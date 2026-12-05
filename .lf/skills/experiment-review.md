@@ -16,11 +16,11 @@ recipe forward when verified wins become the applicable default.
    gives the effect and its uncertainty, with provenance in a closing appendix.
 2. Check that every claim matches the numbers, exploratory numbers aren't
    presented as findings, a finding answers the question committed before its
-   runs, and its recommendation synthesizes all evidence into a reasoned best
-   guess rather than applying a pre-set switch bar or defaulting to the control
-   because a low-power interval crosses 50%. A merged PR, a complete schedule
-   or a tiny update doesn't show learning. Bring a concrete best-guess call
-   (with uncertainty and priors stated plainly) for the person's final approval.
+   runs, and its recommendation brings a reasoned best guess from the whole
+   evidence picture (measurements, cost, stability, intuition, and theory)
+   rather than deferring to a pre-set bar. A merged PR, a complete schedule
+   or a tiny update doesn't show learning. Present the best-guess call and its
+   uncertainty clearly for the person's final approval.
 3. Record the person's decision in their own words. Bring each tested lever's
    ledger row up to date with the verdict, tested regime and report. When a
    finding changes the research program, update it in the same delivery.
