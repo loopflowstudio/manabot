@@ -43,7 +43,7 @@ fn ovika_enigma_goliath() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
-                effects: vec![
+                program: vec![
                     Effect::create_tokens(
                         "token.phyrexian_goblin_1_1_r",
                         ObjectSelector::Triggering
@@ -53,7 +53,8 @@ fn ovika_enigma_goliath() -> CardDefinition {
                         ObjectSelector::CreatedThisWay,
                         Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
                     ),
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

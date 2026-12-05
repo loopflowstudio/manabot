@@ -236,14 +236,39 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   `registry_key` joins come back empty for battlefield-only copies), take
   `PriorityActivateAbility` once a turn and never in the random fallback
   (otherwise it pays life every priority), and prefer land/cast/attack.
-  Inherited triggers are labelled `Koh, the Face Stealer — delayed ability…`
-  and their source is `stack_objects[].source_permanent_id`, not the
-  description head. In MTG-614, 100 games per card (Appa, Momo, Zuko, Fire
+  Inherited triggers read `Koh, the Face Stealer — <donor event>: …` with
+  the donor's slot in `stack_objects[].ability_index` and
+  `continuation[].inherited_from` set; their source is
+  `stack_objects[].source_permanent_id`, not the description head. Witnesses
+  with a distinct second slot or event: Appa (attack, slot 1), Olivia's
+  Attendants (`trigger_damage` > 0), South Pole Voyager (resolution count).
+  A dev-profile wheel plays 200 such games in 5–50 s per donor. In MTG-614, 100 games per card (Appa, Momo, Zuko, Fire
   Nation Engineer, Wardens) panicked 209/500 on main (`resolution.rs:2907` and
   `:1704`) in about 3 s release, and 0/500 on the branch's debug wheel in
   about 150 s. `GameSnapshot.from_replay_json(env.snapshot().to_replay_json())
   .restore()` with an inherited trigger on the stack should keep
   `state_digest()` through 40 more paired steps.
+- Trigger wording (printed cast triggers, delayed, reflexive): seeded
+  uniform-random games between TLA pool human builds on base and branch
+  wheels, digesting `obs.toJSON()` per decision; then dump the differing seeds
+  and diff the JSON field by field. A wording-only change differs only in
+  `stack_objects[].description` and `action_space.actions[].description`,
+  with equal decision counts. Cast triggers (Cityscape Leveler, cascade) read
+  `When you cast this spell`; reflexive ones (`When you do`) read
+  `<Name> — <effects>`; only genuinely delayed ones (unearth exile, earthbend
+  return) read `delayed ability`. To see a cast trigger on the stack, hold an
+  instant (Lightning Bolt plus a Mountain) so priority is not skipped.
+- Pending abilities after their target leaves (CR 608.2b): `skip_trivial`
+  resolves straight through the state unless the chooser keeps a real
+  choice. With Boiling Rock Rioter and three `token.ally` tokens on the
+  battlefield and two Gray Ogres in graveyards (`move_to_battlefield` then
+  `move_permanent(id, "graveyard")`), activate twice at the same Ogre and
+  pass once. The hero then holds priority with one activation pending,
+  the spare Ally and the other Ogre keep the offer, and both viewers'
+  `stack_objects[].targets` are empty while the LLM text reads
+  `targets clause 1: unavailable or expired object`. Scene
+  (`managym._managym._scene(env)`) has hashed labels and no word text from
+  Python; rely on `scene::tests` for its joins.
 - `tests/env/test_skip_forced_decisions.py::test_no_runner_turns_skipping_off`
   greps every `.rs`/`.py` line under `managym/src`, `manabot`, `academy`,
   `scripts` and `experiments` for `skip_trivial=false`/`False`, comments
@@ -421,6 +446,15 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   while the opponent is casting or activating. Rust tests in
   `managym/tests/rules/hypothesize_decklist.rs` cover `InfeasibleHypothesis`
   and `SamplingExhausted` with foretell and retained selections.
+- For suspended decisions, use `manabot.verify.choice_inputs.encode(obs,
+  ObservationSpace())` to check that each offer's `action_focus` records are
+  nonnegative up to its focus length. The encoder includes looked-at cards,
+  sideboard candidates and stack objects. Compare the same seeded decisions
+  on branch and base debug wheels. Record focus IDs, the observation JSON
+  with focus removed, and `env.semantic_decision_frame_json()`. At each
+  changed focus, check the source's zone and the ability's stack row.
+  Run each wheel with `uv run --no-sync python -I` and put the extracted
+  site directory first on `sys.path`, followed by the checkout.
 - Continuation frames and effect-execution tokens (`agent/effect_execution.rs`,
   `agent/continuation.rs`, `decision_context.rs`): the readers are the policy
   encoder, `capture_decision` → `manabot.semantic.text_observation.render_decision`
@@ -782,3 +816,25 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   To show it in Academy, save `env.snapshot().to_replay_json()` at a re-equipped
   Hammer+Rune position and open it with `managym academy replay`; the creature
   shows a "Flying" badge.
+- Target provenance (announced slots, clauses, divided amounts, copies,
+  counters; `flow/targeting.rs`, `retarget.rs`, `resolution.rs`): build the
+  focus pool from the wheel itself, the eligible `content_pool("world")` cards
+  whose `card_definitions_json()` entry contains `ClauseTarget`, `division`,
+  `"Counter"`, `Except`, `TargetCreaturesDealPowerDamageToLastTarget`,
+  `TargetOwner`, `*ByEarlier`/`*ToEarlier`, `DistinctFromEarlier`,
+  `CopySpell` or `AllTargets` (61 at MTG-601), plus Solstice Revelations and
+  It'll Quench Ya!. Pair release wheels on seeded games, five of each basic
+  plus 3 copies of 12 sampled focus cards, 85% land/cast/activate and decline
+  half the declinable choices; 2,000 games per engine took about 40 s with two
+  processes. Count coverage from the chosen cast/activate action's `focus`
+  ids, not `stack_objects`: `skip_trivial` resolves most spells with no
+  decision while they are on the stack. Decks over 60 cards hit
+  `ObservationCapacity` in `encode_observation_batch`; skip those encodes
+  rather than reading them as engine errors. For an encoding pass, use 24 basics
+  instead of 25 to keep those decks at 60 cards.
+  For resolution casts (CR 608.2g/m), put four Mountains on the battlefield and
+  Solstice Revelations in hand with Quench in the caster's library: the free cast
+  is a `LookAndSelect` `SelectCard` offer and the lone target, the still-
+  resolving Solstice, is skipped as trivial. Quench must end in the graveyard
+  with Solstice in the graveyard (or exile after Flashback, with eight
+  Mountains).

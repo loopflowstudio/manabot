@@ -22,11 +22,11 @@ use crate::{
     },
     state::{
         ability::{
-            effect_target_requirements, Ability, AbilitySet, Actor, AttackSize, AttackedKind,
-            ContextRead, DamageRecipientFilter, DelayedFrequency, Effect, EffectiveTrigger,
-            GrantKey, KeywordAction, LinkedAbilitySource, Per, SpellTargetFilter,
-            SpellTargetQuantifier, TargetSpec, TriggerCondition, TriggerRule, TriggerSubject,
-            TurnStep,
+            effect_target_requirements, Ability, AbilityKey, AbilitySet, Actor, AttackSize,
+            AttackedKind, ContextRead, DamageRecipientFilter, DelayedFrequency, Effect,
+            EffectiveTrigger, GrantKey, InlineTrigger, KeywordAction, LinkedAbilitySource, Per,
+            SpellTargetFilter, SpellTargetQuantifier, TargetSpec, TriggerCondition, TriggerEvent,
+            TriggerRule, TriggerSubject, TurnStep,
         },
         binding::ObjectBinding,
         card::{CardDefId, PrintedCharacteristics},
@@ -81,6 +81,45 @@ enum TriggerAbility {
     Granted(usize),
 }
 
+impl TriggerAbility {
+    fn key(self, source: &TriggerSourceSnapshot) -> AbilityKey {
+        match self {
+            Self::Printed(index) => AbilityKey::printed(source.object, source.definition, index),
+            Self::Granted(slot) => {
+                let grant = &source.granted_abilities()[slot];
+                AbilityKey {
+                    source: source.object,
+                    set: grant
+                        .acquired
+                        .map_or(AbilitySet::Printed(source.definition), AbilitySet::Acquired),
+                    index: grant.ability_index,
+                }
+            }
+        }
+    }
+
+    fn pending(self, id: TriggerId, source: &TriggerSourceSnapshot) -> PendingTrigger {
+        let identity = AbilitySource::exact(source.object);
+        match self {
+            Self::Printed(index) => PendingTrigger::new(id, source.controller, identity, index),
+            Self::Granted(slot) => {
+                let grant = &source.granted_abilities()[slot];
+                let Ability::Triggered { condition, .. } = &grant.ability;
+                PendingTrigger {
+                    inline: Some(Box::new(InlineTrigger {
+                        event: TriggerEvent::Condition(condition.clone()),
+                        body: grant.ability.trigger_rule().shown(None),
+                    })),
+                    inherited_from: grant.inherited_from,
+                    acquired: grant.acquired,
+                    program: grant.program,
+                    ..PendingTrigger::new(id, source.controller, identity, grant.ability_index)
+                }
+            }
+        }
+    }
+}
+
 fn trigger_abilities<'a>(
     printed: &'a [Ability],
     granted: &'a [EffectiveTrigger],
@@ -95,29 +134,6 @@ fn trigger_abilities<'a>(
                 .enumerate()
                 .map(|(slot, grant)| (TriggerAbility::Granted(slot), &grant.ability)),
         )
-}
-
-impl PendingTrigger {
-    fn with_grant(mut self, grant: &EffectiveTrigger) -> Self {
-        let rule = grant.ability.trigger_rule();
-        self.inline_effects = Some(rule.effects.to_vec());
-        self.intervening_if = rule.intervening_if.cloned().map(Box::new);
-        self.acquired = grant.acquired;
-        self.program = grant.program;
-        self
-    }
-}
-
-/// The event of the acquired ability an inline occurrence came from, so its
-/// text names what it triggers on rather than reading as a delayed ability.
-pub(crate) fn granted_event(
-    lki: Option<&crate::state::game_object::ObjectLki>,
-    acquired: Option<GrantKey>,
-    ability_index: usize,
-) -> Option<&TriggerCondition> {
-    let Ability::Triggered { condition, .. } =
-        &lki?.granted_trigger(acquired, ability_index)?.ability;
-    Some(condition)
 }
 
 /// The object whose trigger is matched against an event: its controller,
@@ -457,15 +473,6 @@ impl GameState {
             _ => None,
         })
     }
-
-    pub(super) fn trigger_names_spell(&self, spell: ObjectId) -> bool {
-        let context = Some(Target::StackSpell(spell));
-        self.unplaced_triggers()
-            .any(|trigger| trigger.context == context)
-            || self
-                .stacked_triggers()
-                .any(|trigger| trigger.context == context)
-    }
 }
 
 impl Game {
@@ -495,16 +502,8 @@ impl Game {
         &'a self,
         trigger: &'a PendingTrigger,
     ) -> Option<TriggerRule<'a>> {
-        if let Some(effects) = &trigger.inline_effects {
-            return Some(TriggerRule {
-                event: granted_event(
-                    trigger.source_lki.as_deref(),
-                    trigger.acquired,
-                    trigger.ability_index,
-                ),
-                effects,
-                intervening_if: trigger.intervening_if.as_deref(),
-            });
+        if let Some(inline) = &trigger.inline {
+            return Some(inline.rule());
         }
         self.pending_trigger_face(trigger)?
             .abilities
@@ -514,26 +513,25 @@ impl Game {
 
     /// The program a pending frame projects, by the stacked rule
     /// (`stacked_trigger_program`).
-    pub(crate) fn pending_trigger_program<'a>(
-        &'a self,
-        trigger: &'a PendingTrigger,
-    ) -> Option<std::borrow::Cow<'a, [Effect]>> {
+    pub(crate) fn pending_trigger_program(
+        &self,
+        trigger: &PendingTrigger,
+    ) -> Option<crate::state::ability::TriggerRuleBody> {
+        let rule = self.pending_trigger_rule(trigger)?;
         let chosen_modes = trigger.final_modes();
-        let show_program = if trigger.inline_effects.is_some() {
-            trigger.program
-        } else {
-            crate::flow::resolution::catalog_join_misses(
-                self.pending_trigger_face(trigger)?,
-                self.pending_trigger_definition(trigger),
+        let show_program = trigger.program
+            || crate::flow::resolution::catalog_join_misses(
+                rule,
+                trigger.inherited_from.or_else(|| {
+                    trigger
+                        .inline
+                        .is_none()
+                        .then(|| self.pending_trigger_definition(trigger))
+                }),
                 trigger.ability_index,
                 chosen_modes,
-            )
-        };
-        if show_program {
-            Some(self.pending_trigger_rule(trigger)?.shown(chosen_modes))
-        } else {
-            None
-        }
+            );
+        show_program.then(|| rule.shown(chosen_modes))
     }
 
     pub(super) fn placing_trigger(&self) -> Option<&PendingTrigger> {
@@ -743,13 +741,6 @@ impl Game {
     }
 
     fn place_triggered_ability_on_stack(&mut self, trigger: PendingTrigger) {
-        debug_assert!(
-            self.pending_trigger_rule(&trigger).is_some_and(|rule| !rule
-                .effects_for_modes(trigger.final_modes())
-                .iter()
-                .any(Effect::contains_trigger_modes)),
-            "trigger modes must be bound before placement"
-        );
         let source_definition_id = self.pending_trigger_definition(&trigger);
         let source_face = self
             .source_face(trigger.source_object(), source_definition_id)
@@ -777,13 +768,14 @@ impl Game {
             target_req_indices: trigger.targets.clauses,
             target_divisions: trigger.targets.divisions,
             context: trigger.context,
+            departed_spell: trigger.departed_spell,
             player: trigger.player,
             kicked: trigger.kicked,
             x: trigger.x,
             spent: trigger.spent,
             chosen_modes: trigger.chosen_modes,
-            inline_effects: trigger.inline_effects,
-            intervening_if: trigger.intervening_if,
+            inline: trigger.inline,
+            inherited_from: trigger.inherited_from,
             acquired: trigger.acquired,
         }));
         self.presentation_placing(trigger.id);
@@ -1102,35 +1094,19 @@ impl Game {
                 else {
                     continue;
                 };
-                if once {
-                    let used = match origin {
-                        TriggerAbility::Printed(index) => self
-                            .state
-                            .turn
-                            .ability_triggers_this_turn
-                            .contains_key(&(source.object, source.definition, index)),
-                        TriggerAbility::Granted(slot) => {
-                            self.state.turn.used_trigger_grants.contains(
-                                source.object,
-                                granted[slot].clock().expect("limited grant clock"),
-                            )
-                        }
-                    };
-                    if used {
-                        continue;
-                    }
+                let key = origin.key(source);
+                if once
+                    && self
+                        .state
+                        .turn
+                        .ability_triggers_this_turn
+                        .contains_key(&key)
+                {
+                    continue;
                 }
                 let rule = ability.trigger_rule();
                 let mut copies = once.then_some(1);
                 let mut emitted = false;
-                // CR 607.2a, 607.5: the set this trigger was printed in or
-                // acquired with, which a linked exile must share.
-                let set = match origin {
-                    TriggerAbility::Printed(_) => Self::printed_set(source.definition),
-                    TriggerAbility::Granted(slot) => granted[slot]
-                        .acquired
-                        .map_or(Self::printed_set(source.definition), AbilitySet::Acquired),
-                };
                 self.collect_occurrences(
                     leaf,
                     event,
@@ -1138,7 +1114,11 @@ impl Game {
                         object: source.object,
                         controller: source.controller,
                         present: true,
-                        set: Some(set),
+                        // CR 607.2a, 607.5: a linked exile must share the ability set.
+                        set: Some(match key.set {
+                            AbilitySet::Printed(face) => Self::printed_set(face),
+                            acquired => acquired,
+                        }),
                     },
                     training_attackers,
                     &mut |leaf, member| {
@@ -1227,7 +1207,6 @@ impl Game {
             ability,
         } in fired
         {
-            let controller = source.controller;
             let source_object = source.object;
             let attacker = match event {
                 GameEvent::AttackersDeclared { attackers, .. } => attackers
@@ -1236,26 +1215,9 @@ impl Game {
                     .find(|id| self.permanent_object(*id) == Some(source.object)),
                 _ => None,
             };
-            let id = self.next_trigger_id();
-            let identity = AbilitySource::new(source_object, Some(source_object));
-            let pending = match ability {
-                TriggerAbility::Printed(index) => {
-                    if once {
-                        self.spend_once_each_turn((source_object, source.definition, index));
-                    }
-                    PendingTrigger::new(id, controller, identity, index)
-                }
-                TriggerAbility::Granted(slot) => {
-                    let grant = &source.granted_abilities()[slot];
-                    if once {
-                        self.state
-                            .turn
-                            .used_trigger_grants
-                            .record(source_object, grant.clock().expect("limited grant clock"));
-                    }
-                    PendingTrigger::new(id, controller, identity, 0).with_grant(grant)
-                }
-            };
+            if once {
+                self.spend_once_each_turn(ability.key(source));
+            }
             let mut trigger = PendingTrigger {
                 triggering_amount: amount,
                 source_lki: source.lki.clone(),
@@ -1263,7 +1225,7 @@ impl Game {
                 remembered,
                 player,
                 attacker,
-                ..pending
+                ..ability.pending(self.next_trigger_id(), source)
             };
             match event {
                 // A counters trigger's "that much" is the number just put.
@@ -1953,13 +1915,9 @@ impl Game {
                     ) else {
                         continue;
                     };
-                    let effects = trigger.effects.effects();
-                    let reads_triggering = effects
-                        .iter()
-                        .any(|effect| effect.reads(ContextRead::TriggeringObject));
-                    let reads_remembered = effects
-                        .iter()
-                        .any(|effect| effect.reads(ContextRead::Remembered));
+                    let program = &trigger.effects.body().program;
+                    let reads_triggering = program.reads(ContextRead::TriggeringObject);
+                    let reads_remembered = program.reads(ContextRead::Remembered);
                     self.collect_occurrences(
                         leaf,
                         event,
@@ -2022,13 +1980,15 @@ impl Game {
         let pending = self.enqueue_inline_trigger(
             trigger.source_identity,
             trigger.controller,
-            trigger.effects.effects().to_vec(),
+            InlineTrigger {
+                event: TriggerEvent::Delayed,
+                body: trigger.effects.body().clone(),
+            },
             context,
         );
         pending.player = player;
         pending.remembered = trigger.remembered.clone();
         pending.x = trigger.x;
-        pending.program = true;
         pending
     }
 
@@ -2049,7 +2009,7 @@ impl Game {
         &mut self,
         source: AbilitySource,
         controller: PlayerId,
-        effects: Vec<Effect>,
+        inline: InlineTrigger,
         context: Option<Target>,
     ) -> &mut PendingTrigger {
         let source_lki = source.reference().and_then(|object| {
@@ -2061,7 +2021,8 @@ impl Game {
         self.state.pending_triggers_mut().push(PendingTrigger {
             source_lki: source_lki.map(Arc::new),
             context,
-            inline_effects: Some(effects),
+            inline: Some(Box::new(inline)),
+            program: true,
             ..PendingTrigger::new(id, controller, source, 0)
         });
         self.state
@@ -2125,19 +2086,7 @@ impl Game {
             }
         }
         for (source, origin) in fired {
-            let id = self.next_trigger_id();
-            let identity = AbilitySource::new(source.object, Some(source.object));
-            let mut trigger = match origin {
-                TriggerAbility::Printed(index) => {
-                    PendingTrigger::new(id, source.controller, identity, index)
-                }
-                TriggerAbility::Granted(slot) => {
-                    // The snapshot retains the same grants, in layer order.
-                    let grant = &source.granted_abilities()[slot];
-                    PendingTrigger::new(id, source.controller, identity, grant.ability_index)
-                        .with_grant(grant)
-                }
-            };
+            let mut trigger = origin.pending(self.next_trigger_id(), &source);
             trigger.source_lki = source.lki;
             self.state.pending_triggers_mut().push(trigger);
         }
@@ -2157,7 +2106,7 @@ impl Game {
         let same = |source_ref: Option<ObjectId>,
                     ability_index: usize,
                     acquired: Option<GrantKey>,
-                    inline: &Option<Vec<Effect>>| {
+                    inline: &Option<Box<InlineTrigger>>| {
             source_ref == Some(source)
                 && match origin {
                     TriggerAbility::Printed(index) => {
@@ -2167,8 +2116,11 @@ impl Game {
                         let grant = &granted[slot];
                         ability_index == grant.ability_index
                             && acquired == grant.acquired
-                            && inline.as_deref().is_some_and(|effects| {
-                                grant.acquired.is_some() || effects == grant.ability.effects()
+                            && inline.as_deref().is_some_and(|inline| {
+                                matches!(inline.event, TriggerEvent::Condition(_))
+                                    && (grant.acquired.is_some()
+                                        || &inline.body.program
+                                            == grant.ability.trigger_rule().program)
                             })
                     }
                 }
@@ -2178,14 +2130,14 @@ impl Game {
                 trigger.source_ref(),
                 trigger.ability_index,
                 trigger.acquired,
-                &trigger.inline_effects,
+                &trigger.inline,
             )
         }) || self.state.stacked_triggers().any(|trigger| {
             same(
                 trigger.source_ref(),
                 trigger.ability_index,
                 trigger.acquired,
-                &trigger.inline_effects,
+                &trigger.inline,
             )
         })
     }
@@ -2203,19 +2155,47 @@ impl Game {
         };
         let object = *object;
         let caster = *caster;
-        let fired: Vec<Vec<Effect>> = self.state[object]
+        let fired: Vec<_> = self.state[object]
             .abilities
             .iter()
-            .filter(|ability| {
-                let Ability::Triggered { condition, .. } = ability;
-                *condition == TriggerCondition::YouCastThis
-                    && self.trigger_condition_functions(object, condition)
+            .enumerate()
+            .filter_map(|(index, ability)| {
+                let Ability::Triggered {
+                    condition,
+                    intervening_if,
+                    ..
+                } = ability;
+                if *condition.leaf() != TriggerCondition::YouCastThis
+                    || !self.trigger_condition_functions(object, condition)
+                {
+                    return None;
+                }
+                let (_, once) = self.match_trigger_wrappers(condition, event, object, caster)?;
+                let key = AbilityKey::printed(object, self.state[object].definition_id, index);
+                if (once
+                    && self
+                        .state
+                        .turn
+                        .ability_triggers_this_turn
+                        .contains_key(&key))
+                    || intervening_if.as_ref().is_some_and(|condition| {
+                        !self.check_intervening_if(condition, caster, object, None)
+                    })
+                {
+                    return None;
+                }
+                Some((index, once.then_some(key)))
             })
-            .map(|ability| ability.effects().to_vec())
             .collect();
         let source = AbilitySource::new(object, self.state.live(object));
-        for effects in fired {
-            self.enqueue_inline_trigger(source, caster, effects, None);
+        for (index, key) in fired {
+            if let Some(key) = key {
+                self.spend_once_each_turn(key);
+            }
+            let id = self.next_trigger_id();
+            self.state
+                .pending_triggers_mut()
+                .push(PendingTrigger::new(id, caster, source, index));
         }
         let Some(spell) = self.spell_on_stack(object) else {
             return;
@@ -2230,9 +2210,9 @@ impl Game {
         let copy_sources: Vec<_> = spell.spent.copy_triggers().flatten().collect();
         for origin in copy_sources {
             self.enqueue_inline_trigger(
-                AbilitySource::new(origin.object, Some(origin.object)),
+                AbilitySource::exact(origin.object),
                 caster,
-                vec![Effect::CopyTriggeringObject],
+                InlineTrigger::new(TriggerEvent::Delayed, vec![Effect::CopyTriggeringObject]),
                 Some(Target::StackSpell(object)),
             );
         }
@@ -2246,7 +2226,10 @@ impl Game {
             self.enqueue_inline_trigger(
                 source,
                 caster,
-                vec![copies],
+                InlineTrigger::new(
+                    TriggerEvent::Condition(TriggerCondition::YouCastThis),
+                    vec![copies],
+                ),
                 Some(Target::StackSpell(object)),
             );
         }
@@ -2284,7 +2267,11 @@ impl Game {
                     else {
                         continue;
                     };
-                    let key = (object, self.state[object].definition_id, ability_index);
+                    let key = AbilityKey::printed(
+                        object,
+                        self.state[object].definition_id,
+                        ability_index,
+                    );
                     let source_present = !matches!(
                         event,
                         GameEvent::CardMoved { object_id, .. } if *object_id == object
@@ -3569,14 +3556,6 @@ impl Game {
                     )
             }
         }
-    }
-}
-
-/// The single chosen mode of a pending trigger once its modes are chosen.
-pub(crate) fn pending_trigger_mode(trigger: &PendingTrigger) -> Option<usize> {
-    match (trigger.chosen_modes.as_slice(), trigger.modes_chosen) {
-        ([mode], true) => Some(*mode),
-        _ => None,
     }
 }
 

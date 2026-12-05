@@ -1,5 +1,6 @@
 use super::*;
 use crate::agent::action::Action;
+use crate::state::ability::{InlineTrigger, TriggerEvent};
 
 fn resolution_env(card: &str, decision_memory: bool) -> Env {
     let mut env = Env::new(42, false, false).with_decision_memory(decision_memory);
@@ -206,10 +207,10 @@ fn cr_608_emperor_crocodile_state_trigger_waits_until_its_ability_finishes() {
         .scenario_force_battlefield(player, "Emperor Crocodile", true)
         .unwrap();
     let source = game.permanent_object(crocodile).unwrap();
-    let Ability::Triggered { effects, .. } = &mut game.state[source].abilities[0];
+    let Ability::Triggered { program, .. } = &mut game.state[source].abilities[0];
     // Keep the printed condition and identity. Scry lets the resolution
     // suspend, and leaves the condition true after the ability finishes.
-    *effects = vec![Effect::Scry { count: 1 }];
+    *program = vec![Effect::Scry { count: 1 }].into();
     game.collect_waiting_triggers();
     game.collect_waiting_triggers();
     assert_eq!(game.state.pending_triggers.len(), 1);
@@ -224,7 +225,7 @@ fn cr_608_emperor_crocodile_state_trigger_waits_until_its_ability_finishes() {
         assert!(matches!(
             game.state.stack_objects.as_slice(),
             [StackObject::TriggeredAbility(trigger)] if trigger.id == id
-                && trigger.source_ref() == Some(source) && trigger.inline_effects.is_none()
+                && trigger.source_ref() == Some(source) && trigger.inline.is_none()
         ));
         game.collect_waiting_triggers();
         assert!(game.state.pending_triggers.is_empty());
@@ -279,11 +280,14 @@ fn cr_608_nested_cast_targets_the_resolving_trigger_before_its_final_step() {
             }),
             known_to,
         }],
-        inline_effects: Some(vec![
-            Effect::MayCast(CastWindow::new(CastFrom::Hand).free()),
-            Effect::Scry { count: 1 },
-            Effect::exile(ObjectSelector::Remembered),
-        ]),
+        inline: Some(Box::new(InlineTrigger::new(
+            TriggerEvent::Delayed,
+            vec![
+                Effect::MayCast(CastWindow::new(CastFrom::Hand).free()),
+                Effect::Scry { count: 1 },
+                Effect::exile(ObjectSelector::Remembered),
+            ],
+        ))),
         ..PendingTrigger::new(
             TriggerId(0),
             player,

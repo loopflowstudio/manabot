@@ -35,6 +35,111 @@ fn ask_text(scene: &Scene) -> &[(u16, i32)] {
 }
 
 #[test]
+fn scene_boiling_rock_rioter_departed_graveyard_target_has_no_live_binding() {
+    use crate::state::player::PlayerConfig;
+    use std::collections::BTreeMap;
+
+    let owner = PlayerId(0);
+    let opponent = PlayerId(1);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new(
+                "owner",
+                BTreeMap::from([("Mountain".into(), 39), ("Boiling Rock Rioter".into(), 1)]),
+            ),
+            PlayerConfig::new(
+                "opponent",
+                BTreeMap::from([("Mountain".into(), 39), ("Gray Ogre".into(), 1)]),
+            ),
+        ],
+        631,
+        false,
+    );
+    game.keep_opening_hands();
+    let rioter = game
+        .scenario_force_battlefield(owner, "Boiling Rock Rioter", true)
+        .unwrap();
+    let ogre = game
+        .state
+        .latest_objects()
+        .find(|(_, object)| object.owner == opponent && object.name == "Gray Ogre")
+        .unwrap()
+        .0;
+    let ogre = game.move_object(ogre, ZoneType::Graveyard);
+    let definition = game.state[ogre].definition_id.0;
+    game.refresh_priority_actions(owner);
+
+    let target = Target::GraveyardCard(ogre);
+    for action in [
+        Action::ActivateAbility {
+            player: owner,
+            permanent: rioter,
+            ability_index: 0,
+        },
+        Action::ChooseTarget {
+            player: owner,
+            target,
+        },
+        Action::SelectCard {
+            player: owner,
+            object: game.permanent_object(rioter).unwrap(),
+        },
+    ] {
+        let space = game.action_space().unwrap();
+        let index = space
+            .actions
+            .iter()
+            .position(|offer| *offer == action)
+            .unwrap_or_else(|| panic!("expected {action:?} in {space:?}"));
+        game.step(index).unwrap();
+    }
+    let [ability] = game.state.stack_objects.as_slice() else {
+        panic!("expected one pending Rioter activation");
+    };
+    assert_eq!(ability.targets(), [target]);
+
+    for zone in [ZoneType::Graveyard, ZoneType::Exile] {
+        if zone == ZoneType::Exile {
+            game.move_object(ogre, zone);
+        }
+        for viewer in [owner, opponent] {
+            game.refresh_priority_actions(viewer);
+            for card_frames in [false, true] {
+                let scene = project_with_offer_limit(&game, usize::MAX, card_frames)
+                    .unwrap()
+                    .admit()
+                    .unwrap();
+                assert_eq!(scene.viewer, viewer);
+                let edges: Vec<_> = answers(&scene, "target")
+                    .filter(|edge| matches!(&scene.nodes[edge.source].data, NodeData::Effect(data) if data.stack_depth == 1))
+                    .collect();
+                let [edge] = edges.as_slice() else {
+                    panic!("expected one target binding for {viewer:?} in {zone:?}, got {edges:?}");
+                };
+                let node = &scene.nodes[edge.target];
+                if zone == ZoneType::Graveyard {
+                    assert_eq!(node.definition, Some(definition));
+                    assert!(
+                        matches!(&node.data, NodeData::Object(data) if data.zone == zone as i32 + 1)
+                    );
+                } else {
+                    assert_eq!(node.definition, None);
+                    assert_eq!(
+                        node.data,
+                        NodeData::Object(ObjectNode {
+                            frame: card_frames.then(CardFrame::default),
+                            ..Default::default()
+                        })
+                    );
+                    assert!(scene.nodes.iter().any(|node| node.definition == Some(definition)
+                        && matches!(&node.data, NodeData::Object(data) if data.zone == zone as i32 + 1)));
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn scene_keeps_the_prepared_designation_on_the_phased_out_source() {
     use crate::state::player::PlayerConfig;
     use std::collections::BTreeMap;

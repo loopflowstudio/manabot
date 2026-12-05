@@ -846,10 +846,11 @@ fn cr_702_ward_counters_an_opponents_triggered_ability() {
             condition: TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::This,
             },
-            effects: vec![Effect::deal_damage(
+            program: vec![Effect::deal_damage(
                 2,
                 ObjectSelector::Target(TargetSpec::creature()),
-            )],
+            )]
+            .into(),
         },
     );
     move_card(&mut s, ogre, ZoneType::Battlefield);
@@ -946,12 +947,13 @@ fn cr_702_24a_cumulative_upkeep_pays_each_hybrid_age_counter() {
             Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                 intervening_if: None,
-                effects: vec![
+                program: vec![
                     Effect::put_counters(ObjectSelector::This, CounterKind::Age, 1),
                     Effect::CumulativeUpkeep {
                         each: ManaCost::parse("{W/U}"),
                     },
-                ],
+                ]
+                .into(),
             },
         );
         set_counters(&mut s, creature, CounterKind::Age, 2);

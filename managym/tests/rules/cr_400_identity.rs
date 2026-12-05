@@ -727,7 +727,7 @@ fn cr_400_7_permanent_spell_and_copy_mint_distinct_appearances() {
         .push(Ability::Triggered {
             condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
             intervening_if: None,
-            effects: vec![Effect::CopyTriggeringObject],
+            program: vec![Effect::CopyTriggeringObject].into(),
         });
     let roster_size = s.game().state.cards.len();
     cast(&mut s, "Gray Ogre");

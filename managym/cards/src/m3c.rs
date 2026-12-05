@@ -36,7 +36,7 @@ fn disa_the_restless() -> CardDefinition {
                         except_from: Some(ZoneType::Battlefield),
                     },
                     intervening_if: None,
-                    effects: vec![Effect::put_onto_battlefield(ObjectSelector::Triggering, false)],
+                    program: vec![Effect::put_onto_battlefield(ObjectSelector::Triggering, false)].into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::DealsCombatDamage {
@@ -45,7 +45,7 @@ fn disa_the_restless() -> CardDefinition {
                         per: Per::Batch,
                     },
                     intervening_if: None,
-                    effects: vec![Effect::create_tokens("token.tarmogoyf", 1)],
+                    program: vec![Effect::create_tokens("token.tarmogoyf", 1)].into(),
                 },
             ],
             text_box: "Whenever a Lhurgoyf permanent card is put into your graveyard from anywhere other than the battlefield, put it onto the battlefield.\nWhenever one or more creatures you control deal combat damage to a player, create a Tarmogoyf token.".into(),

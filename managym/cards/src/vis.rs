@@ -60,9 +60,10 @@ fn man_o_war() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::return_to_hand(ObjectSelector::Target(
+                program: vec![Effect::return_to_hand(ObjectSelector::Target(
                     TargetSpec::creature(),
-                ))],
+                ))]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

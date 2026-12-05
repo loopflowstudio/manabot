@@ -19,7 +19,7 @@ use crate::{
     cards::content_pack::{default_content_pack, DefinitionKind},
     flow::{
         ability_coverage::{
-            has_spell_program, keyword_trigger_slots, AbilityCounts, AbilityKey, AbilityKind,
+            has_spell_program, keyword_trigger_slots, AbilityCounts, AbilityKind, CoverageKey,
         },
         game::{ActivationSource, Game, PendingChoice},
         payment::CostComponent,
@@ -194,7 +194,7 @@ fn seat(
     PlayerConfig::new(label, cards).submit_to_world()
 }
 
-fn start_for(id: CardDefId, followup: Option<(ZoneType, &BTreeSet<AbilityKey>)>) -> Start {
+fn start_for(id: CardDefId, followup: Option<(ZoneType, &BTreeSet<CoverageKey>)>) -> Start {
     let pack = default_content_pack();
     let printed = pack.definition(id).unwrap();
     let target = printed.registry_name();
@@ -246,14 +246,14 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &BTreeSet<AbilityKey>)>)
             .iter()
             .enumerate()
             .filter_map(|(index, ability)| {
-                let result = meld_result(ability.effects())?;
+                let result = meld_result(ability.trigger_rule().program.all_effects())?;
                 wanted
                     .iter()
                     .any(|key| key.0 == result)
-                    .then_some(AbilityKey(id, AbilityKind::Triggered, index))
+                    .then_some(CoverageKey(id, AbilityKind::Triggered, index))
             });
         for key in wanted.iter().copied().chain(meld_triggers) {
-            let AbilityKey(face, kind, index) = key;
+            let CoverageKey(face, kind, index) = key;
             if face == id && kind == AbilityKind::Activated {
                 let ability = &printed.activated_abilities[index];
                 if let Some(LoyaltyCost::Fixed(cost)) = ability.loyalty_cost() {
@@ -501,8 +501,8 @@ fn matches_trigger(
     found
 }
 
-fn printed_triggers(key: AbilityKey) -> Cow<'static, [Ability]> {
-    let AbilityKey(face, kind, index) = key;
+fn printed_triggers(key: CoverageKey) -> Cow<'static, [Ability]> {
+    let CoverageKey(face, kind, index) = key;
     let printed = default_content_pack().definition(face).unwrap();
     match kind {
         AbilityKind::Triggered => Cow::Borrowed(std::slice::from_ref(&printed.abilities[index])),
@@ -527,7 +527,7 @@ fn printed_triggers(key: AbilityKey) -> Cow<'static, [Ability]> {
     }
 }
 
-fn trigger_to_exercise(key: AbilityKey, matches: impl Fn(&TriggerCondition) -> bool) -> bool {
+fn trigger_to_exercise(key: CoverageKey, matches: impl Fn(&TriggerCondition) -> bool) -> bool {
     printed_triggers(key).iter().any(|ability| {
         matches!(ability, Ability::Triggered { condition, .. } if matches_trigger(condition, &matches))
     })
@@ -572,7 +572,7 @@ fn discard_this(condition: &TriggerCondition) -> bool {
     )
 }
 
-fn trigger_requires(key: AbilityKey, matches: impl Fn(&Condition) -> bool) -> bool {
+fn trigger_requires(key: CoverageKey, matches: impl Fn(&Condition) -> bool) -> bool {
     printed_triggers(key).iter().any(|ability| {
         let Ability::Triggered {
             intervening_if: Some(condition),
@@ -587,16 +587,16 @@ fn trigger_requires(key: AbilityKey, matches: impl Fn(&Condition) -> bool) -> bo
     })
 }
 
-fn meld_result(effects: &[Effect]) -> Option<CardDefId> {
-    effects.iter().find_map(|effect| match effect {
+fn meld_result<'a>(mut effects: impl Iterator<Item = &'a Effect>) -> Option<CardDefId> {
+    effects.find_map(|effect| match effect {
         Effect::MeldExiled { result, .. } => default_content_pack().definition_id(result),
-        Effect::OptionalPayment { if_paid, .. } => meld_result(if_paid),
+        Effect::OptionalPayment { if_paid, .. } => meld_result(if_paid.iter()),
         _ => None,
     })
 }
 
-fn followup_origin(front: CardDefId, key: AbilityKey) -> ZoneType {
-    let AbilityKey(face, kind, index) = key;
+fn followup_origin(front: CardDefId, key: CoverageKey) -> ZoneType {
+    let CoverageKey(face, kind, index) = key;
     let pack = default_content_pack();
     let card = pack.definition(front).unwrap();
     let casts_from_graveyard = || {
@@ -713,12 +713,12 @@ fn choose(
     space: &ActionSpace,
     rng: &mut ChaCha8Rng,
     card: CardDefId,
-    wanted: &BTreeSet<AbilityKey>,
+    wanted: &BTreeSet<CoverageKey>,
     followup: Option<ZoneType>,
 ) -> Option<usize> {
     let pack = default_content_pack();
     let coverage = game.ability_coverage.as_ref().expect("coverage game");
-    let unresolved = |key: &AbilityKey| {
+    let unresolved = |key: &CoverageKey| {
         coverage
             .counts
             .get(key)
@@ -835,7 +835,7 @@ fn choose(
                     && active().any(|key| key.0 == back)
             })
         });
-    let wants_main_face = active().any(|AbilityKey(face, kind, index)| match kind {
+    let wants_main_face = active().any(|CoverageKey(face, kind, index)| match kind {
         AbilityKind::Adventure | AbilityKind::Omen => false,
         AbilityKind::Activated => {
             pack.definition(face).unwrap().activated_abilities[index].zone
@@ -1125,15 +1125,15 @@ struct CardRow<'a> {
 }
 
 fn definition_counts(
-    counts: &BTreeMap<AbilityKey, AbilityCounts>,
+    counts: &BTreeMap<CoverageKey, AbilityCounts>,
     id: CardDefId,
-) -> impl Iterator<Item = (&AbilityKey, &AbilityCounts)> {
+) -> impl Iterator<Item = (&CoverageKey, &AbilityCounts)> {
     counts.range(
-        AbilityKey(id, AbilityKind::Spell, 0)..=AbilityKey(id, AbilityKind::Keyword, usize::MAX),
+        CoverageKey(id, AbilityKind::Spell, 0)..=CoverageKey(id, AbilityKind::Keyword, usize::MAX),
     )
 }
 
-fn printed_abilities(id: CardDefId) -> impl Iterator<Item = (AbilityKey, AbilityRating)> {
+fn printed_abilities(id: CardDefId) -> impl Iterator<Item = (CoverageKey, AbilityRating)> {
     let card = default_content_pack().definition(id).unwrap();
     let inset = match &card.inset {
         Some(InsetSpell::Adventure(_)) => Some(AbilityKind::Adventure),
@@ -1166,14 +1166,14 @@ fn printed_abilities(id: CardDefId) -> impl Iterator<Item = (AbilityKey, Ability
                     AbilityKind::Static => card.statics[index].coverage_rating(),
                     _ => AbilityRating::Resolution,
                 };
-                (AbilityKey(id, kind, index), rating)
+                (CoverageKey(id, kind, index), rating)
             })
         })
 }
 
 fn card_row<'a>(
     definition: &'a Definition,
-    counts: &BTreeMap<AbilityKey, AbilityCounts>,
+    counts: &BTreeMap<CoverageKey, AbilityCounts>,
 ) -> Result<CardRow<'a>, String> {
     let abilities: Vec<_> = printed_abilities(definition.id)
         .map(|(key, rating)| {
@@ -1194,8 +1194,8 @@ fn card_row<'a>(
             }
         })
         .collect();
-    if let Some((AbilityKey(_, kind, index), _)) =
-        definition_counts(counts, definition.id).find(|(AbilityKey(_, kind, index), _)| {
+    if let Some((CoverageKey(_, kind, index), _)) =
+        definition_counts(counts, definition.id).find(|(CoverageKey(_, kind, index), _)| {
             !abilities
                 .iter()
                 .any(|row| row.kind == *kind && row.printed_index == *index && row.counts.is_some())
@@ -1306,7 +1306,7 @@ struct Sweep<'a> {
     report_path: &'a Path,
     failure_directory: &'a Path,
     began: Instant,
-    counts: BTreeMap<AbilityKey, AbilityCounts>,
+    counts: BTreeMap<CoverageKey, AbilityCounts>,
     failures: BTreeMap<String, (usize, PathBuf)>,
     completed: BTreeSet<CardDefId>,
     commands: usize,
@@ -1492,7 +1492,7 @@ fn coverage_with(
             .unwrap()
             .abilities
             .iter()
-            .filter_map(|ability| meld_result(ability.effects()));
+            .filter_map(|ability| meld_result(ability.trigger_rule().program.all_effects()));
         let mut wanted: BTreeSet<_> = std::iter::once(id)
             .chain(back)
             .chain(meld)
@@ -1613,7 +1613,7 @@ mod tests {
             } else {
                 id
             };
-            let key = AbilityKey(face, kind, index);
+            let key = CoverageKey(face, kind, index);
             assert_eq!(followup_origin(id, key), origin, "{card}");
             let wanted = BTreeSet::from([key]);
             let start = start_for(id, Some((origin, &wanted)));
@@ -1648,7 +1648,7 @@ mod tests {
     #[test]
     fn coverage_prefers_a_printed_mana_offer_and_counts_the_same_slot() {
         let id = default_content_pack().definition_id("Sol Ring").unwrap();
-        let key = AbilityKey(id, AbilityKind::Mana, 0);
+        let key = CoverageKey(id, AbilityKind::Mana, 0);
         let wanted = BTreeSet::from([key]);
         let mut saw_mana_choice = false;
         let outcome = run_case(
@@ -1688,7 +1688,7 @@ mod tests {
         let id = default_content_pack()
             .definition_id("Chimeric Staff")
             .unwrap();
-        let key = AbilityKey(id, AbilityKind::Activated, 0);
+        let key = CoverageKey(id, AbilityKind::Activated, 0);
         let wanted = BTreeSet::from([key]);
         let outcome = run_case(
             Case::new(
@@ -1717,7 +1717,7 @@ mod tests {
         let id = default_content_pack()
             .definition_id("Lightning Bolt")
             .unwrap();
-        let wanted = BTreeSet::from([AbilityKey(id, AbilityKind::Spell, 0)]);
+        let wanted = BTreeSet::from([CoverageKey(id, AbilityKind::Spell, 0)]);
         let case = Case::new(
             start_for(id, None),
             24301,
@@ -1773,7 +1773,7 @@ mod tests {
         let inventory = inventory(CoverageScope::Cards("jou.banishing_light")).unwrap();
         let definition = &inventory[0];
         let counts = BTreeMap::from([(
-            AbilityKey(definition.id, AbilityKind::Triggered, 100),
+            CoverageKey(definition.id, AbilityKind::Triggered, 100),
             AbilityCounts::default(),
         )]);
         let error = card_row(definition, &counts).err().unwrap();

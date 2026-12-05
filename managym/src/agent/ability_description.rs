@@ -1,6 +1,7 @@
 //! Human descriptions derived from the same ability/effect definitions that resolve.
 //! Offers, public stack inspection and text capture share this projection. It never
 //! evaluates hidden state or predicts an outcome; unbound quantities remain symbolic.
+use crate::state::ability::{TriggerEvent, TriggerProgram, TriggerRuleBody};
 use crate::state::permission::{LeaveStack, PlayCost, PlayDuration};
 
 use crate::cards::content_pack::default_content_pack;
@@ -92,14 +93,14 @@ fn trigger_description(
         &object.name
     };
     let (event, triggering) = match rule.event {
-        Some(condition) => {
+        TriggerEvent::Condition(condition) => {
             let attached = if object.subtypes.iter().any(|subtype| subtype == "Equipment") {
                 "equipped creature"
             } else {
                 "enchanted creature"
             };
             (
-                condition_description(condition, attached),
+                Some(condition_description(condition, attached)),
                 TriggerText {
                     noun: triggering_noun(condition),
                     amount: triggering_amount,
@@ -108,8 +109,8 @@ fn trigger_description(
                 },
             )
         }
-        None => (
-            "delayed ability".into(),
+        event => (
+            matches!(event, TriggerEvent::Delayed).then(|| "delayed ability".into()),
             TriggerText {
                 noun: "permanent",
                 amount: triggering_amount,
@@ -120,8 +121,7 @@ fn trigger_description(
     };
     let intervening = rule
         .intervening_if
-        .map(|condition| format!(", if {}", condition_text_in(triggering, condition)))
-        .unwrap_or_default();
+        .map(|condition| condition_text_in(triggering, condition));
     // A chosen modal trigger reads as the modes it will run (CR 700.2).
     let program = match (rule.modes(), chosen_modes) {
         (Some(_), Some([])) => "no modes chosen".into(),
@@ -133,12 +133,60 @@ fn trigger_description(
             format!(
                 "chosen mode {}: {}",
                 modes.join(", "),
-                effects_description_in(triggering, &rule.effects_for_modes(Some(chosen_modes)))
+                effects_description_in(triggering, &rule.program.selected(chosen_modes))
             )
         }
-        _ => effects_description_in(triggering, rule.effects),
+        _ => trigger_program_description_in(triggering, rule.program),
     };
-    format!("{name} — {event}{intervening}: {program}")
+    match (event, intervening) {
+        (Some(event), Some(if_text)) => format!("{name} — {event}, if {if_text}: {program}"),
+        (Some(event), None) => format!("{name} — {event}: {program}"),
+        (None, Some(if_text)) => format!("{name} — if {if_text}: {program}"),
+        (None, None) => format!("{name} — {program}"),
+    }
+}
+
+pub(super) fn trigger_body_description(body: &TriggerRuleBody) -> String {
+    let triggering = TriggerText::symbolic("permanent");
+    let program = trigger_program_description_in(triggering, &body.program);
+    match &body.intervening_if {
+        Some(condition) => format!("If {}, {program}", condition_text_in(triggering, condition)),
+        None => program,
+    }
+}
+
+fn trigger_program_description_in(triggering: TriggerText, program: &TriggerProgram) -> String {
+    match program {
+        TriggerProgram::Effects(effects) => effects_description_in(triggering, effects),
+        TriggerProgram::Modes(modes) => modes_description(triggering, modes),
+    }
+}
+
+fn modes_description(triggering: TriggerText, rule: &Modes) -> String {
+    let Modes {
+        modes,
+        min,
+        up_to,
+        unchosen,
+    } = rule;
+    format!(
+        "Choose {} — {}",
+        match (min, up_to, unchosen) {
+            (min, Some(EffectValue::Fixed(max)), _) if *min > 0 && *min == *max as usize => {
+                format!("{min}")
+            }
+            (min, Some(value), _) if *min > 0 =>
+                format!("{min} to {}", value_description(triggering, value)),
+            (_, Some(value), _) => format!("up to {}", value_description(triggering, value)),
+            (_, None, true) => "one that hasn't been chosen".into(),
+            (_, None, false) => "one".into(),
+        },
+        modes
+            .iter()
+            .map(|mode| effects_description_in(triggering, mode))
+            .collect::<Vec<_>>()
+            .join("; or ")
+    )
 }
 
 /// What a trigger's event calls its triggering object: a cast's spell, a
@@ -2661,19 +2709,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         ExileLinked { chooser, zone, predicate, up_to, terms, target, .. } => format!("{} {} {} {} from {}; {}", match chooser { LinkedChooser::Controller => "You exile", LinkedChooser::TargetPlayer => "That player exiles" }, if *up_to { "up to one" } else { "a" }, predicate_description(predicate, "card"), match zone { ZoneType::Battlefield => "they control", ZoneType::Hand => "they reveal from hand", _ => "" }, target_description(target), match &terms.cost { PlayCost::WaterbendManaValue => "for as long as you control this, you may cast it during your turn by waterbending {X}, where X is its mana value", _ if terms.flash => "during your turn, you may cast it as though it had flash, spending mana of any type", _ => "while this permanent’s controller meets its condition, they may cast it spending mana of any type" }),
         CumulativeUpkeep { each } => format!("Sacrifice this unless you pay {} for each age counter on it", cost_description(each)),
         MayCast(window) => cast_window_description(triggering, window),
-        TriggerModes(Modes { modes, min, up_to, unchosen }) | Modal(Modes { modes, min, up_to, unchosen }) => format!(
-            "Choose {} — {}",
-            match (min, up_to, unchosen) {
-                (min, Some(EffectValue::Fixed(max)), _) if *min > 0 && *min == *max as usize => {
-                    format!("{min}")
-                }
-                (min, Some(value), _) if *min > 0 => format!("{min} to {}", value_description(triggering, value)),
-                (_, Some(value), _) => format!("up to {}", value_description(triggering, value)),
-                (_, None, true) => "one that hasn't been chosen".into(),
-                (_, None, false) => "one".into(),
-            },
-            modes.iter().map(|mode| effects_description_in(triggering, mode)).collect::<Vec<_>>().join("; or ")
-        ),
+        Modal(modes) => modes_description(triggering, modes),
         Amass { subtype, count: EffectValue::Fixed(count), .. } => format!("Amass {subtype}s {count}"),
         Amass { subtype, count, .. } => format!("Amass {subtype}s X, where X is {}", value_description(triggering, count)),
         ExileMeldPair { partner } => format!("Exile this and {partner}"),
@@ -2755,8 +2791,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 format!("Change the target of {}", target_description(target))
             }
         },
-        WhenYouDo { effects, .. } => format!("When you do: {}", effects_description_in(triggering, effects)),
-        CreateDelayedTrigger { event, frequency, expiry, remember, x, effects } => format!(
+        WhenYouDo { program, .. } => format!("When you do: {}", trigger_program_description_in(triggering, program)),
+        CreateDelayedTrigger { event, frequency, expiry, remember, x, program } => format!(
             "{}{}{}{}{} ({}), {}",
             remember.as_ref().map_or_else(String::new, |what| format!("Remember {}. ", selector_description(triggering, what))),
             x.as_ref().map_or_else(String::new, |x| format!("X is {}. ", value_description(triggering, x))),
@@ -2777,7 +2813,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 DelayedExpiry::Never => "",
             },
             match frequency { DelayedFrequency::Once => "once", DelayedFrequency::EachMatch => "each time" },
-            effects_description_in(triggering, effects)
+            trigger_program_description_in(triggering, program)
         ),
         ForPlayer { player, effects } => format!(
             "{} does this: {}",
@@ -3070,7 +3106,7 @@ fn continuous_description_in(
             let Ability::Triggered {
                 condition,
                 intervening_if,
-                effects,
+                program,
             } = ability.as_ref();
             // The granted ability names its own triggering object.
             let triggering = TriggerText::symbolic(triggering_noun(condition));
@@ -3081,7 +3117,7 @@ fn continuous_description_in(
             format!(
                 "{subject} gains ‘{}{intervening}, {}’{until}",
                 condition_description(condition, "attached creature"),
-                effects_description_in(triggering, effects)
+                trigger_program_description_in(triggering, program)
             )
         }
         Modification::GrantStatic(ability) => {
@@ -3831,7 +3867,7 @@ mod tests {
         let grant = Ability::Triggered {
             condition: TriggerCondition::dies(TriggerSubject::This),
             intervening_if: None,
-            effects: vec![Effect::return_to_hand(ObjectSelector::Triggering)],
+            program: vec![Effect::return_to_hand(ObjectSelector::Triggering)].into(),
         };
         let object = crate::state::card::PrintedCharacteristics {
             name: "Probe".into(),
@@ -3843,14 +3879,15 @@ mod tests {
                     targets: SpellTargetFilter::Any,
                 },
                 intervening_if: None,
-                effects: vec![
+                program: vec![
                     Effect::exile(ObjectSelector::Triggering),
                     Effect::ApplyContinuous {
                         affected: ObjectSelector::Target(TargetSpec::creature_you_control()),
                         modification: Modification::GrantTriggered(Box::new(grant)),
                         duration: EffectDuration::EndOfTurn,
                     },
-                ],
+                ]
+                .into(),
             }],
             ..Default::default()
         };

@@ -6,7 +6,7 @@ use super::{
 use crate::{
     cards::tokens::{name_value, TokenKind},
     flow::{
-        decision::{Decision, EffectFrame, FrameCompletion, ResolutionRef, ResolutionTarget},
+        decision::{Decision, EffectFrame, FrameCompletion, ResolutionTarget},
         event::GameEvent,
     },
     state::{
@@ -24,15 +24,8 @@ fn uses_target(effects: &[Effect]) -> bool {
 impl Projection<'_> {
     /// A cast or replacement can own the prompt while the ability resolves.
     pub(super) fn link_resolving_ability(&mut self, holder: usize) {
-        for part in self.game.resolution_continuation() {
-            let ResolutionRef::Frame(EffectFrame {
-                completion: FrameCompletion::Ability(id),
-                ..
-            }) = part
-            else {
-                continue;
-            };
-            if let Some(&ability) = self.targets.get(&Target::StackAbility(*id)) {
+        for id in self.game.resolving_abilities() {
+            if let Some(&ability) = self.targets.get(&Target::StackAbility(id)) {
                 self.edge(holder, ability, answer(AnswerLabel::Ability));
             }
         }

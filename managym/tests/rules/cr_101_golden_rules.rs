@@ -34,7 +34,7 @@ fn cr_101_4_each_player_chooses_before_either_sacrifice() {
                     CardPredicate::creature(),
                 )),
                 intervening_if: None,
-                effects: vec![Effect::gain_life(1)],
+                program: vec![Effect::gain_life(1)].into(),
             },
         );
     }

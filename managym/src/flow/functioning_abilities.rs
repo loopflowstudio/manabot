@@ -601,7 +601,7 @@ mod tests {
                 nth: None,
             },
             intervening_if: None,
-            effects: vec![Effect::gain_life(1)],
+            program: vec![Effect::gain_life(1)].into(),
         }];
         game.state[object].replacement_effects = vec![ReplacementEffect::ModifyDamage {
             source: DamageSource::any(Actor::You),
@@ -750,7 +750,7 @@ mod tests {
                 kind: crate::state::permanent::CounterKind::Ice,
             },
             intervening_if: None,
-            effects: vec![Effect::draw_cards(1.into())],
+            program: vec![Effect::draw_cards(1.into())].into(),
         }];
         game.collect_waiting_triggers();
         game.collect_waiting_triggers();
@@ -760,7 +760,7 @@ mod tests {
         assert_eq!(trigger.source_ref(), Some(emblem));
         assert_eq!(trigger.controller, controller);
         assert_eq!(trigger.ability_index, 0);
-        assert!(trigger.source_lki.is_none() && trigger.inline_effects.is_none());
+        assert!(trigger.source_lki.is_none() && trigger.inline.is_none());
     }
 
     #[test]
@@ -862,7 +862,7 @@ mod tests {
         game.state[gy_bf_obj].abilities = vec![Ability::Triggered {
             condition: gy_trigger.clone(),
             intervening_if: None,
-            effects: vec![Effect::gain_life(1)],
+            program: vec![Effect::gain_life(1)].into(),
         }];
         assert!(!game.trigger_condition_functions(gy_bf_obj, &gy_trigger));
         game.draw_cards(PlayerId(0), 1);
@@ -876,7 +876,7 @@ mod tests {
         game.state[gy_obj].abilities = vec![Ability::Triggered {
             condition: gy_trigger.clone(),
             intervening_if: None,
-            effects: vec![Effect::gain_life(1)],
+            program: vec![Effect::gain_life(1)].into(),
         }];
         assert!(game.trigger_condition_functions(gy_obj, &gy_trigger));
         game.draw_cards(PlayerId(0), 1);
@@ -963,10 +963,11 @@ mod tests {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::MayCast(CastWindow {
+                program: vec![Effect::MayCast(CastWindow {
                     predicate: CardPredicate::creature(),
                     ..CastWindow::new(CastFrom::ExiledWithSource)
-                })],
+                })]
+                .into(),
             })),
             EffectDuration::Indefinite,
         );
