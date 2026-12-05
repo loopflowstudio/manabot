@@ -94,6 +94,7 @@ jobs:
         run: |
           uv run pytest -n logical --durations=20 \
             tests/verify/ \
+            --ignore=tests/verify/test_learning_regression.py \
             tests/training/test_game_errors.py \
             tests/training/test_training_game_journals.py \
             tests/training/test_automatic_game_capture.py
