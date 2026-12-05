@@ -1,6 +1,8 @@
 """Exercise the internal search protocol through Etude's real match path."""
 
 from collections.abc import Iterator
+from dataclasses import replace
+import json
 from pathlib import Path
 import sys
 from time import perf_counter
@@ -17,6 +19,7 @@ from manabot.env.match import Match as EngineMatch
 from manabot.eval import search_benchmark as search
 from manabot.eval.agents import resident_policies
 from manabot.policy.game_input import require_search_space
+from manabot.sim.matchup import DeckMatchup
 import managym
 from managym.decision import DecisionFrame
 from managym.recording import read_record
@@ -74,7 +77,7 @@ def test_discovery_runs_registered_chooser_in_etude_worker(
 
     store = tmp_path / "track"
     with evaluating(
-        job.tournament, experiment=state.experiment, directory=store
+        job.tournament, experiment=state.experiment, directory=store, run="held-chooser"
     ) as run:
         failed_leg = next(
             match for match in run.matches if match.config["seed"] == 41093
@@ -94,7 +97,13 @@ def test_discovery_runs_registered_chooser_in_etude_worker(
     assert outcome.played == 1
 
     with statsdb(state.experiment, store) as db:
-        complete, incomplete = search.search_results(db, job)
+        from etude.eval.records import TournamentRun
+
+        (held,) = store.rglob("tournament.json")
+        result = search.search_results(
+            db, "held-chooser", TournamentRun.model_validate_json(held.read_bytes())
+        )
+        complete, incomplete = result.deals
         assert complete.seed == 41092 and complete.missing is None
         assert incomplete.seed == 41093 and incomplete.score is None
         assert incomplete.missing == "incomplete replay or timing rows"
@@ -120,16 +129,15 @@ def test_discovery_runs_registered_chooser_in_etude_worker(
                 assert len(decision.observation.action_space.actions) > 1
             assert replay.stop is not None and replay.stop.status == "complete"
 
-    stage = search_ladder.Stage(
-        comparisons=(
-            search_ladder.Comparison(
-                name="custom",
-                candidate=search.SearchArm(algorithm="custom", budget=2),
-                target_seconds=5,
-            ),
-        )
-    )
-    report = search_ladder.render_results(stage, [(complete, incomplete)])
+    with monkeypatch.context() as edit:
+        edit.setattr(Path, "read_bytes", edit_chooser)
+        report = search_ladder.summarize(state.experiment, "held-chooser", store)
+        assert "held-chooser" in report
+    labeled = search_ladder.MeasuredComparison("custom", result, target=5)
+    report = search_ladder.render_results("fixture", [labeled])
+    assert "torch cpu float32" in report and "/used_columns" in report
+    assert "Peak RSS / CUDA reserved" in report
+    assert complete.work is not None and complete.work.commands > 0
     assert "1/2" in report and "missed" in report and "95% CI" in report
     assert "41093: incomplete replay or timing rows" in report
     proposal = search.calibrate_budget(
@@ -264,38 +272,215 @@ def test_colab_screen_declares_cuda_with_pinned_precision(
 def test_ladder_cli_preserves_etude_bucket_uri(
     arguments: tuple[str, ...], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from etude.eval import query
-
     source = "r2://manabot/jobs/search_ladder"
 
-    def open_statsdb(experiment: str, store: str) -> None:
-        assert experiment == search_ladder.EXPERIMENT
-        assert store == source
+    def open_store(uri: str) -> None:
+        assert uri == source
         raise FileNotFoundError("no delivery yet")
 
-    monkeypatch.setattr(query, "statsdb", open_statsdb)
-    monkeypatch.setattr(sys, "argv", ["search_ladder", *arguments, "--input", source])
+    monkeypatch.setattr(search_ladder, "storage_from_uri", open_store)
+    monkeypatch.setattr(
+        sys, "argv", ["search_ladder", *arguments, "--run", "held", "--input", source]
+    )
     with pytest.raises(FileNotFoundError, match="no delivery yet"):
         search_ladder.main()
 
 
-def test_score_pairs_only_on_shared_complete_deals_and_reports_duel_ratio() -> None:
-    first = [search.DealResult(7, score=0.75), search.DealResult(8, score=0.25)]
-    second = [search.DealResult(8, score=0.50), search.DealResult(9, score=0.75)]
-    delta = search.score_interval(first, second)
-    assert delta is not None and delta.mean == delta.lower == delta.upper == -0.25
-    duel = search_ladder.Stage(
-        panel="confirm",
-        comparisons=(
-            search_ladder.Comparison(
-                name="duel",
-                candidate=search_ladder.TREE,
-                opponent=search_ladder.FLAT,
-                target_seconds=0.50,
-            ),
+def measured(
+    label: str,
+    deals: tuple[search.DealResult, ...],
+    *,
+    candidate: search.SearchArm = search_ladder.FLAT,
+    opponent: search.SearchArm | None = search.RAW,
+    target: float | None = None,
+) -> search_ladder.MeasuredComparison:
+    from etude.eval.records import Environment
+
+    return search_ladder.MeasuredComparison(
+        label,
+        search.SearchRun(
+            name=label,
+            pass_id=label,
+            candidate=candidate,
+            opponent=opponent,
+            checkpoint=search_ladder.W64_DEPLOYMENT.checkpoint,
+            environment=Environment(name="search-fixture", files="0" * 64),
+            deals=deals,
+        ),
+        target,
+    )
+
+
+def test_report_pairs_only_shared_complete_deals() -> None:
+    low = measured(
+        "low",
+        (
+            search.DealResult(1, score=0, times=((0.50,), (0.01,))),
+            search.DealResult(2, score=0.5, times=((0.50,), (0.01,))),
+            search.DealResult(3, missing="timeout"),
         ),
     )
-    report = search_ladder.render_results(
-        duel, [[search.DealResult(7, score=0.75, times=((0.57,), (0.50,)))]]
+    high = measured(
+        "high",
+        (
+            search.DealResult(1, missing="timeout"),
+            search.DealResult(2, score=0.5, times=((0.57,), (0.01,))),
+            search.DealResult(3, score=1, times=((0.57,), (0.01,))),
+        ),
     )
+    text = search_ladder.render_results("fixture", [low, high])
+    assert "| high − low | +0.0 pp [+0.0, +0.0] (1/3) preliminary |" in text
+    assert "| +50.0 pp [+0.0, +100.0] (2/3) |" in text
+    assert "2/3 preliminary" in text
+
+
+def test_report_includes_missed_target_and_duel_ratio() -> None:
+    duel = measured(
+        "duel",
+        (search.DealResult(7, score=0.75, times=((0.57,), (0.50,))),),
+        candidate=search_ladder.TREE,
+        opponent=search_ladder.FLAT,
+        target=0.50,
+    )
+    report = search_ladder.render_results("fixture", [duel])
     assert "1.14×" in report and "missed" in report
+
+
+@pytest.mark.parametrize("positions", [(192,), tuple(range(272, 288))])
+def test_calibration_rejects_partial_or_wrong_screen(
+    positions: tuple[int, ...], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    deals = tuple(
+        search.DealResult(40900 + i, score=0.5, pools=(2 * i, 2 * i + 1))
+        for i in positions
+    )
+
+    def held(*args: object) -> tuple[list[search_ladder.MeasuredComparison], list[str]]:
+        return [measured("flat", deals)], []
+
+    monkeypatch.setattr(search_ladder, "held_comparisons", held)
+    with pytest.raises(ValueError, match="exact screen membership"):
+        search_ladder.calibrate("test", [("held", None)], tmp_path, "flat", 0.5)
+
+
+def test_calibration_uses_observed_budgets_on_exact_screen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    raw = tuple(
+        search.DealResult(
+            40900 + i, score=0.5, pools=(2 * i, 2 * i + 1), times=((0.02,), (0.02,))
+        )
+        for i in search.SCREEN
+    )
+    flat = tuple(replace(deal, times=((0.49,), (0.02,))) for deal in raw)
+
+    def held(*args: object) -> tuple[list[search_ladder.MeasuredComparison], list[str]]:
+        return [
+            measured("raw", raw, candidate=search.RAW),
+            measured("flat", flat, candidate=search_ladder.FLAT),
+        ], []
+
+    monkeypatch.setattr(search_ladder, "held_comparisons", held)
+    result = json.loads(
+        search_ladder.calibrate("test", [("held", None)], tmp_path, "flat", 0.5)
+    )
+    assert result["closest_budget"] == 32
+    assert result["closest_mean_seconds"] == pytest.approx(0.49)
+    assert result["next_budget"] is None
+
+
+def test_probe_and_reserve_have_explicit_deal_indices() -> None:
+    stage = search_ladder.INITIAL.model_copy(update={"pass_id": "probe", "deals": 1})
+    reserve = stage.model_copy(
+        update={
+            "panel": "confirm",
+            "pass_id": "reserve",
+            "deals": None,
+            "positions": (272, 435),
+        }
+    )
+    for selected, positions in ((stage, (192,)), (reserve, (272, 435))):
+        for job in search_ladder.jobs_for(selected):
+            assert job.tournament is not None
+            deals = [
+                search.SearchDeal.model_validate(match.config)
+                for seating in job.tournament.seatings
+                for match in seating.matches()
+            ]
+            assert [deal.first // 2 for deal in deals] == list(positions)
+            assert all(
+                deal.pass_id.startswith(selected.pass_id + "-") for deal in deals
+            )
+
+
+def test_search_retains_same_native_prefix_in_root_and_simulation(
+    checkpoint: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from experiments.eval_throughput import checkpoint_ref
+
+    resident = resident_policies("cpu").forward(
+        checkpoint_ref(checkpoint, "fixture"), "float32"
+    )
+    cap = 2
+    layout = managym.ObservationLayout(limits=managym.ObservationLimits(actions=cap))
+    lands = managym.Deck(
+        {name: 8 for name in ("Island", "Mountain", "Plains", "Swamp", "Forest")}
+    )
+    matchup = DeckMatchup(
+        population_sha256="0" * 64,
+        entries=("a", "b"),
+        lists=(lands, lands),
+        decklists="open",
+    )
+    env = managym.Env(seed=11)
+    env.reset(EngineMatch(matchup.match()).to_rust())
+    env.step(0)
+    obs, *_ = env.step(0)
+    frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
+    assert len(frame.offers) > cap
+    prior, _ = search.predict_root(resident.active, layout, obs, "first-legal")
+    ctx = search.decision_context(
+        env,
+        frame,
+        resident.active,
+        layout,
+        prior,
+        37,
+        perf_counter() + 10,
+        "first-legal",
+    )
+    assert ctx.offers == frame.offers[:cap]
+    assert prior.shape == (cap,)
+    (world,) = ctx.draw_worlds(1)
+    for action in range(cap):
+        branch = world.snapshot.restore(managym.RestoreOptions._rollout())
+        branch.step(action)
+        assert branch.action_count() > cap
+
+    # Compare native packed actions on both algorithms' first interior ply.
+    forwards = []
+    forward = search.DecisionContext.forward
+
+    def trace(
+        self: search.DecisionContext, batch: managym.ObservationBatch
+    ) -> tuple[np.ndarray, np.ndarray]:
+        assert all(count <= cap for count in batch.action_counts)
+        forwards.append((batch.action_counts, batch.tables()["actions"]))
+        return forward(self, batch)
+
+    monkeypatch.setattr(search.DecisionContext, "forward", trace)
+    flat = search.flat_mirror_choice(
+        ctx, search.SearchArm(algorithm="flat_mirror", budget=2, params={"depth": 2})
+    )
+    flat_first = forwards[0]
+    forwards.clear()
+    tree = search.mirror_tree_choice(
+        ctx,
+        search.SearchArm(
+            algorithm="mirror_tree", budget=6, params={"depth": 2, "worlds": 1}
+        ),
+    )
+    assert flat_first == forwards[0]
+    assert flat_first[0] == [cap, cap]
+    assert flat.truncated_decisions >= 2 and tree.truncated_decisions >= 2
+    assert 0 <= flat.action < cap and 0 <= tree.action < cap

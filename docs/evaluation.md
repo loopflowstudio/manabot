@@ -765,9 +765,10 @@ def choose_top2_flat(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
     root = Root.from_physical_worlds(ctx.actor, worlds, order.tolist())
     (result,) = rollout_values(
         [root],
-        lambda batch: ctx.evaluator.forward(ctx.evaluator.prepare(batch)),
+        ctx.forward,
         ctx.layout,
         depth=int(arm.params.get("depth", 12)),
+        action_overflow=ctx.action_overflow,
         check=ctx.check_deadline,
     )
     q = np.full_like(ctx.prior, np.nan)
@@ -782,6 +783,7 @@ def choose_top2_flat(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
         root_branches=int(result.commands.size),
         commands=int(result.commands.sum()),
         mean_leaf_ply=float(result.commands.mean()),
+        truncated_decisions=result.truncated_decisions,
     )
 
 
@@ -821,7 +823,8 @@ tables:
 
 ```bash
 uv run --extra artifacts python -m experiments.search_ladder smoke --deals 1
-uv run --extra evaluation python -m experiments.search_ladder summarize --input .runs/search-ladder
+uv run --extra evaluation python -m experiments.search_ladder summarize \
+  --input .runs/search-ladder --run <held-run>
 ```
 
 `smoke` writes a small CPU checkpoint locally and plays all four replay-verified
@@ -835,56 +838,60 @@ flat_mirror  4/4   4/4       0.142   0.310  31.2%  8.4         198.5      112
 mirror_tree  4/4   4/4       0.488   0.574  0.0%   2.6         164.0      128 (in-band)
 ```
 
-Etude reads the initial w64 screen by default. For a new measurement, set
-`MANABOT_SEARCH_STAGE` to a JSON file selecting `deployment`, `panel`,
-`pass_id`, `workers`, and `comparisons`. Each comparison has a `name`, a
-`candidate` search arm, an `opponent` search arm (default raw, `null` for the
-trophy heuristic), and optional `target_seconds`. Keep the stage file for
-retries and pass it to `summarize --stage` to read the same schedule.
+Etude reads the initial w64 screen by default. Set `MANABOT_SEARCH_STAGE`
+to a JSON file selecting `deployment`, `panel`, `pass_id`, `workers`, and
+`comparisons`. Each comparison has a `name`, a `candidate` search arm, an
+`opponent` (default raw, `null` for the trophy heuristic), and optional
+`target_seconds`. Use `positions` for explicit deal indices, or `deals` to
+take a prefix of the panel. A one-deal probe uses its own `pass_id` and
+`"deals": 1`. Use `"panel": "confirm"` with explicit reserve indices to
+schedule a fresh promotion panel.
 
-After a full screen has arrived, `calibrate` reads the same Etude store and
-prints the closest measured integer and the next proposal for one comparison.
-Omit `--stage` to read the built-in initial screen. For several passes,
-repeat `--stage` in measurement order and use `--stage initial` for the
-built-in screen. A null
-`next_budget` freezes the closest measured budget for a confirmation stage.
-Both `calibrate` and `summarize` accept a local Etude runs directory or a
-bucket URI such as `r2://manabot/jobs/search_ladder` for delivered runs.
+`summarize` reads the stored tournament and its deliveries. Give it an
+individual tournament run or a grouped launch ID, and use `--experiment`
+for a chooser in another experiment. A stage file supplies display labels
+and calibration targets. It cannot replace the recorded match keys,
+checkpoint, or environment. The current checkout need not match the worker's
+scoring revision.
 
 ```bash
+uv run --extra evaluation python -m experiments.search_ladder summarize \
+  --experiment top2_flat --input .runs/top2-flat --run <held-run>
 uv run --extra evaluation python -m experiments.search_ladder calibrate \
-  --input .runs/search-ladder --comparison flat --target 0.5
+  --input .runs/search-ladder --run <held-screen> --stage screen.json \
+  --comparison flat --target 0.5
 ```
 
-`summarize` starts from the declared schedule, attaches the latest delivery per
-environment and match, flags missing or incomplete deals with their reason, and
-prints paired whole-deal bootstrap 95% confidence intervals, target-latency
-compliance, and the in-duel candidate/incumbent latency ratio:
+Both commands accept a local Etude directory or a bucket URI such as
+`r2://manabot/jobs/search_ladder`. Calibration requires all 16 replayed
+screen deals and rejects probe, confirmation and reserve panels. Repeat
+`--run` in measurement order for several budget passes. If providing stage
+files, give one per run or use `--stage initial` for the built-in stage.
+Without stage files, use the recorded pass ID or algorithm as the comparison.
+A null `next_budget` freezes the closest measured budget for confirmation.
 
-```text
-Deployment: w64 (fp32, Colab L4) — confirm panel 208..271 (64 deals, 256 legs)
-arm          target_s  budget  mean_s  p95_s  compliance  deals  vs_raw (95% CI)
-raw          -         -       0.004   0.007  -           64/64  50.0%  -
-flat_mirror  0.10      24      0.098   0.119  ok          64/64  58.2% [52.4%, 64.0%]
-flat_mirror  0.50      128     0.491   0.588  ok          64/64  63.7% [58.1%, 69.2%]
-flat_mirror  2.00      512     1.940   2.310  ok          64/64  66.4% [60.8%, 71.9%]
-mirror_tree  0.50      128     0.562   0.690  missed      64/64  61.3% [55.6%, 67.0%]
-
-Matched-time duel (0.50 s): mirror_tree vs flat_mirror
-deals: 64/64 complete  score: 47.7% [42.0%, 53.4%]  latency_ratio: 1.14x (cand/inc)
-```
+The report shows scores and signed differences with whole-deal 95% intervals,
+paired and scheduled deal counts, latency and target compliance, and the
+candidate/incumbent time ratio in a search duel. Direct differences use both
+seats in the same games. Rung differences use only shared completed deals
+against the same opponent. Work diagnostics include depth, leaf ply, root
+branches, Commands, skips, offer cutoffs, observed job throughput, peak memory,
+and the execution actually reported by the worker.
 
 ### Contract, calibration, and deal panels
 
 - **Chooser boundary and determinism.** `DecisionContext` exposes the resident
   `Evaluator` (`prepare`, `forward`), `layout`, acting seat `actor`, root
-  viewer `prior`, legal `offers` in order, decision `seed`, `deadline`,
+  viewer `prior`, retained native `offers` in order, checkpoint
+  `action_overflow`, decision `seed`, `deadline`,
   `check_deadline()`, and lazy `draw_worlds(n)` backed by seeded
   clone-and-determinize (`physical_search_worlds`). The harness owns the
   per-decision clock, the seeded action convention, the live `Env` step, and
   Command replay. Two live games that differ only in hidden information present
   equivalent `DecisionContext` inputs and produce the same choice for a fixed
-  seed and world draw.
+  seed and world draw. The ladder checkpoints use the first 64 native offers
+  at the root and at every simulated ply. Live Commands keep the native offer
+  IDs. Search work records how many root and simulated decisions hit that cap.
 - **Built-in choosers and strength anchor.** `BUILT_IN_CHOOSERS` provides
   `raw` (samples the base policy prior), `flat_mirror` (extracted incumbent
   from `flat_choice`: 1% root probability gate, skip choice, shared world
@@ -926,8 +933,8 @@ deals: 64/64 complete  score: 47.7% [42.0%, 53.4%]  latency_ratio: 1.14x (cand/i
   `272..435` for promotion.
 - **Records, pairing, and uncertainty.** Decision latency rows, four terminal
   play receipts, and Command records live under one Etude match. `summarize`
-  reads the declared schedule, attaches the latest delivery per environment and
-  match, lists every missing or partial deal with its reason, and excludes any
+  reads the held schedule and its own deliveries in the recorded environment,
+  lists every missing or partial deal with its reason, and excludes any
   incomplete four-leg block from estimates. Arms pair by common deal key, and
   95% confidence intervals use a paired whole-deal bootstrap (2,000 resamples,
   seed `738`, shared resample indices across arms) over per-deal duel scores or

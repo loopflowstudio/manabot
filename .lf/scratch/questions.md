@@ -233,22 +233,10 @@ Settled design lives in the plan's "Design" section. Open for ship-review:
   main's device selector and resident cache after removal of
   `policies_for_match`. Read frozen Colab deliveries at their scoring revision.
 
-- **Readback after sync (reversible).** Use the scoring commit's archived Python
-  sources and Etude's recorded catalog digest for read-only analysis. Match all
-  16 keys in each of the six stored tournaments before accepting any timing.
-  The current checkout's native extension is only imported, never run on the
-  frozen deals. From the Task checkout:
-
-  ```sh
-  task_root=$PWD
-  scoring_source="$task_root/.cache/search-ladder/source-2d3a0973f2"
-  mkdir -p "$scoring_source"
-  git archive 2d3a0973f2ecb30a7295d10b5f3960f92609cfbc | tar -xf - -C "$scoring_source"
-  ln -sf "$task_root"/managym/_managym.*.so "$scoring_source/managym/"
-  cd "$scoring_source"
-  doppler run -p manabot -c prd -- uv run --no-sync --project "$task_root" \
-    python - < "$task_root/.lf/scratch/search-ladder/read-screens.py"
-  ```
+- **Held readback.** Read the grouped launch ID or a member run directly from
+  Etude's tournament records. A stage file labels held runs and flags unheld
+  arms. It never regenerates a match key. Both old Colab IDs reopen all 96
+  original Dynamo failures from the synced checkout without a source archive.
 
 - **After the failed screens.** Keep compilation and the declared compact CUDA
   layout on both widths. Fix the input that Dynamo guarded in inference mode.
@@ -266,3 +254,16 @@ Settled design lives in the plan's "Design" section. Open for ship-review:
   review pages, decisions and tour at the shared scratch paths. MTG-227's
   scratch versions remain in the incoming parent. Take main's engine,
   conformance receipts and FRA/VOW curriculum unchanged.
+
+- **Probe placement (reversible).** Use the initial 32-command flat and
+  128-command tree budgets, only deal 192 per comparison. Reserve at most
+  0.5 h / USD 0.40 per comparison before considering any screen. The observed
+  job window starts with the first recorded match callback and ends at the
+  last recorded delivery. Launcher allocation time and slot occupancy remain
+  separate cost-sizing observations.
+
+- **Cutoff accounting (reversible).** Use the native fixed-layout root encoder.
+  The convenience encoder widens before applying overflow, which the two-offer
+  fixture exposed. On simulated rows, inspect the native frame only when
+  the encoded row reaches the cap. This counts actual omissions without adding
+  a native binding or decoding frames on ordinary plies.

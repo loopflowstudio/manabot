@@ -7,7 +7,7 @@ for a deliberate remeasurement.
 
 import argparse
 from collections.abc import Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from decimal import Decimal
 import json
 from math import isfinite
@@ -17,10 +17,12 @@ from tempfile import TemporaryDirectory
 from typing import Literal
 
 from etude.checkpoints import CheckpointRef
-from etude.eval.records import Match
+from etude.eval.records import Match, TournamentRun
 from etude.eval.result import Result
 from etude.jobs import EvalJob, ExperimentState
 from etude.records import ArtifactRef
+from etude.run import RunListing
+from etude.storage import storage_from_uri
 from pydantic import Field
 
 from manabot.eval.agents import resident_policies
@@ -37,6 +39,7 @@ from manabot.eval.search_benchmark import (
     SearchChoice,
     SearchDeal,
     SearchDeployment,
+    SearchRun,
     Timing,
     calibrate_budget,
     play_search_match,
@@ -46,6 +49,7 @@ from manabot.eval.search_benchmark import (
     search_eval_jobs,
     search_results,
 )
+from manabot.eval.tla_trophy_deals import held_out_deal
 from manabot.infra.identity import StrictModel
 from manabot.sim.matchup import DeckMatchup
 import managym
@@ -106,6 +110,7 @@ class Stage(StrictModel):
     pass_id: str = Field(default="initial", pattern=r"^[a-z0-9-]+$")
     workers: int = Field(default=1, gt=0)
     deals: int | None = Field(default=None, gt=0)
+    positions: tuple[int, ...] | None = Field(default=None, min_length=1)
     comparisons: tuple[Comparison, ...] = Field(min_length=1)
     max_hours_per_job: float = Field(default=1, gt=0, allow_inf_nan=False)
     max_usd_per_job: Decimal | None = Field(default=None, gt=0)
@@ -128,19 +133,19 @@ def play(match: Match[SearchDeal]) -> Result:
     return play_search_match(match)
 
 
+def stage_positions(stage: Stage) -> Sequence[int]:
+    defaults = SCREEN if stage.panel == "screen" else CONFIRM
+    positions = defaults if stage.positions is None else stage.positions
+    if stage.deals is not None and stage.deals > len(positions):
+        raise ValueError(f"{stage.panel} has {len(positions)} deals")
+    return positions[: stage.deals]
+
+
 def jobs_for(stage: Stage) -> list[EvalJob]:
     from experiments.search_ladder import play as canonical_play
 
     deployment = replace(DEPLOYMENTS[stage.deployment], workers=stage.workers)
-    panel = SCREEN if stage.panel == "screen" else CONFIRM
-    if stage.deals is not None and stage.deals > len(panel):
-        raise ValueError(f"{stage.panel} has {len(panel)} deals")
-    if (
-        stage.panel == "screen"
-        and stage.deals is not None
-        and stage.deals != len(panel)
-    ):
-        raise ValueError("calibration needs the complete screen panel")
+    positions = stage_positions(stage)
     if len({comparison.name for comparison in stage.comparisons}) != len(
         stage.comparisons
     ):
@@ -162,7 +167,7 @@ def jobs_for(stage: Stage) -> list[EvalJob]:
             panel=stage.panel,
             opponent=comparison.opponent,
             pass_id=f"{stage.pass_id}-{comparison.name}",
-            positions=panel[: stage.deals],
+            positions=positions,
             max_hours=stage.max_hours_per_job,
             max_usd=stage.max_usd_per_job,
         )
@@ -174,136 +179,349 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     return jobs_for(read_stage(Path(path) if path else None))
 
 
-def render_results(stage: Stage, results: Sequence[Sequence[DealResult]]) -> str:
-    precision = DEPLOYMENTS[stage.deployment].precision
-    panel = SCREEN if stage.panel == "screen" else CONFIRM
-    preliminary = (
-        " (preliminary)"
-        if stage.panel == "confirm"
-        and stage.deals is not None
-        and stage.deals < len(panel)
-        else ""
+@dataclass(frozen=True)
+class MeasuredComparison:
+    label: str
+    run: SearchRun
+    target: float | None = None
+
+
+def held_comparisons(
+    listing: RunListing,
+    experiment: str,
+    run: str,
+    stage: Stage | None,
+) -> tuple[list[MeasuredComparison], list[str]]:
+    from etude.eval.query import statsdb
+
+    folders: dict[str, str] = {}
+    for folder in listing.folders.get(run, ()):
+        declaration = listing.declaration(folder)
+        if declaration is None or declaration.experiment != experiment:
+            continue
+        prefixes = (
+            [folder]
+            if declaration.members is None
+            else [folder + member + "/" for member in declaration.members]
+        )
+        for prefix in prefixes:
+            key = prefix + "tournament.json"
+            if key in listing.objects:
+                folders.setdefault(prefix.rstrip("/").rsplit("/", 1)[-1], key)
+    if not folders:
+        raise ValueError(f"{experiment}/{run}: no held Etude tournament manifests")
+
+    with statsdb(experiment, listing) as db:
+        records = [
+            search_results(
+                db, name, TournamentRun.model_validate_json(listing.storage.get(key))
+            )
+            for name, key in folders.items()
+        ]
+    if stage is None:
+        comparisons = [MeasuredComparison(record.pass_id, record) for record in records]
+        return comparisons, []
+
+    by_pass = {record.pass_id: record for record in records}
+    comparisons = []
+    missing = []
+    for comparison in stage.comparisons:
+        pass_id = f"{stage.pass_id}-{comparison.name}"
+        record = by_pass.pop(pass_id, None)
+        if record is None:
+            missing.append(comparison.name)
+        else:
+            comparisons.append(
+                MeasuredComparison(comparison.name, record, comparison.target_seconds)
+            )
+    # Labels must never hide a held schedule.
+    comparisons.extend(
+        MeasuredComparison(record.pass_id, record) for record in by_pass.values()
     )
+    if not any(record.pass_id.startswith(stage.pass_id + "-") for record in records):
+        raise ValueError(
+            f"{experiment}/{run}: no tournaments held for stage {stage.pass_id}"
+        )
+    return comparisons, missing
+
+
+def direct_delta(deals: Sequence[DealResult]) -> str:
+    # Candidate minus opponent in the very same games: s - (1 - s).
+    return paired_delta(
+        deals,
+        [
+            replace(deal, score=None if deal.score is None else 1 - deal.score)
+            for deal in deals
+        ],
+    )
+
+
+def paired_delta(deals: Sequence[DealResult], control: Sequence[DealResult]) -> str:
+    common = {deal.key for deal in deals} & {deal.key for deal in control}
+    paired = {deal.key for deal in deals if deal.score is not None} & {
+        deal.key for deal in control if deal.score is not None
+    }
+    counts = f"{len(paired)}/{len(common)}"
+    if (delta := score_interval(deals, control)) is None:
+        return f"— ({counts})"
+    return (
+        f"{100 * delta.mean:+.1f} pp [{100 * delta.lower:+.1f}, "
+        f"{100 * delta.upper:+.1f}] ({counts})"
+    )
+
+
+def diagnostics(
+    deals: Sequence[DealResult], deliveries: Sequence[DealResult]
+) -> list[str]:
+    work = [deal.work for deal in deals if deal.work is not None]
+    n = sum(len(deal.times[0]) for deal in deals if deal.work is not None)
+    cells = (
+        [
+            *(
+                f"{sum(getattr(row, field) for row in work) / n:.2f}"
+                for field in (
+                    "depth",
+                    "leaf_ply",
+                    "branches",
+                    "commands",
+                )
+            ),
+            f"{sum(row.skips for row in work) / n:.1%}",
+            f"{sum(row.root_truncated for row in work)} / {sum(row.simulated_truncated for row in work)}",
+        ]
+        if n
+        else ["—"] * 6
+    )
+    runtimes = set()
+    starts = []
+    rss = []
+    cuda = []
+    for deal in deals:
+        execution = deal.execution or {}
+        inference = execution.get("inference")
+        if isinstance(inference, dict):
+            layout = inference.get("layout")
+            description = (
+                f"{layout.get('attention')}/{layout.get('facts')}"
+                f"{'/bucketed' if layout.get('bucketed_shapes') else ''}"
+                if isinstance(layout, dict)
+                else "no layout"
+            )
+            runtimes.add(
+                f"{inference.get('backend')} {inference.get('device')} "
+                f"{inference.get('precision')} {description}"
+                f"{' compiled' if inference.get('compiled') else ''}"
+            )
+        search = execution.get("search")
+        if isinstance(search, dict):
+            for key, values in (
+                ("started_ms", starts),
+                ("peak_rss_bytes", rss),
+                ("peak_cuda_reserved_bytes", cuda),
+            ):
+                value = search.get(key)
+                if isinstance(value, int):
+                    values.append(value)
+    last = max((deal.delivered_ms or 0 for deal in deliveries), default=0)
+    elapsed = (last - min(starts)) / 3_600_000 if starts else 0
+    return cells + [
+        f"{4 * len(deals) / elapsed:.0f}" if elapsed > 0 else "—",
+        ", ".join(sorted(runtimes)) or "—",
+        " / ".join(
+            f"{max(values) / 2**30:.2f}" if values else "—" for values in (rss, cuda)
+        ),
+    ]
+
+
+def render_results(
+    title: str,
+    comparisons: Sequence[MeasuredComparison],
+    unheld: Sequence[str] = (),
+) -> str:
     lines = [
-        f"## {stage.deployment} ({precision}) · {stage.panel}{preliminary}",
+        f"## {title}",
         "",
-        "| Comparison | Target (s) | Budget | Mean (s) | Median (s) | p95 (s) | Target met | Deals | Score (95% CI) | Incumbent mean / p95 (s) | Time ratio |",
-        "| --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | --- | --- | ---: |",
+        "| Comparison | Target (s) | Budget | Mean / Median / p95 (s) | Target met | Deals | Score (95% CI) | Candidate − opponent (95% CI, paired/scheduled) | Incumbent mean / p95 (s) | Time ratio |",
+        "| --- | ---: | ---: | ---: | --- | ---: | --- | --- | --- | ---: |",
+    ]
+    work = [
+        "",
+        "| Work per candidate decision | Depth | Leaf ply | Root branches | Commands | Skip rate | Truncated root / sim (count) | Verified legs / observed job h | Actual inference | Peak RSS / CUDA reserved (GiB) |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |",
     ]
     missing = []
-    for comparison, deals in zip(stage.comparisons, results, strict=True):
+    runs = set()
+    for comparison in comparisons:
+        run = comparison.run
+        deals = run.deals
         complete = [deal for deal in deals if deal.score is not None]
-        target = comparison.target_seconds
-        rival = (
-            comparison.opponent.algorithm if comparison.opponent else "trophy heuristic"
-        )
-        first = f"{comparison.candidate.algorithm} vs {rival} ({comparison.name})"
+        target = comparison.target
+        rival = run.opponent.algorithm if run.opponent else "trophy heuristic"
+        first = f"{run.candidate.algorithm} vs {rival} ({comparison.label})"
+        counts = f"{len(complete)}/{len(deals)}"
+        if len(complete) < len(CONFIRM):
+            counts += " preliminary"
         cells = [
             first,
             "—" if target is None else f"{target:.2f}",
-            str(comparison.candidate.budget or "—"),
+            str(run.candidate.budget or "—"),
         ]
         interval = score_interval(complete)
         if interval is None:
-            cells.extend(["—"] * 4 + [f"0/{len(deals)}", "—", "—", "—"])
+            cells.extend(["—", "—", counts, "—", direct_delta(deals), "—", "—"])
         else:
             timing = Timing.measure(
                 [time for deal in complete for time in deal.times[0]]
             )
-            other = Timing.measure(
-                [time for deal in complete for time in deal.times[1]]
-            )
             compliance = (
                 "—" if target is None else "yes" if timing.meets(target) else "missed"
             )
-            duel = (
-                comparison.opponent is not None
-                and comparison.opponent.algorithm != "raw"
-            )
             opponent_timing = "—"
             ratio = "—"
-            if duel:
+            if run.opponent is not None and run.opponent.algorithm != "raw":
+                other = Timing.measure(
+                    [time for deal in complete for time in deal.times[1]]
+                )
                 opponent_timing = f"{other.mean:.4f} / {other.p95:.4f}"
                 if target is not None:
                     opponent_timing += " (met)" if other.meets(target) else " (missed)"
                 ratio = f"{timing.mean / other.mean:.2f}×"
             cells.extend(
                 [
-                    f"{timing.mean:.4f}",
-                    f"{timing.median:.4f}",
-                    f"{timing.p95:.4f}",
+                    f"{timing.mean:.4f} / {timing.median:.4f} / {timing.p95:.4f}",
                     compliance,
-                    f"{len(complete)}/{len(deals)}",
+                    counts,
                     f"{interval.mean:.1%} [{interval.lower:.1%}, {interval.upper:.1%}]",
+                    direct_delta(deals),
                     opponent_timing,
                     ratio,
                 ]
             )
+            work.append(
+                "| "
+                + " | ".join([comparison.label, *diagnostics(complete, deals)])
+                + " |"
+            )
         lines.append("| " + " | ".join(cells) + " |")
         for deal in deals:
+            if deal.run:
+                runs.add(deal.run)
             if deal.missing:
-                missing.append(f"- {comparison.name}, deal {deal.seed}: {deal.missing}")
-    runs = sorted({deal.run for deals in results for deal in deals if deal.run})
+                detail = " ".join(deal.missing.split())
+                missing.append(f"- {comparison.label}, deal {deal.seed}: {detail}")
+    if len(work) > 3:
+        lines.extend(work)
+        lines.extend(
+            [
+                "",
+                "Observed job hours span the first recorded match start to the last delivery in that tournament. They exclude provisioning and teardown.",
+            ]
+        )
+    paired = []
+    for i, high in enumerate(comparisons):
+        for low in comparisons[:i]:
+            if (
+                high.run.opponent != low.run.opponent
+                or high.run.checkpoint != low.run.checkpoint
+                or high.run.environment.identity != low.run.environment.identity
+            ):
+                continue
+            matched = {
+                deal.key for deal in high.run.deals if deal.score is not None
+            } & {deal.key for deal in low.run.deals if deal.score is not None}
+            label = " preliminary" if len(matched) < len(CONFIRM) else ""
+            paired.append(
+                f"| {high.label} − {low.label} | {paired_delta(high.run.deals, low.run.deals)}{label} |"
+            )
+    if paired:
+        lines.extend(
+            [
+                "",
+                "| Comparison against the same opponent | Difference (95% CI, paired/scheduled) |",
+                "| --- | --- |",
+                *paired,
+            ]
+        )
     if runs:
-        lines.extend(["", "Deliveries: " + ", ".join(f"`{run}`" for run in runs)])
+        lines.extend(
+            ["", "Deliveries: " + ", ".join(f"`{run}`" for run in sorted(runs))]
+        )
+    if unheld:
+        lines.extend(["", "Not yet held: " + ", ".join(unheld)])
     if missing:
         lines.extend(["", "### Missing deals", "", *missing])
     return "\n".join(lines)
 
 
-def summarize(stage: Stage, source: str | Path) -> str:
-    from etude.eval.query import statsdb
-
-    jobs = jobs_for(stage)
-    with statsdb(EXPERIMENT, source) as db:
-        return render_results(stage, [search_results(db, job) for job in jobs])
+def summarize(
+    experiment: str, run: str, source: str | Path, stage: Stage | None = None
+) -> str:
+    listing = RunListing.read(storage_from_uri(source))
+    results, unheld = held_comparisons(listing, experiment, run, stage)
+    return render_results(f"{experiment}/{run}", results, unheld)
 
 
 def calibrate(
-    stages: Sequence[Stage], source: str | Path, comparison: str, target: float
+    experiment: str,
+    runs: Sequence[tuple[str, Stage | None]],
+    source: str | Path,
+    comparison: str,
+    target: float,
 ) -> str:
-    from etude.eval.query import statsdb
-
     if not isfinite(target) or target <= 0:
         raise ValueError("calibration target must be a positive number of seconds")
-    start = stages[0]
     history = []
     raw_seconds = None
     original = None
-    with statsdb(EXPERIMENT, source) as db:
-        for stage in stages:
+    deployment = None
+    listing = RunListing.read(storage_from_uri(source))
+    expected = {(d.seed, (d.first, d.second)) for d in map(held_out_deal, SCREEN)}
+    for run, stage in runs:
+        measurements, _ = held_comparisons(listing, experiment, run, stage)
+        for row in measurements:
+            record = row.run
+            raw = (record.candidate, record.opponent) == (RAW, RAW)
             if (
-                stage.panel != "screen"
-                or stage.deployment != start.deployment
-                or stage.workers != start.workers
+                not raw
+                and row.label != comparison
+                and record.candidate.algorithm != comparison
+            ):
+                continue
+            deals = record.deals
+            if len(deals) != len(SCREEN) or {deal.key for deal in deals} != expected:
+                raise ValueError(
+                    f"{record.name} needs exact screen membership (192–207)"
+                )
+            if any(deal.score is None for deal in deals):
+                raise ValueError(
+                    f"{record.name} needs all {len(SCREEN)} replayed screen deals"
+                )
+            fingerprints = {
+                json.dumps((deal.execution or {}).get("inference"), sort_keys=True)
+                for deal in deals
+            }
+            runtime = (record.checkpoint, record.environment.identity, fingerprints)
+            if len(fingerprints) != 1 or (
+                deployment is not None and runtime != deployment
             ):
                 raise ValueError(
                     "calibration requires one deployment and the same screen execution settings"
                 )
-            for arm, job in zip(stage.comparisons, jobs_for(stage), strict=True):
-                if arm.name != comparison and (arm.candidate, arm.opponent) != (
-                    RAW,
-                    RAW,
-                ):
-                    continue
-                rows = search_results(db, job)
-                if any(row.score is None for row in rows):
-                    raise ValueError(
-                        f"{job.name} needs all {len(SCREEN)} replayed screen deals"
-                    )
-                timing = Timing.measure([time for row in rows for time in row.times[0]])
-                if (arm.candidate, arm.opponent) == (RAW, RAW):
-                    if raw_seconds is None:
-                        raw_seconds = timing.mean
-                    continue
-                settings = (arm.candidate.algorithm, arm.candidate.params, arm.opponent)
-                if original is None:
-                    original = settings
-                if settings != original or arm.candidate.budget is None:
-                    raise ValueError(
-                        "calibration history must vary only the candidate's integer budget"
-                    )
-                history.append(BudgetTiming(arm.candidate.budget, timing))
+            deployment = runtime
+            timing = Timing.measure([time for deal in deals for time in deal.times[0]])
+            if raw:
+                if raw_seconds is None:
+                    raw_seconds = timing.mean
+                continue
+            arm = record.candidate
+            settings = (arm.algorithm, arm.params, record.opponent)
+            if original is None:
+                original = settings
+            if settings != original or arm.budget is None:
+                raise ValueError(
+                    "calibration history must vary only the candidate's integer budget"
+                )
+            history.append(BudgetTiming(arm.budget, timing))
     if raw_seconds is None or not history:
         raise ValueError(
             "calibration needs a raw vs raw screen and a measured search budget"
@@ -448,34 +666,54 @@ def main() -> None:
         "--input", required=True, help="Etude runs directory or bucket URI"
     )
     report.add_argument("--stage", type=Path)
+    report.add_argument("--experiment", default=EXPERIMENT)
+    report.add_argument(
+        "--run", required=True, help="Held Etude run or grouped launch ID"
+    )
     calibration = commands.add_parser("calibrate")
     calibration.add_argument(
         "--input", required=True, help="Etude runs directory or bucket URI"
     )
     calibration.add_argument("--stage", action="append", metavar="FILE")
+    calibration.add_argument("--experiment", default=EXPERIMENT)
+    calibration.add_argument(
+        "--run",
+        required=True,
+        action="append",
+        help="Held Etude run or grouped launch ID, in measurement order",
+    )
     calibration.add_argument("--comparison", required=True)
     calibration.add_argument("--target", type=float, required=True)
     args = parser.parse_args()
     if args.command == "smoke":
         print(smoke(args.deals))
     elif args.command == "calibrate":
+        if args.stage and len(args.stage) != len(args.run):
+            parser.error("supply one --stage per --run, or omit --stage")
+        stages = (
+            [
+                read_stage(None if path == "initial" else Path(path))
+                for path in args.stage
+            ]
+            if args.stage
+            else [None] * len(args.run)
+        )
         print(
             calibrate(
-                [
-                    read_stage(None if path == "initial" else Path(path))
-                    for path in (args.stage or ["initial"])
-                ],
+                args.experiment,
+                list(zip(args.run, stages, strict=True)),
                 args.input,
                 args.comparison,
                 args.target,
             )
         )
     else:
-        stage_path = os.environ.get(STAGE_FILE)
         print(
             summarize(
-                read_stage(args.stage or (Path(stage_path) if stage_path else None)),
+                args.experiment,
+                args.run,
                 args.input,
+                read_stage(args.stage) if args.stage else None,
             )
         )
 

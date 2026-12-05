@@ -59,6 +59,14 @@ Each worker owns checkpoint loading and residency through
 `manabot.eval.agents.PolicyCache`. Automatic `manabot.eval.batch_play.play_deals`
 groups matches by device after checking whether MLX can score their seated
 checkpoints.
+
+`managym.policy.encode_policy_observations` widens the action axis for
+full-offer consumers, even when given `first-legal`. For checkpoint-prefix
+parity, encode roots with `managym.encode_observation_batch` and keep the same
+fixed layout and overflow mode in the vector rollouts. Slot-loaded vectors
+can read native frames without a vector-wide reset via
+`semantic_decision_frames_json`.
+
 `eval.agent_loader.select_device()` chooses the framework
 and device (`--device`, `MANABOT_EVAL_DEVICE`, `ETUDE_EVAL_DEVICE`, then first
 available); `load_with_precision` returns an evaluator with a bound host

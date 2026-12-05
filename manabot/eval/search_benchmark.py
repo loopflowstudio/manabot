@@ -11,9 +11,10 @@ from decimal import Decimal
 from functools import partial
 from hashlib import sha256
 from itertools import islice
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from time import perf_counter
+from time import perf_counter, time_ns
 from typing import TYPE_CHECKING, Literal
 
 from etude.checkpoints import CheckpointRef
@@ -24,6 +25,8 @@ from etude.eval.records import (
     Environment,
     Match,
     Seating,
+    TournamentRun,
+    assemble,
 )
 from etude.eval.result import Result, Row
 from etude.jobs import EvalJob
@@ -33,9 +36,10 @@ from pydantic import Field, JsonValue
 
 from manabot.env.match import Match as EngineMatch
 from manabot.env.observation import ObservationSpace
-from manabot.eval.agent_loader import select_device
+from manabot.eval.agent_loader import peak_cuda_reserved_bytes, select_device
 from manabot.eval.agents import PolicyCache, resident_policies
-from manabot.eval.pairing import PairingSpec
+from manabot.eval.batch_play import peak_rss_bytes
+from manabot.eval.pairing import PARTICIPANTS, Leg, PairingSpec, pairing_legs
 from manabot.eval.results import RateInterval, bootstrap_mean_interval
 from manabot.eval.tla_trophy_deals import (
     Deal,
@@ -55,7 +59,6 @@ from manabot.sim.registration import EvalPrecision
 from manabot.sim.search.mirror_tree import mirror_tree
 import managym
 from managym.decision import Command, DecisionFrame
-from managym.policy import encode_policy_observations
 from managym.recording import ScalarCapture, read_record
 from managym.replay import walk
 from managym.search import (
@@ -100,6 +103,7 @@ class SearchChoice:
     depth: int = 0
     commands: int = 0
     mean_leaf_ply: float = 0.0
+    truncated_decisions: int = 0
 
 
 @dataclass(frozen=True)
@@ -112,6 +116,7 @@ class DecisionContext:
     seed: int
     deadline: float
     draw_worlds: Callable[[int], Sequence[PhysicalSearchWorld]]
+    action_overflow: str
 
     def check_deadline(self) -> None:
         check_deadline(self.deadline)
@@ -142,6 +147,7 @@ def flat_mirror_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
         ctx.forward,
         ctx.layout,
         depth=arm.positive_int("depth", 12),
+        action_overflow=ctx.action_overflow,
         check=ctx.check_deadline,
     )
     q = np.full_like(ctx.prior, np.nan)
@@ -156,6 +162,7 @@ def flat_mirror_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
         int(result.commands.max()),
         int(result.commands.sum()),
         float(result.commands.mean()),
+        result.truncated_decisions,
     )
 
 
@@ -183,6 +190,7 @@ def mirror_tree_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
         skip_trivial=worlds[0].skip_trivial,
         include_own=worlds[0].decision_memory_include_own,
         check=ctx.check_deadline,
+        action_overflow=ctx.action_overflow,
     )
     return SearchChoice(
         sample_search_target(tree.policy, seed=ctx.seed),
@@ -191,6 +199,7 @@ def mirror_tree_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
         tree.deepest_ply,
         tree.commands,
         tree.mean_leaf_ply,
+        tree.truncated_decisions,
     )
 
 
@@ -210,12 +219,13 @@ def predict_root(
     evaluator: Evaluator,
     layout: managym.ObservationLayout,
     obs: managym.Observation,
+    action_overflow: str = "error",
 ) -> tuple[FloatArray, float]:
-    batch = encode_policy_observations([obs], layout)
+    batch = managym.encode_observation_batch([obs], layout, action_overflow)
     logits, values = evaluator.forward(evaluator.prepare(batch))
-    (prior,) = policy_probabilities(logits, [len(obs.action_space.actions)])
+    (prior,) = policy_probabilities(logits, batch.action_counts)
     if np.any(prior <= 0):
-        raise ValueError("checkpoint cannot represent every legal root offer")
+        raise ValueError("checkpoint cannot represent every retained root offer")
     return prior, float(values[0])
 
 
@@ -227,6 +237,7 @@ def decision_context(
     prior: FloatArray,
     seed: int,
     deadline: float,
+    action_overflow: str = "error",
 ) -> DecisionContext:
     # Extend a common prefix only when requested. The live Env stays inside
     # the sampler and every returned world is a detached snapshot.
@@ -250,7 +261,15 @@ def decision_context(
 
     prior.flags.writeable = False
     return DecisionContext(
-        evaluator, layout, frame.actor, prior, frame.offers, seed, deadline, draw_worlds
+        evaluator,
+        layout,
+        frame.actor,
+        prior,
+        frame.offers[: len(prior)],
+        seed,
+        deadline,
+        draw_worlds,
+        action_overflow,
     )
 
 
@@ -277,6 +296,7 @@ def play_search_match(
     pairing: Callable[[SearchDeal], PairingSpec] = search_pairing,
 ) -> Result:
     """Admit one evaluator for both neural seats and retain complete deal evidence."""
+    started_ms = time_ns() // 1_000_000
     deal = SearchDeal.model_validate(match.config)
     first, second = match.players
     if not isinstance(first, CheckpointPlayer):
@@ -309,24 +329,18 @@ def play_search_match(
     plays: list[Row] = []
     decisions: list[Row] = []
     records: list[bytes] = []
-    seats = tuple(
-        (choosers[arm.algorithm], arm) if arm is not None else None
-        for arm in (candidate, rival)
-    )
+    arms = dict(zip(PARTICIPANTS, (candidate, rival), strict=True))
+    seats = {
+        name: (choosers[arm.algorithm], arm) if arm is not None else None
+        for name, arm in arms.items()
+    }
+    settings = {name: game.settings for name, arm in arms.items() if arm is not None}
     with TemporaryDirectory(prefix="search-deal-") as directory:
-        for leg in range(4):
-            config = spec.matchup.match(leg).model_copy(
-                update={
-                    "decklists": "open",
-                    "mana_payment": (game.settings.mana_payment,) * 2,
-                    "mana_floats": (game.settings.mana_floats,) * 2,
-                }
-            )
-            resident.inputs.admit(config, allow_deck_repetition=True)
-            record_path = Path(directory) / f"leg-{leg}.jsonl"
+        for leg in pairing_legs(match, spec, settings):
+            resident.inputs.admit(leg.setup, allow_deck_repetition=True)
+            record_path = Path(directory) / f"leg-{leg.index}.jsonl"
             try:
                 winner, elapsed, rows = play_search_leg(
-                    EngineMatch(config).to_rust(),
                     spec,
                     leg,
                     seats,
@@ -336,16 +350,17 @@ def play_search_match(
                     record_path,
                 )
             except Exception as exc:
-                raise ValueError(f"deal {deal.seed}, leg {leg}: {exc}") from exc
+                raise ValueError(f"deal {deal.seed}, leg {leg.index}: {exc}") from exc
             record = record_path.read_bytes()
             records.append(record)
             decisions.extend(rows)
-            for seat in (0, 1):
-                score = 0.5 if winner is None else float(winner == (seat ^ (leg % 2)))
+            for game_seat, name in enumerate(leg.seat_players):
+                score = 0.5 if winner is None else float(winner == game_seat)
                 plays.append(
                     {
-                        "seat": seat,
-                        "game": leg,
+                        "seat": PARTICIPANTS.index(name),
+                        "game": leg.index,
+                        "game_seat": game_seat,
                         "deal": deal.seed,
                         "score": score,
                         "valid": True,
@@ -356,15 +371,23 @@ def play_search_match(
     return Result(
         tables={"plays": plays, "search_decisions": decisions},
         blobs=records,
-        execution={"inference": asdict(evaluator.execution)},
+        execution={
+            "inference": asdict(evaluator.execution),
+            "search": {
+                "started_ms": started_ms,
+                "peak_rss_bytes": peak_rss_bytes(),
+                "peak_cuda_reserved_bytes": peak_cuda_reserved_bytes(
+                    evaluator.execution.device
+                ),
+            },
+        },
     )
 
 
 def play_search_leg(
-    setup: managym.GameSetup,
     spec: PairingSpec,
-    leg: int,
-    seats: tuple[tuple[Chooser, SearchArm] | None, ...],
+    leg: Leg,
+    seats: Mapping[str, tuple[Chooser, SearchArm] | None],
     heuristic: managym.Heuristic | None,
     evaluator: Evaluator,
     space: ObservationSpace,
@@ -380,21 +403,22 @@ def play_search_leg(
     started = perf_counter()
     if heuristic is not None:
         heuristic.reset()
+    overflow = space.config.action_overflow
     with closing(
         ScalarCapture(
             spec.deal, games_path=record, failure_directory=record.parent, **options
         )
     ) as capture:
-        obs, _ = capture.reset(env, setup)
+        obs, _ = capture.reset(env, EngineMatch(leg.setup).to_rust())
         predict_root(
-            evaluator, space.layout, obs
+            evaluator, space.layout, obs, overflow
         )  # Warm the resident root outside the clock.
         with capture.guard():
             for revision in range(spec.max_commands):
                 clock = perf_counter()
                 frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
                 actor = frame.actor
-                seat = actor ^ (leg % 2)
+                participant = leg.seat_players[actor]
                 if len(frame.offers) < 2:
                     raise ValueError(
                         "native trivial-decision skipping returned a forced decision"
@@ -406,30 +430,42 @@ def play_search_leg(
                 )
                 counts[actor] += 1
                 deadline = min(clock + 120, started + spec.game_seconds)
-                seated = seats[seat]
+                seated = seats[participant]
                 if seated is None:
                     assert heuristic is not None
                     choice = SearchChoice(heuristic.select_action(obs), "heuristic")
+                    offers = frame.offers
+                    root_cut = 0
                 else:
                     choose, arm = seated
-                    prior, _ = predict_root(evaluator, space.layout, obs)
+                    prior, _ = predict_root(evaluator, space.layout, obs, overflow)
                     ctx = decision_context(
-                        env, frame, evaluator, space.layout, prior, seed, deadline
+                        env,
+                        frame,
+                        evaluator,
+                        space.layout,
+                        prior,
+                        seed,
+                        deadline,
+                        overflow,
                     )
+                    offers = ctx.offers
+                    root_cut = int(len(offers) < len(frame.offers))
                     choice = choose(ctx, arm)
-                if not 0 <= choice.action < len(frame.offers):
+                if not 0 <= choice.action < len(offers):
                     raise ValueError(
                         f"chooser returned illegal offer index {choice.action}"
                     )
-                offer = frame.offers[choice.action]
+                offer = offers[choice.action]
                 check_deadline(deadline)
                 decisions.append(
                     {
-                        "seat": seat,
-                        "game": leg,
+                        "seat": PARTICIPANTS.index(participant),
+                        "game": leg.index,
                         "revision": revision,
                         "seconds": perf_counter() - clock,
                         **asdict(choice),
+                        "root_truncated": root_cut,
                     }
                 )
                 command = Command(
@@ -496,12 +532,13 @@ def search_eval_jobs(
     max_hours: float = 1,
     max_usd: Decimal | None = None,
 ) -> list[EvalJob]:
-    panel_positions = SCREEN if panel == "screen" else CONFIRM
-    positions = tuple(panel_positions if positions is None else positions)
+    default = SCREEN if panel == "screen" else CONFIRM
+    eligible = SCREEN if panel == "screen" else range(CONFIRM.start, RESERVE.stop)
+    positions = tuple(default if positions is None else positions)
     if (
         not positions
         or len(set(positions)) != len(positions)
-        or any(i not in panel_positions for i in positions)
+        or any(i not in eligible for i in positions)
     ):
         raise ValueError(f"positions must be distinct deals on the {panel} panel")
 
@@ -615,90 +652,171 @@ def calibrate_budget(
 
 
 @dataclass(frozen=True)
+class SearchWork:
+    # Sums over candidate decisions. The report weights by the decision count.
+    depth: float
+    leaf_ply: float
+    branches: float
+    commands: float
+    skips: int
+    root_truncated: int
+    simulated_truncated: int
+
+
+@dataclass(frozen=True)
 class DealResult:
     seed: int
     run: str | None = None
     score: float | None = None
     missing: str | None = None
     times: tuple[tuple[float, ...], tuple[float, ...]] = ((), ())
+    pools: tuple[int, int] | None = None
+    work: SearchWork | None = None
+    execution: dict[str, JsonValue] | None = None
+    delivered_ms: int | None = None
+
+    @property
+    def key(self) -> tuple[int, tuple[int, int] | None]:
+        return self.seed, self.pools
 
 
-def search_results(db: "DuckDBPyConnection", job: EvalJob) -> list[DealResult]:
-    """Join from the exact declared match keys and exclude partial replay blocks."""
-    scheduled = {
-        match.key: SearchDeal.model_validate(match.config).seed
-        for seating in job.tournament.seatings
-        for match in seating.matches()
+@dataclass(frozen=True)
+class SearchRun:
+    name: str
+    pass_id: str
+    candidate: SearchArm
+    opponent: SearchArm | None
+    checkpoint: CheckpointRef
+    environment: Environment
+    deals: tuple[DealResult, ...]
+
+
+def search_results(
+    db: "DuckDBPyConnection", run: str, held: TournamentRun
+) -> SearchRun:
+    """Read this held tournament's own deliveries, even after scorer source changes."""
+    matches = {call.match.key: call.match for call in assemble([held]).schedule()}
+    environment = held.tournament.environment
+    configurations = {
+        key: SearchDeal.model_validate(match.config) for key, match in matches.items()
     }
+    (pass_id,) = {deal.pass_id for deal in configurations.values()}
+    candidate, opponent = next(iter(matches.values())).players
+    if any(tuple(match.players) != (candidate, opponent) for match in matches.values()):
+        raise ValueError(f"{run}: expected the same arms across the held tournament")
+    if not isinstance(candidate, CheckpointPlayer):
+        raise ValueError(f"{run}: search tournament needs a checkpoint candidate")
+    filters = [run, environment.identity, list(matches)]
     deliveries = db.execute(
         """
-        select m.match, m.run, m.state, m.error
+        select m.match, m.state, m.error, m.execution, m.wall_ms
         from matches m join runs r using (run)
-        where r.environment = ? and m.match = any(?)
-          and (m.newest = 1 or m.state = 'failed')
-        qualify row_number() over (partition by m.match
-                order by (m.state = 'done') desc, m.wall_ms desc, m.run desc) = 1
-    """,
-        [job.tournament.environment.identity, list(scheduled)],
+        where m.run = ? and r.environment = ? and m.match = any(?)
+        """,
+        filters,
     ).fetchall()
-    by_match = {key: (run, state, error) for key, run, state, error in deliveries}
+    by_match = {
+        key: (state, error, execution, wall)
+        for key, state, error, execution, wall in deliveries
+    }
     tables = {row[0] for row in db.execute("show tables").fetchall()}
-    measured: dict[tuple[str, str], tuple[float, list[float], list[float]]] = {}
+    measured = {}
     if {"plays", "search_decisions"} <= tables:
-        measured = {
-            (run, key): (score, first, second)
-            for run, key, score, first, second in db.execute(
-                """
-                with complete as (
-                    select p.run, p.match, avg(p.score) as score
-                    from plays p join matches m using (run, match) join runs r using (run)
-                    where r.environment = ? and p.match = any(?) and m.newest = 1 and p.seat = 0
-                    group by p.run, p.match
-                    having count(*) = 4 and count(distinct p.game) filter (
-                        where p.game between 0 and 3 and p.valid and p.score in (0, 0.5, 1)
-                    ) = 4
-                )
-                select c.run, c.match, c.score,
-                    list(d.seconds) filter (where d.seat = 0), list(d.seconds) filter (where d.seat = 1)
-                from complete c join search_decisions d using (run, match)
-                group by c.run, c.match, c.score
-                having count(distinct d.game) filter (where d.seat = 0 and d.game between 0 and 3) = 4
-                   and count(distinct d.game) filter (where d.seat = 1 and d.game between 0 and 3) = 4
-            """,
-                [job.tournament.environment.identity, list(scheduled)],
-            ).fetchall()
+        decision_columns = {
+            row[1]
+            for row in db.execute("pragma table_info('search_decisions')").fetchall()
         }
-    results = []
-    for key, seed in scheduled.items():
-        run, state, error = by_match.get(key, (None, None, None))
-        row = measured.get((run, key))
-        if row is None:
-            reason = error or {
-                None: "no delivery",
-                "done": "incomplete replay or timing rows",
-            }.get(state, state)
-            results.append(DealResult(seed, run, missing=reason))
-        else:
-            score, first, second = row
-            results.append(
-                DealResult(seed, run, score, times=(tuple(first), tuple(second)))
+        plays_columns = {
+            row[1] for row in db.execute("pragma table_info('plays')").fetchall()
+        }
+        if "replay_sha256" in plays_columns:
+            cutoffs = ", ".join(
+                f"coalesce(sum(d.{column}) filter (where d.seat = 0), 0)"
+                if column in decision_columns
+                else "0"
+                for column in ("root_truncated", "truncated_decisions")
             )
-    return results
+            measured = {
+                key: (score, tuple(first), tuple(second), SearchWork(*work))
+                for key, score, first, second, *work in db.execute(
+                    f"""
+                    with complete as (
+                        select p.run, p.match, avg(p.score) as score
+                        from plays p join matches m using (run, match) join runs r using (run)
+                        join blobs b on (b.run, b.match, b.sha256) = (p.run, p.match, p.replay_sha256)
+                        where p.run = ? and r.environment = ? and p.match = any(?)
+                          and m.state = 'done' and p.seat = 0
+                        group by p.run, p.match
+                        having count(*) = 4 and count(distinct p.game) filter (
+                            where p.game between 0 and 3 and p.valid and p.score in (0, 0.5, 1)
+                        ) = 4
+                    )
+                    select c.match, c.score,
+                        list(d.seconds) filter (where d.seat = 0),
+                        list(d.seconds) filter (where d.seat = 1),
+                        sum(d.depth) filter (where d.seat = 0),
+                        sum(d.mean_leaf_ply) filter (where d.seat = 0),
+                        sum(d.root_branches) filter (where d.seat = 0),
+                        sum(d.commands) filter (where d.seat = 0),
+                        count(*) filter (
+                            where d.seat = 0 and (ends_with(d.reason, 'skip') or d.reason = 'single-retained')
+                        ),
+                        {cutoffs}
+                    from complete c join search_decisions d using (run, match)
+                    group by c.match, c.score
+                    having count(distinct d.game) filter (where d.seat = 0 and d.game between 0 and 3) = 4
+                       and count(distinct d.game) filter (where d.seat = 1 and d.game between 0 and 3) = 4
+                    """,
+                    filters,
+                ).fetchall()
+            }
+    results = []
+    for key, deal in configurations.items():
+        state, error, execution, wall = by_match.get(key, (None, None, None, None))
+        row = measured.get(key)
+        reason = error or {
+            None: "no delivery",
+            "done": "incomplete replay or timing rows",
+        }.get(state, state)
+        results.append(
+            DealResult(
+                seed=deal.seed,
+                run=run if state is not None else None,
+                score=row[0] if row else None,
+                missing=None if row else reason,
+                times=(row[1], row[2]) if row else ((), ()),
+                pools=(deal.first, deal.second),
+                work=row[3] if row else None,
+                execution=json.loads(execution) if execution else None,
+                delivered_ms=wall,
+            )
+        )
+    return SearchRun(
+        held.tournament.name,
+        pass_id,
+        SearchArm.model_validate(candidate.config),
+        SearchArm.model_validate(opponent.config)
+        if isinstance(opponent, CheckpointPlayer)
+        else None,
+        candidate.checkpoint,
+        environment,
+        tuple(results),
+    )
 
 
 def score_interval(
     deals: Sequence[DealResult], control: Sequence[DealResult] | None = None
 ) -> RateInterval | None:
     """Bootstrap direct scores or differences on common complete deal seeds."""
-    scores = {deal.seed: deal.score for deal in deals if deal.score is not None}
+    scores = {deal.key: deal.score for deal in deals if deal.score is not None}
     if control is not None:
         scores = {
-            deal.seed: scores[deal.seed] - deal.score
+            deal.key: scores[deal.key] - deal.score
             for deal in control
-            if deal.score is not None and deal.seed in scores
+            if deal.score is not None and deal.key in scores
         }
     if not scores:
         return None
-    means = [scores[seed] for seed in sorted(scores)]
+    means = [scores[key] for key in sorted(scores)]
     draws = np.random.default_rng(738).integers(len(means), size=(2000, len(means)))
     return bootstrap_mean_interval(means, draws)

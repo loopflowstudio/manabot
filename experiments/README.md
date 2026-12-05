@@ -135,15 +135,15 @@ uv run python -m experiments.hand_belief demo --seed 7
 ([`manabot.eval.search_benchmark`](../docs/evaluation.md#search-evaluation))
 across the `raw → ~0.1 s → ~0.5 s → ~2.0 s/decision` compute ladder for two
 pinned deployments (`w64` fp32 and `w384l8` bf16 on shared Colab L4 CUDA).
-Run the CPU smoke locally and quote the first CUDA screen on Etude:
+Run the CPU smoke locally and quote a one-deal CUDA probe on Etude:
 
 ```sh
 uv run --extra artifacts python -m experiments.search_ladder smoke --deals 1
-MANABOT_SEARCH_STAGE=screen.json \
+MANABOT_SEARCH_STAGE=probe.json \
   uv run --extra artifacts --extra evaluation etude launch experiments/search_ladder.py \
     --rent colab-l4-4x-s2 --source r2://manabot/jobs/search_ladder --quote
 uv run --extra evaluation python -m experiments.search_ladder summarize \
-  --stage screen.json --input r2://manabot/jobs/search_ladder
+  --run <held-probe> --stage probe.json --input r2://manabot/jobs/search_ladder
 ```
 
 - `smoke --deals 1` plays four replay-verified open-deck fixture legs per arm
@@ -156,9 +156,9 @@ uv run --extra evaluation python -m experiments.search_ladder summarize \
   deals.
 - `MANABOT_SEARCH_STAGE` selects the stage JSON for Etude. Specify
   `max_hours_per_job` and `max_usd_per_job` when quoting a paid provider. Use
-  `calibrate` to propose the next screen budget and `summarize --stage` to read
-  that stage's declared schedule.
-- `summarize --input <dir>` reads the declared schedule, reports any missing or
+  `calibrate` to propose the next budget from an exact 16-deal screen. A probe
+  uses `"deals": 1` and a distinct pass ID.
+- `summarize --run <held-run>` reads the stored schedule, reports any missing or
   incomplete deals with their reasons, and renders the paired whole-deal
   bootstrap leaderboard tables (95% CIs, target compliance, and in-duel latency
   ratios) tracked in [`reports/search_program.md`](reports/search_program.md).
