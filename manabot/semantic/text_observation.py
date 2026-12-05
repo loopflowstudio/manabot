@@ -540,6 +540,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "CantBlock": "can't block",
         "DoesntUntap": "doesn't untap during its controller's untap step",
         "Saddled": "saddled",
+        "Prepared": "prepared",
         "CantActivateAbilities": "its activated abilities can't be activated",
         "MustBeBlocked": "must be blocked if able",
         "MustBeBlockedByAllAble": "all creatures able to block it do so",
@@ -1565,7 +1566,7 @@ class _Renderer:
             if item.kicked:
                 details.append(self.taken_cost(item.source_card_registry_key).taken)
             if item.from_prepared:
-                details.append("cast from a prepared copy")
+                details.append("prepare spell")
             if item.flashback:
                 details.append("cast with flashback (exiled as it leaves the stack)")
             if targets:

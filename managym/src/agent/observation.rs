@@ -567,8 +567,7 @@ pub struct StackObjectData {
     pub granted_keywords: Option<KeywordData>,
     /// Whether a spell's kicker cost was paid (CR 702.33).
     pub kicked: bool,
-    /// A spell cast from a prepared copy (a "prepared spell"); its stack
-    /// copies are not.
+    /// A prepare spell, including copies of a prepare spell.
     pub from_prepared: bool,
     /// A spell cast with flashback, exiled when it leaves the stack
     /// (CR 702.34a); its stack copies are not.
@@ -708,7 +707,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 51] = [
+pub const MODIFICATION_NAMES: [&str; 52] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -760,6 +759,7 @@ pub const MODIFICATION_NAMES: [&str; 51] = [
     "DamageCantBePrevented",
     "PreventDamageDealtBy",
     "CantCast",
+    "Prepared",
 ];
 
 impl ContinuousEffectData {
@@ -882,6 +882,7 @@ impl ContinuousEffectData {
             Modification::CantBlock => "CantBlock",
             Modification::DoesntUntap => "DoesntUntap",
             Modification::Saddled => "Saddled",
+            Modification::Prepared => "Prepared",
             Modification::CantActivateAbilities => "CantActivateAbilities",
             Modification::MustBeBlocked => "MustBeBlocked",
             Modification::MustBeBlockedByAllAble => "MustBeBlockedByAllAble",

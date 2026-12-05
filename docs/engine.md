@@ -2461,17 +2461,17 @@ stack mana value 2. Both viewers can inspect this value. The v11 stack row
 keeps the selected printing’s base value in `mana_value` and reports the
 on-stack value in `effective_mana_value`.
 
-A spell cast from a prepared copy is a prepared spell; one cast with flashback
-is exiled as it leaves the stack. Both facts belong to the cast, so a copy of
-the spell has neither. Observations, the v11 stack row (`from_prepared`,
-`flashback`), the text and Academy's stack entries show them to both viewers.
+Copying a prepare spell preserves `from_prepared`, including when copying a
+copy. The copy spends no mana, fires no cast triggers and has no flashback
+exit replacement. Both viewers can read `from_prepared` and `flashback` in
+the observation and v11 stack rows. Text observations and Academy label the
+first flag `prepare spell`.
 
 In the experimental Scene input, a prepared Soul Tether in exile carries its
 spell text and links to the permanent that prepared it. Its cast offer focuses
-that exile copy. When Codie's trigger resolves, the original and the new stack
-copy both show the instruction to create a Heartwood token. Only the original
-has `from_prepared`. If the original was countered first, Codie still copies
-the spell as it last existed on the stack.
+that exile copy. Casting it triggers Codie, Ravenous Codex once. The original
+and its copy each create a Heartwood token. If the original was countered
+first, Codie copies its last known spell text and prepare-spell identity.
 
 Entry replacements prepare the new object before it enters. Karn, Argent
 Defender suppresses triggers from artifact and creature entries after the
@@ -2682,24 +2682,34 @@ for object in game.state.zones.zone_objects(ZoneType::Graveyard, player).iter() 
 let zone = game.state.zones.zone_of(game.state.object_of(card));
 ```
 
-A prepared permanent links its battlefield appearance to a spell copy in exile.
-The copy belongs to the controller at preparation. Its casting permission follows
-the permanent’s current controller. Both viewers see the current caster and the
-`follows_source_controller` term before control changes. If Agent of Treachery takes Blossom-Blessed
+A prepared permanent carries `Modification::Prepared` on its battlefield
+appearance. Both viewers see the designation in observations, v11 shared
+effects and Scene. Its linked spell copy in exile belongs to whoever controlled
+the permanent when the copy was created. Casting permission follows the
+permanent’s current controller. Both viewers see the current caster and the
+`follows_source_controller` term. If Agent of Treachery takes Blossom-Blessed
 Angel, its new controller can pay for the linked Seed Suture and cast it during
 their main phase with an empty stack. Emergency Phytomedic’s controller can
-still cast its own Seed Suture. Casting moves the copy to the stack and ends the
-link, even if the spell is subsequently countered. A source that leaves the
-battlefield loses its link, and the next state-based check removes the exile copy.
-A returning Angel creates a fresh copy. A Command bound to the departed Angel
-is stale even when submitted at the current decision revision.
+still cast its own Seed Suture.
 
-Skycoach Waypoint can target any creature. When its ability resolves, a creature
-with a prepare spell and no linked copy gains one. Preparing it again keeps the
-same copy and permission. The three FRA creatures that prepare during upkeep
-check the link both when upkeep begins and when their trigger resolves.
-Infinite Coursework taps and unprepares its attached creature when the Aura’s
-entry trigger resolves. Only that creature’s linked copy ceases to exist.
+Phasing out removes the copy immediately. The permanent stays prepared. On
+phase-in its current controller creates a fresh copy of its current copiable
+prepare spell, if it has one. A prepared Goblin Glasswright copying Quill-Blade
+Laureate loses Craft with Pride on phase-out and gets Twofold Intent on
+phase-in. If it phases in as Gray Ogre, it stays prepared with no copy.
+
+Casting the copy ends preparation when payment commits, even if the spell is
+later countered. Leaving the battlefield also ends preparation, and the next
+state-based check removes the exiled copy. A returning Angel creates a fresh
+copy. A Command bound to the departed Angel is stale even at the current
+decision revision.
+
+Skycoach Waypoint can target any creature. When its ability resolves, an
+unprepared creature with a prepare spell becomes prepared and creates its copy.
+Preparing it again has no effect. The three FRA creatures that prepare during
+upkeep check their designation both when upkeep begins and when their trigger
+resolves. Infinite Coursework taps and unprepares its attached creature when
+the Aura’s entry trigger resolves. Only that creature’s copy ceases to exist.
 
 Emeritus of Truce gives the chosen player a flying Inkling before comparing
 creature counts. Its trigger can prepare only the battlefield appearance that

@@ -267,3 +267,9 @@ Settled design lives in the plan's "Design" section. Open for ship-review:
   fixture exposed. On simulated rows, inspect the native frame only when
   the encoded row reaches the cap. This counts actual omissions without adding
   a native binding or decoding frames on ordinary plies.
+
+- **Sync onto `53d535a912` (reversible).** Keep MTG-738's active plan, review
+  pages, decisions and tour at the shared scratch paths. MTG-764's versions
+  remain in the incoming parent. Compare pooled hero policy inputs with the
+  same fixed layout and overflow mode as the tree evaluator. Keep both
+  truncation counts and the pooled-prior rounding diagnostic.
