@@ -101,6 +101,23 @@ CPU, MPS and Metal checks for review. The integration workflow uses CPU
 Torch, so the CUDA training and compiled-versus-eager rerun still need a
 GPU run.
 
+## MTG-733 ship-review (headless)
+
+- Advanced PR #760 to delivery as built (`54c63805a8`, 12,417 net lines removed
+  outside scratch). Every promised behavior holds across concept review 5 and
+  QA, and zero stale references to deleted files or layouts remain.
+- Filed follow-up Task `84ae7f` (`task_84ae7ffc75ef4be7bfa03da152c551f8`,
+  `infra` wave, pending Linear sync via `lf task sync 84ae7f`) to remove the
+  remaining `resolve` / `TorchBackend` / `MLXBackend` / `Backend` protocol seam
+  (R4-4 + R4-1) once PR #736 lands.
+- Open questions Q1–Q5 remain on `.lf/scratch/ship-review.page.html`:
+  (1) retiring the remaining backend seam in `84ae7f` vs taking R4-1 now vs
+  keeping it paused, (2) landing PR #760 before PR #736, (3) keeping
+  `torch/capture.py` rerunnable, (4) whether Scene on Metal needs an MLX
+  forward later, and (5) keeping `experiments/tla_aligned_bf16.py` runnable at
+  `HEAD` via `bench_learner`. Close obsolete unstarted `MTG-562` once PR #760
+  merges.
+
 # MTG-725 open questions
 
 - **`MEDIUM` cap sizing (reversible).** Taken: `44 h / $6.00 / 8` (exact 2× of

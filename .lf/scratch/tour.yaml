@@ -1,4 +1,4 @@
-at: 25435434e2671c9791f845679b65655f463611e3
+at: 54c63805a8763026c668c009db41a970f8b990e4
 first:
   - path: docs/training-loop.md
     why: Torch training entry points and update contracts
@@ -30,6 +30,8 @@ first:
     why: Portable state for resumes and warm forks
   - path: manabot/backends/torch/capture.py
     why: Record and replay inputs for compiled CUDA checks
+  - path: experiments/eval_throughput.py
+    why: Checkpoint-aware device selection and clean CLI error handling
   - path: experiments/tla_aligned_bf16.py
     why: Per-arm learner settings and SDPA receipts
   - path: manabot/policy/prepare.py
