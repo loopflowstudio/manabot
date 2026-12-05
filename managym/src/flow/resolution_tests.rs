@@ -7033,6 +7033,11 @@ fn a_departed_manifests_token_copy_captures_through_replacement_pauses() {
         use crate::agent::{
             observation_encoder::ObservationEncoderConfig, observation_rows::InputRows,
         };
+        let space = game.action_space().unwrap();
+        assert!(
+            space.focus.is_empty(),
+            "off-stack focus cannot name the departed manifest"
+        );
         game.capture_decision(player, 8).expect("captures");
         for viewer in [player, PlayerId(1)] {
             InputRows::read(

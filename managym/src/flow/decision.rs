@@ -1541,6 +1541,19 @@ impl Game {
         parts
     }
 
+    /// Stack entries for resolving abilities in the caller chain, outermost first.
+    pub(crate) fn resolving_abilities(&self) -> impl DoubleEndedIterator<Item = PublicId> + '_ {
+        self.resolution_continuation()
+            .into_iter()
+            .filter_map(|part| match part {
+                ResolutionRef::Frame(EffectFrame {
+                    completion: FrameCompletion::Ability(id),
+                    ..
+                }) => Some(*id),
+                _ => None,
+            })
+    }
+
     /// Record that the exact source took its ability's once-each-turn option.
     pub(crate) fn spend_once_each_turn(&mut self, key: OnceEachTurnKey) {
         *self
@@ -2297,11 +2310,13 @@ impl Game {
     pub(crate) fn suspended_decision_action_space(&self) -> Option<ActionSpace> {
         let _payments = self.payment_scan();
         let suspended = self.state.suspended_decision.as_ref()?;
-        let source_focus = suspended
-            .frame
-            .source()
-            .map(|object_id| vec![self.observed_object_id(object_id)])
-            .unwrap_or_default();
+        let player = suspended.decision.player();
+        let source_focus = self.decision_source_focus(suspended.frame.source(), player);
+        let entry_focus = |object| {
+            self.visible_focus_id(object, self.decision_controller(player))
+                .into_iter()
+                .collect()
+        };
         let space = match &suspended.decision {
             Decision::OrderMeldedCards { player, .. } => ActionSpace {
                 player: Some(*player),
@@ -2354,7 +2369,7 @@ impl Game {
             } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::ChooseTarget,
-                focus: vec![self.state.entry_object(*object).id],
+                focus: entry_focus(*object),
                 actions: defenders
                     .iter()
                     .map(|defender| Action::ChooseTarget {
@@ -2381,7 +2396,7 @@ impl Game {
                     })
                     .chain([Action::Decline { player: *player }])
                     .collect(),
-                focus: vec![self.state.entry_object(*object_id).id],
+                focus: entry_focus(*object_id),
             },
             Decision::ChoosePaymentX { player, .. } => ActionSpace {
                 player: Some(*player),
@@ -2461,10 +2476,7 @@ impl Game {
                         player: Some(player),
                         kind: ActionSpaceKind::LookAndSelect,
                         actions,
-                        focus: payment
-                            .entry
-                            .map(|object| vec![self.state[object].id])
-                            .unwrap_or(source_focus),
+                        focus: payment.entry.map(entry_focus).unwrap_or(source_focus),
                     });
                 }
                 if let Some(CostComponent::AnyOf(branches)) = payment.current() {
@@ -2825,7 +2837,9 @@ impl Game {
                 player: Some(*player),
                 focus: questions
                     .iter()
-                    .map(|q| self.state.entry_object(q.entrant()).id)
+                    .filter_map(|q| {
+                        self.visible_focus_id(q.entrant(), self.decision_controller(*player))
+                    })
                     .collect(),
                 actions: (0..questions.len())
                     .map(|mode| Action::ChooseMode {
@@ -2843,10 +2857,7 @@ impl Game {
                     | Decision::NameCard {
                         after: AfterNaming::Entry { question },
                         ..
-                    } => question.object.map_or_else(
-                        || source_focus,
-                        |object| vec![self.state.entry_object(object).id],
-                    ),
+                    } => question.object.map(entry_focus).unwrap_or(source_focus),
                     _ => source_focus,
                 },
                 actions: (0..scope.option_count())

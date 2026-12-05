@@ -2672,7 +2672,10 @@ impl Observation {
                 .as_ref()
                 .and_then(|p| p.remaining.iter().find(|t| t.id == *trigger_id))
                 .and_then(|t| t.source_ref())
-                .and_then(|r| game.visible_reference(r, *player).object)
+                .and_then(|r| {
+                    game.visible_reference(r, game.decision_controller(*player))
+                        .object
+                })
                 .map(|id| vec![PublicId(id as u32)])
                 .unwrap_or_default(),
             Action::PlayLand { object, .. } | Action::CastSpell { object, .. }
@@ -2777,19 +2780,18 @@ impl Observation {
                 crate::state::target::Target::StackAbility(id) => vec![*id],
             },
             Action::Decline { .. } | Action::PayCost { .. } | Action::ChooseMode { .. } => {
-                match (
-                    action,
-                    game.state.suspended_decision.as_ref().map(|s| &s.decision),
-                ) {
+                let suspended = game.state.suspended_decision.as_ref();
+                let player = suspended.map_or_else(|| action.player(), |s| s.decision.player());
+                let chooser = game.decision_controller(player);
+                match (action, suspended.map(|s| &s.decision)) {
                     (
                         Action::ChooseMode { mode, .. },
                         Some(Decision::OrderReplacement { candidates, .. }),
                     ) => {
-                        let viewer = game.decision_controller(action.player());
                         return candidates
                             .get(*mode)
                             .and_then(|candidate| {
-                                game.visible_reference(candidate.source(), viewer).object
+                                game.visible_reference(candidate.source(), chooser).object
                             })
                             .map(|id| PublicId(id as u32))
                             .into_iter()
@@ -2807,8 +2809,9 @@ impl Observation {
                     ) => {
                         return question
                             .object
-                            .map(|object| vec![game.state.entry_object(object).id])
-                            .unwrap_or_default()
+                            .and_then(|object| game.visible_focus_id(object, chooser))
+                            .into_iter()
+                            .collect()
                     }
                     (
                         Action::ChooseMode { mode, .. },
@@ -2816,7 +2819,13 @@ impl Observation {
                     ) => {
                         return questions
                             .get(*mode)
-                            .map(|q| game.state.entry_object(q.entrant()).id)
+                            .and_then(|q| game.visible_focus_id(q.entrant(), chooser))
+                            .into_iter()
+                            .collect()
+                    }
+                    (Action::Decline { .. }, Some(Decision::EnterAsCopy { object_id, .. })) => {
+                        return game
+                            .visible_focus_id(*object_id, chooser)
                             .into_iter()
                             .collect()
                     }
@@ -2842,12 +2851,9 @@ impl Observation {
                     _ => {}
                 }
                 // Other decisions focus the resolving or cast object's card.
-                let object_id = game
-                    .state
-                    .suspended_decision
-                    .as_ref()
+                let object_id = suspended
                     .and_then(|suspended| suspended.frame.source())
-                    .or(match &game.pending_choice {
+                    .or_else(|| match &game.pending_choice {
                         Some(crate::flow::game::PendingChoice::DivideAmongTargets {
                             spell,
                             ..
@@ -2933,9 +2939,7 @@ impl Observation {
                         }
                         None => None,
                     });
-                object_id
-                    .map(|object_id| vec![game.observed_object_id(object_id)])
-                    .unwrap_or_default()
+                game.decision_source_focus(object_id, player)
             }
         }
     }
