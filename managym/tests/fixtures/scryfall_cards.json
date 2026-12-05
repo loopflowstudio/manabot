@@ -266,6 +266,16 @@
     "toughness": "2",
     "type_line": "Artifact Creature — Construct"
   },
+  "Adventurer's Inn": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Adventurer's Inn",
+    "oracle_text": "When this land enters, you gain 2 life.\n{T}: Add {C}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Town"
+  },
   "Adventuring Gear": {
     "colors": [],
     "keywords": [
@@ -1325,6 +1335,16 @@
     "toughness": null,
     "type_line": "Artifact"
   },
+  "Baron, Airship Kingdom": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Baron, Airship Kingdom",
+    "oracle_text": "This land enters tapped.\n{T}: Add {U} or {R}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Town"
+  },
   "Barrels of Blasting Jelly": {
     "colors": [],
     "keywords": [],
@@ -2305,6 +2325,18 @@
     "toughness": "6",
     "type_line": "Creature — Spider Beast"
   },
+  "Capital City": {
+    "colors": [],
+    "keywords": [
+      "Cycling"
+    ],
+    "mana_cost": "",
+    "name": "Capital City",
+    "oracle_text": "{T}: Add {C}.\n{1}, {T}: Add one mana of any color.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Town"
+  },
   "Capital Guard": {
     "colors": [
       "R"
@@ -3020,6 +3052,16 @@
     "power": null,
     "toughness": null,
     "type_line": "Legendary Enchantment — Shrine"
+  },
+  "Crossroads Village": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Crossroads Village",
+    "oracle_text": "This land enters tapped. As it enters, choose a color.\n{T}: Add one mana of the chosen color.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Town"
   },
   "Crossway Troublemakers": {
     "colors": [
@@ -6537,6 +6579,16 @@
     "toughness": null,
     "type_line": "Instant"
   },
+  "Gohn, Town of Ruin": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Gohn, Town of Ruin",
+    "oracle_text": "This land enters tapped.\n{T}: Add {B} or {G}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Town"
+  },
   "Goldvein Pick": {
     "colors": [],
     "keywords": [
@@ -6573,6 +6625,16 @@
     "power": "4",
     "toughness": "3",
     "type_line": "Legendary Creature — Halfling Horror"
+  },
+  "Gongaga, Reactor Town": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Gongaga, Reactor Town",
+    "oracle_text": "This land enters tapped.\n{T}: Add {R} or {G}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Town"
   },
   "Goobbue Gardener": {
     "colors": [
@@ -6712,6 +6774,16 @@
     "power": null,
     "toughness": null,
     "type_line": "Land — Gate"
+  },
+  "Guadosalam, Farplane Gateway": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Guadosalam, Farplane Gateway",
+    "oracle_text": "This land enters tapped.\n{T}: Add {G} or {U}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Town"
   },
   "Guarded Heir": {
     "colors": [
@@ -7620,6 +7692,16 @@
     "toughness": null,
     "type_line": "Land"
   },
+  "Insomnia, Crown City": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Insomnia, Crown City",
+    "oracle_text": "This land enters tapped.\n{T}: Add {W} or {B}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Town"
+  },
   "Inspiration from Beyond": {
     "colors": [
       "U"
@@ -7685,6 +7767,18 @@
     "power": "3",
     "toughness": "3",
     "type_line": "Creature — Human Knight"
+  },
+  "Instant Ramen": {
+    "colors": [],
+    "keywords": [
+      "Flash"
+    ],
+    "mana_cost": "{2}",
+    "name": "Instant Ramen",
+    "oracle_text": "Flash\nWhen this artifact enters, draw a card.\n{2}, {T}, Sacrifice this artifact: You gain 3 life.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Food"
   },
   "Insurrection": {
     "colors": [
@@ -7833,6 +7927,20 @@
     "power": "2",
     "toughness": "2",
     "type_line": "Legendary Creature — Human Citizen Ally"
+  },
+  "Iron Giant": {
+    "colors": [],
+    "keywords": [
+      "Reach",
+      "Vigilance",
+      "Trample"
+    ],
+    "mana_cost": "{7}",
+    "name": "Iron Giant",
+    "oracle_text": "Reach, vigilance, trample",
+    "power": "6",
+    "toughness": "6",
+    "type_line": "Artifact Creature — Demon"
   },
   "Ironheart, Clever Champion": {
     "colors": [
@@ -10848,6 +10956,18 @@
     "toughness": "4",
     "type_line": "Creature — Dwarf Wizard"
   },
+  "PuPu UFO": {
+    "colors": [],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{2}",
+    "name": "PuPu UFO",
+    "oracle_text": "Flying\n{T}: You may put a land card from your hand onto the battlefield.\n{3}: Until end of turn, this creature's base power becomes equal to the number of Towns you control.",
+    "power": "0",
+    "toughness": "4",
+    "type_line": "Artifact Creature — Construct Alien"
+  },
   "Pulse Tracker": {
     "colors": [
       "B"
@@ -10976,6 +11096,16 @@
     "power": "7",
     "toughness": "7",
     "type_line": "Creature — Wurm"
+  },
+  "Rabanastre, Royal City": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Rabanastre, Royal City",
+    "oracle_text": "This land enters tapped.\n{T}: Add {R} or {W}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Town"
   },
   "Rabaroo Troop": {
     "colors": [
@@ -11475,6 +11605,16 @@
     "power": "3",
     "toughness": "4",
     "type_line": "Creature — Dragon"
+  },
+  "Ring of the Lucii": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{4}",
+    "name": "Ring of the Lucii",
+    "oracle_text": "{T}: Add {C}{C}.\n{2}, {T}, Pay 1 life: Tap target nonland permanent.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Legendary Artifact"
   },
   "Rise of the Dark Realms": {
     "colors": [
@@ -12260,6 +12400,16 @@
     "power": null,
     "toughness": null,
     "type_line": "Sorcery — Lesson"
+  },
+  "Sharlayan, Nation of Scholars": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Sharlayan, Nation of Scholars",
+    "oracle_text": "This land enters tapped.\n{T}: Add {W} or {U}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Town"
   },
   "Shattering Spree": {
     "colors": [
@@ -14583,6 +14733,16 @@
     "toughness": null,
     "type_line": "Land"
   },
+  "Treno, Dark City": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Treno, Dark City",
+    "oracle_text": "This land enters tapped.\n{T}: Add {U} or {B}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Town"
+  },
   "Tribute to Hunger": {
     "colors": [
       "B"
@@ -15175,6 +15335,16 @@
     "toughness": "4",
     "type_line": "Creature — Bear Druid"
   },
+  "Vector, Imperial Capital": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Vector, Imperial Capital",
+    "oracle_text": "This land enters tapped.\n{T}: Add {B} or {R}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Town"
+  },
   "Velvetwing Butterflies": {
     "colors": [
       "W"
@@ -15669,6 +15839,16 @@
     "toughness": "1",
     "type_line": "Creature — Cat Druid"
   },
+  "Wastes": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Wastes",
+    "oracle_text": "{T}: Add {C}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Basic Land"
+  },
   "Water Tribe Captain": {
     "colors": [
       "W"
@@ -16064,6 +16244,16 @@
     "power": null,
     "toughness": null,
     "type_line": "Land"
+  },
+  "Windurst, Federation Center": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Windurst, Federation Center",
+    "oracle_text": "This land enters tapped.\n{T}: Add {G} or {W}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Town"
   },
   "Winter, Tormented Loner": {
     "colors": [

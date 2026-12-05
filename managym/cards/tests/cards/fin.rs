@@ -2152,3 +2152,228 @@ mod core_and_mana {
         assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
     }
 }
+
+/// Slice 7: the FIN artifacts and Towns.
+mod artifacts_and_towns {
+    use super::ready;
+    use crate::support::{
+        game::{five_color_setup, five_color_unfunded_setup, move_from_library, Scenario},
+        inspect::{hand, keywords, offered_cards, offered_targets, tapped, zone_of},
+        play::{
+            activate, activate_card, choose, choose_entry_value, choose_mode, enter_and_settle,
+            pass_until, play_land, select_card, settle, spend_colorless, tap_for_mana,
+            tapped_dual_land_pays_either_color,
+        },
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{
+            card::{CardType, Keyword, Keywords},
+            game_object::{PermanentId, Target},
+            mana::Mana,
+            zone::ZoneType,
+        },
+    };
+
+    fn is_town(s: &Scenario, id: PermanentId) -> bool {
+        let view = s.game().characteristics(id);
+        view.types.is_land() && view.subtypes.iter().any(|t| t == "Town")
+    }
+
+    fn pool(s: &Scenario) -> Mana {
+        s.game().state.players[0].mana_pool.mana().clone()
+    }
+
+    fn empty_pool_with_floats(s: &mut Scenario) {
+        s.set_player_mana_pool(0, "");
+        s.allow_priority_floats();
+    }
+
+    #[test]
+    fn fin_dual_towns_enter_tapped_and_pay_either_color() {
+        for (name, colors) in [
+            ("Baron, Airship Kingdom", "UR"),
+            ("Gohn, Town of Ruin", "BG"),
+            ("Gongaga, Reactor Town", "RG"),
+            ("Guadosalam, Farplane Gateway", "GU"),
+            ("Insomnia, Crown City", "WB"),
+            ("Rabanastre, Royal City", "RW"),
+            ("Sharlayan, Nation of Scholars", "WU"),
+            ("Treno, Dark City", "UB"),
+            ("Vector, Imperial Capital", "BR"),
+            ("Windurst, Federation Center", "GW"),
+        ] {
+            tapped_dual_land_pays_either_color(name, colors, |s, land| {
+                assert!(is_town(s, land), "{name} is a Town");
+            });
+        }
+    }
+
+    /// The color is chosen as the Village enters, before Sabotender's
+    /// landfall trigger exists; the Village then taps for that color only.
+    #[test]
+    fn crossroads_village_taps_for_the_color_chosen_as_it_enters() {
+        let mut s = five_color_unfunded_setup(&["Crossroads Village", "Sabotender"]);
+        s.force_permanent_on_battlefield(0, "Sabotender");
+        let card = crate::support::game::move_to_hand(&mut s, "Crossroads Village");
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == card),
+        );
+        choose_entry_value(&mut s, "Green");
+        settle(&mut s);
+        assert_eq!(s.life(1), 19, "landfall after the choice");
+        let village = s.battlefield_permanents_named(0, "Crossroads Village")[0];
+        assert!(tapped(&s, village));
+        assert!(is_town(&s, village));
+        s.game_mut().state.permanents[village]
+            .as_mut()
+            .unwrap()
+            .tapped = false;
+        s.allow_priority_floats();
+        tap_for_mana(&mut s, village);
+        assert_eq!(pool(&s), Mana::parse("G"));
+    }
+
+    #[test]
+    fn adventurers_inn_gains_two_and_taps_for_colorless() {
+        let mut s = five_color_unfunded_setup(&["Adventurer's Inn"]);
+        let inn = play_land(&mut s, "Adventurer's Inn");
+        settle(&mut s);
+        assert_eq!(s.life(0), 22);
+        assert!(!tapped(&s, inn));
+        assert!(is_town(&s, inn));
+        s.allow_priority_floats();
+        tap_for_mana(&mut s, inn);
+        assert_eq!(pool(&s), Mana::parse("C"));
+    }
+
+    /// Capital City taps for {C}, filters {1} into any color, and cycles
+    /// from hand for {2} (CR 702.29a).
+    #[test]
+    fn capital_city_taps_filters_and_cycles() {
+        let mut s = five_color_setup(&["Capital City"]);
+        let city = s.force_permanent_on_battlefield(0, "Capital City");
+        assert!(is_town(&s, city));
+        empty_pool_with_floats(&mut s);
+        tap_for_mana(&mut s, city);
+        assert_eq!(pool(&s), Mana::parse("C"));
+
+        s.game_mut().state.permanents[city].as_mut().unwrap().tapped = false;
+        activate(&mut s, city, 1);
+        spend_colorless(&mut s);
+        choose_mode(&mut s, 4);
+        settle(&mut s);
+        assert!(tapped(&s, city));
+        assert_eq!(pool(&s), Mana::parse("G"), "the {{C}} paid the filter");
+
+        s.set_player_mana_pool(0, "2");
+        let card = move_from_library(&mut s, 0, "Capital City", ZoneType::Hand);
+        let index = s.game().state[card]
+            .activated_abilities
+            .iter()
+            .position(|ability| ability.discards_source())
+            .unwrap();
+        activate_card(&mut s, card, index);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 1, "drew a card");
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
+
+    #[test]
+    fn ring_of_the_lucii_makes_two_colorless_and_taps_a_nonland_permanent() {
+        let mut s = five_color_setup(&["Ring of the Lucii", "Gray Ogre"]);
+        let ring = s.force_permanent_on_battlefield(0, "Ring of the Lucii");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let forest = s.force_permanent_on_battlefield(1, "Forest");
+        empty_pool_with_floats(&mut s);
+        tap_for_mana(&mut s, ring);
+        assert_eq!(pool(&s), Mana::parse("CC"));
+
+        s.game_mut().state.permanents[ring].as_mut().unwrap().tapped = false;
+        activate(&mut s, ring, 1);
+        let targets = offered_targets(&s);
+        assert!(!targets.contains(&Target::Permanent(forest)), "a land");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(tapped(&s, ogre));
+        assert!(tapped(&s, ring));
+        assert_eq!(s.life(0), 19, "paid 1 life");
+    }
+
+    #[test]
+    fn instant_ramen_has_flash_draws_and_is_eaten_for_three_life() {
+        let mut s = five_color_setup(&["Instant Ramen"]);
+        let ramen = enter_and_settle(&mut s, "Instant Ramen");
+        assert_eq!(hand(&s, 0).len(), 1, "drew on entry");
+        let ramen = s.game().state.permanent_of(ramen).unwrap();
+        let view = s.game().characteristics(ramen);
+        assert!(view.keywords.has(Keyword::Flash));
+        assert!(view.types.contains(CardType::Artifact));
+        assert!(view.subtypes.iter().any(|t| t == "Food"));
+        activate(&mut s, ramen, 0);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.life(0), 23);
+        assert!(s
+            .battlefield_permanents_named(0, "Instant Ramen")
+            .is_empty());
+    }
+
+    #[test]
+    fn iron_giant_is_a_six_six_reach_vigilance_trampler() {
+        let mut s = five_color_setup(&["Iron Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Iron Giant");
+        assert_eq!(s.game().characteristics(giant).pt(), (6, 6));
+        assert_eq!(
+            keywords(&s, giant),
+            Keywords::of(&[Keyword::Reach, Keyword::Vigilance, Keyword::Trample])
+        );
+    }
+
+    /// The tap ability puts an optional land from hand onto the battlefield
+    /// untapped; {3} sets base power to the Towns counted at resolution
+    /// (CR 608.2h), leaving toughness 4 and later Towns uncounted.
+    #[test]
+    fn pupu_ufo_drops_a_land_and_locks_its_town_count() {
+        let mut s = five_color_setup(&["PuPu UFO", "Capital City", "Gray Ogre"]);
+        let ufo = ready(&mut s, 0, "PuPu UFO");
+        assert_eq!(s.game().characteristics(ufo).pt(), (0, 4));
+        assert!(keywords(&s, ufo).has(Keyword::Flying));
+        let city = move_from_library(&mut s, 0, "Capital City", ZoneType::Hand);
+        let ogre = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Hand);
+        activate(&mut s, ufo, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let offered = offered_cards(&s);
+        assert!(offered.contains(&city));
+        assert!(!offered.contains(&ogre), "not a land");
+        select_card(&mut s, city);
+        settle(&mut s);
+        let city = s.battlefield_permanents_named(0, "Capital City")[0];
+        assert!(!tapped(&s, city), "enters untapped");
+        assert!(tapped(&s, ufo));
+
+        s.force_permanent_on_battlefield(0, "Treno, Dark City");
+        activate(&mut s, ufo, 1);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(ufo).pt(), (2, 4), "two Towns");
+        s.force_permanent_on_battlefield(0, "Baron, Airship Kingdom");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(s.game().characteristics(ufo).pt(), (2, 4), "locked");
+    }
+
+    #[test]
+    fn pupu_ufo_may_put_no_land() {
+        let mut s = five_color_setup(&["PuPu UFO", "Capital City"]);
+        let ufo = ready(&mut s, 0, "PuPu UFO");
+        let city = move_from_library(&mut s, 0, "Capital City", ZoneType::Hand);
+        activate(&mut s, ufo, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, city), Some(ZoneType::Hand));
+    }
+}

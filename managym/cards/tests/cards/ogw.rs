@@ -213,3 +213,58 @@ fn sphinx_keeps_its_controllers_instant_on_the_stack() {
         }
     }
 }
+
+/// Wastes is a basic land with no basic land type (CR 205.3i, CR 305.6):
+/// basic landcycling finds it, it taps for {C}, losing all abilities
+/// removes that, and Constructed allows any number of copies.
+#[test]
+fn wastes_is_a_typeless_basic_land() {
+    use crate::support::{
+        game::move_from_library,
+        play::{activate_card, pass_until, tap_for_mana},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    use managym::state::{card::CardType, mana::Mana, player::ManaFloats};
+
+    let mut s = five_color_setup(&["Wastes", "Hexhaven Battalion"]);
+    let wastes = s.force_permanent_on_battlefield(0, "Wastes");
+    let view = s.game().characteristics(wastes);
+    assert!(view.types.contains(CardType::Land));
+    assert!(view.supertypes.iter().any(|t| t == "basic"));
+    assert!(view.subtypes.is_empty());
+    s.set_player_mana_pool(0, "");
+    s.game_mut().mana_floats[0] = ManaFloats::All;
+    tap_for_mana(&mut s, wastes);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("C")
+    );
+
+    let other = s.force_permanent_on_battlefield(0, "Wastes");
+    until_end_of_turn(&mut s, other, Modification::LoseAllAbilities);
+    assert!(s
+        .game()
+        .characteristics(other)
+        .activated_abilities
+        .is_empty());
+
+    s.set_player_mana_pool(0, "2");
+    let battalion = move_from_library(&mut s, 0, "Hexhaven Battalion", ZoneType::Hand);
+    let index = s.game().state[battalion]
+        .activated_abilities
+        .iter()
+        .position(|ability| ability.discards_source())
+        .unwrap();
+    activate_card(&mut s, battalion, index);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let found = offered_cards(&s)
+        .into_iter()
+        .find(|c| s.game().state[*c].name == "Wastes")
+        .expect("basic landcycling finds Wastes");
+    select_card(&mut s, found);
+    assert_eq!(zone_of(&s, found), Some(ZoneType::Hand));
+
+    let catalog = managym::cards::content_pack::default_content_pack();
+    let id = catalog.definition_id("Wastes").expect("Wastes is defined");
+    assert!(managym::format::basics()[id.0 as usize]);
+}

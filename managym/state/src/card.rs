@@ -1011,18 +1011,30 @@ fn is_mana_output(effect: &Effect) -> bool {
 }
 
 impl ActivatedAbilityDefinition {
-    /// Typecycling (CR 702.29). Discard this card to search for a matching card.
+    /// Cycling (CR 702.29a). Discard this card to draw a card.
+    pub fn cycling(mana_cost: ManaCost) -> Self {
+        Self::discard_from_hand(mana_cost, vec![Effect::draw_cards(1.into())])
+    }
+
+    /// Typecycling (CR 702.29e). Discard this card to search for a matching card.
     pub fn typecycling(mana_cost: ManaCost, predicate: CardPredicate) -> Self {
+        Self::discard_from_hand(
+            mana_cost,
+            vec![Effect::search_library(
+                predicate,
+                1.into(),
+                vec![Effect::return_to_hand(ObjectSelector::Selected)],
+            )],
+        )
+    }
+
+    fn discard_from_hand(mana_cost: ManaCost, effects: Vec<Effect>) -> Self {
         Self {
             zone: ActivationZone::Hand,
             costs: vec![PaymentCost::source(How::Discarded)],
             cycling: true,
             mana_cost,
-            effects: vec![Effect::search_library(
-                predicate,
-                1.into(),
-                vec![Effect::return_to_hand(ObjectSelector::Selected)],
-            )],
+            effects,
             ..Default::default()
         }
     }

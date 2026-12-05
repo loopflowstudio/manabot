@@ -583,3 +583,5 @@ live attempt and from disk. The public API snapshot matched.
   construction: the snapshot is taken only where damage is dealt) and a
   nonlegendary attacker that later becomes legendary (no FIN-cohort effect
   grants legendary). Fold into Slice 7 cross-card checks if a card allows it.
+
+- Slice 7: `boosters.tsv` and FIN rows in `reprints.tsv` are still missing for every MTG-711 card (Slices 1–7 never added them; only `ogw.wastes` gained its reprints row, by hand from Scryfall's prints search). The guide's path is `scripts/cards/refresh_printings.py` with a Scryfall Default Cards bulk file after the extension rebuild; it rewrites both files from current Scryfall data, so it can also move unrelated rows. Left for the handoff/review pass to run with the bulk download rather than hand-writing 44 booster rows here.

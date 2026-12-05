@@ -9,8 +9,9 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
-        Keyword, Keywords, ManaAbility, MeldResultDefinition, PrintedCharacteristics,
-        SpellCostReduction, StaticAbility, StaticKeywordGrant, StaticScope,
+        EntryChoiceKind, Keyword, Keywords, ManaAbility, MeldResultDefinition,
+        PrintedCharacteristics, ReplacementEffect, SpellCostReduction, StaticAbility,
+        StaticKeywordGrant, StaticScope,
     },
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction, SpendPredicate},
@@ -54,6 +55,23 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         blitzball_shot(),
         goobbue_gardener(),
         a_realm_reborn(),
+        instant_ramen(),
+        iron_giant(),
+        pupu_ufo(),
+        ring_of_the_lucii(),
+        adventurers_inn(),
+        capital_city(),
+        crossroads_village(),
+        baron_airship_kingdom(),
+        gohn_town_of_ruin(),
+        gongaga_reactor_town(),
+        guadosalam_farplane_gateway(),
+        insomnia_crown_city(),
+        rabanastre_royal_city(),
+        sharlayan_nation_of_scholars(),
+        treno_dark_city(),
+        vector_imperial_capital(),
+        windurst_federation_center(),
     ]
 }
 
@@ -1215,5 +1233,350 @@ fn a_realm_reborn() -> CardDefinition {
                 .into(),
             ..Default::default()
         },
+    )
+}
+
+fn tap_source() -> Vec<PaymentCost> {
+    vec![PaymentCost::source(How::Tapped)]
+}
+
+fn instant_ramen() -> CardDefinition {
+    let text_box = "Flash\nWhen this artifact enters, draw a card.\n{2}, {T}, Sacrifice this artifact: You gain 3 life.";
+    spell_card(
+        "fin.instant_ramen",
+        "ef7011f4-fc08-4b15-973d-d15357cbe744",
+        CardType::Artifact,
+        PrintedCharacteristics {
+            name: "Instant Ramen".into(),
+            mana_cost: Some(ManaCost::parse("{2}")),
+            subtypes: subtypes(&["Food"]),
+            keywords: Keywords::of(&[Keyword::Flash]),
+            abilities: vec![Ability::enters(vec![Effect::draw_cards(1.into())])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}"),
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
+                effects: vec![Effect::gain_life(3)],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn iron_giant() -> CardDefinition {
+    artifact_creature(
+        "fin.iron_giant",
+        "e48cf6d5-4d32-4b66-80be-3495ecd3e906",
+        PrintedCharacteristics {
+            name: "Iron Giant".into(),
+            mana_cost: Some(ManaCost::parse("{7}")),
+            subtypes: subtypes(&["Demon"]),
+            keywords: Keywords::of(&[Keyword::Reach, Keyword::Vigilance, Keyword::Trample]),
+            power: Some(6),
+            toughness: Some(6),
+            text_box: "Reach, vigilance, trample".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn pupu_ufo() -> CardDefinition {
+    let text_box = "Flying\n{T}: You may put a land card from your hand onto the battlefield.\n{3}: Until end of turn, this creature's base power becomes equal to the number of Towns you control.";
+    artifact_creature(
+        "fin.pupu_ufo",
+        "989b52f7-d8a5-4488-9a5d-f14a1d48686d",
+        PrintedCharacteristics {
+            name: "PuPu UFO".into(),
+            mana_cost: Some(ManaCost::parse("{2}")),
+            subtypes: subtypes(&["Construct", "Alien"]),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            power: Some(0),
+            toughness: Some(4),
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    costs: tap_source(),
+                    effects: vec![Effect::select_cards(
+                        ObjectSelector::Zone(ZoneType::Hand),
+                        CardPredicate::card_type(CardType::Land),
+                        0,
+                        1.into(),
+                        vec![Effect::put_onto_battlefield(
+                            ObjectSelector::Selected,
+                            false,
+                        )],
+                        vec![],
+                    )],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{3}"),
+                    effects: vec![Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::SetBasePt {
+                            power: Some(
+                                ObjectSelector::each_you_control(CardPredicate::subtype("Town"))
+                                    .count(),
+                            ),
+                            toughness: None,
+                        },
+                    )],
+                    ..Default::default()
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn ring_of_the_lucii() -> CardDefinition {
+    let text_box = "{T}: Add {C}{C}.\n{2}, {T}, Pay 1 life: Tap target nonland permanent.";
+    spell_card(
+        "fin.ring_of_the_lucii",
+        "75761f1e-9449-4c58-8265-8abac71dafc1",
+        CardType::Artifact,
+        PrintedCharacteristics {
+            name: "Ring of the Lucii".into(),
+            mana_cost: Some(ManaCost::parse("{4}")),
+            supertypes: vec!["legendary".into()],
+            mana_abilities: vec![ManaAbility {
+                mana: Mana::parse("CC"),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}"),
+                costs: vec![PaymentCost::source(How::Tapped), PaymentCost::Life(1)],
+                effects: vec![Effect::tap(ObjectSelector::Target(TargetSpec::permanent(
+                    CardPredicate::nonland(),
+                )))],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn artifact_creature(
+    key: &'static str,
+    scryfall_id: &'static str,
+    printed: PrintedCharacteristics,
+) -> CardDefinition {
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed: PrintedCharacteristics {
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            ..printed
+        },
+        ..Default::default()
+    }
+}
+
+/// A `Land — Town`.
+fn town(
+    key: &'static str,
+    scryfall_id: &'static str,
+    printed: PrintedCharacteristics,
+) -> CardDefinition {
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed: PrintedCharacteristics {
+            types: CardTypes::new([CardType::Land]),
+            subtypes: subtypes(&["Town"]),
+            ..printed
+        },
+        ..Default::default()
+    }
+}
+
+fn adventurers_inn() -> CardDefinition {
+    town(
+        "fin.adventurers_inn",
+        "f0da2ee1-986e-4cbf-92eb-d96fdb572ca5",
+        PrintedCharacteristics {
+            name: "Adventurer's Inn".into(),
+            abilities: vec![Ability::enters(vec![Effect::gain_life(2)])],
+            mana_abilities: vec![ManaAbility {
+                mana: Mana::parse("C"),
+            }],
+            text_box: "When this land enters, you gain 2 life.\n{T}: Add {C}.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn capital_city() -> CardDefinition {
+    let text_box = "{T}: Add {C}.\n{1}, {T}: Add one mana of any color.\nCycling {2} ({2}, Discard this card: Draw a card.)";
+    town(
+        "fin.capital_city",
+        "f73ce8ec-c916-48eb-ae20-c0d6d03d7145",
+        PrintedCharacteristics {
+            name: "Capital City".into(),
+            mana_abilities: vec![ManaAbility {
+                mana: Mana::parse("C"),
+            }],
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{1}"),
+                    costs: tap_source(),
+                    effects: vec![Effect::any_color_mana()],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition::cycling(ManaCost::parse("{2}")),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn crossroads_village() -> CardDefinition {
+    let text_box = "This land enters tapped. As it enters, choose a color.\n{T}: Add one mana of the chosen color.";
+    town(
+        "fin.crossroads_village",
+        "64db46d4-f91f-49cc-971c-b8e19f0c4ea9",
+        PrintedCharacteristics {
+            name: "Crossroads Village".into(),
+            replacement_effects: vec![
+                ReplacementEffect::EntersTapped,
+                ReplacementEffect::AsEntersChoose {
+                    kind: EntryChoiceKind::Color,
+                    look_at_opponent_hand: false,
+                },
+            ],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: tap_source(),
+                effects: vec![Effect::AddOneColorManaValue {
+                    amount: 1.into(),
+                    chosen_color: true,
+                    restriction: None,
+                    creature_purposes: vec![],
+                }],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+/// The FIN tapped dual Towns: "This land enters tapped. {T}: Add {C1} or {C2}."
+fn fin_tapped_dual_town(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    colors: [&str; 2],
+) -> CardDefinition {
+    let [first, second] = colors;
+    town(
+        key,
+        scryfall_id,
+        PrintedCharacteristics {
+            name: name.into(),
+            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: tap_source(),
+                effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
+                ..Default::default()
+            }],
+            text_box: format!("This land enters tapped.\n{{T}}: Add {{{first}}} or {{{second}}}.")
+                .into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn baron_airship_kingdom() -> CardDefinition {
+    fin_tapped_dual_town(
+        "fin.baron_airship_kingdom",
+        "6e4bf840-802d-47d5-bffd-8ba495e19cf6",
+        "Baron, Airship Kingdom",
+        ["U", "R"],
+    )
+}
+
+fn gohn_town_of_ruin() -> CardDefinition {
+    fin_tapped_dual_town(
+        "fin.gohn_town_of_ruin",
+        "99582781-613e-4a33-aec7-7569b4a961aa",
+        "Gohn, Town of Ruin",
+        ["B", "G"],
+    )
+}
+
+fn gongaga_reactor_town() -> CardDefinition {
+    fin_tapped_dual_town(
+        "fin.gongaga_reactor_town",
+        "7beccfa6-3e4b-4460-954e-870cb39e462d",
+        "Gongaga, Reactor Town",
+        ["R", "G"],
+    )
+}
+
+fn guadosalam_farplane_gateway() -> CardDefinition {
+    fin_tapped_dual_town(
+        "fin.guadosalam_farplane_gateway",
+        "dfcbc131-fd50-4908-b539-c8e52bb70c58",
+        "Guadosalam, Farplane Gateway",
+        ["G", "U"],
+    )
+}
+
+fn insomnia_crown_city() -> CardDefinition {
+    fin_tapped_dual_town(
+        "fin.insomnia_crown_city",
+        "07fca511-a65c-4779-82c0-9215b0dcd068",
+        "Insomnia, Crown City",
+        ["W", "B"],
+    )
+}
+
+fn rabanastre_royal_city() -> CardDefinition {
+    fin_tapped_dual_town(
+        "fin.rabanastre_royal_city",
+        "c44c9bbe-f4c6-41cf-b3c3-b943f4011bc1",
+        "Rabanastre, Royal City",
+        ["R", "W"],
+    )
+}
+
+fn sharlayan_nation_of_scholars() -> CardDefinition {
+    fin_tapped_dual_town(
+        "fin.sharlayan_nation_of_scholars",
+        "7a745b5e-cdb8-4d05-ac5c-87be69536da6",
+        "Sharlayan, Nation of Scholars",
+        ["W", "U"],
+    )
+}
+
+fn treno_dark_city() -> CardDefinition {
+    fin_tapped_dual_town(
+        "fin.treno_dark_city",
+        "f6285535-bc44-4274-a886-b14d7c7aaba8",
+        "Treno, Dark City",
+        ["U", "B"],
+    )
+}
+
+fn vector_imperial_capital() -> CardDefinition {
+    fin_tapped_dual_town(
+        "fin.vector_imperial_capital",
+        "10e5648e-4884-41e3-95f8-c76f6bca01e2",
+        "Vector, Imperial Capital",
+        ["B", "R"],
+    )
+}
+
+fn windurst_federation_center() -> CardDefinition {
+    fin_tapped_dual_town(
+        "fin.windurst_federation_center",
+        "c74024bd-b383-468d-9cf5-d112a29f6457",
+        "Windurst, Federation Center",
+        ["G", "W"],
     )
 }
