@@ -94,8 +94,13 @@ followed by directed engine rules tests in `managym/tests/rules/`, semantic conf
 - Rebuild the CPython 3.13 extension atomically into `managym/`.
 - Run `uv run --extra dev python scripts/refresh_academy_fixtures.py` and verify only digests/revisions move (zero offer label changes).
 - Record a fresh named conformance receipt set (`library-reveal-shuffle-boundaries`) across `semantic-kernel-w17-v6`, `authored-match-w17-v2`, and `authored-match-parity-w17-v2`, updating `conformance/README.md`, `managym/tests/semantic_conformance_tests.rs`, `conformance/authored_match_receipt.py`, and `conformance/authored_match_parity.py`.
-- Update `docs/engine.md` (and `managym/README.md` if affected) for instruction-scoped library revelations and CR 701.24b excluded-card shuffle-and-place.
+- Confirm `docs/engine.md` (`#zones`) and `managym/README.md` (`Effect::ShuffleAndPlace` and `Indistinguishable objects`), drafted ahead of implementation, still match the built behavior and update `managym/cards/AGENTS.md` if needed.
 - Run validation: `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`, `uv run --no-project python scripts/card_tests.py`, `uv run python scripts/public_api.py check`, `cargo test --manifest-path managym/Cargo.toml --test semantic_conformance_tests`, targeted Python snapshot/Academy tests, and release `bench_steps` / `bench_search` digest check against `managym/perf/baseline.json`.
+
+## Docs updated
+
+- `docs/engine.md` (`#zones`): instruction-scoped library reveals (CR 701.20a, 701.20d) with the `Spinner of Souls` example, and CR 701.24b excluded-card shuffle-and-place (`Effect::ShuffleAndPlace`) with the `Cruel Tutor` / `Campus Guide` + `Melek, Izzet Paragon` example.
+- `managym/README.md`: `Effect::ShuffleAndPlace` (`Effect::shuffle_and_place`) authoring and visibility boundary alongside `Effect::Move.library_end` / `ShuffleLibrary`, plus active library reveals under `Indistinguishable objects`.
 
 ## Review targets
 
