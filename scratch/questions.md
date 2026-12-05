@@ -549,3 +549,15 @@ live attempt and from disk. The public API snapshot matched.
   activation commit) and has no directed test: no catalog card counters an
   activated ability cheaply in the FIN fixtures. Fold into Slice 7 if one
   is available.
+
+## Slice 4 (Cargo Ship, Freya Crescent)
+
+- `scripts/refresh_card_fixture.py` hardcodes a personal contact address in its
+  Scryfall User-Agent, so this headless run did not execute it. The three
+  missing `scryfall_cards.json` entries were fetched with a generic client name
+  and inserted with the script's field set. Whether the script should read its
+  contact from an environment variable is open.
+- "Spend this mana only to cast an Equipment spell" uses the existing
+  `CastSubtype("Equipment")`; "an artifact spell" uses
+  `CastSpell(CardPredicate::card_type(Artifact))`, matching Powerstone-era
+  precedent rather than adding `CastCardType`.
