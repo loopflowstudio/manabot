@@ -1,3 +1,15 @@
+# MTG-734 decisions and assumptions
+
+Headless kickoff choices, marked for ship-review in `.lf/scratch/plan.md`:
+
+1. **Retire single-step Study Retry (`study_branch.py`, "Try another line", `self._study_roots`) alongside Study-v1 Evidence.** Play on from here + See its line already deliver persistent multi-step forks via SQLite + `RecordWalker`, and retiring Study Retry removes ~1,100+ additional lines, eliminates per-decision `env.clone_env()` RAM growth, and lets `CanonicalReplayV1` / `replay_index.py` / `replay-index.ts` delete cleanly. Watch games currently have no Play-on-from-here button (can be added later on `played_from` + `RecordWalker`).
+2. **Retire unreferenced `POST /api/watch` alongside the 3 legacy Trace/Watch read routes.** Zero `academy/ui/src/` callers (UI uses `/api/watch/setups/{handle}`); retiring it lets the CI route-reachability gate start with an empty allowlist while keeping internal `watch.create_watch()`.
+3. **Keep `ChoiceStep` / `CandidateSource` / `ChoiceAnswer` additive in `protocol/experience-v1.schema.json` (`experience.rs`, `experience.py`, `types.ts`) until `0.4.0`, tagged `# compatibility: remove in 0.4.0 (experience-v1 compound choice fields)`.** Deleting all ~1,850L of compound-offer lowering in `decision_surface.rs` is independent of `experience.rs` and ships now; keeping `experience-v1.schema.json` unchanged keeps `0.3.x` patch-clean and preserves `experience_protocol_sha256` and `bolt-target.json`.
+4. **Exclude sunsetting `managym/academy/packs/{elemental-world,tla-gw-allies-jeong-vs-ur-lessons}` from MTG-734.** Actively used by `DeckSelector.svelte` and `scripts/release/validate.py`; coordinate with `MTG-388`.
+5. **Delete all 4 `protocol/fixtures/advice-*.json` files plus un-run historical `conformance/public_commitment_parity.py` and `scripts/verify-public-commitment-parity`**, leaving frozen receipts under `conformance/public-commitment-parity-w17-{v1,v2}/` untouched.
+
+---
+
 # MTG-731 decisions and assumptions
 
 Headless choices, marked for ship-review in `.lf/scratch/plan.md`:
