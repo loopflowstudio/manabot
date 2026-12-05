@@ -890,3 +890,29 @@ timings in the plan belong to their recorded commits.
 Keep the HOB plan, concept review and tour at their active scratch paths.
 The incoming MTG-746 versions remain in main at `0bd39f924b`. Keep both
 Tasks' decisions in this log.
+
+## MTG-707 ship-review (headless)
+
+- Advanced PR #766 (`db2cebc3e9`, synced base `0bd39f924b`) to delivery.
+  Paired CI Engine Budget run `47474349853` (job `145530191454`) passed against
+  rebuilt reference `a4cecfce8` with zero digest changes (512 games, 117,147
+  steps, identical step and 3-seed search digests), −2.82% steps throughput
+  (15,448.7 → 15,013.3/s), +0.99% search total (135.136 → 136.477 s), and
+  +0.79% worst reply (3.279 → 3.305 s), matching local M4 Max retired-instruction
+  deltas (+1.06% steps, +0.64% search) with no baseline update needed.
+- Updated `.lf/scratch/tour.yaml` to `db2cebc3e9`.
+- Filed one follow-up Task locally in the `engine` wave: `8a5d96`
+  (`task_8a5d96278617448f8cf2461f4ce7c899`, pending Linear sync via
+  `lf task sync 8a5d96`) to replace `CastPermissionData` cost booleans with a
+  named `PlayCostData` enum. Left shared-engine performance follow-ups with
+  existing Tasks (`MTG-490`, `MTG-664`, `MTG-721`).
+- Kept settled defaults (`pay_life` additive boolean on `0.Y.x`, live
+  condition evaluation on `CastSpellsAsThoughFlash`/`ControllerHas`,
+  `GrantKey.donor`, `AdditionalCost::Gift` on `KickerChoice`, consecutive
+  timestamps for `ExchangeControl`, and `TargetsTogether`).
+- Delivery (`deliver` / `ci-fix`) refreshes the expanded-catalog conformance
+  receipts (`conformance/semantic-kernel-w17-v6/` and `conformance/academy/`),
+  which are the only two failing CI checks on `db2cebc3e9` (catalog/state
+  digest mismatch with identical 174-command terminal witness).
+- Questions 1–4 remain open for confirmation or reversal on
+  `.lf/scratch/ship-review.page.html`.

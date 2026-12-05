@@ -1,11 +1,15 @@
-at: a9df05e21563f16f986efeff49fbb73648aa817f
+at: db2cebc3e9b380f6f295c1749ef35255aaeac271
 first:
   - path: docs/engine.md
     why: How a casting permission sets payment
   - path: managym/cards/src/hob.rs
-    why: The cards and the rules they compose
+    why: The 32 cards and the rules they compose
   - path: managym/state/src/ability.rs
     why: Target groups, entry modifications, and linked abilities
+  - path: managym/state/src/card.rs
+    why: Gift costs, inherited abilities, and trigger doubling
+  - path: managym/state/src/permission.rs
+    why: Life-for-mana-value alternative casting cost
   - path: managym/src/flow/cast_permission.rs
     why: Price the face chosen for casting
   - path: managym/src/flow/resolution.rs
@@ -29,3 +33,5 @@ first:
 hide:
   - path: managym/academy/fixtures/
     why: Regenerated opening positions use the expanded catalog
+  - path: managym/tests/fixtures/scryfall_cards.json
+    why: Appended Scryfall printing rows for the 32 cards

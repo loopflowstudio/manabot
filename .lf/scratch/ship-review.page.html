@@ -1,292 +1,338 @@
-<h1>MTG-746 ship review: omit hidden back faces from double-faced copy records</h1>
+<h1>MTG-707 ship review: HOB 4 — Adventures, casting permissions and layered attachments</h1>
 
 <p><strong>Headless review note.</strong> No one was available at <code>ship-review</code>, so this page is the
-post-hoc record and <a href="https://github.com/loopflowstudio/manabot/pull/764">PR #764</a> is advancing to delivery.
-Standing in for you, this pass verified the paired Engine Budget CI run
-<a href="https://github.com/loopflowstudio/manabot/actions/runs/47467305810/job/145507231618">47467305810</a>
-(<code>12e1790ebf</code>: zero digest changes, +1.10% step throughput, −0.30% search total, −0.14% worst reply; no
-baseline update needed), kept the settled defaults (fix the producer in <code>object_row</code> rather than widening
-the vocabulary, and keep the catalog-invariant test dropped), and filed two untracked follow-up Tasks locally in the
-<code>engine</code> wave: <code data-no-check>abfe44</code> (serialize runtime <code>back_face</code> from
-<code>faces.back.0</code> instead of by name) and <code data-no-check>6a28f7</code> (CR 707.8a vs 707.2 rules check
-for token copies of an overriding double-faced copy). Both Tasks await Linear sync
-(<code>lf task sync abfe44</code>, <code>lf task sync 6a28f7</code>). Questions 1–3 below remain yours to confirm or
+post-hoc record and <a href="https://github.com/loopflowstudio/manabot/pull/766">PR #766</a> (<code>db2cebc3e9</code>,
+synced base <code>0bd39f924b</code>) is advancing to delivery. Standing in for you, this pass updated
+<code>.lf/scratch/tour.yaml</code> to <code>db2cebc3e9</code>, verified the paired CI
+<a href="https://github.com/loopflowstudio/manabot/actions/runs/47474349853/job/145530191454">Engine Budget</a> run
+(PASS: zero digest changes, −2.82% steps throughput, +0.99% search total, +0.79% worst reply; no baseline update
+needed), kept the settled defaults under Trade-offs, and filed one untracked follow-up Task locally in the
+<code>engine</code> wave: <code data-no-check>8a5d96</code> (replace <code>CastPermissionData</code> cost booleans
+with a named <code>PlayCostData</code>; pending Linear sync via <code>lf task sync 8a5d96</code>). Shared-engine hot
+paths noted in profiling already belong to existing Tasks (<code>MTG-490</code>, <code>MTG-664</code>,
+<code>MTG-721</code>), so no duplicate performance Task was filed. Questions 1–4 below remain yours to confirm or
 reverse.</p>
 
 <h2>1. What was built</h2>
 
-<p>Self-play training runs (<code>fra-vow</code>, <code>curriculum-s2-vow</code>, and any matchup using double-faced
-clones), v11 <code>policy.prepare(batch)</code>, debug Rust builds (<code>TokenWriter::into_rules_tokens</code>),
-and <em>Scene</em> projections (the graph-based policy observation encoder in <code>managym/src/scene/</code>) no
-longer crash or panic when a transforming or modal double-faced card—such as <strong>Mirrorhall Mimic</strong>,
-<strong>Glasspool Mimic</strong>, or <strong>Delver of Secrets</strong>—copies a single-faced creature, another
-double-faced card, a token, a face-down manifest, or a renamed creature and then leaves the battlefield to
-<em>LKI</em> (last known information, CR 608.2h—the snapshot of an object's characteristics as it last existed),
-enters a pending token-copy batch, or carries a temporary <code>Modification::Copy</code>.</p>
+<p>All 32 cards in the HOB 4 cohorts of <em>The Hobbit</em>—14 in <code>faces-permissions</code> and 18 in
+<code>layers-attachments</code>—are now playable in <code>managym</code>, registered in
+<code>managym/tests/fixtures/scryfall_cards.json</code>, and cleared from <code>.lf/wave/coverage/review.jsonl</code>.
+Sixteen cards compose directly from existing native rules types, and sixteen sit on twelve shared engine unifications
+(<code>M1</code>–<code>M12</code>) covering hone counters, Gift optional costs, turn-long casting locks,
+life-equal-to-mana-value casting grants, conditional counterspell exile, shared card-type targeting, control exchange,
+conditional flash and cost-reduction unification, permanent-host Aura returns, attack-only restrictions, conditional
+extra land plays, scoped trigger doubling, <em>CR 611.2e</em> entry continuous modifications (effects that already apply
+as an object enters the battlefield), optional/actual attachment tracking, and unified graveyard/exile activated-ability
+inheritance with <em>CR 607.5</em> linked-ability lifetime.</p>
 
-<p>Previously, when a copy effect covered both physical faces of a double-faced permanent
-(<em><code>copy_overrides_faces</code></em>), <code>ContentPack::object_row</code> populated
-<code>ObjectDefinition.back_face</code> with the copied target's name (<code>card.name.clone()</code>). That broke
-the catalog fast path (<code>catalog_copiable_row</code>) and forced <code>TokenWriter::serialize_str</code> to
-resolve <code>back_face</code> as a <em><code>DefinitionRef</code></em> (a policy program token pointing to a catalog
-card, back face, token, or emblem row by <code>CardDefId</code>). Because the <em>v11 catalog vocabulary</em> only
-admits the 179 <code>DefinitionRef</code>s that appear in printed card programs, copying any of the ~1,756 other
-single-faced creatures emitted an unregistered token and stopped training; copying a token, manifest, or renamed
-creature failed the name lookup and panicked even in release builds.</p>
-
-<p><strong>What you will see differently:</strong></p>
 <ul>
-  <li><strong>Training and self-play:</strong> Existing v11 checkpoints (including <code>fra-vow@40903</code>,
-  <code>curriculum-s2-vow@40902</code>, and the pinned pilot) resume directly on the fixed engine with zero vocabulary
-  changes, zero embedding changes, and zero checkpoint rebinding.</li>
-  <li><strong>Policy encoding:</strong> When a double-faced clone copies a single-faced card, registered token, or
-  back face, v11 now hits <code>catalog_copiable_row</code> and emits one compact <code>copy definition</code>
-  reference plus <code>copy overrides faces: true</code> instead of dumping an inline full <code>CardDefinition</code>.
-  Scene admits temporary token copies on double-faced permanents without raising <code>SceneReadError</code>.</li>
+  <li><strong>Direct-composition cards (16):</strong> <em>An Unexpected Party // At the Door</em>, <em>Beorn's
+  Hospitality</em>, <em>Down in the Valley</em>, <em>Dwarven Mattock</em>, <em>Enchanted River's Grasp</em>,
+  <em>Galion, Elvenking's Butler</em>, <em>Gollum the Abandoned</em>, <em>Great Ugly-Looking Goblin // Clap! Snap!</em>,
+  <em>Gundabad Opportunist</em>, <em>Iron Hills Stalwart</em>, <em>Mirkwood Pathmaker</em>, <em>Moment of Glory</em>,
+  <em>Plunder the Trollshaws</em>, <em>Snowslope Hunter</em>, <em>The Notary Hobbits</em>, and
+  <em>Tidings of War</em>.</li>
+  <li><strong>Shared-mechanism cards (16):</strong> <em>Dwalin, Weaponmaster</em> &amp; <em>Sting, Bilbo's Sword</em>
+  (<code>M1</code>); <em>Bilbo's Gambit</em> (<code>M2</code>); <em>Inside Information</em> (<code>M3</code>);
+  <em>Thranduil's Decree</em> (<code>M4</code>); <em>Bilbo, Luckwearer // Burglar's Plot</em> (<code>M5</code>);
+  <em>Radagast of Rhosgobel</em> (<code>M6</code>); <em>Eagle's Rescue</em> (<code>M7</code>); <em>Chief Warg's
+  Company</em> &amp; <em>Thranduil's Company</em> (<code>M8</code>); <em>Wizard's Staff</em> (<code>M9</code>);
+  <em>Supper for Spiders</em> &amp; <em>Tom, Bert, and William</em> (<code>M10</code>); <em>Thorin, Mountain-king</em>
+  &amp; <em>Vow to Erebor</em> (<code>M11</code>); and <em>Thranduil, the Elvenking</em> (<code>M12</code>).</li>
 </ul>
 
-<p><strong>How to try it:</strong> <code>uv run python -m pytest tests/model/test_copy_override_vocabulary.py</code></p>
+<p><strong>What you will do and see differently:</strong></p>
+<ul>
+  <li><strong>Card coverage:</strong> Running <code>uv run python scripts/cards/coverage.py report --set hob --missing</code>
+  now lists only the 48 remaining <em>The Hobbit</em> cards in <code>event-history</code> and
+  <code>payment-provenance</code> (belonging to <code>MTG-705</code> / HOB 3); zero <code>faces-permissions</code> or
+  <code>layers-attachments</code> cards remain unbuilt.</li>
+  <li><strong>Card authoring:</strong> Authors compose shared verbs—<code>TargetsTogether</code>,
+  <code>Effect::Move.entry_modifications</code>, <code>AttachHost</code>,
+  <code>StaticAbility::HasActivatedAbilitiesOf</code>, <code>TriggersAdditionalTime(StaticScope)</code>,
+  <code>ControllerHas { condition }</code>, and <code>CastSpellsAsThoughFlash { condition }</code>—instead of one-off
+  booleans or duplicated static variants.</li>
+  <li><strong>Academy &amp; policy observations:</strong> Exiled grants from <em>Inside Information</em> render
+  <code>paying life equal to its mana value instead of its mana cost</code> (via <code>pay_life</code>), and permanents
+  restricted by <em>Chief Warg's Company</em> carry a <code>Can't attack</code> badge
+  (<code>PermanentRestriction::CantAttack</code>). All five live Academy opening fixtures were regenerated against the
+  expanded catalog and replay at the same commands, choices, and decision revisions. Existing v11 checkpoints load with
+  zero pinned-pilot drift through five compatible renames and four retirements in <code>token_renames.rs</code>.</li>
+</ul>
 
-<p><strong>Real QA output</strong> (debug builds of branch <code>dfc860fd68</code> vs. original base
-<code>31a2adc5c3</code>, where <code>TokenWriter::into_rules_tokens</code> panics natively on any token outside the
-v11 catalog vocabulary):</p>
+<p><strong>How to try it:</strong> <code>CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test hob</code></p>
 
-<pre>== Forced reproducer: Mirrorhall Mimic copies Stitched Assistant and exploits itself
-base:   FAIL  'Stitched Assistant': PanicException: runtime program tokens outside the policy vocabulary: (7, 0x0000060e)
-branch: OK    'Stitched Assistant': steps=['PriorityCastSpell', 'ChooseTarget', 'SelectCard'] now=Scry
-              mimic_card=[('Mirrorhall Mimic', 'Graveyard')]
+<p><strong>Real output (remaining HOB audit &amp; six-board benchmark summary):</strong></p>
+<pre>== uv run python scripts/cards/coverage.py report --set hob --missing
+48 missing cards remaining — all in event-history / payment-provenance (MTG-705);
+0 remaining in faces-permissions or layers-attachments.
 
-== Seeded random games (copy-heavy decks: Mirrorhall Mimic, Glasspool Mimic, Skull Skaab, Stitched Assistant, Delver, Cecil, Gray Ogre)
-300 games (seeds 1000–1299), v11 prepare:          base 68 panics (64× 0x0000060e, 4× 0x0000018a)  -&gt;  branch 0 failures (67,689 decisions; 96 copy-override frames)
-150 games (seeds 2000–2149), v11 prepare + Scene:  base 33 panics                                  -&gt;  branch 0 failures (34,546 decisions; 43 copy-override frames)
-
-== Local self-play via etude train (6 CPU updates, 4 streams, 64 transitions)
-base:   exit=1  PanicException: runtime program tokens outside the policy vocabulary: (7, 0x0000060e)
-branch: outcome {"state":"finished"}; policies 00000000/3/6 written; 24 games</pre>
+== cargo run -j2 --release --locked --features benchmark --example bench_states \
+     --manifest-path managym/Cargo.toml -- hone-equipment inside-information \
+     burglars-plot staff-prowess thorin-equipment thranduil-elves
+357 deterministic rows, digest be118ac37387d0cff9f066784d1a65be5e52b0fadb11b61e9518fb000c1c2571 (peak RSS 42 MiB)</pre>
 
 <h2>2. How it works</h2>
 
-<p><strong>1. Omit <code>back_face</code> when a copy covers both faces, and resolve physical faces once.</strong>
-<code>ContentPack::object_row_with_faces</code> now sets <code>back_face</code> only when
-<code>!faces.back_up &amp;&amp; !object.copy_overrides_faces()</code>. <code>ContentPack::copiable_values</code>
-computes <code>transforming_faces(object)</code> once and reuses it for both <code>definition</code> and
-<code>faces</code>, and <code>catalog_faces</code> borrows <code>&amp;Arc&lt;PrintedCharacteristics&gt;</code> instead
-of cloning up front.</p>
+<p><strong>1. One enum for within-clause target relations and atomic control exchange.</strong>
+Concept review flagged four separate target-clause booleans checked in three places. Slice 7 replaced them with one
+<code>TargetsTogether</code> enum and one reader, <code>Game::targets_hold_together</code>, shared by announcement,
+partner pruning, and resolution (reading each permanent live or from battlefield <em>LKI</em>—last known information,
+CR 608.2h). <code>Effect::ExchangeControl</code> validates both targets and distinct controllers before emitting two
+indefinite <code>Modification::Control</code> records.</p>
 
-<lf-diff path="managym/src/cards/content_pack.rs">
-  <lf-note line="627">Borrows <code>copiable_face()</code> so single-faced cards avoid an <code>Arc</code> clone when <code>back_face_row</code> returns <code>None</code>.</lf-note>
-  <lf-note line="664">The core fix: a copy covering both physical faces hides the back face instead of emitting <code>card.name.clone()</code>.</lf-note>
-  <lf-note line="670">Resolves physical faces once per copy snapshot and shares them with <code>object_row_with_faces</code>.</lf-note>
+<lf-diff path="managym/state/src/ability.rs" lines="3641-3695">
+  <lf-note line="3643">Explicit <code>AttachHost</code> enum replaces <code>Option&lt;PlayerSelector&gt;</code> on <code>Effect::Move.attach_to</code> so Aura returns can target either a player or a permanent through the same CR 303.4g entry gate.</lf-note>
+  <lf-note line="3661">All four within-clause relations share one enum and one checker (<code>Game::targets_hold_together</code>).</lf-note>
 </lf-diff>
 
-<lf-component name="before-after">
-<slot name="before">
-<p><strong>Before (Mirrorhall Mimic copying Stitched Assistant, front face up):</strong></p>
-<pre>object_row.back_face  = Some("Stitched Assistant")
-catalog_copiable_row  = None                          // None != Some("Stitched Assistant")
-effect_execution      = inline CardDefinition dump
-                        + DefinitionRef(Stitched Assistant)  // unregistered -&gt; crash
-copy overrides faces  = true</pre>
-<p>With a token (<code>token.zombie</code>), face-down manifest (<code>""</code>), or renamed creature,
-<code>pack.definition_id(name)</code> returned <code>None</code> and panicked in release builds.</p>
-</slot>
-<slot name="after">
-<p><strong>After:</strong></p>
-<pre>object_row.back_face  = None
-catalog_copiable_row  = Some(Stitched Assistant)
-effect_execution      = "copy definition" -&gt; Stitched Assistant
-                        + "copy overrides faces": true
-                        + "copy exceptions": [...]</pre>
-<p>Registered tokens match by catalog id. Manifests and front-face-up DFC targets serialize inline with no
-<code>back_face</code> field and zero unregistered <code>DefinitionRef</code> tokens.</p>
-</slot>
-</lf-component>
-
-<p><strong>2. Unchanged runtime consumers immediately take the clean path.</strong> Both
-<code>effect_execution::copiable_values</code> and <code>TokenWriter::serialize_str</code> remain untouched; with
-<code>values.definition.back_face == None</code> on overriding copies, <code>catalog_copiable_row</code> succeeds for
-single-faced cards, tokens, and back faces, and inline fallbacks never feed a copied target name through
-<code>CARD_NAME_FIELDS</code>.</p>
-
-<lf-file path="managym/src/agent/effect_execution.rs" lines="1137-1173"></lf-file>
-
-<lf-file path="managym/src/cards/tokens.rs" lines="511-535"></lf-file>
-
-<p><strong>3. Regression coverage across all three consumers (v11 Rust, Scene Rust, v11 Python).</strong>
-The Rust table exercises 3 hosts (Mirrorhall Mimic, Glasspool Mimic, Delver of Secrets under an end-of-turn copy) ×
-5 targets (Stitched Assistant, <code>token.zombie</code>, face-down manifest, Cecil front, Cecil back) through both
-pending token-copy batches and departed LKI frames, alongside two positive controls (uncopied Cecil and a transforming
-token copy of Cecil keeping <code>Some("Cecil, Redeemed Paladin")</code>). Separate tests cover Scene projecting
-Delver under a temporary Zombie copy and Python <code>ActorCritic.prepare</code> at the Scry decision after
-Mirrorhall Mimic exploits itself.</p>
-
-<lf-diff path="managym/src/agent/effect_execution.rs" lines="2533-2626">
-  <lf-note line="2570">Positive controls: uncopied Cecil and a CR 707.8a transforming token copy still keep <code>Some("Cecil, Redeemed Paladin")</code>.</lf-note>
-  <lf-note line="2612">Asserts <code>back_face == None</code>, exact <code>catalog_copiable_row</code> hit/miss, and zero missing program tokens on both pending and departed frames.</lf-note>
+<lf-diff path="managym/src/flow/resolution.rs" lines="2898-2920">
+  <lf-note line="2905">CR 701.10b: targeting two permanents with the same controller resolves legally as a no-op (so <em>Burglar's Plot</em> still exiles itself on an Adventure).</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/src/scene/tests.rs" lines="37-85"></lf-diff>
+<p><strong>2. Life-equal-to-mana-value casting grants and conditional counterspell exile.</strong>
+<code>PlayCost::PayLifeManaValue</code> plugs into the unified <em>PlayPermission</em> (the engine's single owner for
+cast-from-zone grants and alternative costs): <code>mana_cost</code> returns <code>{0}</code> (forcing X = 0 under
+CR 107.3b while letting additional costs and taxes stack) and <code>life_cost</code> charges the selected face's mana
+value. <code>Effect::Counter</code> evaluates <code>exile_if</code> on the stack and records only the spells the
+instruction itself sent to exile in <code>EventBinding::Countered.exiled</code>, so an Adventure instant/sorcery on the
+stack is never treated as a permanent spell and an unrelated replacement like <em>Rest in Peace</em> cannot trigger
+<em>Thranduil's Decree</em>'s free-cast grant.</p>
 
-<lf-diff path="tests/model/test_copy_override_vocabulary.py"></lf-diff>
+<lf-diff path="managym/src/flow/cast_permission.rs" lines="184-210">
+  <lf-note line="188">Zero mana cost fixes X = 0 while preserving mandatory additional costs and taxes such as Thalia's.</lf-note>
+  <lf-note line="202">Charges life equal to the cast face's mana value; land plays bypass spell pricing and cost zero life.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/resolution.rs" lines="1187-1211">
+  <lf-note line="1200">Captures which spells this instruction itself proposes to exile before external replacements run (CR 614.1a).</lf-note>
+</lf-diff>
+
+<p><strong>3. Layer-7c hone counters, unified ability inheritance, and CR 607.5 link pruning.</strong>
+<em>LayerBoard</em> (the cached evaluation of CR 613 continuous effects) applies <code>CounterKind::Hone</code> in
+Layer 7c directly to the creature an Equipment equips—after Layer-6 ability loss—so hone counters survive
+<em>Enchanted River's Grasp</em> and move immediately on re-attachment. <code>Operation::InheritedActivated</code>
+unifies exiled-with (<em>Patchwork Crawler</em>) and graveyard (<em>Thranduil, the Elvenking</em>) donors, filters to
+<code>ActivationZone::Battlefield</code> plus mana abilities (CR 605.1a), tags each acquired set with its donor's
+<code>ObjectId</code>, and lets <code>Game::release_lost_acquired_links</code> drop links at stabilization once a
+permanent loses that acquired ability set (CR 607.5).</p>
+
+<lf-diff path="managym/src/flow/layers.rs" lines="1931-1949">
+  <lf-note line="1935">Requires the Equipment subtype after Layer 4, ignores Layer-6 ability loss, and skips phased-out Equipment.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/layers.rs" lines="3412-3459">
+  <lf-note line="3436">Donor-scoped <code>GrantKey</code> prevents cross-linking between two graveyard Elves and breaks the link if the donor leaves and returns.</lf-note>
+  <lf-note line="3442">Excludes graveyard-only activations such as cycling or <em>Gollum the Abandoned</em>'s return ability.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/stabilization.rs" lines="70-113">
+  <lf-note line="83">Zero extra state on <code>Game</code> or <code>Permanent</code>; normal boards hold no acquired exile links and return immediately.</lf-note>
+</lf-diff>
+
+<p><strong>4. Scoped trigger doubling and the two search-snapshot optimizations.</strong>
+<code>additional_trigger_times</code> delegates every scope to <code>matches_static_scope</code>, whose
+<code>StaticScope::Attached</code> arm now resolves a just-departed host through LKI until state-based actions unattach
+the Equipment (CR 603.10a). During <code>card-perf</code> / <code>engine-measure</code>, two targeted optimizations cut
+search work on the new boards: <code>snapshot_current_permanent</code> reads <code>layer_view</code> instead of full
+ability-priced <code>characteristics</code> (<code>d186233c04</code>), and <code>TriggerSourceSnapshot</code> /
+<code>PendingTrigger</code> / <code>TriggeredAbilityOnStack</code> share one <code>Arc&lt;ObjectLki&gt;</code> from
+event capture across doubled occurrences and search forks (<code>b869eb871c</code>).</p>
+
+<lf-diff path="managym/src/flow/triggers.rs" lines="2095-2131">
+  <lf-note line="2116">Reuses <code>matches_static_scope</code> across both seats; eliminates the old per-scope match and <code>unreachable!</code> arms.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/identity.rs" lines="188-198">
+  <lf-note line="194">Avoids pricing every inherited graveyard activation when capturing LKI; saved 4.65–4.92% search instructions on 16-donor Thranduil boards.</lf-note>
+</lf-diff>
+
+<h3>Engine performance impact</h3>
+
+<p><strong>Paired CI Engine Budget</strong> (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47474349853/job/145530191454">run 47474349853 / job 145530191454</a>,
+GitHub-hosted <code>ubuntu-24.04</code> AMD EPYC 7763 4 vCPU, candidate <code>db2cebc3e9</code> vs. reference
+<code>a4cecfce8</code> rebuilt on the same runner, 10% tolerance) — <strong>PASS</strong> (no baseline update
+needed):</p>
+
+<table>
+  <thead>
+    <tr><th>Metric</th><th>Reference (<code>a4cecfce8</code>)</th><th>Candidate (<code>db2cebc3e9</code>)</th><th>Change / Result</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Steps throughput</td><td>15,448.7/s</td><td>15,013.3/s</td><td><strong>−2.82%</strong> (ok)</td></tr>
+    <tr><td>Search total</td><td>135.136 s</td><td>136.477 s</td><td><strong>+0.99%</strong> (ok)</td></tr>
+    <tr><td>Search worst reply</td><td>3.279 s</td><td>3.305 s</td><td><strong>+0.79%</strong> (ok)</td></tr>
+    <tr><td>Steps games / count / digest</td><td>512 / 117,147 / <code data-no-check>1676816197134017414</code></td><td>512 / 117,147 / <code data-no-check>1676816197134017414</code></td><td><strong>0 changes</strong> (ok)</td></tr>
+    <tr><td>Search seed 1 / 2 / 3 digests</td><td><code data-no-check>5672197869059552103</code> / <code data-no-check>18223045793411486107</code> / <code data-no-check>9481023092729342986</code></td><td>Identical across all 3 seeds</td><td><strong>0 changes</strong> (ok)</td></tr>
+  </tbody>
+</table>
+
+<p>Because all four digests and the 117,147 decision count are identical, the −2.82% steps throughput and +0.99% search
+total deltas reflect pure per-step overhead rather than any trajectory shift, matching the paired M4 Max
+retired-instruction readings (+1.06% steps, +0.64% search) below.</p>
+
+<p><strong>Paired local release measurements (Apple M4 Max, workspace defaults, uninstrumented):</strong>
+Comparing final optimized engine <code>b869eb871c</code> against its synced base <code>23f3098b02</code> (identical
+curated drivers on both revisions, zero behavior changes):</p>
+
+<table>
+  <thead>
+    <tr><th>Curated workload</th><th>Whole-branch retired instructions</th><th>Behavior / digest check</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>bench_steps</code></td><td>37,265,678,550 (<strong>+1.06%</strong> vs. base)</td><td>512 games, 117,147 decisions, 0 capped, identical digest <code data-no-check>1676816197134017414</code></td></tr>
+    <tr><td><code>bench_search</code></td><td>666,223,811,510 (<strong>+0.64%</strong> vs. base)</td><td>All 120 action counts, 8,640 / 7,232 / 6,720 sims, and all 3 BLAKE3 score digests identical</td></tr>
+  </tbody>
+</table>
+
+<p><strong>Profiled optimization gains on the new HOB stress boards</strong> (each measured against its synced pass
+start; all 357 deterministic rows and 15 ordered-offer witnesses identical):</p>
+
+<table>
+  <thead>
+    <tr><th>Optimization &amp; board</th><th>Small</th><th>Medium</th><th>Large</th><th>Allocations saved</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>layer_view</code> LKI (<code>d186233c04</code>) — Thranduil priority (4 / 8 / 16 donors)</td><td>−4.26%</td><td>−4.36%</td><td>−4.92%</td><td>Avoids per-snapshot activation pricing</td></tr>
+    <tr><td><code>layer_view</code> LKI (<code>d186233c04</code>) — Thranduil after donor exile</td><td>−3.57%</td><td>−3.89%</td><td>−4.65%</td><td>Avoids per-snapshot activation pricing</td></tr>
+    <tr><td>Shared <code>Arc&lt;ObjectLki&gt;</code> (<code>b869eb871c</code>) — Staff capture (4 / 8 / 16 triggers)</td><td>−7.46%</td><td>−12.69%</td><td>−10.46%</td><td>23 / 46 / 92 calls (10.8 / 20.6 / 40.3 KiB)</td></tr>
+    <tr><td>Shared <code>Arc&lt;ObjectLki&gt;</code> (<code>b869eb871c</code>) — Staff fork while ordering</td><td>−38.03%</td><td>−34.78%</td><td>−57.21%</td><td>24 / 48 / 96 calls</td></tr>
+    <tr><td>Shared <code>Arc&lt;ObjectLki&gt;</code> (<code>b869eb871c</code>) — Staff search from trigger order</td><td>−11.12%</td><td>−4.16%</td><td>−16.77%</td><td>696 / 1,728 / 6,528 calls</td></tr>
+  </tbody>
+</table>
+
+<p><strong>Hot-path / allocation notes:</strong> Ordinary moves keep <code>ZoneEntry.entry_modifications</code> as
+<code>Option&lt;Arc&lt;EntryModifications&gt;&gt;</code> (<code>None</code> with zero allocation);
+<code>release_lost_acquired_links</code> returns in one slice check when no acquired exile link exists;
+<code>CounterKind::Hone</code> only runs inside the existing <code>has_pt_counters</code> branch;
+<code>GrantKey</code> grew 12 → 24 bytes (within existing <code>size_of</code> ceilings). Fresh CPU samples on
+<code>bdabeba344</code> showed observation construction (716 / 1,874 step samples) and shared priority/layer playout
+work (2,236 / 2,259 search samples), matching the ordinary-Equipment control already observed on the base; those shared
+engine paths are tracked in <code>MTG-490</code>, <code>MTG-664</code>, and <code>MTG-721</code>, with the six HOB
+recipes kept in <code>managym/examples/bench_states/hob.rs</code>.</p>
 
 <h2>3. Key data structures and APIs</h2>
 
-<p>No published Python API, wire schema, observation buffer layout, <code>content_digest</code>,
-<code>record_token_keys</code>, or <code>token_embedding</code> shape changed. The internal Rust types governing
-runtime copy serialization are:</p>
-
-<lf-file path="managym/state/src/game_object.rs" lines="302-315"></lf-file>
-
-<lf-file path="managym/state/src/game_object.rs" lines="1065-1068"></lf-file>
-
 <table>
   <thead>
-    <tr><th>Type / Method</th><th>Location</th><th>Contract</th></tr>
+    <tr><th>Location</th><th>Type / schema / surface</th><th>What callers and future cards rely on</th></tr>
   </thead>
   <tbody>
-    <tr>
-      <td><code>ContentPack::object_row</code> / <code>object_row_with_faces</code></td>
-      <td><code>managym/src/cards/content_pack.rs:649-667</code></td>
-      <td>Produces a runtime <code>ObjectDefinition</code>. Emits <code>back_face: Some(faces.back.1.name)</code> only when <code>!faces.back_up &amp;&amp; !object.copy_overrides_faces()</code>; otherwise <code>None</code>.</td>
-    </tr>
-    <tr>
-      <td><code>ContentPack::copiable_values</code></td>
-      <td><code>managym/src/cards/content_pack.rs:669-678</code></td>
-      <td>Snapshots an object's <code>CopiableValues</code> using one <code>transforming_faces</code> lookup shared between <code>definition</code> and <code>faces</code>.</td>
-    </tr>
-    <tr>
-      <td><code>ContentPack::catalog_copiable_row</code></td>
-      <td><code>managym/src/cards/content_pack.rs:682-707</code></td>
-      <td>Matches <code>CopiableValues</code> to a catalog <code>CardDefId</code> when <code>back_face</code> and exception-applied printed characteristics match (compact fast path for v11).</td>
-    </tr>
-    <tr>
-      <td><code>TokenWriter::serialize_str</code></td>
-      <td><code>managym/src/cards/tokens.rs:511-535</code></td>
-      <td>Maps <code>CARD_NAME_FIELDS</code> (including <code>back_face</code>) to <code>TokenKind::DefinitionRef</code> via <code>pack.definition_id</code> and fails fast with <code>ContentError</code> if absent.</td>
-    </tr>
+    <tr><td><code>managym/state/src/permission.rs</code></td><td><code>PlayCost::PayLifeManaValue</code></td><td>Replaces mana cost with <code>{0}</code> + <code>PaymentCost::Life(face.mana_value)</code>; X is 0 (CR 107.3b); additional costs/taxes stack; land plays pay 0 life.</td></tr>
+    <tr><td><code>managym/state/src/permanent.rs</code></td><td><code>CounterKind::Hone</code>, <code>modifies_pt()</code></td><td>Layer-7c <code>+1/+0</code> to equipped creature on any phased-in Equipment, surviving ability loss; registered in <code>CounterKind::ALL</code> (36 variants).</td></tr>
+    <tr><td><code>managym/state/src/ability.rs</code></td><td><code>TargetsTogether</code>, <code>AttachHost</code>, <code>Effect::Counter { exile_if }</code>, <code>Effect::ExchangeControl</code>, <code>Effect::Move.entry_modifications</code>, <code>Effect::Attach.optional</code>, <code>GrantKey.donor</code></td><td>Unified within-clause target relation, permanent/player Aura return target, stack-evaluated counterspell exile predicate, CR 611.2e entry modifications, optional/actual attachment result, and donor-scoped acquired ability identity.</td></tr>
+    <tr><td><code>managym/state/src/card.rs</code></td><td><code>AdditionalCost::Gift(GiftKind)</code>, <code>CastOption::Gift</code>, <code>HasActivatedAbilitiesOf { source, predicate }</code>, <code>TriggersAdditionalTime(StaticScope)</code>, <code>CastSpellsAsThoughFlash { predicate, condition }</code>, <code>ControllerHas { modification, condition }</code>, <code>Restriction::CantAttack</code></td><td>Unified optional gift announcement, graveyard/exile ability inheritance, scoped trigger doubling, live-conditioned flash/player rules (replacing <code>StaticAbility::AdditionalLandPlay</code> and <code>SpellCostReduction.first_on_own_turn</code>), and attack-only combat restriction.</td></tr>
+    <tr><td><code>managym/state/src/effect.rs</code></td><td><code>Modification::CantCast(Box&lt;CardPredicate&gt;)</code></td><td>Turn-long casting lock folded into <code>PlayerPlayRules::cast_prohibitions</code>; registered in <code>MODIFICATION_NAMES</code> (51 variants).</td></tr>
+    <tr><td><code>managym/src/flow/proposed_event.rs</code></td><td><code>ZoneEntry.entry_modifications</code>, <code>EventBinding::Countered.exiled</code></td><td><code>Option&lt;Arc&lt;EntryModifications&gt;&gt;</code> projected on <code>EnteringPermanent</code> and installed at entrant's timestamp; exact instruction-exiled spells tracked before external replacements.</td></tr>
+    <tr><td><code>managym/src/flow/trigger.rs</code>, <code>managym/state/src/stack_object.rs</code></td><td><code>PendingTrigger.source_lki</code>, <code>TriggeredAbilityOnStack.source_lki</code></td><td><code>Option&lt;Arc&lt;ObjectLki&gt;&gt;</code> shared across doubled trigger occurrences and search forks from event capture through stack resolution.</td></tr>
+    <tr><td><code>managym/__init__.pyi</code>, <code>managym/experience.py</code>, <code>managym/src/experience.rs</code>, <code>protocol/*-v1.schema.json</code>, <code>academy/ui/src/lib/types.ts</code>, <code>tests/public_api.json</code></td><td><code>CastPermission.pay_life: bool</code>, <code>PermanentRestriction::CantAttack</code> (<code>"cant_attack"</code>)</td><td>Additive patch-compatible extension on the published Python/protocol/Academy surfaces; <code>public_api.py check</code> passes.</td></tr>
+    <tr><td><code>managym/src/cards/token_renames.rs</code></td><td>5 compatible renames, 4 retired tokens</td><td>Maps <code>HasActivatedAbilitiesOfExiled → HasActivatedAbilitiesOf</code>, <code>add_type → entry_modifications</code>, <code>exile → exile_if</code>, <code>shares_creature_type → together</code>, and retires <code>AdditionalLandPlay</code>, <code>first_on_own_turn</code>, <code>distinct_card_types</code>, <code>same_graveyard</code> so existing v11 checkpoints stay valid.</td></tr>
   </tbody>
 </table>
 
-<h2>4. Trade-offs, engine performance, and invariants going forward</h2>
-
-<h3>Engine Budget diagnosis</h3>
-
-<p>Paired CI run <a href="https://github.com/loopflowstudio/manabot/actions/runs/47467305810/job/145507231618">47467305810</a>
-compared candidate <code>12e1790ebf</code> against reference <code>a4cecfce85</code> rebuilt on the same runner
-(<code>GitHub-hosted ubuntu-24.04, AMD EPYC 9V74 80-Core Processor (4 vCPU), release</code>, 10% tolerance):</p>
-
-<table>
-  <thead>
-    <tr><th>Metric</th><th>Reference (<code>a4cecfce85</code>)</th><th>Candidate (<code>12e1790ebf</code>)</th><th>Delta</th><th>Result</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>Steps throughput (512 games, 117,147 steps)</td><td>23,284.1 /s</td><td>23,540.9 /s</td><td>+1.10% (faster)</td><td>ok</td></tr>
-    <tr><td>Search total (3 seeds)</td><td>90.557 s</td><td>90.288 s</td><td>−0.30% (faster)</td><td>ok</td></tr>
-    <tr><td>Search worst reply</td><td>2.197 s</td><td>2.194 s</td><td>−0.14% (faster)</td><td>ok</td></tr>
-    <tr><td><code>bench_steps</code> digest</td><td><code>1676816197134017414</code></td><td><code>1676816197134017414</code></td><td>unchanged</td><td>ok</td></tr>
-    <tr><td><code>bench_search</code> seeds 1 / 2 / 3 digests</td><td>567219… / 182230… / 948102…</td><td>567219… / 182230… / 948102…</td><td>0 of 3 changed</td><td>ok</td></tr>
-  </tbody>
-</table>
-
-<p><strong>Hot-path and allocation impact:</strong> Strictly less work on every path touched.
-<code>ContentPack::copiable_values</code> eliminates a duplicate <code>transforming_faces</code> lookup and
-<code>TransformingFaces</code> clone; <code>catalog_faces</code> borrows <code>&amp;Arc&lt;PrintedCharacteristics&gt;</code>
-instead of cloning before checking <code>back_face_row</code>; and overriding DFC copies skip both
-<code>card.name.clone()</code> and the fallback inline <code>CardDefinition</code> serialization for single-faced,
-token, and back-face targets. Because the curated benchmark decks (UR Lessons vs. GW Allies) contain no double-faced
-copy hosts, all benchmark digests are byte-identical and <code>managym/perf/baseline.json</code> stays unchanged.</p>
-
-<h3>Exhaustive runtime <code>DefinitionRef</code> audit</h3>
-
-<p>Probing <code>catalog_tokens(default_content_pack())</code> showed 1,935 catalog rows and 179 printed
-<code>DefinitionRef</code>s, with zero <code>BackFace</code>, <code>Token</code>, <code>Emblem</code>, or
-<code>MeldResult</code> rows absent from <code>catalog_tokens()</code> (the brief's note about 4 FRA land back faces
-was stale on base; <code>managym/cards/src/fra.rs</code> defines no <code>back_face</code> rows). All seven
-<code>DefinitionRef</code>-emitting fields in <code>TokenWriter::serialize_str</code> (<code>back_face</code>,
-<code>token_name</code>, <code>emblem_key</code>, <code>partner</code>, <code>fronts</code>, <code>result</code>,
-<code>named</code>) and every runtime token writer were audited; <code>object_row</code>'s <code>back_face</code>
-branch was the sole defect.</p>
-
-<h3>Settled defaults and alternatives passed over</h3>
+<h2>4. Trade-offs and invariants going forward</h2>
 
 <ul>
-  <li><strong>Fix the producer rather than widening <code>record_vocabulary.rs</code>:</strong> Registering all 1,935
-  <code>CardDefId</code>s would add ~1,756 unused embedding rows, break existing checkpoints
-  (<code>fra-vow@40903</code>, <code>curriculum-s2-vow@40902</code>, pinned pilot), still panic on token/manifest/renamed
-  targets absent from <code>cards_by_name</code>, and collide with MTG-736 (PR #763).</li>
-  <li><strong>Emit <code>back_face: None</code> rather than <code>faces.back.1.name</code>:</strong> Under an overriding
-  copy the card's printed back face (e.g., <em>Ghastly Mimicry</em>) is covered, not exposed, and emitting it would
-  still defeat <code>catalog_copiable_row</code> on every single-faced target.</li>
-  <li><strong>Keep <code>TokenWriter::serialize_str</code> fail-fast:</strong> Coercing unknown card names to
-  <code>Text</code> or <code>Null</code> would hide real catalog errors instead of fixing broken producers.</li>
-  <li><strong>Keep the catalog-invariant test dropped:</strong> Concept review and headless realign dropped the
-  plan's extra <code>Token</code>/<code>Emblem</code>/<code>MeldResult</code>/<code>BackFace</code> subset test because
-  it would not have caught this runtime defect, fails whenever a token is registered before its creator card, and
-  MTG-736 (#763) already owns exhaustive runtime program vocabulary enforcement.</li>
+  <li><strong><code>pay_life</code> boolean on <code>CastPermissionData</code> (settled for this PR; follow-up filed as <code data-no-check>8a5d96</code>).</strong>
+  Kept additive on the <code>0.Y.x</code> patch line so this card batch does not break the published observation or
+  protocol schemas. The cost of waiting is that <code>WithoutPayingManaCost</code> grants (<em>Thranduil's Decree</em>)
+  and fixed-mana grants still lack a dedicated field on the permission row until <code data-no-check>8a5d96</code>
+  migrates to a named <code>PlayCostData</code>.</li>
+  <li><strong>Live evaluation of conditional flash and player rules.</strong> <code>CastSpellsAsThoughFlash.condition</code>
+  and <code>ControllerHas.condition</code> are checked at read time rather than baked into <code>LayerBoard</code>,
+  avoiding cast-history invalidation and <code>ReadSet</code> growth. Invariant: consumers reading
+  <code>play_rules.flash_spells</code> or <code>static_player_rules</code> must evaluate the rule's optional condition
+  against its source.</li>
+  <li><strong><code>GrantKey</code> size and CR 607.5 link pruning point.</strong> Carrying <code>donor: Option&lt;ObjectId&gt;</code>
+  grew <code>GrantKey</code> from 12 to 24 bytes (within existing <code>size_of</code> ceilings). Acquired links are
+  pruned in <code>stabilize_before_priority</code> rather than every layer rebuild, so a set lost and regained within
+  one unbroken resolution keeps its link (requires two effects inside one resolution).</li>
+  <li><strong><code>AdditionalCost::Gift</code> rides <code>KickerChoice</code> / <code>SpellOnStack.kicked</code>.</strong>
+  Preserves <code>SpellOnStack</code> footprint and CR 707.10 copy inheritance with zero new decision variants; callers
+  must read <code>CastOption</code> (never raw <code>kicked</code>) to name the optional cost.</li>
+  <li><strong><code>ExchangeControl</code> uses two consecutive timestamps.</strong> Both records target distinct
+  permanents, so layer ordering is identical to one shared timestamp without adding a shared-timestamp write path.</li>
+  <li><strong><code>targets_hold_together</code> and <code>additional_trigger_times</code> readings.</strong>
+  <code>targets_hold_together</code> skips targets with neither live nor battlefield-LKI readings (making
+  <code>ShareCreatureType</code> ignore non-permanents where it previously failed; every clause using it targets
+  permanents only). <code>additional_trigger_times</code> ignores non-permanent sources with no battlefield LKI; no
+  doubled trigger has such a source today.</li>
+  <li><strong>Security check:</strong> This diff touches rules state, card definitions, benchmarks, and local Academy UI/protocol
+  types only—no auth, credentials, telemetry, external network input, or deployment paths changed, so no
+  <code>lf security-review</code> is needed.</li>
 </ul>
 
-<h3>Behavior changed on purpose &amp; invariants going forward</h3>
+<h2>5. Findings</h2>
 
-<ul>
-  <li><strong>Intentional change:</strong> The v11 token stream and non-card canonical state hash change only for a
-  double-faced permanent under an overriding copy effect. Uncopied transforming permanents and CR 707.8a transforming
-  token copies keep <code>back_face: Some(faces.back.1.name)</code> on their front face.</li>
-  <li><strong>Coordination boundary:</strong> <code>managym/src/agent/record_vocabulary.rs</code> and
-  <code>tests/model/test_effect_vocabulary.py</code> were deliberately left untouched so PR #764 merges cleanly beside
-  MTG-736 (#763).</li>
-  <li><strong>Security and privacy:</strong> No auth, credentials, telemetry, untrusted input, or viewer-privacy changes
-  (<code>transforming_faces</code> already returns <code>None</code> for face-down objects). <code>lf security-review</code>
-  is not needed.</li>
-</ul>
-
-<h2>5. Findings left outside this PR</h2>
-
-<lf-component name="decision" id="f1" title="1. Serialize runtime back_face from faces.back.0 instead of by name (filed locally as abfe44)" recommendation="File Task">
-<p><code>CopiableValues.definition.back_face</code> is derived from <code>faces</code> and
-<code>copy_overrides_faces</code> already present in <code>CopiableValues</code>, and <code>TokenWriter</code> immediately
-looks that name string back up via <code>pack.definition_id(name)</code> to recover the <code>CardDefId</code> that
-<code>faces.back.0</code> already holds. Serializing from <code>faces.back.0</code> removes the name round-trip,
-eliminates the latent hazard if two back faces ever share a printed name, and lets <code>catalog_copiable_row</code>
-match a Mimic copying another front-face-up DFC (such as Cecil, Dark Knight) instead of dumping an inline definition.</p>
-<p><strong>Why outside PR #764:</strong> It moves the token stream and non-card state digests for transforming tokens,
-requiring an Engine Budget baseline adoption and pinned-pilot verification. Filed locally in the <code>engine</code>
-wave as <code data-no-check>abfe44</code> (pending <code>lf task sync abfe44</code>); fold into or coordinate with a
-change that already moves those digests if convenient.</p>
+<lf-component name="decision" id="f1" title="1. CastPermissionData names its cost by per-variant booleans instead of PlayCostData" recommendation="File Task">
+<p><strong>Filed locally as <code data-no-check>8a5d96</code> (<code>engine</code> wave; sync with
+<code>lf task sync 8a5d96</code>).</strong> <code>CastPermissionData</code> mirrors <code>PlayCost</code> with
+individual flags (<code>waterbend</code>, <code>foretold</code>, <code>pay_life</code>), leaving
+<code>WithoutPayingManaCost</code> (<em>Thranduil's Decree</em>) and <code>PlayCost::Mana</code> invisible on the
+permission row until cast-offer pricing runs. Migrating to a named <code>cost: PlayCostData</code> enum (with
+deprecated boolean readers on <code>0.Y.x</code>) touches the published observation surface, six protocol schemas,
+Academy UI, and <code>tests/public_api.json</code>, so it belongs in its own approved Task.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Token copy of an overriding double-faced copy (CR 707.8a vs 707.2) (filed locally as 6a28f7)" recommendation="File Task">
-<p>In <code>managym/state/src/game_object.rs</code> (<code>Object::from_copiable_values</code>, lines 823–847),
-creating a token copy of Mirrorhall Mimic while it is copying Stitched Assistant retains the Mimic's physical
-<code>faces</code> and sets <code>backing = Some(faces.front)</code> alongside <code>copy_overrides_faces</code>.
-Whether CR 707.8a and CR 707.2 instead require a plain single-faced Stitched Assistant token (with no Mimic/Ghastly
-Mimicry faces behind it) is a separate rules outcome; PR #764 only asserts that the current shape encodes without
-crashing.</p>
-<p><strong>Why outside PR #764:</strong> Rules behavior change outside this serialization hotfix. Filed locally in the
-<code>engine</code> wave as <code data-no-check>6a28f7</code> (pending <code>lf task sync 6a28f7</code>).</p>
+<lf-component name="decision" id="f2" title="2. Shared-engine cost in observation construction, Equipment priority scans, and layers" recommendation="Drop">
+<p><strong>Already tracked in existing Tasks (<code>MTG-490</code>, <code>MTG-664</code>, <code>MTG-721</code>).</strong>
+CPU profiles and the ordinary-Equipment control confirmed that large-board scaling on <code>hone-equipment</code> and
+the dominant curated step/search hotspots are pre-existing shared-engine costs rather than HOB 4 regressions. The six
+new board recipes stay in <code>managym/examples/bench_states/hob.rs</code> for those Tasks.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Catalog-invariant test (BackFace/Token/Emblem/MeldResult subset of printed DefinitionRefs)" recommendation="Drop">
-<p>Dropped during plan-stage concept review and headless realign. It was not in the brief, would not have caught
-MTG-746 (which emitted a front-face <code>DefinitionKind::Card</code> name), breaks when a token is registered before
-the card that creates it, and overlaps with MTG-736 (#763)'s exhaustive vocabulary checks. Kept dropped.</p>
+<lf-component name="decision" id="f3" title="3. CR 603.10a static look-back when Wizard's Staff and its creature leave simultaneously" recommendation="Drop">
+<p><strong>Dropped.</strong> <code>additional_trigger_times</code> finds a just-departed equipped creature through
+<code>attached_permanent_or_departed</code> until SBAs unattach the Equipment, so single-target destruction of the
+equipped creature doubles its dies trigger accurately. If a board wipe removes both <em>Wizard's Staff</em> and the
+equipped creature simultaneously, the Staff's static is no longer on the battlefield to double the trigger. Modeling
+general pre-event static look-back is out of scope here.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. Gift on permanent spells (CR 702.174j)" recommendation="Drop">
+<p><strong>Dropped.</strong> <code>AdditionalCost::Gift</code> currently prepends gift creation at instant/sorcery
+resolution (<em>Bilbo's Gambit</em>). Permanent spells with Gift deliver their gift via an ETB trigger; no HOB card
+needs that path (Bloomburrow / BLB will add it when a permanent Gift card is authored).</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Inherited once-each-turn activation usage keyed by effective ability index" recommendation="Drop">
+<p><strong>Dropped.</strong> <code>Permanent::activated_this_turn</code> and <code>spent_abilities</code> index the
+effective activated-ability list, so a graveyard reorder can shift a later donor's limited ability onto an earlier
+index. Pre-existing for all granted abilities; no HOB Elf donor has a limited activation.</p>
 </lf-component>
 
 <h2>6. Questions</h2>
 
-<div data-choice="q1" data-label="1. Back face serialized by id (Task abfe44)">
-  <p><strong>1. Back face serialized by <code>faces.back.0</code> instead of name:</strong></p>
-  <button data-value="1a">1a — Keep Task abfe44 and sync to Linear (removes name lookup and lets DFC-copying-DFC hit catalog_copiable_row; costs one future digest/baseline update)</button>
-  <button data-value="1b">1b — Drop Task abfe44 (keep name-based lookup; zero future digest churn unless two back faces ever share a name)</button>
+<div data-choice="q1" data-label="1. CastPermissionData named cost (Task 8a5d96)">
+  <p><strong>1.</strong> Headless review filed <code data-no-check>8a5d96</code> in the <code>engine</code> wave to
+  replace <code>CastPermissionData</code>'s cost booleans (<code>waterbend</code>, <code>foretold</code>,
+  <code>pay_life</code>) with a named <code>PlayCostData</code> enum (exposing <em>Thranduil's Decree</em>'s free
+  cast on the permission row). What should happen to it?</p>
+  <button data-value="1a">1a. Keep Task 8a5d96 filed (Recommended — additive PR now, planned 0.Y.x migration separately)</button>
+  <button data-value="1b">1b. Fold PlayCostData into this PR (breaks/deprecates published surface here)</button>
+  <button data-value="1c">1c. Close 8a5d96 and wait until another cost variant needs a view</button>
 </div>
 
-<div data-choice="q2" data-label="2. Token copy of an overriding double-faced copy (Task 6a28f7)">
-  <p><strong>2. Token copy of Mirrorhall Mimic-as-Stitched-Assistant (CR 707.8a vs 707.2):</strong></p>
-  <button data-value="2a">2a — Keep Task 6a28f7 and sync to Linear (audit CR 707.8a/707.2 so token copies of overriding DFC copies drop the Mimic's uncopied physical faces if rules require)</button>
-  <button data-value="2b">2b — Close Task 6a28f7 (accept retaining the Mimic's faces behind copy_overrides_faces on such tokens)</button>
+<div data-choice="q2" data-label="2. Wizard's Staff simultaneous-departure look-back (CR 603.10a)">
+  <p><strong>2.</strong> When <em>Wizard's Staff</em> and its equipped creature leave the battlefield simultaneously
+  (e.g., an artifact+creature wipe), the creature's dies trigger is not doubled because static-ability look-back is not
+  modeled. Keep dropped or track separately?</p>
+  <button data-value="2a">2a. Keep dropped (Recommended — narrow edge case; single-creature deaths already double)</button>
+  <button data-value="2b">2b. File an engine Task for general CR 603.10a static look-back</button>
 </div>
 
-<div data-choice="q3" data-label="3. Catalog-invariant test for BackFace/Token/Emblem/MeldResult">
-  <p><strong>3. Catalog-invariant test dropped in plan review:</strong></p>
-  <button data-value="3a">3a — Keep dropped (current default; relies on debug TokenWriter guards and MTG-736, avoids breaking token-first card authoring)</button>
-  <button data-value="3b">3b — Restore in a follow-up PR (adds an upfront test failure if a card batch registers an unreferenced token/emblem/back face)</button>
+<div data-choice="q3" data-label="3. TargetsTogether naming and non-permanent skip">
+  <p><strong>3.</strong> Slice 7 named the within-clause relation enum <code>TargetsTogether</code> and had
+  <code>targets_hold_together</code> skip targets with neither live nor battlefield-LKI readings. Keep as built?</p>
+  <button data-value="3a">3a. Keep TargetsTogether and current skip behavior (Recommended — all clauses target permanents)</button>
+  <button data-value="3b">3b. Fail the check on any target lacking a reading, or rename the enum</button>
+</div>
+
+<div data-choice="q4" data-label="4. Inherited once-each-turn activation keying">
+  <p><strong>4.</strong> <code>Permanent::activated_this_turn</code> stays indexed by effective ability position rather
+  than <code>(GrantKey, donor_ability_index)</code> (pre-existing for every grant; no HOB Elf has a limited
+  activation). Keep dropped until a limited-activation donor arrives?</p>
+  <button data-value="4a">4a. Keep dropped until a donor card needs it (Recommended)</button>
+  <button data-value="4b">4b. File an engine Task to key acquired usage by (GrantKey, donor_ability_index) now</button>
 </div>
