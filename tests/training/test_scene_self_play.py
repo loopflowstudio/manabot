@@ -1,6 +1,7 @@
 """Exercise Scene through native self-play, rollout admission and Adam."""
 
 from functools import partial
+from hashlib import sha256
 import json
 from pathlib import Path
 from typing import Any
@@ -31,6 +32,7 @@ from manabot.scene.rows import PackedScenes, SceneRows, SceneSpace
 from manabot.training.learning import DampedPolicyLearning, Precision
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, root_match, self_play
 from manabot.training.rollout.collection import close_collector, collect, open_collector
+from manabot.training.rollout.numerics import SampledRows
 from manabot.training.state.game_errors import (
     GameAttempt,
     GameErrorLimit,
@@ -87,86 +89,193 @@ def test_scene_publishes_and_resumes_without_learner_milestones(
         assert (saved.path / "learner.safetensors").is_file()
 
 
+CUDA_BF16 = pytest.mark.skipif(
+    not torch.cuda.is_available() or not torch.cuda.is_bf16_supported(),
+    reason="requires CUDA BF16",
+)
+MPS_BF16 = pytest.mark.skipif(
+    not torch.backends.mps.is_available()
+    or not torch.backends.mps.is_macos_or_newer(14, 0),
+    reason="requires MPS BF16",
+)
+
+
+def parity_errors(
+    before: tuple[torch.Tensor, torch.Tensor],
+    after: tuple[torch.Tensor, torch.Tensor],
+    legal: torch.Tensor,
+    decision_ids: np.ndarray,
+) -> str:
+    log_errors = (before[0] - after[0]).abs().masked_fill(~legal, 0)
+    value_errors = (before[1] - after[1]).abs()
+    row, slot = divmod(int(log_errors.argmax()), legal.shape[1])
+    value_row = int(value_errors.argmax())
+    return (
+        f"legal_log_error={log_errors[row, slot].item():.8g}"
+        f" decision={decision_ids[row]} slot={slot}"
+        f" value_error={value_errors[value_row].item():.8g}"
+        f" decision={decision_ids[value_row]}"
+        f" values={before[1][value_row].item():.8g}/{after[1][value_row].item():.8g}"
+    )
+
+
 @pytest.mark.parametrize(
-    ("device", "precision", "atol"),
+    ("device", "precision", "width", "heads", "depth", "seed", "atol"),
     [
-        ("cpu", "float32", 2e-6),
+        pytest.param("cpu", "float32", 64, 4, 2, 509, 2e-6, id="cpu-small"),
         pytest.param(
-            "cuda",
-            "bf16",
-            2e-3,
-            marks=pytest.mark.skipif(
-                not torch.cuda.is_available(), reason="requires CUDA"
-            ),
+            "mps", "bf16", 64, 4, 2, 509, 2e-3, marks=MPS_BF16, id="mps-small"
+        ),
+        pytest.param(
+            "cuda", "bf16", 64, 4, 2, 509, 2e-3, marks=CUDA_BF16, id="cuda-small"
+        ),
+        pytest.param(
+            "cuda", "bf16", 160, 8, 8, 609, 2e-3, marks=CUDA_BF16, id="cuda-frontier"
+        ),
+        pytest.param(
+            "cuda", "bf16", 160, 5, 8, 699, 2e-3, marks=CUDA_BF16, id="cuda-grouped"
         ),
     ],
 )
 def test_train_mode_collection_and_learner_agree_before_and_after_update(
-    device: str, precision: Precision, atol: float, monkeypatch: pytest.MonkeyPatch
+    device: str,
+    precision: Precision,
+    width: int,
+    heads: int,
+    depth: int,
+    seed: int,
+    atol: float,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     if device == "cpu":
         monkeypatch.setattr(torch_learner, "_use_fused_adam", lambda *_: True)
     warm = SceneRows.from_scene(_scene(priority_root((), ("Island",))), 64)
     env = priority_root(("Opt", "Unsummon"), ("Island", "Island", "Hill Giant"))
-    before = _scene(env)
+    opening = _scene(env)
     choose(env, "(Opt)")
     pay(env)
-    packed = PackedScenes.from_scenes([before, _scene(env)])
+    packed = PackedScenes.from_scenes([_scene(env), opening])
     rows = SceneRows((packed.row(0), packed.row(1)) * 8, 64)
+    layouts = {
+        "same": np.arange(len(rows)),
+        "short": np.array([13, 3, 8, 1, 15]),
+        "single": np.array([8]),
+    }
+    legal = (
+        torch.arange(rows.action_capacity)
+        < torch.from_numpy(rows.action_counts)[:, None]
+    )
     with TorchBackend().runtime.scoped(1, precision, device):
-        torch.manual_seed(609)
-        model = ScenePolicy(64, 4, depth=2)
+        torch.manual_seed(seed)
+        model = ScenePolicy(width, heads, depth=depth, encoder="gru")
         learner = Learner(
             model, device, minibatch_rows=16, execution_rows=16, precision=precision
         )
         assert learner.optimizer.param_groups[0]["fused"]
         session = CollectionSession(device=device, seed=609, precision=precision)
+        repeats = CollectionSession(device=device, seed=609, precision=precision)
+        profiler = Profiler()
         original = model.words.weight.detach().clone()
-        for step in range(2):
+
+        def collection_scores(
+            sampling: CollectionSession,
+        ) -> dict[str, SampledRows]:
             with (
-                session.scope(model) as collection,
+                sampling.scope(model) as collection,
                 patch.object(
                     model, "encode_printings", wraps=model.encode_printings
                 ) as encode,
             ):
-                collection.sample(warm, Profiler())
-                sampled = collection.sample(rows, Profiler())
-                collection.sample(rows, Profiler())
-                # The fresh scope encodes the warm printing once, then only misses.
+                collection.sample(warm, profiler)
+                partial_sample = collection.sample(rows, profiler)
+                warm_sample = collection.sample(rows, profiler)
                 warm_definitions, missing = [
                     call.args[0] for call in encode.call_args_list
                 ]
                 assert len(warm_definitions) == 1
                 assert missing
                 assert set(warm_definitions).isdisjoint(missing)
-            admitted = on_device(model.prepare_admitted(rows), device)
+            # Preserve the partial-cache action draws used in the original probe.
+            with repeats.scope(model) as cold:
+                cold_sample = cold.sample(rows, profiler)
+            return {"cold": cold_sample, "partial": partial_sample, "warm": warm_sample}
+
+        def learner_scores(
+            selected: SceneRows,
+        ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+            admitted = on_device(model.prepare_admitted(selected), device)
             with learner.forward_precision():
                 logits, values = model.forward_distribution(admitted)
             logs = policy_logs(logits.float(), admitted.legal, check_numerics=True)
-            values = values.float()
-            sampled_logs = torch.from_numpy(sampled.log_probabilities)[
-                admitted.legal.cpu()
-            ]
-            learner_logs = logs[admitted.legal].detach().cpu()
-            sampled_values = torch.from_numpy(sampled.values)
-            learner_values = values[:, 0].detach().cpu()
-            print(
-                f"{device} {precision}, fused Adam steps {step}: "
-                f"max legal log-prob error {(sampled_logs - learner_logs).abs().max().item():.8g}, "
-                f"max value error {(sampled_values - learner_values).abs().max().item():.8g}"
+            return logs, values[:, 0].float(), admitted.legal.cpu()
+
+        def compare(step: int, saved: dict[str, SampledRows]) -> list[str]:
+            weights = sha256()
+            for parameter in model.parameters():
+                weights.update(parameter.detach().cpu().numpy().tobytes())
+            label = (
+                f"{device} {precision} {width}/{heads}/{depth} seed={seed}"
+                f" adam_steps={step} weights={weights.hexdigest()}"
             )
-            torch.testing.assert_close(sampled_logs, learner_logs, atol=atol, rtol=0)
-            torch.testing.assert_close(
-                sampled_values, learner_values, atol=atol, rtol=0
-            )
-            if step == 0:
-                actions = torch.from_numpy(sampled.actions).to(device)
+            errors = []
+            repeated = collection_scores(repeats)
+            for cache, sample in saved.items():
+                before = (
+                    torch.from_numpy(sample.log_probabilities),
+                    torch.from_numpy(sample.values),
+                )
+                after = repeated[cache]
+                scores = (
+                    torch.from_numpy(after.log_probabilities),
+                    torch.from_numpy(after.values),
+                )
+                print(
+                    f"{label} collection repeat {cache} {parity_errors(before, scores, legal, layouts['same'])}"
+                )
+            for layout, indexes in layouts.items():
+                selected = rows.select(indexes)
+                logs, values, support = learner_scores(selected)
+                again_logs, again_values, _ = learner_scores(selected)
+                assert torch.equal(support, legal[indexes])
+                learned = (logs.detach().cpu(), values.detach().cpu())
+                again = (again_logs.detach().cpu(), again_values.detach().cpu())
+                print(
+                    f"{label} learner repeat {layout} {parity_errors(learned, again, support, indexes)}"
+                )
+                for cache, sample in saved.items():
+                    collected = (
+                        torch.from_numpy(sample.log_probabilities[indexes]),
+                        torch.from_numpy(sample.values[indexes]),
+                    )
+                    report = f"{label} {cache}/{layout} {parity_errors(collected, learned, support, indexes)}"
+                    print(report)
+                    if not (
+                        torch.allclose(
+                            collected[0][support],
+                            learned[0][support],
+                            atol=atol,
+                            rtol=0,
+                        )
+                        and torch.allclose(collected[1], learned[1], atol=atol, rtol=0)
+                    ):
+                        errors.append(report)
+            return errors
+
+        failures: list[str] = []
+        for step in range(4):
+            saved = collection_scores(session)
+            if step in (0, 1, 3):
+                failures.extend(compare(step, saved))
+            if step < 3:
+                logs, values, _ = learner_scores(rows)
+                actions = torch.from_numpy(saved["partial"].actions).to(device)
                 loss = (
                     values.square().mean()
                     - logs[torch.arange(len(rows), device=device), actions].mean()
                 )
                 learner.step(loss, 1.0)
                 assert not torch.equal(original, model.words.weight)
+        assert not failures, "\n".join(failures)
 
 
 def test_scene_trains_on_complete_tla_games(
