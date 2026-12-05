@@ -233,25 +233,7 @@ Built: `RemoveCounters { chosen: Some(kind) }` removes one counter from each per
 
 Built: `CardPredicate.dealt_damage_this_turn` (live from `damage_history.taken_this_turn()`, departed from `ObjectLki.dealt_damage_this_turn`, refused by card-only matching, marks layer `history`; the first damage to a permanent each turn now advances `revisions.history` in `mark_damage`/`mark_dealt_damage`, so a static reading it stays fresh). `ObjectSelector::AttachedTo(Box<ObjectSelector>)` resolves through `Game::attachments` (phased-out excluded, battlefield order); layer value evaluation does not support it (returns `None`, no static uses it). Ability text, heuristic impact, observability selector witness (33). Tests `fin::qutrub_forayer_targets_damaged_creature_or_single_graveyard_cards` (XMage `HoodedAssassinTest` row in `external_scenarios.jsonl`; ignoring the predicate fails it) and `fin::light_of_judgment_damages_creature_and_optionally_destroys_attached_equipment` (hexproof Equipment offered, Aura not, decline, fizzle). Scryfall rows appended, two review rows removed. Checks: engine `--lib` + `fin`/`observability`/`catalog` filters (237 pass), `observability`+`catalog` roots + `tla`/`hob`/`fdn` damage/layer/equip/attach filters (252 pass), `conformance_tests` + `experience_protocol_tests` + `match_state_hash_tests` + rules damage/ledger/attach/equip (69 pass), ledger (2 pass). Not covered: prevented-damage and combat-damage subcases for Qutrub (questions.md).
 
-### Slice 8 — Composable W/U/B + RW/UB cards + `token.knight_2_2_w` and `token.wizard_0_1_b` (17 cards)
-
-- **Tokens added (`managym/cards/src/tokens.rs`):** `token.knight_2_2_w` (`tfin.10`), `token.wizard_0_1_b` (`tfin.14`).
-- **Cards authored (`managym/cards/src/fin.rs`, 17):**
-  - White (6): `Aerith Rescue Mission`, `Ambrosia Whiteheart`, `Ashe, Princess of Dalmasca`, `Battle Menu`, `Magitek Infantry`, `Phoenix Down`
-  - Blue (3): `Combat Tutorial`, `Il Mheg Pixie`, `Rook Turret`
-  - Black (6): `Cornered by Black Mages`, `Fight On!`, `Gaius van Baelsar`, `Namazu Trader`, `Poison the Waters`, `Resentful Revelation`
-  - Multicolor (2): `Giott, King of the Dwarves`, `Locke Cole`
-- **Obsolete symbols deleted:** None.
-- **Directed Rust tests & edge-case checks (`managym/cards/tests/cards/fin.rs`):**
-  - `Aerith Rescue Mission` (XMage `AerithRescueMission.java` / Forge `aerith_rescue_mission.txt`): 0 targets valid, 1 of 3 surviving targets gets stun counter even if already tapped, 3 Hero tokens mode.
-  - `Ambrosia Whiteheart`: flash timing, decline bounce vs bounce another permanent (cannot bounce self), landfall `+1/+0`.
-  - `Ashe, Princess of Dalmasca`: private look-at-5, optional artifact reveal to hand, random bottom remainder.
-  - `Battle Menu`: all 4 modes, Magic rejects power <= 3 and destroys power >= 4 (reading layered power).
-  - `Magitek Infantry`: `+1/+0` requires *another* artifact; named search enters tapped and allows fail-to-find.
-  - `Phoenix Down`: exiles itself as cost, reanimation rejects MV >= 5, exile targets Skeleton/Spirit/Zombie permanents only.
-  - `Combat Tutorial`: independent player target and up-to-1 creature-you-control target (0 creatures legal; fizzles only when all chosen targets illegal).
-  - `Il Mheg Pixie`, `Rook Turret` (decline draw -> no discard; draw replaced -> no discard), `Cornered by Black Mages` (creates 0/1 Wizard even when opponent has 0 creatures; Wizard pings opponent on noncreature spell cast), `Fight On!` (0/1/2 creature graveyard targets), `Gaius van Baelsar` (all 3 modes chosen at trigger placement, simultaneous APNAP sacrifice), `Namazu Trader` (ETB lose 1 + Treasure; optional other-artifact/creature sacrifice on attack gates surveil 2), `Poison the Waters` (global `-1/-1` vs hand reveal & artifact/creature discard), `Resentful Revelation` (private 3-card pick unrevealed to hand, rest graveyard + Flashback `{6}{B}`), `Giott, King of the Dwarves` (triggers once for self, another Dwarf, an Equipment, and once — not twice — for a Dwarf Equipment; double strike), `Locke Cole` (deathtouch, lifelink, player combat-damage loot).
-- **Checks:** `CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 -p managym-cards --test fin --test catalog`.
+### Slice 8 — done in `43a815bed5` (17 W/U/B + RW/UB cards, `token.knight_2_2_w`, `token.wizard_0_1_b`); fin+observability+catalog roots 228 passed. Also fixed the sync's `CounterUnlessPays { x }` literal in `definitions.rs`.
 
 ### Slice 9 — Composable R/G/RG/GU/Artifact/Land cards + `token.bird_2_2_g_landfall` + Metadata + Handoff checks (19 cards)
 
