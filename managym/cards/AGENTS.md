@@ -53,13 +53,13 @@ checks names, sets and token printings online, never in CI, and skips tokens
 without an id.
 
 Set lookups combine each authored printing with the Scryfall reprints in
-`managym/cards/src/reprints.tsv`. Limited booster lookups read `boosters.tsv`,
-generated from Scryfall's booster flags for standalone sets, whole bonus
-sheets and fixtures for printing-specific bonus sheets such as TLE Source
-Material and Foundations Special Guests.
-A set with unpopulated flags has no booster index. Keep printing metadata
-outside card definitions and their digests. After adding cards, rebuild the
-extension and run
+`managym/cards/src/reprints.tsv`. Limited booster lookups read `boosters.tsv`.
+In `scripts/cards/limited_sheets.py`, use Scryfall's booster flags for the
+main set. Use `WHOLE_SET_BOOSTERS` for an unflagged set only after verifying
+that every card appears in its boosters. Select bonus sheets by set code,
+release date (FRA Special Guests), or printing-ID fixture (TLE Source Material
+and Foundations Special Guests). Keep printing metadata outside card definitions
+and their digests. After adding cards, rebuild the extension and run
 `uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>` with
 a [Scryfall Default Cards download](https://scryfall.com/docs/api/bulk-data).
 
@@ -170,9 +170,9 @@ zone change ("then shuffle and put that card on top"). Amounts are
 `create_tokens`, `add_mana`, `sacrifice_this`, `may_sacrifice`, `if_you_do`,
 `ObjectSelector::each_you_control`, `chosen`) in card code and write the full
 `Effect::Move { .. }` literal only for `under`, `with_counter` or `linked`.
-A stack ability is no card object, so `CounterAbility` reads the clause's
-`Target` directly; `Destroy` over several objects is one simultaneous event
-with pre-batch trigger sources.
+`Counter` reads the clause's exact stack target, which can be a spell or an
+ability. `Destroy` over several objects is one simultaneous event with
+pre-batch trigger sources.
 
 A `TriggerCondition` is "whenever X does Y": an event over its actor, never an
 `<Actor><Event>` variant. A player actor is an `Actor` (`You`, `Opponent`,
@@ -180,9 +180,10 @@ A `TriggerCondition` is "whenever X does Y": an event over its actor, never an
 `BeginningOf { step, whose }`, `Performs { who, any_of }` for keyword actions
 (search, scry, surveil, the four bends) and `PutIntoGraveyard { whose,
 predicate }`, `PutsCounters { who, kind, on }`. An object actor is a
-`TriggerSubject` (`This`, `Attached`, or `Matching { controlled_by,
-predicate, another }`, whose controller is the same `Actor`; card code uses
-`you_control`, `another_you_control`, `any`, `another`), as in
+`TriggerSubject` (`This`, `Attached`, or `Matching { whose, predicate, another }`).
+`Whose` supplies the owner and controller restrictions shared by target clauses
+and battlefield scopes. Card code uses `you_control`, `another_you_control`,
+`any`, and `another`, as in
 `Dies { subject }`, `Sacrificed { subject }`,
 `Attacks { subject, per, attackers }` ("alone" and "with at least one other"
 are `AttackSize`) and `DealsCombatDamage { subject, to, per }`. Counts,
@@ -201,6 +202,19 @@ Activated abilities that function from hand or graveyard set
 `ActivatedAbilityDefinition.zone` (landcycling included); they are offered as
 `Action::ActivateCardAbility`. An ability's index is its position in
 `activated_abilities`.
+
+Play-from-another-zone permissions share `PlayTerms` (`managym/state/src/permission.rs`):
+non-keyword statics use `StaticAbility::PlayPermission(Arc<StaticPlay>)` with a
+required `PlayScope`, while exact-object grants use `Effect::GrantPlay` or
+`Effect::ExileLinked` with a required `PlayDuration`. Keep printed
+`StaticAbility::Flashback`, `StaticAbility::Disturb` and `StaticAbility::Foretell`
+authored by keyword name (`StaticAbility::play_permission()` expands `Flashback`
+and `Disturb` for evaluation). Use `PlayTerms::flashback(PlayCost::OwnManaCost)`
+for a grant of flashback at the spell's mana cost. Keep resolution-time casts on
+`Effect::MayCast(CastWindow)` sharing `LeaveStack`. Maximum hand size changes
+use `Modification::MaxHandSize(MaxHandSize::{Set, Adjust, Unlimited})`, authored
+on permanents via `StaticAbility::ControllerHas` and on effects via continuous
+player records rather than separate static or modification variants.
 
 Fixed mana abilities on a card are additive: multiple fixed productions
 produce all listed colors together. A land that produces one chosen color uses

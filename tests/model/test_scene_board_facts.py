@@ -1,11 +1,19 @@
 """Read public board facts at priority, before they shape later offers."""
 
 from manabot.verify.scene_modes import choices, choose
-from manabot.verify.text_observation import priority_root
+from manabot.verify.text_observation import priority_root, reset_to_first_main
 import managym
 from managym._managym import _Scene, _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_nodes import columns, object_in, printing, resolve, word
+from tests.fixtures.scene_nodes import (
+    about,
+    answer,
+    columns,
+    object_in,
+    printing,
+    resolve,
+    word,
+)
 
 
 def battlefield(env: managym.Env, scene: _Scene, name: str) -> list[int]:
@@ -22,6 +30,87 @@ def land_plays(scene: _Scene) -> tuple[int, int]:
         (columns(scene, i) for i in range(2)), key=lambda row: row["active"]
     )
     return players[1]["lands_played_this_turn"], players[0]["lands_played_this_turn"]
+
+
+def test_card_frame_follows_cda_from_scry_through_casting() -> None:
+    suki = "Suki, Kyoshi Warrior"
+    warship = "Fire Nation Warship"
+    tome = "Mazemind Tome"
+    deck = {suki: 27, warship: 1, tome: 1, "Gray Ogre": 2, "Plains": 4, "Forest": 4}
+    env = managym.Env(seed=23, skip_trivial=False)
+    actor = reset_to_first_main(
+        env,
+        managym.GameSetup(
+            [managym.PlayerConfig(seat, deck) for seat in ("a", "b")],
+            mana_floats=("all", "all"),
+        ),
+    )
+    env.scenario_clear_hand(actor)
+    for card in (suki, warship):
+        env.scenario_force_card_in_hand(actor, card)
+    mana = ("Plains",) * 3 + ("Forest",) * 2
+    for card in (tome, "Gray Ogre", "Gray Ogre", *mana):
+        env.scenario_force_battlefield(actor, card, ready=True)
+    env.scenario_refresh()
+    names = definition_names(env)
+
+    def check_suki(scene: _Scene, index: int) -> None:
+        assert printing(names, scene, index) == suki
+        frame = columns(scene, index)
+        assert (frame["power"], frame["toughness"], frame["mana_value"]) == (2, 4, 4)
+        assert frame["is_creature"] == frame["is_legendary"] == 1
+
+    hand_zone = int(managym.ZoneEnum.HAND) + 1
+    priority = observe(env, card_frames=True)
+    (vehicle,) = [
+        i
+        for i, node in enumerate(priority.nodes)
+        if names.get(node.definition) == warship
+        and columns(priority, i)["zone"] == hand_zone
+    ]
+    frame = columns(priority, vehicle)
+    assert (frame["power"], frame["toughness"], frame["mana_value"]) == (4, 4, 3)
+    assert frame["is_artifact"] == frame["reach"] == 1 and frame["is_creature"] == 0
+    base = observe(env)
+    assert len(base.nodes) == len(priority.nodes)
+    old_row = columns(base, vehicle)
+    assert len(old_row) == 20
+    assert (old_row["power"], old_row["toughness"]) == (0, 0)
+    ogres = battlefield(env, base, "Gray Ogre")
+    assert {columns(base, ogre)["power"] for ogre in ogres} == {2}
+    (pool,) = [
+        i
+        for i, node in enumerate(priority.nodes)
+        if object_in(node, "pool")
+        and names.get(node.definition) == suki
+        and columns(priority, i)["viewer_owns"]
+    ]
+    check_suki(priority, pool)
+
+    choose(env, tome)
+    resolve(env)
+    scry = observe(env, card_frames=True)
+    (looked,) = [edge.target for edge in scry.edges if answer(edge, "looked")]
+    check_suki(scry, looked)
+    choose(env, "on top")
+    remembered = observe(env, card_frames=True)
+    (top,) = [
+        i
+        for i, node in enumerate(remembered.nodes)
+        if object_in(node, "card") and columns(remembered, i)["rank"] == 1
+    ]
+    check_suki(remembered, top)
+
+    for land in mana:
+        choose(env, f"({land})")
+    choose(env, suki)
+    announced = observe(env, card_frames=True)
+    check_suki(announced, about(announced))
+    for _ in range(2):
+        choose(env, "Spend {W}")
+    stacked = observe(env, card_frames=True)
+    check_suki(stacked, about(stacked))
+    assert columns(stacked, about(stacked))["stack_depth"] == 1
 
 
 def test_only_playing_a_land_uses_the_turn_allowance() -> None:

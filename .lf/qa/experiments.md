@@ -19,6 +19,11 @@ Read when the change touches experiment launches or reports (`experiments/`).
   DB (2026-11-17). A quote prints the selected runs and the committed ceiling,
   then refuses or prices; confirm with `etude runs --experiment <name>` that
   nothing launched. `etude report` exits 1 until the experiment has a run.
+  With the locked etude-sdk 0.5.1 a quote against `~/.etude` refuses at once
+  with `launcher.sqlite needs etude >= 0.5.3` (2026-12-04); an empty
+  `ETUDE_HOME` under `.runs/` does not help (the quote hung past five
+  minutes). Check presets with `etude check` and the `ValueError` a
+  mismatched `Config(updates=…)` raises instead.
   An experiment-file edit while runs are launched must keep their resume
   identity: for each `etude.launch.client.default().standing(<experiment>)`
   record, call `read_training_jobs(Path(file), given)` with its
@@ -60,3 +65,17 @@ Read when the change touches experiment launches or reports (`experiments/`).
   takes 3 s. To check MLX, replace `experiments.hand_belief.load_hand_predictor`
   with the MLX loader before calling `demo(path, 7, "mps")`: the printed hands
   and scores must match Torch exactly.
+- Warm-start experiments declaring a remote checkpoint input
+  (`checkpoint_inputs_for(..., "pretrained")`, as in
+  `credit_assignment_forks.py` and `tla_turn_lambda.py`) cannot run `etude
+  smoke`. The local smoke machine has no storage, so it fails with
+  `input_undelivered` even when the smoke config ignores the input. Train
+  one arm locally instead: `ETUDE_HOME=.runs/<x> doppler run -p manabot -c
+  prd -- uv run --no-sync etude train experiments/<file>.py --job <arm>
+  --config '<smoke fields JSON, use_pretrained true>'`. Etude fetches the
+  parent from R2. One update with `{"device":"cpu","updates":1,
+  "checkpoint_every":1,"streams":2,"workers":1,"threads":1,"rows":64,
+  "use_pretrained":true}` took 25–28 s and peaked at 4.6–5.7 GB on CPU
+  (`fork-segment-070`, `fork-round-010`); reusing an `ETUDE_HOME` whose
+  `cache/` holds the parent skips the fetch. Read `learning_rate`, `tau` and
+  `advantage_scale` from the track to check the parent-matched schedule.

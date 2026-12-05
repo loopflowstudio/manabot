@@ -26,7 +26,7 @@ fn pyroclasm() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::deal_damage(
                 2,
-                ObjectSelector::each(Scope::Battlefield, CardPredicate::creature()),
+                ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
             )],
             text_box: text_box.into(),
             ..Default::default()

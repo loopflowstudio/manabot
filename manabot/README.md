@@ -45,16 +45,16 @@ It uses the baseline model and horizon-scaled damped policy objective, records
 actual counts through Etude and publishes admitted checkpoints. This is a
 software smoke, not playing-strength evidence.
 
-Local and Elemental default to Torch on CPU. Baseline defaults to Torch on
-CUDA. All five shipped recipes (`local`, `baseline`, `elemental`,
-`belief_policy` and `belief_sampler`) accept `backend="mlx"` on Apple Silicon
-(with `device="mps"` or `"cpu"` for self-play).
-[MLX training and recovery](backends/mlx.md#tracked-training-and-recovery)
+All shipped recipes (`local`, `baseline`, `elemental`, `tla_trophy`,
+`belief_policy`, and `belief_sampler`) train on PyTorch: Local and Elemental
+default to CPU, and Baseline defaults to CUDA.
 
-Torch MPS self-play requires Torch 2.15 or newer. Training monitoring and
-search use CPU. Managed Etude evaluations choose CUDA, MLX, MPS, or CPU.
+Torch MPS self-play requires Torch 2.15 or newer. Training monitoring, local
+scalar evaluation, and search use Torch CPU. Managed Etude evaluations select
+CUDA, MLX (on Apple Silicon Metal for supported v11 checkpoints), MPS, or CPU.
 [Training devices](../docs/training.md#run-training) ·
-[Etude evaluation](../docs/evaluation.md#etude-evaluation)
+[Etude evaluation](../docs/evaluation.md#etude-evaluation) ·
+[MLX Metal evaluation](backends/mlx.md)
 
 The loop logs completed updates and cumulative transitions, writes its full
 resolved configuration and attempt records under
@@ -381,32 +381,69 @@ must match the match's world, use observation-only inputs, and supply either a
 categorical win/draw/loss value or a scalar declared as `signed_outcome`.
 Search requires open decklists.
 
-Academy can compose the baseline provider with its own framework-free
-[Search](../docs/academy.md#search) in `managym.search`, in Play and either
-Watch seat. Academy starts with one world at depth one and a 30-second
-ceiling; its controls accept larger explicit budgets. Other providers with
-compatible probabilities, signed values and isolated current-view forks can use
-it too. Qwen v1 remains search-disabled. Arena's samplers, receipts and
-numerical update stay here, unchanged; Academy Search carries an equal copy of
-the update, and a test holds the two to identical results.
+[Academy Search](../docs/academy.md#search) and compact `LocalUpdateTeacher`
+search (v4 receipts) use `managym.search.rollout_values` and
+`managym.search.regularized_update`. Academy accepts up to 1024 explicit
+worlds per offer or a total rollout target per decision. Its
+`SearchPolicySession` supplies the observation layout and evaluates a batch
+of acting-seat observations. The manabot baseline records the selected device,
+precision and CUDA compaction in its runner identity. The hosted width-64 policy uses MLX
+float32 on Apple Silicon. Wider policies can use bf16 on MLX or supported
+CUDA hardware. Automatic selection falls back to CPU float32, and
+`MANABOT_EVAL_DEVICE` selects a device explicitly. Qwen v1 remains
+search-disabled.
 
-At each decision, search samples 16 worlds and rolls out every root action with
-positive base-policy probability in each world, for up to 20 policy choices
-including the root action. Native trivial-decision skipping remains enabled.
-All live branches advance together: after each step, branches needing a policy
-and value share one network forward. Finished games leave the batch. Each
-branch retains its own random stream and uses only its acting player's
-observation. Terminal wins, losses and draws score +1, −1 and 0 for the root
-player; unfinished leaves use the critic value, sign-flipped when the leaf's
-actor is the other player.
+Search evaluates the base policy once and rolls out each searched action
+across the sampled worlds for up to `depth` policy choices including the root
+action. Academy applies its prior floor and plays immediately when it leaves
+one action. The teacher searches every action on the base support. Native
+trivial-decision skipping remains enabled. All live
+branches step in parallel inside `managym.VectorEnv` and share one batched
+policy-and-value forward per ply (chunked to bound memory). Finished games
+leave the batch. Each branch retains its own random stream and uses only its
+acting player's observation. Terminal wins, losses and draws score +1, −1 and 0
+for the root player; unfinished leaves use the critic value, sign-flipped when
+the leaf's actor is the other player.
 
-Batching is automatic; `worlds` and `depth` still control search work. Defaults
-are one world, depth two and a one-second decision budget. Sampling defaults to
-`compatible_prior`; `full_probability=1` uses all requested worlds. Lowering it
-selects a cheaper allocation of `min(cheap_worlds, worlds)` on the remaining
-decisions (`cheap_worlds=1` by default). The local update uses `alpha=0.02` and
-`beta=1.0` by default, retaining zero probability outside the base policy's
-support. Batching does not establish a playing-strength gain or a fixed latency.
+Batching is automatic. Set `worlds` to choose rollouts per searched offer or
+`rollouts` to target a total per decision. The latter divides the target by
+the number of searched offers and rounds up to whole worlds. Defaults on
+`LocalSearchConfig` are one world, depth two and a one-second decision
+budget. Teacher sampling defaults to `compatible_prior`. Pooled paired-deal
+seats use `physical_deal`, Academy's open-deck sampler.
+`full_probability=1` uses all requested worlds. Lowering `full_probability`
+selects a random per-decision cheaper allocation of up to `cheap_worlds`
+(`cheap_worlds=1` by default). The teacher allocates worlds randomly. Academy
+completes a probe before refining. The local update (`managym.search.regularized_update`)
+uses `alpha=0.02` and `beta=1.0` by default, retaining exact zero probability
+outside the searched support (both exact base zeros and pruned actions) without
+synthesizing rollout values. Batching does not by itself establish a
+playing-strength gain or a fixed latency.
+
+`managym.search.rollout_values` accepts pre-built worlds and weights from any
+sampler (`determinize`, `materialize_sampled_hand`, `BeliefSpace.materialize`,
+or closed-deck `hypothesized_worlds` with `DeckSample.weight`):
+
+```python
+import numpy as np
+from managym.search import Root, regularized_update, restrict_prior, rollout_values
+
+restricted_base, searched_actions = restrict_prior(base_probs, prior_floor)
+root = Root(
+    viewer=viewer, worlds=worlds, weights=weights, actions=searched_actions,
+    rollout_seeds=branch_seeds,  # One seed per world and searched action.
+)
+[result] = rollout_values([root], evaluate_batch, layout, depth=12, threads=8, check=check)
+# result.values has shape [len(worlds), len(searched_actions)]; result.pooled == weights @ result.values
+q_values = np.full(len(base_probs), np.nan)
+q_values[searched_actions] = result.pooled
+target = regularized_update(restricted_base, q_values, reference, alpha=0.02, beta=1.0)
+# target sums to 1 over searched_actions and is exact 0.0 on pruned or zero-prior actions
+```
+
+Passing multiple `Root` values pools waiting decisions across games into one
+batched forward per ply.
+
 CPU inference omits object columns unused by the entire batch from attention,
 then restores their original coordinates before action scoring and value pooling.
 It also omits unused fact columns before embedding them, preserving each
@@ -418,12 +455,10 @@ input layout and capacities. Search still requires every legal action, including
 for checkpoints that allow action truncation during training.
 
 After a successful choice, `player.last_receipt` holds the target distribution,
-root-action values and per-rollout seeds, signed values, terminal flags,
-actor-observation hashes and branch audits. These are private replay evidence.
-Per-ply hashes remain SHA-256 of the semantic observation's fixed-viewer JSON.
-Search reads them without constructing the unused composite decision envelope.
-Each read rebuilds the projection; presentation events and witness hashes keep
-their separate meanings.
+root-action values and per-rollout seeds, signed values, terminal flags and
+Command counts. Full evidence adds actor-observation hashes and branch audits.
+These are private replay evidence. Per-ply hashes in full evidence remain
+SHA-256 of the semantic observation's fixed-viewer JSON.
 Replay requires the original root and viewer history, checkpoint, native
 runtime and teacher source; keep their identities with the receipt. Batched float32
 inference and padding removal can round slightly differently from
@@ -457,22 +492,15 @@ player, observation_space = make_player(
 
 Omit `"rollout_evidence"` (or set it to `"compact"`) and
 `player.last_receipt.schema` is `regularized-local-update/v4`. Every rollout
-keeps its seed, signed value, terminal flag and Command count. Its
-`actor_observation_hashes` list is empty, and its branch audit records
-`audit: false` with empty tapes. During rollouts, search records no native
-witness for each Command and computes no viewer hash for each actor. Each
-Command it applies still increments a count, and the receipt checks that count
-against the native session's counters. Search still checks the root viewer,
-validates every sampled world, checks Command preconditions and keeps the same
-policy inputs and rollout budgets. Compact receipts cannot show that each
-rollout step matches the witness that full evidence would have recorded.
-`verify_replay` checks only the evidence a receipt retains.
+keeps its seed, signed value, terminal flag and successful vector step count.
+Its `actor_observation_hashes` and `branch_audit_json` fields are empty.
+Search checks the viewer and legal offers once per sampled world.
+`verify_replay` re-executes the search and compares the retained evidence.
 
 `rollout_evidence="full"` writes `regularized-local-update/v3` receipts, with
-the same `config_json` bytes that receipts had before the field existed. For
-the same checkpoint, root, history and seed, compact and full evidence choose
-the same Commands and produce the same tensors and values; they differ only in
-what the receipt retains.
+the same `config_json` bytes that receipts had before the field existed.
+Full evidence steps the same policy indices through the audited native
+Command interface and retains a witness and actor hash per rollout step.
 
 The evidence mode is part of the implementation and receipt identity. Readers
 accept historical v1–v4 receipts, and a v1–v3 receipt is always read as full
@@ -484,13 +512,18 @@ relabels an existing experiment's receipts or registrations.
 
 ### Native frontier encoding
 
-A teacher passes the live branches to
-`managym.encode_observation_batch(envs, space.layout)`. The returned batch
-owns immutable typed rows and their int32 offsets in frontier order. Both
-backends bind the checkpoint's vocabulary and apply its saved readings to these
-rows through the shared host preparation. The teacher
-reads each branch's legal support from `batch.action_counts`. Search requires
-every legal action to fit the checkpoint's layout.
+Compact-evidence search (`rollout_evidence="compact"`, the default) steps and
+encodes all live branches directly inside `managym.VectorEnv` via
+`load_slots_into_buffers` and `step_into_buffers`, returning one packed
+`ObservationBatch` per ply. Full-evidence search (`rollout_evidence="full"`,
+`v3` receipts) retains `SelectedBranchRuntime(audit=True)` for per-Command
+native witnesses and actor viewer hashes, passing its live branches to
+`managym.encode_observation_batch(envs, space.layout)`. In both paths, the
+returned batch owns immutable typed rows and their int32 offsets in frontier
+order. Both backends bind the checkpoint's vocabulary and apply its saved
+readings to these rows through the shared host preparation. The teacher reads
+each branch's legal support from `batch.action_counts`. Search requires every
+legal action to fit the checkpoint's layout.
 
 A teacher owns its search state, so only one search may use it at a time; give
 each concurrent search its own teacher. Recorded search specs that set
@@ -509,13 +542,16 @@ share the machine.
 
 ### Budgets and failures
 
-The decision budget includes viewer-history work. Exceeding it raises
-`TimeoutError` with no target; increase `decision_seconds` or reduce `worlds` or
-`depth` before retrying. The 30-second example is an explicit budget, not a
-timing estimate. An incompatible checkpoint, incomplete legal-action encoding
-or stale history is an error, not a partial search result. Use a compatible
-checkpoint and observation space, and keep the player lifecycle current.
-[Removed compound policies](../docs/training.md#compound-decisions-removed)
+The decision budget includes viewer-history work. Exceeding it in
+`LocalUpdateTeacher` raises `TimeoutError` with no target; increase
+`decision_seconds` or reduce `worlds` or `depth` before retrying. (In Academy's
+staged Search, a deadline after the probe stage completes returns the last
+finished stage's decision; a deadline before the first stage finishes still
+fails with no action committed.) The 30-second example is an explicit budget,
+not a timing estimate. An incompatible checkpoint, incomplete legal-action
+encoding or stale history is an error, not a partial search result. Use a
+compatible checkpoint and observation space, and keep the player lifecycle
+current. [Removed compound policies](../docs/training.md#compound-decisions-removed)
 remain rejected; their historical receipts remain readable.
 
 The [measurement record](../docs/benchmarks/local-update.md) separates the
@@ -532,7 +568,7 @@ engine branch, and `closed_flat_mc_scores` pools fixed-world flat Monte Carlo
 win rates per offered root action. The baseline beliefs, `LearnedDeckBelief`,
 `LearnedHandBelief`, and search materialization are Torch-free (NumPy-only);
 loading or fitting an `OpponentDeckHypothesizer` or `OpponentHandPredictor`
-uses the Torch or MLX backend. None of these beliefs establishes a
+uses the Torch backend. None of these beliefs establishes a
 playing-strength claim. Registered search players (`make_player`,
 `LocalUpdatePlayer`) still require open decklists.
 
@@ -652,7 +688,7 @@ root, bind it to the format, and score a closed root:
 ```python
 from pathlib import Path
 
-from manabot.backends import resolve
+from manabot.backends.torch.deck_hypothesis import load_deck_hypothesizer
 from manabot.belief.deck_hypothesis import (
     LearnedDeckBelief,
     read_deck_hypothesizer_metadata,
@@ -662,8 +698,7 @@ from manabot.sim.search.deck_worlds import closed_flat_mc_scores
 path = Path("experiments/data/deck_belief/live_run/opponent-deck-hypothesizer.safetensors")
 meta = read_deck_hypothesizer_metadata(path)  # Torch-free header read
 
-backend = resolve("torch")
-model = backend.deck_hypothesis.load_deck_hypothesizer(path, fmt)
+model = load_deck_hypothesizer(path, fmt)
 belief = LearnedDeckBelief(model, fmt)
 result = closed_flat_mc_scores(game, belief, history, decks=8, rollouts=4, seed=7)
 ```
@@ -686,7 +721,7 @@ the viewer's observation. Rollouts then use the exact sampled hand.
 ```python
 from pathlib import Path
 
-from manabot.backends import resolve
+from manabot.backends.torch.hand_prediction import load_hand_predictor
 from manabot.belief.hand_checkpoint import read_hand_predictor_metadata
 from manabot.belief.hand_prediction import LearnedHandBelief
 from manabot.sim.search.deck_worlds import closed_flat_mc_scores
@@ -694,8 +729,7 @@ from manabot.sim.search.deck_worlds import closed_flat_mc_scores
 hand_path = Path("experiments/data/hand_belief/live_run/opponent-hand-predictor.safetensors")
 hand_meta = read_hand_predictor_metadata(hand_path)  # framework-free header read
 
-backend = resolve("torch")  # or resolve("mlx") on Apple Silicon
-hand_model = backend.hand_prediction.load_hand_predictor(hand_path, device="cpu")
+hand_model = load_hand_predictor(hand_path, device="cpu")
 hands = LearnedHandBelief(hand_model)
 
 result = closed_flat_mc_scores(
@@ -717,8 +751,8 @@ deck retains its pooling weight.
 `read_hand_predictor_metadata` reads the model and observation settings from
 the `opponent-hand-predictor/v1` header without loading a backend.
 `load_hand_predictor` checks the observation schema, column prefixes and
-catalog keys, then caches card programs for serving. Torch and MLX can score
-the same checkpoint. Search records its SHA-256 in `result.hand_belief_identity`.
+catalog keys, then caches card programs for serving. Search records its
+SHA-256 in `result.hand_belief_identity`.
 
 If the checkpoint uses decision memory, enable capture on `managym.Env` and
 match its `decision_memory_include_own` setting. Either `decision_memory=True`
@@ -739,7 +773,7 @@ The predictor's separate AdamW optimizer and private random streams preserve
 the policy, EMA and RL sampling sequence. Metrics use `hand_belief/` and
 `time/hand_belief`. Checkpoints go in `hands/<update>.safetensors`.
 Continuation restores the optimizer, private RNG, journal cursor and replay
-buffer, including decision-memory prefixes, on either backend.
+buffer, including decision-memory prefixes.
 
 To measure held-out exact nats per hidden hand card against the physical deal
 and a shuffled-observation control, or to inspect sampled hands and action
@@ -838,9 +872,8 @@ For the semantic card model, use `ModelConfig(world="world")`. The ordinary
 model joins
 viewer-safe `semantic_cards` transport IDs to complete checked catalog programs,
 including characteristics and referenced definitions; `known_hand` contains
-public definition minima, not hidden hand slots. `known_library` carries exact
-viewer-known definitions and library positions; both Torch and MLX read its
-position-weighted pool. The `decklists` rows hold
+public definition minima, not hidden hand slots. `known_library` carries exact viewer-known definitions and library positions;
+both Torch and MLX Metal evaluation read its position-weighted pool. The `decklists` rows hold
 each known decklist's main, unseen, sideboard and remaining-sideboard counts. Selected compiled checkpoints
 without that semantic input fail admission. Generic uncompiled training keeps
 its existing bounded feature model. These models do not certify strength or
@@ -1029,12 +1062,13 @@ identities. The published library uses policy input v11. Earlier v9/v10 checkpoi
 run from `v0.2.7`. See
 [policy inputs](../docs/observation-and-model.md#policy-inputs) for the layout
 and the saved-checkpoint and world admission requirements. Text representation
-`manabot-text-10` renders each native payload once with exact public source and
-member labels and timestamp ranks. Its within-observation token reducer is not
-persistent game memory. Whole-game opponent records share exact historical
-reference and rules snapshots through a prompt-local alias table; every record,
-order, multiplicity and public context remains recoverable. Context fields print
-in full initially and thereafter when they change.
+`manabot-text-11` renders each native payload once with exact public source and
+member labels and timestamp ranks. Matching printed mana costs appear on the
+definition line, and each occurrence gives its mana value. Its token reducer
+uses only the current observation. Whole-game opponent records share exact
+historical reference and rules snapshots through a prompt-local alias table.
+Every record, order, multiplicity and public context remains recoverable.
+Context fields print in full initially and thereafter when they change.
 
 ## Policy action capacity
 
@@ -1288,19 +1322,15 @@ with those packages blocked.
   trimming, host preparation of the `Prepared` batch every backend's forward
   reads, the safetensors checkpoint container and the backend Protocols.
   It imports no array framework ([policy contract](policy/README.md)).
-- `backends/<framework>/`: one folder per array framework with the same core files
-  (`policy.py`, `rl.py`, `learner.py`, `rollout.py`, `arrays.py`,
-  `checkpoint.py`);
-  Optional collection, belief, state and diagnostic capabilities live beside
-  those files and load on access.
-  `backends/torch/` is the reference and `backends/parity.py` checks the others
-  against it ([backends](backends/README.md)).
-  `backends.torch.checkpoint.save_checkpoint` and `load_checkpoint` own policy
-  files: `save_checkpoint` writes the shared container (`.safetensors`), and
-  `load_checkpoint` reads that or a `.pt` file saved by an earlier revision,
-  whose serialized keys keep their meaning.
-  Library code receives a backend and never imports one; experiments,
-  scripts, recipe entry points and the CLI choose it
+- `backends/`: PyTorch (`backends/torch/`) owns training, learner updates,
+  collection, belief/deck/hand models, inference, and checkpoint I/O
+  (`save_checkpoint` writes `.safetensors`; `load_checkpoint` reads `.safetensors`
+  and legacy `.pt`). Apple Silicon MLX (`backends/mlx/`) provides a forward-only
+  Metal evaluation path over `.safetensors` checkpoints
+  ([backends](backends/README.md), [mlx.md](backends/mlx.md)).
+  Training and recipes import `manabot.backends.torch` directly; outside
+  training, simulation, evaluation, belief, and verification library code
+  receives a `BackendPolicy` or loader from a composition root
   ([who chooses a backend](backends/README.md#who-chooses-a-backend)).
 - `model/`: architecture receipts, the checkpoint catalog and world binding.
 - `sim/`: registered players, bounded game execution, replay, native card evidence,
@@ -1314,8 +1344,7 @@ with those packages blocked.
 - `training/updates/`: an update learns from one collected batch. The damped
   policy update (`damped_policy.py`, the default), the PPO control (`ppo.py`)
   and their host-side pieces: numerical health and selection diagnostics.
-  Each takes a backend object or module as its first argument and does its array math
-  through it; recipe entry points select and pass a backend
+  Updates operate directly on PyTorch tensors, `Learner`, and `AdmittedRollout`
   ([training loops](../docs/training-loop.md#the-updates-we-maintain)).
 - `training/loops/`: a loop keeps playing and updating until it is done; a
   one-page example (`minimal.py`).
@@ -1346,35 +1375,37 @@ Adam and the cumulative counts) and the `game-attempts/` ledgers. Moving files c
 it does not admit an old run under new source or alter its frozen world,
 protocol or cost limits.
 
-The private Torch Scene family in `manabot/scene/` reads viewer-safe decisions
-from `managym/src/scene/`
-([Experimental Scene graph](../docs/engine.md#experimental-scene-graph)). It
-encodes cards solely from their public printed programs (no learned card-ID
-embeddings or identity dropout) and shares action capacity, overflow and seat
-mana settings with v11. Recipes opt in through `SceneConfig`:
+The private Torch Scene policy encodes each visible card from its printed
+program and rules characteristics. Its default 20-column object layout reads
+power and toughness on the battlefield. Set `card_frames=True` to read them
+across visible zones and supply mana value, counters, card types, legendary
+status, evergreen keywords and outside-game status on the same attention
+token. Both layouts include viewer-disclosed sideboard inventory.
+[Scene columns and disclosure](../docs/engine.md#experimental-scene-graph)
 
 ```python
 from manabot.scene.config import SceneConfig
 
-scene = SceneConfig(width=64, heads=4, depth=2, encoder="gru")
+scene = SceneConfig(width=64, heads=4, depth=2, card_frames=True)
 ```
 
-Scalar and vector evaluation can seat both families in one game. Automatic
-paired evaluation selects a common Torch device for each deal with a Scene
-seat, and batch results record the device each deal used. Scene training starts
-with fresh weights and resumes from its rolling save. Scene
-checkpoints store `policy_input: "scene"`, their decision settings, their
-architecture receipt, and their writer's learned word keys and node-column
-layout (with the printed-content digest on training saves); collection and
-learner forwards reproduce the same legal log-probabilities and values at
-fixed weights and precision. Collection and learning pack each execution
-chunk for one set of node projections and policy and value readouts. Each
-game keeps its own attention sequence and legal action slots.
-All-Scene game receipts store the shared decision
-settings. Scene training records unreadable decisions in the
-[game failure ledger](../docs/training.md#game-failures). Loading a Scene
-checkpoint made with an earlier architecture or node layout reports its
-writing revision.
+Scene shares action capacity, overflow and seat mana settings with v11.
+Scalar and vector evaluation can mix v11 and Scene seats or seat two Scene
+checkpoints with different layouts. Paired evaluation chooses a common Torch
+device for each deal with a Scene seat and records it in the batch results. All-Scene game
+receipts record the shared decision settings.
+
+Scene training starts with fresh weights and resumes from its rolling save.
+The checkpoint records `policy_input: "scene"`, decision settings, architecture,
+learned word keys and ordered node columns. Older checkpoints identify their
+layout by the saved columns alone. The loader reports the writing revision
+for unsupported layouts. Training saves also bind the printed-content digest.
+
+Collection and learning pack node projections and readouts by execution chunk.
+At fixed weights and precision they reproduce the same legal log-probabilities
+and values. Each game keeps its own attention sequence and legal action slots.
+Unreadable decisions retain their layout for replay.
+[Game failure ledger](../docs/training.md#game-failures)
 
 Reports read Etude runs. Saved regime run records have no reader here
 ([saved regimes](../docs/training.md#saved-regimes)).

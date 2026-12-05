@@ -193,18 +193,11 @@ and replace `local` in the checkpoint path with that name.
   recorded none, such as a TLA frontier run, plays only a `DeckMatchup`.
 - `--game-seconds` and `--max-commands` bound each game. `--seconds` bounds
   checkpoint preparation, scalar play and replay, including child startup.
-- `--backend {torch,mlx}` (default `torch`) chooses which backend admits the
-  checkpoint and runs the scalar CPU game children. Selecting `mlx` resolves
-  explicit `precision="float32"` on CPU without importing PyTorch and does not
-  change `EvaluationRequest`, `EvaluationKey` or registration digests. Each
-  backend samples actions from its own random stream, so one request plays
-  different games on Torch and MLX; compare their scores, not their traces. MLX
-  reads portable policy containers. Use Torch to read a legacy PyTorch file.
 - `--request request.json --out NEW` repeats a saved request in full. Repeated
   seeds are not new samples.
 
-It needs no training records, credentials or the `evaluation` extra, uses CPU
-(with one Torch thread per process when `--backend torch`), and never rents hardware, enters an Etude
+It needs no training records, credentials or the `evaluation` extra, runs on
+Torch CPU (with one Torch thread per process), and never rents hardware, enters an Etude
 queue or starts a callback endpoint. Exit 0 means a complete replayed cohort;
 1 means an incomplete attempt. An admission timeout retains
 `admission-failure.json`. Results are labelled `local-check-not-admission`:
@@ -212,9 +205,8 @@ a quick check, not promotion or held-out evidence.
 
 Typed callers pass a `Backend` to
 `manabot.eval.local.checkpoint_request(..., backend=backend)` and use
-`manabot.eval.evaluation.evaluate_local(request, deadline=..., out_dir=..., backend_name="torch")`
-(pass `backend_name="mlx"` to execute scalar CPU children on MLX without altering
-the frozen request or key). An unknown training seed stays `None`, never inferred from deals.
+`manabot.eval.evaluation.evaluate_local(request, deadline=..., out_dir=...)`.
+An unknown training seed stays `None`, never inferred from deals.
 
 `evaluate(request, out_dir=..., agents=...)` is the single execution entry
 point shared by the local CLI, training monitoring and Etude benchmark/Duel
@@ -434,11 +426,14 @@ loads and caches its own checkpoints through `manabot.eval.agents`.
 Torch workers can seat a private Scene checkpoint and a v11 checkpoint in the
 same paired deal. Each checkpoint reads the native decision of its own seat.
 The two policies must agree on action capacity, overflow and own-decision
-capture. Automatic selection for a Scene seat uses CUDA where available, then
-MPS or CPU. Etude's Metal lane uses MPS or CPU for these deals. V11-only
-deals still prefer MLX on Apple Silicon. An explicit MLX request with Scene
-fails at admission. Automatic batch results record the backend and device
-used for each deal.
+capture. Automatic selection checks whether MLX can score every seated
+checkpoint: Scene checkpoints and v11 checkpoints with a `ModelConfig` field
+outside the MLX forward's supported set off its default use CUDA where
+available, then MPS or CPU (Etude's Metal lane uses MPS or CPU for these
+deals). Supported v11 deals prefer MLX on Apple Silicon. An explicit
+`--device mlx` request on an unsupported checkpoint fails at admission naming
+Scene or the unsupported field. Automatic batch results record the backend and
+device used for each deal.
 
 TLA trophy evaluation sets `play_batch=play_batch` on its `EvalJob` and
 declares precision on each deal's config (`Deal.precision`). `play_deals`
@@ -549,7 +544,7 @@ count fixed.
 | Option | Default and meaning |
 | --- | --- |
 | `--runner` | `vector` (default, standalone Manabot workers), `managed` (Etude persistent worker pool via `active.play_batch`), or `scalar` (single-process scalar reference). |
-| `--device` | With `--runner managed`, Etude picks the lane. Omit `--device` for the worker default, which ignores ambient `MANABOT_EVAL_DEVICE` and uses MLX on Metal when available, falling back to MPS. Explicit choices must belong to Etude's lane (`mlx` or `mps` on Metal, `cuda` on CUDA, `cpu` on CPU). Scalar and vector use `MANABOT_EVAL_DEVICE`, then `ETUDE_EVAL_DEVICE`, then the first available device in the order CUDA, MLX, MPS, CPU. |
+| `--device` | With `--runner managed`, Etude picks the lane. The worker default ignores ambient `MANABOT_EVAL_DEVICE` and selects MLX on Metal when it can score the checkpoint, then MPS or CPU. Explicit choices must belong to Etude's lane (`mlx` or `mps` on Metal, `cuda` on CUDA, `cpu` on CPU). With the scalar or vector throughput runner, device selection reads `MANABOT_EVAL_DEVICE`, then `ETUDE_EVAL_DEVICE`, then picks the first available compatible device in the order CUDA, MLX, MPS, CPU. |
 | `--workers` | Vector only. Maximum standalone Manabot workers. Defaults by device are below. On `--runner managed`, Etude sizes its pool from the host's hardware (overridable with `ETUDE_EVAL_WORKERS`). |
 | `--deals` | 128 for `vector` and `managed`, 32 for `scalar`. Each deal uses two distinct held-out pools. The corpus supports 436 deals from 873 playable pools. |
 | `--checkpoint` | Use a local v11 policy. Omitting it generates the seeded `w384l8` checkpoint. `--random-width 160` selects `w160l8`. |
@@ -664,17 +659,56 @@ per slot and keeps warm entries when a later batch uses fewer slots. Its weight
 limit is `capacity` forwards keyed by digest and precision. Admission prefers
 resident policies, reserves them until their deal settles, and evicts the least
 recently used idle policy when space is needed. An invalid receipt or a deal
-requiring more policies than capacity emits a match-local error. Small batches
-open only the slots their legs need. Checkpoint opponents and heuristic
-opponents share one vector.
+requiring more policies than capacity emits a match-local error. Small batches open only the slots their legs need. Checkpoint opponents and
+heuristic opponents share one vector. When active paired-deal legs include a
+`local_update` search seat, `play_pairings` gathers the root priors in the
+ordinary checkpoint batch and pools the waiting worlds by policy, precision
+and depth. One `managym.search.rollout_values` call advances each group.
+Each ply has one policy and critic forward, split at the rollout row limit.
+Paired legs and their Command replays use the same recording and verification
+as ordinary checkpoint seats.
+
+Give an Etude checkpoint player a `local_update` config to seat it with
+search in this arena.
+
+```python
+from etude.eval.records import checkpoint_player
+
+searcher = checkpoint_player(ref).model_copy(
+    update={
+        "config": {
+            "local_update": {
+                "worlds": 16,
+                "depth": 12,
+                "decision_seconds": 5,
+                "prior_floor": 0.01,
+                "sampling": "physical_deal",
+            },
+        }
+    }
+)
+```
+
+Pooled search requires `sampling="physical_deal"` and compact rollout evidence
+(the default). It draws worlds from open decklists with the same sampler as
+Academy. The checkpoint must have a signed-outcome critic and take
+observation-only inputs. The optional prior floor defaults to zero. If it leaves
+one offer, search commits that offer without drawing worlds. You can specify
+`worlds` rollouts per searched offer or a `rollouts` target per decision. Search
+divides the target by the number of offers that survive pruning and rounds the
+world count up. The arena records the search
+settings in the player registration and keeps the committed action and its
+state digest in the game record.
 
 `resident_policies()` keeps one process-local `PolicyCache` keyed by the
 resolved `EvalTarget`, so switching `MANABOT_EVAL_DEVICE` in a test gets a
 fresh cache. `policy_cache(device, capacity)` constructs a cache wired to
 `load_with_precision` and the backend allocator's eviction hook. To supply your
 own loader, construct `PolicyCache(load, capacity, on_evict)` where
-`load(ref, precision)` returns a synchronous `Logits` forward
-(`Prepared[np.ndarray] -> np.ndarray`).
+`load(ref, precision)` returns a callable `PolicyEvaluator` for search or a
+synchronous `Logits` forward (`Prepared[np.ndarray] -> np.ndarray`) for
+checkpoint choices. A resident `PolicyEvaluator` serves both seat types with
+one copy of the weights.
 
 Vector games record compact decision annotations carrying only runner-owned
 facts: actor, revision, `player_id`, `player_seed`, `player_decision_ordinal`,
@@ -692,15 +726,18 @@ Academy Replay shows the checkpoint's recorded decisions and the heuristic's
 reconstructed choices, each from the seat that made it.
 
 `manabot.eval.agent_loader.load_with_precision(checkpoint, precision, device=...)`
-reads `checkpoint.path` in `"float32"`, `"bf16"`, or `"tf32"` and returns a
-deterministic synchronous `Logits` forward (`Prepared[np.ndarray] -> np.ndarray`
-of float32 masked logits on the host, masking illegal actions once).
+returns a `PolicyEvaluator` loaded at the declared precision. Calling it on a
+host `Prepared` batch returns masked float32 logits. Its `forward(batch)`
+returns both masked logits and critic values. Academy uses the same
+`manabot.backends.inference.load_evaluator` loader.
 `select_device()` resolves the target in order: explicit argument,
 `MANABOT_EVAL_DEVICE`, `ETUDE_EVAL_DEVICE` (`metal` → `mlx` when the MLX extra
-and Metal are usable, else `mps`; `cuda` and `cpu` as named; unknown values
+and Metal are usable and MLX can score the checkpoint, else `mps`; `cuda` and
+`cpu` as named; unknown values
 raise `ValueError` naming the variable), then the first available device in the
-order CUDA, MLX, MPS, CPU. MLX uses Metal on Apple Silicon and requires
-`uv sync --extra evaluation --extra mlx`. Calling `prepare_inference()` on the
+order CUDA, MLX, MPS, CPU (skipping MLX when a checkpoint is Scene or sets an
+unsupported `ModelConfig` field off its default). MLX uses Metal on Apple Silicon and requires
+`uv sync --extra evaluation --extra mlx` ([MLX Metal evaluation](../manabot/backends/mlx.md)). Loading an
 MLX policy casts fixed weights once to the declared dtype and caches the
 encoded catalog. Attention runs eagerly in both precisions. The worker prepares
 the inputs and calls the forward. The checkpoint sampler uses each decision's
@@ -805,10 +842,9 @@ uv run python -m manabot.eval.local --continue .runs/local-check/panel --seconds
 ```
 
 Continuation plays missing deals, rerunning any partial deal whole. Each
-local attempt selects its deadline and execution backend. Pass `--backend mlx`
-on the continuation command to run its games on MLX. Typed callers use
+local attempt selects its deadline on Torch CPU. Typed callers use
 `evaluation_status(directory)` and `continue_evaluation(directory,
-deadline=..., backend_name="mlx")`. A changed request needs a fresh evaluation.
+deadline=...)`. A changed request needs a fresh evaluation.
 Retained served attempts name the original revision to run them from. Relocated
 checkpoints may be passed explicitly and are rechecked by digest and size.
 

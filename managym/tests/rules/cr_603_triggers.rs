@@ -306,7 +306,7 @@ fn trigger_mode_needs_as_many_legal_targets_as_its_clause_minimum() {
                     requirement: TargetRequirement {
                         min: 2,
                         max: 2,
-                        ..TargetRequirement::one(TargetSpec::CreatureOpponentControls)
+                        ..TargetRequirement::one(TargetSpec::creature_opponent_controls())
                     },
                     effects: Vec::new(),
                 }],
@@ -386,6 +386,7 @@ fn chosen_mode_trigger_keeps_its_printed_ability_and_intervening_if() {
         .map(|row| row.chosen_mode)
         .collect();
     assert_eq!(modes, vec![Some(1)], "the stack row names the chosen mode");
+    let spell = s.game().state.stack_objects[0].id();
     let life = s.life(0);
 
     let mut kept = s.clone();
@@ -394,6 +395,8 @@ fn chosen_mode_trigger_keeps_its_printed_ability_and_intervening_if() {
 
     move_card(&mut s, ogre_card, ZoneType::Graveyard);
     resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert_eq!(s.game().state.stack_objects[0].id(), spell);
     assert_eq!(
         s.life(0),
         life,
@@ -431,11 +434,11 @@ fn granted_targeted_trigger_binds_its_clause_and_checks_before_counting_resoluti
         2,
     );
     let effects = vec![Effect::TargetClause {
-        requirement: TargetRequirement::one(TargetSpec::CreatureOpponentControls),
+        requirement: TargetRequirement::one(TargetSpec::creature_opponent_controls()),
         effects: vec![Effect::OnNthResolutionThisTurn {
             n: 1,
             effect: Box::new(Effect::put_counters(
-                ObjectSelector::Target(TargetSpec::CreatureOpponentControls),
+                ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
                 CounterKind::PlusOnePlusOne,
                 1,
             )),
@@ -517,9 +520,11 @@ fn delayed_modal_trigger_places_and_projects_its_chosen_mode_and_target() {
                 vec![Effect::gain_life(1)],
                 vec![
                     Effect::TargetClause {
-                        requirement: TargetRequirement::one(TargetSpec::CreatureOpponentControls),
+                        requirement: TargetRequirement::one(
+                            TargetSpec::creature_opponent_controls(),
+                        ),
                         effects: vec![Effect::put_counters(
-                            ObjectSelector::Target(TargetSpec::CreatureOpponentControls),
+                            ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
                             CounterKind::PlusOnePlusOne,
                             1,
                         )],
@@ -533,6 +538,7 @@ fn delayed_modal_trigger_places_and_projects_its_chosen_mode_and_target() {
         })]),
         frequency: DelayedFrequency::Once,
         expiry: DelayedExpiry::ThisTurn,
+        x: 0,
     });
     s.advance_to_active_step(0, StepKind::End);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
@@ -719,6 +725,7 @@ fn batch_attack_trigger_binds_remembered_and_delayed_whenever_uses_shared_matche
         )]),
         frequency: DelayedFrequency::EachMatch,
         expiry: DelayedExpiry::ThisTurn,
+        x: 0,
     });
 
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -774,7 +781,7 @@ fn attack_trigger_with_no_chosen_target_does_not_fall_back_to_attacker() {
         let mut s = five_color_setup(&["Hill Giant", "Gray Ogre"]);
         let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
         let giant_card = card_of(&s, giant);
-        let spec = TargetSpec::CreatureOpponentControls;
+        let spec = TargetSpec::creature_opponent_controls();
         s.game_mut().state[giant_card].abilities = vec![Ability::Triggered {
             condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
             intervening_if: None,

@@ -21,7 +21,7 @@ use managym::{
     },
     search_state::witness,
     state::{
-        ability::{Effect, EffectValue},
+        ability::Effect,
         card::ActivatedAbilityDefinition,
         game_object::{ObjectId, PermanentId, PlayerId},
         player::PlayerConfig,
@@ -916,12 +916,12 @@ fn order_library_bottom_two_and_three_cards_including_mid_group_raw_step() {
                         .suspended_decision
                         .as_ref()
                         .map(|d| &d.decision),
-                    Some(Decision::LookAndSelect { .. })
+                    Some(Decision::SelectCards { .. })
                 )
             },
             "reach Accumulate Wisdom look".into(),
         );
-        // Pick Forest (pinned[0]) for hand via ordinary LookAndSelect step.
+        // Pick Forest (pinned[0]) for hand via the ordinary selection step.
         let pick_forest = s
             .action_space()
             .actions
@@ -972,16 +972,14 @@ fn order_library_bottom_two_and_three_cards_including_mid_group_raw_step() {
     // 2. 3-card OrderLibrary Bottom with mid-group raw step -> committed carries DecisionCard label.
     let (mut s, pinned) = setup_library_effect(
         &["Forest", "Mountain", "Island", "Swamp"],
-        vec![Effect::LookAndSelect {
-            max_mana_value: None,
-            to_battlefield: false,
-            random_order: false,
-            reveal: false,
-            look: EffectValue::Fixed(4),
-            min_select: 1,
-            max_select: 1,
-            predicate: CardPredicate::default(),
-        }],
+        vec![Effect::look_at_top(
+            4,
+            CardPredicate::default(),
+            1,
+            1,
+            Effect::put_in_hand_unrevealed(managym::state::ability::ObjectSelector::Selected),
+            managym::state::ability::LibraryEnd::Bottom,
+        )],
         true,
     );
     // Pick Forest (pinned[0]) for hand; leaves [Mountain, Island, Swamp] to order on bottom.

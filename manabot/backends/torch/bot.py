@@ -5,6 +5,7 @@ import torch
 from manabot.backends.torch.policy import PolicyInference
 from manabot.env.observation import ObservationSpace
 import managym
+from managym.policy import encode_policy_observations
 
 __all__ = [
     "evaluate_observation",
@@ -16,24 +17,12 @@ def evaluate_observation(
 ) -> tuple[tuple[float, ...], float]:
     """Return legal-action probabilities and the acting viewer's value.
 
-    The open scope caches the full card-program table once for its unchanged
-    policy, so repeated evaluations (Search calls this per rollout ply)
-    run only the observation forward instead of re-encoding the catalog.
+    The open scope caches the card-program table across observations.
     """
-    count = len(observation.action_space.actions)
-    layout = space.layout
-    limits = layout.limits
-    if count > limits.actions:
-        capacities = limits.as_dict()
-        capacities["actions"] = count
-        layout = managym.ObservationLayout(
-            limits=managym.ObservationLimits(**capacities),
-            focus_objects=layout.focus_objects,
-            policy_history=layout.policy_history,
-        )
-    obs_input = managym.encode_observation_batch(
-        [observation], layout, space.config.action_overflow
+    obs_input = encode_policy_observations(
+        [observation], space.layout, space.config.action_overflow
     )
+    (count,) = obs_input.action_counts
     with torch.no_grad():
         logits, value = scope.agent(scope.prepare(obs_input))
         probabilities = tuple(torch.softmax(logits, dim=-1)[0, :count].tolist())

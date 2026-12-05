@@ -12,6 +12,7 @@ class SceneConfig:
     heads: int
     depth: int
     encoder: Encoder = "gru"
+    card_frames: bool = False
     value_kind: ClassVar[Literal["scalar"]] = "scalar"
 
     def __post_init__(self) -> None:

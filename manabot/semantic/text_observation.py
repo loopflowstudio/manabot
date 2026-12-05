@@ -36,7 +36,7 @@ from managym.decision_memory import (
 )
 from managym.enums import ZoneEnum
 
-REPRESENTATION_VERSION = "manabot-text-10"
+REPRESENTATION_VERSION = "manabot-text-11"
 _ZONES = ("library", "hand", "battlefield", "graveyard", "stack", "exile", "command")
 _SOURCE_CARD_TYPES = frozenset(
     (
@@ -417,6 +417,8 @@ def _turn_history(player: managym.Player) -> str:
         parts.append("searched their library")
     if amount := history.noncombat_damage_taken:
         parts.append(f"took {amount} noncombat damage")
+    if amount := history.combat_damage_taken:
+        parts.append(f"took {amount} combat damage")
     if amount := history.life_lost:
         parts.append(f"lost {amount} life")
     if amount := history.mana_spent_casting:
@@ -445,9 +447,7 @@ def spend_phrase(spending: str) -> str:
     return f"only for {spending}"
 
 
-def _mana(cost: ManaCost | managym.ManaCost | None) -> str:
-    if cost is None:
-        return "no mana cost"
+def _mana(cost: ManaCost | managym.ManaCost, *, include_x: bool = True) -> str:
     if len(cost.cost) not in (6, 7) or any(value < 0 for value in cost.cost):
         raise TextEncodingError("unsupported mana cost")
     generic = (
@@ -465,7 +465,7 @@ def _mana(cost: ManaCost | managym.ManaCost | None) -> str:
     if cost.x < 0:
         raise TextEncodingError("unsupported mana cost")
     symbols = (
-        "{X}" * cost.x
+        ("{X}" * cost.x if include_x else "")
         + (f"{{{generic}}}" if generic else "")
         + "".join(
             f"{{{symbol}}}" * count
@@ -541,6 +541,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "MustBeBlockedByAllAble": "all creatures able to block it do so",
         "ExileIfWouldDie": "exiled instead if it would die",
         "PreventCombatDamage": "combat damage dealt to it is prevented",
+        "PreventDamageDealtBy": "damage it would deal is prevented",
         "ExileIfWouldLeave": "exiled instead if it would leave the battlefield",
         "KeepUnspentMana": f"keeps unspent {(effect.color or '').lower()} mana",
         "NoMaximumHandSize": "no maximum hand size",
@@ -638,6 +639,27 @@ class _Renderer:
             return self.definitions[identity]
         except KeyError as error:
             raise TextEncodingError("unbound definition") from error
+
+    def _occurrence_cost(
+        self, cost: managym.ManaCost, key: int, *, spell_name: str | None = None
+    ) -> str:
+        """State a cost on the occurrence when its definition cannot state it."""
+        symbols = _mana(cost)
+        # A zero-filled occurrence also represents an absent cost. Only the
+        # bound printing can establish an explicit {0}.
+        if symbols == "{0}":
+            return ""
+        bound = self.capture.definitions.get(str(key))
+        if (
+            bound is not None
+            and bound.mana_cost is not None
+            # An inset spell can link to the card's main face.
+            and (spell_name is None or spell_name == bound.name)
+            # Older stack entries omitted X symbols from observation JSON.
+            and symbols == _mana(bound.mana_cost, include_x=cost.x > 0)
+        ):
+            return ""
+        return f"; cost {symbols}"
 
     def taken_cost(self, definition: int | None) -> CastOption:
         """The words for a set `kicked` flag on a spell of `definition`.
@@ -1117,8 +1139,10 @@ class _Renderer:
                 optional += f"; {kind.replace('_', ' ')} counters {count}"
             for permission in card.cast_permissions:
                 optional += "; " + self._cast_permission(permission, int(card.zone))
+            mana_cost = characteristics.mana_cost
+            cost = self._occurrence_cost(mana_cost, card.registry_key)
             lines.append(
-                f"{self.name(card.id)} [{self.definition(card.registry_key)}]: owner {self.name(card.owner_id)}; zone {_enum(_ZONES, int(card.zone))}; card power/toughness {characteristics.power}/{characteristics.toughness}; cost {_mana(characteristics.mana_cost)}; mana value {characteristics.mana_cost.mana_value}{optional}; unlisted type and keyword flags false; token {_yes(card.is_token)}; legendary {_yes(characteristics.is_legendary)}; Ally {_yes(characteristics.is_ally)}; Lesson {_yes(characteristics.is_lesson)}; ward mana value {characteristics.ward_cost}{_ward_life(characteristics)}; kicker mana value {characteristics.kicker_cost}. Rules: {characteristics.text_box or '(empty)'}"
+                f"{self.name(card.id)} [{self.definition(card.registry_key)}]: owner {self.name(card.owner_id)}; zone {_enum(_ZONES, int(card.zone))}; card power/toughness {characteristics.power}/{characteristics.toughness}{cost}; mana value {mana_cost.mana_value}{optional}; unlisted type and keyword flags false; token {_yes(card.is_token)}; legendary {_yes(characteristics.is_legendary)}; Ally {_yes(characteristics.is_ally)}; Lesson {_yes(characteristics.is_lesson)}; ward mana value {characteristics.ward_cost}{_ward_life(characteristics)}; kicker mana value {characteristics.kicker_cost}. Rules: {characteristics.text_box or '(empty)'}"
             )
         if not state.agent_cards and not state.opponent_cards:
             lines.append("Empty.")
@@ -1223,8 +1247,12 @@ class _Renderer:
                 if permanent.registry_key >= 0
                 else ""
             )
+            cost = self._occurrence_cost(
+                characteristics.mana_cost,
+                -1 if permanent.face_down else permanent.registry_key,
+            )
             lines.append(
-                f"{self.name(permanent.id)}{printing}: owner {self.name(permanent.owner_id)}; controller {self.name(permanent.controller_id)}; power/toughness {characteristics.power}/{characteristics.toughness}; damage {permanent.damage}; tapped {_yes(permanent.tapped)}; summoning sick {_yes(permanent.is_summoning_sick)}; +1/+1 counters {permanent.plus1_counters}; animated {_yes(permanent.is_animated)}; holds exile link {_yes(permanent.has_exile_link)}; cannot be blocked this turn {_yes(permanent.cant_be_blocked_this_turn)}; exile if dies this turn {_yes(permanent.exile_if_dies_this_turn)}{optional}; unlisted effective keywords false; cost {_mana(characteristics.mana_cost)}; mana value {permanent.mana_value}{_type_flags(characteristics.card_types)}; unlisted type flags false; token {_yes(permanent.is_token)}; legendary {_yes(characteristics.is_legendary)}; Ally {_yes(characteristics.is_ally)}; Lesson {_yes(characteristics.is_lesson)}; ward mana value {characteristics.ward_cost}{_ward_life(characteristics)}. Rules: {characteristics.text_box or '(empty)'}"
+                f"{self.name(permanent.id)}{printing}: owner {self.name(permanent.owner_id)}; controller {self.name(permanent.controller_id)}; power/toughness {characteristics.power}/{characteristics.toughness}; damage {permanent.damage}; tapped {_yes(permanent.tapped)}; summoning sick {_yes(permanent.is_summoning_sick)}; +1/+1 counters {permanent.plus1_counters}; animated {_yes(permanent.is_animated)}; holds exile link {_yes(permanent.has_exile_link)}; cannot be blocked this turn {_yes(permanent.cant_be_blocked_this_turn)}; exile if dies this turn {_yes(permanent.exile_if_dies_this_turn)}{optional}; unlisted effective keywords false{cost}; mana value {permanent.mana_value}{_type_flags(characteristics.card_types)}; unlisted type flags false; token {_yes(permanent.is_token)}; legendary {_yes(characteristics.is_legendary)}; Ally {_yes(characteristics.is_ally)}; Lesson {_yes(characteristics.is_lesson)}; ward mana value {characteristics.ward_cost}{_ward_life(characteristics)}. Rules: {characteristics.text_box or '(empty)'}"
             )
         if not state.agent_permanents and not state.opponent_permanents:
             lines.append("Empty.")
@@ -1340,6 +1368,7 @@ class _Renderer:
             "UntilYourNextTurn": "until its controller's next turn: ",
             "UntilSourceCastFromExile": "until its source card is cast from exile: ",
             "ControllersNextUntapStep": "through its controller's next untap step: ",
+            "WhileSourceOnBattlefield": "while its source remains on the battlefield: ",
         }.get(effect.duration, "")
         source = (
             f" (from {self.definition(effect.source_registry_key)})"
@@ -1375,8 +1404,13 @@ class _Renderer:
                 optional += f"; ward {_mana(definition.ward)}"
             if definition.ward_life is not None:
                 optional += f"; ward: pay {definition.ward_life} life"
+            cost = (
+                "no mana cost"
+                if definition.mana_cost is None
+                else f"cost {_mana(definition.mana_cost)}"
+            )
             lines.append(
-                f"{self.definition(int(key))} — {definition.name}. {types}; cost {_mana(definition.mana_cost)}{optional}; unlisted keywords false; token {_yes(definition.is_token)}. Rules: {definition.text_box or '(empty)'}"
+                f"{self.definition(int(key))} — {definition.name}. {types}; {cost}{optional}; unlisted keywords false; token {_yes(definition.is_token)}. Rules: {definition.text_box or '(empty)'}"
             )
         return lines
 
@@ -1533,9 +1567,12 @@ class _Renderer:
                 keywords = _keywords(card.keywords)
                 if card.printed_loyalty is not None:
                     details.append(f"printed loyalty {card.printed_loyalty}")
+                cost = self._occurrence_cost(
+                    card.mana_cost, item.source_card_registry_key, spell_name=card.name
+                )
                 spell = (
                     f" Spell: owner {self.name(item.owner_id)}; copy {_yes(item.is_copy)}; "
-                    f"power/toughness {card.power}/{card.toughness}; cost {_mana(card.mana_cost)}; "
+                    f"power/toughness {card.power}/{card.toughness}{cost}; "
                     f"mana value {item.effective_mana_value}{_type_flags(card.card_types)}"
                     f"{f'; keywords {keywords}' if keywords else ''}; unlisted type and keyword flags false; "
                     f"legendary {_yes(card.is_legendary)}. Rules: {card.text_box or '(empty)'}"

@@ -1,7 +1,7 @@
 //! Dominaria United.
 use managym_state::ability::{
     Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector,
-    Scope, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+    TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
     CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics, StaticAbility,
@@ -100,13 +100,11 @@ fn bite_down() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{G}")),
             types: CardTypes::new([CardType::Instant]),
             targeting: vec![
-                TargetRequirement::one(TargetSpec::CreatureYouControl),
-                TargetRequirement::one(TargetSpec::PermanentOpponentControls {
-                    predicate: CardPredicate {
-                        card_types_any: vec![CardType::Creature, CardType::Planeswalker],
-                        ..Default::default()
-                    },
-                }),
+                TargetRequirement::one(TargetSpec::creature_you_control()),
+                TargetRequirement::one(TargetSpec::permanent_opponent_controls(CardPredicate {
+                    card_types_any: vec![CardType::Creature, CardType::Planeswalker],
+                    ..Default::default()
+                })),
             ],
             spell_effects: vec![Effect::TargetCreaturesDealPowerDamageToLastTarget],
             text_box: text_box.into(),
@@ -179,11 +177,11 @@ fn balmor_battlemage_captain() -> CardDefinition {
                 intervening_if: None,
                 effects: vec![
                     Effect::until_end_of_turn(
-                        ObjectSelector::each(Scope::YouControl, CardPredicate::creature()),
+                        ObjectSelector::each_you_control(CardPredicate::creature()),
                         Modification::pump(1, 0),
                     ),
                     Effect::until_end_of_turn(
-                        ObjectSelector::each(Scope::YouControl, CardPredicate::creature()),
+                        ObjectSelector::each_you_control(CardPredicate::creature()),
                         Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
                     ),
                 ],
@@ -202,7 +200,7 @@ fn pilfer() -> CardDefinition {
         scryfall_id: "6d872c10-4126-4130-a74a-1331ed418ca8",
         printed: PrintedCharacteristics {
             spell_effects: vec![Effect::RevealHandDiscardChosen {
-                target: TargetSpec::Opponent,
+                target: TargetSpec::opponent(),
                 predicate: CardPredicate::nonland(),
                 optional: false,
             }],
@@ -262,9 +260,7 @@ fn prayer_of_binding() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flash]),
             abilities: vec![Ability::enters(vec![
                 Effect::exile_until_source_leaves(
-                    TargetSpec::PermanentOpponentControls {
-                        predicate: CardPredicate::nonland(),
-                    },
+                    TargetSpec::permanent_opponent_controls(CardPredicate::nonland()),
                     0,
                 ),
                 Effect::gain_life(2),

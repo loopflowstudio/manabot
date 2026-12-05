@@ -202,11 +202,6 @@ test('a game survives closing the tab and restarting the server, and resumes fro
     expect(await returned.locator('[data-testid=player-plate][data-plate-side=opponent] [data-testid=player-target]').textContent()).toBe(opponent);
     await returned.screenshot({ path: fileURLToPath(new URL('../test-results/policy/resumed.png', import.meta.url)) });
     await decide(returned);
-    // `/` alone opens the game in progress.
-    await returned.goto(`${origin}/`);
-    await expect(returned.locator('main')).toHaveAttribute('data-game', game, { timeout: 60_000 });
-    await expect(returned.getByTestId('action-option').first()).toBeEnabled({ timeout: 30_000 });
-
     // An unfinished game replays like any other: every recorded decision, and its line on request.
     await returned.goto(`${origin}/replay?trace=${encodeURIComponent(game)}`);
     await expect(returned.getByTestId('game-board')).toBeVisible({ timeout: 30_000 });

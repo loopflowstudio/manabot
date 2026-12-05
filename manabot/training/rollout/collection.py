@@ -33,6 +33,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field, replace
+from functools import partial
 from pathlib import Path
 import time
 from typing import Any, Literal, Protocol, TypedDict
@@ -59,6 +60,7 @@ from manabot.env.observation import (
 from manabot.infra.config import MatchConfig
 from manabot.infra.profiler import Profiler
 from manabot.policy.buckets import AXES
+from manabot.policy.credit_clock import ENGINE_CLOCKS
 from manabot.policy.game_input import PolicyRows
 from manabot.policy.protocol import BackendPolicy
 from manabot.policy.spans import BatchRow, ObservationSelection
@@ -117,6 +119,7 @@ from manabot.training.state.game_errors import (
     GameErrorState,
     GameOutcome,
     RecordAttempt,
+    UnreadableAttempt,
 )
 from managym import WORLD_SETUP, AgentError, Deck, GameSetup, PlayerConfig, SlotLoad
 from managym.recording import DecisionAnnotation
@@ -250,6 +253,7 @@ class _Pending:
     logprob: float
     value: float
     legal_count: int
+    clocks: np.ndarray
     outcome_probabilities: np.ndarray | None = None
     assignment: tuple[int, int, int, int] | None = None
     branch: SnapshotBranch | None = None
@@ -282,6 +286,7 @@ class TrajectorySpan:
 
 # These arrays follow the decision rows through packing and worker concatenation.
 OPTIONAL_DECISION_FIELDS = (
+    "clock_readings",
     "outcome_probabilities",
     "assignments",
     "target_residuals",
@@ -326,6 +331,7 @@ class RolloutBatch:
     sample_weight: np.ndarray | None = None
     # Recorded rows' bucket needs [N, len(AXES)], -1 where unmeasured.
     observation_needs: np.ndarray | None = None
+    clock_readings: np.ndarray | None = None
 
     def __post_init__(self) -> None:
         validate_rollout_metadata(self)
@@ -657,6 +663,13 @@ def validate_rollout_metadata(batch: RolloutBatch) -> None:
         len(AXES),
     ):
         raise ValueError("observation_needs must match observation rows and axes")
+    clocks = batch.clock_readings
+    if clocks is not None and (
+        not isinstance(clocks, np.ndarray)
+        or clocks.shape != (*batch.actions.shape, len(ENGINE_CLOCKS))
+        or clocks.dtype != np.int64
+    ):
+        raise ValueError("clock_readings must have shape [T,E,3] and dtype int64")
     for name, dtype in (
         ("episode_source", np.int8),
         ("snapshot_id", np.int64),
@@ -2764,37 +2777,43 @@ def _settle_attempt(
         != bool(observation and observation.max_decision_records)
         else None
     )
-    collector.game_error_state = collector._record_attempt(
-        collector.game_error_state,
-        GameAttempt(
-            stream=row,
-            seed=seed,
-            seat=seat,
-            matchup=branch.recipe.match
-            if branch is not None
-            else collector.stream_matches[row].config,
-            decks_digest=collector.decks_digest,
-            outcome=outcome,
-            actions=actions,
-            decision_memory=initial_memory,
-            interventions=inputs.interventions if inputs is not None else [],
-            object_candidate_frames=inputs.object_candidate_frames
-            if inputs is not None
-            else [],
-            error_class=error_class,
-            error=error,
-            frame_json=frame_json,
-            native_trace=native_trace,
+    make_attempt: Callable[..., GameAttempt] = GameAttempt
+    if outcome == "unreadable":
+        assert isinstance(collector._input, SceneCollection)
+        scene = collector._input.space
+        make_attempt = partial(
+            UnreadableAttempt,
             unreadable_site=unreadable_site,
-            scene_settings=collector._input.settings
-            if outcome == "unreadable"
-            else None,
-            observation=observation,
-            discarded_samples=discarded,
-            learned_samples=learned,
-            valid_samples=valid,
-            seconds=time.perf_counter() - collector._game_started[row],
-        ),
+            scene_settings=scene.settings,
+            card_frames=scene.card_frames,
+        )
+    attempt = make_attempt(
+        stream=row,
+        seed=seed,
+        seat=seat,
+        matchup=branch.recipe.match
+        if branch is not None
+        else collector.stream_matches[row].config,
+        decks_digest=collector.decks_digest,
+        outcome=outcome,
+        actions=actions,
+        decision_memory=initial_memory,
+        interventions=inputs.interventions if inputs is not None else [],
+        object_candidate_frames=inputs.object_candidate_frames
+        if inputs is not None
+        else [],
+        error_class=error_class,
+        error=error,
+        frame_json=frame_json,
+        native_trace=native_trace,
+        observation=observation,
+        discarded_samples=discarded,
+        learned_samples=learned,
+        valid_samples=valid,
+        seconds=time.perf_counter() - collector._game_started[row],
+    )
+    collector.game_error_state = collector._record_attempt(
+        collector.game_error_state, attempt
     )
     collector._game_actions[row].clear()
     collector._game_started[row] = time.perf_counter()
@@ -2870,6 +2889,7 @@ def _sample_learning_rows(
         collector._behavior_steps.append(packed)
         legal_counts = packed.legal_counts
         env = collector._env
+        clocks = np.asarray(env._acting_player_clocks(rows.tolist()), dtype=np.int64)
         recording = (
             env.recording_mask()
             if hasattr(env, "recording_mask")
@@ -2905,6 +2925,7 @@ def _sample_learning_rows(
                 is_root=episode is not None
                 and branch is not None
                 and episode.choices == 0,
+                clocks=clocks[j],
                 obs_row=first + j,
                 action=int(acts[j]),
                 logprob=float(logprobs[j]),
@@ -3065,6 +3086,9 @@ def _build_batch(
     observation_needs = recorded.selected_needs(indexes)
     batch = RolloutBatch(
         observation_selection=observation_selection,
+        clock_readings=np.asarray([p.clocks for p in pending], dtype=np.int64).reshape(
+            *shape, len(ENGINE_CLOCKS)
+        ),
         actions=np.asarray([p.action for p in pending], np.int64).reshape(shape),
         logprobs=np.asarray([p.logprob for p in pending], np.float32).reshape(shape),
         rewards=np.asarray([row.reward for row in rows], np.float32).reshape(shape),

@@ -224,6 +224,24 @@ def test_drill_offers_the_reflexive_trigger_only_on_the_tap_branch(
         )
 
 
+def test_thirst_for_discovery_offers_only_basic_lands_and_decline() -> None:
+    env = priority_root(
+        ("Thirst for Discovery", "Island", "Gray Ogre"), ("Island",) * 3
+    )
+    choose(env, "(Thirst for Discovery)")
+    resolve(env)
+
+    scene = observe(env)
+    assert word("variant", "PaymentCost::DiscardMatching") in ask_terms(scene)
+    offers = offer_edges(scene)
+    (decline,) = [offer for offer in offers if offer.target == offer.source]
+    assert literal_parts(decline)[0].word == word("variant", "Action::Decline")
+    names = definition_names(env)
+    assert {
+        printing(names, scene, offer.target) for offer in offers if offer != decline
+    } == {"Island"}
+
+
 def test_ward_decline_names_the_spell_it_counters(policy: ScenePolicy) -> None:
     env = priority_root(
         ("Lightning Bolt",), ("Mountain",), opponent=("Sire of Seven Deaths",)

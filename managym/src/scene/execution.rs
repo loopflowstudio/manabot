@@ -6,7 +6,7 @@ use super::{
 use crate::{
     cards::tokens::{name_value, TokenKind},
     flow::{
-        decision::{Decision, EffectFrame, FrameCompletion, ResolutionTarget},
+        decision::{Decision, EffectFrame, FrameCompletion, ResolutionRef, ResolutionTarget},
         event::GameEvent,
     },
     state::{
@@ -16,15 +16,28 @@ use crate::{
     },
 };
 
-/// These instructions use the target bound before resolution. The runtime
-/// placement verb inherits the target of OwnerPutsIntoLibrary.
+/// These instructions use the target bound before resolution.
 fn uses_target(effects: &[Effect]) -> bool {
-    effects.iter().any(|effect| {
-        effect.target_spec().is_some() || matches!(effect, Effect::PlaceTargetInLibrary { .. })
-    })
+    effects.iter().any(|effect| effect.target_spec().is_some())
 }
 
 impl Projection<'_> {
+    /// A cast or replacement can own the prompt while the ability resolves.
+    pub(super) fn link_resolving_ability(&mut self, holder: usize) {
+        for part in self.game.resolution_continuation() {
+            let ResolutionRef::Frame(EffectFrame {
+                completion: FrameCompletion::Ability(id),
+                ..
+            }) = part
+            else {
+                continue;
+            };
+            if let Some(&ability) = self.targets.get(&Target::StackAbility(*id)) {
+                self.edge(holder, ability, answer(AnswerLabel::Ability));
+            }
+        }
+    }
+
     /// Edges address spans in the occurrence's first program. Each inserted
     /// list has its own rules-token delimiters.
     pub(super) fn instruction_span(&mut self, node: usize, text: Program) -> (usize, usize) {
@@ -60,7 +73,13 @@ impl Projection<'_> {
         choice: &Decision,
     ) -> Result<usize, SceneReadError> {
         let node = self.resolving_node(frame, choice)?;
-        if frame.batch.is_some() {
+        // A move that only reorders a library asks its order beside an
+        // empty batch; only a pending event is the prompt.
+        if frame
+            .batch
+            .as_ref()
+            .is_some_and(|batch| batch.cursor < batch.events.len())
+        {
             self.event_prompt(frame)?;
             self.context.push((answer(AnswerLabel::Resolving), node));
         } else {

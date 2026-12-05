@@ -12,6 +12,7 @@ use managym_state::{
     mana::ManaCost,
     payment::How,
     predicate::CardPredicate,
+    zone::ZoneType,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -20,6 +21,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         youthful_knight(),
         wall_of_tears(),
         fling(),
+        mulch(),
     ]
 }
 
@@ -64,7 +66,7 @@ fn intruder_alarm() -> CardDefinition {
                     subject: TriggerSubject::another(CardPredicate::creature()),
                 },
                 effects: vec![Effect::untap(ObjectSelector::each(
-                    Scope::Battlefield,
+                    Scope::BATTLEFIELD,
                     CardPredicate::creature(),
                 ))],
             }],
@@ -122,9 +124,35 @@ fn fling() -> CardDefinition {
             spell_effects: vec![Effect::deal_damage(
                 ObjectSelector::Paid(How::Sacrificed)
                     .property(ObjectProperty::Power, Aggregate::Sum),
-                ObjectSelector::Target(TargetSpec::AnyTarget),
+                ObjectSelector::Target(TargetSpec::any_target()),
             )],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn mulch() -> CardDefinition {
+    let revealed = |predicate| ObjectSelector::Matching {
+        of: Box::new(ObjectSelector::CardsThisWay),
+        predicate,
+    };
+    CardDefinition {
+        key: "sth.mulch",
+        scryfall_id: "4cf9e9a9-325a-4010-acb8-1406adcaeca9",
+        printed: PrintedCharacteristics {
+            name: "Mulch".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![
+                Effect::Reveal {
+                    what: ObjectSelector::LibraryTop(Box::new(4.into())),
+                },
+                Effect::move_to(revealed(CardPredicate::card_type(CardType::Land)), ZoneType::Hand),
+                Effect::move_to(revealed(CardPredicate::nonland()), ZoneType::Graveyard),
+            ],
+            text_box: "Reveal the top four cards of your library. Put all land cards revealed this way into your hand and the rest into your graveyard.".into(),
             ..Default::default()
         },
         ..Default::default()

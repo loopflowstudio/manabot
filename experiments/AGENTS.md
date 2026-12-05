@@ -13,6 +13,14 @@ Read [experiment practice](../docs/experiments.md) and the [Etude declarations g
   local smoke that needs no GitHub publication, run `uv run etude train` with
   the job's smoke config in a temporary `ETUDE_TRACK_DIR`, then pass that
   directory to `uv run etude smoke --step eval --step report --source`.
+  With `--job`, `--config` overlays the full job settings. Include smoke
+  overrides that serialization omits at their defaults, such as `workers=1`.
+- Keep timed Etude benchmark work files outside the run root. Etude's courier
+  scans siblings of `out/` too. Publish cell receipts after timed work so
+  compiler-cache and checkpoint uploads cannot compete with training.
+- With the Etude 0.5.3 launcher, omit `--source` when the launch target
+  specifies a single delivery bucket. The launcher then lists only the selected
+  experiment. An explicit bucket source scans all experiments in that bucket.
 - Base training, learnability and performance trials on `experiments/tla_frontier.py`
   and its model sizes. TLA games are comparable to Elemental in size and length.
   When a recipe chooses a new architecture, call

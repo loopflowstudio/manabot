@@ -5,6 +5,7 @@ use managym_state::{
         TriggerCondition, TriggerSubject, TurnCount, TurnStep,
     },
     card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics, StaticAbility},
+    effect::{MaxHandSize, Modification},
     mana::ManaCost,
     permanent::CounterKind,
     predicate::CardPredicate,
@@ -25,7 +26,9 @@ fn proft_s_eidetic_memory() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Enchantment]),
             supertypes: vec!["Legendary".into()],
-            statics: vec![StaticAbility::NoMaximumHandSize],
+            statics: vec![StaticAbility::ControllerHas(Box::new(
+                Modification::MaxHandSize(MaxHandSize::Unlimited),
+            ))],
             abilities: vec![
                 Ability::Triggered {
                     intervening_if: None,
@@ -42,7 +45,7 @@ fn proft_s_eidetic_memory() -> CardDefinition {
                         2,
                     )),
                     effects: vec![Effect::put_counters(
-                        ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                        ObjectSelector::Target(TargetSpec::creature_you_control()),
                         CounterKind::PlusOnePlusOne,
                         EffectValue::this_turn_count(PlayerSelector::You, TurnCount::CardsDrawn)
                             .minus(1)
@@ -66,21 +69,19 @@ fn make_your_move() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{W}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
-                TargetSpec::Permanent {
-                    predicate: CardPredicate {
-                        any_of: vec![
-                            CardPredicate {
-                                card_types_any: vec![CardType::Artifact, CardType::Enchantment],
-                                ..Default::default()
-                            },
-                            CardPredicate {
-                                min_power: Some(4),
-                                ..CardPredicate::creature()
-                            },
-                        ],
-                        ..Default::default()
-                    },
-                },
+                TargetSpec::permanent(CardPredicate {
+                    any_of: vec![
+                        CardPredicate {
+                            card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+                            ..Default::default()
+                        },
+                        CardPredicate {
+                            min_power: Some(4),
+                            ..CardPredicate::creature()
+                        },
+                    ],
+                    ..Default::default()
+                }),
             ))],
             text_box: "Destroy target artifact, enchantment, or creature with power 4 or greater."
                 .into(),

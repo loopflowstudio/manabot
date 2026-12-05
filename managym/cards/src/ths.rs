@@ -40,7 +40,7 @@ fn lightning_strike() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::deal_damage(
                 3,
-                ObjectSelector::Target(TargetSpec::AnyTarget),
+                ObjectSelector::Target(TargetSpec::any_target()),
             )],
             text_box: text_box.into(),
             ..Default::default()
@@ -60,10 +60,8 @@ fn ordeal_of_nylea() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{G}")),
             types: CardTypes::new([CardType::Enchantment]),
             subtypes: vec!["Aura".into()],
-            targeting: vec![TargetRequirement::one(TargetSpec::Creature)],
-            spell_effects: vec![Effect::AttachSourceTo {
-                what: ObjectSelector::Target(TargetSpec::Creature),
-            }],
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
             abilities: vec![
                 Ability::Triggered {
                     intervening_if: None,
@@ -190,9 +188,7 @@ fn heros_downfall() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{B}{B}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
-                TargetSpec::Permanent {
-                    predicate: CardPredicate::creature_or_planeswalker(),
-                },
+                TargetSpec::permanent(CardPredicate::creature_or_planeswalker()),
             ))],
             text_box: text_box.into(),
             ..Default::default()

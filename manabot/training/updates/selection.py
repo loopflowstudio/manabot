@@ -1,22 +1,32 @@
 """Censored rollout diagnostics of the player's advantage selection.
 
-Each source applies the backend's magnitude filter to its eligible rows.
-Host diagnostics group the result by source, action type and terminal distance.
+Each source applies the magnitude filter to its eligible rows.
+Host diagnostics group the result by source, action type, terminal distance and
+the timing of passes with a castable spell.
 
 Distances count same-viewer transitions to a terminal observed in this batch.
 Unfinished tails are unknown, never labeled distant or terminal. Residuals are
 lambda-target minus collection prediction, not independent ground-truth error.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from typing import Literal, NotRequired, TypedDict
 
 import numpy as np
 from numpy.typing import ArrayLike
+from torch import Tensor
 
+from manabot.backends.torch import arrays, rl
+from manabot.policy.cast_timing import (
+    CAST_TIMING_BUCKETS,
+    CastTimingBucket,
+    sampled_pass_timing,
+)
 from manabot.policy.returns import magnitude_quantile, quantile, terminal_distances
+from manabot.policy.spans import ObservationSelection
 from manabot.training.rollout.adaptive import AdaptiveDiagnostics
-from manabot.training.updates.backend import Array, Device, UpdateBackend
 from manabot.training.updates.health import NumericalHealth
 
 _QUARTILES = (0.0, 0.25, 0.5, 0.75, 1.0)
@@ -39,50 +49,59 @@ class SourceSelection:
 
     def diagnostics(self) -> SourceDiagnostics:
         result = SourceDiagnostics(eligible=self.eligible, retained=self.retained)
+        if self.eligible:
+            result["retention_rate"] = self.retained / self.eligible
         if self.threshold is not None:
-            result.update(
-                retention_rate=self.retained / self.eligible, threshold=self.threshold
-            )
+            result["threshold"] = self.threshold
         return result
 
 
 def select_sources(
-    backend: UpdateBackend,
-    device: Device,
-    advantages: Array,
+    advantages: Tensor,
     eligible: np.ndarray,
     sources: np.ndarray | None,
     kind: Literal["top_count", "quantile"],
     fraction: float,
     minimum: float,
+    *,
+    action_types: np.ndarray | None = None,
 ) -> tuple[np.ndarray, tuple[SourceSelection, ...]]:
-    """Filter eligible flat rows per source; return one stable pre-shuffle order."""
-    strata = (0,) if sources is None else np.unique(sources)
+    """Rank within each source and optionally within each sampled action type."""
+    source_ids = (0,) if sources is None else np.unique(sources)
+    types = None if action_types is None else action_types.ravel()
+    if action_types is not None and action_types.shape != eligible.shape:
+        raise ValueError("action types must match eligible rows")
     parts: list[np.ndarray] = []
     summaries: list[SourceSelection] = []
     flat = advantages.flatten()
-    for source in strata:
+    for source in source_ids:
         rows = np.flatnonzero(
             eligible if sources is None else eligible & (sources == source)
         )
         cutoff = None
-        kept = rows
-        if len(rows):
+        retained = 0
+        if types is None:
+            groups = (rows,) if len(rows) else ()
+        else:
+            row_types = types[rows]
+            groups = tuple(rows[row_types == action] for action in np.unique(row_types))
+        for group in groups:
             values = (
                 flat
-                if len(rows) == eligible.size
-                else flat[backend.arrays.from_numpy(rows, device)]
+                if len(group) == eligible.size
+                else flat[arrays.from_numpy(group, flat.device)]
             )
-            indexes, cutoff = backend.rl.selected_magnitudes(
-                values, kind, fraction, minimum
-            )
-            kept = rows[backend.arrays.to_numpy(indexes)]
+            indexes, empirical = rl.selected_magnitudes(values, kind, fraction, minimum)
+            if types is None:
+                cutoff = empirical
+            kept = group[arrays.to_numpy(indexes)]
+            retained += len(kept)
             parts.append(kept)
         summaries.append(
             SourceSelection(
                 ("fresh", "snapshot")[source],
                 len(rows),
-                len(kept),
+                retained,
                 None if cutoff is None else max(cutoff, minimum),
                 None if cutoff is None else minimum > cutoff,
             )
@@ -90,11 +109,11 @@ def select_sources(
     if not parts:
         return np.empty(0, dtype=np.intp), tuple(summaries)
     order = parts[0]
-    if len(parts) > 1:
+    if types is not None or len(parts) > 1:
         order = np.sort(np.concatenate(parts))
-        if kind == "top_count":
+        if types is None and kind == "top_count":
             order = order[
-                np.argsort(-np.abs(backend.arrays.to_numpy(flat)[order]), kind="stable")
+                np.argsort(-np.abs(arrays.to_numpy(flat)[order]), kind="stable")
             ]
     return order, tuple(summaries)
 
@@ -165,6 +184,36 @@ def selection_diagnostics(
                     ),
                 )
             )
+    return result
+
+
+class CastTimingDiagnostics(TypedDict):
+    rows: int
+    retained: int
+    retention_rate: NotRequired[float]
+    advantage_mean: NotRequired[float]
+    retained_advantage_mean: NotRequired[float]
+
+
+def cast_timing_diagnostics(
+    observations: ObservationSelection,
+    advantages: np.ndarray,
+    selected: np.ndarray,
+    action_types: np.ndarray,
+) -> dict[CastTimingBucket, CastTimingDiagnostics]:
+    """Summarize raw signed policy credit and actor retention for sampled passes."""
+    buckets = sampled_pass_timing(observations, action_types)
+    result: dict[CastTimingBucket, CastTimingDiagnostics] = {}
+    for bucket in CAST_TIMING_BUCKETS:
+        mask = buckets == bucket
+        retained = mask & selected.ravel()
+        row = CastTimingDiagnostics(rows=int(mask.sum()), retained=int(retained.sum()))
+        if row["rows"]:
+            row["retention_rate"] = row["retained"] / row["rows"]
+            row["advantage_mean"] = float(advantages.ravel()[mask].mean())
+        if row["retained"]:
+            row["retained_advantage_mean"] = float(advantages.ravel()[retained].mean())
+        result[bucket] = row
     return result
 
 
@@ -268,11 +317,14 @@ class UpdateDiagnostics(TypedDict, total=False):
     return_mean: float
     value_residual_abs_mean: float
     advantage_abs_mean: float
+    actor_advantage_abs_mean: float
+    advantage_scale: float
     bootstrapped_tail_fraction: float
     action_types: list[int]
     selected_action_types: list[int]
     source_selection: dict[str, SourceDiagnostics]
     selection_groups: list[SelectionGroup]
+    cast_timing: dict[CastTimingBucket, CastTimingDiagnostics]
     value_scale: ValueScale
     skipped: str
     loss: float

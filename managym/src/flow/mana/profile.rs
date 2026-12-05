@@ -105,8 +105,7 @@ impl BoardArithmeticProfile {
             | HexproofFrom(_)
             | Protection(_)
             | SpellsCantBeCountered(_)
-            | GraveyardSpellsHaveFlashback
-            | CastFromHandWithoutManaCost { .. }
+            | PlayPermission(_)
             | CastSpellsAsThoughFlash(_)
             | CantBeBlockedIf(_)
             | CantAttackOrBlockUnlessYouControlAnother(_)
@@ -118,24 +117,20 @@ impl BoardArithmeticProfile {
             | CostsLess { .. }
             | FlashIf(_)
             | Flashback { .. }
-            | CastFromGraveyardRemovingCounters(_)
             | Foretell(_)
-            | NoMaximumHandSize
+            | SkipStep(_)
             | OpponentsCastOnlyFromHand
             | AdditionalLandPlayEachPlayer
             | AdditionalLandPlay
             | CantLoseAndOpponentsCantWin
             | Ward(_)
+            | Vanishing(_)
             | LookAtLibraryTop
             | RevealLibraryTop
             | OpponentsRevealHands
             | CantCast { .. }
             | LoyaltyAbilitiesCostAdditional(_)
-            | CastFromLibraryTop { .. }
-            | PlayExiledWithSource
             | SpendAnyManaToCast(_)
-            | PlayGraveyardByPermanentType
-            | PlayExiledWithCounter(_)
             | CostsLessIfTargets(_)
             | Restriction(_)
             | CombatRule { .. }
@@ -165,7 +160,10 @@ impl BoardArithmeticProfile {
                 self.writes_non_pt |= keywords.has(Keyword::Haste);
             }
             LifeTotalCantChange => self.life_replacements = true,
-            DamageCantBePrevented | ProtectionFromEverything | PreventCombatDamage => {
+            DamageCantBePrevented
+            | ProtectionFromEverything
+            | PreventCombatDamage
+            | PreventDamageDealtBy => {
                 self.damage_replacements = true;
             }
             ExileIfWouldDie | ExileIfWouldLeave => self.counter_or_zone_replacements = true,
@@ -201,8 +199,7 @@ impl BoardArithmeticProfile {
             | MustBeBlockedByAllAble
             | MustBeBlocked
             | KeepUnspentMana(_)
-            | NoMaximumHandSize
-            | ModifyMaxHandSize(_)
+            | MaxHandSize(_)
             | AdditionalLandPlay
             | LoyaltyAtInstantSpeed(_)
             | NextCreatureCastFlash
@@ -355,6 +352,12 @@ fn catalog_payment_rules_report_graveyard_and_exile_reads() {
             Value::String(value) => matches!(value.as_str(), "Graveyard" | "Exile"),
             Value::Array(values) => values.iter().any(mentions_zone),
             Value::Object(fields) => fields.iter().any(|(key, value)| {
+                if let ("Move", Value::Object(movement)) = (key.as_str(), value) {
+                    // A destination is a write. Selectors may still read zones.
+                    return movement
+                        .iter()
+                        .any(|(field, value)| field != "to" && mentions_zone(value));
+                }
                 matches!(key.as_str(), "Graveyard" | "Exile" | "AnyGraveyardAtLeast")
                     || mentions_zone(value)
             }),

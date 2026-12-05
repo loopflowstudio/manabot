@@ -68,7 +68,7 @@ def _delivery(
     review: str = "ship-review",
 ) -> None:
     boundary = [
-        _one(steps, label) for label in ("pr-publish", review, "land --wait-and-fix")
+        _one(steps, label) for label in ("review-and-publish", review, "land")
     ]
     positions = [steps.index(step) for step in boundary]
     assert positions == sorted(positions), "Delivery boundaries changed order"
@@ -166,18 +166,18 @@ def _coverage(coverage: list[Step]) -> None:
         == len(opt)
     )
     assert coverage[position + 1].label == "compress"
-    assert coverage[position + 2].label == "pr-publish"
+    assert coverage[position + 2].label == "review-and-publish"
     assert coverage[position + 3].label == "ship-review"
     _delivery(coverage, coverage[0].key, review="ship-review")
 
 
 def _experiment(experiment: list[Step]) -> None:
-    """Design, then loop(run, report, pr-publish, review), then deliver to main."""
+    """Design, then loop(run, report, review-and-publish, review), then deliver to main."""
     assert [step.label for step in experiment[:5]] == [
         "experiment-design",
         "experiment-run",
         "experiment-report",
-        "pr-publish",
+        "review-and-publish",
         "experiment-review",
     ], experiment
     interactive = [step for step in _flatten(experiment) if step.interactive]
@@ -195,7 +195,7 @@ def _performance(
     """Check the optimization loop, final compress, and ship-review delivery."""
     position = _phase(steps, 0, measure, review, worker=worker)
     assert steps[position].label == "compress"
-    assert steps[position + 1].label == "pr-publish"
+    assert steps[position + 1].label == "review-and-publish"
     assert steps[position + 2].label == "ship-review"
     _delivery(steps, _one(steps, measure).key, review="ship-review")
 
@@ -220,7 +220,7 @@ def _academy(academy: list[Step]) -> None:
     assert [step.label for step in academy[position : position + 4]] == [
         "compress",
         "qa",
-        "pr-publish",
+        "review-and-publish",
         "ship-review",
     ]
     _delivery(academy, academy[5].key, review="ship-review")
@@ -244,7 +244,7 @@ def _ml_research(ml_research: list[Step]) -> None:
     )
     assert [step.label for step in ml_research[position : position + 3]] == [
         "compress",
-        "pr-publish",
+        "review-and-publish",
         "ship-review",
     ]
     _delivery(ml_research, ml_research[4].key, review="ship-review")

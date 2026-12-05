@@ -232,6 +232,11 @@ pub enum GameEvent {
         #[serde(skip)]
         trained: bool,
     },
+    /// The last `kind` counter left a permanent that had some (CR 702.63a).
+    LastCounterRemoved {
+        permanent: PermanentId,
+        kind: CounterKind,
+    },
     /// A player bent (waterbend, earthbend, firebend or airbend).
     Bent {
         player: PlayerId,
@@ -258,8 +263,12 @@ pub enum GameEvent {
     CombatDamageToPlayers {
         hits: Vec<CombatPlayerHit>,
     },
+    /// Cards `owner` owns left their graveyard in one batch; `cards` are
+    /// their graveyard appearances (CR 603.10a). Built for trigger matching.
     CardsLeftGraveyard {
         owner: PlayerId,
+        #[serde(skip)]
+        cards: Vec<ObjectId>,
     },
     /// Trigger occurrence for one source across all recipients in a damage batch.
     SourceDealtDamage {
@@ -379,6 +388,7 @@ pub enum EventKind {
     PermanentTransformed,
     DayNightChanged,
     Crews,
+    LastCounterRemoved,
 }
 
 impl GameEvent {
@@ -423,6 +433,7 @@ impl GameEvent {
             GameEvent::BlockersDeclared { .. } => EventKind::BlockersDeclared,
             GameEvent::CombatDamageDealt { .. } => EventKind::CombatDamageDealt,
             GameEvent::CountersPut { .. } => EventKind::CountersPut,
+            GameEvent::LastCounterRemoved { .. } => EventKind::LastCounterRemoved,
             GameEvent::Bent { .. } => EventKind::Bent,
             GameEvent::Scried { .. } => EventKind::Scried,
             GameEvent::Surveilled { .. } => EventKind::Surveilled,

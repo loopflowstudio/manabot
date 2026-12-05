@@ -340,6 +340,11 @@ impl<'p> TokenWriter<'p> {
         value.serialize(self)
     }
 
+    /// Append a complete rules value already encoded with this writer's pack.
+    pub(crate) fn append_rules_tokens(&mut self, tokens: &[(u16, i32)]) {
+        self.tokens.extend_from_slice(tokens);
+    }
+
     fn field_value<T: ?Sized + Serialize>(
         &mut self,
         field: StringField,

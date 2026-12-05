@@ -29,6 +29,14 @@ use super::{
     mana::{Color, Colors},
 };
 
+/// How a continuous effect changes a player's maximum hand size (CR 402.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum MaxHandSize {
+    Set(u8),
+    Adjust(i32),
+    Unlimited,
+}
+
 /// What a continuous effect changes. `N` is the type of its P/T amounts:
 /// `EffectValue` for a static ability (read in its layer, CR 613.4) or a
 /// resolving instruction (locked as it resolves, CR 608.2h), and `i32` for
@@ -122,12 +130,8 @@ pub enum Modification<N = i32> {
     /// Rules effect on a player: unspent mana of this color stays as steps
     /// and phases end (CR 106.4).
     KeepUnspentMana(Color),
-    /// Rules effect on a player: no maximum hand size (CR 402.2).
-    NoMaximumHandSize,
-    /// Rules effect on a player: their maximum hand size changes by this
-    /// much ("is reduced by three", CR 402.2); deltas add, and the result is
-    /// never below zero.
-    ModifyMaxHandSize(i32),
+    /// Rules effect on a player, applied in timestamp order (CR 613.11).
+    MaxHandSize(MaxHandSize),
     /// Rules effect on the game, recorded on the player who created it:
     /// damage can't be prevented (CR 615.12). Prevention effects and
     /// protection's damage prevention don't apply while it lasts; other
@@ -181,6 +185,11 @@ pub enum Modification<N = i32> {
     /// Replacement on a player: tokens that would be created under their
     /// control are created this many times over instead (CR 614.1a).
     MultiplyTokens(i32),
+    /// Prevention: all damage the affected permanent would deal is prevented
+    /// (CR 615.1a). It is a record, not an ability, so losing all abilities
+    /// leaves it in place; "damage can't be prevented" overrides it
+    /// (CR 615.12).
+    PreventDamageDealtBy,
 }
 
 impl<N> Modification<N> {
@@ -259,9 +268,9 @@ impl<N> Modification<N> {
             Self::KeepUnspentMana(color) => Modification::KeepUnspentMana(*color),
             Self::LoyaltyAtInstantSpeed(p) => Modification::LoyaltyAtInstantSpeed(p.clone()),
             Self::AdditionalLandPlay => Modification::AdditionalLandPlay,
-            Self::NoMaximumHandSize => Modification::NoMaximumHandSize,
-            Self::ModifyMaxHandSize(delta) => Modification::ModifyMaxHandSize(*delta),
+            Self::MaxHandSize(change) => Modification::MaxHandSize(*change),
             Self::DamageCantBePrevented => Modification::DamageCantBePrevented,
+            Self::PreventDamageDealtBy => Modification::PreventDamageDealtBy,
             Self::CantBeCountered => Modification::CantBeCountered,
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,
             Self::SkipsCombatPhasesNextTurn => Modification::SkipsCombatPhasesNextTurn,
@@ -291,6 +300,10 @@ pub enum CopyException<N = i32> {
     GrantActivated(Box<ActivatedAbilityDefinition>),
     GrantTriggered(Box<Ability>),
     GrantStatic(Box<StaticAbility>),
+    /// "Except it has [ability] if that creature doesn't have [ability]"
+    /// (Flesh Duplicate): granted only when the copiable values have no
+    /// static of the same kind, whatever its amount.
+    GrantStaticIfAbsent(Box<StaticAbility>),
     Nonlegendary,
     AddKeywords(Keywords),
     SetBasePt {
@@ -317,6 +330,9 @@ impl<N> CopyException<N> {
             Self::GrantActivated(ability) => CopyException::GrantActivated(ability.clone()),
             Self::GrantTriggered(ability) => CopyException::GrantTriggered(ability.clone()),
             Self::GrantStatic(ability) => CopyException::GrantStatic(ability.clone()),
+            Self::GrantStaticIfAbsent(ability) => {
+                CopyException::GrantStaticIfAbsent(ability.clone())
+            }
             Self::Nonlegendary => CopyException::Nonlegendary,
             Self::AddKeywords(keywords) => CopyException::AddKeywords(*keywords),
         }
@@ -338,7 +354,9 @@ impl<N: Clone> CopyException<N> {
             Self::BecomeCreature => Modification::BecomeCreature,
             Self::GrantActivated(ability) => Modification::GrantActivated(ability.clone()),
             Self::GrantTriggered(ability) => Modification::GrantTriggered(ability.clone()),
-            Self::GrantStatic(ability) => Modification::GrantStatic(ability.clone()),
+            Self::GrantStatic(ability) | Self::GrantStaticIfAbsent(ability) => {
+                Modification::GrantStatic(ability.clone())
+            }
             Self::Nonlegendary => Modification::Nonlegendary,
             Self::AddKeywords(keywords) => Modification::AddKeywords(*keywords),
         }
@@ -392,7 +410,17 @@ impl CopyException {
                 definition.activated_abilities.push((**ability).clone())
             }
             Self::GrantTriggered(ability) => definition.abilities.push((**ability).clone()),
-            Self::GrantStatic(ability) => definition.statics.push((**ability).clone()),
+            Self::GrantStatic(ability) => definition.add_static((**ability).clone()),
+            Self::GrantStaticIfAbsent(ability) => {
+                let kind = std::mem::discriminant(&**ability);
+                if !definition
+                    .statics
+                    .iter()
+                    .any(|present| std::mem::discriminant(present) == kind)
+                {
+                    definition.add_static((**ability).clone());
+                }
+            }
             Self::Nonlegendary => definition
                 .supertypes
                 .retain(|supertype| !supertype.eq_ignore_ascii_case("legendary")),
@@ -488,6 +516,10 @@ pub enum EffectDuration {
     /// after the untap step of the affected permanent's controller at that
     /// time, whether or not it would have untapped.
     ControllersNextUntapStep,
+    /// "For as long as [this] remains on the battlefield": ends once its
+    /// exact source object leaves the battlefield, whoever controls it
+    /// (CR 611.2b).
+    WhileSourceOnBattlefield,
 }
 
 /// Whom a continuous effect record affects.
@@ -515,7 +547,8 @@ pub struct ContinuousEffect {
     pub affected: Affected,
     pub modification: Modification,
     pub duration: EffectDuration,
-    /// The exact source object a `WhileYouControlSource` duration follows.
+    /// The exact source object a `WhileYouControlSource`,
+    /// `WhileSourceOnBattlefield` or `UntilSourceCastFromExile` duration follows.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(serialize_with = "crate::game_object::exact")]
     pub source_object: Option<ObjectId>,

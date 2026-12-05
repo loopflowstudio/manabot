@@ -20,12 +20,14 @@ use managym_cards as _;
 
 use super::fixtures;
 use super::names::{NameCandidate, NameVocabulary};
+#[cfg(any(feature = "python", test))]
+use super::tokens::{definition_tokens_unchecked, name_value, TokenKind};
 use crate::agent::observation::KeywordData;
 use crate::state::{
     ability::{Ability, PaymentCost},
     card::{
         CardDefId, CardDefinition, CardSets, CastOption, EmblemDefinition, MeldResultDefinition,
-        ObjectDefinition, PrintedCharacteristics, SpellProfile, TokenDefinition,
+        ObjectDefinition, PrintedCharacteristics, SpellProfile, StaticAbility, TokenDefinition,
     },
     game_object::{
         CopiableValues, Object, ObjectKind, ObjectLki, PlayerId, PublicId, TransformingFaces,
@@ -97,6 +99,30 @@ fn card_sets() -> CardSets {
 /// The process-wide catalog every match, authored setup and search fork reads.
 pub fn default_content_pack() -> &'static ContentPack {
     DEFAULT_CONTENT_PACK.get_or_init(ContentPack::default)
+}
+
+/// A catalog program that can request cards from outside the game.
+#[cfg(any(feature = "python", test))]
+pub(crate) fn accesses_outside_game(id: CardDefId) -> bool {
+    static ACCESS: OnceLock<Vec<bool>> = OnceLock::new();
+    ACCESS
+        .get_or_init(|| {
+            let pack = default_content_pack();
+            let variant = TokenKind::Variant as u16;
+            let learn = (variant, name_value("Effect::Learn"));
+            let outside = (variant, name_value("ObjectSelector::OutsideGame"));
+            pack.definitions()
+                .map(|definition| {
+                    definition_tokens_unchecked(definition, pack)
+                        .expect("serializable definition")
+                        .into_iter()
+                        .any(|token| token == learn || token == outside)
+                })
+                .collect()
+        })
+        .get(id.0 as usize)
+        .copied()
+        .unwrap_or(false)
 }
 
 /// What the definition can read from the mana on its payment receipt.
@@ -368,10 +394,15 @@ impl ContentPack {
         self.names.take();
         self.digest.take();
         self.public_definitions.take();
-        if let Some(ward_cost) = definition.ward().cloned() {
+        let keyword_triggers: Vec<Ability> = definition
+            .statics
+            .iter()
+            .flat_map(StaticAbility::keyword_triggers)
+            .collect();
+        if !keyword_triggers.is_empty() {
             Arc::make_mut(&mut definition.printed)
                 .abilities
-                .push(Ability::ward(ward_cost));
+                .extend(keyword_triggers);
         }
         let definition_id = CardDefId(
             self.rows
