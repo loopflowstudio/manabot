@@ -65,11 +65,6 @@ def float64_operand(tensor: Tensor) -> Tensor:
     return tensor.cpu() if tensor.device.type == "mps" else tensor
 
 
-def constant(tensor: Tensor) -> Tensor:
-    """The same values with no gradient path: targets, evidence, diagnostics."""
-    return tensor.detach()
-
-
 # -- Policy distribution -------------------------------------------------------
 # Masked categorical policies with retained log-space support.
 #

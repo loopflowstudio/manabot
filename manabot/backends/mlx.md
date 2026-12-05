@@ -56,8 +56,6 @@ logits = score(prepared)  # float32 NumPy [B, A], -1e8 off legal actions
 # Equivalent direct calls through resolve("mlx"):
 backend = resolve("mlx", precision="bfloat16")
 policy, obs_space = backend.load_policy(Path(".runs/example/self-play-raw.safetensors"))
-policy.to("gpu")
-policy.prepare_inference()  # casts fixed weights once and caches the encoded catalog
 logits = policy.evaluate_logits(prepared)
 ```
 
@@ -148,8 +146,8 @@ verifies a strict 1-to-1 match on keys and shapes before installing weights:
   and can affect policy logits. The value readout and head run only when a
   caller requests critic values.
 
-`prepare_inference()` switches to evaluation mode, casts fixed weights once to
-the selected compute dtype, and caches the encoded card catalog on Metal.
+Loading a policy switches it to evaluation mode, casts its weights to the
+selected compute dtype, and caches the encoded card catalog on Metal.
 
 ## Compute precision
 

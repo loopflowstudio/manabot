@@ -692,7 +692,6 @@ def test_action_type_stratification_keeps_passes_within_each_source(
     eligible = np.ones_like(sources, dtype=bool)
     eligible[6] = False
     kept, summaries = select_sources(
-        "cpu",
         advantages,
         eligible,
         sources,

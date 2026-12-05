@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import math
 
+import torch
 from torch import Tensor
 
 from manabot.backends.torch import rl
@@ -28,7 +29,7 @@ def check_damped_inputs(
     rl.check_logs(behavior_logs, valid, check=check)
     rl.check_probabilities(reference, valid, positive=True, check=check)
     check(
-        advantages.abs() < float("inf"),
+        torch.isfinite(advantages),
         "nonfinite_advantages",
         advantages=advantages,
         valid=valid,
@@ -102,7 +103,7 @@ def damped_policy_loss(
             raise ValueError("action index outside legal support")
     # Admitted behavior logs are finite on legal offers and -inf on padding.
     # Gather before subtracting so padding never contributes -inf - -inf.
-    chosen_behavior = rl.action_logs(rl.constant(behavior_logs), actions)
+    chosen_behavior = rl.action_logs(behavior_logs.detach(), actions)
     if check_numerics and not (chosen_behavior > -float("inf")).all():
         raise ValueError("sampled action is not legal")
     if logs is None:
@@ -210,20 +211,12 @@ def minibatch_objective(
         policy_weight,
         weights,
     )
-    if categorical:
-        value_rows = rl.categorical_value_loss(value_logits, value_targets)
-    else:
-        # Representation ablation, not the paper's outcome objective.
-        value_rows = rl.squared_value_loss(value_logits, value_targets)
+    value_error = rl.categorical_value_loss if categorical else rl.squared_value_loss
+    value_rows = value_error(value_logits, value_targets)
     if teacher_value_weight:
         if teacher_value_targets is None:
             raise ValueError("teacher value weight requires teacher_value_targets")
-        teacher_constant = rl.constant(teacher_value_targets)
-        teacher_value_rows = (
-            rl.categorical_value_loss(value_logits, teacher_constant)
-            if categorical
-            else rl.squared_value_loss(value_logits, teacher_constant)
-        )
+        teacher_value_rows = value_error(value_logits, teacher_value_targets.detach())
         value_rows = value_rows + teacher_value_weight * teacher_value_rows
     value_loss = critic_term(value_rows, value_weight, weights)
     return policy_loss + rl.float64_operand(value_loss), policy_loss, value_loss

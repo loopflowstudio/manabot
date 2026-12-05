@@ -48,7 +48,7 @@ from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
 from manabot.training.state.training_setup import buffer_digests
 from manabot.training.updates.damped_policy import update_damped_iteration
 import managym
-from tests.fixtures.self_play import legacy_capture, same_arrays
+from tests.fixtures.self_play import captured_rollout, same_arrays
 from tests.fixtures.training_records import recording
 
 
@@ -133,7 +133,7 @@ def test_warmup_requires_a_nonnegative_integer(invalid: object) -> None:
 
 def test_zero_rate_update_fills_adam_without_moving_weights() -> None:
     with torch_runtime.scoped(1, "float32", "cpu"):
-        weights, batch = legacy_capture(seed=7, num_envs=2, decisions=6)
+        weights, batch = captured_rollout()
         learner = Learner(assemble(weights), "cpu", minibatch_rows=batch.actions.size)
         agent = learner.agent
         initial = {key: value.copy() for key, value in policy_arrays(agent).items()}

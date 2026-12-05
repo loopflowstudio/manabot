@@ -53,7 +53,7 @@ backend:
 | File | Holds |
 | --- | --- |
 | `__init__.py` | lazy attribute access so playing a policy does not import training |
-| `arrays.py` | host/device transfers (`from_numpy`, `to_numpy`, `on_device`), `float32`, single-readback helpers |
+| `arrays.py` | host/device transfers (`from_numpy`, `to_numpy`, `on_device`), single-readback helpers |
 | `runtime.py` | device setup, execution admission (`admit_execution`), fresh policy construction |
 | `policy.py` | `ActorCritic`, `PolicyInference`, `ObjectEncoder`, and policy sub-encoders (`semantic_cards.py`, `facts.py`, `shared_effects.py`, `records.py`, `recent_events.py`, `name_candidates.py`, `continuation.py`, `packed_gru.py`, `object_attention.py`, `decision_memory.py`, `scene_policy.py`) |
 | `collection.py` | frozen collection forwards (`CollectionSession`) and the collector's private RNG |
@@ -241,20 +241,6 @@ optimizer step of iteration 1 and every 25th iteration, retaining the pre-step
 gradient sample if Adam produces a nonfinite parameter.
 
 ## The torch backend
-
-| Module | Names |
-| --- | --- |
-| `manabot.backends.torch.policy` | `ActorCritic`, `PolicyInference` |
-| `manabot.backends.torch.rl` | `legal_mask`, `policy_logs`, `check_policy`, `action_logs`, `reference_logs`, `transition_gae`, `standardized_advantages`, `outcome_probabilities`, `expected_outcome`, `categorical_lambda_returns`, `clipped_surrogate`, `reverse_kl`, `forward_kl`, `squared_value_loss`, `categorical_value_loss`, `entropy`, `clip_fraction`, `selected_magnitudes`, `selected_rows`, `selection_mask`, `selected_mean`, `weighted_sum`, `constant`, `require`, `require_finite`, `float64_operand`, `NumericalError` |
-| `manabot.backends.torch.learner` | `Learner`, `gradient_step`, `update_ema`, `check_objective` |
-| `manabot.backends.torch.precision` | `forward_precision`, `validate_precision`, `apply_matmul_precision` |
-| `manabot.backends.torch.rollout` | `AdmittedRollout` |
-| `manabot.backends.torch.arrays` | `from_numpy`, `to_numpy`, `all_flags`, `read_scalars`, `float32`, `device_of`, `on_device` |
-| `manabot.backends.torch.checkpoint` | `load_checkpoint`, `save_checkpoint`, `assemble`, `BACKEND` |
-| `manabot.backends.torch.deck_hypothesis` | `OpponentDeckHypothesizer`, `load_deck_hypothesizer`, `save_deck_hypothesizer` |
-| `manabot.backends.torch.deck_hypothesis_fit` | `DeckHypothesisTrainer`, `create_deck_hypothesis_trainer`, `step_from_games`, `train_steps` |
-| `manabot.backends.torch.hand_prediction` | `OpponentHandPredictor`, `load_hand_predictor`, `save_hand_predictor` |
-| `manabot.backends.torch.hand_prediction_fit` | `HandPredictionTrainer`, `create_hand_prediction_trainer`, `step_from_games`, `train_steps` |
 
 `ActorCritic` is the Torch `BackendPolicy`: `load_checkpoint` returns it, and
 `prepare` and `evaluate` are its methods. `evaluate` takes the NumPy batch,

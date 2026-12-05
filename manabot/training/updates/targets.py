@@ -15,7 +15,8 @@ import numpy as np
 import torch
 from torch import Tensor
 
-from manabot.backends.torch import arrays, rl
+from manabot.backends.torch import rl
+from manabot.backends.torch.arrays import from_numpy, to_numpy
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rollout import AdmittedRollout
@@ -40,10 +41,16 @@ class BatchTargets:
     expected_targets: Tensor
     residuals: Tensor
     positive_weight: np.ndarray
-    selected: Tensor
     retained: np.ndarray
     source_selection: tuple[SourceSelection, ...]
     signals: BatchSignals
+
+    @property
+    def selected(self) -> np.ndarray:
+        """Actor mask in rollout order. Retained indexes keep the selection order."""
+        mask = np.zeros(self.batch.actions.shape, bool)
+        mask.flat[self.retained] = True
+        return mask
 
     @property
     def empty_filter_reason(self) -> str:
@@ -172,7 +179,6 @@ def compute_batch_targets(
 ) -> BatchTargets:
     """Freeze actor/critic targets and scoring signals before learning on this rollout."""
     device = learner.device
-    to_device, to_host = arrays.from_numpy, arrays.to_numpy
     batch = admitted.batch
     policy_counter = value_counter = selection_counter = None
     strata = None
@@ -206,9 +212,9 @@ def compute_batch_targets(
             selection_lambda = learning.selection_lambda
     cuts = batch.bootstrap_indexes()
     with torch.no_grad():
-        rewards = to_device(batch.rewards, device)
-        ends = to_device(batch.dones, device)
-        values = to_device(batch.values, device)
+        rewards = from_numpy(batch.rewards, device)
+        ends = from_numpy(batch.dones, device)
+        values = from_numpy(batch.values, device)
         rl.require_finite("nonfinite_collection_values", values=values)
         rl.require_finite("nonfinite_rewards", rewards=rewards)
         raw = bootstrap_predictions(learner, admitted, bootstrap_agent or learner.agent)
@@ -240,7 +246,7 @@ def compute_batch_targets(
             bootstrap = rl.outcome_probabilities(raw)
             next_value = rl.expected_outcome(bootstrap)
             value_targets = rl.categorical_lambda_returns(
-                to_device(outcomes, device),
+                from_numpy(outcomes, device),
                 rewards,
                 ends,
                 bootstrap,
@@ -257,24 +263,24 @@ def compute_batch_targets(
             selection_advantages, _ = gae(selection_lambda, counter=selection_counter)
         groups = grouped_roots(batch)
         if groups:
-            host_advantages = to_host(advantages).copy()
-            host_targets = to_host(value_targets).copy()
+            host_advantages = to_numpy(advantages).copy()
+            host_targets = to_numpy(value_targets).copy()
             replace_root_targets(
                 groups,
                 batch.rewards,
-                to_host(bootstrap),
+                to_numpy(bootstrap),
                 gamma,
                 host_advantages,
                 host_targets,
             )
-            advantages = to_device(host_advantages, device)
-            value_targets = to_device(host_targets, device)
+            advantages = from_numpy(host_advantages, device)
+            value_targets = from_numpy(host_targets, device)
             if selection_advantages is not None:
                 # Both traces rank grouped roots by the same leave-one-out return.
                 roots = [span.start for group in groups for span in group]
-                host_selection = to_host(selection_advantages).copy()
+                host_selection = to_numpy(selection_advantages).copy()
                 host_selection[roots] = host_advantages[roots]
-                selection_advantages = to_device(host_selection, device)
+                selection_advantages = from_numpy(host_selection, device)
         rl.require_finite("nonfinite_advantages", advantages=advantages)
         if selection_advantages is not None:
             rl.require_finite(
@@ -292,7 +298,6 @@ def compute_batch_targets(
         if learning.root_actor_weight == 0 and batch.is_root_decision is not None:
             eligible = positive & ~batch.is_root_decision
         retained, sources = select_sources(
-            device,
             advantages if selection_advantages is None else selection_advantages,
             eligible,
             batch.episode_source,
@@ -301,8 +306,6 @@ def compute_batch_targets(
             learning.min_advantage,
             action_types=strata,
         )
-        selected = np.zeros(batch.actions.shape, bool)
-        selected.flat[retained] = True
         return BatchTargets(
             batch=batch,
             learning=learning.model_copy(deep=True),
@@ -311,8 +314,7 @@ def compute_batch_targets(
             expected_targets=expected,
             residuals=residuals,
             positive_weight=positive,
-            selected=to_device(selected, device),
             retained=retained,
             source_selection=sources,
-            signals=batch_signals(batch, to_host(residuals), action_values),
+            signals=batch_signals(batch, to_numpy(residuals), action_values),
         )

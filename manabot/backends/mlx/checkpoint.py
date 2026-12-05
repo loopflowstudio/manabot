@@ -38,27 +38,14 @@ _GRU = {
 _QKV = ("query", "key", "value")
 
 
-def gru_name(name: str, leaves: dict[str, str]) -> str:
-    """Both frameworks keep the GRU prefix and rename its four leaves."""
-    for prefix in GRUS:
-        if name.startswith(prefix + "."):
-            leaf = name[len(prefix) + 1 :]
-            if leaf not in leaves:
-                raise KeyError(f"unmapped GRU tensor {name}")
-            return f"{prefix}.{leaves[leaf]}"
-    return name
-
-
-def put_parameter(out: dict[str, np.ndarray], name: str, value: np.ndarray) -> None:
-    if name in out:
-        raise KeyError(f"two tensors map to {name}")
-    # Preserve rank-zero memory gates when requiring contiguous storage.
-    out[name] = np.asarray(value, dtype=np.float32, order="C")
-
-
 def mlx_names(canonical: str) -> tuple[str, ...]:
     """Native leaves of a canonical parameter, in packed tensor order."""
-    name = _SEQUENTIAL.sub(r"\1\2.layers.\3.", gru_name(canonical, _GRU))
+    prefix, _, leaf = canonical.rpartition(".")
+    if prefix in GRUS:
+        if leaf not in _GRU:
+            raise KeyError(f"unmapped GRU tensor {canonical}")
+        return (f"{prefix}.{_GRU[leaf]}",)
+    name = _SEQUENTIAL.sub(r"\1\2.layers.\3.", canonical)
     if name.endswith(
         (
             ".mha.qkv_weight",
@@ -79,7 +66,10 @@ def mlx_parameters(canonical: ParameterArrays) -> dict[str, np.ndarray]:
         names = mlx_names(name)
         parts = (tensor,) if len(names) == 1 else np.split(tensor, len(names))
         for leaf, value in zip(names, parts, strict=True):
-            put_parameter(out, leaf, value)
+            if leaf in out:
+                raise KeyError(f"two tensors map to {leaf}")
+            # Keep rank-zero memory gates scalar when making contiguous arrays.
+            out[leaf] = np.asarray(value, dtype=np.float32, order="C")
     return out
 
 
@@ -139,4 +129,5 @@ class MLXBackend:
         validate_policy_input(policy, json.loads(checkpoint.metadata["world_binding"]))
         training = json.loads(checkpoint.metadata.get("bc", "{}"))
         restore_value_semantic(policy, training.get("value_semantic"))
+        policy.prepare_inference()
         return policy, checkpoint.space

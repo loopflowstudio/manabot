@@ -109,25 +109,20 @@ def select_device(
     if not requested:
         source = "ETUDE_EVAL_DEVICE"
         requested = etude_device or os.environ.get(source)
-        if not requested:
+        if not requested or requested == "metal":
+            candidates = preferred
+            if requested == "metal":
+                # Etude's Metal lane prefers MLX, then MPS, with CPU as fallback.
+                candidates = tuple(d for d in ("mlx", "mps") if d in preferred) + (
+                    "cpu",
+                )
             return next(
                 target
-                for target in preferred
+                for target in candidates
                 if device_available(target)
                 and (target != "mlx" or _mlx_unavailable_reason(checkpoints) is None)
             )
-        if requested == "metal":
-            if (
-                "mlx" in preferred
-                and device_available("mlx")
-                and _mlx_unavailable_reason(checkpoints) is None
-            ):
-                return "mlx"
-            if "mps" in preferred and device_available("mps"):
-                requested = "mps"
-            else:
-                requested = "cpu"
-        elif requested not in ("cuda", "cpu"):
+        if requested not in ("cuda", "cpu"):
             raise ValueError(
                 f"unknown {source} {requested!r}; expected one of: metal, cuda, cpu"
             )
@@ -295,8 +290,6 @@ def load_evaluator(
             "mlx", precision="bfloat16" if precision == "bf16" else "float32"
         )
         mlx_policy, _ = backend.load_policy(path)
-        mlx_policy.to("gpu")
-        mlx_policy.prepare_inference()
         model: EvaluationPolicy = mlx_policy
         logits = mlx_policy.evaluate_logits
         forward = mlx_policy.evaluate

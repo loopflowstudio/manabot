@@ -85,6 +85,14 @@ module directly, and the apparent snapshot-test users accessed the Torch
 package module. Keep thread and precision configuration in the coverage
 CLI so belief and verification share the same policy factory contract.
 
+## MTG-733 compression
+
+Loading an MLX checkpoint prepares its fixed weights and catalog on Metal.
+Both the resolver example and the evaluation loader can score immediately.
+The resolver itself remains the open ship-review decision. Torch keeps ranked
+actor indexes on the host so the selection mask and PPO shuffle share one
+source of truth.
+
 # MTG-725 open questions
 
 - **`MEDIUM` cap sizing (reversible).** Taken: `44 h / $6.00 / 8` (exact 2× of

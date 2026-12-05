@@ -242,16 +242,6 @@ def torch_name(canonical: str) -> str:
     return canonical
 
 
-def canonical_parameters(
-    torch_named: Mapping[str, np.ndarray],
-) -> dict[str, np.ndarray]:
-    """PyTorch parameters (or gradients, or deltas) under canonical names.
-    Only names change, so the map is linear."""
-    return {
-        canonical_name(name): np.asarray(value) for name, value in torch_named.items()
-    }
-
-
 @dataclass(frozen=True)
 class PolicyCheckpoint:
     """A policy's configuration, canonical float32 parameters and lookup

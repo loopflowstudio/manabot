@@ -362,7 +362,7 @@ def chunk_health(checks: Sequence[CheckSet]) -> Tensor:
 
 
 def check_finite_objective(loss: Tensor, *, check: Require) -> None:
-    check(loss.abs() < float("inf"), "nonfinite_objective", loss=loss)
+    check(torch.isfinite(loss), "nonfinite_objective", loss=loss)
 
 
 class MinibatchReadback:
@@ -395,7 +395,7 @@ class MinibatchReadback:
         self._chunks.append((flag, checks, evidence))
         for group, weight in ((metrics, 1.0), (row_metrics, row_weight)):
             for name, value in group.items():
-                self._metrics.append((rl.constant(value), name, weight))
+                self._metrics.append((value.detach(), name, weight))
 
     def add_behavior(
         self, logs: Tensor, behavior_logs: np.ndarray, actions: np.ndarray

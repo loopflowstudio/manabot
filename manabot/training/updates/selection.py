@@ -16,7 +16,6 @@ from typing import Literal, NotRequired, TypedDict
 
 import numpy as np
 from numpy.typing import ArrayLike
-import torch
 from torch import Tensor
 
 from manabot.backends.torch import arrays, rl
@@ -58,7 +57,6 @@ class SourceSelection:
 
 
 def select_sources(
-    device: torch.device,
     advantages: Tensor,
     eligible: np.ndarray,
     sources: np.ndarray | None,
@@ -91,7 +89,7 @@ def select_sources(
             values = (
                 flat
                 if len(group) == eligible.size
-                else flat[arrays.from_numpy(group, device)]
+                else flat[arrays.from_numpy(group, flat.device)]
             )
             indexes, empirical = rl.selected_magnitudes(values, kind, fraction, minimum)
             if types is None:

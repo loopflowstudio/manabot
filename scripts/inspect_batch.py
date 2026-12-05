@@ -61,7 +61,7 @@ def _report(
     )
     advantages = targets.advantages.flatten().numpy()
     value_targets = targets.expected_targets.flatten().numpy()
-    kept = targets.selected.flatten().numpy()
+    kept = targets.selected.ravel()
     values = batch.values.flatten()
     rewards = batch.rewards.flatten()
     ends = batch.dones.flatten()

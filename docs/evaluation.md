@@ -737,7 +737,7 @@ and Metal are usable and MLX can score the checkpoint, else `mps`; `cuda` and
 raise `ValueError` naming the variable), then the first available device in the
 order CUDA, MLX, MPS, CPU (skipping MLX when a checkpoint is Scene or sets an
 unsupported `ModelConfig` field off its default). MLX uses Metal on Apple Silicon and requires
-`uv sync --extra evaluation --extra mlx` ([MLX Metal evaluation](../manabot/backends/mlx.md)). Calling `prepare_inference()` on the
+`uv sync --extra evaluation --extra mlx` ([MLX Metal evaluation](../manabot/backends/mlx.md)). Loading an
 MLX policy casts fixed weights once to the declared dtype and caches the
 encoded catalog. Attention runs eagerly in both precisions. The worker prepares
 the inputs and calls the forward. The checkpoint sampler uses each decision's

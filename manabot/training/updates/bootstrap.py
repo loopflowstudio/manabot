@@ -6,10 +6,9 @@ The caller owns the no-gradient scope and the learner owns forward precision.
 
 from __future__ import annotations
 
-import numpy as np
+import torch
 from torch import Tensor
 
-from manabot.backends.torch import arrays
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rollout import AdmittedRollout
@@ -24,12 +23,13 @@ def bootstrap_predictions(
     """Preserve trajectory order; only raw critic predictions survive each chunk."""
     if not len(admitted.batch.next_done):
         width = 3 if policy.config.value_kind == "categorical_wdl" else 1
-        return arrays.from_numpy(np.empty((0, width), np.float32), learner.device)
-    outputs: list[np.ndarray] = []
+        return torch.empty((0, width), dtype=torch.float32, device=learner.device)
+    outputs: list[Tensor] = []
     size = learner.bootstrap_rows or len(admitted.batch.next_done)
     for obs in admitted.next_observations(learner.device, size):
         with learner.forward_precision():
             _, values = policy.forward_distribution(obs)
-        outputs.append(arrays.to_numpy(arrays.float32(values)))
+        # Own the small critic output before the next forward can reuse its storage.
+        outputs.append(values.detach().to(dtype=torch.float32, copy=True))
         del obs, values
-    return arrays.from_numpy(np.concatenate(outputs), learner.device)
+    return torch.cat(outputs)

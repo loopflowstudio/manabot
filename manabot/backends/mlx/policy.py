@@ -14,7 +14,6 @@ import numpy as np
 
 from manabot.backends.mlx.arrays import (
     default_precision,
-    mlx_device,
     precision_dtype,
     to_numpy,
 )
@@ -268,7 +267,6 @@ class MLXActorCritic(nn.Module):
         super().__init__()
         admission.history_config(config, space)
         self._dtype = precision_dtype(precision or default_precision(dims.hidden))
-        self._device = mx.default_device()
         self._catalog = None
         self.observation_space = space
         self.value_semantic: Literal["signed_outcome", "win_logit"] | None = (
@@ -376,8 +374,6 @@ class MLXActorCritic(nn.Module):
             self.belief_global_embedding = Projection(2, hidden)
         if config.focus_film:
             self.focus_film = nn.Linear(dims.focus * hidden, hidden, bias=False)
-        # Draw the critic query last so the actor starts from the same weights
-        # as a masked-mean policy constructed with the same seed.
         if config.value_aggregation == "attention_readout":
             self.value_readout = AttentionReadout(hidden, dims.heads)
         named = (
@@ -387,11 +383,6 @@ class MLXActorCritic(nn.Module):
         )
         self._named_rows = mx.array(tables.name_program_rows[named])
         self._named_names = mx.array(named)
-
-    def to(self, device: str) -> "MLXActorCritic":
-        """Choose the MLX stream used to prepare and score the policy."""
-        self._device = mlx_device(device)
-        return self
 
     def _encode_catalog(self) -> mx.array | None:
         programs = self._full_programs
@@ -413,7 +404,7 @@ class MLXActorCritic(nn.Module):
     def prepare_inference(self) -> None:
         """Cast fixed weights and cache the encoded catalog on the scoring device."""
         self.eval()
-        with mx.stream(self._device):
+        with mx.stream(mx.gpu):
             self.set_dtype(self._dtype)
             mx.eval(self.parameters())
             self._catalog = self._encode_catalog()
@@ -422,14 +413,14 @@ class MLXActorCritic(nn.Module):
 
     def evaluate_logits(self, batch: Prepared[np.ndarray]) -> np.ndarray:
         """Return float32 policy logits without computing the critic."""
-        with mx.stream(self._device):
+        with mx.stream(mx.gpu):
             logits = self._logits(batch, self._encode_objects(batch))
             mx.eval(logits)
             return to_numpy(logits)
 
     def evaluate(self, batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
         """Return logits and acting-viewer values for search."""
-        with mx.stream(self._device):
+        with mx.stream(mx.gpu):
             state = self._encode_objects(batch)
             logits = self._logits(batch, state)
             values = self._values(state)

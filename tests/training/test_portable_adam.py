@@ -15,7 +15,7 @@ from manabot.policy.checkpoint import read_safetensors, write_safetensors
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.state.optimizer import AdamState, admit_adam
 from manabot.training.updates.damped_policy import update_damped_iteration
-from tests.fixtures.self_play import legacy_capture, same_arrays
+from tests.fixtures.self_play import captured_rollout, same_arrays
 
 
 def dense_step(learner: Learner) -> None:
@@ -27,7 +27,7 @@ def dense_step(learner: Learner) -> None:
 
 def test_restore_preserves_next_update() -> None:
     with scoped(1, "float32", "cpu"):
-        weights, batch = legacy_capture(seed=7, num_envs=2, decisions=6)
+        weights, batch = captured_rollout()
         original = Learner(assemble(weights), "cpu", minibatch_rows=batch.actions.size)
         raw = original.agent
         ema = deepcopy(raw)

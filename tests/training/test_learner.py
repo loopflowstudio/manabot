@@ -31,7 +31,7 @@ from manabot.training.rollout.collection import RolloutBatch
 from manabot.training.updates.damped_policy import update_damped_iteration
 from manabot.training.updates.objective import damped_policy_loss
 from manabot.training.updates.selection import UpdateDiagnostics
-from tests.fixtures.self_play import legacy_capture
+from tests.fixtures.self_play import captured_rollout
 
 
 def test_checkpoint_admission_restores_training_mode(tmp_path: Path) -> None:
@@ -227,7 +227,7 @@ LEARNING = DampedPolicyLearning(
 
 @pytest.fixture(scope="module")
 def captured() -> tuple[PolicyCheckpoint, RolloutBatch]:
-    return legacy_capture(seed=7, num_envs=2, decisions=6)
+    return captured_rollout()
 
 
 def test_nonfinite_advantage_keeps_the_failed_rows_and_legal_support() -> None:

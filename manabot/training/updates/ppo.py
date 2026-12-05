@@ -2,8 +2,8 @@
 
 `update_iteration` is PPO (Schulman et al. 2017) over complete-game GAE:
 shuffled minibatches, advantage filtering and normalization, a scalar value
-target and optional reference and collection KL penalties. Like the damped
-rule it shares rollout admission, selection and diagnostics with the damped update.
+target and optional reference and collection KL penalties. The damped update
+shares its rollout admission, selection and diagnostics.
 """
 
 from __future__ import annotations
@@ -14,7 +14,8 @@ import math
 import numpy as np
 import torch
 
-from manabot.backends.torch import arrays, rl, rollout
+from manabot.backends.torch import rl, rollout
+from manabot.backends.torch.arrays import from_numpy, to_numpy
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rollout import AdmittedRollout
@@ -53,7 +54,6 @@ def update_iteration(
     targets: BatchTargets | None = None,
 ) -> UpdateDiagnostics:
     """Optimize one fresh collector batch on the shared learner and Adam owner."""
-    to_device = arrays.from_numpy
     dev = learner.device
     track = learner.profiler.track
     with track("Batch transfer, targets and behavior checks"):
@@ -65,19 +65,18 @@ def update_iteration(
             )
         else:
             targets.check(batch, learning)
-        residuals = arrays.to_numpy(targets.residuals)
+        residuals = to_numpy(targets.residuals)
         if batch.assignments is not None:
             batch.target_residuals = residuals
         advantages, returns = (
             targets.advantages.flatten(),
             targets.value_targets.flatten(),
         )
-        actions = to_device(batch.actions, dev).flatten()
-        old_logs = to_device(batch.logprobs, dev).flatten()
+        actions = from_numpy(batch.actions, dev).flatten()
+        old_logs = from_numpy(batch.logprobs, dev).flatten()
     with track("Selection and health diagnostics"):
         retained = targets.retained
-        mask = targets.selected.flatten()
-        actor_rows = arrays.to_numpy(mask)
+        actor_rows = targets.selected.ravel()
         training_rows = (
             retained
             if learning.filter_scope == "actor_critic"
@@ -112,7 +111,7 @@ def update_iteration(
         diagnostics["selected_action_types"] = np.bincount(
             chosen_types[retained], minlength=ACTION_TYPE_DIM
         ).tolist()
-        advantage_rows = arrays.to_numpy(advantages)
+        advantage_rows = to_numpy(advantages)
         diagnostics["selection_groups"] = selection_diagnostics(
             advantage_rows.reshape(types.shape),
             residuals,
@@ -134,8 +133,9 @@ def update_iteration(
         diagnostics["skipped"] = targets.empty_filter_reason
         health["skipped_steps"] = learning.epochs * learning.minibatches
         return diagnostics
+    mask = from_numpy(actor_rows, dev)
     if len(retained):
-        advantages = rl.standardized_advantages(advantages, to_device(retained, dev))
+        advantages = rl.standardized_advantages(advantages, from_numpy(retained, dev))
     used_learner_weights = bootstrap_agent is None or bootstrap_agent is learner.agent
     batch_actions_host = batch.actions.reshape(-1)
     size = max(1, math.ceil(len(training_rows) / learning.minibatches))
@@ -162,11 +162,11 @@ def update_iteration(
                     for offset in range(0, len(logical_rows), execution_rows):
                         with track("Preparation wait and transfer"):
                             rows_host, obs, rows = next(minibatches)
-                        indices = to_device(rows_host, dev)
+                        indices = from_numpy(rows_host, dev)
                         with track("Forward and loss"):
                             valid = rl.legal_mask(admitted.legal(obs))
-                            behavior_logs = to_device(rows.log_probabilities, dev)
-                            reference = to_device(
+                            behavior_logs = from_numpy(rows.log_probabilities, dev)
+                            reference = from_numpy(
                                 reference_distribution(
                                     rows.observation, learning.reference
                                 ),
@@ -189,8 +189,8 @@ def update_iteration(
                             with learner.forward_precision():
                                 logits, value = learner.agent.forward_distribution(obs)
                             logits, value = (
-                                arrays.float32(logits),
-                                arrays.float32(value).squeeze(-1),
+                                logits.float(),
+                                value.float().squeeze(-1),
                             )
                             logs = rl.policy_logs(logits, valid, check_numerics=False)
                             log_ratio = (
@@ -233,7 +233,7 @@ def update_iteration(
 
                         with track("Minibatch diagnostics"), torch.no_grad():
                             logits, value, logs = map(
-                                rl.constant, (logits, value, logs)
+                                torch.Tensor.detach, (logits, value, logs)
                             )
                             if track_behavior_ratio:
                                 readback.add_behavior(
@@ -260,7 +260,7 @@ def update_iteration(
                             readback.add(
                                 (
                                     partial(rl.check_policy, logits, valid, logs),
-                                    partial(check_finite_objective, rl.constant(loss)),
+                                    partial(check_finite_objective, loss.detach()),
                                 ),
                                 evidence,
                                 dict(

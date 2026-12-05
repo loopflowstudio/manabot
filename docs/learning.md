@@ -461,7 +461,7 @@ ratio measures how far the learner has moved from them. From
 [`manabot/training/updates/objective.py`](../manabot/training/updates/objective.py):
 
 ```python
-chosen_behavior = rl.action_logs(rl.constant(behavior_logs), actions)
+chosen_behavior = rl.action_logs(behavior_logs.detach(), actions)
 ratio_logs = rl.action_logs(logs, actions) - chosen_behavior
 surrogate = rl.clipped_surrogate(ratio_logs, advantages, clip)
 ```

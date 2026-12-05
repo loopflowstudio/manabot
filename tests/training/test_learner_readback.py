@@ -29,12 +29,12 @@ from manabot.training.updates.health import CheckSet, MinibatchReadback, Numeric
 from manabot.training.updates.ppo import update_iteration
 from manabot.training.updates.selection import UpdateDiagnostics
 from manabot.training.updates.targets import BatchTargets, compute_batch_targets
-from tests.fixtures.self_play import legacy_capture
+from tests.fixtures.self_play import captured_rollout, same_arrays
 
 
 @pytest.fixture(scope="module")
 def captured() -> tuple[PolicyCheckpoint, RolloutBatch]:
-    return legacy_capture(seed=7, num_envs=2, decisions=6)
+    return captured_rollout()
 
 
 @pytest.fixture(params=["damped", "ppo"])
@@ -93,19 +93,11 @@ def update(
     )
 
 
-def assert_parameters_equal(
-    actual: dict[str, np.ndarray], expected: dict[str, np.ndarray]
-) -> None:
-    assert actual.keys() == expected.keys()
-    for name in actual:
-        np.testing.assert_array_equal(actual[name], expected[name], err_msg=name)
-
-
 def assert_adam_equal(actual: AdamState, expected: AdamState) -> None:
     assert actual.step == expected.step
     assert actual.param_steps == expected.param_steps
-    assert_parameters_equal(actual.exp_avg, expected.exp_avg)
-    assert_parameters_equal(actual.exp_avg_sq, expected.exp_avg_sq)
+    same_arrays(actual.exp_avg, expected.exp_avg)
+    same_arrays(actual.exp_avg_sq, expected.exp_avg_sq)
 
 
 def test_one_readback_keeps_exact_eager_update(
@@ -148,7 +140,7 @@ def test_one_readback_keeps_exact_eager_update(
     steps = actual["numerical"]["optimizer_steps"]
     assert steps == len(reads) == 1
     assert reads[0] > 16  # Several execution chunks, including their diagnostics.
-    assert_parameters_equal(policy_arrays(folded.agent), policy_arrays(eager.agent))
+    same_arrays(policy_arrays(folded.agent), policy_arrays(eager.agent))
     assert_adam_equal(
         state.adam_state(folded, step=steps),
         state.adam_state(eager, step=steps),
@@ -219,7 +211,7 @@ def test_rejected_middle_chunk_preserves_parameters_and_adam(
     else:
         assert to_numpy(tensors["failed"]).item()
         assert np.isnan(to_numpy(tensors["value_logits"])).all()
-    assert_parameters_equal(policy_arrays(learner.agent), before)
+    same_arrays(policy_arrays(learner.agent), before)
     assert_adam_equal(state.adam_state(learner, step=steps), adam)
     assert learner.optimizer.param_groups[0]["lr"] == 0.01
     # Scratch gradients from the rejected step cannot contaminate a retry.
@@ -288,9 +280,7 @@ def test_teacher_forwards_only_rows_that_use_its_targets(
     targets = compute_batch_targets(student, admitted, learning, None)
     # Exercise all-actor, mixed, and critic-only execution chunks.
     assert size >= 6
-    mask = np.zeros(batch.actions.shape, dtype=bool)
-    mask.flat[[0, 1, 3]] = True
-    targets = replace(targets, selected=arrays.from_numpy(mask, student.device))
+    targets = replace(targets, retained=np.array([0, 1, 3]))
     monkeypatch.setattr(teacher, "forward_distribution", record_forward)
     if not value_weight:
         monkeypatch.setattr(AdmittedRollout, "legal", narrow_teacher_legal)
@@ -398,9 +388,7 @@ def test_teacher_targets_are_reused_across_epochs(
     admitted = AdmittedRollout(reference.agent, batch)
     targets = compute_batch_targets(reference, admitted, one_epoch)
     # Exercise all-actor, mixed and critic-only chunks across two minibatches.
-    mask = np.zeros(batch.actions.shape, dtype=bool)
-    mask.flat[[0, 1, 3, size - 1]] = True
-    targets = replace(targets, selected=arrays.from_numpy(mask, cached.device))
+    targets = replace(targets, retained=np.array([0, 1, 3, size - 1]))
 
     with patch.object(
         damped_policy, "minibatch_objective", wraps=damped_policy.minibatch_objective
@@ -410,7 +398,7 @@ def test_teacher_targets_are_reused_across_epochs(
         )
         expected_epoch = objective.call_args_list
         chunks = forwarded.copy()
-        assert sum(chunks) == (size if value_weight else int(mask.sum()))
+        assert sum(chunks) == (size if value_weight else len(targets.retained))
         objective.reset_mock()
         forwarded.clear()
 
