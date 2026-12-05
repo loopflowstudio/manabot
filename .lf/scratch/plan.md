@@ -1,4 +1,4 @@
-MTG-705 — `75884cd375` fixed the ward payment and verified Smaug’s Treasure provenance. Next, measure Bolg’s sacrifice-candidate scan against all 28 outcomes in the [HOB plan](../../scratch/plan.md#profile-backed-optimization-slices).
+MTG-705 — `4c3a0186b9` finished the [profile-backed HOB slices](../../scratch/plan.md#profile-backed-optimization-slices). Bolg's board used 1.81% fewer instructions across the three sizes and preserved all 28 sacrifice outcomes and payment witnesses.
 
 # Prevent unregistered DefinitionRef tokens from copy_overrides_faces and runtime object_row serialization (MTG-746)
 

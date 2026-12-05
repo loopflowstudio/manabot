@@ -906,3 +906,7 @@ Keep the HOB 3 concept review at the shared path. Keep the MTG-746 plan
 with the HOB 3 handoff linking to `scratch/plan.md`, and retain both Tasks'
 decisions here. The MTG-746 concept review remains in main commit
 `0bd39f924b`.
+
+For the Bolg measurement, use the synced `09f63efde7` control. Limit the
+board scan to mana abilities, where the asker is the ability's source.
+Frame and linked-ability sacrifice predicates keep their linked exile context.

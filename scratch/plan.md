@@ -282,7 +282,7 @@ rollout samples.
 - **Activation target availability** — done in `71b0680ffc`. Both equipment boards check 5 / 9 / 17 targets when offering priority at sizes 4 / 8 / 16.
 - **Storied reconciliation** — `09bbf83285` cut retired instructions by 0.091% for games and 0.185% for search. All 51 HOB checkpoint captures matched.
 - **Ward and mana provenance** — `75884cd375` groups Forests while Teach by Example waits and distinguishes the paying Forest through Smaug’s resolution.
-- **Next pass — Bolg sacrifice candidates.** Measure resolving the asking source once per ordered scan in `managym/src/flow/mana.rs` and `managym/src/flow/statics.rs`. Compare all 28 sacrifice outcomes and witnesses at 4 / 8 / 16 Goblins.
+- **Bolg sacrifice candidates** — `4c3a0186b9` reused the layer board for the ordered scan, saving 1.81% across sizes 4 / 8 / 16 with all 28 outcomes and payment witnesses preserved.
 
 Expected peak RSS for these local release benchmarks is under 64 MiB per process.
 After each slice, run the directed rules checks in debug with cache
@@ -607,6 +607,42 @@ All 51 checkpoint captures were byte-identical (SHA-256
 The board run took 1.36 s and peaked at 44.4 MiB RSS. Bolg still expanded
 755 / 1,566 / 3,802 payment states at a fixed 28 simulations per priority
 reply.
+
+### Bolg sacrifice-candidate scan
+
+Compared `09f63efde7` with `4c3a0186b9` on the same M4 Max. Mana source
+discovery passes its existing layer board to the sacrifice scan. An
+announced activation borrows the board once while enumerating its remaining
+sacrifices. Both paths use `LayerBoard::matching_permanents`, which resolves
+the asking source once and visits the player's battlefield in offer order.
+
+| Goblins | Control instructions | Candidate instructions | Change |
+|---:|---:|---:|---:|
+| 4 | 743,640,192 | 736,637,965 | −0.94% |
+| 8 | 1,181,523,317 | 1,165,619,594 | −1.35% |
+| 16 | 2,575,748,075 | 2,524,293,228 | −2.00% |
+
+These are process-wide `/usr/bin/time -l` counts for the locked release
+`bench_states bolgs-company-goblin-payment` recipe at each size. A single
+process running all three sizes saved 1.81% in both run orders and peaked
+below 42 MiB RSS. Priority search still expanded 755 / 1,566 / 3,802
+payment states at 28 simulations.
+
+A fork at every sacrifice index reproduced all 28 actions, successor state
+digests and next offers. Each fork made one payment plan with witness digest
+`12641266033177862189`. The full recipe output and fork comparison was
+byte-identical (SHA-256 `d281feab7351dcc755556d8cd0471afc56649997a924f47df73e3b804eeb1bd6`).
+All six HOB recipes matched on 402 work rows and 51 checkpoint captures.
+The default release games and search matched all four Engine Budget digests,
+117,147 game steps and 120 search action counts with zero curated cap hits.
+Their instruction counts moved +0.002% and +0.010%, respectively.
+
+Five directed debug tests passed in 48.41 s including compilation. They
+covered Bolg's joint payment, namesake sacrifice offer order, stale and
+reserved objects, the payment cache and layer validation. The HOB board
+self-test passed in 36.66 s. The pass verifier against `09f63efde7` passed
+in 284.543 s across 3 conformance, 304 rules, 2,380 card, 40 vector engine
+and 234 Python tests. All profile-backed HOB slices are ready for review.
 
 ---
 

@@ -1,4 +1,4 @@
-at: 75884cd375bf909d3aab3d4926b9a4dd34f37cb8
+at: 4c3a0186b93e369f7e738e66396e8bc287c0d38d
 first:
   - path: scratch/plan.md
     why: The 48-card cohort, six shared mechanisms and verification
@@ -19,9 +19,9 @@ first:
   - path: managym/src/flow/combat_actions.rs
     why: Only newly declared attackers need the attack-tax board lookup
   - path: managym/src/flow/mana.rs
-    why: Ordered mana cost offers and single-object payment validation
+    why: One board scan for ordered mana sacrifice choices
   - path: managym/src/flow/mana/tests/manual_payment.rs
-    why: Reserved, stale and unpayable selections at execution
+    why: Namesake offer order, reservations and stale object rejection
   - path: managym/src/flow/mana/coupled.rs
   - path: managym/src/flow/payment.rs
   - path: managym/src/flow/play.rs
