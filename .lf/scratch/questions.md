@@ -23,7 +23,7 @@
 ## From the 2026-12-04 concept review (need a person; recorded for ship-review)
 
 - **PR #736 order (reversible).** Review recommends #736 lands first. #736 is open, not auto-merging. Headless choice: build on `main`, keep only the MLX surface with callers here (`resolve("mlx")`, `load_policy`, `gpu_available`, `clear_allocator_cache`); #736 rebases. Alternative: `lf sync` onto #736 before pass 1.
-- **Multi-backend layout retired or paused? (expensive to undo).** The 2026-11-12 direction put Torch/MLX/JAX behind matched packages. This Task removes the seam from training only; the review proposes removing `resolve`'s MLX branch, `MLXBackend`, `test_only_composition_roots_choose_a_backend` and the four local Protocols too. Fence kept until a person answers.
+- **Multi-backend layout retired or paused? (expensive to undo).** The 2026-11-12 direction put Torch/MLX/JAX behind matched packages. This Task removes the seam from training only; the review proposes removing `resolve`'s MLX branch, `MLXBackend`, `test_only_composition_roots_choose_a_backend` and the four local Protocols too. Fence kept until a person answers. Review 4 (`e53ccab7b7`) narrows the question: with MLX training and the training protocols deleted, what is left is ~60 lines (`MLXBackend`, `resolve("mlx")`, its `precision`, two doc blocks) and is cheap to restore; it recommends "retired" and building R4-1 here, then filing R4-4 (remove "backend" from `manabot/`) with PR #736 as dependency. Headless realign kept the fence; this is ship-review's first decision.
 - **Scene on Metal.** Write a Scene MLX forward later, or let Metal eval fall to MPS for Scene? Decides whether the unsupported-checkpoint fallback is long-term or a stopgap.
 
 ## MTG-733 sync

@@ -63,7 +63,7 @@ Expected result:
 - **Portable policy checkpoints**: `manabot/policy/checkpoint.py` (framework-free `.safetensors` reader/writer, canonical parameter names, `world_binding`, `input_readings`). Both Torch and MLX inference load this container.
 - **Host input preparation**: `manabot/policy/prepare.py` + `managym/src/policy_input/` (producing `Prepared[np.ndarray]` with `AttentionLayout` in `{"padded", "used_columns", "bucketed_columns", "live_tokens"}` and `FactLayout` in `{"padded", "used_columns", "bucketed_live_rows"}`).
 - **Torch training**: `manabot/backends/torch/` (`policy.py`, `learner.py`, `rl.py`, `arrays.py`, `rollout.py`, `collection.py`, `state.py`, `runtime.py`, `checkpoint.py`, `belief*.py`, `deck_hypothesis*.py`, `hand_prediction*.py`, `scene_policy.py`) called directly by `manabot/training/` and `manabot/recipes/`.
-- **MLX Metal inference**: `manabot/backends/mlx/` (7 trimmed forward-only files) selected exclusively through `manabot/eval/agent_loader.py` (`resolve("mlx", precision=...)` → `load_policy(path)` → `to("gpu")` → `prepare_inference()` → `evaluate_logits(batch)`).
+- **MLX Metal inference**: `manabot/backends/mlx/` (trimmed forward-only files), loaded through `manabot/backends/inference.py::load_evaluator` after `select_device(checkpoints=)`. Registered evaluation (`eval/agent_loader.py`, workers, vector), Academy and sweep search (`sim/policy_provider.py`) all use it; search reads the critic through `evaluate`, scoring reads logits. Still inference-only.
 
 ## Affected surfaces and consumers
 
@@ -71,9 +71,9 @@ Expected result:
 
 MLX loads fixed weights from portable v11 checkpoints, casts and encodes the
 catalog once, then scores host-prepared decisions. The forward keeps padded
-attention, column selection, GRU and transformer memory, and the critic
-parameters needed to bind existing checkpoints. The value token still enters
-object attention. The policy returns float32 logits without evaluating the critic.
+attention, column selection, GRU and transformer memory, and the critic. The
+value token still enters object attention. Scoring returns float32 logits
+without the critic; search calls `evaluate` for logits and value.
 
 `select_device(checkpoints=...)` uses the seated checkpoint headers when
 considering MLX. Unsupported checkpoints fall through to MPS or CPU, and an
@@ -183,36 +183,34 @@ This change deletes dead backend code and simplifies internal training/inference
 
 ## Concept reviews
 
-**Review 1 (plan-only, 2026-12-04)** settled: F1 narrow `MLXBackend` (pass A), F3 checkpoint-aware fallback (built `719285c340`), MLX-save refusal message (pass B). Its F2 fence and open questions carry forward below.
+Reviews 1–3 settled F1/F3 (narrow `MLXBackend`, checkpoint-aware fallback, MLX-save refusal), R2-1..3 (capture in `torch/capture.py`, `select_device(checkpoints=)`, two-answer `ModelConfig` test) and R3-1 (aligned-bf16 learner scope); all built.
 
-**Review 2 (built branch at `303cf9b8ef`)** settled R2-1 captured update in `torch/capture.py`, R2-2 `select_device(checkpoints=)`, R2-3 two-answer `ModelConfig` classification test (all built in pass A, `9dd21d8a70`); R2-4 (`mlx.md` direct `resolve("mlx")` block) waits on Q2.
+**Review 4 (built branch at `3de3db556c`, `.lf/scratch/concept-review.page.html`).** All five review-3 targets met. Training is Torch all the way down. What remains is the word "backend": a person chooses a device (`cuda|mlx|mps|cpu`), the code also has `resolve("torch"|"mlx")` whose arms no caller swaps.
 
-**Review 3 (branch at `47ed419561`, `.lf/scratch/concept-review.page.html`).** Targets 1–4 and 6 met; target 5 not met: `SelfPlayBackend` still threads through `loops/self_play.py` (~20 signatures), `state/{learner_checkpoint,policy_sources}.py`, `rollout/selection_data.py`; `training/state/backend.py` exists; `recipes/{baseline,belief_sampler}.py` pass `backend=BACKEND`. The pass B stop was correct.
-
-- **R3-1 The benchmark builds its learner in a scope, not through a backend.** Fix here (pass B). `experiments/tla_aligned_bf16.py` wraps the Torch backend (`_BenchBackend`, `_BenchRuntime`, `_bind_compiled_forward`, ~90 lines) only to reach the loop's `Learner(...)` call. Main has since made `fused_adam` and `compile_forward` `Learner` constructor arguments with the winning values as defaults, so at HEAD the wrapper already misbehaves (passes `fused_adam` only; on CUDA every arm gets the default compiled forward and the "compiled" arm compiles twice). Measured runs are safe: the report pins them to `19cf5408d24b`. Replace with `bench_learner(config, out, resolved)` returning `patch.object(self_play_module, "Learner", build)` where `build` passes `fused_adam=config.fused_adam, compile_forward=config.compile_forward` and attaches `_attach_sdpa_receipt` when `config.record_sdpa_receipt`; `train` calls `self_play(resolved, run, updates=config.updates)` inside it; drop `resolve("torch")`. Config, arm and job names and the report body stay; add one dated line to `experiments/reports/tla_aligned_bf16.md` that bench arms now set the learner's own `fused_adam`/`compile_forward`. Check: CPU smoke config (one update, two streams, `record_sdpa_receipt` on) writes `sdpa_receipt.json`. *Passed over (made for review, Q5)*: a `create_learner=` loop parameter (a knob for one concluded experiment); pinning bench jobs to `19cf5408d24b` (leaves ten arms whose flags HEAD ignores; Etude pinned-revision smoke unverified); `fused_adam`/`compile_forward` as SelfPlay settings (settled defaults become config).
-- **R3 note: `experiments/gpu_packing_bench.py:542-570`** calls `device_settings`, `admit_policies`, `create`, `admitted_setup`, `self_play_games`, `write_run_record` with `backend`/`backend.state`/`backend.name`; drop those arguments in the same pass. `scripts/modal_gpu_bench.py` needs no edit.
-- **R3 note: the four local Protocols** (`belief/demo.py`, `verify/{decision_profile,learning_regression,record_coverage}.py`) have one implementor each; build as planned under the Q2 fence.
+- **R4-1 Metal is a device, not a backend.** Review says Fix here: delete `MLXBackend`, the MLX overload/arm of `resolve` and its `precision` parameter; `load_evaluator` calls `backends.mlx.checkpoint.load_policy(path, precision=)` directly; `mlx_available()` probes `mlx.core` lazily via a function in `backends/mlx/checkpoint.py` (keeps `test_only_the_mlx_backend_imports_mlx` as is); drop the `resolve("mlx")` doc blocks (`backends/mlx.md`, `backends/README.md:118`) and the MLX half of the resolver test. ~60 lines. **Not scheduled: it answers open question 2 ("retired or paused"), the fence over the 2026-11-12 multi-backend direction a person set.** Kept for `ship-review` as the first decision; if answered "retired" it is one short pass.
+- **R4-2 `TorchBackend` properties with no caller.** Fix here (pass E). Delete `arrays`, `learner`, `state`, `rollout`, `deck_hypothesis`, `deck_hypothesis_fit`, `hand_prediction`, `hand_prediction_fit`, `belief_fit`, `name` from `TorchBackend` (`backends/torch/checkpoint.py:448`); the ~22 test lines (`test_warm_fork.py`, `test_hand_prediction.py`, `test_portable_adam.py`, four others) import the module instead. `runtime`, `belief`, `rl`, `collection` and the loaders keep callers. Fits the fence: `MLXBackend` was narrowed the same way.
+- **R4-3 `PolicyFactory`/`FreshPolicies` defined three times.** Fix here (pass E). Define the pair once in `manabot/policy/protocol.py` beside `PolicyLoader` (framework-free, already imported by all three); `belief/demo.py`, `verify/decision_profile.py`, `verify/record_coverage.py` import it. `VerificationBackend` and `BeliefDemoBackend` stay local (one user each).
+- **R4-4 Remove "backend" from `manabot/`** (~25 `resolve("torch")` sites, `TorchBackend`, `BACKEND`, `BackendName`, `Backend`, `SimulationBackend`, `SeededPolicyLoader`, `CheckpointReader`, the local Protocols, recipes' leftover `backend=` keywords incl. `recipes/belief_sampler.py` passing a Torch module). File Task — see Deferred.
+- Notes, no change: `bench_learner` patching the loop's `Learner` is intended; `"backend": "torch"` / `"execution/backend"` are serialized keys and keep their spelling.
 
 ### Open questions (in `questions.md`; for `ship-review`)
-1. **PR #736 (MTG-693) order.** Now conflicts with `main`. Headless choice (review 2 now recommends it too): this Task lands first; #736 rebases onto the trimmed MLX package.
-2. **Multi-backend layout: retired or paused?** Expensive to undo. Fence kept: seam (`resolve("mlx")`, `MLXBackend`, composition-root boundary test, four local Protocols) stays outside training. Review recommends "retired". A person decides.
-3. **Compiled-vs-eager capture check: rerun or one-time gate?** Headless choice: rerun (R2-1). Alternative: drop the parity job from the declaration and delete capture with parity (freeze commit `4cd8e2b30fd3` still holds it).
-4. **Scene on Metal.** MLX Scene forward later, or MPS fallback long-term? Doesn't change this Task.
-5. **Aligned-bf16 bench arms runnable at HEAD?** Headless choice: yes, through the R3-1 learner scope. Alternative: pin the bench stage to `19cf5408d24b` and make `train` a plain `self_play` call.
+1. **Multi-backend layout: retired or paused?** (was Q2; review 4 Q1). Recommended: retired, take R4-1 here (cheap to undo now; the expensive part — MLX training and the training protocols — is already deleted). Fence kept because the layout was a person's direction. Alternatives: keep the seam and decide with R4-4's Task; or "paused" and do not file R4-4.
+2. **PR #736 (MTG-693) order.** Headless choice: this Task lands first; #736 rebases onto the trimmed MLX package.
+3. **Compiled-vs-eager capture check.** Headless choice: rerunnable in `torch/capture.py`. Alternative: one-time gate, delete capture (freeze `4cd8e2b30fd3` holds it).
+4. **Scene on Metal.** MPS fallback now; MLX Scene forward later? Doesn't change this Task.
+5. **Aligned-bf16 bench arms runnable at HEAD.** Headless choice: yes, via `bench_learner`. Alternative: pin to `19cf5408d24b`.
 
 ## Review targets
 
-Targets 1–4 and 6 of review 3 are met (captured update in `torch/capture.py`; `select_device(checkpoints=)`; two-answer `ModelConfig` test; minimal `MLXBackend`/`MLXActorCritic`; MLX save refusal says warm-start). The next concept-review passes when, on the built branch:
-1. `manabot/training/` and `manabot/recipes/` contain no `backend` parameter, `resolve(` call, `SelfPlayBackend`/`UpdateBackend`/`TrainingBackend`, or `Learner.loss` closure; `manabot/training/state/backend.py` is deleted; `self_play.create` calls `Learner(...)` directly.
-2. `experiments/tla_aligned_bf16.py` has no `_BenchBackend`, `_BenchRuntime` or `_bind_compiled_forward`; its CPU smoke config runs through the learner scope and writes `sdpa_receipt.json`; `tests/eval/test_experiment_files.py` and `tests/training/test_tla_trophy_recipe.py` pass.
-3. `experiments/gpu_packing_bench.py` imports and its loop calls match the new signatures.
-4. `belief/demo.py` and `verify/{decision_profile,learning_regression,record_coverage}.py` import nothing from `manabot/training/state/backend.py`, and the Torch-free verification/belief boundary tests pass.
-5. Self-play still logs `"execution/backend": "torch"`; CUDA compile with eager fallback is unchanged.
+Review-3 targets 1–5 are met (review 4). The next concept-review passes when, on the built branch:
+1. `TorchBackend` has no member without a caller in `manabot/`, `experiments/` or `scripts/`; tests reach Torch modules by import, not through `BACKEND`.
+2. `PolicyFactory` and `FreshPolicies` are defined once, in `manabot/policy/protocol.py`; `belief/demo.py`, `verify/decision_profile.py`, `verify/record_coverage.py` import them; `test_policy_contract_imports_no_array_framework` and the Torch-free verification/belief boundary tests pass; public API snapshot unchanged (`protocol.py` is not in `PUBLIC_MODULES`).
+3. R4-1 is either built (only if question 1 is answered "retired") or stands as `ship-review`'s first question with its recommendation; no doc teaches `resolve("mlx")` as the future direction beyond what the fence keeps.
 
 ## Deferred findings
 
-- **Convert remaining `PolicyLoader`/`BackendPolicy` parameters in `verify/`, `sim/`, `eval/` to Torch types and delete `resolve`** (review 1 F2 second half). File Task once PR #736 lands and only if Q2 is answered "retired": #736 rewrites `BackendPolicy` and adds `PolicyEvaluator[BackendPolicy]` in the same files; ~25 call sites, one pass.
-- **`mlx.md` "equivalent direct calls through `resolve("mlx")`" block** (R2-4). Drop: accurate under the Q2 fence; remove with `MLXBackend` if Q2 is "retired".
+- **R4-4 Remove "backend" from `manabot/`** (supersedes review-1 F2 second half). File Task, dependency PR #736 (it rewrites `BackendPolicy` and adds `PolicyEvaluator[BackendPolicy]` in the same files). Review 4 recommends filing now rather than waiting on question 1; filing is `ship-review`'s call. ~25 call sites, one pass.
+- **Frozen experiments no longer run at `main`.** Drop (frozen evidence): `experiments/tla_teacher_actor_rows.py:216` passes `backend=resolve("torch")` to `self_play` and names the deleted `training/state/backend.py`; `experiments/mini_baseline_backends.py` builds `BaselineConfig(backend=...)`. Report tests pass. One line in ship-review so nobody expects to relaunch them.
 
 ## Passes
 
@@ -248,3 +246,5 @@ Targets 1–4 and 6 of review 3 are met (captured update in `torch/capture.py`; 
     15.58 s. Ruff passed in 0.14 s and `git diff --check` passed.
   - The diff against `origin/main` outside `.lf/scratch` removes 12,829 net
     lines. The reading order is in `.lf/scratch/tour.yaml`.
+
+- Review 4 (`e53ccab7b7`) found review-3 targets met. **Pass E (next, ~30 min):** R4-2 trim `TorchBackend` to members with callers and convert the ~26 test references to module imports; R4-3 single `PolicyFactory`/`FreshPolicies` in `policy/protocol.py`. Checks: `tests/test_package_boundaries.py`, the touched training/verify/belief tests, `scripts/public_api.py check`, Ruff. Teaches nothing new; it closes this branch's own leftovers under the question-1 fence.
