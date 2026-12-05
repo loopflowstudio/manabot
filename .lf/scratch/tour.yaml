@@ -1,4 +1,4 @@
-at: 4412e761ed7b34354c00a3b33c91ac433e23da87
+at: 8b3ed92411a1f484965a1a476ab2d0f6041ca531
 first:
   - path: .lf/scratch/ability-sweep-report.md
     why: Per-set gains, remaining misses, and final checks
@@ -19,3 +19,5 @@ hide:
     why: Compiled copy of the concept review source
   - path: .lf/scratch/qa.html
     why: Compiled copy of the QA source
+  - path: .lf/scratch/ship-review.html
+    why: Compiled copy of the ship review source

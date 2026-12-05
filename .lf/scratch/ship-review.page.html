@@ -1,126 +1,173 @@
-<h1>MTG-228 ship review: Pin earthbend returns to the land they were watching (CR 400.7e, 603.6, 603.7c)</h1>
+<h1>MTG-780 ship review: Exercise the abilities the nightly coverage sweep never reaches</h1>
 
-<p><strong>Status (headless ship-review).</strong> Implemented across <code>20f3130580</code> and <code>2c3e94446e</code>, concept-reviewed at <code>80303ed195</code> (verdict <strong>advance</strong>), compressed in <code>bab379436c</code>, QA-verified through <code>managym.Env</code> in <code>f1d9af9e82</code>, synced with <code>main</code> (<code>617131ca72</code>), and published in <a href="https://github.com/loopflowstudio/manabot/pull/796">PR #796</a> at <code>43ae86a4a8</code>. Excluding <code>.lf/</code>, the diff touches five files under <code>managym/</code> (+250/&minus;39): six active rules tests, one shared helper, removal of one ignored audit probe, and a one-line CR citation correction in a doc comment. No engine runtime behavior changes. One deferred finding (borrowed-land controller under CR 701.66a) was filed as Task <code data-no-check>0e5eac</code> in wave <code>engine</code> (pending Linear sync).</p>
+<p><strong>Status (headless ship-review).</strong> Implemented across Passes 1&ndash;3 (<code>5e27f4a392</code>, <code>f548586564</code>, <code>a9f7f3d5ad</code>), verified in Pass 4 (<code>a415c5c096</code>), concept-reviewed at <code>0112300370</code> (fixed stuck-game post-tape replay in Pass 5, <code>e893d290db</code>), compressed in <code>7894b5ea7e</code>, QA-verified across two seeds and manual receipt probes in <code>1c86a443a5</code>, and published in <a href="https://github.com/loopflowstudio/manabot/pull/798">PR #798</a> at <code>8b3ed92411</code>. Outside <code>.lf/</code>, the diff touches five files under <code>managym/</code> (+1,637/&minus;181): the bounded conformance runner, the coverage sweep, the coverage attribution sink, one coverage-gated branch in automatic mana tapping, and <code>managym/README.md</code>. All five deferred/residual findings are dropped (one carries an optional Task-creation button if a second coverage push is wanted later); no engine or card bugs were reproduced.</p>
 
 <h2>What changes for the person</h2>
 
-<p>Earthbend's delayed return already followed CR 400.7e, 603.6, 603.7c, and 700.4 in <code>managym</code>, but its only second-move coverage was an <code>#[ignore]</code>d audit probe in <code>cr_608_resolution.rs</code>. This PR replaces that ignored probe with six active regressions using real catalog cards (Badgermole Cub, Scavenging Ooze, Banisher Priest, Imprisoned in the Moon, Meteor Sword, Unsummon, and Honest Work) and fixes the doc comment on <code>Game::animate_permanent</code> from <code>CR 702.182a</code> to <code>CR 701.66a</code>.</p>
+<p>The nightly <code>semantic_conformance coverage</code> sweep runs every catalog card in bounded, deterministic games with native trivial-decision skipping (<code>skip_trivial</code>, which automatically takes forced single-action decisions) and runs <code>invariants::check</code> plus debug assertions after setup and every step. Before this PR (#785 baseline), uniform random choices and a sparse opening board left roughly a third of printed abilities unreached (1,568/2,330 resolved, 67.3% overall; 1,330/1,986, 67.0% across the five-set Standard comparison). This PR raises resolved coverage to <strong>2,134/2,330 (91.6%) overall</strong> and <strong>1,821/1,986 (91.7%) across Standard</strong> with <strong>0 execution failures</strong>, while running faster in debug than the baseline (77.9 s vs. 95.7 s on M4 Max, 51.7 MiB peak RSS).</p>
 
-<p>Live QA through <code>managym.Env</code> (Boiling Rock Rioter exiling the dead Forest in response to the pending earthbend trigger) confirms what a player or policy sees on the stack before the return fizzles:</p>
+<p>Every failure receipt (<code>FailureReceipt</code>, schema v3) from both <code>coverage</code> and paired <code>fuzz</code> now replays from its recorded <code>action_tape</code> (the sequence of semantic actions taken up to the failing step) instead of regenerating choices from <code>choice_seed</code>, so saved receipts keep reproducing even as coverage selector heuristics evolve.</p>
 
-<pre><code>Stack (top to bottom):
-S1: triggered ability [D6]; controller You; Forest — delayed ability:
-    Return this card to the battlefield tapped — event: Forest
-A0 — Target C7 (Badgermole Cub).
-A1 — Target C6 (Forest).        &larr; Rioter exiles the dead Forest from the graveyard</code></pre>
-
-<p>Run the six earthbend regressions in debug (with <code>debug_assert!</code> active):</p>
-
-<pre><code>cd managym &amp;&amp; CARGO_BUILD_JOBS=2 cargo nextest run --locked --profile ci --ignore-default-filter -p managym --test rules_tests --test-threads 2 -E 'test(cr_400_7e_earthbend) | test(cr_603_7c_earthbend)'</code></pre>
-
-<h2>How it works</h2>
-
-<p>In <code>managym</code>, an <code>ObjectId</code> identifies one appearance of a card in one zone (a slot plus a generation counter) and becomes stale on any zone change (CR 400.7). When earthbend animates a land, it registers a one-shot <code>DelayedTriggerEvent::Leaves { watched, or_exiled: true }</code> bound to that battlefield <code>ObjectId</code>. On any departure, <code>handle_leaves_battlefield</code> consumes the watcher and fires it if the land went to the graveyard or exile (checking the destination zone alone, per CR 700.4, regardless of whether the permanent is still a creature). When the trigger resolves, <code>departure_arrivals</code> calls <code>ZoneManager::successor</code>, which looks up exactly <code>generation + 1</code> while that appearance still occupies a graveyard or exile zone. Any second zone change bumps the generation again and breaks the link, even if the physical card later re-enters the same graveyard.</p>
-
-<p>The engine code implementing these three invariants is unchanged by this PR:</p>
-
-<lf-file path="managym/state/src/zone.rs" lines="350-356"></lf-file>
-<lf-file path="managym/src/flow/zones.rs" lines="1677-1701"></lf-file>
-<lf-file path="managym/src/flow/resolution.rs" lines="4794-4806"></lf-file>
-
-<h3>Regression matrix added</h3>
+<h3>Before vs. after by scope (debug, seed 24301, cap 128)</h3>
 
 <table>
   <thead>
-    <tr><th>Test</th><th>File</th><th>Rule invariant pinned</th></tr>
+    <tr>
+      <th>Scope</th>
+      <th>Definitions</th>
+      <th>#785 resolved/rated</th>
+      <th>MTG-780 resolved/rated</th>
+      <th>Stacked only</th>
+      <th>Never reached</th>
+      <th>Applied</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td><code>all</code></td><td>1,911</td><td>1,568 / 2,330 (67.3%)</td><td><strong>2,134 / 2,330 (91.6%)</strong></td><td>2</td><td>194</td><td>151 / 218</td></tr>
+    <tr><td><code>vow</code></td><td>321</td><td>239 / 382 (62.6%)</td><td><strong>331 / 382 (86.6%)</strong></td><td>0</td><td>51</td><td>13 / 31</td></tr>
+    <tr><td><code>fra</code></td><td>285</td><td>259 / 386 (67.1%)</td><td><strong>354 / 386 (91.7%)</strong></td><td>1</td><td>31</td><td>34 / 42</td></tr>
+    <tr><td><code>hob</code></td><td>193</td><td>186 / 265 (70.2%)</td><td><strong>248 / 265 (93.6%)</strong></td><td>0</td><td>17</td><td>8 / 11</td></tr>
+    <tr><td><code>tla</code></td><td>294</td><td>304 / 431 (70.5%)</td><td><strong>396 / 431 (91.9%)</strong></td><td>0</td><td>35</td><td>13 / 21</td></tr>
+    <tr><td><code>fdn</code></td><td>517</td><td>371 / 551 (67.3%)</td><td><strong>521 / 551 (94.6%)</strong></td><td>1</td><td>29</td><td>50 / 65</td></tr>
+    <tr><td><code>vow,fra,hob,tla,fdn</code></td><td>1,581</td><td>1,330 / 1,986 (67.0%)</td><td><strong>1,821 / 1,986 (91.7%)</strong></td><td>2</td><td>163</td><td>118 / 170</td></tr>
+  </tbody>
+</table>
+
+<h3>Full-catalog gain by ability kind</h3>
+
+<table>
+  <thead>
+    <tr><th>Kind</th><th>#785 resolved</th><th>MTG-780 resolved</th><th>Stacked only</th><th>Never reached</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>spell</code></td><td>423 / 454</td><td>450 / 454</td><td>0</td><td>4</td></tr>
+    <tr><td><code>adventure</code></td><td>10 / 18</td><td>17 / 18</td><td>0</td><td>1</td></tr>
+    <tr><td><code>omen</code></td><td>9 / 13</td><td>9 / 13</td><td>0</td><td>4</td></tr>
+    <tr><td><code>prepared</code></td><td>41 / 49</td><td>45 / 49</td><td>0</td><td>4</td></tr>
+    <tr><td><code>activated</code></td><td>329 / 557</td><td>515 / 557</td><td>1</td><td>41</td></tr>
+    <tr><td><code>triggered</code></td><td>734 / 1,142</td><td>1,010 / 1,142</td><td>1</td><td>131</td></tr>
+    <tr><td><code>mana</code></td><td>7 / 38</td><td><strong>38 / 38</strong></td><td>0</td><td>0</td></tr>
+    <tr><td><code>triggered_mana</code></td><td>1 / 2</td><td><strong>2 / 2</strong></td><td>0</td><td>0</td></tr>
+    <tr><td><code>static</code> (resolution-rated)</td><td>14 / 57</td><td><strong>48 / 57</strong></td><td>0</td><td>9</td></tr>
+  </tbody>
+</table>
+
+<p>Real CLI output from the fast <code>--sets jou</code> smoke run (0.25 s debug, matching the full report row for row):</p>
+
+<pre><code>coverage: 5 definitions, 11 abilities (resolved 7/7 rated, 0 stacked_never_resolved, 0 never_reached; 3 applied, 0 never_applied), 0 failures
+report: /tmp/mtg780-jou-check.json
+played 5 cases / 617 commands</code></pre>
+
+<p>Run the full debug sweep locally (~80 s on M4 Max, 52 MiB peak RSS; replace <code>--sets all</code> with <code>--sets jou</code> for a 0.25 s smoke check):</p>
+
+<pre><code>CARGO_BUILD_JOBS=2 cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- coverage --sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000 --report managym/target/semantic-conformance/ability-coverage.json --failure-dir managym/target/semantic-conformance/coverage-failures</code></pre>
+
+<h2>How it works</h2>
+
+<p>One concept drives the runner: the <strong>wanted set</strong> &mdash; a <code>BTreeSet&lt;AbilityKey&gt;</code> (where an <code>AbilityKey</code> identifies <code>(CardDefId, AbilityKind, printed_index)</code>) holding the resolution-rated printed abilities on the card under test (front, back, and meld faces) that the sweep has not yet resolved. That single set drives three things without adding a scenario enum or a per-card override table:</p>
+
+<ol>
+  <li><strong>Richer first start + guided action selection:</strong> Each card plays a full <code>--max-commands</code> game starting in hand with four of each basic land, two ready Changelings (<code>Three Tree Mascot</code> and <code>Chameleon Colossus</code>), support spells, graveyard fodder, and an opponent holding five-color creatures, an artifact, an enchantment, a nonbasic land, and targeted instants. The selector prefers offers matching a wanted <code>AbilityKey</code> via <code>Game::coverage_offer_matches</code>, yields priority when a wanted program is already on the stack so it resolves instead of burying itself, and tie-breaks deterministically with reservoir sampling.</li>
+  <li><strong>At most three origin-based follow-ups:</strong> If any wanted abilities remain after the first game (and <code>max_commands &gt;= 2</code>), <code>followup_origin</code> maps each remaining key to <code>Battlefield</code>, <code>Graveyard</code>, or <code>Hand</code>. Each needed origin runs one bounded follow-up game (<code>max_commands / 2</code>, distinct FNV-1a seed salt) that stages counters, life totals, sacrifice fodder, tapped blockers, or meld partners directly from the wanted abilities' AST and stops early once its wanted set empties.</li>
+  <li><strong>Exact tape replay with post-tape pre-action checks:</strong> <code>run_case</code> accepts <code>Actions::Choose</code> or <code>Actions::Replay(&amp;[Value])</code>. Replay follows the recorded <code>action_tape</code> and runs one more pass of the pre-action decision checks (<code>action_space()</code> present and nonempty) at step <code>tape.len()</code> within <code>max_commands</code>, so stuck-game failures that happened before an action could be recorded still reproduce under schema v3.</li>
+</ol>
+
+<h3>Key types and contracts</h3>
+
+<table>
+  <thead>
+    <tr><th>Type / surface</th><th>Location</th><th>Contract</th></tr>
   </thead>
   <tbody>
     <tr>
-      <td><code>cr_400_7e_earthbend_return_does_not_follow_graveyard_exile</code></td>
-      <td><code>cr_400_identity.rs</code></td>
-      <td>Scavenging Ooze exiles the dead Forest before earthbend's return resolves; the trigger loses the graveyard appearance and the land stays in exile.</td>
+      <td><code>Start.post_counters: Vec&lt;PermanentCounters&gt;</code></td>
+      <td><code>conformance/bounded.rs</code></td>
+      <td><code>#[serde(default, skip_serializing_if = "Vec::is_empty")]</code>. Applied as a second <code>GameStateEdit</code> batch after <code>Start.edits</code> places permanents; matches by <code>(player, name)</code>, errors if none exist, and is rejected on paired <code>fuzz</code> receipts. Leaves published <code>GameStateEdit</code> and <code>tests/public_api.json</code> untouched.</td>
     </tr>
     <tr>
-      <td><code>cr_400_7e_earthbend_and_banisher_priest_each_return_only_the_exiled_object</code></td>
-      <td><code>cr_400_identity.rs</code></td>
-      <td>Forks with both returns pending on one exiled Forest: Priest-first returns it untapped and earthbend does nothing; earthbend-first returns a fresh tapped, unanimated permanent with 0 counters and stale prior <code>ObjectId</code>s, leaving Priest's return with nothing.</td>
+      <td><code>Actions&lt;'a&gt;</code> (<code>Choose</code> / <code>Replay</code>)</td>
+      <td><code>conformance/bounded.rs</code></td>
+      <td>Unifies live selection (uniform for <code>fuzz</code>, wanted-ability selector for <code>coverage</code>) and tape replay in <code>run_case</code>. Returning <code>None</code> from <code>Choose</code> ends a follow-up early once all wanted keys resolve.</td>
     </tr>
     <tr>
-      <td><code>cr_400_7e_earthbend_return_ignores_later_appearance_in_same_graveyard</code></td>
-      <td><code>cr_400_identity.rs</code></td>
-      <td>Moving the Forest graveyard &rarr; battlefield &rarr; graveyard while the trigger waits creates a higher generation in the same graveyard; earthbend does not return it.</td>
+      <td><code>Game::coverage_offer_matches</code> &amp; <code>coverage_fixed_mana</code></td>
+      <td><code>flow/ability_coverage.rs</code></td>
+      <td>Single mapping from an offered <code>Action</code> to its <code>AbilityKey</code>, sharing <code>spell_key</code>, <code>coverage_activation</code>, and <code>coverage_fixed_mana</code> with <code>coverage_stack</code> and <code>tap_automatic_mana_source</code>.</td>
     </tr>
     <tr>
-      <td><code>cr_603_7c_earthbend_returns_land_that_stopped_being_a_creature</code></td>
-      <td><code>cr_603_triggers.rs</code></td>
-      <td>Imprisoned in the Moon turns the earthbent Forest into a noncreature land before Meteor Sword destroys it; CR 700.4 still counts the move as dying and earthbend returns it tapped.</td>
-    </tr>
-    <tr>
-      <td><code>cr_603_7c_earthbend_watcher_expires_when_the_land_returns_to_hand</code></td>
-      <td><code>cr_603_triggers.rs</code></td>
-      <td>Unsummon bounces the Forest, consuming the watcher without firing; replaying the land and moving it to the graveyard leaves the stack empty.</td>
-    </tr>
-    <tr>
-      <td><code>cr_603_7c_earthbend_returns_land_that_lost_its_abilities</code></td>
-      <td><code>cr_603_triggers.rs</code></td>
-      <td>Honest Work strips abilities and counters (turning the Forest into a Humble Merchant); the delayed trigger lives independently of the permanent's abilities and returns the Forest tapped after Lightning Bolt kills it.</td>
+      <td><code>printed_abilities(id)</code></td>
+      <td><code>conformance/coverage.rs</code></td>
+      <td>Single source of printed ability slots and <code>AbilityRating</code>s (<code>Resolution</code>, <code>Application</code>, <code>Listed</code>) shared by both the sweep's wanted-set builder and the report's <code>card_row</code> emitter.</td>
     </tr>
   </tbody>
 </table>
 
-<h3>Code changes</h3>
+<h3>Code hunks</h3>
 
-<lf-diff path="managym/src/flow/effects.rs" lines="129-135">
-  <lf-note line="132">Only edit under <code>managym/src/</code>: corrects the doc comment from CR 702.182a to CR 701.66a (earthbend keyword action). Zero runtime impact.</lf-note>
+<lf-diff path="managym/src/conformance/bounded.rs" lines="34-109">
+  <lf-note line="39">Optional schema-v3 addition on <code>Start</code>; omitted when empty so existing v3 receipts deserialize unchanged.</lf-note>
+  <lf-note line="84">Second <code>edit_game_state</code> batch resolves placed permanents by <code>(controller, name)</code> so counters work on permanents placed in <code>Start.edits</code> without changing <code>GameStateEdit</code>.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/tests/support/play.rs" lines="559-574">
-  <lf-note line="562">Shared fixture used by all six regressions: casts Badgermole Cub, targets the Forest with its earthbend trigger, settles, and asserts animation plus one delayed trigger.</lf-note>
+<lf-diff path="managym/src/conformance/bounded.rs" lines="341-372">
+  <lf-note line="342">Always loops up to <code>case.max_commands</code>; during replay, <code>tape.get(step)</code> exits <em>after</em> the pre-action checks at lines 350&ndash;355 so stuck-game receipts reproduce (Pass 5 concept-review fix).</lf-note>
+  <lf-note line="365"><code>Choose</code> returns <code>Option&lt;usize&gt;</code>; <code>None</code> lets follow-up games stop as soon as every wanted ability resolves.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/tests/rules/cr_400_identity.rs" lines="19-128">
-  <lf-note line="42">Checks the exact exile <code>ObjectId</code> via <code>zones.zone_of(exile)</code> rather than the card-following test helper <code>zone_of</code>.</lf-note>
-  <lf-note line="68">Forks the scenario at the exact decision where both Banisher Priest's exile link and earthbend's pending return reference the same exiled appearance.</lf-note>
-  <lf-note line="120">Isolates CR 400.7e in the same zone: two moves later the physical card is back in the graveyard, but <code>later_graveyard != graveyard</code>.</lf-note>
+<lf-diff path="managym/src/flow/ability_coverage.rs" lines="156-229">
+  <lf-note line="158">Shared by both automatic mana attribution in <code>flow/mana.rs</code> and <code>TapForMana</code> offer matching here.</lf-note>
+  <lf-note line="181">Calls the exact same <code>spell_key</code>, <code>coverage_activation</code>, and <code>coverage_fixed_mana</code> functions as the sink so selector preference and resolution counts cannot drift.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/tests/rules/cr_603_triggers.rs" lines="21-110">
-  <lf-note line="32">Pins the CR 700.4 rule confirmed during Pass 2: losing the creature type does not prevent a permanent from dying when moved from battlefield to graveyard.</lf-note>
-  <lf-note line="61">Confirms Unsummon consumes the delayed trigger on departure to hand; replaying the land creates a fresh unwatched permanent.</lf-note>
-  <lf-note line="95">Honest Work removes abilities and counters from the permanent, confirming the delayed watcher is independent of the land's abilities.</lf-note>
+<lf-diff path="managym/src/flow/mana.rs" lines="5871-5888">
+  <lf-note line="5872">The only edit to engine gameplay code: strictly inside <code>if self.ability_coverage.is_some()</code>, which is <code>None</code> during play, search, training, and benchmarks.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/tests/rules/cr_608_resolution.rs" lines="385-395">
-  <lf-note old-line="394">Retires the last <code>#[ignore]</code>d audit probe under <code>managym/tests/rules/</code>, replaced by the six active tests above.</lf-note>
+<lf-diff path="managym/src/conformance/coverage.rs" lines="1488-1579">
+  <lf-note line="1496">Builds the card's wanted set across front, back, and meld faces from the same <code>printed_abilities</code> helper that emits report rows.</lf-note>
+  <lf-note line="1509">Plays the full first game (<code>origin = None</code>, <code>max_commands</code>) followed by at most one <code>max_commands / 2</code> game per needed origin (<code>Battlefield</code>, <code>Graveyard</code>, <code>Hand</code>) with fixed FNV-1a salts.</lf-note>
+  <lf-note line="1561">Keeps strict card-ownership filtering (<code>pack.card_of_face(ability.0) == id</code> plus <code>MeldResult</code>) so scoped <code>--sets</code> and <code>--cards</code> runs match <code>--sets all</code> row for row.</lf-note>
 </lf-diff>
 
 <h2>Engine performance &amp; Engine Budget</h2>
 
 <ul>
-  <li><strong>Hot-path and allocation impact:</strong> None. The only diff in <code>managym/src/</code> is a single doc comment line in <code>managym/src/flow/effects.rs</code>. Compiled release code, struct sizes, cache revisions, and serialized state layouts are identical to <code>main</code> (<code>617131ca72</code>).</li>
-  <li><strong>Replay digests:</strong> All 14 frozen semantic replay digests and the frozen-case inventory passed locally with no baseline changes.</li>
-  <li><strong>CI Engine Budget status:</strong> Deferred to CI/deliver. On <a href="https://github.com/loopflowstudio/manabot/pull/796">PR #796</a> (<code>43ae86a4a8</code>), <code>Engine Budget</code> and <code>Rust Tests</code> are still running in CI at the time of this review (<code>Semantic Kernel Conformance</code>, <code>Python Unit Tests</code>, <code>Clean-machine Play</code>, and <code>Academy Integration</code> have passed). Because release code is unchanged, zero throughput regression or digest shift is expected; the <code>deliver</code>/<code>land</code> gate will observe the completed CI numbers.</li>
+  <li><strong>Hot-path and allocation impact:</strong> None on normal engine execution, search, <code>bench_steps</code>, or <code>bench_search</code>. Four of the five touched files live exclusively in <code>conformance/</code>, <code>flow/ability_coverage.rs</code>, or <code>README.md</code>. The sole edit in <code>managym/src/flow/mana.rs</code> is inside <code>if self.ability_coverage.is_some()</code>, which is always <code>None</code> outside the coverage sweep (and omitted on search clones). No struct layouts (<code>Game</code>, <code>GameState</code>, <code>Permanent</code>), cache revisions, observation tensors, or replay digests changed.</li>
+  <li><strong>Nightly sweep runtime &amp; memory:</strong> Debug full sweep on M4 Max completed 1,843 cards / 245,005 commands in <strong>77.9 s wall</strong> (77.19 s reported <code>elapsed_ms</code>) with <strong>51.7 MiB peak RSS</strong> &mdash; faster than the #785 baseline's 95.7 s (213,057 commands) because early-stopping follow-ups and tighter priority choices avoid long idle turns. Second-seed QA (<code>--seed 7</code>) finished in 97.4 s, 54 MB RSS, 2,135/2,330 (91.6%). Both are far inside the 60-minute <code>ubuntu-latest</code> nightly budget (Linux wall time itself runs in CI/nightly).</li>
+  <li><strong>CI Engine Budget status:</strong> Deferred to CI / <code>land</code>. On <a href="https://github.com/loopflowstudio/manabot/pull/798">PR #798</a> (<code>8b3ed92411</code>), <code>Engine Budget</code> is still running at review time (building reference benchmarks in CI). <code>Semantic Kernel Conformance</code>, <code>Clean-machine Play</code>, <code>Python Unit Tests</code>, and <code>Integration (experiment)</code> have already passed with zero failures. Because no hot-path or rules-execution code changed, zero throughput regression and zero digest shift are expected; the <code>land</code> gate will observe the completed CI numbers.</li>
 </ul>
 
 <h2>Trade-offs &amp; security</h2>
 
 <ul>
-  <li><strong>Keep <code>to_zone == ZoneType::Graveyard</code> without a creature-type gate.</strong> Pass 1 of concept review initially suggested gating on <code>lki.was_creature()</code>, but Pass 2 verified CR 700.4 ("dies" means put into a graveyard from the battlefield regardless of types) against Imprisoned in the Moon + Meteor Sword and left <code>zones.rs</code> untouched.</li>
-  <li><strong>Test organization and direct zone moves.</strong> The six cases stay split across <code>cr_400_identity.rs</code> (appearance identity and competing returns) and <code>cr_603_triggers.rs</code> (watcher lifecycle across characteristic changes and bounce). Direct <code>move_object</code> is used only for the same-graveyard round trip and killing the replayed plain Forest after Unsummon; every other interaction uses real card casts and activations.</li>
-  <li><strong>Leave CR 701.66a borrowed-land controller out of this PR.</strong> Changing <code>under: Some(PlayerSelector::Owner)</code> to the earthbend controller modifies serialized <code>DelayedTrigger</code> bytes in every earthbend game and requires separate conformance and Engine Budget re-recording. Keeping this PR test-only avoids entangling a digest shift with the incarnation-tracking audit closure.</li>
-  <li><strong>Security:</strong> No security-relevant surface is touched (rules tests and one doc comment; no serialization, network, credential, or untrusted input paths). <code>lf security-review</code> is not needed.</li>
+  <li><strong>Every receipt replays its <code>action_tape</code> (including <code>fuzz</code>).</strong> Chosen during concept review over serializing a <code>ChoicePolicy</code> or keeping <code>fuzz</code> on <code>choice_seed</code> regeneration. Keeps schema v3 clean and prevents coverage receipts from drifting when selector heuristics change; the trade-off is that <code>fuzz</code> replay no longer re-verifies that the uniform RNG stream regenerates the same actions (already covered by the sweep/fuzz determinism tests). Reversible without a schema bump because <code>choice_seed</code> is still recorded.</li>
+  <li><strong>Three origins instead of seven named scenarios.</strong> Battlefield needs (counters, life floor, sacrifice fodder, tapped blockers, meld partner) compose into a single <code>Battlefield</code> start so each card runs at most 4 games instead of 8.</li>
+  <li><strong><code>Start.post_counters</code> on internal <code>Start</code> instead of extending <code>GameStateEdit</code>.</strong> Avoids widening the published Python/protocol <code>GameStateEdit</code> surface and keeps <code>tests/public_api.json</code> untouched, at the cost of resolving post-placement counters by <code>(player, name)</code> in a second batch.</li>
+  <li><strong><code>max_commands / 2</code> follow-up cap and full first game.</strong> Keeps base fuzzing depth unchanged at 128 commands and preserves <code>--max-commands 1</code> smoke/watchdog tests (zero follow-ups).</li>
+  <li><strong>Intentional accounting change:</strong> In coverage reports and CLI output, <code>cases</code> still counts completed front-face cards (1,843), while <code>commands</code> now sums steps across first games and follow-ups (245,005 vs. 213,057 baseline).</li>
+  <li><strong>Preserved rules and ratings:</strong> Neither <code>AbilityRating</code> rules nor <code>invariants::check</code> were relaxed. Back faces enter via their legal front-face routes (e.g., <code>Esper Origins</code> via Flashback from graveyard; Auras like <code>Radiant Grace</code> cast from hand to choose a host), and Sagas start one lore counter below their earliest missing chapter.</li>
+  <li><strong>Security:</strong> Offline deterministic game fuzzing with no auth, secrets, network I/O, or untrusted external input. <code>lf security-review</code> is not needed.</li>
 </ul>
 
 <h2>Outside findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Return earthbent lands under their earthbend controller (CR 701.66a)" recommendation="File Task">
-  <p><strong>Filed as Task <code data-no-check>0e5eac</code> in wave <code>engine</code></strong> (saved locally; Linear sync pending via <code>lf task sync 0e5eac</code>). <code>Effect::Earthbend</code> in <code>managym/src/flow/resolution.rs:4227</code> builds its delayed return with <code>under: Some(PlayerSelector::Owner)</code>, whereas CR 701.66a returns the land tapped "under your control". That diverges whenever a player earthbends a land they control but do not own. Left out of MTG-228 because changing the delayed trigger payload moves serialized state digests across all earthbend games and needs its own conformance and Engine Budget review.</p>
+<lf-component name="decision" id="f1" title="1. A panic inside the coverage selector produces a non-reproducible receipt" recommendation="Drop">
+  <p><code>choose</code> runs inside the same <code>catch_unwind</code> as engine stepping in <code>bounded.rs</code>, so a future selector panic would be recorded as a card failure whose receipt reports &ldquo;no longer reproduces&rdquo; on replay (since replay never runs the selector). Zero occurrences across five full sweeps (seeds 24301 and 7), and replay honestly confirms the engine itself did not fail. Distinctly labeling selector panics (~10 lines) is not worth reopening the verified diff.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Two ways to reference a watched object in delayed triggers" recommendation="Drop">
-  <p><strong>Dropped.</strong> Earthbend sets the land as the delayed trigger's <code>source_identity</code> so <code>ObjectSelector::This</code> walks <code>departure_arrivals</code>, whereas <code>CreateDelayedTrigger</code> stores its subject in <code>remembered</code> (live objects only). No implemented card needs a death-return via <code>remembered</code>, and unifying the two changes serialized trigger bytes with no rules benefit.</p>
+<lf-component name="decision" id="f2" title="2. Three places read printed triggers for what a wanted ability needs" recommendation="Drop">
+  <p><code>followup_origin</code>, <code>start_for</code>, and <code>choose</code> in <code>conformance/coverage.rs</code> each inspect printed triggers through shared event predicates (<code>fodder_event</code>, <code>targeted_by</code>, <code>discard_this</code>, <code>defending_event</code>). A single precomputed struct would not remove the per-decision reads in <code>choose</code> because the wanted set shrinks mid-game as keys resolve, and runtime cost is negligible (77.9 s for 245,005 commands).</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Creature-only dies check on DelayedTriggerEvent::Leaves" recommendation="Drop">
-  <p><strong>Dropped (withdrawn in concept review).</strong> CR 700.4 defines "dies" by moving from the battlefield to the graveyard without a creature-type requirement. Both earthbend and <code>DelayedEvent::Dies</code> ("when that creature dies this turn") watch a specific permanent and correctly stay type-agnostic.</p>
+<lf-component name="decision" id="f3" title="3. Direct offer-to-key agreement test covers TapForMana only" recommendation="Drop">
+  <p><code>coverage_prefers_a_printed_mana_offer_and_counts_the_same_slot</code> directly checks that picking the preferred <code>TapForMana</code> offer increments <code>counts[&amp;key].stacked</code> for Sol Ring. Casts and activations share <code>spell_key</code> and <code>coverage_activation</code> with the sink and are exercised indirectly by the 11 origin witnesses asserting <code>resolved &gt; 0</code>; only the cast-face lookup (<code>pack.spell_printing</code> vs. <code>spell.source_definition_id</code>) is separate.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. Single-seed selector churn across heuristic edits" recommendation="Drop">
+  <p>Within one sweep, follow-ups only add resolutions. Across heuristic changes, single-seed play can trade rows: Pass 3 gained 98 resolutions over Pass 2 while losing 9 (and 3 application counts). QA confirmed a second seed (<code>--seed 7</code>) holds the same 91.6% rate (2,135/2,330). No code change needed; read nightly trend deltas with single-seed churn in mind.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Remaining 194 never_reached rows (VOW 86.6%) and 2 cap-window stacks" recommendation="Drop">
+  <p>Both aggregate scopes clear the 90% target (91.6% all, 91.7% five-set Standard) with zero failures. The remaining 194 <code>never_reached</code> rows are long-tail: 131 triggered (e.g., another Shrine entering for <code>Crescent Island Temple</code>, multi-permanent control changes for <code>Agent of Treachery</code>, host dying with an Aura for <code>Angelic Destiny</code>), 41 activated (e.g., 10 untapped Elves for <code>Lathril</code>, same-name legendary discard for <code>Key to the Side Door</code>), 9 static grants unused by their recipient (<code>Kiora</code>, <code>Catlike Curiosity</code>, <code>Honest Work</code>), and 13 spell/inset rows (including <code>Radiant Restraints</code>, whose Aura back face enters only via transform and has no cast route). The 2 <code>stacked_never_resolved</code> rows at seed 24301 (<code>Kaito</code> ultimate, <code>Koth</code> Plains trigger) and 5 different ones at seed 7 all resolve at <code>--max-commands 192</code> (window cap, not engine bugs). Dropped here; use the button below only if you want a follow-up Task to push past 95% or close VOW above 90%.</p>
+  <button data-lf='{"kind":"task.create","title":"Close remaining ability coverage sweep gaps (VOW and long-tail triggers/activations)","wave":"coverage"}'>File follow-up Task in coverage</button>
 </lf-component>
