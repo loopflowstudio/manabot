@@ -369,7 +369,6 @@ fn the_fire_crystal() -> CardDefinition {
             supertypes: vec!["Legendary".into()],
             statics: vec![
                 StaticAbility::SpellsCostLess(SpellCostReduction {
-                    first_on_own_turn: false,
                     predicate: CardPredicate {
                         colors_any: vec![Color::Red],
                         ..Default::default()

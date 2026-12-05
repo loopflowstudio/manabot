@@ -22,7 +22,7 @@ use crate::{
     state::{
         ability::{DayNight, LibraryEnd},
         card::{CardDefId, Keyword, PrintedCharacteristics, StaticAbility},
-        effect::{Affected, ContinuousEffect, CopyException, EffectDuration, Modification},
+        effect::{Affected, ContinuousEffect, CopyException, EffectDuration},
         game_object::{
             CardId, Object, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId, Target,
             TransformingFaces,
@@ -1372,26 +1372,30 @@ impl Game {
             }
             entry.show_battlefield_face(&mut self.state[object_id]);
             let prepared = entry.prepared;
-            let type_grant = entry.type_grant;
+            let entry_modifications = entry.entry_modifications.take();
             entry.spell = entry.spell.or_else(|| cast.map(std::sync::Arc::new));
             let permanent_id =
                 self.install_permanent(object_id, holder, entry, self.state.turn.turn_number, true);
-            if let Some(grant) = type_grant {
-                // CR 611.2e: install the record before any entry observers run.
-                self.push_effects([ContinuousEffect {
-                    timestamp: self.live_permanent(permanent_id).timestamp,
-                    source: grant.source,
-                    controller: grant.controller,
-                    affected: Affected::Object(object_id),
-                    modification: Modification::AddTypes(vec![grant.card_type]),
-                    duration: EffectDuration::Indefinite,
-                    source_object: None,
-                }]);
+            let printed_land = self.state[object_id].types.is_land();
+            let is_land = entry_modifications
+                .as_ref()
+                .map_or(printed_land, |entry| entry.is_land(printed_land));
+            if let Some(entry) = entry_modifications {
+                // CR 611.2e: install the records before any entry observers run.
+                let timestamp = self.live_permanent(permanent_id).timestamp;
+                self.push_effects(entry.modifications.iter().map(|modification| {
+                    ContinuousEffect {
+                        timestamp,
+                        source: entry.source,
+                        controller: entry.controller,
+                        affected: Affected::Object(object_id),
+                        modification: modification.clone(),
+                        duration: EffectDuration::Indefinite,
+                        source_object: None,
+                    }
+                }));
             }
-            if self.state[object_id].types.is_land()
-                || type_grant
-                    .is_some_and(|grant| grant.card_type == crate::state::card::CardType::Land)
-            {
+            if is_land {
                 self.state.turn_history_mut(holder).land_entered = true;
             }
             if prepared {

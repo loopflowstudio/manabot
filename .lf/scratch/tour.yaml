@@ -1,37 +1,37 @@
-at: 3418811b0d01a8df1b0205db2042dbd59248b20b
+at: db2cebc3e9b380f6f295c1749ef35255aaeac271
 first:
-  - path: manabot/policy/README.md
-    why: Worked example with a win and a cut
-  - path: docs/training-loop.md
-    why: Use frozen targets in a training loop
-  - path: manabot/model/training.md
-    why: Learner credit ownership and trajectory boundaries
-  - path: manabot/policy/returns.py
-    why: TrajectoryBoundaries type and backward-wave estimators
-  - path: manabot/training/rollout/collection.py
-    why: Map both layouts into decision order
-  - path: manabot/training/updates/targets.py
-    why: Freeze targets, skip empty bootstrap, score siblings
-  - path: manabot/training/updates/bootstrap.py
-    why: Predict cut values in bounded chunks
-  - path: manabot/training/updates/selection.py
-    why: Group decisions by distance to terminal
-  - path: manabot/training/updates/damped_policy.py
-    why: Pass shared boundaries to diagnostics and metrics
-  - path: manabot/training/updates/ppo.py
-  - path: manabot/backends/torch/rl.py
-    why: Column-wise estimators for standalone loops
-  - path: manabot/eval/credit_assignment_probe.py
-    why: Reuse boundaries for offline credit analysis
-  - path: scripts/credit_assignment_probe.py
-  - path: tests/training/test_returns.py
-    why: Compare each return with the row-by-row recursion
-  - path: tests/training/test_snapshot_rollouts.py
-    why: Check sibling outcomes and skipped bootstrap forwards
-  - path: tests/training/test_trajectory_boundaries.py
-    why: Check credit and optimizer order across collection modes
-  - path: tests/training/test_rollout_transport.py
-    why: Preserve credit through packing and worker concatenation
-  - path: tests/eval/test_credit_assignment_probe.py
-    why: Exercise CreditRows with TrajectoryBoundaries
-hide: []
+  - path: docs/engine.md
+    why: How a casting permission sets payment
+  - path: managym/cards/src/hob.rs
+    why: The 32 cards and the rules they compose
+  - path: managym/state/src/ability.rs
+    why: Target groups, entry modifications, and linked abilities
+  - path: managym/state/src/card.rs
+    why: Gift costs, inherited abilities, and trigger doubling
+  - path: managym/state/src/permission.rs
+    why: Life-for-mana-value alternative casting cost
+  - path: managym/src/flow/cast_permission.rs
+    why: Price the face chosen for casting
+  - path: managym/src/flow/resolution.rs
+    why: Resolve exchanges, attachments, and conditional counterspell exile
+  - path: managym/src/flow/layers.rs
+    why: Apply hone counters and inherit donor abilities
+  - path: managym/src/flow/stabilization.rs
+    why: Release links when an acquired set disappears
+  - path: managym/src/flow/identity.rs
+    why: Capture layered characteristics as a permanent leaves
+  - path: managym/src/flow/triggers.rs
+    why: Double triggers and share their captured source
+  - path: managym/cards/tests/cards/hob.rs
+    why: Exercise the cards through player decisions
+  - path: managym/src/flow/target_authority_tests.rs
+    why: Fork trigger placement after a source reenters
+  - path: managym/examples/bench_states/hob.rs
+    why: Construct the six measured positions
+  - path: .lf/scratch/plan.md
+    why: Check behavior, handoff results, and measured search costs
+hide:
+  - path: managym/academy/fixtures/
+    why: Regenerated opening positions use the expanded catalog
+  - path: managym/tests/fixtures/scryfall_cards.json
+    why: Appended Scryfall printing rows for the 32 cards

@@ -332,7 +332,6 @@ fn heartless_summoning() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             statics: vec![
                 StaticAbility::SpellsCostLess(SpellCostReduction {
-                    first_on_own_turn: false,
                     predicate: CardPredicate::creature(),
                     condition: Condition::Always,
                     generic: 2.into(),

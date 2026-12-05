@@ -1710,6 +1710,8 @@ pub struct PyCastPermission {
     #[pyo3(get)]
     pub play_lands: bool,
     #[pyo3(get)]
+    pub pay_life: bool,
+    #[pyo3(get)]
     pub condition: Option<String>,
 }
 
@@ -1733,6 +1735,7 @@ impl From<CastPermissionData> for PyCastPermission {
             prepared: value.prepared,
             face_down: value.face_down,
             play_lands: value.play_lands,
+            pay_life: value.pay_life,
             condition: value.condition,
         }
     }

@@ -1,193 +1,127 @@
-<h1>MTG-731 concept review (built, after cleanup): the concepts line up; two choices wait for a person</h1>
+<h1>MTG-707 concept review: HOB 4 as built</h1>
 
-<p><strong>Area taken.</strong> How the learner knows where each seat's trajectory finishes and what it finishes
-with: from a collected <code>RolloutBatch</code> through bootstrap prediction, GAE, loss/draw/win returns, credit
-clocks, terminal-distance diagnostics, snapshot sibling credit and the offline credit probe. Reviewed as built at
-<code>ecb1b3e6cc</code> against its base <code>879aee0a37</code>. The use it serves: one person adding a credit
-clock, return estimator or trajectory diagnostic to the Torch learner, and one person writing their own loop from
-<code>docs/training-loop.md</code>.</p>
+<p><strong>Area taken.</strong> The whole Task against its base (<code>196824659b</code>, synced to
+<code>31a2adc5c3</code>): 32 Hobbit cards and the twelve shared mechanisms under them
+(<code>M1</code>–<code>M12</code>), followed from card definitions through <code>managym/state</code>
+rules types, targeting, triggers, layers and the cast-permission view that policy, LLM text and Academy read.
+The use: a card author composes HOB-style cards from native verbs, and self-play and Academy players cast
+Adventures, flashback spells and exiled cards, promise gifts and equip. This is the second pass, rewritten at <code>02d1c64202</code> after slice 7;
+the first pass is in <code>2223ea31d2</code>.</p>
 
-<p><strong>Verdict.</strong> All four review targets hold. Pass 4 (<code>084ed8652b</code>) removed the three
-leftovers the last review named and added no concept. A contributor meets one type,
-<code>TrajectoryBoundaries</code>, one reader, <code>trajectory_boundaries(batch)</code>, and estimators with one
-calling convention. Nothing new is asked of this Task. What remains is one mismatch that needs a person (sibling
-credit reads one trajectory from two records), one rounding choice, and one deferred Task.</p>
+<p><strong>Verdict.</strong> The concepts line up. Slice 7 (<code>93a53cb30a</code>) fixed both
+this-Task findings from the previous pass: the four within-clause target booleans are one
+<code>TargetsTogether</code> enum with one checker, and trigger doubling reads its scope through the shared
+static-scope matcher. All three review targets hold. The one remaining mismatch, the cast-permission view's
+cost booleans (finding 3), is a separate outcome that needs a person's approval for a published-surface change.
+Nothing more to fix on this Task.</p>
 
 <h2>Review targets</h2>
-
 <table>
 <thead><tr><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
 <tbody>
-<tr><td>1. <code>bootstrap_predictions</code> has no empty-<code>next_done</code> branch and no
-<code>value_kind</code> width lookup; the learning rule owns the empty width</td><td><strong>Yes</strong></td>
-<td><code>bootstrap.py</code> is the chunk loop only. <code>compute_batch_targets</code> derives
-<code>width</code> from the learning rule, calls the function only when <code>boundaries.cuts.any()</code>, and
-otherwise builds <code>torch.empty((0, width))</code>. Its one production caller and the one test caller
-(<code>test_memory_execution_rows.py</code>) both pass cut batches.</td></tr>
-<tr><td>2. In <code>returns.py</code> and <code>credit_assignment_probe.py</code>, <code>boundaries</code> names only
-a <code>TrajectoryBoundaries</code></td><td><strong>Yes</strong></td>
-<td>Every <code>boundaries</code> in both files is the record. <code>counter_decay(lam, counter, last, dtype)</code>,
-the local <code>terminals</code> in <code>categorical_lambda_returns</code>, and
-<code>round_positions(readings, last)</code> name the mask they receive.</td></tr>
-<tr><td>3. <code>docs/training-loop.md</code> describes <code>rl.transition_gae</code> by <code>ends</code>
-only</td><td><strong>Yes</strong></td>
-<td>The row ends at "read only where a column's last row is not an end". No <code>of_columns</code> anywhere under
-<code>docs/</code>.</td></tr>
-<tr><td>4. Earlier targets: no admission/bootstrap boundaries, no unions, packed targets bit-identical, public API
-snapshot unchanged</td><td><strong>Yes</strong></td>
-<td>Both greps are empty. <code>tests/public_api.json</code> has no diff against the base and
-<code>scripts/public_api.py check</code> prints "public API matches". Bit-identity is the plan's recorded pass 3
-paired comparison; pass 4 renamed parameters and deleted an unreachable branch, so I did not rerun it.</td></tr>
+<tr><td>One <code>together: Option&lt;TargetsTogether&gt;</code>, one checker for announcement, partner pruning and resolution</td><td>yes</td><td><code>git grep</code> for the four old names finds only <code>token_renames.rs</code>. <code>Game::targets_hold_together</code> is called from <code>triggers.rs:603</code> (announcement, which partner pruning in <code>play.rs:2981</code> reuses through <code>can_add_clause_target</code>) and <code>resolution.rs:1533</code>. Pinned pilot passes on the rebuilt extension (it was left to CI in slice 7).</td></tr>
+<tr><td>No <code>unreachable!</code> or per-scope match in <code>additional_trigger_times</code>; <code>OtherYouControl</code> doubles another creature's trigger, not its own</td><td>yes</td><td>It calls <code>matches_static_scope</code> with a predicate closure that reads live state or LKI; <code>target_authority_tests::other_you_control_doubles_another_permanents_trigger_not_its_own</code> exists. The <code>Attached</code> arm now finds a host that just left through LKI, which is correct for CR 603.10a and shared with every other static.</td></tr>
+<tr><td>Gollum's ETB fizzles when its only target leaves</td><td>yes</td><td><code>hob::gollum_the_abandoned_enter_trigger_fizzles_when_its_target_leaves</code>.</td></tr>
 </tbody>
 </table>
 
-<h2>Do the concepts line up?</h2>
-
+<h2>Concepts people work with vs. the code</h2>
 <table>
-<thead><tr><th>What a person knows</th><th>Code at HEAD</th><th>Match</th></tr></thead>
+<thead><tr><th>What a person knows</th><th>Code concept</th><th>Lines up</th><th>Note</th></tr></thead>
 <tbody>
-<tr>
-  <td>A seat's trajectory finishes at a game end (outcome known) or at a cut (frozen viewer prediction)</td>
-  <td><code>TrajectoryBoundaries(terminals, bootstrap_indexes)</code>; invariants checked at construction</td>
-  <td><strong>Yes</strong></td>
-</tr>
-<tr>
-  <td>"These are this rollout's credit facts", worked out once</td>
-  <td><code>BatchTargets.boundaries</code>, beside the batch it was read from</td>
-  <td><strong>Yes</strong></td>
-</tr>
-<tr>
-  <td>Calling a return estimator</td>
-  <td>Host estimators take <code>boundaries</code>; the documented Torch wrappers take <code>ends</code></td>
-  <td><strong>Yes</strong></td>
-</tr>
-<tr>
-  <td>A cut row's loss/draw/win target is the frozen prediction</td>
-  <td><code>targets[boundaries.cuts] = …</code> for every layout</td>
-  <td><strong>Yes</strong> (question 2 is whether to keep the rounding change)</td>
-</tr>
-<tr>
-  <td>"No cuts, so no critic forward on frozen observations"</td>
-  <td>Decided once, in <code>compute_batch_targets</code>, which also owns the empty width</td>
-  <td><strong>Yes</strong> (was no)</td>
-</tr>
-<tr>
-  <td>"Terminal", "cut", "last row", and the record holding them</td>
-  <td><code>terminals</code>, <code>cuts</code>, <code>last</code>; <code>boundaries</code> is always the record</td>
-  <td><strong>Yes</strong> (was no)</td>
-</tr>
-<tr>
-  <td>Trajectory diagnostics in a hand-written loop</td>
-  <td><code>selection_diagnostics(…, boundaries, …)</code>; the doc gives both ways to get one:
-  <code>targets.boundaries</code> or <code>trajectory_boundaries(batch)</code></td>
-  <td><strong>Yes</strong> (note 1)</td>
-</tr>
-<tr>
-  <td>Snapshot siblings share a root; each sibling's path finishes somewhere</td>
-  <td><code>TrajectorySpan</code> for start, seat and snapshot ID; <code>boundaries</code> for the endpoint and cut
-  index of the same span</td>
-  <td><strong>No.</strong> One loop, two sources (finding 1, needs a person)</td>
-</tr>
-<tr>
-  <td>Reading a batch's cuts from outside the learner</td>
-  <td>Published <code>RolloutBatch.bootstrap_indexes()</code> / <code>segment_ends()</code> return <code>None</code>
-  without explicit spans</td>
-  <td><strong>No</strong>, and not this work (finding 2)</td>
-</tr>
+<tr><td>Adventure: cast the spell, then cast the creature from exile</td><td><code>InsetSpell::Adventure</code>, <code>PlayGrant</code> (on-adventure)</td><td>yes</td><td>Unchanged; four HOB Adventures compose it.</td></tr>
+<tr><td>Flashback, "if cast from a graveyard"</td><td><code>StaticAbility::Flashback</code>, <code>Condition::CastFrom</code></td><td>yes</td><td><code>hob_flashback_spell</code> names the frame three cards share.</td></tr>
+<tr><td>Gift a Treasure, "if the gift was promised"</td><td><code>AdditionalCost::Gift(GiftKind)</code>, <code>CastOption::Gift</code> on <code>KickerChoice</code></td><td>yes</td><td>One optional-cost choice, named by its <code>CastOption</code>; gift delivered before the spell's effects.</td></tr>
+<tr><td>"Players can't cast spells this turn"</td><td><code>Modification::CantCast</code> → <code>CastProhibition</code></td><td>yes</td><td>Static <code>CantCast</code> and the turn-long record feed one prohibition check (<code>source</code> now optional).</td></tr>
+<tr><td>Pay life equal to mana value instead</td><td><code>PlayCost::PayLifeManaValue</code></td><td>yes</td><td>One cost variant priced by <code>PlayPermission::life_cost</code>.</td></tr>
+<tr><td>Counter it; exile it if it's a permanent spell</td><td><code>Effect::Counter { exile_if }</code>, <code>EventBinding::Countered.exiled</code></td><td>yes</td><td>Read on the stack, so an Adventure sorcery is not a permanent spell.</td></tr>
+<tr><td>Exchange control</td><td><code>Effect::ExchangeControl</code></td><td>yes</td><td>Two indefinite control records.</td></tr>
+<tr><td>Two target permanents that share a card type</td><td><code>TargetRequirement.together: Option&lt;TargetsTogether&gt;</code></td><td>yes</td><td>One enum for all four within-clause relations; clause text names each one.</td></tr>
+<tr><td>"They're Food artifacts" as they enter</td><td><code>Effect::Move.entry_modifications</code> → <code>ZoneEntry</code></td><td>yes</td><td>Replaced the one-off <code>add_type</code>.</td></tr>
+<tr><td>Return an Aura attached to a creature</td><td><code>Effect::Move.attach_to: AttachHost</code></td><td>yes</td><td>Same CR 303.4g entry gate as Aura spells.</td></tr>
+<tr><td>"You may attach", "Equipment attached this way"</td><td><code>Effect::Attach { optional }</code>, <code>attach_permanent_to → bool</code>, <code>Moved</code></td><td>yes</td><td>Already-attached does nothing (CR 701.3b).</td></tr>
+<tr><td>Hone counters</td><td><code>CounterKind::Hone</code>, <code>modifies_pt</code></td><td>yes</td><td>Layer 7c, survives ability loss.</td></tr>
+<tr><td>Flash / extra land "as long as …"</td><td><code>CastSpellsAsThoughFlash { condition }</code>, <code>ControllerHas { condition }</code></td><td>yes</td><td>Same optional-condition shape <code>StaticKeywordGrant</code> already uses.</td></tr>
+<tr><td>Can't attack</td><td><code>Restriction::CantAttack</code></td><td>yes</td><td>Badge in Academy and protocol schemas.</td></tr>
+<tr><td>"Equipped creature's triggered abilities trigger an additional time"</td><td><code>TriggersAdditionalTime(StaticScope)</code></td><td>yes</td><td>Every scope answered by <code>matches_static_scope</code>.</td></tr>
+<tr><td>Has the activated abilities of Elf cards in your graveyard</td><td><code>HasActivatedAbilitiesOf { source, predicate }</code>, <code>GrantKey.donor</code></td><td>yes</td><td>Graveyard and exiled-with share one owner; links die with the donor appearance.</td></tr>
+<tr><td>What it costs to cast this exiled card</td><td><code>CastPermissionData</code> flags <code>waterbend</code>, <code>foretold</code>, <code>pay_life</code></td><td><strong>no</strong></td><td>One enum on the rules side, booleans per variant on the view; free and fixed-mana grants have none (finding 3).</td></tr>
 </tbody>
 </table>
 
-<h2>The biggest mismatch: sibling credit reads one trajectory from two records</h2>
+<h2>Biggest mismatch: resolved here — how targets in one clause relate</h2>
 
-<p>Unchanged since the last review, and held open on purpose: the plan keeps the built split because the Task
-direction names sibling credit as a consumer of the single representation. <code>replace_root_targets</code> walks
-root spans. Each span already says where it stops and which frozen observation it cuts to, and
-<code>validate_rollout_metadata</code> guarantees that agrees with <code>dones</code>. The branch looks the same two
-facts up through the dense arrays, with a hard-coded column <code>0</code>.</p>
+<p>The previous pass called this the biggest mismatch: "two target permanents that share a card type"
+was a fourth single-card boolean beside three others, each checked in turn by three readers. It is now
+one type, and the three readers call one function that reads each target live or, if it has left, as it
+last existed on the battlefield.</p>
 
-<lf-diff path="manabot/training/updates/targets.py" lines="113-146"></lf-diff>
+<lf-diff path="managym/state/src/ability.rs" lines="3657-3690"></lf-diff>
 
 <lf-component name="before-after">
-<slot name="before">
-<p><strong>Built</strong></p>
-<pre><code>def replace_root_targets(groups, boundaries, rewards, bootstrap, ...):
-    for span in roots:
-        end = boundaries.last_step[span.start, 0]
-        index = boundaries.bootstrap_indexes[end, 0]
-        if index &lt; 0: ...
-        path = rewards[span.start : end + 1, 0]</code></pre>
-<p>No branch was deleted; a parameter and two lookups were added. Roots, seat and snapshot ID still come from
-spans, and <code>grouped_roots</code> still requires explicit spans.</p>
-</slot>
-<slot name="after">
-<p><strong>Proposed</strong></p>
-<pre><code>def replace_root_targets(groups, rewards, bootstrap, ...):
-    for span in roots:
-        index = span.bootstrap_index
-        if index is None: ...
-        path = rewards[span.start : span.stop, 0]</code></pre>
-<p>The base's code. Sibling credit is a per-trajectory rule over the per-trajectory record. The dense record stays
-the one representation for per-row rules: both estimators, distances, diagnostics, the probe.</p>
-</slot>
+<div slot="before"><pre>pub struct TargetRequirement {
+    pub shares_creature_type: bool,
+    pub shares_card_type: bool,
+    pub distinct_card_types: bool,
+    pub same_graveyard: bool,
+    ...
+}
+// triggers.rs, play.rs, resolution.rs each test
+// every boolean with their own helper</pre></div>
+<div slot="after"><pre>pub struct TargetRequirement {
+    pub together: Option&lt;TargetsTogether&gt;,
+    ...
+}
+// Game::targets_hold_together(together, targets)
+// serves announcement, partner pruning and
+// resolution; a failed relation at resolution
+// makes every target of the clause illegal.</pre></div>
 </lf-component>
 
-<p><strong>Tested.</strong> Normal path: a snapshot batch with two sibling roots, one terminal and one cut. Both
-versions read the same end row and the same <code>next_obs</code> index, because span validation rejects a span
-whose last row disagrees with <code>dones</code> or whose index is out of range. Likely failure: someone mutates a
-span (the fixture in <code>test_snapshot_rollouts.py</code> mutates <code>seat</code>); validation catches it before
-either version runs. Counterexample that would favor the built version: a sibling rule over a batch with no spans.
-None exists; <code>grouped_roots</code> raises without them.</p>
-
-<p><strong>Collision to flag.</strong> Restoring the span reads is smaller and reads from one source, and it steps
-back from a clause of the Task's stated direction. The two versions compute identical targets, so nothing is lost
-by shipping the built form and deciding afterwards. This is question 1.</p>
+<p>Trigger doubling no longer matches scopes itself:</p>
+<lf-diff path="managym/src/flow/triggers.rs" lines="2073-2103"></lf-diff>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Sibling credit: read the span, or keep the split" recommendation="Fix here">
-<p>Recommended: restore the span reads and drop the <code>boundaries</code> parameter; remove "snapshot sibling
-returns" from the list in <code>manabot/policy/README.md</code> and "sibling credit" from
-<code>manabot/model/training.md</code>. Passed over: keeping the split (what is built; harmless, about ten lines
-larger, two sources) and moving sibling credit wholly onto boundaries (needs a seat and snapshot check that does not
-come from spans, for no caller). It needs a person because it narrows the Task's direction; headless passes have
-kept the fence. Reversible after shipping: no published name or stored format is involved.</p>
+<lf-component name="decision" id="f1" title="1. Within-clause target booleans folded into one enum" recommendation="Drop">
+<p>Done in slice 7; kept here so the numbering matches the plan. Program tokens moved as a compatible
+rename (<code>shares_creature_type → together</code>; the other two retired), and the pinned pilot passes.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Published bootstrap_indexes() and segment_ends() still leak the layout" recommendation="File Task">
-<lf-file path="manabot/training/rollout/collection.py" lines="546-560"></lf-file>
-<p>Unchanged and already in the plan's deferred list. Both return <code>None</code> for a batch without explicit
-spans. After this branch <code>segment_ends()</code> has no caller in the repository and
-<code>bootstrap_indexes()</code> has one, <code>trajectory_boundaries</code>. Separate outcome for the
-<code>0.4.0</code> cut: publish one batch-level reader and deprecate the two methods. It waits because it adds a
-published name, which needs a public API recording a person has not approved for this Task.</p>
+<lf-component name="decision" id="f2" title="2. Trigger doubling reads its scope through the shared static-scope matcher" recommendation="Drop">
+<p>Done in slice 7, with the directed <code>OtherYouControl</code> test. Trigger doubling now ignores
+sources that are not permanents and have no battlefield LKI; no doubled trigger has such a source today.</p>
 </lf-component>
 
-<h2>Notes</h2>
-<ol>
-<li><code>selection_diagnostics</code> used to take <code>batch.dones</code>; a hand-written loop now passes a
-<code>TrajectoryBoundaries</code>. That is the one calling convention the work set out to reach, and it fixes a
-quiet error: <code>dones</code> alone measured distance across a cut as if the game continued. The doc row names
-both sources. <code>selection</code>, <code>targets</code> and <code>returns</code> are all unpublished, so no
-contract moved. When finding 2's Task publishes the batch reader, this row should point to it.</li>
-<li><code>compute_batch_targets</code> still checks <code>raw.shape[-1] != width</code> after building the empty
-tensor with that width. On the no-cut path the check is trivially true; on the cut path it is the real guard. One
-line, one place; leave it.</li>
-<li><code>BatchTargets.boundaries</code> is derived from <code>BatchTargets.batch</code> and stored. A hand-built
-<code>BatchTargets</code> could pair the wrong two; only <code>compute_batch_targets</code> constructs one.
-Speculative.</li>
-<li><code>reverse_waves</code> sorts on each of up to four estimator calls per update, about 50,000 integers on the
-host. The plan drops caching it; still right.</li>
-<li>Hot path: targets are computed on host arrays without the host → device → host round trip, and a complete-game
-update skips the critic forward on the reset observation. No new allocation scales with anything but
-<code>[T,E]</code>.</li>
-<li>The production Python diff under <code>manabot/</code> is 207 added, 216 removed.</li>
-</ol>
+<lf-component name="decision" id="f3" title="3. The cast-permission view names its cost by flag, not by PlayCost" recommendation="File Task">
+<p><code>CastPermissionData</code> mirrors <code>PlayCost</code> with one boolean per variant someone
+needed (<code>waterbend</code>, <code>foretold</code>, now <code>pay_life</code>). Variants with no
+boolean are invisible on the permission row: Thranduil's Decree's
+<code>WithoutPayingManaCost</code> grant reads the same as a normal-cost grant until the cast offer
+prices it. The direct shape is <code>cost: PlayCostData</code> serialized by name. This changes the
+published observation, protocol schemas, Academy and the <code>tests/public_api.json</code> surface, a
+break nobody has approved, so it is a separate outcome: one Task that replaces the cost booleans with a
+named cost (old keys kept as deprecated readers for 0.Y.x) and adds the free/mana variants. Not
+blocking this Task: <code>pay_life</code> follows the existing pattern and is correct.</p>
+</lf-component>
+
+<h3>Notes (speculative or already recorded)</h3>
+<ul>
+<li>CR 603.10a: if Wizard's Staff and its creature leave simultaneously, the creature's dies trigger is not doubled (the static is not looked back on). Needs a wrath with the Staff on board; recorded in slice 5.</li>
+<li>Gift on permanent spells (CR 702.174j) is unmodeled; no HOB card needs it. BLB will.</li>
+<li>Once-each-turn usage on an inherited ability is keyed by effective ability index, so a graveyard reorder could shift it; no HOB card has such an ability (recorded in slice 1).</li>
+<li><code>targets_hold_together</code> drops a target with no live or LKI reading from the comparison, and <code>ShareCreatureType</code> now ignores non-permanent targets where it used to fail. Every clause using it targets permanents only, so nothing changes in play.</li>
+<li>Static <code>CantCast { who, spells }</code> and <code>Modification::CantCast</code> are the ordinary static/effect-record pair feeding one <code>CastProhibition</code>; no change.</li>
+</ul>
+
+<h2>Cross-consumer checks</h2>
+<p>Slice 7 ran the five affected card roots, the engine filters for targeting, token renames, resolution,
+triggers and play, <code>public_api.py check</code> and <code>verify_plan.py</code>. This pass ran the one check left
+to CI, <code>tests/model/test_pinned_pilot.py</code>, on the extension built after <code>93a53cb30a</code>: it passes with no drift.
+No Academy, Python or protocol schema file names the old fields (<code>git grep</code> outside <code>.lf</code>
+finds only <code>token_renames.rs</code>). Engine Budget and the debug suite are left to CI.</p>
 
 <h2>Questions</h2>
 <ol>
-<li>Sibling credit (finding 1): (a) read spans again, as recommended (b) keep the built split (c) move it whole onto
-boundaries.</li>
-<li>Exact <code>p</code> at every categorical cut moved rectangular WDL targets by at most <code>2.98e-8</code> in
-the paired run while packed targets matched exactly. (a) accept, as built (b) restore the interpolated form for
-rectangular batches.</li>
+<li>Finding 3: file the named-cost Task for <code>CastPermissionData</code> now, or wait until another cost variant needs a view?</li>
 </ol>

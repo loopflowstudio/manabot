@@ -279,6 +279,9 @@ pub struct CastPermissionData {
     /// "You may play": a land face may be played. Otherwise only spells are cast.
     #[serde(default)]
     pub play_lands: bool,
+    /// "Pay life equal to its mana value rather than pay its mana cost."
+    #[serde(default)]
+    pub pay_life: bool,
     /// What must hold for the player to use it ("you control a Wizard").
     #[serde(default)]
     pub condition: Option<String>,
@@ -701,7 +704,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 50] = [
+pub const MODIFICATION_NAMES: [&str; 51] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -752,6 +755,7 @@ pub const MODIFICATION_NAMES: [&str; 50] = [
     "MaxHandSize",
     "DamageCantBePrevented",
     "PreventDamageDealtBy",
+    "CantCast",
 ];
 
 impl ContinuousEffectData {
@@ -813,6 +817,7 @@ impl ContinuousEffectData {
                 "SetCreatureTypes"
             }
             Modification::LoyaltyAtInstantSpeed(_)
+            | Modification::CantCast(_)
             | Modification::SetName(_)
             | Modification::AddTypes(_)
             | Modification::SetTypes { .. }
@@ -831,6 +836,7 @@ impl ContinuousEffectData {
                         .expect("registered rules payload");
                 match modification {
                     Modification::LoyaltyAtInstantSpeed(_) => "LoyaltyAtInstantSpeed",
+                    Modification::CantCast(_) => "CantCast",
                     Modification::SetName(_) => "SetName",
                     Modification::AddTypes(_) => "AddTypes",
                     Modification::SetTypes { .. } => "SetTypes",

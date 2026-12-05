@@ -39,14 +39,14 @@ fn sublime_epiphany() -> CardDefinition {
             TargetSpec::spell(),
             Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec::spell()),
-                exile: false,
+                exile_if: None,
             },
         ),
         clause(
             TargetSpec::ability(),
             Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec::ability()),
-                exile: false,
+                exile_if: None,
             },
         ),
         clause(
