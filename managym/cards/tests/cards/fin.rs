@@ -2383,3 +2383,108 @@ mod artifacts_and_towns {
         assert_eq!(zone_of(&s, city), Some(ZoneType::Hand));
     }
 }
+
+/// Cross-card checks from the plan's author synergies: Y'shtola's real
+/// additional end step meeting The Fire Crystal's delayed sacrifice and an
+/// Ultima cast while that step is scheduled.
+mod synergies {
+    use super::end_steps;
+    use crate::support::{
+        game::{five_color_setup, Scenario},
+        inspect::{card_of, keywords, now, permanent_of, zone_of},
+        play::{activate, cast, resolve_top, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{card::Keyword, game_object::Target, zone::ZoneType},
+    };
+
+    /// Reach Y'shtola's first end step trigger, blink `blink` and stop at
+    /// the first end step's priority with the additional end step scheduled
+    /// and mana to spend.
+    fn first_end_step_with_extra(s: &mut Scenario, blink: &str) {
+        let creature = s.force_permanent_on_battlefield(0, blink);
+        let card = card_of(s, creature);
+        s.advance_to_active_step(0, StepKind::End);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(creature)));
+        settle(s);
+        assert_eq!(zone_of(s, now(s, card)), Some(ZoneType::Battlefield));
+        assert_eq!(end_steps(s), (1, 1));
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        s.allow_priority_floats();
+    }
+
+    /// The Fire Crystal's copy, made during Y'shtola's first end step, is
+    /// sacrificed at the beginning of the additional end step: that step is
+    /// "the next end step" (CR 500.8, CR 603.7). Creatures have haste.
+    #[test]
+    fn fire_crystal_copy_is_sacrificed_in_yshtolas_additional_end_step() {
+        let mut s = five_color_setup(&["Y'shtola Rhul", "The Fire Crystal", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Y'shtola Rhul");
+        let crystal = s.force_permanent_on_battlefield(0, "The Fire Crystal");
+        first_end_step_with_extra(&mut s, "Gray Ogre");
+        let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+        assert!(keywords(&s, ogre).has(Keyword::Haste), "Fire Crystal");
+
+        activate(&mut s, crystal, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
+        assert_eq!(s.current_step(), StepKind::End);
+        assert_eq!(end_steps(&s), (1, 1), "still the first end step");
+
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(s.current_step(), StepKind::End);
+        assert_eq!(s.active_player(), 0);
+        assert_eq!(end_steps(&s), (2, 0));
+        let original = permanent_of(&s, card_of(&s, ogre)).unwrap();
+        while s.action_space().kind != ActionSpaceKind::Priority
+            || !s.game().state.stack_objects.is_empty()
+        {
+            if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+                assert!(s.choose_target(Target::Permanent(original)));
+            } else {
+                settle(&mut s);
+            }
+        }
+        let ogres = s.battlefield_permanents_named(0, "Gray Ogre");
+        assert_eq!(ogres.len(), 1, "the copy was sacrificed");
+        assert_eq!(
+            now(&s, card_of(&s, ogres[0])),
+            now(&s, card_of(&s, original))
+        );
+        assert_eq!(end_steps(&s), (2, 0), "no third end step");
+    }
+
+    /// With sorceries castable as though they had flash, Ultima cast in the
+    /// first end step destroys Y'shtola and the blinked creature, clears the
+    /// scheduled additional end step and passes the turn (CR 725.1d).
+    #[test]
+    fn ultima_in_yshtolas_first_end_step_cancels_the_additional_end_step() {
+        let mut s = five_color_setup(&[
+            "Y'shtola Rhul",
+            "Ultima",
+            "Whirlwing Stormbrood",
+            "Gray Ogre",
+        ]);
+        let yshtola = s.force_permanent_on_battlefield(0, "Y'shtola Rhul");
+        let yshtola = card_of(&s, yshtola);
+        s.force_permanent_on_battlefield(0, "Whirlwing Stormbrood");
+        first_end_step_with_extra(&mut s, "Gray Ogre");
+        let turn = s.game().state.turn.turn_number;
+
+        cast(&mut s, "Ultima");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, now(&s, yshtola)), Some(ZoneType::Graveyard));
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert_eq!(s.game().state.turn.additional_end_steps, 0);
+        settle(&mut s);
+        assert_eq!(s.game().state.turn.turn_number, turn + 1);
+        assert_eq!(s.active_player(), 1);
+    }
+}
