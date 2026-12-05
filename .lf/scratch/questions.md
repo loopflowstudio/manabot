@@ -223,3 +223,10 @@ For the MTG-711 reservation probe, let the first exact table allocate normally.
 On the next insertion into a full, nonempty table below the 16-state
 classification threshold, reserve only the difference to 16. Compare retired
 instructions separately from the instrumented checkpoint traces.
+
+## MTG-711 performance review, pass 5
+
+Reuse the completed M4 Max search runs after comparing the base and
+candidate engine and semantic trees with their measured revisions.
+Repeat the steps pair and FIN fixtures one at a time (expected peak below
+64 MiB), and sample separate processes for CPU attribution.

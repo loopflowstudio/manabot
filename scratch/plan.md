@@ -815,6 +815,59 @@ On `15c2033f7a`, `uv run --no-sync python scripts/verify_plan.py run --base
 67d23fcc9e` passed in 1,061.623 seconds (3 conformance, 354 rules, 2,596
 card, 40 vector and 235 Python tests).
 
+### Performance review, pass 5 — keep the reservation and measure the whole-payment bound
+
+Slice 15 met the pass 4 target. Against slice 14, the full Blitzball recipe
+retired 1.25–1.55% fewer instructions at size 8 and 1.14–1.15% fewer at
+16 across opposite launch orders. At 16, the standard postcombat search
+rehashed 12,390 exact keys, down from 22,057. Size 4 traded 87,952 extra
+allocated bytes (+0.27%) for fewer allocations. The review reran all five
+FIN recipes and reproduced all 279 work rows and the aggregate digest
+`1b2ad021f4bd806f68622faee01b3f5772ca707bac70878c128fd8fa00c6ef69`.
+Each layout's 420 ordered transitions and three trace digests matched its
+slice 14 files byte for byte. The debug logs cover all 121 payment tests,
+the layer binding oracle, the FIN stress choices and all 62 FIN card tests.
+
+The branch base `64e7b6478a` has the engine and content of the measured
+`89052b7c38` base. Review head `57750b8f23` has the engine and semantic
+content of `3c701bb8c4`. Both comparisons used the locked default release
+builds on the M4 Max. Steps ran again in this review. Search uses the
+completed pass 4 branch-base and slice 15 candidate runs.
+
+| Curated workload | Branch-base instructions | Candidate instructions | Change | Matching behavior |
+|---|---:|---:|---:|---|
+| `bench_steps` | 35,488,209,647 | 35,674,393,187 | +0.52% | 512 games, 115,897 steps, zero capped, digest `3012881727928954212` |
+| `bench_search` | 661,259,925,536 | 662,072,401,896 | +0.12% | All 120 action counts and all three score digests, 8,448 / 7,168 / 6,656 simulations, zero cap hits |
+
+Neither curated result establishes a speedup. Separate candidate CPU
+samples put `populate_permanents` first in steps (80 leaf samples), and
+`evaluate_board` and `priority_action_space` first in search (76 and 70).
+These remain global `engine-performance` follow-ups.
+
+**Iterate on the Blitzball postcombat payment bound.** From size 8 to 16,
+full-recipe instructions still grew 2.39× in the second pair. Postcombat
+kept seven offers and 28 simulations while expanded payment states grew
+6,457 → 15,620 (2.42×). A fresh size-16 checkpoint profile put 43 of 102
+search samples in the witness solver. One caught a table rehash. Six
+witness leaf samples landed in the inlined whole-payment source scan
+(offsets 6456–6936 in the sampled binary). This scan totals gross usable
+mana and net new mana across the board before comparing both with the amount
+owed across pending costs. Each source's contribution is nonnegative.
+Slice 14 shortened the separate color and quantity check for a single cost.
+
+**Slice 16 target.** In `managym/src/flow/mana.rs`, count source visits by
+`PaymentModel::source_bounds` from `witness`. Probe stopping that scan
+once both accumulated bounds cover the pending debt. Keep exact totals for
+`capture_priority_mana`, which publishes available supply. Measure the
+full Blitzball fixture in `managym/examples/bench_states/fin.rs` against
+`3c701bb8c4` at 4, 8 and 16 in opposite launch orders. Keep the probe if
+retired instructions fall, both layouts preserve their ordered traces, and
+the FIN digests, capture observations and curated checks hold. The saving
+from this probe is unmeasured.
+
+The review's steps pair, fresh FIN rows, CPU samples and matching witness
+disassembly are in `.cache/mtg711-perf/review-57750b8f23/`.
+
 ## Review targets
 
 Concept review 2 (`b634fec473`) met all Slice 8 targets and aligned all five shared mechanisms; Slice 9 fixed the step-start cost (CI `Engine Budget` passed, digests identical). Ship-review 1 (`6808b78c77`) iterated only for three CI regressions, now repaired in Slice 10 (`4f39a9b073`):
