@@ -129,6 +129,15 @@ Reshape the existing `conformance/bounded.rs` and `conformance/coverage.rs` path
 
 `e893d290db` (base `0112300370`): replay checks the decision after the last recorded action, within the original cap. Missing and empty action spaces reproduce under schema v3. See [the directed checks](ability-sweep-report.md#mtg-780-pass-5--stuck-game-replay).
 
+### Compress verification
+
+The sweep and report now read the same printed ability slots and ratings.
+Bounded cases take a selector or a recorded tape. The focused debug nextest
+run passed all 20 bounded-runner, coverage and coverage CLI tests. At seed
+24301 and a 128-command cap, the Journey into Nyx report (617 commands) and
+four-card canary (571 commands) matched their saved Pass 4 JSON apart from
+`elapsed_ms`. Both had zero failures.
+
 ## Deferred findings
 
 - A panic inside the coverage selector is caught as a card failure and its

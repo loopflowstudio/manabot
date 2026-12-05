@@ -11,7 +11,7 @@ use serde::Serialize;
 
 use super::{
     atomic_write_json,
-    bounded::{case_clock, run_case, Case, PermanentCounters},
+    bounded::{case_clock, run_case, Actions, Case, PermanentCounters},
     FailureReceipt, Start,
 };
 use crate::{
@@ -140,7 +140,7 @@ const LIFEGAIN_SPELL: &str = "Aang's Journey";
 const DISCARD_SPELL: &str = "Abandon Attachments";
 const FRIENDLY_TARGET_SPELL: &str = "Giant Growth";
 const SUPPORT_SPELLS: [&str; 3] = ["Three Tree Mascot", LIFEGAIN_SPELL, DISCARD_SPELL];
-const OPPONENT_INTERACTION: [&str; 3] = ["Giant Growth", "Unsummon", "Lightning Bolt"];
+const OPPONENT_INTERACTION: [&str; 3] = [FRIENDLY_TARGET_SPELL, "Unsummon", "Lightning Bolt"];
 const SACRIFICE_OUTLET: &str = "Vampiric Rites";
 const SUPPORT_TOKENS: [&str; 4] = ["token.food", "token.clue", "token.blood", "token.treasure"];
 
@@ -196,7 +196,8 @@ fn seat(
 
 fn start_for(id: CardDefId, followup: Option<(ZoneType, &BTreeSet<AbilityKey>)>) -> Start {
     let pack = default_content_pack();
-    let target = pack.definition(id).unwrap().registry_name();
+    let printed = pack.definition(id).unwrap();
+    let target = printed.registry_name();
     // A fixture copy would share the tested printing's counters. Keep the
     // tested spell distinct, especially when it is also an opponent spell.
     let support = |cards: &[&'static str]| {
@@ -235,12 +236,11 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &BTreeSet<AbilityKey>)>)
     ]));
     let mut post_counters = Vec::new();
     let mut tapped_blockers = false;
-    let mut fodder = false;
     if let Some((ZoneType::Battlefield, wanted)) = followup {
+        let mut fodder = false;
         let mut life = 20;
         let mut counters = BTreeMap::new();
         let mut first_lore = None;
-        let printed = pack.definition(id).unwrap();
         let meld_triggers = printed
             .abilities
             .iter()
@@ -255,7 +255,7 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &BTreeSet<AbilityKey>)>)
         for key in wanted.iter().copied().chain(meld_triggers) {
             let AbilityKey(face, kind, index) = key;
             if face == id && kind == AbilityKind::Activated {
-                let ability = &pack.definition(face).unwrap().activated_abilities[index];
+                let ability = &printed.activated_abilities[index];
                 if let Some(LoyaltyCost::Fixed(cost)) = ability.loyalty_cost() {
                     if cost < 0 {
                         counters.insert(CounterKind::Loyalty, 12.max(-i32::from(cost)));
@@ -459,17 +459,17 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &BTreeSet<AbilityKey>)>)
 }
 
 fn combat_trigger(condition: &TriggerCondition) -> bool {
-    match condition {
+    matches!(
+        condition,
         TriggerCondition::Attacks { .. }
-        | TriggerCondition::Trains { .. }
-        | TriggerCondition::BecomesBlocked { .. }
-        | TriggerCondition::SourceDealsDamage
-        | TriggerCondition::SourceDealsCombatDamage
-        | TriggerCondition::DealsCombatDamage { .. }
-        | TriggerCondition::DealsDamage { .. }
-        | TriggerCondition::WhileSourceAttacking { .. } => true,
-        _ => false,
-    }
+            | TriggerCondition::Trains { .. }
+            | TriggerCondition::BecomesBlocked { .. }
+            | TriggerCondition::SourceDealsDamage
+            | TriggerCondition::SourceDealsCombatDamage
+            | TriggerCondition::DealsCombatDamage { .. }
+            | TriggerCondition::DealsDamage { .. }
+            | TriggerCondition::WhileSourceAttacking { .. }
+    )
 }
 
 fn visit_trigger(condition: &TriggerCondition, visit: &mut impl FnMut(&TriggerCondition)) {
@@ -715,22 +715,27 @@ fn choose(
     card: CardDefId,
     wanted: &BTreeSet<AbilityKey>,
     followup: Option<ZoneType>,
-) -> usize {
+) -> Option<usize> {
     let pack = default_content_pack();
     let coverage = game.ability_coverage.as_ref().expect("coverage game");
-    let wants = |key| {
-        wanted.contains(&key)
-            && coverage
-                .counts
-                .get(&key)
-                .is_none_or(|count| count.resolved == 0)
+    let unresolved = |key: &AbilityKey| {
+        coverage
+            .counts
+            .get(key)
+            .is_none_or(|count| count.resolved == 0)
     };
+    let active = || wanted.iter().copied().filter(unresolved);
+    if followup.is_some() && active().next().is_none() {
+        return None;
+    }
+    let wants_event =
+        |event: fn(&TriggerCondition) -> bool| active().any(|key| trigger_to_exercise(key, event));
+    let wants = |key| wanted.contains(&key) && unresolved(&key);
     let is_card = |object: ObjectId| {
         let row = &game.state[object];
         row.owner == PlayerId(0)
             && (pack.card_of_face(row.definition_id) == card || row.retained_base().0 == card)
     };
-    let active = || wanted.iter().copied().filter(|&key| wants(key));
     let player = space.player == Some(PlayerId(0));
     let priority = space.kind == ActionSpaceKind::Priority;
     // Passing lets the wanted program finish before another activation
@@ -771,28 +776,21 @@ fn choose(
                 )
             })
         });
-    let wants_discard = followup == Some(ZoneType::Hand)
-        && player
-        && active().any(|key| trigger_to_exercise(key, discard_this));
-    let wants_friendly_target = followup.is_some()
-        && player
-        && active().any(|key| trigger_to_exercise(key, |event| targeted_by(event, Actor::You)));
-    let combat = combat_decision && active().any(|key| trigger_to_exercise(key, combat_trigger));
-    let defending = followup.is_some()
-        && combat_decision
-        && active().any(|key| trigger_to_exercise(key, defending_event));
+    let wants_discard = followup == Some(ZoneType::Hand) && player && wants_event(discard_this);
+    let wants_friendly_target =
+        followup.is_some() && player && wants_event(|event| targeted_by(event, Actor::You));
+    let combat = combat_decision && wants_event(combat_trigger);
+    let defending = followup.is_some() && combat_decision && wants_event(defending_event);
     let training = combat
-        && active().any(|key| {
-            trigger_to_exercise(key, |condition| {
-                matches!(
-                    condition,
-                    TriggerCondition::Trains { .. }
-                        | TriggerCondition::Attacks {
-                            attackers: AttackSize::WithGreaterPower,
-                            ..
-                        }
-                )
-            })
+        && wants_event(|condition| {
+            matches!(
+                condition,
+                TriggerCondition::Trains { .. }
+                    | TriggerCondition::Attacks {
+                        attackers: AttackSize::WithGreaterPower,
+                        ..
+                    }
+            )
         });
     let choose_target = space.kind == ActionSpaceKind::ChooseTarget;
     let own_board = if (priority && (player || followup.is_some()))
@@ -850,53 +848,42 @@ fn choose(
         && pack
             .back_face_row(card)
             .is_some_and(|(back, _)| active().any(|key| key.0 == back));
-    let wants_fodder = followup == Some(ZoneType::Battlefield)
-        && priority
-        && player
-        && active().any(|key| trigger_to_exercise(key, fodder_event));
-    let wants_opposing_target = followup.is_some()
-        && !player
-        && active()
-            .any(|key| trigger_to_exercise(key, |event| targeted_by(event, Actor::Opponent)));
+    let wants_fodder =
+        followup == Some(ZoneType::Battlefield) && priority && player && wants_event(fodder_event);
+    let wants_opposing_target =
+        followup.is_some() && !player && wants_event(|event| targeted_by(event, Actor::Opponent));
     let wants_opposing_cast = followup.is_some()
         && !player
-        && active().any(|key| {
-            trigger_to_exercise(
-                key,
-                |event| matches!(event, TriggerCondition::Casts { who, .. } if !who.is_you()),
-            )
-        });
+        && wants_event(
+            |event| matches!(event, TriggerCondition::Casts { who, .. } if !who.is_you()),
+        );
     let protect_source = followup.is_some()
         && !player
         && !wants_opposing_target
-        && !active().any(|key| {
-            trigger_to_exercise(key, |condition| {
-                matches!(
-                    condition,
-                    TriggerCondition::Dies { .. }
-                        | TriggerCondition::LeavesTheBattlefield { .. }
-                        | TriggerCondition::IsDealtDamage { .. }
-                )
-            })
+        && !wants_event(|condition| {
+            matches!(
+                condition,
+                TriggerCondition::Dies { .. }
+                    | TriggerCondition::LeavesTheBattlefield { .. }
+                    | TriggerCondition::IsDealtDamage { .. }
+            )
         });
     let sacrifice_source = followup == Some(ZoneType::Battlefield)
         && player
         && matches!(&game.pending_choice, Some(PendingChoice::Pay { payment, .. })
             if matches!(payment.owed.first(), Some(CostComponent::Sacrifice(..))))
-        && active().any(|key| {
-            trigger_to_exercise(key, |condition| {
-                matches!(
-                    condition,
-                    TriggerCondition::Dies {
-                        subject: TriggerSubject::This,
-                        ..
-                    } | TriggerCondition::Sacrificed {
-                        subject: TriggerSubject::This
-                    } | TriggerCondition::LeavesTheBattlefield {
-                        subject: TriggerSubject::This
-                    }
-                )
-            })
+        && wants_event(|condition| {
+            matches!(
+                condition,
+                TriggerCondition::Dies {
+                    subject: TriggerSubject::This,
+                    ..
+                } | TriggerCondition::Sacrificed {
+                    subject: TriggerSubject::This
+                } | TriggerCondition::LeavesTheBattlefield {
+                    subject: TriggerSubject::This
+                }
+            )
         });
     let score = |action: &Action| {
         if (waiting_for_stack || waiting_for_night) && matches!(action, Action::PassPriority { .. })
@@ -922,17 +909,15 @@ fn choose(
         {
             return 8;
         }
-        if player && game.coverage_offer_matches(action, wants) {
-            let inset = matches!(
-                action,
-                Action::CastSpell {
-                    profile: SpellProfile::Adventure | SpellProfile::Omen,
-                    ..
-                }
-            );
-            if !inset || !wants_main_face {
-                return 8;
+        let inset = matches!(
+            action,
+            Action::CastSpell {
+                profile: SpellProfile::Adventure | SpellProfile::Omen,
+                ..
             }
+        );
+        if player && (!inset || !wants_main_face) && game.coverage_offer_matches(action, wants) {
+            return 8;
         }
         match *action {
             Action::TapForMana { permanent, .. } if player && wants_bonus_mana => {
@@ -945,13 +930,7 @@ fn choose(
             | Action::TurnFaceUp { object, .. }
                 if player && is_card(object) =>
             {
-                if matches!(
-                    action,
-                    Action::CastSpell {
-                        profile: SpellProfile::Adventure | SpellProfile::Omen,
-                        ..
-                    }
-                ) {
+                if inset {
                     4
                 } else {
                     6
@@ -977,7 +956,7 @@ fn choose(
                     && OPPONENT_INTERACTION.contains(&game.state[object].name.as_str()) =>
             {
                 match (combat_source, game.state[object].name.as_str()) {
-                    (Some(target), "Giant Growth")
+                    (Some(target), FRIENDLY_TARGET_SPELL)
                         if game.characteristics(target).types.is_creature() => 5,
                     (Some(_), _) => 4,
                     (None, _) => -1,
@@ -1114,7 +1093,7 @@ fn choose(
             }
         }
     }
-    selected
+    Some(selected)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -1154,36 +1133,52 @@ fn definition_counts(
     )
 }
 
-fn missing_resolutions(
-    definition: &Definition,
-    counts: &BTreeMap<AbilityKey, AbilityCounts>,
-) -> Result<impl Iterator<Item = AbilityKey>, String> {
-    let id = definition.id;
-    Ok(card_row(definition, counts)?
-        .abilities
-        .into_iter()
-        .filter_map(move |row| {
-            matches!(
-                row.status,
-                Status::NeverReached | Status::StackedNeverResolved
-            )
-            .then_some(AbilityKey(id, row.kind, row.printed_index))
-        }))
+fn printed_abilities(id: CardDefId) -> impl Iterator<Item = (AbilityKey, AbilityRating)> {
+    let card = default_content_pack().definition(id).unwrap();
+    let inset = match &card.inset {
+        Some(InsetSpell::Adventure(_)) => Some(AbilityKind::Adventure),
+        Some(InsetSpell::Omen(_)) => Some(AbilityKind::Omen),
+        Some(InsetSpell::Prepared(_)) => Some(AbilityKind::Prepared),
+        _ => None,
+    };
+    std::iter::once((AbilityKind::Spell, usize::from(has_spell_program(card))))
+        .chain(inset.map(|kind| (kind, 1)))
+        .chain([
+            (AbilityKind::Activated, card.activated_abilities.len()),
+            (
+                AbilityKind::Triggered,
+                card.abilities.len() - keyword_trigger_slots(card).count(),
+            ),
+            (AbilityKind::Mana, card.mana_abilities.len()),
+            (
+                AbilityKind::TriggeredMana,
+                card.triggered_mana_abilities.len(),
+            ),
+            (AbilityKind::Replacement, card.replacement_effects.len()),
+            (AbilityKind::Static, card.statics.len()),
+            (AbilityKind::Keyword, card.keywords.iter().count()),
+        ])
+        .flat_map(move |(kind, slots)| {
+            (0..slots).map(move |index| {
+                let rating = match kind {
+                    AbilityKind::Keyword => AbilityRating::Listed,
+                    AbilityKind::Replacement => AbilityRating::Application,
+                    AbilityKind::Static => card.statics[index].coverage_rating(),
+                    _ => AbilityRating::Resolution,
+                };
+                (AbilityKey(id, kind, index), rating)
+            })
+        })
 }
 
 fn card_row<'a>(
     definition: &'a Definition,
     counts: &BTreeMap<AbilityKey, AbilityCounts>,
 ) -> Result<CardRow<'a>, String> {
-    let card = default_content_pack().definition(definition.id).unwrap();
-    let mut abilities = Vec::new();
-    let mut add = |kind, slots, rating: &dyn Fn(usize) -> AbilityRating| {
-        for printed_index in 0..slots {
-            let count = counts
-                .get(&AbilityKey(definition.id, kind, printed_index))
-                .copied()
-                .unwrap_or_default();
-            let status = match rating(printed_index) {
+    let abilities: Vec<_> = printed_abilities(definition.id)
+        .map(|(key, rating)| {
+            let count = counts.get(&key).copied().unwrap_or_default();
+            let status = match rating {
                 AbilityRating::Listed => Status::Listed,
                 AbilityRating::Application if count.applied > 0 => Status::Applied,
                 AbilityRating::Application => Status::NeverApplied,
@@ -1191,51 +1186,14 @@ fn card_row<'a>(
                 AbilityRating::Resolution if count.stacked > 0 => Status::StackedNeverResolved,
                 AbilityRating::Resolution => Status::NeverReached,
             };
-            abilities.push(AbilityRow {
-                kind,
-                printed_index,
+            AbilityRow {
+                kind: key.1,
+                printed_index: key.2,
                 counts: (status != Status::Listed).then_some(count),
                 status,
-            });
-        }
-    };
-    let resolution = |_| AbilityRating::Resolution;
-    if has_spell_program(card) {
-        add(AbilityKind::Spell, 1, &resolution);
-    }
-    match &card.inset {
-        Some(InsetSpell::Adventure(_)) => add(AbilityKind::Adventure, 1, &resolution),
-        Some(InsetSpell::Omen(_)) => add(AbilityKind::Omen, 1, &resolution),
-        Some(InsetSpell::Prepared(_)) => add(AbilityKind::Prepared, 1, &resolution),
-        _ => {}
-    }
-    add(
-        AbilityKind::Activated,
-        card.activated_abilities.len(),
-        &resolution,
-    );
-    add(
-        AbilityKind::Triggered,
-        card.abilities.len() - keyword_trigger_slots(card).count(),
-        &resolution,
-    );
-    add(AbilityKind::Mana, card.mana_abilities.len(), &resolution);
-    add(
-        AbilityKind::TriggeredMana,
-        card.triggered_mana_abilities.len(),
-        &resolution,
-    );
-    add(
-        AbilityKind::Replacement,
-        card.replacement_effects.len(),
-        &|_| AbilityRating::Application,
-    );
-    add(AbilityKind::Static, card.statics.len(), &|index| {
-        card.statics[index].coverage_rating()
-    });
-    add(AbilityKind::Keyword, card.keywords.iter().count(), &|_| {
-        AbilityRating::Listed
-    });
+            }
+        })
+        .collect();
     if let Some((AbilityKey(_, kind, index), _)) =
         definition_counts(counts, definition.id).find(|(AbilityKey(_, kind, index), _)| {
             !abilities
@@ -1528,31 +1486,26 @@ fn coverage_with(
             continue;
         }
         let (id, key) = (definition.id, definition.key);
-        let mut wanted = BTreeSet::new();
-        let faces = pack
-            .back_face_row(id)
-            .map(|(back, _)| (back, Face::Back))
-            .into_iter()
-            .chain(
-                pack.definition(id)
-                    .unwrap()
-                    .abilities
-                    .iter()
-                    .filter_map(|ability| meld_result(ability.effects()))
-                    .map(|result| (result, Face::Meld)),
-            );
-        for face in std::iter::once((id, Face::Front)).chain(faces) {
-            wanted.extend(missing_resolutions(
-                &Definition {
-                    id: face.0,
-                    front: id,
-                    key,
-                    face: face.1,
-                    name: pack.definition(face.0).unwrap().registry_name(),
-                },
-                &sweep.counts,
-            )?);
-        }
+        let back = pack.back_face_row(id).map(|(face, _)| face);
+        let meld = pack
+            .definition(id)
+            .unwrap()
+            .abilities
+            .iter()
+            .filter_map(|ability| meld_result(ability.effects()));
+        let mut wanted: BTreeSet<_> = std::iter::once(id)
+            .chain(back)
+            .chain(meld)
+            .flat_map(printed_abilities)
+            .filter(|(key, rating)| {
+                *rating == AbilityRating::Resolution
+                    && sweep
+                        .counts
+                        .get(key)
+                        .is_none_or(|count| count.resolved == 0)
+            })
+            .map(|(key, _)| key)
+            .collect();
         for (origin, salt) in [
             (None, 0),
             (Some(ZoneType::Battlefield), 0xc8d2_487a_5b56_cb29),
@@ -1590,22 +1543,9 @@ fn coverage_with(
             );
             let outcome = run_case(
                 case,
-                None,
-                |game, space, rng| {
-                    if origin.is_some()
-                        && targets.iter().all(|key| {
-                            game.ability_coverage
-                                .as_ref()
-                                .unwrap()
-                                .counts
-                                .get(key)
-                                .is_some_and(|count| count.resolved > 0)
-                        })
-                    {
-                        return None;
-                    }
-                    Some(choose(game, space, rng, id, targets, origin))
-                },
+                Actions::Choose(&mut |game, space, rng| {
+                    choose(game, space, rng, id, targets, origin)
+                }),
                 &clock,
                 |receipt, _| {
                     sweep
@@ -1650,79 +1590,22 @@ mod tests {
 
     #[test]
     fn followup_starts_resolve_the_programs_that_require_their_origin() {
+        use AbilityKind::{Activated, Spell, Static, Triggered};
+        use ZoneType::{Battlefield, Graveyard, Hand};
+
         let pack = default_content_pack();
         for (card, is_back, kind, index, origin) in [
-            (
-                "Vivien Reid",
-                false,
-                AbilityKind::Activated,
-                2,
-                ZoneType::Battlefield,
-            ),
-            (
-                "Felidar Sovereign",
-                false,
-                AbilityKind::Triggered,
-                0,
-                ZoneType::Battlefield,
-            ),
-            (
-                "Faithbound Judge",
-                true,
-                AbilityKind::Triggered,
-                0,
-                ZoneType::Graveyard,
-            ),
-            (
-                "Esper Origins",
-                true,
-                AbilityKind::Triggered,
-                0,
-                ZoneType::Graveyard,
-            ),
-            ("Counterspell", false, AbilityKind::Spell, 0, ZoneType::Hand),
-            (
-                "Mossborn Hydra",
-                false,
-                AbilityKind::Triggered,
-                0,
-                ZoneType::Battlefield,
-            ),
-            (
-                "Koma, World-Eater",
-                false,
-                AbilityKind::Static,
-                1,
-                ZoneType::Hand,
-            ),
-            (
-                "Gorehorn Raider",
-                false,
-                AbilityKind::Triggered,
-                0,
-                ZoneType::Hand,
-            ),
-            (
-                "Edgar's Awakening",
-                false,
-                AbilityKind::Triggered,
-                0,
-                ZoneType::Hand,
-            ),
-            (
-                "Stormchaser Drake",
-                false,
-                AbilityKind::Triggered,
-                0,
-                ZoneType::Battlefield,
-            ),
-            (
-                "Courier Bat",
-                false,
-                AbilityKind::Triggered,
-                0,
-                ZoneType::Hand,
-            ),
+            ("Vivien Reid", false, Activated, 2, Battlefield),
+            ("Felidar Sovereign", false, Triggered, 0, Battlefield),
+            ("Faithbound Judge", true, Triggered, 0, Graveyard),
+            ("Esper Origins", true, Triggered, 0, Graveyard),
+            ("Counterspell", false, Spell, 0, Hand),
+            ("Mossborn Hydra", false, Triggered, 0, Battlefield),
+            ("Koma, World-Eater", false, Static, 1, Hand),
+            ("Gorehorn Raider", false, Triggered, 0, Hand),
+            ("Edgar's Awakening", false, Triggered, 0, Hand),
+            ("Stormchaser Drake", false, Triggered, 0, Battlefield),
+            ("Courier Bat", false, Triggered, 0, Hand),
         ] {
             let id = pack.definition_id(card).unwrap();
             let face = if is_back {
@@ -1743,8 +1626,9 @@ mod tests {
                     DEFAULT_CASE_TIMEOUT_MS,
                     false,
                 ),
-                None,
-                |game, space, rng| Some(choose(game, space, rng, id, &wanted, Some(origin))),
+                Actions::Choose(&mut |game, space, rng| {
+                    choose(game, space, rng, id, &wanted, Some(origin))
+                }),
                 case_clock,
                 |_, _| Err("unexpected timeout".into()),
                 |_| {},
@@ -1776,9 +1660,8 @@ mod tests {
                 DEFAULT_CASE_TIMEOUT_MS,
                 false,
             ),
-            None,
-            |game, space, rng| {
-                let index = choose(game, space, rng, id, &wanted, None);
+            Actions::Choose(&mut |game, space, rng| {
+                let index = choose(game, space, rng, id, &wanted, None)?;
                 let is_wanted =
                     |action: &Action| game.coverage_offer_matches(action, |offer| offer == key);
                 if !saw_mana_choice && space.actions.iter().any(is_wanted) {
@@ -1788,7 +1671,7 @@ mod tests {
                     saw_mana_choice = true;
                 }
                 Some(index)
-            },
+            }),
             case_clock,
             |_, _| Err("unexpected timeout".into()),
             |_| {},
@@ -1816,8 +1699,7 @@ mod tests {
                 DEFAULT_CASE_TIMEOUT_MS,
                 false,
             ),
-            None,
-            |game, space, rng| Some(choose(game, space, rng, id, &wanted, None)),
+            Actions::Choose(&mut |game, space, rng| choose(game, space, rng, id, &wanted, None)),
             case_clock,
             |_, _| Err("unexpected timeout".into()),
             |_| {},
@@ -1848,8 +1730,7 @@ mod tests {
         let fail = |_: &FailureReceipt, _: Duration| Err("unexpected timeout".into());
         let recorded = run_case(
             case.clone(),
-            None,
-            |game, space, rng| Some(choose(game, space, rng, id, &wanted, None)),
+            Actions::Choose(&mut |game, space, rng| choose(game, space, rng, id, &wanted, None)),
             case_clock,
             fail,
             fault,
@@ -1858,13 +1739,12 @@ mod tests {
         .unwrap();
         let other = run_case(
             case,
-            None,
-            |_, space, _| {
+            Actions::Choose(&mut |_, space, _| {
                 space
                     .actions
                     .iter()
                     .position(|action| matches!(action, Action::PassPriority { .. }))
-            },
+            }),
             case_clock,
             fail,
             fault,

@@ -30,3 +30,8 @@
   Recording never checked beyond that cap. Preserve schema-v3 `failing_step`
   values, which keep the last recorded action's index for a pre-action
   failure, so existing receipts still compare without a migration.
+
+- For compression, keep the seeded action ranks and the printed slot order.
+  Use the two saved PR scopes to compare the reports before and after the cut.
+  The active graph is `code` and the slice changes only the conformance harness
+  and its documentation, so the card-batch handoff does not apply.

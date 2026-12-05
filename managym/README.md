@@ -688,9 +688,8 @@ stale ledger rows: 0
 ### Ability coverage fuzzing
 
 `semantic_conformance coverage` sweeps catalog cards in bounded seeded play,
-reports which printed abilities ever resolved (and which never did), and writes
-replayable receipts for every panic, timeout, invariant break or `AgentError` it
-hits. The runner checks engine invariants after setup and after every command,
+reports which printed abilities resolved, and records failure receipts for
+panics, timeouts, invariant breaks and `AgentError`s. The runner checks engine invariants after setup and after every command,
 with native trivial-decision skipping enabled. Run it in debug (without
 `--release`) so engine `debug_assert!` invariants stay live:
 
@@ -718,57 +717,31 @@ reprints (matching `world::set_cards` and format admission — for example,
 non-fixture card once. Unknown set codes or card keys fail before any game
 starts.
 
-Each selected front-face card runs a first game seeded from its catalog key and
-`--seed` for up to `--max-commands` steps. Both seats keep their opening hands,
-and every card moved during setup comes from its owner's 60-card deck. The
-first start puts the card under test in its owner's hand alongside support
-spells (a generic Changeling artifact creature, a lifegain/search sorcery and
-a discard/draw instant), four of each basic land and two ready Changeling
-creatures on the owner's battlefield, and creatures, an artifact creature, a
-sorcery and an instant in the owner's graveyard. The opponent starts with one
-of each basic land, a nonbasic land, creatures across all five colors
-(including a flyer, tokens and a high-toughness blocker), an artifact and an
-enchantment on the battlefield, plus targeted instants and creatures in hand.
+Each selected front-face card starts in its owner's hand. Both players keep
+their opening hands, and every card moved during setup comes from its owner's
+60-card deck. The owner has four of each basic land, two ready Changelings,
+support spells in hand and cards in the graveyard. The opponent has creatures
+of all five colors, an artifact, an enchantment, a nonbasic land and targeted
+instants.
 
-Choices in coverage games are guided by the card's **wanted abilities** — the
-rated abilities across its front, back and meld faces that the sweep has not yet
-resolved — with the seeded RNG breaking ties inside each tier. The selector
-prefers offers that cast or play the card under test, tap or activate a wanted
-ability, cast support spells after the card lands, pay optional costs, attack or
-pass to trigger wanted combat or day/night abilities, and avoid targeting an
-object the same action would sacrifice. When a wanted program is already on
-the stack, the selector favors passing over adding another activation. In the
-first game, opposing spells prefer to target the card under test.
+The selector prioritizes legal actions that exercise unresolved printed
+abilities on the card's front, back and meld faces. For example, it taps a
+wanted mana source to pay for a spell and passes priority to let a wanted
+activation resolve. The catalog key and `--seed` determine tie-breaking.
 
-If rated abilities of the card remain unresolved after the first game (and
-`--max-commands` is at least 2), the sweep plays at most one follow-up game per
-card origin those abilities need, each seeded from the card key plus an origin
-salt, capped at `max_commands / 2` steps, and stopping as soon as its wanted set
-is empty:
+The first game runs for up to `--max-commands` steps. If the cap is at least
+two, unresolved abilities can earn one follow-up game per starting zone. Each
+follow-up has a zone-specific seed, half the original command budget (rounded
+down), and ends early when its wanted abilities have resolved.
 
-- **Battlefield** — starts the card ready under its owner's control with setup
-  derived from its wanted abilities (starting counters, sacrifice and lifegain
-  fodder, raised life total, tapped blockers for combat damage, or its meld
-  partner). A staged Saga with wanted chapters starts one lore counter below
-  its earliest wanted chapter. The selector favors land plays that satisfy an
-  entry trigger and passes through unrelated priority and combat choices to
-  reach more turn steps. Opposing spells favor other legal targets unless a
-  wanted trigger needs the tested card targeted, damaged or removed. For a
-  targeting trigger granted by an attachment, the spell can target the host
-  instead.
-- **Graveyard** — starts the card in its owner's graveyard for graveyard
-  activations, graveyard triggers, Disturb/Flashback and graveyard-return
-  abilities. If a back face needs a graveyard cast to enter transformed, the
-  game starts with the front face in the graveyard and takes that route.
-- **Hand (active opponent)** — gives the opponent extra lands and cheap spells
-  across colors and types for counterspells, spell copies, flash, Ward,
-  targeting triggers, blocking/damage triggers and alternate faces or inset
-  spells (`Adventure`, `Omen`, `Prepared`, hand activations, MDFC backs) the
-  first game spent its copy elsewhere on. When a wanted trigger watches an
-  opponent targeting or casting a spell, the opponent saves the relevant
-  spells until the permanent is in play. Raid, lifegain-before-entry and
-  discard-this triggers get the required action before the tested spell is
-  cast.
+- **Battlefield.** The card starts ready. Its abilities determine the counters,
+  life total, sacrifice fodder, blockers and meld partner to stage. For example,
+  a Saga starts one lore counter below its earliest missing chapter.
+- **Graveyard.** The card can activate abilities or take a legal cast route
+  such as Disturb or Flashback, including routes to a transformed back face.
+- **Hand.** Extra opposing mana and cheap spells create opportunities for
+  counterspells and Ward. The selector can also play a competing inset spell
+  or satisfy a prerequisite such as raid before casting the tested card.
 
 Counts accumulate across a card's games, and each card and its back face are
 measured only in that card's games, so their rows agree across `--sets all`,

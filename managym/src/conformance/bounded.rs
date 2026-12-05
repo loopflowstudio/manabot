@@ -273,10 +273,14 @@ fn step_timing(step: usize, elapsed: Duration) -> String {
     )
 }
 
+pub(super) enum Actions<'a> {
+    Choose(&'a mut dyn FnMut(&Game, &ActionSpace, &mut ChaCha8Rng) -> Option<usize>),
+    Replay(&'a [Value]),
+}
+
 pub(super) fn run_case(
     case: Case,
-    tape: Option<&[Value]>,
-    mut choose: impl FnMut(&Game, &ActionSpace, &mut ChaCha8Rng) -> Option<usize>,
+    mut actions: Actions<'_>,
     clock: impl Fn() -> Duration + Sync,
     on_timeout: impl Fn(&FailureReceipt, Duration) -> Result<String, String> + Sync,
     mut after_step: impl FnMut(&mut Execution),
@@ -338,7 +342,7 @@ pub(super) fn run_case(
             for step in 0..case.max_commands {
                 let game = execution.game();
                 if game.is_game_over() {
-                    if tape.is_some_and(|tape| step < tape.len()) {
+                    if matches!(&actions, Actions::Replay(tape) if step < tape.len()) {
                         return Err(format!("game ended before recorded action at step {step}"));
                     }
                     break;
@@ -349,15 +353,15 @@ pub(super) fn run_case(
                 if space.actions.is_empty() {
                     return Err("game reached a nonterminal empty action space".into());
                 }
-                let (index, action) = match tape {
-                    Some(tape) => {
+                let (index, action) = match &mut actions {
+                    Actions::Replay(tape) => {
                         // Check the next decision even if the failure left no action to record.
                         let Some(action) = tape.get(step) else {
                             break;
                         };
                         (semantic_action_index(game, action)?, action.clone())
                     }
-                    None => {
+                    Actions::Choose(choose) => {
                         let Some(index) = choose(game, space, &mut rng) else {
                             break;
                         };
@@ -456,8 +460,7 @@ pub fn fuzz(
         };
         let outcome = run_case(
             case,
-            None,
-            choose_uniform,
+            Actions::Choose(&mut choose_uniform),
             case_clock,
             |receipt, _| Err(fail(receipt)),
             |_| {},
@@ -507,8 +510,7 @@ pub(super) fn replay_failure_with(
     let timeout = receipt.error == timeout_error(case.case_timeout_ms);
     let outcome = run_case(
         case.clone(),
-        Some(&receipt.action_tape),
-        |_, _, _| unreachable!("replay reads only the recorded actions"),
+        Actions::Replay(&receipt.action_tape),
         clock,
         |observed, elapsed| {
             if !timeout {
@@ -645,8 +647,7 @@ mod tests {
             let label = format!("case-{index:04}");
             let outcome = run_case(
                 probe(DEFAULT_CASE_TIMEOUT_MS),
-                None,
-                choose_uniform,
+                Actions::Choose(&mut choose_uniform),
                 case_clock,
                 |receipt, _| Err(receipt.persist_failure(&root, &label)),
                 fault,
@@ -682,8 +683,7 @@ mod tests {
         };
         let receipt = run_case(
             case,
-            None,
-            choose_uniform,
+            Actions::Choose(&mut choose_uniform),
             case_clock,
             |_, _| Err("unexpected timeout".into()),
             fault,
@@ -720,8 +720,7 @@ mod tests {
             };
             let receipt = run_case(
                 case,
-                None,
-                choose_uniform,
+                Actions::Choose(&mut choose_uniform),
                 case_clock,
                 |_, _| Err("unexpected timeout".into()),
                 fault,
@@ -761,8 +760,7 @@ mod tests {
             let mut steps = 0;
             run_case(
                 case,
-                None,
-                choose_uniform,
+                Actions::Choose(&mut choose_uniform),
                 clock,
                 |receipt, _| Err(receipt.persist_failure(&root, "case-0000")),
                 |_| {
@@ -823,8 +821,7 @@ mod tests {
     fn watchdog_allows_wall_time_without_budget_clock_progress() {
         let outcome = run_case(
             probe(10),
-            None,
-            choose_uniform,
+            Actions::Choose(&mut choose_uniform),
             || Duration::ZERO,
             |_, _| Err("unexpected timeout while the CPU clock was stationary".into()),
             |_| thread::sleep(Duration::from_millis(40)),
