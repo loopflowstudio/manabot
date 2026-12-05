@@ -1,24 +1,17 @@
-at: 85bc791c2c6f97a13ba0525ec076e7c9ab47cab5
+at: bb8256723d3eba1cb372df463c1ebbeadc8e809b
 first:
-  - path: managym/cards/src/zen.rs
-    why: Valakut now counts five other Mountains
-  - path: managym/cards/tests/cards/zen.rs
-    why: departure witnesses, both directions
-  - path: .lf/qa/engine.md
-    why: QA recipe for triggering-object conditions
-  - path: conformance/README.md
-    why: why the active receipts moved
-  - path: conformance/authored_match_parity.py
-  - path: conformance/authored_match_receipt.py
-  - path: managym/tests/semantic_conformance_tests.rs
-hide:
-  - path: managym/academy/fixtures/
-    why: regenerated; only digests and match ids moved
-  - path: conformance/authored-match-w17-v2/
-    why: regenerated receipt
-  - path: conformance/authored-match-parity-w17-v2/
-    why: regenerated receipt
-  - path: conformance/semantic-kernel-w17-v6/
-    why: regenerated evidence; only hashes moved
-  - path: .lf/scratch/
-    why: Task working notes
+  - path: experiments/reports/search_tree_architecture.md
+    why: Four duel results, timing, and admission limits
+  - path: experiments/ledger.tsv
+    why: Verdict for each architecture at the tested settings
+  - path: experiments/search_tree_architecture.py
+    why: Frozen arms, deal schedule, and replay admission
+  - path: manabot/sim/search/mirror_tree.py
+    why: Hero history alignment and pooled prior checks
+  - path: tests/sim/test_mirror_tree.py
+    why: Public continuation and batch rounding regression tests
+  - path: tests/eval/test_experiment_files.py
+    why: Etude experiment discovery
+  - path: experiments/data.manifest.json
+    why: Content addresses for calibration and confirmation receipts
+hide: []
