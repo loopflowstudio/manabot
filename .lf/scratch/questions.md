@@ -537,3 +537,26 @@ for ship review. Head `a4cecfce85` met the 10% timing budget and reproduced
 the four moved digests and one additional step from Pass 5. Subsequent
 changes update the Fabled Passage and text retarget tests for the visible
 resolving ability. Baseline adoption remains a ship-review decision.
+
+## MTG-683 ship-review (headless)
+
+- Advanced PR #761 to delivery. Adopted the Engine Budget baseline from paired
+  CI run `47462060668` (`a4cecfce85`, recorded in `46e8146261`) with reason
+  "expired spell copy records no longer distinguish their payments and targets":
+  timings were -6.14% steps/s, +6.51% search total, and +2.48% worst reply
+  against Dec 3's `7b6a7834c`, of which `main` (`31a2adc5c3`, run
+  `47459917320`) already accounted for -5.00% steps/s and +4.38% search total;
+  all five digest/count deltas are 100% attributed to releasing expired copy
+  records.
+- Kept settled headless defaults: v11 `"finish ability"` + Scene `Ability`
+  link, three-part Academy authority/parity receipt re-recording (including
+  decision memory), unchanged `MATCH_STATE_HASH_VERSION = 42`, and cloning
+  resolving abilities in `resolve_top_of_stack`.
+- Filed two follow-up Tasks locally (pending Linear sync): `c37618`
+  (`academy` wave: show resolving spells/abilities as in-progress in History
+  and stack rail; sync via `lf task sync c37618`) and `85e835` (`engine` wave,
+  run with `--graph engine-performance`: measure borrowing `StackObject` across
+  all three variants in `resolve_top_of_stack`; sync via `lf task sync 85e835`).
+  Left moving `Arc<CopiableSpell>` onto triggers with `MTG-625`.
+- Questions 1–4 remain open for confirmation or reversal on
+  `.lf/scratch/ship-review.page.html`.

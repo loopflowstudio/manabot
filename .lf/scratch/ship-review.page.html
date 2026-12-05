@@ -1,347 +1,373 @@
-<h1>MTG-706 ship review: HOB 2 — 41 Hobbit cards, amass, draw replacements, and scoped results</h1>
+<h1>MTG-683 ship review: keep resolving abilities on the stack until their final step (CR 608.2)</h1>
 
 <p><strong>Headless review note.</strong> No one was available at <code>ship-review</code>, so this page is the
-post-hoc record and the branch (<a href="https://github.com/loopflowstudio/manabot/pull/757">PR #757</a>) is
-advancing to delivery as built. Every promised mechanism and all 41 HOB cards are in place, concept review passed
-after Pass 7's three fixes, the draw-path rebuild regression was isolated and fixed before publication, and the
-missing Academy duration label for <em>Old Fat Spider Can't See Me</em> was fixed in <code>4ef4045e33</code>. One
-untracked follow-up Task was filed locally in the <code>engine</code> wave (<code>733c11</code>, pending Linear
-sync via <code>lf task sync 733c11</code>) to retire the older spell-only division vocabulary. Questions 1–3 below
-remain yours to confirm or reverse.</p>
+post-hoc record and <a href="https://github.com/loopflowstudio/manabot/pull/761">PR #761</a> is advancing to delivery.
+Standing in for you, this pass adopted the Engine Budget baseline from paired CI run
+<a href="https://github.com/loopflowstudio/manabot/actions/runs/47462060668">47462060668</a>
+(<code>a4cecfce85</code>, recorded in <code>46e8146261</code>), kept the settled headless defaults (v11
+<code>"finish ability"</code> token, Academy receipt re-recording including decision memory, unchanged hash version
+42, and cloning resolving abilities), and filed two untracked follow-up Tasks locally:
+<code>c37618</code> (<code>academy</code> wave: History/stack-rail wording during open choices) and
+<code>85e835</code> (<code>engine</code> wave: borrowing <code>StackObject</code> in
+<code>resolve_top_of_stack</code>). Both Tasks await Linear sync (<code>lf task sync c37618</code>,
+<code>lf task sync 85e835</code>). Questions 1–4 below remain yours to confirm or reverse.</p>
 
 <h2>1. What was built</h2>
 
-<p>This branch adds 41 cards from <em>The Hobbit</em> (HOB) and 6 tokens (<code>token.goblin_army</code>,
-<code>token.axe</code>, <code>token.bird_soldier_4_4_w_flying</code>, <code>token.dwarf_2_2_r</code>,
-<code>token.dragon_6_6_r_flying</code>, <code>token.stone_boulder</code>), bringing HOB from 67 to 108 admitted
-identities (102 verified) in <code>scripts/cards/coverage.py</code>. Twenty-two cards compose directly from
-existing rules types (including <code>recruit()</code> as a shared catalog helper in
-<code>managym/cards/src/hob.rs</code>); nineteen cards sit on seven shared engine mechanisms (<code>M1</code>–<code>M7</code>):</p>
+<p>Activated and triggered abilities now stay on the stack (<em>stack residency</em>, CR 608.2m/n) through every
+instruction and mid-resolution pause (<em>suspended resolution</em>, such as scry, choosing a card/target/mode,
+choosing what a Clone enters as, or casting a spell during resolution under CR 608.2g) until their final step,
+matching how spells already behave. Because the stack itself now identifies a resolving triggered ability, the
+side-channel workaround <code>GameState::resolving_state_trigger</code> from PR #724 is gone, and printed or
+granted <em>state triggers</em> (abilities that trigger whenever a game condition holds and cannot repeat while an
+occurrence is waiting or on the stack, CR 603.8) read <code>stack_objects</code> directly.</p>
 
+<p><strong>What you will see differently:</strong></p>
 <ul>
-  <li><strong>Resumable draw replacements (<code>M1</code>):</strong> Every card draw—including turn-based draws—now
-  resolves as a one-card <code>ProposedEvent::Draw</code> through the shared replacement pipeline
-  (CR 121.2 / 614.5 / 616.1). Players now get a real ordering choice between <em>Bard, King of Dale</em> and
-  <em>Eruth, Tormented Prophet</em>, nested draws inherit applied replacements so two Bards draw 4 without looping,
-  and parent frames count all draws made through replacements.</li>
-  <li><strong>Amass [subtype] N &amp; <code>ObjectSelector::Amassed</code> (<code>M2</code>):</strong> One
-  resumable <code>Effect::Amass</code> creates a 0/0 Army token if you control none, offers an ordinary
-  <code>ChooseObject</code> when multiple Armies exist (e.g. under Bard's token doubling or Changelings; skipped
-  trivially with one Army), places counters through <code>EventBatch</code>, adds the subtype in Layer 4, and binds
-  <code>EffectFrame.amassed</code> so follow-up effects (<em>Goblin Plate Mail</em>, <em>Bolg of the North</em>)
-  and the policy's effect-execution view name the chosen Army.</li>
-  <li><strong>Replacement-triggered reflexive abilities (<code>M3</code>):</strong>
-  <code>ReplacementEffect::ExileIfWouldDie</code> accepts a <code>then</code> clause queued through
-  <code>enqueue_inline_trigger</code> only when that replacement actually puts the dying creature in exile
-  (CR 603.12, <em>Head of the Hunt</em>).</li>
-  <li><strong>Source-bound damage prevention (<code>M4</code>):</strong>
-  <code>EffectDuration::WhileSourceOnBattlefield</code> (persisting across control changes until the source leaves
-  play, CR 611.2b) paired with <code>Modification::PreventDamageDealtBy</code>, raised in the damage-replacement
-  pipeline so ability loss cannot strip it and "damage can't be prevented" still overrides it
-  (<em>Old Fat Spider Can't See Me</em>). Rendered in both Academy board badges/inspect and LLM text observations.</li>
-  <li><strong>Unified attachment &amp; <code>equipped</code> predicate (<code>M5</code>):</strong>
-  <code>Effect::AttachSourceTo</code> is unified into <code>Effect::Attach { attachment, what }</code> (defaulting
-  <code>attachment</code> to <code>This</code>), and <code>CardPredicate.equipped</code> checks whether a permanent
-  has a non-phased-out Equipment attached (<em>Dáin Ironfoot</em>, <em>Dwarven Shortsword</em>).</li>
-  <li><strong>Delayed-trigger count capture, <code>SourceOwner</code>, and triggered target division
-  (<code>M6</code>):</strong> <code>CreateDelayedTrigger</code> snapshots an <code>x</code> value at creation
-  (<em>The Eagles Are Coming!</em>), <code>PlayerSelector::SourceOwner</code> resolves the owner even after zone
-  exit (<em>Gandalf, Wandering Wizard</em>), and triggered abilities share <code>DivisionParent::Trigger</code> and
-  <code>effective_clause_max</code> to divide damage across targets on the stack (<em>Gandalf, Spark Starter</em>).</li>
-  <li><strong>Unified graveyard-departure trigger (<code>M7</code>):</strong>
-  <code>TriggerCondition::CardsLeaveYourGraveyard</code> is replaced by
-  <code>TriggerCondition::LeavesGraveyard { whose, predicate, per }</code>, covering both per-card
-  (<em>Along the Crooked Way</em>) and per-batch (<em>Fang, Fearless l'Cie</em>) departures.</li>
+  <li><strong>Academy play &amp; replay:</strong> When a triggered or activated ability opens a mid-resolution
+  prompt (for example, Veteran Motorist's <em>Scry 2</em> or Mazemind Tome's <em>Scry 1</em>), the resolving ability
+  stays visible at the top of the stack rail through live play, browser reload, and History Replay, and leaves only
+  after the choice finishes.</li>
+  <li><strong>Rules interactions:</strong> A spell cast during an ability's resolution (CR 608.2g) can now target the
+  resolving ability beneath it. Countering an ability (CR 701.6b), fizzling on illegal targets (CR 608.2b), failing
+  an intervening "if" (CR 603.4), and ending the turn (CR 725.1b) all remove the right entries. When a countered or
+  departed spell is still referenced by a trigger (such as Ward or Teach by Example), its copyable characteristics
+  are kept as <em>LKI</em> (last known information, CR 608.2h) only until the last trigger naming it leaves the
+  stack—without keeping original mana receipts that used to split equal lands in later payments.</li>
+  <li><strong>Observations, Scene, decision memory, and snapshots:</strong> At choices during ability resolution,
+  <code>Observation.stack_objects</code>, <code>Observation.continuation</code>, v11 encoded
+  <code>stack</code>/<code>relations</code>/<code>facts</code> tensors, Scene graphs,
+  <code>DecisionRecord.response</code>, and exact <code>GameSnapshot</code> metadata/digests all reflect the
+  resolving ability. Outside suspended ability resolution, observations and the pinned v11 pilot are unchanged.</li>
 </ul>
 
-<p><strong>How to try it:</strong> <code>cargo test -p managym-cards --test hob</code></p>
+<p><strong>How to try it:</strong>
+<code>./scripts/play</code> (import a deck with Veteran Motorist or Mazemind Tome, let its ETB or scry ability
+resolve, and inspect the stack rail while the Scry prompt is open).</p>
 
-<p>Real coverage output on this branch (<code>uv run --no-sync python scripts/cards/coverage.py report --set hob</code>):</p>
+<p><strong>Real QA output</strong> (debug build at <code>2794fb3d0c</code>, 8 seeded games of Mazemind Tome + Veteran
+Motorist vs. Gray Ogres through the Python API and Academy browser table):</p>
 
-<pre>## hob — The Hobbit
+<pre>274 suspended ability choices   (237 Scry, 37 PayOrNot)
+stack at the choice: 1 ability ×227, 2 ×31, 3 ×11, 4 ×4, 5 ×1
+  TriggeredAbility alone ×114 (Veteran Motorist — When this enters the battlefield: Scry 2)
+  ActivatedAbility alone ×113 (Scry 1)
+actor stack == opponent stack           True
+snapshot().metadata().stack_len == rows True  (all 274)
+exact restore digest == live, before and after the same choice   True (all 274)
+choices that ended a resolution: 166; resolving ability gone at the next priority in every one</pre>
 
-| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
-|---|---|---|---|---|---|---|---|---|
-| Standard | hob | 188 | requires --bulk | requires --bulk | 108 | 108 | 102 | 80 |
-| Limited (main) | hob | 188 (booster_flags_unpopulated) | — | — | 108 | — | 102 | 80 |</pre>
+<img src="qa/motorist-scry2.png" alt="Academy Scry 2 arrange panel with Veteran Motorist's trigger visible on the stack" width="900">
 
-<h3>Engine performance and Engine Budget</h3>
-
-<p>Because this diff touches <code>managym/</code> (routing all draws through <code>EventBatch</code>), the branch
-was benchmarked locally in release mode on an M4 Max against its synchronized native base (<code>8936514ea0</code>,
-native sources identical to merged <code>4c92fda1b4</code>) before publication. CI <code>Engine Budget</code> on
-<a href="https://github.com/loopflowstudio/manabot/pull/757">PR #757</a> is still running at the time of this
-headless review and remains gated by <code>deliver</code>.</p>
-
-<ul>
-  <li><strong>Initial regression found and fixed:</strong> Routing draws through <code>EventBatch</code> initially
-  raised retired instructions by <strong>+1.34%</strong> on <code>bench_steps</code> and <strong>+2.23%</strong>
-  on <code>bench_search</code>. Profiling isolated 87% of extra <code>Env::step</code> instructions to draw steps:
-  each turn-based draw invalidated the layer board and trigger index (+15,727 extra rebuilds of each across 512
-  games). Commit <code>1c85601c51</code> moved draw recording into <code>TrackedState::record_draw</code> so a
-  completed draw advances only the turn-history revision.</li>
-  <li><strong>Measured impact after the fix (same M4 Max, unsampled release builds, zero digest changes):</strong></li>
-</ul>
-
-<table>
-  <thead>
-    <tr>
-      <th>Curated workload</th>
-      <th>Base <code>8936514ea0</code> instructions</th>
-      <th>Before fix (<code>6333548590</code>)</th>
-      <th>After fix (<code>1c85601c51</code>)</th>
-      <th>Review repeat (<code>7dceb44439</code>)</th>
-      <th>Digest &amp; trajectories</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><code>bench_steps</code> (512 games, 117,146 steps)</td>
-      <td>36,885,428,824</td>
-      <td>37,378,899,093 (+1.34%)</td>
-      <td>37,014,632,685 (+0.35%)</td>
-      <td>37,390,758,270 (+1.37%)</td>
-      <td>Exact match (<code data-no-check>14376018159429316568</code>); layer boards back to 238,566 and trigger indexes back to 191,146 (−15,727 each)</td>
-    </tr>
-    <tr>
-      <td><code>bench_search</code> (3 seeds, 40 decisions/seed)</td>
-      <td>653,010,120,580</td>
-      <td>667,598,853,323 (+2.23%)</td>
-      <td>655,718,650,284 (+0.41%)</td>
-      <td>657,068,868,575 (+0.62%)</td>
-      <td>All 3 seed BLAKE3 score digests, simulation counts (8,640 / 7,360 / 6,784), and 0 cap hits match</td>
-    </tr>
-  </tbody>
-</table>
-
-<p>In a 75 s search profile after <code>1c85601c51</code>, 2,108 of 61,172 samples in <code>flat_mc_scores</code>
-fell inside the turn-based draw; outside <code>move_object_with_entry</code>, only 9 reached
-<code>trigger_index</code> and 0 reached <code>evaluate_board</code> (down from 525 and 414 of 1,019). The
-remaining +0.41%–+0.62% search instruction delta is per-draw batch dispatch and replacement lookup (232 + 121
-samples; only 4 in frame construction), with no remaining redundant board/index rebuild or allocation hotspot. Host
-contention on the laptop made wall times noisy, so final wall-time / worst-reply / throughput numbers wait on the
-CI <code>Engine Budget</code> job.</p>
-
-<p><strong>HOB stress boards (<code>managym/examples/bench_states/hob.rs</code>, sizes 4 / 8 / 16):</strong> All 315
-rows kept zero payment calls and matched stock digests after the fix, while total layer boards fell (1,800 → 1,738
-at N = 4; 5,734 → 5,595 at N = 8, 16; peak RSS ≤ 43 MiB). Superlinear search growth at
-<code>amass-army-choice/army</code> (4.67 → 28.67M insns, 16 → 64 sims),
-<code>gandalf-spark-division/targets</code> (8.49 → 40.07M, 28 → 76 sims),
-<code>head-of-hunt-wrath/wolves</code> (3.04 → 8.07M at N = 8 → 16), and
-<code>along-crooked-way-mass-exile/triggers</code> (2.51 → 5.56M at N = 8 → 16) profiles to shared rollout,
-<code>layer_board</code>, <code>Game::clone</code>, and trigger-queue work already tracked in <code>MTG-490</code>
-and <code>MTG-664</code>.</p>
+<img src="qa/tome-stack.png" alt="Academy stack rail showing six stacked Mazemind Tome abilities during a Scry 1 choice" width="900">
 
 <h2>2. How it works</h2>
 
-<h3>Resumable draw pipeline and history-only cache invalidation</h3>
+<p><strong>1. Keep the top ability on the stack and remove it on completion or early exit.</strong>
+<code>resolve_top_of_stack</code> now clones any top <code>StackObject</code> (matching spells) instead of popping
+abilities up front. Fizzles, false intervening-if checks, and ability counters all exit through one helper,
+<code>remove_stack_ability</code>; <code>EndTheTurn</code> keeps <code>exile_stack</code> and clears all retained
+spell copy data in one sweep.</p>
 
-<p>Each draw instruction builds a FIFO queue of owed seats (<code>EventBinding::Draw { owed, start }</code>) and
-proposes one <code>ProposedEvent::Draw</code> at a time. When a draw replacement such as Bard or Eruth applies,
-its instructions run in a child frame carrying <code>draw_applied</code> (CR 614.5), and the parent batch then
-continues the remaining owed draws while recounting <code>cards_drawn</code> from <code>start</code>:</p>
-
-<lf-diff path="managym/src/flow/decision.rs" lines="2170-2192">
-  <lf-note line="2175">Counts every card actually drawn across seats, including draws created by Bard's replacement instructions.</lf-note>
-  <lf-note line="2185">Hands remaining draws forward on the parent frame and pushes the replacement frame on top so CR 614.6 order holds.</lf-note>
+<lf-diff path="managym/src/flow/resolution.rs" lines="1074-1102">
+  <lf-note line="1077">Clones spells and abilities identically so the entry stays on <code>stack_objects</code> until its final step.</lf-note>
+  <lf-note line="1091">CR 608.2b fizzle removes the ability through the single exit verb before emitting the fizzle event.</lf-note>
 </lf-diff>
 
-<p>When a draw commits, <code>TrackedState::record_draw</code> updates the draw-step flag and turn history without
-invalidating the layer board or trigger index (the fix that removed all 15,727 excess rebuilds):</p>
-
-<lf-diff path="managym/src/flow/game.rs" lines="1075-1088">
-  <lf-note line="1080">Writes <code>active_drew_this_step</code> alongside <code>turn_history_mut</code> so only history-dependent caches refresh.</lf-note>
+<lf-diff path="managym/src/flow/resolution.rs" lines="1130-1162">
+  <lf-note line="1136">CR 725.1b clears every retained <code>copiable</code> entry after waiting and stacked triggers cease to exist.</lf-note>
 </lf-diff>
 
-<h3>Resumable Amass with complete Army offers</h3>
+<p><strong>2. Final-step removal via <code>FrameCompletion::Ability(PublicId)</code> and shared continuation walk.</strong>
+Activated and triggered root frames set <code>completion: FrameCompletion::Ability(id)</code>. When the frame's
+last instruction finishes (after <code>settle_event_boundary()</code> has seen the ability still on the stack),
+<code>run_payment_frame</code> removes that exact ID and restarts priority. <code>Game::resolution_continuation</code>
+unifies the outermost-first walk across v11, Scene, and hidden-card sampling, including callers saved during a
+CR 608.2g nested spell cast.</p>
 
-<p><code>Effect::Amass</code> locks <code>N</code> up front (CR 608.2h). If the controller has no Army, it creates
-one through <code>EventBinding::Amass</code> (which drops the requeued instruction if token creation was replaced
-away by a non-Army); once at least one Army exists, it offers <code>Decision::ChooseObject</code>, binds
-<code>frame.amassed</code>, places counters through <code>EventBatch</code>, and adds the subtype in Layer 4:</p>
+<lf-diff path="managym/src/flow/decision.rs" lines="101-118"></lf-diff>
 
-<lf-diff path="managym/src/flow/resolution.rs" lines="3449-3518">
-  <lf-note line="3463">Skips trivially under <code>skip_trivial</code> for one Army; offers a complete choice when Bard doubles tokens or Changelings are present.</lf-note>
-  <lf-note line="3490">Queues Layer-4 <code>AddSubtypes</code> ahead of remaining effects while counters go through <code>EventBatch</code> first (CR 701.47a).</lf-note>
+<lf-diff path="managym/src/flow/decision.rs" lines="1482-1497"></lf-diff>
+
+<lf-diff path="managym/src/flow/decision.rs" lines="2040-2051">
+  <lf-note line="2044">Removes by <code>PublicId</code> from the top (<code>rposition</code>), so a CR 608.2g spell cast above the ability stays on the stack.</lf-note>
 </lf-diff>
 
-<h3>Replacement-triggered reflexive abilities and source-bound damage prevention</h3>
+<p><strong>3. Single ability exit and bounded spell copy lifetime.</strong>
+While a spell leaves the stack, <code>move_object_with_context</code> captures <code>SpellLki.copiable</code>
+(stripping mana receipts via <code>spent.without_mana()</code>) only if <code>trigger_names_spell</code> is true.
+When the last waiting or stacked trigger referring to that spell leaves via <code>remove_stack_ability</code>, the
+same predicate releases <code>copiable</code>—preventing expired copy records from keeping lands or targets
+distinguished in the interchangeable-object <em>reference census</em> (<code>interchangeable.rs</code>, which merges
+equivalent untapped lands during payment).</p>
 
-<p><code>ExileIfWouldDie</code> records a <code>ReflexiveTrigger</code> on <code>PendingEvent</code> only when it
-applies and enqueues it via <code>enqueue_inline_trigger</code> after the exile commits.
-<code>Modification::PreventDamageDealtBy</code> feeds directly into <code>damage_replacement_candidates</code> as a
-<code>ModifyDamage { PreventAll }</code> candidate, keeping it off the creature's ability list and letting
-CR 615.12 ("damage can't be prevented") work automatically:</p>
-
-<lf-diff path="managym/src/flow/proposed_event.rs" lines="2768-2791">
-  <lf-note line="2773">Reads continuous effect records on the damage dealer so <code>LoseAllAbilities</code> cannot strip prevention (CR 615.1a).</lf-note>
+<lf-diff path="managym/src/flow/zones.rs" lines="915-937">
+  <lf-note line="930">Uses the same <code>trigger_names_spell</code> predicate for capture and release.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/src/flow/proposed_event.rs" lines="3108-3124">
-  <lf-note line="3117">Captures <code>source</code> and <code>controller</code> as the replacement applies; queued at commit only if the creature reaches exile.</lf-note>
+<lf-diff path="managym/src/flow/zones.rs" lines="1286-1300">
+  <lf-note line="1293"><code>spent.without_mana()</code> keeps copied-spell choices without preserving original land-payment provenance; full mana spent remains in <code>SpellLki.spent</code>.</lf-note>
 </lf-diff>
 
-<h3>Triggered-ability target division</h3>
+<p><strong>4. CR 603.8 state triggers without <code>resolving_state_trigger</code>.</strong>
+Because the resolving triggered ability remains in <code>stack_objects</code> until its final step,
+<code>state_trigger_waiting</code> checks only <code>unplaced_triggers()</code> and
+<code>stacked_triggers()</code>—removing the side field from <code>GameState</code>, <code>setup.rs</code>,
+<code>stabilization.rs</code>, <code>interchangeable.rs</code>, and <code>state/hash.rs</code>.</p>
 
-<p>Triggered abilities now reuse both <code>Game::effective_clause_max</code> (enforcing "each target gets at least
-one") and the existing <code>begin_division</code> state machine via <code>DivisionParent::Trigger</code>:</p>
+<lf-diff path="managym/src/flow/triggers.rs" lines="428-455"></lf-diff>
 
-<lf-diff path="managym/src/flow/triggers.rs" lines="508-581">
-  <lf-note line="513">Shares the cap rule with spells and activated abilities (concept-review pass 7 fix).</lf-note>
-  <lf-note line="573">Stores chosen targets and shares while the trigger stays in <code>TriggerPlacement::placing</code>.</lf-note>
-</lf-diff>
+<lf-diff path="managym/src/flow/triggers.rs" lines="2448-2466"></lf-diff>
 
-<h3>Checkpoint compatibility and Academy badge duration</h3>
+<p><strong>5. Policy, Scene, and decision-memory readers.</strong>
+v11 <code>effect_execution</code> emits <code>return: "finish ability"</code> plus a stack target reference on the
+root resolution frame (beside <code>"finish spell"</code>), and Scene links the prompt holder to the resolving
+ability's stack node with <code>AnswerLabel::Ability</code>. Decision memory already walked <code>stack_objects</code>
+unchanged, so committed choices during ability resolution now record the resolving ability's source in
+<code>DecisionRecord.response</code> just as they already did for resolving spells.</p>
 
-<p>Unifying <code>AttachSourceTo → Attach</code> and <code>CardsLeaveYourGraveyard → LeavesGraveyard</code> preserves
-learned policy embeddings through <code>token_renames.rs</code>, and <code>4ef4045e33</code> wired
-<code>WhileSourceOnBattlefield</code> into Academy's duration formatter alongside a regression test:</p>
+<lf-diff path="managym/src/agent/effect_execution.rs" lines="798-812"></lf-diff>
 
-<lf-diff path="managym/src/cards/token_renames.rs" lines="90-128"></lf-diff>
+<lf-diff path="managym/src/scene/execution.rs" lines="24-40"></lf-diff>
 
-<lf-diff path="academy/ui/src/lib/board/inspect.ts" lines="22-28"></lf-diff>
-
-<lf-diff path="academy/ui/src/lib/board/badges.test.ts" lines="50-61"></lf-diff>
+<lf-file path="managym/src/agent/decision_memory.rs" lines="1076-1090"></lf-file>
 
 <h2>3. Key data structures and APIs</h2>
+
+<ul>
+  <li><strong><code>FrameCompletion::Ability(PublicId)</code></strong> (<code>managym/src/flow/decision.rs</code>):
+  Root completion variant for resolving activated and triggered abilities. Adds 0 bytes to
+  <code>size_of::&lt;FrameCompletion&gt;()</code>. <code>FrameCompletion::Priority</code> remains for standalone root
+  frames not backed by a stack entry.</li>
+  <li><strong><code>GameState</code> inline footprint</strong> (<code>managym/src/flow/game.rs</code>):
+  Deleting <code>resolving_state_trigger: Option&lt;Box&lt;TriggeredAbilityOnStack&gt;&gt;</code> shrinks
+  <code>GameState</code> by 8 bytes (<code>3,536 → 3,528 B</code>, well under the 4,096 B ceiling).</li>
+  <li><strong><code>SpellLki.copiable: Option&lt;Arc&lt;CopiableSpell&gt;&gt;</code></strong>
+  (<code>managym/state/src/stack_object.rs</code>): Holds a departed spell's copiable face and choices (with
+  <code>spent.without_mana()</code>) only while <code>GameState::trigger_names_spell</code> is true; released by
+  <code>remove_stack_ability</code> and <code>exile_stack</code>. Original mana spent stays in
+  <code>SpellLki.spent</code>.</li>
+  <li><strong>v11 &amp; Scene token contracts:</strong> Adds one hashed execution string, <code>"finish ability"</code>
+  (<code>managym/src/agent/effect_execution.rs</code>, <code>managym/src/cards/token_renames.rs</code>), and one Scene
+  answer edge label, <code>AnswerLabel::Ability</code> (<code>managym/src/scene/words.rs</code>). No public Python
+  API or column layout changes; <code>scripts/public_api.py check</code> and <code>test_pinned_pilot.py</code>
+  both pass without re-recording the pilot.</li>
+  <li><strong>Canonical hash contract</strong> (<code>managym/src/state/hash.rs</code>):
+  <code>MATCH_STATE_HASH_VERSION</code> stays at <code>42</code>; removing an omitted-when-<code>None</code> field
+  leaves every non-suspended state hash byte-identical. Only suspended ability-resolution checkpoints change.</li>
+  <li><strong>Conformance &amp; performance receipts:</strong>
+    <ul>
+      <li><code>conformance/semantic-kernel-w17-v6/evidence-hob-2-play-permissions-ability-resolution.json</code>:
+      11 of 14 trace digests move at suspended ability choices; all 2,810 commands, outcomes, and terminal hashes match
+      <code>main</code>.</li>
+      <li><code>conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-hob-2-play-permissions.json</code> and
+      <code>conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-hob-2-play-permissions.json</code>:
+      All 174 Commands, offers, events, viewer 1 digests, and terminal rules witness
+      (<code data-no-check>da49eebd…26b9f</code>) match <code>main</code>. Differs at 4 suspended choices (revisions 53, 66,
+      71, 90), 2 program inventory rows (Water Tribe Rallier at 66, Compassionate Healer at 71), and 4 decision-memory
+      records (23, 27, 32, 39) naming the resolving ability, which shifts viewer 0's live digests from revision 53 to
+      terminal.</li>
+      <li><code>managym/perf/baseline.json</code>: Updated in <code>46e8146261</code> from CI run
+      <a href="https://github.com/loopflowstudio/manabot/actions/runs/47462060668">47462060668</a>
+      (<code>a4cecfce85</code>).</li>
+    </ul>
+  </li>
+</ul>
+
+<h2>4. Engine performance diagnosis</h2>
+
+<p>CI <a href="https://github.com/loopflowstudio/manabot/actions/runs/47462060668/job/145489803302">Engine Budget
+run 47462060668</a> compared candidate <code>a4cecfce85</code> (byte-for-byte identical engine to PR HEAD; later
+commits touch only tests, baseline, and scratch notes) against the committed Dec 3 reference
+<code>7b6a7834c</code> on <code>ubuntu-24.04</code> (AMD EPYC 9V45, 4 vCPU, C/R/R/C median):</p>
 
 <table>
   <thead>
     <tr>
-      <th>Layer</th>
-      <th>Added or changed types / fields</th>
-      <th>Contract notes</th>
+      <th>Metric</th>
+      <th>Ref <code>7b6a7834c</code></th>
+      <th>Main <code>31a2adc5c</code> (run 47459917320)</th>
+      <th>MTG-683 <code>a4cecfce85</code> (run 47462060668)</th>
+      <th>vs. Ref (10% budget)</th>
+      <th>Est. MTG-683 vs. Main</th>
     </tr>
   </thead>
   <tbody>
     <tr>
-      <td><strong>Rules IR</strong> (<code>managym/state/src/</code>)</td>
-      <td><code>Effect::Amass { subtype, token, count }</code>, <code>Effect::Attach { attachment, what }</code> (replaces <code>AttachSourceTo</code>), <code>ObjectSelector::Amassed</code>, <code>PlayerSelector::SourceOwner</code>, <code>Effect::CreateDelayedTrigger.x</code>, <code>TriggerCondition::LeavesGraveyard { whose, predicate, per }</code> (replaces <code>CardsLeaveYourGraveyard</code>), <code>ReplacementEffect::DrawInstead.except_first_in_draw_step</code>, <code>ReplacementEffect::ExileIfWouldDie.then</code>, <code>EffectDuration::WhileSourceOnBattlefield</code>, <code>Modification::PreventDamageDealtBy</code>, <code>CardPredicate.equipped</code>, <code>TriggeredAbilityOnStack.target_divisions</code></td>
-      <td>All new fields use <code>skip_serializing_if</code> so existing card definitions and replays keep identical tokens. <code>token_renames.rs</code> maps the two retired variant names for historical checkpoints.</td>
+      <td><code>bench_steps</code> throughput</td>
+      <td>35,609.4/s</td>
+      <td>-5.00% (30,619.8 → 29,087.4/s)</td>
+      <td>33,423.9/s</td>
+      <td><strong>-6.14%</strong> (ok)</td>
+      <td>~-1.1%</td>
     </tr>
     <tr>
-      <td><strong>Engine flow</strong> (<code>managym/src/flow/</code>)</td>
-      <td><code>ProposedEvent::Draw { player, draw_step }</code>, <code>PendingEvent.{instead, reflexive}</code>, <code>EventBinding::{Draw { owed, start }, Amass}</code>, <code>EffectFrame.{draw_applied, amassed}</code>, <code>DivisionParent::Trigger</code>, <code>DelayedTrigger.x</code>, <code>PendingTrigger.target_divisions</code>, <code>TurnState.active_drew_this_step</code></td>
-      <td>Zero new <code>Decision</code> variants. Draw steps advance only turn history via <code>TrackedState::record_draw</code>. <code>Game::draw</code> and <code>Game::draw_replacement</code> are deleted.</td>
+      <td><code>bench_search</code> total</td>
+      <td>60.171 s</td>
+      <td>+4.38% (69.537 → 72.581 s)</td>
+      <td>64.086 s</td>
+      <td><strong>+6.51%</strong> (ok)</td>
+      <td>~+2.1%</td>
     </tr>
     <tr>
-      <td><strong>Observation, Policy &amp; UI</strong></td>
-      <td><code>observation_layout.rs</code> <code>DURATION</code> category grows <code>6 → 7</code> (sized reading, <code>7 = WhileSourceOnBattlefield</code>); <code>effect_execution.rs</code> adds <code>"amassed"</code> and <code>"draw"</code>; <code>record_vocabulary.rs</code> appends <code>EventBinding::{Amass, Draw}</code> and fields <code>owed</code>, <code>start</code>; <code>academy/ui/src/lib/board/{badges,inspect}.ts</code> and <code>manabot/semantic/text_observation.py</code> render <code>PreventDamageDealtBy</code> and <code>WhileSourceOnBattlefield</code></td>
-      <td>Append-only v11 observation update (pinned-pilot and record-coverage tests pass). No <code>manabot</code> published Python API changes.</td>
+      <td><code>bench_search</code> worst reply</td>
+      <td>1.524 s</td>
+      <td>+4.66% (1.694 → 1.773 s)</td>
+      <td>1.562 s</td>
+      <td><strong>+2.48%</strong> (ok)</td>
+      <td>-2.2%</td>
     </tr>
     <tr>
-      <td><strong>Conformance &amp; fixtures</strong></td>
-      <td>New active catalog receipt suffix <code>hob-2-scoped-results</code> across <code>conformance/authored-match-w17-v2/</code>, <code>conformance/authored-match-parity-w17-v2/</code>, and <code>conformance/semantic-kernel-w17-v6/</code>; five Academy openings refreshed; 41 Scryfall rows snapshotted</td>
-      <td>Previous catalog receipts retained as frozen evidence.</td>
+      <td><code>bench_steps</code> count / digest</td>
+      <td>117,146 / <code>14376018159429316568</code></td>
+      <td>unchanged</td>
+      <td>117,147 / <code>1676816197134017414</code></td>
+      <td>moved (+1 step)</td>
+      <td>moved (+1 step)</td>
     </tr>
   </tbody>
 </table>
 
-<h2>4. Trade-offs and invariants going forward</h2>
-
+<p><strong>Separating inherited <code>main</code> overhead from MTG-683 and trajectory shifts:</strong></p>
 <ul>
-  <li><strong>No <code>StaticKinds</code> draw fast path (settled default):</strong> Every draw runs through
-  <code>EventBatch</code>, keeping one draw execution path without a parallel shortcut. Once
-  <code>1c85601c51</code> eliminated the 15,727 redundant board/trigger rebuilds, remaining search overhead dropped
-  to +0.41%–+0.62% retired instructions. Only add a fast path if CI <code>Engine Budget</code> shows a wall-time
-  or worst-reply regression.</li>
-  <li><strong><code>recruit()</code> stays a catalog helper (settled default):</strong> Composed in
-  <code>managym/cards/src/hob.rs</code> from draw, discard, and <code>CardsThisWayMatch</code>. Promote to an
-  engine variant only if a future card triggers on or replaces "recruit" as a keyword action.</li>
-  <li><strong>In-layer <code>CardPredicate.equipped</code> kept, departed LKI cut (open choice — Q1):</strong>
-  <code>BattlefieldFacts.equipped</code> and its per-snapshot attachment scan were deleted in Pass 7
-  (<code>DerivedStatus::Departed</code> returns <code>false</code>). The in-layer
-  <code>CharacteristicView.equipped</code> path was kept because it only runs when a predicate sets
-  <code>equipped: true</code> and no catalog guard would catch a future static that under-reads it.</li>
-  <li><strong><em>Dáin Ironfoot</em> under <em>Bard, King of Dale</em> (open choice — Q2):</strong> Modeled as
-  <code>Remember(CreatedThisWay)</code> + one <code>WhenYouDo</code> attaching both Axe tokens with a single
-  reflexive trigger per CR 603.12 (contrasting with Forge, which queues two triggers via
-  <code>RememberEach$ True</code>).</li>
-  <li><strong><em>Dwarven Shortsword</em> under token doubling (settled default):</strong> Follows
-  <code>CreateToken("token.dwarf_2_2_r", 1)</code> with <code>SelectCards(CreatedThisWay, 1..=1)</code> →
-  <code>Attach(This, Selected)</code>—auto-skipped under <code>skip_trivial</code> for one Dwarf and a complete
-  choice when Bard creates two.</li>
-  <li><strong><code>token.bird_soldier_4_4_w_flying</code> color (settled default):</strong> Explicitly set to White
-  per Oracle text on <em>The Eagles Are Coming!</em>, overriding Scryfall's THOB token JSON which currently lists
-  <code>colors: []</code>.</li>
-  <li><strong>Naming invariant on <code>ProposedEvent::Draw.draw_step</code>:</strong>
-  <code>ProposedEvent::Draw.draw_step</code> marks the active player's turn-based draw (presentation only); Bard's
-  "except the first card you draw in each of your draw steps" checks
-  <code>StepKind::Draw &amp;&amp; !TurnState.active_drew_this_step</code>.</li>
-  <li><strong>Security surface:</strong> No auth, credentials, telemetry, outbound network, untrusted input parsing,
-  or deployment code was touched; <code>lf security-review</code> is not needed.</li>
+  <li><strong>Most of the -6.14% / +6.51% delta was already on <code>main</code>.</strong> Because
+  <code>baseline.json</code> still pointed to Dec 3's <code>7b6a7834c</code>, <code>main</code> at our base commit
+  <code>31a2adc5c3</code> (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47459917320">run
+  47459917320</a>, after play permissions <code>bb1a42a139</code> and HOB 2 <code>196824659b</code>) already ran at
+  -5.00% steps/s and +4.38% search total against <code>7b6a7834c</code>. MTG-683's incremental cost on top of
+  <code>main</code> is ~-1.1% steps/s and ~+2.1% search total, matching Pass 5's same-host M4 Max paired run
+  against <code>8936514ea</code> (+0.18% steps/s <code>48,677 → 48,767</code>, +1.99% search total
+  <code>40.870 → 41.685 s</code>, +3.6% worst reply <code>0.993 → 1.029 s</code>, peak RSS 35.9 MiB).</li>
+  <li><strong>Per-seed / per-sim breakdown in run 47462060668:</strong>
+    <ul>
+      <li><em>Seed 1</em> (digest <code>10922039126271956452 → 5672197869059552103</code>): <code>8,640 → 8,640</code>
+      simulations with <strong>0/40</strong> action-count changes; total <code>28.052 → 29.539 s</code> (+5.30%),
+      <code>3.247 → 3.419 ms/sim</code> (+5.30%), worst <code>1.524 → 1.562 s</code> (+2.48%). Pure per-sim cost
+      (mostly inherited from <code>main</code>, plus ~+0.9% from cloning abilities in
+      <code>resolve_top_of_stack</code> and <code>remove_stack_ability</code>).</li>
+      <li><em>Seed 2</em> (digest <code>8584956419611041454 → 18223045793411486107</code>): identical prefix
+      decisions <code>[0..30)</code> are +6.88% (<code>14.084 → 15.053 s</code>). Decisions 30, 31, 35, 36, and 38
+      shift action counts after expired <code>SpellLki.copiable</code> stops splitting interchangeable lands/targets;
+      total simulations <em>drop</em> -1.74% (<code>7,360 → 7,232</code>), while total time rises +7.65%
+      (<code>16.749 → 18.030 s</code>, <code>2.276 → 2.493 ms/sim</code>, +9.55%).</li>
+      <li><em>Seed 3</em> (digest <code>2451713630975542384 → 9481023092729342986</code>): identical prefix
+      decisions <code>[0..33)</code> are +4.27% (<code>13.412 → 13.984 s</code>). Decisions 33, 38, and 39 diverge
+      (decision 39 widens 2 → 4 actions, <code>0.204 → 0.616 s</code>); simulations drop -0.94%
+      (<code>6,784 → 6,720</code>), total +7.47% (<code>15.369 → 16.517 s</code>, <code>2.265 → 2.458 ms/sim</code>,
+      +8.49%).</li>
+    </ul>
+  </li>
+  <li><strong>100% digest attribution:</strong> Pass 5's <code>dead-copy</code> control (base + ignoring expired
+  <code>SpellLki.copiable</code> in the payment census) reproduced all 512 step games (117,147 steps, digest
+  <code>1676816197134017414</code>) and all three search digests. Dropping dead mana receipts alone explains step
+  seed 30 and search seed 1; search seeds 2–3 also depend on nonland targets held in expired copy records.</li>
+  <li><strong>Hot-path &amp; allocation changes:</strong> <code>GameState</code> shrinks 8 bytes; non-suspended
+  <code>bench_footprint exact</code> clones show zero extra allocations or bytes; suspended ability clones
+  (Mazemind Tome scry) add +2 allocations / +1,416 bytes per clone because the ability stays on
+  <code>stack_objects</code>. Pass 1 tested an abilities-only borrow in <code>resolve_top_of_stack</code> and saw
+  worst-reply regress on M4 Max (<code>1.265 → 1.458 s</code>), so the clone was kept and full-variant borrowing was
+  filed separately as <code>85e835</code>.</li>
 </ul>
 
-<h2>5. Findings</h2>
+<h2>5. Trade-offs and invariants going forward</h2>
 
-<lf-component name="decision" id="f1" title="1. Retire the spell-only division vocabulary (PrintedCharacteristics.division and target_shares)" recommendation="Filed as Task 733c11 (engine wave)">
-  <p><strong>Filed (headless).</strong> Spells still divide through two parallel vocabularies:
-  <code>PrintedCharacteristics.division</code> → <code>PendingChoice::DivideAmongTargets</code> →
-  <code>SpellOnStack.target_shares</code> → <code>EffectValue::TargetShare</code> (used only by
-  <em>Biogenic Upgrade</em> in <code>managym/cards/src/rna.rs:166</code>), alongside
-  <code>TargetRequirement.division</code> → <code>DivideAmount</code> → <code>target_divisions</code> →
-  <code>EffectValue::TargetDivision</code>, which this branch extended to triggers. Retiring the older path changes
-  one card's action space and requires a pinned-pilot check and fresh Academy fixtures, so it belongs outside
-  MTG-706. Filed locally in the <code>engine</code> wave as Task <code>733c11</code>
-  (<code>task_733c11bb70094bb0a28e1c5104824783</code>; run <code>lf task sync 733c11</code> when Linear credentials
-  are available).</p>
-</lf-component>
-
-<lf-component name="decision" id="f2" title="2. Five HOB 2 composing cards have no directed tests in hob.rs yet" recommendation="Drop (tracked by review.jsonl and MTG-727)">
-  <p><strong>Dropped as a new Task (already tracked).</strong> Five straightforward composing cards in this batch
-  have no literal test mention in <code>managym/cards/tests/cards/hob.rs</code> yet:
-  <em>Down, Down to Goblin-town</em>, <em>Great Gilded Boat</em>, <em>Iron Hills Blacksmith</em>,
-  <em>Long Lake Nuisance</em>, and <em>The Mountain-king's Return</em>. Their planning rows remain in
-  <code>.lf/wave/coverage/review.jsonl</code> so <code>coverage.py report --set hob</code> keeps surfacing them as
-  <code>admitted_untested</code> and <code>admitted_review</code>, and <code>MTG-727</code>
-  (<em>File admitted card tests in their definition sets and test untested cards</em>, <code>coverage</code> wave)
-  already owns closing all <code>admitted_untested</code> entries.</p>
-</lf-component>
-
-<lf-component name="decision" id="f3" title="3. Shared search scaling on wide HOB boards (layers, cloning, trigger queues)" recommendation="Drop (tracked by MTG-490 and MTG-664)">
-  <p><strong>Dropped as a new Task (already tracked).</strong> Wide HOB search checkpoints
-  (<code>amass-army-choice/army</code>, <code>gandalf-spark-division/targets</code>,
-  <code>head-of-hunt-wrath/wolves</code>, <code>along-crooked-way-mass-exile/triggers</code>) scale superlinearly
-  with legal action count and board size. CPU sampling attributed that cost to shared rollout,
-  <code>layer_board</code>, <code>Game::clone</code>, and trigger-queue handling rather than HOB-specific code;
-  <code>MTG-490</code> and <code>MTG-664</code> already track those shared costs in the <code>engine</code> wave.</p>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="4. Visual check of Old Fat Spider's WhileSourceOnBattlefield badge on a live Academy board" recommendation="Drop">
-  <p><strong>Dropped.</strong> Commit <code>4ef4045e33</code> wired <code>WhileSourceOnBattlefield</code> into
-  <code>academy/ui/src/lib/board/inspect.ts</code> and added a unit regression in
-  <code>academy/ui/src/lib/board/badges.test.ts</code> (all 13 badge tests and Svelte type check passed; CI
-  <code>Academy UI</code> runs browser checks). Not worth a separate Task.</p>
-</lf-component>
-
-<h2>6. Questions</h2>
-
-<p>Headless review took the defaults marked <em>(taken)</em> and advanced to delivery. Reply with short codes
-(e.g. <code>1b</code>, <code>3b</code>) if you want any of these reversed:</p>
-
-<ol>
-  <li>
-    <div data-choice="q1" data-label="In-layer CardPredicate.equipped path">
-      <p>Keep the in-layer <code>CharacteristicView.equipped</code> evaluation path (currently unused by any static,
-      kept only because no catalog guard would flag its omission on a future static)?</p>
-      <button data-value="1a">1a — Keep the in-layer path as a cheap guard (taken)</button>
-      <button data-value="1b">1b — Delete it now; re-add when the first static reads <code>equipped</code></button>
-    </div>
+<ul>
+  <li><strong>Settled defaults kept on this branch:</strong>
+    <ul>
+      <li><em><code>"finish ability"</code> token + Scene edge:</em> Names which stack row owns the root resolution
+      frame when a CR 608.2g spell sits above it or two triggers share a source, matching <code>"finish spell"</code>.
+      Cost: one hashed name in <code>effect_execution</code>; pinned v11 pilot stayed green without re-recording.</li>
+      <li><em>No hash version bump:</em> Kept <code>MATCH_STATE_HASH_VERSION = 42</code> and clarified
+      <code>state/hash.rs</code>'s comment because removing an <code>Option</code> omitted when <code>None</code> leaves
+      all non-suspended hashes byte-identical.</li>
+      <li><em>Clone resolving abilities:</em> Matches spells and avoids premature spell-path churn; an
+      abilities-only borrow regressed worst-reply in Pass 1.</li>
+      <li><em>Copy lifetime via <code>trigger_names_spell</code> + mana-free <code>SpellLki.copiable</code>:</em>
+      Avoids reshaping <code>TriggeredAbilityOnStack</code> ahead of MTG-625 while keeping Ward + Teach by Example
+      and equal-Forest payment collapsing accurate.</li>
+      <li><em>Adopted Academy receipts &amp; Engine Budget baseline:</em> Decision memory recording the resolving
+      ability matches spells and gives truthful history; adopting <code>a4cecfce85</code> in <code>46e8146261</code>
+      unblocks CI with all timings inside 10% and every digest change attributed.</li>
+    </ul>
   </li>
-  <li>
-    <div data-choice="q2" data-label="Dáin Ironfoot under Bard reflexive trigger count">
-      <p><em>Dáin Ironfoot</em> + <em>Bard, King of Dale</em> attaches both Axe tokens with one reflexive trigger
-      (CR 603.12), whereas Forge queues two triggers:</p>
-      <button data-value="2a">2a — Keep one reflexive trigger per CR 603.12 (taken)</button>
-      <button data-value="2b">2b — Flag for Wizards HOB release-note check under <code>MTG-590</code> once published</button>
-    </div>
+  <li><strong>Invariants going forward:</strong>
+    <ul>
+      <li><code>GameState::stack_objects</code> is the sole authority for resolving spells and abilities; every ability
+      exit except <code>exile_stack</code> goes through <code>remove_stack_ability</code>.</li>
+      <li><code>GameState::trigger_names_spell</code> is the sole capture and release predicate for
+      <code>SpellLki.copiable</code> until MTG-625 moves copy data onto triggers.</li>
+      <li>Every stack reader (v11, Scene, decision memory, Academy, snapshots) observes the resolving ability during
+      suspended choices.</li>
+    </ul>
   </li>
-  <li>
-    <div data-choice="q3" data-label="Five untested HOB 2 composing cards">
-      <p>Where should directed tests for <em>Down, Down to Goblin-town</em>, <em>Great Gilded Boat</em>,
-      <em>Iron Hills Blacksmith</em>, <em>Long Lake Nuisance</em>, and <em>The Mountain-king's Return</em> live?</p>
-      <button data-value="3a">3a — Leave tracked in <code>review.jsonl</code> for <code>MTG-727</code> (taken)</button>
-      <button data-value="3b">3b — Add their five directed tests in an earlier HOB cleanup pass</button>
-    </div>
-  </li>
-</ol>
+  <li><strong>Security surface:</strong> None touched (rules engine, observation encoders, conformance receipts, and
+  tests only; no auth, credentials, outbound telemetry, untrusted input, or deployment changes).</li>
+</ul>
+
+<h2>6. Findings left outside this PR</h2>
+
+<lf-component name="decision" id="f1" title="1. Academy History says 'resolved' and stack rail says 'resolves next' while a mid-resolution choice is open" recommendation="File Task">
+  <p><strong>Filed locally as <code>c37618</code> (<code>academy</code> wave; sync with
+  <code>lf task sync c37618</code>).</strong> During Veteran Motorist's Scry 2 and Mazemind Tome's Scry 1, History
+  already displays past-tense <em>"Veteran Motorist's trigger resolved"</em> (emitted by
+  <code>presentation_resolving</code> when resolution starts) directly above <em>"On the stack · 1 — … resolves
+  next"</em>. Spells already had this contradiction; CR 608.2 ability stack residency exposes it on every pausing
+  ability. Changing it alters History presentation and rail copy across spells and abilities, so it belongs in its
+  own Academy Task.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. Borrow instead of cloning StackObject across all three variants in resolve_top_of_stack" recommendation="File Task">
+  <p><strong>Filed locally as <code>85e835</code> (<code>engine</code> wave, run with
+  <code>--graph engine-performance</code>; sync with <code>lf task sync 85e835</code>).</strong>
+  <code>resolve_top_of_stack</code> clones spells and abilities so they stay on <code>stack_objects</code> during
+  resolution. Pass 1's abilities-only borrow regressed worst-reply on M4 Max (1.265 → 1.458 s), so removing the clone
+  needs a dedicated before/after measurement across spells and abilities together.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. Move Arc&lt;CopiableSpell&gt; onto TriggeredAbilityOnStack / PendingTrigger" recommendation="Drop">
+  <p><strong>Already tracked in <code>MTG-625</code>'s brief (no duplicate Task filed).</strong> Carrying copy data on
+  the trigger makes its lifetime match the trigger by construction—deleting <code>SpellLki.copiable</code>, the
+  capture/release scans, and the speculative edge case where a targeted/modal trigger discarded in
+  <code>flush_triggers</code> never passes <code>remove_stack_ability</code>.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. Minor deferred cleanups (62 unit-test sites, narrow capture, spell_lki growth, semantic labels, third reader)" recommendation="Drop">
+  <p>Dropped cleanly: converting the 62 standalone <code>EffectFrame::new</code> sites in
+  <code>resolution_tests.rs</code> is churn without behavior; narrowing copy capture to copy-capable triggers still
+  needs release and saves only one <code>Arc</code> during ward resolution; <code>spell_lki</code> growth has no
+  footprint evidence pointing at it; <code>ScryKeep</code>/<code>ScryBottom</code> raw semantic labels predate this
+  change (Academy renders readable copy); and v11/Scene already share <code>Game::resolution_continuation()</code>
+  (add a dedicated <code>Game</code> query only if a third resolving-ability reader appears).</p>
+</lf-component>
+
+<h2>7. Questions</h2>
+
+<div data-choice="q1" data-label="1. Engine Budget baseline adoption (46e8146261)">
+  <p>1. Keep the adopted Engine Budget baseline (<code>managym/perf/baseline.json</code> at <code>a4cecfce85</code>,
+  CI run 47462060668: -6.14% steps/s and +6.51% search total vs. Dec 3's <code>7b6a7834c</code>, of which -5.00% /
+  +4.38% came from <code>main</code> before MTG-683)?</p>
+  <button data-value="a">1a. Keep adopted baseline (taken headless)</button>
+  <button data-value="b">1b. Revert baseline and optimize before merging (~-1.1% steps / ~+2.1% search delta)</button>
+</div>
+
+<div data-choice="q2" data-label="2. Decision memory &amp; Academy receipts">
+  <p>2. Keep the re-recorded Academy authority and parity receipts where <code>DecisionRecord.response</code> records
+  the resolving ability (matching spells; shifts viewer 0's live digest from revision 53 to terminal)?</p>
+  <button data-value="a">2a. Keep three-part re-recording (taken headless)</button>
+  <button data-value="b">2b. Filter resolving abilities/spells out of DecisionRecord.response</button>
+</div>
+
+<div data-choice="q3" data-label="3. v11 finish-ability token">
+  <p>3. Keep the new v11 hashed execution name <code>"finish ability"</code> + stack target reference (matching
+  <code>"finish spell"</code>; pinned v11 pilot stayed green)?</p>
+  <button data-value="a">3a. Keep "finish ability" and Scene Ability link (taken headless)</button>
+  <button data-value="b">3b. Omit the completion token so resolving abilities emit no return fact</button>
+</div>
+
+<div data-choice="q4" data-label="4. Follow-up Tasks filed headless">
+  <p>4. Keep both follow-up Tasks filed locally (<code>c37618</code> for Academy History/stack-rail wording and
+  <code>85e835</code> for measuring <code>resolve_top_of_stack</code> borrowing)?</p>
+  <button data-value="a">4a. Keep both and sync to Linear (taken headless)</button>
+  <button data-value="b">4b. Keep c37618 only, drop 85e835</button>
+  <button data-value="c">4c. Drop both</button>
+</div>
