@@ -74,7 +74,7 @@ NOMINAL: dict[Arm, int] = {
 # Change candidate counts for a second timing pass if the first misses ±10%.
 CALIBRATION = NOMINAL.copy()
 # Commit matched counts and then the winning contrast before fresh play.
-MATCHED: dict[Arm, int] = {}
+MATCHED: dict[Arm, int] = {"strata": 16, "independent": 16, "refresh": 2, "pass": 16}
 FINALIST: Arm | None = None
 CONFIRMATION_DEALS = 32
 ARENA = "search-world-sampling"

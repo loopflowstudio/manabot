@@ -2,7 +2,7 @@
 
 Would a different distribution of hands or library orders improve a frozen policy's game score at the same mean decision time? This finding compares each change head-to-head with its own physical-deal mirror incumbent on held-out TLA trophy pools. The strongest confound is that replacing duplicate hands also replaces independent future draws, and an expensive sampler can afford fewer worlds. We first measure the estimators on identical positions, then play fresh four-game blocks at calibrated budgets. The cumulative Etude ceiling is **USD 15**, including setup, retries and any replication. Width 64 runs on the free mini-r2. The unit of inference is the deal for this checkpoint.
 
-**Calibration retry queued.** Four games replayed successfully, but Etude refused their decision table. No calibration measurements or head-to-head scores were delivered.
+**Calibration complete; screen queued.** Exact hand strata raised the top-two Q-gap variance about sixfold at 0–3 unknown cards, the opposite of the predicted ≥20% reduction. Independent library orders raised it by 27%, consistent with the predicted ≥15% benefit of a shared order. Refreshed interior orders cost 1.56× the frozen-order tree at four worlds, so the screen gives them two worlds.
 
 ## Question
 
@@ -50,26 +50,54 @@ Earlier uniform mirror search gained 12.5–17.4 points against a raw w13 policy
 
 ## Results
 
-Calibration run `search_world_sampling/evals-837b52be8046` stopped at its first delivery, deal 201. The four Etude matches each contain four crossed games. All six search modes use the same raw-policy trajectory within each game.
+Calibration run `search_world_sampling/evals-837b52be8046-2` delivered all four blocks (16 games, 3,060 decisions, each searched by all six modes on the same raw-policy trajectory). Every game replayed to completion with the recorded winner, and no decision recorded a non-finite time or Q gap.
 
 | Stage | Intended deals | Completed blocks | Planned games |
 | --- | --- | ---: | ---: |
-| Calibration | 200–203 | 0 / 4 | 16 |
+| Calibration | 200–203 | 4 / 4 | 16 |
 | Screen | 200–203 for each of four contrasts | 0 / 16 | 64 |
 | Confirmation, conditional on the screen | 240–271 or 240–263 | 0 | 128 or 96 |
+
+### Time per decision on mini-r2
+
+Mean is over all 3,060 decisions, including those the confidence floor answers without search (52.8% for the flat family; tree roots keep full support and always search). The ratio is against the family incumbent.
+
+| Mode | Worlds | Mean s | p95 s | Searched mean s | Ratio |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Flat physical deals (incumbent) | 16 | 0.118 | 0.343 | 0.246 | 1 |
+| Exact hand strata | 16 | 0.123 | 0.347 | 0.256 | 1.04 |
+| Independent library order | 16 | 0.118 | 0.339 | 0.246 | 1.00 |
+| One-pass weights | 16 | 0.117 | 0.336 | 0.245 | 0.99 |
+| Frozen-order tree (incumbent) | 4 | 0.045 | 0.095 | 0.045 | 1 |
+| Refreshed interior order | 4 | 0.070 | 0.164 | 0.070 | 1.56 |
+
+Refresh at four worlds misses ±10%. A local CPU timing of the same code over two full raw games (deals 200 and 203, 440 decisions) reproduced the 1.57–1.58 ratio at four worlds and gave 1.23 at three and 0.87 at two. No integer count lands within ±10%; two is closest and spends less time than the incumbent. The screen therefore plays refresh at two worlds, and any refresh result is a claim at lower time, not matched time.
+
+### Q-gap variance across four search seeds
+
+Paired on the same roots (first searched root per leg in each slice), ratio of mean variance, candidate over incumbent:
+
+| Contrast | Roots | All roots | 0–3 unknown cards | 2 unknown | 3 unknown |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Exact hand strata vs flat | 121 | 3.17 | 5.91 | 6.4–10.0 | 6.3–11.3 |
+| Independent vs shared order | 121 | 1.27 | 1.52 | 1.5–2.1 | 1.2–2.2 |
+| One-pass weights vs flat | 121 | 1.04 | 1.11 | 1.0–1.2 | 1.0–1.3 |
+| Refreshed vs frozen order (tree) | 142 | 0.82 | 0.94 | 1.0–1.4 | 0.8–1.0 |
+
+Ranges span the pass and turn slices. Strata's increase follows from the declared estimator: with two or three unknown cards the support exceeds 16 hands, so 15 exact hands carry little mass and one tail hand carries the rest. Mean particle ESS was 2.6 at two unknown cards and 1.4 at three (16 at zero and four or more). The one-pass weights were available at 121 roots after an opponent pass, with mean ESS 15.3, hand-level ESS 6.1 and no zero likelihoods.
 
 The checkpoint is the raw update 1000 of `tla_trophies_floor/tau-x2@40902`. The four calibration deals resolve to seeds 41100–41103. On the integrated revision, a one-world CPU check at the opening decision of deal 200 returned a finite action-value gap for each of the six modes. This exercised the worker's search entry point without scoring a game.
 
 ## Interpretation
 
-World counts, timing ratios, estimator variances and paired scores await calibration and subsequent play. The incumbent remains the standing physical-deal search. The planned inference applies to one checkpoint. In the pass-weight comparison, the raw policy supplies the pass likelihood even though the head-to-head opponent uses search.
+Calibration misses the strata prediction in the opposite direction: with 0–3 unknown cards the declared strata estimator has 5.9 times the flat search's Q-gap variance. Sharing one library order across actions lowers variance by 21% relative to independent orders (1/1.27), meeting the predicted ≥15%. One-pass weights barely change variance, and refreshed interior orders lower it by 18% at 1.56 times the time. Paired scores await the screen. The incumbent remains the standing physical-deal search. The planned inference applies to one checkpoint. In the pass-weight comparison, the raw policy supplies the pass likelihood even though the head-to-head opponent uses search.
 
 ## Run ledger
 
 | Stage | Commit | Etude run ID | Machine | Launcher cost |
 | --- | --- | --- | --- | ---: |
 | Calibration | `778a1e37b00af0ccd4167646e50ad3941c0ee269` | `search_world_sampling/evals-837b52be8046` | mini-r2 (owned), failed | $0.00 |
-| Calibration retry | `d9a80d5ed72314cbc4d62738df6e68489e3b7d3b` | `search_world_sampling/evals-837b52be8046-2` | mini-r2 (owned), queued | $0.00 |
+| Calibration retry | `d9a80d5ed72314cbc4d62738df6e68489e3b7d3b` | `search_world_sampling/evals-837b52be8046-2` | mini-r2 (owned), succeeded 4/4 | $0.00 |
 
 ### Before the prerequisite merges (2026-12-04)
 
@@ -82,7 +110,7 @@ World counts, timing ratios, estimator variances and paired scores await calibra
 ### Pinned checkpoint, declaration state, and artifact store receipts
 
 - **Pinned width-64 checkpoint:** `tla_trophies_floor/tau-x2@40902`, `out/policies/00001000-raw.safetensors` (`updates=1000`), URI `r2://manabot/jobs/tla_trophies_floor/tau-x2@40902/out/policies/00001000-raw.safetensors`, SHA-256 `e99899b91d7a20a86ff69645dc094eb475894afb491b9eee5d08f84506a20bbd`, size `5,671,666` bytes.
-- **Declaration state ([`experiments/search_world_sampling.py`](../search_world_sampling.py)):** Exposes `calibration` only (`CALIBRATION = NOMINAL`, `MATCHED = {}`, `FINALIST = None`, `CONFIRMATION_DEALS = 32`, `ARENA = "search-world-sampling"`, `max_hours = 8`, `max_usd = Decimal(15)`, `max_attempts = 1`).
+- **Declaration state ([`experiments/search_world_sampling.py`](../search_world_sampling.py)):** Exposes the screen (`CALIBRATION = NOMINAL`, `MATCHED = {strata: 16, independent: 16, refresh: 2, pass: 16}`, `FINALIST = None`, `CONFIRMATION_DEALS = 32`, `ARENA = "search-world-sampling"`, `max_hours = 8`, `max_usd = Decimal(15)`, `max_attempts = 1`).
 - **Condition-key mapping in code:** `flat` = uniform physical deals, 16 shuffles (shared library order); `strata` = exact hand strata (0–3 unknown cards); `independent` = independent library order per action; `tree` = frozen-order two-ply mirror tree, 4 worlds; `refresh` = refreshed interior library order (two-ply tree); `pass` = one-pass behavioral weights.
 - **Artifact store:** Zero result files generated under `experiments/data/`; `experiments/data.manifest.json` unchanged; `git ls-files experiments/data/` empty.
 
@@ -96,3 +124,5 @@ World counts, timing ratios, estimator variances and paired scores await calibra
 - **2026-12-04:** After syncing PRs #723 and #736, all required symbols imported and Etude validated four calibration matches. The worker installs the MLX extra. Etude queued calibration behind other work on the owned pool under the stored USD 15 ceiling.
 
 - **2026-12-04, calibration delivery fix.** Etude refused a NumPy scalar in `decisions.ess` after the first four-leg block. The worker now emits a Python float, checked with Etude’s table validator. The retry uses Etude’s environment identity in the tournament name so the corrected scorer can submit the same four deals. All four records for seed 41101 replay to completion (164, 240, 178 and 146 Commands) and are published under `experiments/data/search_world_sampling/evals-837b52be8046`. [MTG-739](loopflow://manabot/task/MTG-739)
+
+- **2026-12-05, calibration.** The retry delivered all four blocks on mini-r2 for $0.00. Refresh missed ±10% at four worlds. Two worlds is the closest count from a local CPU timing of the same code, so the screen budgets are strata 16, independent 16, pass 16 and refresh 2. The incumbents stay at flat 16 and tree 4.
