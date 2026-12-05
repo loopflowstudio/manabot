@@ -1,135 +1,149 @@
-<h1>MTG-227 concept review: the deathtouch record and the state-based check</h1>
+<h1>MTG-228 concept review: which object an earthbend return finds, and when it fires</h1>
 
-<p><strong>Area:</strong> managym's state-based action check (<code>flow/sba.rs</code>) and the damage facts it reads
-off <code>Permanent</code>, as used by every game runner, search fork and Academy session on one engine build.
-<strong>Stage:</strong> built review of the implementation pass.</p>
+<p><strong>Area:</strong> managym's delayed "when it dies or is exiled" watcher: object identity
+(<code>state/src/zone.rs</code>), the leave-the-battlefield hook (<code>flow/zones.rs</code>) and earthbend's
+resolution (<code>flow/resolution.rs</code>), as every game runner, search fork and Academy session plays it on one
+engine build. <strong>Stage:</strong> plan review; no code exists on this branch yet.</p>
 
-<p><strong>Verdict: advance.</strong> The code now gives CR 704.5h's record the lifetime the rule gives it. The plan
-carries no review targets; the five <code>cr_704_5h</code> tests pass on this checkout, and each one stages the
-scenario its name cites. No finding blocks the outcome; three notes wait for ship-review.</p>
+<p><strong>Verdict: the plan's premise holds, and it was one rule short.</strong> The engine already tracks the right
+object. The ignored audit passes on this checkout when run with <code>--ignored</code>. The check that sits beside the
+tracking, <em>did it die</em>, is looser than the rules, and one planned test step could not be played. Both are now
+fixed in <code>.lf/scratch/plan.md</code>.</p>
 
-<h2>Domain vs code concepts</h2>
+<h2>Domain concepts against code concepts</h2>
 
 <table>
-  <thead><tr><th>Domain (CR)</th><th>Code at HEAD</th><th>Match?</th></tr></thead>
+  <thead><tr><th>Rules concept</th><th>Code concept</th><th>Match</th></tr></thead>
   <tbody>
     <tr>
-      <td>704.5g: damage <em>marked</em> on a creature, removed at cleanup (514.2)</td>
-      <td><code>Permanent::damage</code>, cleared by <code>Game::clear_damage</code> at cleanup</td>
-      <td>Matches. Untouched by this change.</td>
+      <td>An object that changes zones is a new object (CR 400.7)</td>
+      <td><code>ObjectId</code> = slot + generation; every move mints generation + 1</td>
+      <td>Yes</td>
     </tr>
     <tr>
-      <td>704.5h: dealt damage by a deathtouch source <em>since the last time state-based actions were checked</em></td>
-      <td><code>Permanent::deathtouch_damage</code>, set by <code>mark_damage</code> on positive damage, expired by
-      <code>TrackedState::clear_deathtouch_damage</code> in the batch that reads it</td>
-      <td><strong>Now matches.</strong> Before this branch the record lived until cleanup.</td>
+      <td>A zone-change trigger finds the object it became, and nothing later (CR 400.7e, 603.7c)</td>
+      <td><code>ZoneManager::successor</code>: exactly generation + 1, and only while that appearance is still in a
+        zone; <code>departure_arrivals</code> narrows to graveyard or exile</td>
+      <td>Yes</td>
     </tr>
     <tr>
-      <td>704.5b: drew from an empty library <em>since the last check</em></td>
-      <td><code>Player::drew_when_empty</code>, read then cleared in <code>commit_state_based_losses</code></td>
-      <td>Matches. The two since-the-last-check facts each expire where they are read.</td>
+      <td>The watcher belongs to one battlefield stint</td>
+      <td><code>DelayedTriggerEvent::Leaves { watched }</code>, removed on any departure</td>
+      <td>Yes</td>
     </tr>
     <tr>
-      <td>One check = one simultaneous batch (704.3), legend choices included</td>
-      <td><code>perform_state_based_actions</code> → (optional <code>Decision::LegendRule</code>) → <code>perform_state_based_batch</code></td>
-      <td>Matches. <code>has_lethal_damage</code> has one caller, in the batch, so the batch is the single owner of "a check happened".</td>
+      <td>"Dies": a <em>creature</em> is put into a graveyard from the battlefield (CR 700.4)</td>
+      <td><code>to_zone == Graveyard</code>, creature or not</td>
+      <td><strong>No</strong></td>
+    </tr>
+    <tr>
+      <td>"It" in "return it"</td>
+      <td>The land stands in as the trigger's source and the effect moves <code>ObjectSelector::This</code></td>
+      <td>Works; an overloaded name (note 3)</td>
+    </tr>
+    <tr>
+      <td>Returns "under your control" (CR 701.66a)</td>
+      <td><code>under: Some(PlayerSelector::Owner)</code></td>
+      <td>Differs only for a land its controller does not own (finding 2)</td>
     </tr>
   </tbody>
 </table>
 
-<h2>Biggest mismatch, closed</h2>
+<p>The one-step successor is the whole mechanism, and it is small enough to read in place:</p>
+
+<lf-file path="managym/state/src/zone.rs" lines="350-356"></lf-file>
+<lf-file path="managym/src/flow/resolution.rs" lines="4797-4807"></lf-file>
+
+<p>Walked by hand against the four planned sequences: graveyard then exile leaves generation + 2 (not found);
+exile, then Banisher Priest's link returns it, leaves + 2 on the battlefield (not found); graveyard, battlefield,
+graveyard leaves + 3 in the expected zone (not found, which is the case a zone-only check would get wrong); a
+bounce to hand removes the watcher outright.</p>
+
+<h2>Biggest mismatch: a land that is not a creature does not die</h2>
+
+<p>Play it: earthbend a Forest with Badgermole Cub. The opponent enchants it with Imprisoned in the Moon
+(implemented in <code>managym/cards/src/emn.rs</code>), so it is a colorless land and no longer a creature. Then it is
+destroyed. It went to the graveyard without dying, so earthbend's trigger has nothing to respond to and the Forest
+stays there. The engine returns it. This is read from the code and not yet reproduced; Pass 2 opens with the
+probe.</p>
 
 <lf-component name="before-after">
-  <slot name="before">
-    <p><strong>Base:</strong> the record outlived the check that read it. An indestructible creature dealt 1
-    deathtouch damage carried a hidden destruction obligation until cleanup; losing indestructible later in the turn
-    destroyed it.</p>
-    <lf-file path="managym/src/flow/statics.rs" lines="2614-2631"></lf-file>
-  </slot>
-  <slot name="after">
-    <p><strong>HEAD:</strong> the batch consumes the record for every live permanent, after candidates are bound and
-    before their death events run.</p>
-    <lf-diff path="managym/src/flow/sba.rs" lines="258-266"></lf-diff>
-  </slot>
+  <div slot="before">
+    <p>Today: any trip to the graveyard counts.</p>
+    <lf-file path="managym/src/flow/zones.rs" lines="1655-1665"></lf-file>
+  </div>
+  <div slot="after">
+    <p>Proposed (not written): the last-known information already fetched on line 1655 answers the question.</p>
+    <pre><code>if (to_zone == ZoneType::Graveyard
+        &amp;&amp; lki.is_some_and(|lki| lki.was_creature()))
+    || (or_exiled &amp;&amp; to_zone == ZoneType::Exile)
+{
+    self.fire_delayed_trigger(&amp;trigger, departed, player);
+}</code></pre>
+  </div>
 </lf-component>
 
-<p>The writer and the new expiry. Neither advances a <code>Revisions</code> counter, the same as the neighbouring damage
-writes, and the expiry reports a write only when a record was set:</p>
-<lf-diff path="managym/src/flow/game.rs" lines="1100-1123"></lf-diff>
+<p>The same file already spells "died" this way forty lines of control flow earlier, so the fix removes a second
+definition and adds none:</p>
 
-<p>What the placement buys, each pinned by a directed test:</p>
-<table>
-  <thead><tr><th>Property</th><th>Test</th></tr></thead>
-  <tbody>
-    <tr><td>A survivor that later loses indestructible stays; a second 1-point deathtouch hit on the 3/3 destroys it</td>
-      <td><code>cr_704_5h_deathtouch_record_expires_at_the_sba_check</code> (Fynn + Bite Down on Hill Giant)</td></tr>
-    <tr><td>The grantor dies in batch 1; batch 2 does not destroy the creature it protected</td>
-      <td><code>cr_704_5h_indestructible_grantor_dies_in_the_same_batch</code> (The Walls of Ba Sing Se)</td></tr>
-    <tr><td>The record survives the legend-rule suspension, so the same simultaneous batch still destroys</td>
-      <td><code>cr_704_5h_deathtouch_waits_for_the_legend_choice</code></td></tr>
-    <tr><td>The scan covers permanents that are not creatures at the check</td>
-      <td><code>cr_704_5h_deathtouch_expires_if_the_permanent_is_not_a_creature_at_the_check</code></td></tr>
-    <tr><td>Expiring is not a performed action: the check returns <code>Stable</code>; zero damage sets no record</td>
-      <td><code>flow::sba::tests::cr_704_5h_expiring_the_record_is_not_a_state_based_action</code></td></tr>
-  </tbody>
-</table>
+<lf-file path="managym/src/flow/zones.rs" lines="1296-1299"></lf-file>
 
-<h3>Reference engines</h3>
-<table>
-  <thead><tr><th>Engine</th><th>Representation</th><th>When the record clears</th></tr></thead>
-  <tbody>
-    <tr><td>Phase (<code>crates/engine/src/game/sba.rs</code>)</td><td><code>dealt_deathtouch_damage: bool</code> per object</td>
-      <td>Every check, for every battlefield object except that check's lethal candidates (Phase rediscovers candidates after a paused replacement choice, so it must keep theirs). Cites CR 704.5h.</td></tr>
-    <tr><td>Forge (<code>GameAction.checkStateEffects</code>)</td><td><code>hasBeenDealtDeathtouchDamage</code> per card</td>
-      <td>Only when the creature becomes a destruction candidate. The indestructible branch skips without clearing: the bug this Task fixes.</td></tr>
-    <tr><td>XMage (<code>PermanentImpl</code>)</td><td><code>deathtouched: boolean</code> per permanent</td>
-      <td>Only at end of turn and <code>removeAllDamage</code>: the same stale record.</td></tr>
-  </tbody>
-</table>
-<p>All three keep a per-object boolean, so the representation has full precedent; Phase alone has the
-per-check lifetime, and managym now matches it. managym may clear candidates' records too because its batch is bound
-before the clear (above).</p>
+<p>The condition also serves <code>DelayedEvent::Dies</code> ("when that creature dies this turn": Fatal Fissure and
+one Born of the Gods card), which gets the same correction for free. No serialized field changes. A recorded
+digest moves only if a recorded game sends a watched non-creature permanent to the graveyard; the plan says to
+stop and report that game if it happens.</p>
 
-<h2>What the fix settles beyond the rule</h2>
-<ul>
-  <li><strong>The observability claim is true now.</strong> <code>deathtouch_damage</code> is <code>Seen::Transient</code>
-  because no player holds priority with the record set; the rationale string says the check consumes it.
-  <lf-diff path="managym/cards/tests/cards/observability.rs"></lf-diff></li>
-  <li><strong>Fewer distinct states.</strong> Two settled boards that differed only by a stale record hashed and behaved
-  differently. They now collapse. The frozen conformance digests did not move.</li>
-</ul>
+<h2>Review targets</h2>
 
-<h2>Findings and open questions</h2>
+<p>The plan carried none. This pass adds four for the built review: test name prefixes match their rule files; the
+Unsummon branch never claims to kill a non-creature land; a non-creature earthbent land put into the graveyard
+stays there while an exiled one returns; <code>managym/tests/rules/</code> has no <code>#[ignore]</code>.</p>
 
-<p>The three plan-stage fixes (test placement in <code>cr_704_sba.rs</code>, the in-crate <code>Stable</code> assertion,
-dropping the unreachable replacement-saver rationale) all landed as planned. What remains is below the bar and sits
-in the plan's <code>## Deferred findings</code>.</p>
+<h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Two guards hold one invariant (record implies damage &gt; 0)" recommendation="Drop">
-  <p><em>Note for ship-review, no cost now.</em> <code>mark_damage</code> now sets the record only for positive damage,
-  and <code>has_lethal_damage</code> still checks <code>&amp;&amp; permanent.damage &gt; 0</code>. Every writer that zeroes
-  damage also clears the record, so the reader guard is redundant. It is one comparison and matches the documented
-  <code>SetDamage(0)</code> contract; revisit when a card removes damage mid-resolution.</p>
+<lf-component name="decision" id="f1" title="1. The watcher fires for a non-creature going to the graveyard (CR 700.4)" recommendation="Fix here">
+  <p><strong>This work.</strong> One condition in the function this Task's tests pin down, a fact
+  (<code>ObjectLki::was_creature</code>) that already exists, reachable with implemented cards. Added as Pass 2, probe
+  first. Reversible: if the Task should stay test-only, drop Pass 2 and file it; the assumption is recorded in
+  <code>.lf/scratch/questions.md</code>.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. The record is invisible during the few decisions that precede its check" recommendation="Drop">
-  <p><em>Note (speculative).</em> A legend-rule or mid-resolution choice can be offered while a record is set. The viewer
-  sees marked damage but not its deathtouch origin. Walking two successive decisions: the damaged creature is on the
-  board at the choice and gone at the next priority, and no offered choice in the catalog changes that. No observation
-  change is warranted.</p>
+<lf-component name="decision" id="f2" title="2. The return uses the owner, the rules say &quot;your control&quot; (CR 701.66a)" recommendation="File Task">
+  <p><strong>Separate outcome.</strong> Changing <code>under</code> moves serialized <code>DelayedTrigger</code> bytes
+  in every Badgermole Cub game, an Engine Budget and conformance re-recording nobody has approved. It differs from
+  the rules only when a player earthbends a land they control and do not own. Cost: one field, one re-recording.
+  The stale <code>CR 702.182a</code> citation in <code>flow/effects.rs</code> is a comment and is folded into
+  Pass 2.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. A recorded digest through an indestructible-plus-deathtouch board would move" recommendation="Drop">
-  <p><em>Note.</em> <code>Permanent</code> is part of the canonical state hash. None of the frozen manifests builds such a
-  board, so nothing moved. One that does later is a rules correction to re-record.</p>
+<lf-component name="decision" id="f3" title="3. Two ways to say &quot;the watched object&quot; in a delayed trigger" recommendation="Drop">
+  <p><strong>Note.</strong> Earthbend makes the land the trigger's source so <code>This</code> walks departure to
+  arrival; <code>CreateDelayedTrigger</code> keeps its object in <code>remembered</code>, whose selector reads live
+  objects only. A card saying "when that creature dies, return it" would need the first path generalised. No
+  implemented card does, and the change moves trigger bytes. Recorded in the plan's out-of-scope list.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Test fixtures write the record directly" recommendation="Drop">
-  <p><em>Note.</em> <code>mark_deathtouch_hit</code> in <code>cr_704_sba.rs</code> sets <code>damage</code> and the record on
-  the raw permanent because the integration crate cannot reach <code>TrackedState::mark_damage</code>. The headline
-  test deals its damage through real cards, so the writer path is covered end to end.</p>
+<lf-component name="decision" id="f4" title="4. Planned test step that cannot be played" recommendation="Fix here">
+  <p><strong>This work, applied to the plan.</strong> "Unsummon the land, replay it, kill it": a replayed Forest
+  is not a creature. The branch now asserts the watcher list is empty once the land reaches the hand, then moves
+  the replayed land to the graveyard directly. Re-earthbending it would create a new watcher and prove nothing.</p>
 </lf-component>
 
-<p><strong>Considered and passed over:</strong> replacing the per-permanent flag with a drained per-check list on turn
-state. It makes the lifetime structural, but removes a serialized <code>Permanent</code> field (every digest moves) to
-save a boolean scan beside a loop that already walks the board.</p>
+<lf-component name="decision" id="f5" title="5. A cr_603_7c test planned for the cr_400 file" recommendation="Fix here">
+  <p><strong>This work, applied to the plan.</strong> The delayed-trigger tests go in
+  <code>cr_603_triggers.rs</code>; the three <code>cr_400_7e</code> tests stay in <code>cr_400_identity.rs</code>.
+  The existing <code>cr_603_7c_delayed_exile_tracks_an_object_across_type_changes_only</code> covers the end-step
+  watcher; the new one covers the leave watcher, so they do not duplicate.</p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="6. Tests that pass today need proof they can fail" recommendation="Fix here">
+  <p><strong>This work, applied to the plan.</strong> Pass 1 changes no engine code, so every new test is green on
+  arrival. Verification now includes loosening <code>successor</code> to the slot's current appearance once and
+  watching the three identity tests fail.</p>
+</lf-component>
+
+<h2>Not checked</h2>
+
+<p>No comparison against Phase, Forge or XMage: the plan adds and reshapes no shared mechanism, and the successor
+rule was reviewed when MTG-341 introduced it. The external-scenarios ledger holds two XMage earthbend rows; neither
+is about the return's identity.</p>

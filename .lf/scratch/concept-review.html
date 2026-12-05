@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-227 concept review: the deathtouch record and the state-based check</title>
+<title>MTG-228 concept review: which object an earthbend return finds, and when it fires</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,202 +848,165 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-227 concept review: the deathtouch record and the state-based check</h1>
+<h1>MTG-228 concept review: which object an earthbend return finds, and when it fires</h1>
 
-<p><strong>Area:</strong> managym's state-based action check (<code>flow/sba.rs</code>) and the damage facts it reads
-off <code>Permanent</code>, as used by every game runner, search fork and Academy session on one engine build.
-<strong>Stage:</strong> built review of the implementation pass.</p>
+<p><strong>Area:</strong> managym's delayed "when it dies or is exiled" watcher: object identity
+(<code>state/src/zone.rs</code>), the leave-the-battlefield hook (<code>flow/zones.rs</code>) and earthbend's
+resolution (<code>flow/resolution.rs</code>), as every game runner, search fork and Academy session plays it on one
+engine build. <strong>Stage:</strong> plan review; no code exists on this branch yet.</p>
 
-<p><strong>Verdict: advance.</strong> The code now gives CR 704.5h's record the lifetime the rule gives it. The plan
-carries no review targets; the five <code>cr_704_5h</code> tests pass on this checkout, and each one stages the
-scenario its name cites. No finding blocks the outcome; three notes wait for ship-review.</p>
+<p><strong>Verdict: the plan's premise holds, and it was one rule short.</strong> The engine already tracks the right
+object. The ignored audit passes on this checkout when run with <code>--ignored</code>. The check that sits beside the
+tracking, <em>did it die</em>, is looser than the rules, and one planned test step could not be played. Both are now
+fixed in <code>.lf/scratch/plan.md</code>.</p>
 
-<h2>Domain vs code concepts</h2>
+<h2>Domain concepts against code concepts</h2>
 
 <table>
-  <thead><tr><th>Domain (CR)</th><th>Code at HEAD</th><th>Match?</th></tr></thead>
+  <thead><tr><th>Rules concept</th><th>Code concept</th><th>Match</th></tr></thead>
   <tbody>
     <tr>
-      <td>704.5g: damage <em>marked</em> on a creature, removed at cleanup (514.2)</td>
-      <td><code>Permanent::damage</code>, cleared by <code>Game::clear_damage</code> at cleanup</td>
-      <td>Matches. Untouched by this change.</td>
+      <td>An object that changes zones is a new object (CR 400.7)</td>
+      <td><code>ObjectId</code> = slot + generation; every move mints generation + 1</td>
+      <td>Yes</td>
     </tr>
     <tr>
-      <td>704.5h: dealt damage by a deathtouch source <em>since the last time state-based actions were checked</em></td>
-      <td><code>Permanent::deathtouch_damage</code>, set by <code>mark_damage</code> on positive damage, expired by
-      <code>TrackedState::clear_deathtouch_damage</code> in the batch that reads it</td>
-      <td><strong>Now matches.</strong> Before this branch the record lived until cleanup.</td>
+      <td>A zone-change trigger finds the object it became, and nothing later (CR 400.7e, 603.7c)</td>
+      <td><code>ZoneManager::successor</code>: exactly generation + 1, and only while that appearance is still in a
+        zone; <code>departure_arrivals</code> narrows to graveyard or exile</td>
+      <td>Yes</td>
     </tr>
     <tr>
-      <td>704.5b: drew from an empty library <em>since the last check</em></td>
-      <td><code>Player::drew_when_empty</code>, read then cleared in <code>commit_state_based_losses</code></td>
-      <td>Matches. The two since-the-last-check facts each expire where they are read.</td>
+      <td>The watcher belongs to one battlefield stint</td>
+      <td><code>DelayedTriggerEvent::Leaves { watched }</code>, removed on any departure</td>
+      <td>Yes</td>
     </tr>
     <tr>
-      <td>One check = one simultaneous batch (704.3), legend choices included</td>
-      <td><code>perform_state_based_actions</code> → (optional <code>Decision::LegendRule</code>) → <code>perform_state_based_batch</code></td>
-      <td>Matches. <code>has_lethal_damage</code> has one caller, in the batch, so the batch is the single owner of "a check happened".</td>
+      <td>"Dies": a <em>creature</em> is put into a graveyard from the battlefield (CR 700.4)</td>
+      <td><code>to_zone == Graveyard</code>, creature or not</td>
+      <td><strong>No</strong></td>
+    </tr>
+    <tr>
+      <td>"It" in "return it"</td>
+      <td>The land stands in as the trigger's source and the effect moves <code>ObjectSelector::This</code></td>
+      <td>Works; an overloaded name (note 3)</td>
+    </tr>
+    <tr>
+      <td>Returns "under your control" (CR 701.66a)</td>
+      <td><code>under: Some(PlayerSelector::Owner)</code></td>
+      <td>Differs only for a land its controller does not own (finding 2)</td>
     </tr>
   </tbody>
 </table>
 
-<h2>Biggest mismatch, closed</h2>
+<p>The one-step successor is the whole mechanism, and it is small enough to read in place:</p>
+
+<div class="lf-codeblock" data-path="managym/state/src/zone.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/zone.rs:350-356</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="350"><td class="lf-ln lf-ln-single">350</td><td>    /// The object `object` became by its one next zone change, while that</td></tr>
+<tr class="lf-code-row" data-line="351"><td class="lf-ln lf-ln-single">351</td><td>    /// successor is still in a zone (CR 400.7e, j).</td></tr>
+<tr class="lf-code-row" data-line="352"><td class="lf-ln lf-ln-single">352</td><td>    #[inline]</td></tr>
+<tr class="lf-code-row" data-line="353"><td class="lf-ln lf-ln-single">353</td><td>    pub fn successor(&amp;self, object: ObjectId) -&gt; Option&lt;ObjectId&gt; {</td></tr>
+<tr class="lf-code-row" data-line="354"><td class="lf-ln lf-ln-single">354</td><td>        let next = ObjectId::in_slot(object.slot(), object.generation().checked_add(1)?);</td></tr>
+<tr class="lf-code-row" data-line="355"><td class="lf-ln lf-ln-single">355</td><td>        self.zone_of(next).map(|_| next)</td></tr>
+<tr class="lf-code-row" data-line="356"><td class="lf-ln lf-ln-single">356</td><td>    }</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:4797-4807</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="4797"><td class="lf-ln lf-ln-single">4797</td><td>    fn departure_arrivals(&amp;self, departed: ObjectId) -&gt; impl Iterator&lt;Item = ObjectId&gt; + &#39;_ {</td></tr>
+<tr class="lf-code-row" data-line="4798"><td class="lf-ln lf-ln-single">4798</td><td>        std::iter::once(departed)</td></tr>
+<tr class="lf-code-row" data-line="4799"><td class="lf-ln lf-ln-single">4799</td><td>            .chain(self.object_lki(departed).and_then(|lki| lki.meld_partner))</td></tr>
+<tr class="lf-code-row" data-line="4800"><td class="lf-ln lf-ln-single">4800</td><td>            .filter_map(|previous| self.state.zones.successor(previous))</td></tr>
+<tr class="lf-code-row" data-line="4801"><td class="lf-ln lf-ln-single">4801</td><td>            .filter(|arrival| {</td></tr>
+<tr class="lf-code-row" data-line="4802"><td class="lf-ln lf-ln-single">4802</td><td>                matches!(</td></tr>
+<tr class="lf-code-row" data-line="4803"><td class="lf-ln lf-ln-single">4803</td><td>                    self.state.zones.zone_of(*arrival),</td></tr>
+<tr class="lf-code-row" data-line="4804"><td class="lf-ln lf-ln-single">4804</td><td>                    Some(ZoneType::Graveyard | ZoneType::Exile)</td></tr>
+<tr class="lf-code-row" data-line="4805"><td class="lf-ln lf-ln-single">4805</td><td>                )</td></tr>
+<tr class="lf-code-row" data-line="4806"><td class="lf-ln lf-ln-single">4806</td><td>            })</td></tr>
+<tr class="lf-code-row" data-line="4807"><td class="lf-ln lf-ln-single">4807</td><td>    }</td></tr>
+</tbody></table></div></div>
+
+<p>Walked by hand against the four planned sequences: graveyard then exile leaves generation + 2 (not found);
+exile, then Banisher Priest's link returns it, leaves + 2 on the battlefield (not found); graveyard, battlefield,
+graveyard leaves + 3 in the expected zone (not found, which is the case a zone-only check would get wrong); a
+bounce to hand removes the watcher outright.</p>
+
+<h2>Biggest mismatch: a land that is not a creature does not die</h2>
+
+<p>Play it: earthbend a Forest with Badgermole Cub. The opponent enchants it with Imprisoned in the Moon
+(implemented in <code>managym/cards/src/emn.rs</code>), so it is a colorless land and no longer a creature. Then it is
+destroyed. It went to the graveyard without dying, so earthbend's trigger has nothing to respond to and the Forest
+stays there. The engine returns it. This is read from the code and not yet reproduced; Pass 2 opens with the
+probe.</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-    <p><strong>Base:</strong> the record outlived the check that read it. An indestructible creature dealt 1
-    deathtouch damage carried a hidden destruction obligation until cleanup; losing indestructible later in the turn
-    destroyed it.</p>
-    <div class="lf-codeblock" data-path="managym/src/flow/statics.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/statics.rs:2614-2631</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="2614"><td class="lf-ln lf-ln-single">2614</td><td>    /// Check marked damage and deathtouch damage for this SBA batch</td></tr>
-<tr class="lf-code-row" data-line="2615"><td class="lf-ln lf-ln-single">2615</td><td>    /// (CR 704.5g/h) against the permanent&#39;s layered characteristics.</td></tr>
-<tr class="lf-code-row" data-line="2616"><td class="lf-ln lf-ln-single">2616</td><td>    pub(crate) fn has_lethal_damage(</td></tr>
-<tr class="lf-code-row" data-line="2617"><td class="lf-ln lf-ln-single">2617</td><td>        &amp;self,</td></tr>
-<tr class="lf-code-row" data-line="2618"><td class="lf-ln lf-ln-single">2618</td><td>        permanent_id: PermanentId,</td></tr>
-<tr class="lf-code-row" data-line="2619"><td class="lf-ln lf-ln-single">2619</td><td>        characteristics: &amp;Characteristics,</td></tr>
-<tr class="lf-code-row" data-line="2620"><td class="lf-ln lf-ln-single">2620</td><td>    ) -&gt; bool {</td></tr>
-<tr class="lf-code-row" data-line="2621"><td class="lf-ln lf-ln-single">2621</td><td>        let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {</td></tr>
-<tr class="lf-code-row" data-line="2622"><td class="lf-ln lf-ln-single">2622</td><td>            return false;</td></tr>
-<tr class="lf-code-row" data-line="2623"><td class="lf-ln lf-ln-single">2623</td><td>        };</td></tr>
-<tr class="lf-code-row" data-line="2624"><td class="lf-ln lf-ln-single">2624</td><td>        if !characteristics.is_creature() {</td></tr>
-<tr class="lf-code-row" data-line="2625"><td class="lf-ln lf-ln-single">2625</td><td>            return false;</td></tr>
-<tr class="lf-code-row" data-line="2626"><td class="lf-ln lf-ln-single">2626</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="2627"><td class="lf-ln lf-ln-single">2627</td><td>        if permanent.deathtouch_damage &amp;&amp; permanent.damage &gt; 0 {</td></tr>
-<tr class="lf-code-row" data-line="2628"><td class="lf-ln lf-ln-single">2628</td><td>            return true;</td></tr>
-<tr class="lf-code-row" data-line="2629"><td class="lf-ln lf-ln-single">2629</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="2630"><td class="lf-ln lf-ln-single">2630</td><td>        permanent.damage &gt;= characteristics.toughness</td></tr>
-<tr class="lf-code-row" data-line="2631"><td class="lf-ln lf-ln-single">2631</td><td>    }</td></tr>
+    <p>Today: any trip to the graveyard counts.</p>
+    <div class="lf-codeblock" data-path="managym/src/flow/zones.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/zones.rs:1655-1665</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1655"><td class="lf-ln lf-ln-single">1655</td><td>            let lki = self.object_lki(departing_object);</td></tr>
+<tr class="lf-code-row" data-line="1656"><td class="lf-ln lf-ln-single">1656</td><td>            let departed = lki.map(|lki| Target::Permanent(lki.permanent));</td></tr>
+<tr class="lf-code-row" data-line="1657"><td class="lf-ln lf-ln-single">1657</td><td>            let player = lki.map(|lki| lki.controller);</td></tr>
+<tr class="lf-code-row" data-line="1658"><td class="lf-ln lf-ln-single">1658</td><td>            for trigger in watching {</td></tr>
+<tr class="lf-code-row" data-line="1659"><td class="lf-ln lf-ln-single">1659</td><td>                let DelayedTriggerEvent::Leaves { or_exiled, .. } = trigger.event else {</td></tr>
+<tr class="lf-code-row" data-line="1660"><td class="lf-ln lf-ln-single">1660</td><td>                    continue;</td></tr>
+<tr class="lf-code-row" data-line="1661"><td class="lf-ln lf-ln-single">1661</td><td>                };</td></tr>
+<tr class="lf-code-row" data-line="1662"><td class="lf-ln lf-ln-single">1662</td><td>                if to_zone == ZoneType::Graveyard || (or_exiled &amp;&amp; to_zone == ZoneType::Exile) {</td></tr>
+<tr class="lf-code-row" data-line="1663"><td class="lf-ln lf-ln-single">1663</td><td>                    self.fire_delayed_trigger(&amp;trigger, departed, player);</td></tr>
+<tr class="lf-code-row" data-line="1664"><td class="lf-ln lf-ln-single">1664</td><td>                }</td></tr>
+<tr class="lf-code-row" data-line="1665"><td class="lf-ln lf-ln-single">1665</td><td>            }</td></tr>
 </tbody></table></div></div>
-
+  
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-    <p><strong>HEAD:</strong> the batch consumes the record for every live permanent, after candidates are bound and
-    before their death events run.</p>
-    <div class="lf-codeblock" data-path="managym/src/flow/sba.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/sba.rs:258-266</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -258,6 +258,10 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="258" data-line="258"><td class="lf-ln lf-ln-old">258</td><td class="lf-ln lf-ln-new">258</td><td class="lf-sign"> </td><td>            );</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="259" data-line="259"><td class="lf-ln lf-ln-old">259</td><td class="lf-ln lf-ln-new">259</td><td class="lf-sign"> </td><td>            (events, rules)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="260" data-line="260"><td class="lf-ln lf-ln-old">260</td><td class="lf-ln lf-ln-new">260</td><td class="lf-sign"> </td><td>        };</td></tr>
-<tr class="lf-add lf-code-row" data-line="261"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">261</td><td class="lf-sign">+</td><td>        // Like drew_when_empty, deathtouch damage expires when checked. Losses</td></tr>
-<tr class="lf-add lf-code-row" data-line="262"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">262</td><td class="lf-sign">+</td><td>        // are checked before legend choices, but damage candidates are not</td></tr>
-<tr class="lf-add lf-code-row" data-line="263"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">263</td><td class="lf-sign">+</td><td>        // known until those choices finish. Expiring the record is not an SBA.</td></tr>
-<tr class="lf-add lf-code-row" data-line="264"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">264</td><td class="lf-sign">+</td><td>        self.state.clear_deathtouch_damage();</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="261" data-line="265"><td class="lf-ln lf-ln-old">261</td><td class="lf-ln lf-ln-new">265</td><td class="lf-sign"> </td><td>        for (object, rule) in rules {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="262" data-line="266"><td class="lf-ln lf-ln-old">262</td><td class="lf-ln lf-ln-new">266</td><td class="lf-sign"> </td><td>            self.presentation_rule(object, rule);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="263" data-line="267"><td class="lf-ln lf-ln-old">263</td><td class="lf-ln lf-ln-new">267</td><td class="lf-sign"> </td><td>        }</td></tr>
-</tbody></table></div></div>
-
+    <p>Proposed (not written): the last-known information already fetched on line 1655 answers the question.</p>
+    <pre><code>if (to_zone == ZoneType::Graveyard
+        &amp;&amp; lki.is_some_and(|lki| lki.was_creature()))
+    || (or_exiled &amp;&amp; to_zone == ZoneType::Exile)
+{
+    self.fire_delayed_trigger(&amp;trigger, departed, player);
+}</code></pre>
+  
   </div>
 </div>
 
 
-<p>The writer and the new expiry. Neither advances a <code>Revisions</code> counter, the same as the neighbouring damage
-writes, and the expiry reports a write only when a record was set:</p>
-<div class="lf-codeblock" data-path="managym/src/flow/game.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/game.rs:1100-1123</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1101,12 +1101,26 @@ impl TrackedState {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1101" data-line="1101"><td class="lf-ln lf-ln-old">1101</td><td class="lf-ln lf-ln-new">1101</td><td class="lf-sign"> </td><td>        self.note_write();</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1102" data-line="1102"><td class="lf-ln lf-ln-old">1102</td><td class="lf-ln lf-ln-new">1102</td><td class="lf-sign"> </td><td>        if let Some(permanent) = self.permanent_untracked(permanent_id) {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1103" data-line="1103"><td class="lf-ln lf-ln-old">1103</td><td class="lf-ln lf-ln-new">1103</td><td class="lf-sign"> </td><td>            permanent.take_damage(amount);</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1104"><td class="lf-ln lf-ln-old">1104</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            if deathtouch {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1104"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1104</td><td class="lf-sign">+</td><td>            if deathtouch &amp;&amp; amount &gt; 0 {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1105" data-line="1105"><td class="lf-ln lf-ln-old">1105</td><td class="lf-ln lf-ln-new">1105</td><td class="lf-sign"> </td><td>                permanent.deathtouch_damage = true;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1106" data-line="1106"><td class="lf-ln lf-ln-old">1106</td><td class="lf-ln lf-ln-new">1106</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1107" data-line="1107"><td class="lf-ln lf-ln-old">1107</td><td class="lf-ln lf-ln-new">1107</td><td class="lf-sign"> </td><td>        }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1108" data-line="1108"><td class="lf-ln lf-ln-old">1108</td><td class="lf-ln lf-ln-new">1108</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1109" data-line="1109"><td class="lf-ln lf-ln-old">1109</td><td class="lf-ln lf-ln-new">1109</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="1110"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1110</td><td class="lf-sign">+</td><td>    /// Expire the deathtouch record without changing marked damage or caches.</td></tr>
-<tr class="lf-add lf-code-row" data-line="1111"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1111</td><td class="lf-sign">+</td><td>    pub(super) fn clear_deathtouch_damage(&amp;mut self) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1112"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1112</td><td class="lf-sign">+</td><td>        let mut cleared = false;</td></tr>
-<tr class="lf-add lf-code-row" data-line="1113"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1113</td><td class="lf-sign">+</td><td>        for permanent in self.state.permanents.iter_mut().flatten() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1114"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1114</td><td class="lf-sign">+</td><td>            if permanent.deathtouch_damage {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1115"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1115</td><td class="lf-sign">+</td><td>                permanent.deathtouch_damage = false;</td></tr>
-<tr class="lf-add lf-code-row" data-line="1116"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1116</td><td class="lf-sign">+</td><td>                cleared = true;</td></tr>
-<tr class="lf-add lf-code-row" data-line="1117"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1117</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="1118"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1118</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="1119"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1119</td><td class="lf-sign">+</td><td>        if cleared {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1120"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1120</td><td class="lf-sign">+</td><td>            self.note_write();</td></tr>
-<tr class="lf-add lf-code-row" data-line="1121"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1121</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="1122"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1122</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="1123"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1123</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1110" data-line="1124"><td class="lf-ln lf-ln-old">1110</td><td class="lf-ln lf-ln-new">1124</td><td class="lf-sign"> </td><td>    pub(crate) fn mark_dealt_damage(&amp;mut self, permanent_id: PermanentId) {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1111" data-line="1125"><td class="lf-ln lf-ln-old">1111</td><td class="lf-ln lf-ln-new">1125</td><td class="lf-sign"> </td><td>        self.note_write();</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1112" data-line="1126"><td class="lf-ln lf-ln-old">1112</td><td class="lf-ln lf-ln-new">1126</td><td class="lf-sign"> </td><td>        if let Some(permanent) = self.permanent_untracked(permanent_id) {</td></tr>
+<p>The same file already spells "died" this way forty lines of control flow earlier, so the fix removes a second
+definition and adds none:</p>
+
+<div class="lf-codeblock" data-path="managym/src/flow/zones.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/zones.rs:1296-1299</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1296"><td class="lf-ln lf-ln-single">1296</td><td>            history.nonland_permanents_left += u32::from(!lki.was_land());</td></tr>
+<tr class="lf-code-row" data-line="1297"><td class="lf-ln lf-ln-single">1297</td><td>            history.creatures_died +=</td></tr>
+<tr class="lf-code-row" data-line="1298"><td class="lf-ln lf-ln-single">1298</td><td>                u32::from(to_zone == ZoneType::Graveyard &amp;&amp; lki.was_creature());</td></tr>
+<tr class="lf-code-row" data-line="1299"><td class="lf-ln lf-ln-single">1299</td><td>            if to_zone == ZoneType::Graveyard &amp;&amp; self.state.combat.is_some() {</td></tr>
 </tbody></table></div></div>
 
-<p>What the placement buys, each pinned by a directed test:</p>
-<table>
-  <thead><tr><th>Property</th><th>Test</th></tr></thead>
-  <tbody>
-    <tr><td>A survivor that later loses indestructible stays; a second 1-point deathtouch hit on the 3/3 destroys it</td>
-      <td><code>cr_704_5h_deathtouch_record_expires_at_the_sba_check</code> (Fynn + Bite Down on Hill Giant)</td></tr>
-    <tr><td>The grantor dies in batch 1; batch 2 does not destroy the creature it protected</td>
-      <td><code>cr_704_5h_indestructible_grantor_dies_in_the_same_batch</code> (The Walls of Ba Sing Se)</td></tr>
-    <tr><td>The record survives the legend-rule suspension, so the same simultaneous batch still destroys</td>
-      <td><code>cr_704_5h_deathtouch_waits_for_the_legend_choice</code></td></tr>
-    <tr><td>The scan covers permanents that are not creatures at the check</td>
-      <td><code>cr_704_5h_deathtouch_expires_if_the_permanent_is_not_a_creature_at_the_check</code></td></tr>
-    <tr><td>Expiring is not a performed action: the check returns <code>Stable</code>; zero damage sets no record</td>
-      <td><code>flow::sba::tests::cr_704_5h_expiring_the_record_is_not_a_state_based_action</code></td></tr>
-  </tbody>
-</table>
+<p>The condition also serves <code>DelayedEvent::Dies</code> ("when that creature dies this turn": Fatal Fissure and
+one Born of the Gods card), which gets the same correction for free. No serialized field changes. A recorded
+digest moves only if a recorded game sends a watched non-creature permanent to the graveyard; the plan says to
+stop and report that game if it happens.</p>
 
-<h3>Reference engines</h3>
-<table>
-  <thead><tr><th>Engine</th><th>Representation</th><th>When the record clears</th></tr></thead>
-  <tbody>
-    <tr><td>Phase (<code>crates/engine/src/game/sba.rs</code>)</td><td><code>dealt_deathtouch_damage: bool</code> per object</td>
-      <td>Every check, for every battlefield object except that check's lethal candidates (Phase rediscovers candidates after a paused replacement choice, so it must keep theirs). Cites CR 704.5h.</td></tr>
-    <tr><td>Forge (<code>GameAction.checkStateEffects</code>)</td><td><code>hasBeenDealtDeathtouchDamage</code> per card</td>
-      <td>Only when the creature becomes a destruction candidate. The indestructible branch skips without clearing: the bug this Task fixes.</td></tr>
-    <tr><td>XMage (<code>PermanentImpl</code>)</td><td><code>deathtouched: boolean</code> per permanent</td>
-      <td>Only at end of turn and <code>removeAllDamage</code>: the same stale record.</td></tr>
-  </tbody>
-</table>
-<p>All three keep a per-object boolean, so the representation has full precedent; Phase alone has the
-per-check lifetime, and managym now matches it. managym may clear candidates' records too because its batch is bound
-before the clear (above).</p>
+<h2>Review targets</h2>
 
-<h2>What the fix settles beyond the rule</h2>
-<ul>
-  <li><strong>The observability claim is true now.</strong> <code>deathtouch_damage</code> is <code>Seen::Transient</code>
-  because no player holds priority with the record set; the rationale string says the check consumes it.
-  <div class="lf-codeblock" data-path="managym/cards/tests/cards/observability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/observability.rs</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -206,7 +206,7 @@ fn permanent_fields(permanent: &amp;Permanent) -&gt; [(&amp;&#39;static str, Seen); 23] {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="206" data-line="206"><td class="lf-ln lf-ln-old">206</td><td class="lf-ln lf-ln-new">206</td><td class="lf-sign"> </td><td>        (&quot;damage&quot;, Seen::Permanent(permanent::DAMAGE)),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="207" data-line="207"><td class="lf-ln lf-ln-old">207</td><td class="lf-ln lf-ln-new">207</td><td class="lf-sign"> </td><td>        (</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="208" data-line="208"><td class="lf-ln lf-ln-old">208</td><td class="lf-ln lf-ln-new">208</td><td class="lf-sign"> </td><td>            &quot;deathtouch_damage&quot;,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="209"><td class="lf-ln lf-ln-old">209</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            Seen::Transient(&quot;state-based actions destroy the creature before priority&quot;),</td></tr>
-<tr class="lf-add lf-code-row" data-line="209"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">209</td><td class="lf-sign">+</td><td>            Seen::Transient(&quot;the state-based action check consumes the record before priority&quot;),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="210" data-line="210"><td class="lf-ln lf-ln-old">210</td><td class="lf-ln lf-ln-new">210</td><td class="lf-sign"> </td><td>        ),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="211" data-line="211"><td class="lf-ln lf-ln-old">211</td><td class="lf-ln lf-ln-new">211</td><td class="lf-sign"> </td><td>        (</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="212" data-line="212"><td class="lf-ln lf-ln-old">212</td><td class="lf-ln lf-ln-new">212</td><td class="lf-sign"> </td><td>            &quot;dealt_damage_this_turn&quot;,</td></tr>
-</tbody></table></div></div></li>
-  <li><strong>Fewer distinct states.</strong> Two settled boards that differed only by a stale record hashed and behaved
-  differently. They now collapse. The frozen conformance digests did not move.</li>
-</ul>
+<p>The plan carried none. This pass adds four for the built review: test name prefixes match their rule files; the
+Unsummon branch never claims to kill a non-creature land; a non-creature earthbent land put into the graveyard
+stays there while an exiled one returns; <code>managym/tests/rules/</code> has no <code>#[ignore]</code>.</p>
 
-<h2>Findings and open questions</h2>
-
-<p>The three plan-stage fixes (test placement in <code>cr_704_sba.rs</code>, the in-crate <code>Stable</code> assertion,
-dropping the unreachable replacement-saver rationale) all landed as planned. What remains is below the bar and sits
-in the plan's <code>## Deferred findings</code>.</p>
+<h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Two guards hold one invariant (record implies damage &gt; 0)</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
+    <span class="lf-decision-title">1. The watcher fires for a non-creature going to the graveyard (CR 700.4)</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p><em>Note for ship-review, no cost now.</em> <code>mark_damage</code> now sets the record only for positive damage,
-  and <code>has_lethal_damage</code> still checks <code>&amp;&amp; permanent.damage &gt; 0</code>. Every writer that zeroes
-  damage also clears the record, so the reader guard is redundant. It is one comparison and matches the documented
-  <code>SetDamage(0)</code> contract; revisit when a card removes damage mid-resolution.</p>
+  <p><strong>This work.</strong> One condition in the function this Task's tests pin down, a fact
+  (<code>ObjectLki::was_creature</code>) that already exists, reachable with implemented cards. Added as Pass 2, probe
+  first. Reversible: if the Task should stay test-only, drop Pass 2 and file it; the assumption is recorded in
+  <code>.lf/scratch/questions.md</code>.</p>
 </div>
-  <div data-choice="f1" data-label="1. Two guards hold one invariant (record implies damage &gt; 0)">
+  <div data-choice="f1" data-label="1. The watcher fires for a non-creature going to the graveyard (CR 700.4)">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1053,16 +1016,17 @@ in the plan's <code>## Deferred findings</code>.</p>
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. The record is invisible during the few decisions that precede its check</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
+    <span class="lf-decision-title">2. The return uses the owner, the rules say &quot;your control&quot; (CR 701.66a)</span>
+    <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-  <p><em>Note (speculative).</em> A legend-rule or mid-resolution choice can be offered while a record is set. The viewer
-  sees marked damage but not its deathtouch origin. Walking two successive decisions: the damaged creature is on the
-  board at the choice and gone at the next priority, and no offered choice in the catalog changes that. No observation
-  change is warranted.</p>
+  <p><strong>Separate outcome.</strong> Changing <code>under</code> moves serialized <code>DelayedTrigger</code> bytes
+  in every Badgermole Cub game, an Engine Budget and conformance re-recording nobody has approved. It differs from
+  the rules only when a player earthbends a land they control and do not own. Cost: one field, one re-recording.
+  The stale <code>CR 702.182a</code> citation in <code>flow/effects.rs</code> is a comment and is folded into
+  Pass 2.</p>
 </div>
-  <div data-choice="f2" data-label="2. The record is invisible during the few decisions that precede its check">
+  <div data-choice="f2" data-label="2. The return uses the owner, the rules say &quot;your control&quot; (CR 701.66a)">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1072,14 +1036,16 @@ in the plan's <code>## Deferred findings</code>.</p>
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. A recorded digest through an indestructible-plus-deathtouch board would move</span>
+    <span class="lf-decision-title">3. Two ways to say &quot;the watched object&quot; in a delayed trigger</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p><em>Note.</em> <code>Permanent</code> is part of the canonical state hash. None of the frozen manifests builds such a
-  board, so nothing moved. One that does later is a rules correction to re-record.</p>
+  <p><strong>Note.</strong> Earthbend makes the land the trigger's source so <code>This</code> walks departure to
+  arrival; <code>CreateDelayedTrigger</code> keeps its object in <code>remembered</code>, whose selector reads live
+  objects only. A card saying "when that creature dies, return it" would need the first path generalised. No
+  implemented card does, and the change moves trigger bytes. Recorded in the plan's out-of-scope list.</p>
 </div>
-  <div data-choice="f3" data-label="3. A recorded digest through an indestructible-plus-deathtouch board would move">
+  <div data-choice="f3" data-label="3. Two ways to say &quot;the watched object&quot; in a delayed trigger">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1089,15 +1055,15 @@ in the plan's <code>## Deferred findings</code>.</p>
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">4. Test fixtures write the record directly</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
+    <span class="lf-decision-title">4. Planned test step that cannot be played</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p><em>Note.</em> <code>mark_deathtouch_hit</code> in <code>cr_704_sba.rs</code> sets <code>damage</code> and the record on
-  the raw permanent because the integration crate cannot reach <code>TrackedState::mark_damage</code>. The headline
-  test deals its damage through real cards, so the writer path is covered end to end.</p>
+  <p><strong>This work, applied to the plan.</strong> "Unsummon the land, replay it, kill it": a replayed Forest
+  is not a creature. The branch now asserts the watcher list is empty once the land reaches the hand, then moves
+  the replayed land to the graveyard directly. Re-earthbending it would create a new watcher and prove nothing.</p>
 </div>
-  <div data-choice="f4" data-label="4. Test fixtures write the record directly">
+  <div data-choice="f4" data-label="4. Planned test step that cannot be played">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1105,11 +1071,50 @@ in the plan's <code>## Deferred findings</code>.</p>
 </div>
 
 
-<p><strong>Considered and passed over:</strong> replacing the per-permanent flag with a drained per-check list on turn
-state. It makes the lifetime structural, but removes a serialized <code>Permanent</code> field (every digest moves) to
-save a boolean scan beside a loop that already walks the board.</p>
+<div class="lf-decision" data-decision-id="f5">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">5. A cr_603_7c test planned for the cr_400 file</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+  <p><strong>This work, applied to the plan.</strong> The delayed-trigger tests go in
+  <code>cr_603_triggers.rs</code>; the three <code>cr_400_7e</code> tests stay in <code>cr_400_identity.rs</code>.
+  The existing <code>cr_603_7c_delayed_exile_tracks_an_object_across_type_changes_only</code> covers the end-step
+  watcher; the new one covers the leave watcher, so they do not duplicate.</p>
+</div>
+  <div data-choice="f5" data-label="5. A cr_603_7c test planned for the cr_400 file">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="f6">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">6. Tests that pass today need proof they can fail</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+  <p><strong>This work, applied to the plan.</strong> Pass 1 changes no engine code, so every new test is green on
+  arrival. Verification now includes loosening <code>successor</code> to the slot's current appearance once and
+  watching the three identity tests fail.</p>
+</div>
+  <div data-choice="f6" data-label="6. Tests that pass today need proof they can fail">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<h2>Not checked</h2>
+
+<p>No comparison against Phase, Forge or XMage: the plan adds and reshapes no shared mechanism, and the successor
+rule was reviewed when MTG-341 introduced it. The external-scenarios ledger holds two XMage earthbend rows; neither
+is about the return's identity.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-227"},"directory":"/Users/jack/src/manabot.mtg-227-clear-deathtouch-damage","base":"64e7b6478a8e0ed91a903671edbf5a909191a189","head":"708b5671a8","path":".lf/scratch/concept-review.html","build_id":"13a151cb62ad3436","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-228"},"directory":"/Users/jack/src/manabot.mtg-228-track-a-land","base":"8bfe753c6d02f73b9043f9068df0807859a50105","head":"cddbad68f5","path":".lf/scratch/concept-review.html","build_id":"6d93d552b085582c","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
