@@ -1,6 +1,7 @@
 """Standing TLA trials seat eligible checkpoints on the frozen comparison grid."""
 
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
@@ -357,16 +358,24 @@ def test_same_preset_etude_continue_preserves_checkpoints_in_the_learner_line(
     )
 
 
-def test_evaluator_rejects_mixed_checkpoint_roles() -> None:
+@pytest.mark.parametrize(
+    "entry_point",
+    [
+        tla_control.plan_comparisons,
+        tla_control.control_evaluations,
+        tla_control.endpoint_results,
+    ],
+)
+def test_comparisons_reject_mixed_checkpoint_roles(
+    entry_point: Callable[..., object],
+) -> None:
     first, second = (candidate(control) for control in cohort(COMPARISON).medium)
     ema = second.checkpoints[-1].model_copy(update={"role": "ema"})
     state = trial_state(
         first, replace(second, checkpoints=Checkpoints((*second.checkpoints, ema)))
     )
     with pytest.raises(ValueError, match="one job and role"):
-        tla_control.control_evaluations(
-            state, training=trial_training(), preset=MEDIUM, version=COMPARISON
-        )
+        entry_point(state, training=trial_training(), preset=MEDIUM, version=COMPARISON)
 
 
 def test_trial_seats_all_seeds_and_lowers_verified_control_inputs() -> None:
