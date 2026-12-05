@@ -1,83 +1,150 @@
-<h1>MTG-732 concept review: the built plan</h1>
+<h1>MTG-227 concept review: the deathtouch record and the state-based check</h1>
 
-<p>Area: how a standing TLA trial decides which checkpoint plays which opponent on which deals, in <code>manabot/eval/tla_control.py</code>. One researcher's laptop declares the trial and reads endpoints from it; rented Etude workers play the tournaments the same declaration schedules. Reviewed at <code>2a5bb0d6a7</code>, the first pass with code.</p>
+<p><strong>Area:</strong> managym's state-based action check (<code>flow/sba.rs</code>) and the damage facts it reads
+off <code>Permanent</code>, as used by every game runner, search fork and Academy session on one engine build.
+<strong>Stage:</strong> plan review. The branch holds only the plan commit; no engine code has changed.</p>
 
-<p><strong>Verdict: advance.</strong> The code now has the concepts the plan review asked for, each once. All five review targets hold. Four below-bar notes wait for ship-review; none needs a person.</p>
+<p><strong>Verdict:</strong> the plan patches the right concept in the right place. Three plan edits were applied
+(test placement, one unreachable rationale, a test that could not compile where it was planned). Nothing blocks
+implementation and nothing irreversible is at stake.</p>
 
-<h2>Domain versus code</h2>
-
-<table>
-<thead><tr><th>Domain concept</th><th>Before this pass</th><th>At HEAD</th><th>Match</th></tr></thead>
-<tbody>
-<tr><td>A comparison: one saved checkpoint against one opponent on a set of deals, in one family</td><td>Implicit in each <code>job(...)</code> call</td><td><code>Comparison</code>, four fields, none nullable</td><td>Yes</td></tr>
-<tr><td>An endpoint: the row a researcher cites for one declared seed and one control run</td><td>Chosen a second time by <code>seed_endpoint</code>; deals recovered by <code>assemble().resolve()</code> and a checkpoint-key join</td><td><code>Endpoint</code>, pointing at the same <code>Comparison</code> object the scheduler plays, or giving <code>missing</code></td><td>Yes</td></tr>
-<tr><td>The deal set a pair plays</td><td>Only as tournament slices</td><td>The whole set on the <code>Comparison</code>; <code>comparison_jobs</code> alone cuts at <code>DEALS</code></td><td>Yes, with one exception (note 1)</td></tr>
-<tr><td>A tournament: Etude's packing of comparisons sharing an opponent and a deal slice</td><td>Built beside the selection logic, twice</td><td>One projection, <code>comparison_jobs(plan)</code></td><td>Yes</td></tr>
-<tr><td>A delivery: which run supplied a deal's result</td><td><code>read_endpoint_deals</code></td><td>Unchanged; <code>endpoint_results</code> takes no run name</td><td>Yes</td></tr>
-</tbody>
-</table>
-
-<h2>Review targets</h2>
+<h2>Domain vs code concepts</h2>
 
 <table>
-<thead><tr><th>Target</th><th>Status</th><th>Evidence</th></tr></thead>
-<tbody>
-<tr><td>1. <code>Comparison</code> is always playable; <code>Endpoint</code> is the declared row; the three boundaries are told apart</td><td>Met</td><td>Types below. <code>test_plan_distinguishes_final_save_shared_update_and_active_time</code> pins final save 800, shared update 400 and active-time 300 as three different checkpoints of one run.</td></tr>
-<tr><td>2. The heuristic stays symbolic until the job projection; that projection alone cuts base from top-up</td><td>Met</td><td><code>plan_comparisons</code> runs with <code>corpus_input</code>, <code>trophy_environment</code>, <code>trophy_heuristic</code> and <code>statsdb</code> patched to fail. The cut is one branch in <code>comparison_jobs</code>.</td></tr>
-<tr><td>3. Ordered <code>EvalJob</code> equality against the pass base</td><td>Met, reproduced</td><td>Re-run independently in this review: the module at <code>1bf486baab</code> loaded beside HEAD, 36 fixture states (two presets, three cohorts, both seed orders, three speeds, running and finished, a checkpointless line), 385 jobs, lists equal.</td></tr>
-<tr><td>4. Endpoint matches equal the jobs' resolved matches; the readout builds no jobs</td><td>Met</td><td><code>test_comparison_plan_projects_the_same_pairs_to_jobs_and_reports</code> compares key and contents over six preset and cohort cells. <code>assemble</code> is no longer imported.</td></tr>
-<tr><td>5. Public API, environment identity, report declarations, evidence and docs unchanged</td><td>Met</td><td>The diff touches one internal module and two test files. <code>docs/experiments.md</code> calls <code>endpoint_results</code> with the same arguments.</td></tr>
-</tbody>
+  <thead><tr><th>Domain (CR)</th><th>Code today</th><th>Match?</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>704.5g: damage <em>marked</em> on a creature, removed at cleanup (514.2)</td>
+      <td><code>Permanent::damage</code>, cleared by <code>Game::clear_damage</code> at cleanup</td>
+      <td>Matches.</td>
+    </tr>
+    <tr>
+      <td>704.5h: dealt damage by a deathtouch source <em>since the last time state-based actions were checked</em></td>
+      <td><code>Permanent::deathtouch_damage</code>, set by <code>mark_damage</code>, cleared only with the marked damage</td>
+      <td><strong>Mismatch.</strong> The code gives a per-check fact the lifetime of a per-turn fact.</td>
+    </tr>
+    <tr>
+      <td>704.5b: drew from an empty library <em>since the last check</em></td>
+      <td><code>Player::drew_when_empty</code>, read then cleared in <code>commit_state_based_losses</code></td>
+      <td>Matches, and is the precedent the plan copies.</td>
+    </tr>
+    <tr>
+      <td>One check = one simultaneous batch (704.3), legend choices included</td>
+      <td><code>perform_state_based_actions</code> → (optional <code>Decision::LegendRule</code>) → <code>perform_state_based_batch</code></td>
+      <td>Matches. Every caller (<code>stabilize_before_priority</code>, <code>finish_sbas_before</code>, the legend continuation) funnels into the batch, so it is the single owner of "a check happened".</td>
+    </tr>
+  </tbody>
 </table>
 
-<h2>Biggest mismatch, now closed: the endpoint was picked twice</h2>
+<h2>Biggest mismatch and recommendation</h2>
 
 <lf-component name="before-after">
-<slot name="before">
-<p>At <code>1bf486baab</code>, the scheduler and the readout each chose the endpoint. The readout then rebuilt every job, resolved its schedule and joined matches back to seeds by checkpoint key.</p>
-<pre><code>candidate_roster(...)        # mode-specific roster
-comparison_jobs(roster, ...) # picks endpoints while building jobs
-seed_endpoint(...)           # picks them again for the readout
-assemble([job.recorded()]).resolve(...)  # reverse join</code></pre>
-</slot>
-<slot name="after">
-<p>At HEAD, one pure function picks; two projections read it.</p>
-<pre><code>plan = plan_comparisons(state, training=, preset=, version=)
-comparison_jobs(plan)        # plan.comparisons -> EvalJob
-planned_matches(endpoint.comparison)  # plan.endpoints -> Match keys</code></pre>
-</slot>
+  <slot name="before">
+    <p><strong>Today:</strong> the record outlives the check that read it. An indestructible creature that takes
+    1 deathtouch damage carries a hidden destruction obligation until cleanup; if its indestructible source leaves
+    later in the turn, a later check destroys it.</p>
+    <lf-file path="managym/src/flow/statics.rs" lines="2614-2631"></lf-file>
+  </slot>
+  <slot name="after">
+    <p><strong>Proposed (plan, not yet code):</strong> the batch that reads the record consumes it, for every live
+    permanent, after candidate discovery and before the death events run.</p>
+    <pre><code>// in Game::perform_state_based_batch, after the discovery block drops `board`
+// CR 704.5h considers deathtouch damage only since the previous check.
+self.state.clear_deathtouch_damage();</code></pre>
+    <p>Marked damage (<code>Permanent::damage</code>) is untouched and still destroys under 704.5g on any later check.</p>
+  </slot>
 </lf-component>
 
-<lf-file path="manabot/eval/tla_control.py" lines="169-198"></lf-file>
+<p>The discovery site the clear follows:</p>
+<lf-file path="managym/src/flow/sba.rs" lines="213-218"></lf-file>
 
-<p>The readout's projection is five lines, and the test proves it yields the same <code>Match</code> objects Etude resolves from the jobs:</p>
+<p>Why the batch, and why this point in it, holds up:</p>
+<ul>
+  <li><strong>Legend-rule suspension.</strong> <code>perform_state_based_actions</code> returns <code>Pending</code> before the batch
+  runs, so the record survives the choice and the same simultaneous batch still destroys the damaged creature.
+  <code>drew_when_empty</code> clears earlier only because its reader runs earlier; the two "since the last check" facts
+  each expire where they are read. That is one rule in two places, forced by the suspension, and worth one comment
+  beside the new call rather than a shared helper.</li>
+  <li><strong>Bound candidates.</strong> Destruction candidates are fixed into an <code>EventBinding::Deaths</code> batch
+  before the clear. A batch paused on a replacement choice resumes its frame; it never rediscovers candidates, so
+  clearing every record (candidates included) loses nothing.</li>
+  <li><strong>Not a performed action.</strong> Expiring the record does not set <code>performed</code>, so an indestructible
+  survivor leaves the check <code>Stable</code> and cleanup grants no extra priority.</li>
+</ul>
 
-<lf-file path="manabot/eval/tla_control.py" lines="556-561"></lf-file>
+<h3>Reference engines</h3>
+<table>
+  <thead><tr><th>Engine</th><th>Representation</th><th>When the record clears</th></tr></thead>
+  <tbody>
+    <tr><td>Phase (<code>crates/engine/src/game/sba.rs</code>)</td><td><code>dealt_deathtouch_damage: bool</code> per object</td>
+      <td>Every check, for every battlefield object except that check's lethal candidates (Phase rediscovers candidates after a paused replacement choice, so it must keep theirs). Cites CR 704.5h.</td></tr>
+    <tr><td>Forge (<code>GameAction.checkStateEffects</code>)</td><td><code>hasBeenDealtDeathtouchDamage</code> per card</td>
+      <td>Only when the creature becomes a destruction candidate. The indestructible branch skips without clearing: the bug this Task fixes.</td></tr>
+    <tr><td>XMage (<code>PermanentImpl</code>)</td><td><code>deathtouched: boolean</code> per permanent</td>
+      <td>Only at end of turn and <code>removeAllDamage</code>: the same stale record.</td></tr>
+  </tbody>
+</table>
+<p>All three keep a per-object boolean, so the plan's representation has full precedent; Phase alone has the
+per-check lifetime, and the plan matches it. managym may clear candidates' records too because its batch is bound
+before the clear (above).</p>
 
-<h2>Findings</h2>
+<h2>What the fix settles beyond the rule</h2>
+<ul>
+  <li><strong>The observability claim becomes true.</strong> <code>deathtouch_damage</code> is classified
+  <code>Seen::Transient</code> ("state-based actions destroy the creature before priority"). Today that is false for an
+  indestructible survivor: the policy acts with a hidden obligation it cannot see. After the fix no player holds
+  priority with the record set. The rationale string should say the record is consumed by the check, not that the
+  creature is destroyed.
+  <lf-file path="managym/cards/tests/cards/observability.rs" lines="207-210"></lf-file></li>
+  <li><strong>Fewer distinct states.</strong> Two settled boards that differed only by a stale record hashed
+  differently and behaved differently. They now collapse, which is what search transposition wants.</li>
+</ul>
 
-<p>All four are below the bar for another pass. They are recorded under <code>## Deferred findings</code> in the plan.</p>
+<h2>Findings and open questions</h2>
 
-<lf-component name="decision" id="n1" title="1. An off-grid final save records a tournament slice" recommendation="Drop">
-<p><em>Note.</em> A <code>Comparison</code>'s deals are the pair's whole set everywhere except here: a final save off the progress grid gets <code>range(DEALS, ENDPOINT_DEALS)</code>, because that is all the old schedule played for it.</p>
-<lf-file path="manabot/eval/tla_control.py" lines="279-288"></lf-file>
-<p>All four presets in use end on their grid, so the branch is reached only by a synthetic fixture. Changing it would change what such a preset schedules, which is new behavior and not this Task.</p>
+<lf-component name="decision" id="f1" title="1. The audit test belongs with CR 704.5h, and duplicates a planned test" recommendation="Fix here">
+  <p><em>This work; applied to the plan.</em> <code>audit_deathtouch_does_not_reapply_after_surviving_an_sba_check</code>
+  lives in <code>cr_608_resolution.rs</code> but pins 704.5h, and the planned "stable return and fresh deathtouch" test
+  rebuilds the same fixture. The plan now moves it to <code>cr_704_sba.rs</code> as a <code>cr_704_5h_*</code> test
+  and extends it with the fresh-damage tail, so the demo filter is one expression: <code>test(cr_704_5h)</code>.</p>
 </lf-component>
 
-<lf-component name="decision" id="n2" title="2. Endpoint holds two optional fields where exactly one is set" recommendation="Drop">
-<p><em>Note.</em> <code>comparison</code> is set exactly when <code>missing</code> is not; the planner guarantees it, the type does not. <code>EndpointResult</code>, which experiments and the docs already read, has the same shape (<code>candidate</code>, <code>control_pin</code>, <code>missing</code>). A union here would not reach the callers without reshaping that record. Cost if wanted later: about 20 lines plus every reader of <code>EndpointResult.missing</code>.</p>
+<lf-component name="decision" id="f2" title="2. The planned Stable-return assertion cannot live in rules_tests" recommendation="Fix here">
+  <p><em>This work; applied to the plan.</em> <code>perform_state_based_actions</code> and <code>SbaProgress</code> are
+  <code>pub(crate)</code>; the integration crate cannot call them. The plan now puts that one assertion in the
+  existing in-crate <code>mod tests</code> of <code>flow/sba.rs</code>.</p>
 </lf-component>
 
-<lf-component name="decision" id="n3" title="3. ComparisonPlan.games is an Etude quota" recommendation="Drop">
-<p><em>Note.</em> <code>games</code> exists because Etude divides a slot's games across every line of the job and role. It is a scheduling fact that only <code>comparison_jobs</code> reads. It stays in the plan because it is derived from the same admitted lines and scope check, and moving it would pass <code>state</code> to the projection again.</p>
+<lf-component name="decision" id="f3" title="3. &quot;A replacement saves a creature&quot; is not reachable in managym" recommendation="Fix here">
+  <p><em>This work; applied to the plan.</em> <code>pending_event</code> turns every destruction into its graveyard move;
+  the engine has no regeneration or stay-on-battlefield destroy replacement. The only survivors of a check are
+  indestructible creatures and permanents that are not creatures at the check. The plan's rationale now says so and
+  adds no machinery or test for a hypothetical saver.</p>
+  <lf-file path="managym/src/flow/proposed_event.rs" lines="1218-1228"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="n4" title="4. TimeComparison keeps an endpoint flag" recommendation="Drop">
-<p><em>Note.</em> <code>time_comparisons</code> still returns its own record with <code>endpoint: bool</code>. There it means one thing, the save nearest the time overlap, and <code>plan_comparisons</code> turns it into a deal range straight away. Its tests call it directly. Unchanged by the diff.</p>
+<lf-component name="decision" id="f4" title="4. Two guards hold one invariant (record implies damage &gt; 0)" recommendation="Drop">
+  <p><em>Note for ship-review, no cost now.</em> The plan tightens <code>mark_damage</code> to
+  <code>deathtouch &amp;&amp; amount &gt; 0</code> while <code>has_lethal_damage</code> keeps
+  <code>&amp;&amp; permanent.damage &gt; 0</code>. Once writers own the invariant the reader guard is redundant, and CR 704.5h
+  itself has no marked-damage clause. Removing it would contradict the documented <code>SetDamage(0)</code> contract
+  only if a writer could zero damage without clearing the record, and none can. Left as planned; revisit when a card
+  removes damage mid-resolution.</p>
 </lf-component>
 
-<p>Carried from the plan review and still true: <code>EndpointResult.deals</code> is now in deal order (1, 2, 3) where it was in seating-name order (1, 10, 100). The test that reads <code>deals[1]</code> passes unedited, and no experiment reads positions.</p>
+<lf-component name="decision" id="f5" title="5. The record is invisible during the few decisions that precede its check" recommendation="Drop">
+  <p><em>Note (speculative).</em> A legend-rule choice or a mid-resolution choice can be offered while a record is set.
+  The policy sees marked damage but not that it came from deathtouch. Walking two successive decisions: the damaged
+  creature is on the board at the choice and gone at the next priority, and no offered choice in the current catalog
+  changes that outcome. No observation change is warranted; the Transient classification stands.</p>
+</lf-component>
 
-<h2>Open questions</h2>
+<lf-component name="decision" id="f6" title="6. Recorded digests through an indestructible-plus-deathtouch board will move" recommendation="Drop">
+  <p><em>Note.</em> <code>Permanent</code> is part of the canonical state hash. This is a rules fix, so a changed digest on
+  such a board is the correct result, not a compatibility break. The plan already runs
+  <code>semantic_conformance_tests</code>; any manifest that moves should be re-recorded, not worked around.</p>
+</lf-component>
 
-<p>None. <code>manabot.eval.tla_control</code> is internal, match keys and tournament names are unchanged, and no stored evidence is rewritten. Full CI is deferred to the PR.</p>
+<p><strong>Considered and passed over:</strong> replacing the per-permanent flag with a drained per-check list on turn
+state. It makes the lifetime structural, but removes a serialized <code>Permanent</code> field (every digest moves) to
+save a boolean scan beside a loop that already walks the board.</p>

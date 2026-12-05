@@ -19,3 +19,9 @@ Headless kickoff choices (reversible, recorded for review):
 4. **Keep `has_lethal_damage`'s `permanent.deathtouch_damage && permanent.damage > 0` check and tighten `TrackedState::mark_damage` to `if deathtouch && amount > 0`.**
    - Preserves consistency with `GameStateEdit::SetDamage(0)` (`docs/engine-python.md`) and `audit_sba_toughness_damage_indestructible_boundary_matrix` (`cr_704_sba.rs:467-468`), while preventing direct callers with nonpositive `amount` from setting a dangling flag.
    - Alternative passed over: removing `&& permanent.damage > 0` from `has_lethal_damage` (not needed by any card or rule in scope, and diverges from `set_damage(0)`'s documented contract).
+
+Concept review (plan stage, headless):
+
+5. **Move the audit probe to `cr_704_sba.rs` as a `cr_704_5h_*` test and fold the planned fresh-deathtouch case into it.** The probe pins 704.5h, not 608, and the planned test rebuilt its fixture. Reversible: a test move.
+6. **Assert `SbaProgress::Stable` in `flow/sba.rs`'s in-crate tests.** The function is `pub(crate)`; widening visibility for a test was passed over.
+7. **Keep the per-permanent bool.** A drained per-check list on turn state would make the lifetime structural but removes a serialized `Permanent` field and moves every digest. Phase, Forge and XMage all use a per-object bool.
