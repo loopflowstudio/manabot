@@ -1521,3 +1521,8 @@ eventual stats. The existing CR 611.3c test separately checks entry-trigger timi
   optional guard/ledger extras) are drops.
 - Built `.lf/scratch/ship-review.html` and advanced to delivery; questions 1–2
   remain open on the page for confirmation or reversal.
+
+## MTG-737 realign (decision pass 2, 2026-12-05)
+
+- Scoring amendment is study-local: `game_seconds=300` only in the Scene 2×2 scorer's declared environment; the shared pool-pairing default stays 120 s. Alternative passed over: raising the shared default (changes other experiments' evidence).
+- Directed default (Transformer, frames off) ships regardless of the frozen rule's verdict; both are recorded side by side for ship-review.

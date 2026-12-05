@@ -13,7 +13,7 @@
    - All 4 arms (both seeds) are scored with zero failed Command replays across 64 deck-disjoint held-out TLA deals (`u200` early + endpoint equal-update & equal-time, H2H and vs `native-v4`, plus own `u50` sanity) and 64 held-out FDN zero-shot deals (`experiments/data/mtg540/pools-v1/corpus.json`).
 4. **Report, ledger, and architecture recommendation:**
    - `experiments/reports/tla_scene_encoder_2x2.md` commits its pre-scoring hypothesis before any scored run and records full throughput (`s/upd`, `ms/row`, phase medians), 95% whole-deal bootstrap CIs, per-seed and pooled tables, and a clear architecture recommendation for `SceneConfig.encoder` and `SceneConfig.card_frames`.
-   - `experiments/ledger.tsv` records the resulting verdicts for the modernized program Transformer and `card_frames` interaction at scale. The default follows the promotion rule frozen in the pre-scoring report (see *Default decision rule*); a win under that rule updates both `SceneConfig` and direct `ScenePolicy()` defaults in the same PR, otherwise the GRU/frames-off incumbent stays and the verdict is recorded.
+   - `experiments/ledger.tsv` records the resulting verdicts for the modernized program Transformer and `card_frames` interaction at scale. The default follows the promotion rule frozen in the pre-scoring report (see *Default decision rule*); the frozen rule's verdict is recorded as measured. **Directed default (2026-12-05):** ship modernized Transformer, `card_frames=False` as the default of both `SceneConfig` and direct `ScenePolicy()` once the endpoint panels complete, recorded separately from the frozen-rule verdict even if that verdict is GRU or inconclusive.
 
 ## Acceptance check
 
@@ -203,136 +203,35 @@ class JaggedPrograms[A](NamedTuple):
 - Old MTG-671 scratch plan content replaced by this MTG-737 plan.
 - **Must survive:** all existing GRU checkpoints and tests (`card_frames=False/True`), `SceneInference` printing cache contract, `experiments/tla_scene_object_stats.py` and its tests, `experiments/scene_mode_binding.py`, and all public API snapshots (`scripts/public_api.py check`).
 
-## Review targets (concept review at 35931e9b41, covering 145eab78b0..c0005f8b52)
+## Review targets (concept review at dd98e3333d, covering 762d196508..c903b78e0d)
 
-Prior targets 1–6 (grid admission, depth-2 four-arm CUDA gate, both-encoder timing, scoring concurrency, one stage selector, local scoring command) are met; launch `d750269f1bf1` used them. That launch produced throughput and two failures, no strength. The next review passes when:
+Prior targets 1–4 (cast projection, parity at 160/5/8, a quote that buys the endpoint, one fresh cohort) are met: launch `f7dfdce6a9a8` (writer `4a110290c2`) trained all eight arms to u300, zero unreadables in 80,360 games, settled USD 5.31 / 20. The next review passes when:
 
-1. **Granted/alternative casts project on the synced engine.** After syncing `origin/main` (467329fd19+ edits `managym/src/scene/choices.rs`; 5660c4d58a / MTG-697 reworked Scene learner preparation), the Scene offer for a priority cast carries the engine-selected cast's actual mana, additional costs and leave-stack terms (reuse `route_mana_value` / `priority_cast_choices` in `managym/src/flow/play.rs`), attached to the existing card focus, for every route the engine offers (SelfCard, Static, keyed grants — not only exile grants at `choices.rs:2041–2059`). Adapt MTG-699's repair (`0bd3912a76`, not on main) to the current route model; no card-specific offer kind. Checks: game seeds 87460 (`gru-frames@73701`, ledger line 3700) and 85879 (`tf-base@73701`, line 2222) reach the retained frame, project every legal offer in native order, and take the matching native and Command branches in both frame layouts; the Iroh oracle at `managym/cards/tests/cards/tla.rs:18424` extends through Scene (Inspiration from Beyond: two distinct priced offers; Revenge of the Rats: one). Every unreadable across all eight ledgers is classified before claiming coverage. Original failure receipts stay in their records.
-2. **Parity at the bought shape.** On Blackwell, at 160/5/depth 8 in both layouts and both encoders, the same decisions under cold, partial and warm printing caches, including the five-row regrouping after fused Adam, agree within `2e-3`, legal log-probs and critic values logged separately. Use MTG-744's verified precision repair if it has landed (its `dfb732b853` receipt: frames-on GRU 0.00390625 with TF32 off alone); otherwise diagnose on the combined revision. One owner of the cuDNN TF32 switch; depth-2 fixture stays as the quick regression test.
-3. **A quote that buys the endpoint.** One packed submission through Etude's group placement path; the actual quote and every assigned worker deadline cover measured training (≥4,155 s for 300 updates at the fastest warm median) plus setup and delivery, inside USD 20 minus settled prior spend (launch USD 3.42 committed + smokes ≈USD 0.56 + diagnostic USD 0.05; read `etude limits` / `etude machines --all` for the settled figure). If placement still assigns solo deadlines, hold the grid and fix Etude's scheduler (Etude is ours) — never raise per-arm caps or create a private template.
-4. **One fresh, identifiable cohort.** Same seeds `(73701, 73702)`, all four arms, fresh weights, one repaired revision, a new cohort identity that scoring selects explicitly (`seed_checkpoints` must not see two runs per arm×seed; the new cohort carries its own timing receipts). Old raw weights, saves, timing and failed attempts stay addressable. Derive the run from `SceneConfig` directly if MTG-699's one-architecture contract lands first. The fixture shows the corrected writer's eight declarations differ only in encoder, frames and seed.
+1. **The endpoint finishes under a declared 300 s CPU limit.** The study (not the shared pool-pairing default in `manabot/eval/tla_trophy_deals.py:104–113`, which stays 120 s) declares an amended evaluation environment with `game_seconds=300` for remaining endpoint TLA, FDN and own-u50 play, keeping arena/player-seed derivation, writer engine/catalog (`4a110290c2`), checkpoint digests, deal seeds, CPU float32, Command cap and crossed seats fixed. The original 120 s readout (`.runs/tla-scene-encoder-2x2/readout-endpoint-stop.json`) and timeout receipts stay as evidence; the amendment is recorded in the report before results.
+2. **Completion means a scored four-leg deal.** `score_endpoint.py` stops trusting `new == played`; the readout requires a non-null deal score for every scheduled deal (64 per comparison×seed, 16 for own-u50) and records which environment supplied each score (TLA and FDN can share Etude match keys). A sealed 120 s deal is reused only if all four legs terminated and replayed under the same inputs; otherwise the amended environment fills it, each deal counted once. Check first: deal 40939 leg 2 (`gru-frames@73702` vs `native-v4`) rescored at 300 s gives four terminal, replay-verified legs sharing the earlier action/digest prefix and fills exactly the two affected TLA entries. A further 300 s timeout stays an identified missing score — never a draw, drop or 120 s retry.
+3. **The report answers the question.** Equal-time and equal-update TLA H2H (all six pairs), vs `native-v4`, frames interaction, FDN zero-shot endpoint, own-u50 — per seed and pooled with paired whole-deal intervals — are in `experiments/reports/tla_scene_encoder_2x2.md`; the frozen rule's verdict (two-seed, 98.33% corrected lower bound, FDN 3 pp guard) is recorded as measured in the report and `experiments/ledger.tsv`, with the directed shipping default recorded beside it.
+4. **Fresh constructors default to Transformer, frames off.** `SceneConfig.encoder` and `ScenePolicy.__init__` share one default `"transformer"` (`card_frames=False`); fresh construction, runtime creation and checkpoint reopen are tested at supported head widths. Historical declarations pin GRU explicitly (`experiments/tla_frontier.py:394` already does; check smoke/frozen declarations in `experiments/tla_scene_encoder_2x2.py` and any other `SceneConfig()`/`ScenePolicy()` inheriting the default), and `tests/model/test_scene_checkpoint.py:49,66` pins GRU in the historical reopen fixture. Stored discriminator stays `program_encoder="rope_qk_norm"`; old stock-Transformer receipts still raise `UnsupportedPolicy`. `manabot/README.md:1379` (and `docs/engine.md` Scene section) describe the new default.
+5. **One shared record of a selected cast's permission terms.** `managym/src/flow/play.rs:62–81,235–268,605–629` computes permission mana, additional payments, spending restrictions, waterbend and stack exit once; route identity adds timing/alternatives/surcharge eligibility, Scene adds the full displayed price. Ordinary hand-cast path stays cheap; every token, legal action and recorded digest on the study writer is unchanged (Iroh test `managym/src/scene/tests.rs:38` and cast oracle pass; engine budget check per `managym/AGENTS.md`).
+6. **Integrated with main.** Synced onto `origin/main` (`64e7b6478a`+: `manabot/eval/batch_play.py` vector runner, scalar arena deleted, pairing/endpoint reader changes, spell-cost modifiers). The cast oracle, two-arena match-key fixture, the explicit 300 s CPU callback and both default construction paths pass on the synced tree. Frozen weights are scored with their writer engine/catalog; a sync changes the scoring-source fingerprint, so freeze the scorer revision before resuming and record it.
 
-Then run the corrected cohort to u300 and do Pass 4 scoring.
+## Next pass (pass 7)
+
+Order: (a) sync to `origin/main` and resolve; (b) cast-terms extraction (target 5) and default flip (target 4) on the synced tree, with tests; (c) amended 300 s scorer + completion check (targets 1–2), verify deal 40939 first, then run remaining endpoint TLA, FDN and own-u50 panels on the free local CPU host (CPU float32, `OMP_NUM_THREADS=1`, peak RSS ~2–4 GiB) using the writer `4a110290c2` engine/catalog; (d) readout → report, ledger (target 3). Teaches: whether the Transformer's equal-time lead (+3.51 pp vs native-v4 in both seeds) holds as a corrected H2H verdict, and whether FDN transfer differs.
+
+If the scoring run cannot finish within one pass, commit the amendment, default flip and cast refactor, leave the scorer resumable, and record how far it got.
 
 ## Deferred findings
 
 - **Rust exclusion revisited (for ship-review):** the Exclusions bar on `managym` changes is lifted for the Scene cast projection only, because two real arms stopped inside it. Alternative passed over: File Task and wait on MTG-699 — it would leave this study unable to run.
+- **Single-architecture declaration** (`tla_scene_encoder_2x2.settings` builds a v11 `ModelConfig` beside `SceneConfig`): File Task — owned by MTG-699; adapt the declaration when that lands. The frozen writer stays reproducible.
+- **Per-array `from_numpy` on collection cache misses** (`scene_policy.py:335–349`): Drop unless a profile shows collection-side H2D cost matters.
+- **Pairwise equal-time duels** (`min(t_a, t_b)`): Drop; the common per-seed budget replaces them.
 
-- **Per-array `from_numpy` on collection cache misses** (`scene_policy.py:335–349`): the learner's grouped-copy count doesn't describe collection traffic. Drop unless the smoke shows collection-side H2D cost matters; then File Task. Concept review at 72eced6a55: collection spent 10.69 s/update in inference+selection, which does not isolate cache-miss H2D; still Drop pending a profile.
-- **Pairwise equal-time duels** (`min(t_a, t_b)`): Drop; the common per-seed budget replaces them. Re-add only as separately labelled duels if wanted.
+## Results so far
 
-## Pass 1 verification
-
-- The pass started at `b36ba3779c` with the documented contract and no implementation results. All four CPU collection and learner cases passed before and after fused Adam at explicit `30/5` width and heads, with a maximum error of `1.79e-7` (58.90 s). All four update, checkpoint publication and resume cases passed (668.78 s).
-- Checkpoints produced with the pre-change writer's code at `b36ba3779c` reopened with bit-identical GRU logits and values in both frame layouts. The old width-12, four-head Transformer raised `UnsupportedPolicy` naming its writer (60.32 s across writer and reader commands).
-- The Scene program, checkpoint, stacking and mode checks passed (42 cases, 106.55 s), followed by five additional Transformer mode cases covering permutation, blanked spans and viewer disclosure (268.93 s). The public API check passed (35.00 s). The package and existing scorer run passed 54 cases and skipped MLX. Its scalar and vector parity case passed on a directed rerun (290.62 s) using the production scorer's 120-second limit after the 30-second fixture limit expired.
-- `experiments.scene_mode_binding --arm baseline --seed 609 --fixture` passed (22.27 s fixture time, 585 MiB peak). A `w30l1` TLA training deal completed four replay-checked legs in 94.31 s at 0.83 GiB peak RSS. The untrained `w160l8` Transformer completed the same deal on CPU in 126.94 s at 0.89 GiB peak RSS, replaying 160 decisions across four valid legs. Its first attempt replayed cleanly with two wall-clock expirations at the standard 120-second limit on the shared host. The timing retry used a 240-second limit. Those elapsed times include host contention.
-- The diff verifier ran against pass base `b36ba3779c9aaacf6df074906aa0149bd1d82d7b` and was stopped during the native dev rebuild after the shared host had spent over 40 minutes building the unchanged engine across both attempts. The focused Python checks used the existing CPython 3.13 extension from the identical engine tree. CI covers the integration selection. The CUDA BF16 cases require the Pass 2 Blackwell smoke, which runs them with FlashAttention as the only enabled SDPA backend.
-
-## Passes
-
-- **Pass 1 complete** in `3e5f67e298` and `9b0b37d17f`. Scene uses packed rotary program attention with a versioned checkpoint receipt and verified CPU training and replay.
-
-### Pass 2: Experiment declaration and Blackwell gate
-- Implemented the experiment and froze the pre-scoring report in `7bc2ef9776`, `63a8799333` and `dfe93abc1f`. Etude expands eight full runs and two frames-on timing smokes. The paired TLA and FDN schedules and the common per-seed time budget have directed coverage. The CPU smoke published raw update 1 and replayed 175 decisions in four valid legs.
-- The pass started at `b398325b49be75763d4ff918b35d594ab76ab1c3`. The scoped diff verifier rebuilt the dev extension and passed all 227 selected tests in 121.845 seconds. The public API and package boundaries checks passed, with MLX skipped. Etude validated the declarations and built a report from the CPU smoke.
-- **Counterexample on Blackwell.** The forced FlashAttention gate passed both Transformer layouts exactly before and after Adam and passed GRU with frames on. GRU with frames off exceeded the BF16 value tolerance before Adam (0.0026245117 vs 0.002). The Transformer smoke ended in setup. The GRU/frames-on timing smoke finished ten updates. Both slots are released and the launcher estimates USD 0.53 while the shared rental settles. The report contains the measured timing, memory, guards and the GRU-only packed estimate.
-
-- **Concept review at 72eced6a55** confirmed the counterexample is the only gate failure: frames-off GRU max legal log-prob discrepancy 2.04e-5 but value 2.62e-3; frames-on GRU value 1.95e-3 (passed). Hypotheses (unproven): cache composition, cuDNN TF32 inherited by BF16 stage setup (`learner.py:180–187`; `packed_gru.py:54–62` disables autocast only), kernel selection, reduction order. Smoke frames-on GRU: 17.29 warm s/update, 2.72 ms/learner row, six co-tenants, zero rejections/nonfinite. The USD 7.85 projection assumed GRU cost for every arm and is not a launch basis.
-
-### Pass 2b scoring contract on the stacked checkout
-- Done in `2e30ffbf11`/`243769f935`: standing arena, equal-time heuristic pairs, shared FDN pools, Torch CPU scoring; w160l8 Transformer replayed 4 legs/174 decisions in 25.47 s at 120 s/leg; CPU parity at `2e-6` on the stacked base; Etude checked all ten declarations. Direct sync to `origin/main` conflicted with the open MTG-698 stack (PR #742, still open at 2026-12-04) and was aborted.
-
-- **Pass 2c complete on the stack** in `4a24061d51`, `021d2f1638`, and `8e138b1204`. The CUDA investigation reproduced the GRU failure on both revisions, and disabling cuDNN TF32 cleared the four-arm width-160 gate with a maximum value error of zero. Both timing smokes completed. The eight-run projection moved the endpoint to 300 updates at USD 11.90. The report has both checkpoint digests and the width-64 control observation.
-
-- **Pass 2c verification.** From `3c4fe97d8f`, the scoped verifier passed 240 tests with four CUDA skips in 645.002 seconds before the endpoint edit. All four CPU parity cases passed in 82.69 seconds. Package boundaries passed 51 tests with one skip in 303.36 seconds, and the public API matched its snapshot. The Blackwell setup passed the four CUDA cases in 8.19 seconds on `021d2f1638`. The 300-update admission and scoring checks passed in 69.92 seconds. Etude's fresh check listed only the two smokes, and a read-only check with both archived checkpoint digests pinned in memory resolved all eight 300-update jobs.
-
-- **Pass 3 admission and launch complete** in `67a7280ce8`. The combined tree passed the four-arm CUDA gate, the two timing receipts are pinned, and Etude launch `d750269f1bf1` placed all eight 300-update runs on `rp-pro6000-s8-d114a49fa368` at USD 17.16 committed against USD 20. The report records the parity and placement receipts.
-- On synced `63774dfb3c`, the public API matched its snapshot, 52 package-boundary tests passed in 33.07 seconds, 16 precision and experiment tests passed in 25.00 seconds, and the four CPU parity cases passed in 8.48 seconds. With the pins committed, the admission fixture passed in 18.71 seconds and `verify_plan.py run --base 63774dfb3c4d46e24064849ac701bb290971343a` passed 234 tests in 179.617 seconds including the dev engine build.
-
-### Pass 3 results
-
-- Launch `d750269f1bf1` ended after 67–145 completed updates. All eight arms
-  retained update 50 and rolling saves. Seven retained update 100. The report
-  records the checkpoints, state manifests, health and throughput. Etude
-  confirmed deletion of `rp-pro6000-s8-d114a49fa368` at 05:42 UTC and listed
-  USD 3.42 committed. Recheck `etude limits` and `etude machines --all` for
-  the settled bill after the RunPod ledger lag (six hours in Etude 0.5.3).
-- **Placement counterexample.** Queue admission applied each USD 1.95 ceiling
-  at the full USD 2.69/hour machine rate, giving all eight arms 2,609 seconds
-  including setup. Six stopped at the worker deadline. The offline group
-  planner gives the same eight declarations five hours at USD 1.77 per arm
-  with 15 minutes of setup. Verify the actual worker deadlines at placement
-  if the study runs again.
-- **Projection counterexample.** Two runs hit 2 unreadable games in their
-  latest 100 attempts. Their terminal receipts replayed the same granted
-  flashback `PriorityCastSpell` rejection on the later local engine. The
-  retained ledgers will feed the guard on resume. Review and realign must
-  resolve the Scene projection and recovery contract before paid work resumes.
-  Preserve paired settings and the USD 20 cap.
-- From `3dea3bf816`, the scoped verifier built the dev extension and passed
-  234 tests in 15.282 seconds. The guided replays matched both retained
-  frames and errors in 0.37 and 0.41 seconds of replay time.
-
-**Pass 5 complete** in `4a110290c2`. The cast repair and depth-8 Blackwell gate passed, and launch `f7dfdce6a9a8` placed all eight `cast-pricing` jobs on one Blackwell with 18,000 seconds per worker. The report records the replay limits, smoke receipts, and placement.
-
-### Pass 6: Local CPU / `mini-r2` scoring, report, ledger, default decision
-- **Scoring preflight and readout complete** in `e96655c514` and `cab64ef478`. Both frozen panels passed preflight, all eight corrected workers delivered u100, and one timing-artifact deal per format passed four Command replays on CPU. The readout consumes the sealed local score track and the corrected R2 training deliveries.
-- `8f854666be` pairs early frames and endpoint FDN score differences by deal seed before bootstrapping. The three directed readout tests passed in 5.85 seconds. The diff verifier selected no local checks for the two scratch scripts from pass start `837d7238b0`.
-- **Corrected training endpoint complete** in `a8fa5f199c`. The terminal readout verified all eight u300 runs, 80,360 readable games, both sets of checkpoint digests and the equal-time choices. The eight guard receipts passed. Etude deleted the Blackwell at 08:19 UTC. The 08:20 UTC estimate was USD 5.35 against USD 20. From `837d7238b0`, the scoped verifier passed 234 tests in 128.244 seconds. The terminal readout ran in 115.45 seconds.
-- **Update-200 TLA scoring complete** in `9c90af7133`. Both Etude deliveries together contain 1,024 deals and 4,096 valid Command-replayed legs. The paired frames effects against `native-v4` were −0.20 points for GRU and +0.98 for Transformer. The early readout ran in 62.77 seconds.
-- From `bb99c3cf52`, the scoped verifier passed 234 tests in 46.624 seconds,
-  including the dev extension build. Two readout tests passed in 6.95 seconds.
-  The live R2 readout took 36.20 seconds and saw metrics through updates
-  106–130. The two CPU scorer smoke deals took 66.36 seconds and replayed
-  757 decisions. Both CUDA and broad branch checks remain covered by the
-  previous receipts and CI.
-- Etude settled the study at USD 5.31 against USD 20, with no spend left
-  reserved. The terminal Blackwell rental was deleted and billed USD 2.7570.
-- From `ad73b17d23`, the endpoint recovery passed four directed readout
-  tests in 2.75 seconds and 234 diff-verifier checks in 346.100 seconds,
-  including the dev extension build.
-- **Endpoint counterexample.** The host delivered 1,023 of 1,280 equal-time
-  deals. Deal 40939 leg 2 for `gru-frames@73702` against `native-v4` reproduced
-  the 120-second wall-clock timeout in two exact retries, the second with
-  the bulk workers stopped. All three deliveries replay cleanly and share
-  the same action and digest prefix. None can fill the equal-time or
-  equal-update cell. Runtime recovery under the unchanged deadline did not
-  work, so the frozen all-valid panel could not finish. Review and realign
-  the scoring deadline or recovery policy before resuming. Do not silently
-  score the truncated leg or change the deadline.
-- The live CPU run is stopped. The corpora, complete update-200 panel and
-  sealed endpoint evidence remain in the study track and R2. FDN and
-  own-u50 endpoint scoring did not start. The readout is
-  `.runs/tla-scene-encoder-2x2/readout-endpoint-stop.json`. It took 65.08
-  seconds, verified all eight training guards, counted the invalid deal in
-  two panels plus 2,689 missing panel entries, and withheld promotion.
-- From `06bc4c9f3d`, the endpoint report and ledger passed 239 scoped checks
-  in 73.768 seconds. No model defaults changed.
-
-  After scoring is realigned, the following is the path to the existing
-  evidence and arena-scoped scorer. Use the engine and catalog from
-  `4a110290c2`. The helper holds stages separately so Etude 0.5.1 does not
-  deduplicate TLA and FDN matches that share keys.
-
-  ```sh
-  study_dir="$PWD/.runs/tla-scene-encoder-2x2"
-  doppler run --project manabot --config prd -- env \
-    ETUDE_HOME="$study_dir/etude-home" \
-    ETUDE_TRACK_DIR="$study_dir/track" \
-    ETUDE_OUTPUT_DIR="$study_dir/out" \
-    MANABOT_EVAL_DEVICE=cpu OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
-    uv run --no-sync python -u .lf/scratch/mtg-737/score_endpoint.py
-  doppler run --project manabot --config prd -- env \
-    ETUDE_HOME="$study_dir/etude-home" \
-    uv run --no-sync python .lf/scratch/mtg-737/read_comparison.py \
-      --track "$study_dir/track" --output "$study_dir/readout.json"
-  ```
-
-  Transfer the paired intervals, frames interaction and vocabulary counts
-  to the report. Apply the default rule and update `experiments/ledger.tsv`.
-  If promoted, change `SceneConfig` and `ScenePolicy()` together and pin
-  historical jobs and smoke configs.
-- For checkpoints from `67a7280ce8`, use that revision's engine and catalog.
-  The archived scorer admitted both 64-deal panels and found 257 of 262 FDN
-  main-deck names absent from TLA training mains.
+- **Pass 1** (`3e5f67e298`, `9b0b37d17f`): packed rotary program attention, versioned receipt, CPU parity `1.79e-7`, GRU checkpoints bit-identical, old Transformer → `UnsupportedPolicy`.
+- **Pass 2/2b/2c** (`7bc2ef9776`…`8e138b1204`): experiment + frozen pre-scoring report; cuDNN TF32 off (owned by `precision.py`) cleared the four-arm BF16 gate (frames-off GRU had failed at 2.62e-3).
+- **Pass 3** (`67a7280ce8`): launch `d750269f1bf1` stopped at 67–145 updates (solo-rate worker deadlines; granted-flashback cast rejection). Evidence retained.
+- **Pass 5** (`4a110290c2`): cast repair + depth-8 Blackwell gate; launch `f7dfdce6a9a8`, 18,000 s per worker on one Blackwell.
+- **Pass 6** (`e96655c514`…`06bc4c9f3d`): all eight u300 runs healthy (max selected behavior log-ratio 0.039, zero rejected/nonfinite/unreadable); throughput Transformer/GRU 1.045×/1.056× (frames off), 1.075×/1.086× (frames on); u200 TLA complete (1,024 deals, 4,096 legs; frames effect vs native-v4 −0.20 GRU, +0.98 TF); equal-time budgets 3,061.11 s / 2,776.34 s. Endpoint stopped at 1,023/1,280 equal-time deals on the deal-40939 timeout; FDN and own-u50 not started. Study settled USD 5.31; Blackwell deleted.
+- Scorer path: `.lf/scratch/mtg-737/score_endpoint.py` and `read_comparison.py` (run commands in the pass-6 notes of commit `5dc776d01e`'s plan). For checkpoints from `67a7280ce8`, use that revision's engine and catalog.
