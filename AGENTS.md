@@ -110,7 +110,8 @@ source-byte identities. Keep wheel exclusions narrow: `**/cards/**` and
   them after publication.
 - In a Loopflow Graph step, run builds and tests in the foreground. Split long
   checks into smaller foreground calls and wait for their results before the
-  final answer. Commit your own edits, scratch notes included, before finishing.
+  final answer. Commit your own edits before finishing; scratch notes stay
+  local and untracked.
 
 ## Commands
 
