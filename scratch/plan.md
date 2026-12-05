@@ -743,6 +743,46 @@ synced main). Three-seed search retired 671,776,017,970 instructions
 The pass verifier from `c0c4ea73e6` through `d2ebd8cdf0` passed in
 275.078 s with 2,727 Rust and 234 Python tests. The next step is review.
 
+### Engine performance review, decision pass 4
+
+**Iterate on one game clone per offered sacrifice.** Pass 3 asked for zero
+source visits between the last sacrifice choice and funding. Pass 4 met
+that target at 4, 8 and 16 Goblins. The paired release receipts show 12.73%
+fewer instructions across the three boards. All 28 ordered outcomes and
+payment witnesses, 402 work rows and 51 checkpoint captures matched.
+Review reran the 13 directed debug tests, including nonzero fees, nested
+payments, ward, Smaug and both cache checks. All passed.
+
+Review head `a74671a780` has the engine and benchmark sources measured at
+`1a659e8388`. The paired default release receipts on the M4 Max show
+1.02% more instructions for games and 1.46% more for search than synced
+main `0bd39f924b`. Fresh candidate CPU profiles reproduced the four budget
+digests, all 117,147 steps, the ordered action counts, full score digests
+and simulation totals, with zero cap hits. The profiles sampled no coupled
+payment planning under curated stepping or search. Of 2,915 search samples
+in storied reconciliation, 2,629 included board construction. The earlier
+omission control showed that later readers absorb much of this work.
+General layer and rollout cost remains an `engine-performance` follow-up.
+
+Bolg's priority search still expanded 755 / 1,566 / 3,802 payment states
+at a fixed 28 simulations. In a fresh 1 ms profile of both Bolg search
+checkpoints, 136 of 183 search samples included coupled payment planning.
+Ten samples landed inside the specific `Game::clone` immediately before
+`fund_upfront`. LLDB counted that call from the last sacrifice selection to
+funding in one offer enumeration. It ran 4 / 8 / 16 times, once per Goblin.
+For a zero fee, `CoupledSearch::expand` returns on both funding success
+and failure. It has no alternative that needs the original fork.
+
+In `managym/src/flow/mana/coupled.rs`, let funding consume the owned game
+and suspended decision when it is the only continuation. Preserve the
+search for alternative sources when paying a nonzero fee from the pool
+cannot complete the enclosing payment. Measure against `1a659e8388` with
+`bolgs-company-goblin-payment` at 4, 8 and 16. Accept the change if the
+measured interval loses all 28 extra game clones, release instructions
+fall, and every outcome and witness matches. Repeat the nonzero and nested
+debug cases, six HOB recipes and default release examples. This pass
+measured the copies. Their removal has no measured speedup yet.
+
 ---
 
 ## Slices (in build order, riskiest primitive first)
