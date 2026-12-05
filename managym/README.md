@@ -580,6 +580,65 @@ When adding or updating CR example tests:
   and `EXAMPLE_COUNT` in `tests/rules/cr_examples_ledger.rs` and classify every
   added example as `tested`, `needs`, or `out-of-scope` in the same change.
 
+### External-engine rules scenarios ledger
+
+The ledger maps selected tests from three pinned suites to managym rules
+witnesses. The Comprehensive Rules and Oracle rulings decide the expected
+outcome. For example, CR 510.1c allows free combat damage assignment even
+when an older upstream test expects blocker ordering.
+[Scenario ledger](tests/fixtures/external_scenarios.jsonl) ·
+[Comprehensive Rules effective 2026-11-06](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt) ·
+[XMage](https://github.com/magefree/mage/tree/2fa03deedc0950efa2a41563ea01c86823962524) ·
+[Forge](https://github.com/Card-Forge/forge/tree/068513f95dba4820cd02d9c7c96581559f364fda) ·
+[Phase](https://github.com/phase-rs/phase/tree/9afbeabdbb819761a01ea3b4b3267247befe4f8d)
+
+Each JSON line identifies one upstream test by `(engine, source_file,
+source_test)`. Use `xmage`, `forge` or `phase` for the engine. Copy the
+repository-relative path and test name from the pinned revision. Record the CR
+subrule in `rule` and describe the behavior in a one-line `summary`. Sort rows by
+numeric rule, then by engine, path and test name.
+
+```json
+{"engine":"forge","source_file":"forge-gui-desktop/src/test/java/forge/game/combat/PlayerMustAttackTest.java","source_test":"neverRequiredToPayForAnAttack","rule":"508.1d","status":"needs","needs":["player-must-attack"],"summary":"A player may declare no attackers when their only attack would require paying a cost."}
+{"engine":"xmage","source_file":"Mage.Tests/src/test/java/org/mage/test/combat/FirstStrikeTest.java","source_test":"firstStrikeLostMidCombat","rule":"702.7c","status":"tested","test":"rules::cr_702_keywords::cr_702_7c_losing_first_strike_after_first_damage_step_skips_regular_damage","summary":"A creature that loses first strike after dealing first-strike damage deals no regular combat damage."}
+```
+
+- **`tested`** names an unconditional `#[test]` in a registered module.
+  Reuse a `rules::<module>::<test>` or `cards::<set>::<test>` witness whenever
+  it covers the scenario. Several rows can share it. File new witnesses by rule
+  and behavior in `tests/rules/cr_<section>_*.rs`. Use catalog cards or
+  scenario-local effects. Fix localized engine bugs in `src/flow/`. For a
+  larger divergence, keep the failing assertion and mark the witness
+  `#[ignore = "MTG-<n>: <reason>"]` with its filed Task.
+- **`needs`** lists one or more missing mechanics, subsystems or card
+  definitions as lowercase kebab-case slugs. Reuse slugs across both ledgers
+  so one search finds all affected rules.
+
+Run these commands from the repository root. The offline guard checks the
+rows and their test references, and requires a tested row from every engine.
+[Ledger guard](tests/rules/external_scenarios_ledger.rs)
+
+```bash
+# Check the external ledger alone, or run all active rules witnesses.
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  --test rules_tests -E 'test(external_scenarios)' --test-threads 2
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  --test rules_tests --test-threads 2
+
+# Count scenarios by rule section, engine and status.
+jq -r '[(.rule|split(".")[0]), .engine, .status] | @tsv' \
+  managym/tests/fixtures/external_scenarios.jsonl | sort | uniq -c
+
+# Find affected rules across both ledgers (702.19b, 509.3a and 509.3b).
+jq -r 'select(.needs|index("multi-blocking")?)|.rule' \
+  managym/tests/fixtures/{cr_examples,external_scenarios}.jsonl
+
+# Locate filed bugs, then run all ignored rules tests, including older audits.
+git grep -n 'ignore = "MTG-' -- managym/tests/rules
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  --test rules_tests --run-ignored only --test-threads 2
+```
+
 ### Ability coverage fuzzing
 
 `semantic_conformance coverage` sweeps catalog cards in bounded seeded play,
