@@ -645,3 +645,15 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   60 seeds of `Mountain/Savannah Lions/Lightning Bolt` against
   `Plains/Savannah Lions/Razor Rings` take seconds in release and cover both
   empty and real combats.
+- Block triggers and effect-added blockers (CR 509.3, `make_creature_block`,
+  `make_attacker_blocked`, `create_token_blocking`): no card reaches the
+  effect verbs yet, so drive them from a temporary `tests/rules/` file
+  (registered in `tests/rules/mod.rs`, deleted before commit) with the printed
+  block-trigger cards: Wall of Tears (blocks a creature; the attacker returns
+  at end of combat), Tetsuko Umezawa, Pursuer (an opponent's ≤1 creature
+  blocks; 1 damage) against Llanowar Elves, and Dorothea, Vengeful Victim.
+  Use `five_color_unfunded_setup`, decline the block, then call the verb; the
+  trigger sits in `pending_triggers` until the next priority. For regressions,
+  seeded random games of those cards (Hill Giant vs Wall of Tears/Llanowar
+  Elves, Tetsuko vs Elves) plus the authored setups, hashing `obs.toJSON()`
+  against the merge-base extension, reach blockers in ~10% of decisions.

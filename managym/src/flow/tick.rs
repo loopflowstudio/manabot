@@ -6,7 +6,7 @@ use crate::{
     flow::{
         combat_actions::AttackObligation,
         decision::{EffectFrame, FrameCompletion},
-        event::GameEvent,
+        event::{BlockAssignment, BlockerStatus, GameEvent},
         game::{Game, GameOutcome, GameProcedure},
         priority::LoopSample,
         proposed_event::EventBinding,
@@ -556,26 +556,36 @@ impl Game {
                 let Some(blocker) = combat.blockers_to_declare.pop() else {
                     combat.declined_blockers.clear();
                     combat.detached_declarers.clear();
-                    let assignments: Vec<_> = combat
-                        .attacker_to_blockers
-                        .iter()
-                        .filter(|(_, blockers)| !blockers.is_empty())
-                        .map(|(attacker, blockers)| (*attacker, blockers.clone()))
-                        .collect();
-                    let visible_assignments = assignments
-                        .iter()
-                        .filter_map(|(attacker, blockers)| {
-                            let attacker = self.permanent_event_ref(*attacker)?;
-                            let blockers = blockers
-                                .iter()
-                                .filter_map(|blocker| self.permanent_event_ref(*blocker))
-                                .collect::<Vec<_>>();
-                            (!blockers.is_empty()).then_some((attacker, blockers))
-                        })
-                        .collect::<Vec<_>>();
+                    let mut assignments = Vec::new();
+                    let mut visible_assignments = Vec::new();
+                    let combat = self.state.combat.as_ref().expect("block declaration");
+                    for (&attacker, blockers) in &combat.attacker_to_blockers {
+                        if blockers.is_empty() {
+                            continue;
+                        }
+                        for (index, &blocker) in blockers.iter().enumerate() {
+                            // Each blocker declares once. The attacker's first blocker
+                            // also makes it become blocked (CR 509.3c).
+                            assignments.push(BlockAssignment {
+                                attacker,
+                                became_blocked: index == 0,
+                                blocker: Some((blocker, BlockerStatus::NewlyBlocking)),
+                            });
+                        }
+                        let Some(attacker) = self.permanent_event_ref(attacker) else {
+                            continue;
+                        };
+                        let blockers: Vec<_> = blockers
+                            .iter()
+                            .filter_map(|&id| self.permanent_event_ref(id))
+                            .collect();
+                        if !blockers.is_empty() {
+                            visible_assignments.push((attacker, blockers));
+                        }
+                    }
                     self.record_public_blockers(defending, &visible_assignments);
                     if !assignments.is_empty() {
-                        self.emit_trigger_event(GameEvent::BlocksAssigned { assignments });
+                        self.emit_trigger_event(GameEvent::BlocksAssigned(assignments));
                     }
                     if !visible_assignments.is_empty() {
                         self.emit_observation_event(GameEvent::BlockersDeclared {
