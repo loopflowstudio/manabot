@@ -121,6 +121,7 @@ target module for existing coverage, write tests or rows, triage divergences
 3. **Layers, copying and attachments complete** in `9e1b410cd2`. 16 tested rows (XMage 9, Phase 6, Forge 1), ten new rules tests and three reused card tests. The ledger now has 52 tested rows. All selected scenarios matched the Comprehensive Rules.
 4. **Casting, costs and targeting complete** in `2ae3fafadc`. 16 tested rows (XMage 7, Phase 6, Forge 3), seven new rules tests and four reused card tests. The ledger now has 68 tested rows. All selected scenarios matched the Comprehensive Rules.
 5. **Replacements and simultaneous entry complete** in `f35474320d`. Added 15 tested rows (XMage 9, Forge 3, Phase 3) and two needs, backed by eight new rules tests and five reused card witnesses. The selected scenarios exposed no engine divergences.
+6. **Review fixes complete** in `48a820b67f`. Both ledgers share `multi-blocking`, the README documents the query and slug reuse, and the three scenario helpers live in shared test support.
 
 ## Final ledger and verification
 
@@ -141,6 +142,13 @@ and 40 vector tests. Formatting, strict Clippy on `rules_tests` with
 `--no-deps`, the public API snapshot, five card witnesses and five context-doc
 tests passed. Dependency-inclusive strict Clippy stopped at seven existing
 warnings in `managym-state`.
+
+The pass 6 verifier ran from `8f9ebad1d2` to `48a820b67f` and passed in
+88.476 seconds with 351 rules tests (including both ledger guards), 2,412
+card tests across 17 binaries, 3 conformance tests and 40 vector tests.
+The standalone rules run passed all 351 active tests in 9.487 seconds.
+Workspace formatting passed. The README query returned `702.19b`,
+`509.3a` and `509.3b`.
 
 There are no `MTG-` ignores in the rules suite. The ignored-only run
 reproduced the pre-existing deathtouch audit failure and passed the
@@ -187,29 +195,17 @@ The concept review of the built ledger (`55b15221a8`,
 tests, no `mechanic`/`fail`/`task`/`why`/`repaired`/`_REV`, one shared
 `ledger_guard.rs`, ignore removal needs no ledger edit, 28 of 71 witnesses
 pre-existing, 18 combat rows from three engines, and all 92 `source_test`
-names found at the pins. Pass 6 must make these true:
+names found at the pins.
 
-- **One slug per mechanic across both ledgers.** The Phase rows at 509.3a and
-  509.3b (`external_scenarios.jsonl` lines 21–22) use `multi-blocking`, so
-  `jq -c 'select(.needs|index("multi-blocking")?)|.rule'
-  managym/tests/fixtures/{cr_examples,external_scenarios}.jsonl` prints
-  702.19b, 509.3a and 509.3b. `optional-draw-replacement` (line 50) stays: the
-  engine already has mandatory draw replacement (`ReplacementEffect::DrawInstead`
-  in `managym/state/src/card.rs`, used by VOW and HOB cards), so the optional form
-  is the missing mechanic, as the review's own caveat allows.
-- **The README answers "what does this mechanic unlock".** The external ledger
-  section shows that jq query over both fixtures, and its contributor rules say
-  to reuse a slug from either ledger before coining one.
-- **Position setup has one home.** `combat_priority_setup` and
-  `response_priority_setup` live in `managym/tests/support/game.rs` beside
-  `five_color_setup`; `flicker_permanent` lives in `managym/tests/support/play.rs`
-  beside `cast_card` and `resolve_top`. `rules/mod.rs` holds only module
-  declarations, and the twelve callers import from `support`. No behavior change;
-  `rules_tests` still passes whole with both ledger guards.
-
-Design choice for review: moving the helpers in this PR (review option 2a).
-Passed over: leaving them in `rules/mod.rs` (2b), where card tests cannot reach
-them and nobody looking for setup code looks.
+- The Phase rows at 509.3a and 509.3b use `multi-blocking` alongside CR
+  702.19b. The README query covers both fixtures and the contributor rules
+  direct authors to reuse existing slugs.
+- The Abundance scenario keeps `optional-draw-replacement`. The VOW and HOB
+  definitions use mandatory `ReplacementEffect::DrawInstead`, so the
+  optional form is the remaining mechanic.
+- Review option 2a moves the priority setups into `support/game.rs` and the
+  flicker helper into `support/play.rs`. All twelve rules modules use shared
+  support, and `rules/mod.rs` contains module declarations.
 
 ## Deferred findings
 

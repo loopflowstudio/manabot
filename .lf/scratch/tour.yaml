@@ -1,7 +1,7 @@
-at: 3ece03cdd26139e24e7dec95b5d6a9ff849bb019
+at: 48a820b67f6eb52795cf15efc9f77a9b3621354c
 first:
   - path: managym/README.md
-    why: Pinned upstream suites and ledger contributor instructions
+    why: Pinned suites and a shared missing-mechanic query
   - path: managym/tests/fixtures/external_scenarios.jsonl
     why: Pinned test mappings and missing mechanics
   - path: managym/tests/rules/external_scenarios_ledger.rs
@@ -10,6 +10,10 @@ first:
     why: Shared status and test reference validation
   - path: managym/tests/rules/cr_examples_ledger.rs
     why: Existing example ledger uses shared validation
+  - path: managym/tests/support/game.rs
+    why: Shared combat and response priority setups
+  - path: managym/tests/support/play.rs
+    why: Directed exile and immediate return
   - path: managym/tests/rules/cr_510_combat_damage.rs
     why: First damage step and blocked status
   - path: managym/tests/rules/cr_702_keywords.rs
