@@ -3,10 +3,8 @@ requires: completed runs and their results
 produces: updated `experiments/reports/<name>.md` and `experiments/ledger.tsv`
 action_style: procedural
 ---
-Read `experiments/AGENTS.md` first. Write `experiments/reports/<name>.md` for a human reader, update [experiments/ledger.tsv](../../experiments/ledger.tsv), and wire verified wins into the code default, recipe, or launch template. Start no new run here.
+Read `experiments/AGENTS.md` first. Turn completed runs into a clear reader-first conclusion in `experiments/reports/<name>.md`, update [experiments/ledger.tsv](../../experiments/ledger.tsv), and wire verified wins into the code default, recipe, or template. Start no new run here.
 
-1. **Section order:** question, method, results, what they support, recommendation, caveats, closing provenance appendix (run ledgers, admission checks, hashes, receipts — never in the opening).
-2. **Exploratory:** label "Exploratory"; state what was learned, the numbers, and the next step.
-3. **Finding:** decide from the numbers against the incumbent (not a fixed threshold). Report whole-deal paired differences with uncertainty, independent training seeds as the replication unit, missing games kept in the denominator as missing, strongest confound, and refutations. Separate skill from deck strength, rules changes, exposure, and search compute.
-4. **Lead with plain words.** Answer each question before tables (effect in points + interval, plain labels, cost in plain units beside strength) and read the rendered report.
-5. **Update [ledger.tsv](../../experiments/ledger.tsv) and publish data.** Keep one row per tested lever (naming the tested regime for rejected/inconclusive rows, `deferred` for unpromoted wins, replacing `PR #n` with the report path) and publish raw data to the artifact store.
+1. **Answer in plain words first.** Follow: question, method, results, what they support, recommendation, caveats, closing provenance appendix (run ledgers, admission checks, hashes, receipts — never in the opening). Lead every section with plain-language answers (effect in points + interval, cost beside strength) before tables, and read the rendered report.
+2. **Be honest about what the data supports.** Label exploratory runs "Exploratory" (what was learned, numbers, next step). For findings, decide from the numbers against the incumbent: whole-deal paired differences with uncertainty, independent seeds as replication unit, missing games kept in the denominator, strongest confound, refutations, and skill separated from deck strength, rules changes, exposure, and search compute.
+3. **Close the loop.** Update one [ledger.tsv](../../experiments/ledger.tsv) row per tested lever (tested regime for rejected/inconclusive rows, `deferred` for unpromoted wins, report path instead of `PR #n`) and publish raw data to the artifact store.
