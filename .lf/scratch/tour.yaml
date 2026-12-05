@@ -1,45 +1,15 @@
-at: 25a1b401fb94868aad518c4126e1c5cdbc55cb79
+at: 7ec1b5a6502246f24e23c62eec273a67893cd90c
 first:
-  - path: docs/evaluation.md
-    why: one runner, one record, one replay, Etude
-  - path: manabot/eval/pairing.py
-    why: Leg, SettledLeg, settle_leg, pairing_result
-  - path: manabot/sim/card_evidence.py
-    why: LegContext wire format and evidence blobs
-  - path: manabot/sim/replay.py
-    why: verify_record replays GameRecord once
-  - path: manabot/eval/vector.py
-    why: vectorized play writes records, settles in memory
-  - path: manabot/eval/batch_play.py
-  - path: manabot/eval/admission.py
-    why: checkpoint admission without PlayerRegistration
-  - path: manabot/eval/agents.py
-    why: seat options flat in Player.config
-  - path: manabot/eval/head_to_head.py
-    why: standalone matchups and CLI, resume via statsdb
-  - path: manabot/eval/card_evaluation.py
-    why: card evaluation over play_deals
-  - path: manabot/eval/card_schedule.py
-  - path: manabot/eval/card_query.py
-  - path: manabot/verify/learning_regression.py
-    why: training evaluation through head_to_head
-  - path: manabot/recipes/baseline.py
-  - path: experiments/elemental_play.py
-    why: single-leg deals via PairingSpec.leg_indices
-  - path: experiments/tla_frontier.py
-  - path: experiments/mana_taps.py
-  - path: tests/infra/test_module_hygiene.py
-    why: CI gate for orphans and untagged shims
-  - path: tests/eval/test_pairing_play.py
-    why: replay control and pairing behavior
-  - path: tests/eval/test_head_to_head.py
-  - path: tests/eval/test_vector_eval.py
-  - path: .github/workflows/
-    why: evaluation extra, hygiene gate wiring
+  - path: manabot/eval/tla_control.py
+    why: One comparison plan feeds scheduling and endpoint readout
+  - path: tests/eval/test_tla_endpoints.py
+    why: Same match keys, separate boundaries, retained deliveries
+  - path: tests/eval/test_tla_control.py
+    why: Reject mixed checkpoint roles in both projections
+  - path: .lf/qa/experiments.md
+    why: Reuse an isolated smoke store for trial QA
 hide:
-  - path: .lf/
-    why: Task scratch and review notes
-  - path: managym/academy/fixtures/
-    why: regenerated fixture digests
-  - path: tests/eval/data/pairing_evidence_v1.json.gz
-    why: frozen pre-change blob for compatibility test
+  - path: .lf/scratch/concept-review.html
+    why: Compiled copy of the concept review page
+  - path: .lf/scratch/qa.html
+    why: Compiled copy of the trial QA page
