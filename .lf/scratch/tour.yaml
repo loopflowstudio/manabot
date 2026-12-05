@@ -1,53 +1,35 @@
-at: 937a2a9e48c614275855fac175f4d062219f3da7
+at: fd2d5bedf4a8043546e1db42f1bcd6258cce56d0
 first:
-  - path: scratch/plan.md
-    why: FIN cohort, payment measurements and handoff checks
-  - path: managym/cards/src/fin.rs
-    why: Card definitions that exercise the new rules
-  - path: managym/cards/src/ogw.rs
-    why: Wastes lives with its first printing
-  - path: managym/state/src/card.rs
-    why: Variable mana production and cycling abilities
-  - path: managym/state/src/mana.rs
-    why: Which activations can spend restricted mana
-  - path: managym/src/flow/mana.rs
-    why: Outstanding costs, source bounds and ordered payment witnesses
-  - path: managym/src/flow/mana/tests.rs
-    why: Restricted fuel, competing taps and exact witness order
-  - path: managym/examples/bench_states/fin.rs
-    why: FIN payment and turn-schedule measurements
-  - path: managym/src/flow/turn.rs
-    why: Step counts, crew history and combat damage
-  - path: managym/src/flow/tick.rs
-    why: When scheduled steps begin
-  - path: managym/src/flow/damage.rs
-    why: Source characteristics captured when combat damage lands
-  - path: managym/src/flow/interchangeable.rs
-    why: Which histories distinguish otherwise interchangeable permanents
-  - path: managym/cards/tests/cards/fin.rs
-    why: Card behavior and cross-card interactions
-  - path: managym/src/format/mod.rs
-    why: Wastes in Constructed and Limited
   - path: docs/observation-and-model.md
-    why: How turn history reaches policy inputs
+    why: What chooser focus and stale target clauses show
+  - path: docs/engine.md
+    why: What exact appearances retain across zone changes
+  - path: managym/src/agent/continuation.rs
+    why: Verify source visibility before choosing focus
+  - path: managym/src/flow/decision.rs
+    why: Build suspended choices using the eventual chooser
+  - path: managym/src/agent/observation.rs
+    why: Project the same focus for individual offers
+  - path: managym/src/scene/execution.rs
+    why: Share stack links with Scene
+  - path: managym/src/flow/identity.rs
+    why: Snapshot copiable values alongside battlefield facts
+  - path: managym/src/flow/proposed_event.rs
+    why: Capture every departure before committing the batch
+  - path: managym/src/flow/resolution.rs
+    why: Read mana value from the exact appearance
   - path: managym/src/agent/observation_encoder.rs
-    why: Crew relations and combat damage facts
-  - path: managym/src/agent/public_facts.rs
-    why: Which step changes split a public pass sequence
-  - path: managym/src/python/observation_batch/archive.rs
-    why: Earlier writers preserve their observation layout
-  - path: tests/model/test_scene_multiplicity.py
-    why: Stacked and expanded scenes produce equivalent gradients
-  - path: conformance/README.md
-    why: Recorded outcomes and changes in trace digests
+    why: Exercise Food, player control, and unplaced entrants
+  - path: managym/src/flow/resolution_tests.rs
+    why: Prove copy exceptions and mana values survive departure
+  - path: managym/cards/tests/cards/tla.rs
+    why: Observe both Rioter activations until one fizzles
+  - path: managym/src/scene/tests.rs
+    why: Bind the departed graveyard target anonymously
+  - path: .lf/scratch/qa.page.html
+    why: Compare seeded decisions against the merge base
 hide:
-  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-fin-1-core-prepared-phase-in.json
-    why: Regenerated authored match evidence
-  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-fin-1-core-prepared-phase-in.json
-    why: Regenerated live and replay comparison evidence
-  - path: conformance/semantic-kernel-w17-v6/evidence-fin-1-core-prepared-phase-in.json
-    why: Regenerated semantic trace digests
-  - path: managym/academy/fixtures/
-    why: Regenerated opening observations and digests
-  - path: managym/tests/fixtures/scryfall_cards.json
-    why: Reference printing records
+  - path: .lf/scratch/concept-review.html
+    why: Compiled copy of the review page
+  - path: .lf/scratch/qa.html
+    why: Compiled copy of the QA page
