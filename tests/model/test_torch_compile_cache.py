@@ -10,7 +10,7 @@ from etude.records import ArtifactRef
 import pytest
 import torch
 
-from manabot.backends.inference import PolicyEvaluator, load_evaluator
+from manabot.backends.inference import load_evaluator
 from manabot.backends.torch import compile_cache
 from manabot.backends.torch.checkpoint import save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
@@ -18,7 +18,10 @@ from manabot.env.match import Match
 from manabot.env.observation import ObservationSpace
 from manabot.eval.agent_loader import load_with_precision
 from manabot.infra.identity import file_sha256
+from manabot.policy.inference import InferenceLayout, PolicyEvaluator
+import managym
 from tests.model.policy_fixture import recipe
+from tests.model.prepared_routes import device_input
 
 
 @dataclass
@@ -54,8 +57,6 @@ class FakeRemoteStorage:
 def _policy(
     *,
     hidden_dim: int = 8,
-    bucketed_shapes: bool = False,
-    live_tokens: bool = False,
     seed: int = 1,
 ) -> tuple[ActorCritic, ObservationSpace, Match]:
     torch.manual_seed(seed)
@@ -63,23 +64,14 @@ def _policy(
     cfg.agent.hidden_dim = hidden_dim
     cfg.agent.value_aggregation = "masked_mean"
     space = ObservationSpace(cfg.observation)
-    return (
-        ActorCritic(
-            space,
-            cfg.agent,
-            bucketed_shapes=bucketed_shapes,
-            live_tokens=live_tokens,
-        ),
-        space,
-        Match(cfg.match),
-    )
+    return ActorCritic(space, cfg.agent), space, Match(cfg.match)
 
 
 def test_cache_key_stable_across_weights_and_invalidates_on_every_axis(
     tmp_path: Path,
 ) -> None:
     cpu = torch.device("cpu")
-    a1, _, _ = _policy(seed=1)
+    a1, _, match = _policy(seed=1)
     a2, _, _ = _policy(seed=2)
 
     # Different checkpoint weights / seeds share one cache key.
@@ -115,26 +107,32 @@ def test_cache_key_stable_across_weights_and_invalidates_on_every_axis(
 
     # Model architecture and execution layout invalidate.
     wider, _, _ = _policy(hidden_dim=16)
-    bucketed, _, _ = _policy(bucketed_shapes=True)
-    live, _, _ = _policy(live_tokens=True)
     assert (
         compile_cache.cache_key(
             wider, cpu, grad_enabled=False, gpu_identity=([8, 9], "NVIDIA L40S")
         ).digest
         != k1.digest
     )
-    assert (
-        compile_cache.cache_key(
-            bucketed, cpu, grad_enabled=False, gpu_identity=([8, 9], "NVIDIA L40S")
-        ).digest
-        != k1.digest
+    env = managym.Env(seed=111)
+    env.reset(match.to_rust())
+    raw = env.observation_for_player(env.current_agent_index())
+    layouts = (
+        InferenceLayout.PADDED,
+        InferenceLayout(True, "padded", "padded"),
+        InferenceLayout.fastest("cuda", attention_on=True, rows=1),
     )
-    assert (
+    keys = [
         compile_cache.cache_key(
-            live, cpu, grad_enabled=False, gpu_identity=([8, 9], "NVIDIA L40S")
-        ).digest
-        != k1.digest
-    )
+            a1,
+            cpu,
+            grad_enabled=False,
+            obs=device_input(a1, raw, layout),
+            gpu_identity=([8, 9], "NVIDIA L40S"),
+        )
+        for layout in layouts
+    ]
+    assert keys[0].digest == k1.digest
+    assert len({key.digest for key in keys}) == len(layouts)
 
     # Forward source code edits invalidate automatically.
     src_dir = tmp_path / "src"
@@ -349,6 +347,7 @@ def test_registered_evaluation_enables_compile_only_on_cuda(tmp_path: Path) -> N
     cpu_model = cpu.policy
     assert isinstance(cpu_model, ActorCritic)
     assert cpu_model._compile_forward is False
+    assert cpu.execution.compiled is False
 
     # Simulate CUDA placement without needing a GPU on the test host.
     with (
@@ -357,10 +356,12 @@ def test_registered_evaluation_enables_compile_only_on_cuda(tmp_path: Path) -> N
         patch("manabot.backends.torch.placement.torch_forward_context"),
         patch.object(ActorCritic, "cache_programs"),
     ):
-        eager = load_evaluator(ckpt, "float32", device="cuda")
+        eager = load_evaluator(ckpt, "float32", device="cuda", compiled=False)
         assert isinstance(eager.policy, ActorCritic)
         assert eager.policy._compile_forward is False
+        assert eager.execution.compiled is False
         cuda = load_with_precision(ref, "float32", device="cuda")
         assert isinstance(cuda, PolicyEvaluator)
         assert isinstance(cuda.policy, ActorCritic)
         assert cuda.policy._compile_forward is True
+        assert cuda.execution.compiled is True

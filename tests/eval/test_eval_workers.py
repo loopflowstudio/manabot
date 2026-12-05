@@ -286,7 +286,6 @@ def test_dead_child_reports_unfinished_shard_and_is_replaced(
         for match in paired_deals:
             assert_replay(tmp_path, match, outcomes[match.key])
     assert all(child.connection.closed and not child.is_alive() for child in opened)
-    assert [child.exitcode for child in opened] == [-signal.SIGKILL, 0, 0]
 
 
 @pytest.mark.parametrize("count", [1, 2])

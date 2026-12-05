@@ -39,34 +39,23 @@ Pass `--checkpoint PATH` in place of `--random-width 160` to score a saved
 policy. The evaluation guide describes Etude's worker pool and CLI options.
 [Etude evaluation](../../docs/evaluation.md#etude-evaluation)
 
-From Python, `manabot.eval.agent_loader.load_with_precision` (or `mlx_logits`)
-is the standard evaluation entry point. The same forward is available through
-the backend resolver.
+The fixed-weight evaluator selects the Metal layout, prepares observations
+on the host with NumPy and Rust, and runs the cached MLX policy on Metal.
 
 ```python
 from pathlib import Path
 
-from manabot.backends import resolve
-from manabot.eval.agent_loader import mlx_logits
+from manabot.backends.inference import load_evaluator
 
-# Managed evaluation helper (validates precision, MLX scorability, Metal placement):
-score = mlx_logits(Path(".runs/example/self-play-raw.safetensors"), "bf16")
-logits = score(prepared)  # float32 NumPy [B, A], -1e8 off legal actions
-
-# Equivalent direct calls through resolve("mlx"):
-backend = resolve("mlx", precision="bfloat16")
-policy, obs_space = backend.load_policy(Path(".runs/example/self-play-raw.safetensors"))
-logits = policy.evaluate_logits(prepared)
+score = load_evaluator(Path(".runs/example/self-play-raw.safetensors"), "bf16", device="mlx")
+batch = score.prepare(obs_batch)
+logits = score(batch)
+logits, values = score.forward(batch)
 ```
 
-`prepared` is a host-validated `Prepared[np.ndarray]` batch built by
-`manabot.eval.agents.prepare_batch(obs_batch, spec)` (or `manabot.policy.prepare.prepare`): every
-integer lookup (definition rows, record vocabulary, legal actions, packed GRU
-schedules, shared-effect routes, belief rows, recent events, and
-decision-memory prefixes) runs on the host in NumPy and Rust, so the Metal
-forward runs only gathers, scatters, and arithmetic. `evaluate_logits` skips
-critic computation and returns float32 legal-masked logits `[B, A]` on the
-host; `load_with_precision` additionally sets illegal entries to `-inf`.
+`score(batch)` skips critic computation and returns float32 logits `[B, A]`
+with illegal entries set to `-inf`. Search uses `score.forward(batch)` to
+receive acting-viewer values alongside the logits.
 
 ## Install and boundaries
 
@@ -113,7 +102,7 @@ checks that each `ModelConfig` field has a support decision.
   checkpoint from its header. Scene checkpoints and v11 checkpoints with a
   nondefault unsupported `ModelConfig` field fall back to Torch MPS or CPU on a
   Mac.
-- An explicit `--device mlx` request or call to `mlx_logits` refuses an
+- An explicit `--device mlx` request refuses an
   unsupported checkpoint with `ValueError` naming Scene or the unsupported
   `ModelConfig` field.
 
@@ -126,9 +115,8 @@ checks that each `ModelConfig` field has a support decision.
 - **`MLXBackend`** exposes `name`, `precision`, `gpu_available()`,
   `clear_allocator_cache()` (invoked by `PolicyCache` on eviction), and
   `load_policy(path)`.
-- **`MLXActorCritic`** prepares host observations and caches the encoded catalog
-  on Metal. `evaluate_logits(prepared)` scores actions. Search calls
-  `evaluate(prepared)` for action logits and acting-viewer values.
+- **`MLXActorCritic`** caches the encoded catalog on Metal and scores
+  prepared batches through the shared fixed-weight evaluator.
 
 `checkpoint.py` maps canonical safetensors parameter names to MLX modules and
 verifies a strict 1-to-1 match on keys and shapes before installing weights:

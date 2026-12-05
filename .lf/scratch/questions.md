@@ -16,11 +16,85 @@ Pass 3 uses bounded CPU fixtures and holds the native engine constant for the
 paired Python revisions. The layout test aligns decisions explicitly and allows
 `1e-7` absolute difference for bootstrap forwards with different batch widths.
 
-## Sync with main
+## Publication sync
 
-Keep the MTG-731 plan, concept review and tour on the active scratch paths.
-Main's MTG-683 versions are in `879aee0a37`. Keep the incoming decision
-history below.
+Keep MTG-731's plan, QA and reading order on their active Graph paths. The
+incoming MTG-746 versions remain available in main at `0bd39f924b`.
+Carry main's decision history forward below.
+
+# MTG-736 open questions
+
+- **Runtime vocabulary derived from witnesses (concept review 1a, reversible, for ship-review).** Taken: `register_runtime_tokens` serializes per-type `Pattern => value` witnesses; typed lists stay only for names with no live type. Alternative 1b: typed lists plus macro test witnesses.
+- **Clear payment object ids at the write (2a).** Taken. Alternative: witness with empty fields and a comment.
+- **Unknown tokens stay fatal in release (3a).** Taken; no Task filed.
+- **Concept review 2 (reversible, for ship-review).** Taken: deny unused
+  bindings/unreachable arms in `witnesses!` (alt: type-qualified patterns);
+  `GameEvent` as four plain values (alt: keep one omit shape for all subset
+  types); live `Effect` names split out of `register_retained_tokens` (alt:
+  leave as built). The split includes the `index` field that
+  `Effect::SelectTargetRequirement` still serializes.
+
+- **Register all 7 missing resolving `CostComponent` variants + `Field("exiled")` now (reversible, for review).** Taken: register `Forage`, `ExileFromGraveyard`, `Reveal`, `Tap`, `TapPower`, `AddCounters`, `Source` and `Field("exiled")` alongside `EntryChoice::Number` and `EXECUTION_TEXT` `"cycling"`, so every variant emitted by `CostComponent::resolving` is admitted. Alternative: register only variants currently used on printed `MayPay`/`Ward`/`EntryUnless::Pay` cards.
+- **Expose `ManaSpent` and `PlayGrantExtension` as `pub(crate)` for struct-literal exhaustiveness (reversible, for review).** Taken: `pub(crate)` struct + fields so `record_vocabulary::tests` constructs complete literals without `..Default::default()`. Alternative: `#[cfg(test)]` constructor helpers in their defining modules.
+- **Keep historical unused `runtime_tokens()` and `EXECUTION_TEXT` entries intact (reversible).** Removing them would require classifying retirements in `token_renames.rs` and checking checkpoint compatibility, which is out of scope for MTG-736.
+
+- The Necrodominance fixture uses the synced engine's draw replacement choice
+  between Bard and Eruth to observe the retained number after paying life.
+- Resolution payment advances its first component. The projection copies that payment only when it needs to move selected objects into viewer joins.
+- The Python workflow needs the locked dev environment and a dev extension. Debug assertions are useful for the policy admission regression, so use the dev build described by the verifier.
+- The Python incident fixture uses automatic mana payment and three distinct
+  creatures to reach sacrifice through ordinary offers with native
+  forced-decision skipping enabled.
+
+- Compression uses the same variant identifier for the exhaustive match and the
+  serialized constructor. The earlier pattern/value spelling and runtime
+  assertion can go because mismatched variants cannot be expressed.
+
+## MTG-736 sync
+
+Keep the MTG-736 plan, concept review and tour in the shared scratch paths
+for the active Graph. The MTG-741 versions remain in main at `cb74d9db5801`.
+
+Keep the MTG-736 QA pages in the shared paths for this Graph as well. The
+MTG-706 plan, review and tour and the MTG-726 QA pages remain in main at
+`aed6729703`. Keep both sets of engine QA instructions and use main's
+checkpoint retirement entries for the replaced permission tokens.
+
+The second publication sync keeps the MTG-736 review pages at their working
+paths. The MTG-733 pages remain at `8dff6fcdab`; its decisions are carried below.
+
+The delivery sync onto `879aee0a37` keeps the MTG-736 plan, review and
+QA pages, and tour at their working paths. The MTG-683 versions remain in
+that commit, and its decisions are carried below. The conformance receipts
+come from that commit.
+
+The Scene copy regression checks the actor and critic inputs directly and
+keeps the per-head gradient checks and the blank-program control. Comparing
+scalar outputs from randomly initialized heads made the test depend on the
+size of an incidental projection.
+
+## MTG-736 ship-review (headless)
+
+- Advanced PR #763 to delivery as built (`72df4be79c`, base `8dff6fcdab`; 10
+  non-scratch files changed). Every promised behavior holds across concept
+  review 3 (`3afb729638`), compression (`61bf2c1d3c`), QA (`e5d358f769`), and
+  the final sync (`72df4be79c`).
+- Filed zero follow-up Tasks: all five deferred findings (five runtime-only
+  `Effect` strings, marker trait for `Projection::field`, fatal unknown tokens,
+  historical `register_retained_tokens` keys, skipped-value witnesses / hex-only
+  panics) stay dropped.
+- Open questions Q1–Q4 remain on `.lf/scratch/ship-review.page.html`:
+  (1) witness-derived registration vs. typed string lists,
+  (2) viewer-safe payment joins for `TapPower.selected` and
+  `RemoveCounters.choosing_from`,
+  (3) leaving the five runtime-only `Effect` names as typed strings, and
+  (4) keeping all seven resolving `CostComponent` variants registered upfront.
+- CI `Engine Budget` (run `47465095750`, job `145499854658`) was still running
+  during headless ship-review; static hot-path review confirms zero stepping,
+  search, or digest impact (`TokenNames` defaults to zero-sized `()`,
+  `register_runtime_tokens` runs once in `LazyLock`, and `Decision::Payment`
+  uses `Cow::Borrowed` on observation projection only). Delivery/land remains
+  gated on CI completion.
 
 # MTG-683 open questions and assumptions
 
@@ -721,3 +795,39 @@ resolving ability. Baseline adoption remains a ship-review decision.
   Left moving `Arc<CopiableSpell>` onto triggers with `MTG-625`.
 - Questions 1–4 remain open for confirmation or reversal on
   `.lf/scratch/ship-review.page.html`.
+
+## MTG-693 sync
+
+Keep the shared evaluator, CUDA layout defaults and collection layout records
+as Torch-only training lands. Use the Metal forward through the same evaluator
+and retain the Torch capture checks at the recorded layout. The earlier MLX
+training parity measurements remain pinned to their producing revisions.
+
+## MTG-746
+
+- The constructed Zombie has a registered token ID, so the copy writer can use its catalog row. The Scene regression uses the same kind of copy in a duration effect and exercises the inline serializer.
+- Headless realign dropped the plan's catalog-invariant test (Token/Emblem/MeldResult/BackFace rows ⊂ printed DefinitionRefs), following concept-review finding 2. It was not in the brief and would not have caught this defect. Ship-review can restore it as a guard for future card batches.
+- Open rules question, out of scope: should a token copy of Mirrorhall Mimic-as-Stitched-Assistant keep the Mimic's physical faces as backing? Listed under the plan's deferred findings.
+- The Python fixture has one creature to copy and one to exploit. Select the unique action of each kind and verify the Mimic reaches the graveyard with its copy in the Scry continuation.
+
+The sync to `879aee0a37` keeps the MTG-746 plan, review pages and tour on
+the active scratch paths. The MTG-683 versions remain in that main
+revision. Keep both additions to the engine QA guide and append the
+MTG-746 decisions to the incoming notes.
+
+- Headless ship-review (pass 1): PR #764 advances to delivery with all 27 CI
+  and release-package checks green on `12e1790ebf` (paired Engine Budget run
+  `47467305810`: +1.10% step throughput, −0.30% search total, −0.14% worst
+  reply, 0 digest changes; no baseline update needed). Kept settled defaults
+  (producer fix in `object_row`, catalog-invariant test dropped). Filed two
+  follow-up Tasks locally in the `engine` wave: `abfe44` (serialize runtime
+  `back_face` from `faces.back.0` instead of by name; sync via
+  `lf task sync abfe44`) and `6a28f7` (CR 707.8a vs 707.2 rules check for token
+  copies of overriding double-faced copies; sync via `lf task sync 6a28f7`).
+- Questions 1–3 remain open for confirmation or reversal on
+  `.lf/scratch/ship-review.page.html`.
+
+The sync to `23f3098b02` keeps the MTG-746 plan, review pages and
+tour on the active scratch paths. That main revision retains the
+MTG-736 versions. The combined notes retain both Tasks' decisions
+and the MTG-693 sync decision.
