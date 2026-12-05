@@ -40,6 +40,7 @@ from manabot.infra.artifacts import verify_file
 from manabot.infra.provenance import source_bundle_sha256
 from manabot.model.world import validate_agent_setup
 from manabot.policy.game_input import game_input
+from manabot.policy.inference import InferenceLayout
 from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path
 import managym
 from managym.decision import DecisionFrame
@@ -325,6 +326,7 @@ def play_deal(match: Match[ArchitectureDeal], out: Path) -> Result:
         checkpoint.path,
         deal.precision,
         device=device,
+        layout=InferenceLayout.fastest(device, attention_on=True, rows=2),
     )
     if (
         model.policy.value_semantic != "signed_outcome"

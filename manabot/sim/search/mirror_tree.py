@@ -190,7 +190,9 @@ def mirror_tree(
         commands += len(edges)
         deepest = ply
         frontier = []
-        histories: dict[tuple[int, int | PublicCommitment | None, str, str], int] = {}
+        histories: dict[
+            tuple[int, int | PublicCommitment | None, str, str, str], int
+        ] = {}
         can_expand = (budget is None or commands < budget) and ply < depth
         for start in range(0, len(edges), 256):
             check()
@@ -271,7 +273,7 @@ def mirror_tree(
                     frontier.append((index, snapshot))
                     if pool_hero:
                         branch = snapshot.restore(restore)
-                        view = branch.semantic_viewer_state_hash(viewer)
+                        view = branch.observation_for_player(viewer)
                         # The semantic offers bind actions in order. Exclude the
                         # frame revision and every opponent-private decision frame.
                         legal = ""
@@ -282,7 +284,15 @@ def mirror_tree(
                             legal = json.dumps(
                                 frame.offers, sort_keys=True, separators=(",", ":")
                             )
-                        key = (ancestor.history, seen, view, legal)
+                        # Continuations carry visible facts such as which player
+                        # kept during a mulligan. The board JSON omits them.
+                        key = (
+                            ancestor.history,
+                            seen,
+                            view.toJSON(),
+                            view.continuation_json(),
+                            legal,
+                        )
                         child.history = histories.setdefault(key, len(histories))
                         assert ancestor.prior is not None
                         child.world = ancestor.world

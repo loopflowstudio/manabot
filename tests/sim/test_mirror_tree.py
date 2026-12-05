@@ -3,6 +3,8 @@
 import numpy as np
 import pytest
 
+from manabot.env.observation import ObservationSpace
+from manabot.policy.spans import ObservationSelection
 from manabot.sim.search.mirror_tree import Leaf, Node, back_up, mirror_tree
 import managym
 from managym.search import FloatArray, regularized_update
@@ -110,11 +112,26 @@ def test_hidden_worlds_share_hero_choices_and_tail_cutoffs(
             0.75 if leaf.snapshot.acting_player == viewer else -0.75 for leaf in leaves
         ]
 
+    space = ObservationSpace()
+    mode = space.layout.arrays["relations"]["columns"]["mode"]["index"]
+
+    def opening_policy(
+        batch: managym.ObservationBatch,
+    ) -> tuple[list[FloatArray], np.ndarray]:
+        priors, values = evaluate(batch)
+        relations = ObservationSelection.from_batch(space, batch).project("relations")
+        # The opponent's public mulligan count changes the hero's prior
+        # even when the hero has the same board and bottom-card offers.
+        for p, frames in zip(priors, relations, strict=True):
+            p[0] *= 1 + frames[:, mode].sum()
+            p /= p.sum()
+        return priors, values
+
     tree = mirror_tree(
         worlds,
         prior,
-        managym.ObservationLayout(),
-        evaluate,
+        space.layout,
+        opening_policy,
         lambda p: p,
         depth=3,
         budget=None,
