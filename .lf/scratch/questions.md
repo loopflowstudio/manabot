@@ -63,3 +63,13 @@ Plan review (concept-review, before code):
     The final debug nextest run passed all 21 selected tests, including the
     player-control, exposure, nested-cast, Food, Rioter and departed mana-value
     cases and both frozen replay digests. Build 50.11 s, tests 0.562 s.
+
+13. **Publish review.** `lf sync` left the branch cleanly based on `main`
+    at `7ecaa35f17`. No engine or card edits were needed. Two focused debug
+    nextest runs passed 122 tests, including both frozen replay digests, the
+    departed manifest, countered cascade, and all 104 card observability
+    tests. The branch's debug QA wheel matches the reviewed engine sources.
+    Against that wheel, 75 Python tests passed for the public API, fixed-seat
+    observations, named layout, native observation contract, and opponent
+    decision memory. `scripts/public_api.py check` and Rust formatting
+    also passed. Leave the full suites and release Engine Budget to CI.

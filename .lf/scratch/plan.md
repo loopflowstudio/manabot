@@ -75,6 +75,6 @@ Built concept review at `9ae9e3a6d2` found nothing that blocks the outcome. For 
 2. **Two ids for one visible row in `action_focus`.** `ChooseTrigger` and `OrderReplacement` options use the ID from `VisibleObjects::reference`. Source and entry focus use `VisibleObjects::focus_id`. Both index one v11 row. Deferred: unifying them moves raw focus ids, the same pilot break as `questions.md` 5. Fold both into one recording.
 3. **An invisible entrant empties focus rather than falling back to the frame source** (`decision.rs` `question.object.map(entry_focus).unwrap_or_else(source_focus)`). Deferred: the diff replaced an unmatched id with empty focus; a fallback is new behavior.
 4. **Candidate focus is unchecked** (`object_focus`, `AssignCombatDamage`, `PartitionPiles`). Deferred: the diff does not touch these; candidates are offered to the chooser, and the Elemental sweep asserts every emitted id has a row.
-5. **CI still owes** the broad verifier, Python and public API checks against a rebuilt extension, and the release Engine Budget comparison.
+5. **CI still owes** the full Rust and Python gates and the release Engine Budget comparison. The publish review ran focused native and Python checks against the synced code, including the public API snapshot (see `questions.md`).
 
 Shared-mechanism notes were checked against Phase (`capture_exit_lki`, `co_departed`), Forge (`setLKICMC`, `lastStateBattlefield`) and XMage (`rememberLKI`, `getSpellOrLKIStack`) and are accurate.
