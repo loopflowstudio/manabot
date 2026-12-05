@@ -137,6 +137,12 @@ to calibrate rather than treating the probe as steady-state evidence. At the
 candidate time alone. Reprice that rung after calibration. These are
 single-deal timing and deployment checks, with no strength conclusion.
 
+On December 5, Etude quoted the first full screens from `77fb122dfa`. Each
+width resolves 48 new deal blocks (16 each for raw vs raw, flat-32 vs raw,
+and tree-128 vs raw) in one three-hour group, with a USD 1.50 rental
+budget. Colab's actual rate is unknown until assignment. Neither group was
+submitted, and Etude still showed USD 0.12 committed against the study cap.
+
 ## Research roadmap
 
 | Question | Task |

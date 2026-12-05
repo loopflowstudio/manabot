@@ -273,3 +273,22 @@ Settled design lives in the plan's "Design" section. Open for ship-review:
   remain in the incoming parent. Compare pooled hero policy inputs with the
   same fixed layout and overflow mode as the tree evaluator. Keep both
   truncation counts and the pooled-prior rounding diagnostic.
+
+- **Full screen reservation (reversible).** Use a fresh `colab-calibration-1`
+  pass for both widths, since this is a new measurement and the two original
+  Colab screens are frozen failures. Etude sums the three comparison caps
+  into one group per width. Each one-hour, USD 0.50 comparison declaration
+  therefore gives its group three hours and USD 1.50, not three hours per
+  comparison. Keep the raw, flat-32 and tree-128 arms together on the first
+  screen. Read the run IDs returned at submission, not the proposal IDs.
+
+  Requote with the pinned SDK overlay and the explicit storage source the
+  server requires. Set the stage to `w64-calibration-1.json` or
+  `w384l8-calibration-1.json` in `.lf/scratch/search-ladder/`.
+
+  ```sh
+  MANABOT_SEARCH_STAGE=.lf/scratch/search-ladder/w64-calibration-1.json \
+    doppler run -p manabot -c prd -- uv run --no-sync \
+    --with 'etude-sdk[eval,s3]==0.5.3' etude launch experiments/search_ladder.py \
+    --rent colab-l4-4x-s2 --source r2://manabot/jobs/search_ladder --quote
+  ```

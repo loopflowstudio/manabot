@@ -1,4 +1,4 @@
-at: 8f40c2038ead2fb059f9ef962e5f5acfba765a87
+at: 77fb122dfaf9839521a796047c312969d7ae93f6
 first:
   - path: experiments/reports/search_program.md
     why: Question, frozen panels, budget, and deployment evidence
@@ -15,7 +15,7 @@ first:
   - path: tests/eval/test_search_benchmark.py
     why: Changed scorer, paired estimates, exact panels, over-cap fixtures
   - path: .lf/scratch/search-ladder/
-    why: Frozen stages for the original screens and probes
+    why: Frozen probe and screen declarations
   - path: tests/model/test_torch_compile.py
     why: Reproduce the original Dynamo failure on CPU
 hide: []

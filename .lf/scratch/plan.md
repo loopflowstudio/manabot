@@ -79,8 +79,8 @@ Targets 1–4 and 6 of the first review are met (concept review at `36c73904b9`)
 1. **Sync and harness, offline.** `c2c37963d7`.
 2. **Hosted delivery reader and placement check.** `8a3a624ea2`, `695fbf56b1` (mini-r2 unavailable).
 3. **Initial Colab screens.** `2d3a0973f2` submitted w64 `evals-5e5d7c7ea8e3`, w384l8 `evals-367e8a369d4a`; all 96 blocks failed at leg 0 under Torch Dynamo (no observations). Repair `7777f9dcf6` (CPU Dynamo test). Readback workaround `61892c1735` + `read-screens.py`.
-4. **Held reader, paired summaries, prefix parity and CUDA probes.** `8f40c2038e` recovered all 96 old failures and verified 24/24 new legs across `evals-b4c6c4cceb52` and `evals-cbc8abfa78cf`; measurements are in the [report](../../experiments/reports/search_program.md#cuda-replay-probes).
-5. **Screens, calibrate, confirm (next).** Quote a three-hour grouped window per width for the first 16-deal screens (probe extrapolations 2.03/2.36 h, study commitment USD 0.12 of USD 20). The w64 probe incurred 634–672 search-seat decisions per deal, so the 2.0 s rung needs repricing rather than the earlier 372-decision estimate. Calibrate `flat_mirror` 0.1/0.5/2.0 s and `mirror_tree` 0.5 s; recheck MTG-739 exposure; freeze; confirm on `208..271` vs `raw`, the 0.5 s duel, and raw-vs-heuristic anchors. Keep shared L4 placement and one worker per job. Record settled spend.
+4. **Held readback, offer parity and CUDA replay.** `8f40c2038e`, `c26589bc77`: all 96 old failures recovered, 24/24 new legs verified, and the [probe report](../../experiments/reports/search_program.md#cuda-replay-probes) sizes the first screens.
+5. **Screens, calibrate, confirm (next).** Etude quotes one three-hour group per width from `.lf/scratch/search-ladder/{w64,w384l8}-calibration-1.json`, 48 new deal blocks each and USD 1.50 per group. The provider prices on assignment. Nothing was submitted and USD 0.12 of USD 20 is committed. Launch both on `colab-l4-4x-s2`, wait for and read their held deliveries, then calibrate `flat_mirror` 0.1/0.5/2.0 s and `mirror_tree` 0.5 s. Reprice the 2.0 s rung using full-screen decision counts before follow-up reservations; the w64 probe incurred 634–672 search-seat decisions per deal, not 372. Recheck MTG-739 exposure; freeze; confirm on `208..271` vs `raw`, the 0.5 s duel, and raw-vs-heuristic anchors. Keep one worker per group and the same scoring environment from the first full screen through confirmation. Record settled spend.
 6. **Report, publish, ledger.** `summarize` into `experiments/reports/search_program.md` with conclusions, publish `experiments/data/search_ladder/`, append `ledger.tsv`, run the demo checks.
 
 ## Pass 1 verification
@@ -176,3 +176,10 @@ Details settled while writing the docs:
   specify 64 actions with first-legal overflow.
 - The delivered w384l8 probe was rejected by `calibrate` because it did not
   contain the exact screen indices 192–207.
+
+## Full screen quote verification
+
+- Each Etude quote resolved three new 16-deal tournaments in one L4 group.
+  `uv run --no-sync python scripts/verify_plan.py run --base 77fb122dfaf9839521a796047c312969d7ae93f6`
+  passed in 66.574 s, including the dev extension build and 235 Python checks
+  in 56.36 s. No calibration budget was measured or frozen.
