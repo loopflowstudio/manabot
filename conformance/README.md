@@ -4,7 +4,7 @@ Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
   traces must match the per-case `trace_sha256` in
-  `evidence-hob-2-play-permissions-ability-resolution.json`.
+  `evidence-skip-empty-combat.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
@@ -32,6 +32,10 @@ The `hob-2-play-permissions-ability-resolution` semantic receipt records
 abilities on the stack during suspended resolution. Eleven of its 14 trace
 digests differ from `hob-2-play-permissions`. Command counts, outcomes and
 terminal state hashes match for every case.
+
+The `skip-empty-combat` semantic receipt records CR 508.8. All 14 seeded
+games retain their command counts and outcomes. Their trace digests and
+terminal state hashes reflect the skipped combat steps.
 
 The authored Academy authority and parity receipts for `hob-2-play-permissions`
 also capture stack residency. Rules state changes at four suspended choices

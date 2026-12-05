@@ -284,23 +284,33 @@ impl Game {
             let Some(step) = self.skipped_step(self.active_player(), position) else {
                 return;
             };
-            self.state.turn.current_step = step;
             self.remember_player_information(false);
-            self.state.advance_step();
+            self.state.advance_step_from(step);
         }
     }
 
-    /// The one skip rule (CR 614.10): `None` when `active` plays the step at
-    /// `(phase, step)`, otherwise the step of that phase to advance from.
+    /// Return the step of this phase to advance from when a replacement
+    /// effect (CR 614.10) or an empty combat (CR 508.8) skips the step.
     /// Skipping the combat phase passes over all of its steps (CR 500.11).
     fn skipped_step(&self, active: PlayerId, (phase, step): (usize, usize)) -> Option<usize> {
         if phase == PhaseKind::Combat as usize && step == 0 && self.skips_combat_phases(active) {
             Some(PHASE_STEPS[phase].len() - 1)
-        } else if self.skips_step(active, PHASE_STEPS[phase][step]) {
+        } else if self.skips_step(active, PHASE_STEPS[phase][step])
+            || self.skipped_without_attackers(PHASE_STEPS[phase][step])
+        {
             Some(step)
         } else {
             None
         }
+    }
+
+    fn skipped_without_attackers(&self, step: StepKind) -> bool {
+        matches!(step, StepKind::DeclareBlockers | StepKind::CombatDamage)
+            && self
+                .state
+                .combat
+                .as_deref()
+                .is_none_or(|combat| !combat.had_attackers())
     }
 
     /// Give the active player priority with no passes yet in the round, as

@@ -1001,6 +1001,11 @@ impl TrackedState {
         }
     }
 
+    pub(super) fn advance_step_from(&mut self, step: usize) {
+        self.state.turn.current_step = step;
+        self.advance_step();
+    }
+
     // Permanent fields with narrow or no cached readers: damage,
     // summoning sickness, activation limits, tap state, and counters.
     // Control, attachment, animation and combat status go through `DerefMut`.
