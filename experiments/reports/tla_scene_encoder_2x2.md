@@ -603,6 +603,20 @@ frames off remains the default. This study established training health and
 packed throughput, but it did not settle the endpoint strength or transfer
 claims.
 
+**2026-12-05 scoring amendment, before resumed play.** Remaining TLA
+endpoint, FDN and own-update-50 deals have a 300-second per-leg limit in a
+separate Etude environment for each arena. The original 120-second scores
+remain in use only for complete, replay-verified four-leg deals. The
+amendment keeps the writer engine and catalog, the original checkpoint and
+deal identities, crossed seats, player seeds, Torch CPU float32 and the
+Command cap. A 300-second timeout remains an unscored deal, not a draw.
+
+The frozen strength rule is reported separately from the shipping choice.
+Fresh Scene policies use the modernized Transformer with card frames off.
+This choice weighs the two-seed equal-time lead against `native-v4` and the
+small measured throughput gap, alongside the standing evidence from
+MTG-699. This is not an endpoint H2H or FDN verdict.
+
 Five equal-time comparisons finished all 64 deals in both seeds. GRU with
 frames on scored below 50% against frames off in both seeds, so it misses
 the first gate for promotion. Neither Transformer duel against the incumbent

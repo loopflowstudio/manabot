@@ -408,13 +408,15 @@ def play_fdn(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
     play_deals(matches, emit, fdn_pairing, device="cpu", replay_workers=2)
 
 
-def eval_jobs(state: ExperimentState) -> list[EvalJob]:
+def eval_jobs(
+    state: ExperimentState, *, scoring_files: str | None = None
+) -> list[EvalJob]:
     from experiments.tla_scene_encoder_2x2 import play_fdn, play_tla
 
     schedules = {stage: comparison_seatings(state, stage) for stage in COMPARISONS}
     if not any(schedules.values()):
         return []
-    files = source_bundle_sha256(
+    files = scoring_files or source_bundle_sha256(
         [
             *scoring_sources(),
             Path(__file__).resolve(),
