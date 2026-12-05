@@ -22,7 +22,7 @@ DEFAULT_RECEIPT_PATH = (
 )
 AUTHORITY_RECEIPT_PATH = (
     ROOT
-    / "conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-library-reveal-shuffle-boundaries.json"
+    / "conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-valakut-other-mountains.json"
 )
 FIXED_TIME = "2026-11-24T00:00:00+00:00"
 MATCH_SEED = 0

@@ -24,3 +24,10 @@ Historical MTG-605 notes remain in commit `6dacc9ef70` and `.lf/scratch/coverage
 5. **Untap exemptions are read before any permanent untaps.** `untap_all_permanents` and `untap_during_other_untap_steps` now collect every exemption first and then untap (CR 502.3 untaps simultaneously). Previously a "doesn't untap" check ran after earlier permanents had untapped. Focused tests and frozen traces are unchanged; release `bench_steps` digests are still to be checked in Pass 4.
 
 6. **Declaration bookkeeping is exempt from the debug write count rather than moved out of `GameState`.** `next_declarer` / `decline_declarer` leave `TrackedState::writes` unchanged, so ≈6,000 auto-skipped declines validate the board once. No layer, static or trigger source reads `attackers_to_declare`, `blockers_to_declare` or `declined_*` (grep-verified); moving them out of `GameState` would have touched the match-state hash and frozen digests. Reversible: two accessor bodies.
+
+## Sync onto main at `cd80069563`
+
+Keep the MTG-770 plan, decisions, review pages and tour at their shared scratch
+paths. The MTG-768 versions remain in the incoming parent. Keep main's
+Valakut implementation, fixtures and pinned receipts unchanged. A focused
+semantic trace will check whether the combined branch matches main's receipt.
