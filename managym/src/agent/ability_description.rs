@@ -1074,7 +1074,7 @@ fn color_word(color: Color) -> &'static str {
     }
 }
 
-fn with_indefinite_article(phrase: &str) -> String {
+pub(crate) fn with_indefinite_article(phrase: &str) -> String {
     let article = if phrase.starts_with(['a', 'e', 'i', 'o', 'u']) {
         "an"
     } else {
@@ -3100,6 +3100,7 @@ fn continuous_description_in(
         Modification::CantBeBlocked => format!("{subject} can't be blocked{until}"),
         Modification::CantBlock => format!("{subject} can't block{until}"),
         Modification::Saddled => format!("{subject} becomes saddled{until}"),
+        Modification::Prepared => format!("{subject} becomes prepared{until}"),
         Modification::DoesntUntap if duration == EffectDuration::ControllersNextUntapStep => {
             format!("{subject} doesn't untap during its controller's next untap step")
         }

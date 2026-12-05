@@ -7843,7 +7843,7 @@ fn preparation_resolution_waypoint_preserves_existing_link_after_payment() {
         snapshots(&fork),
         CaptureMode::Cards,
     )));
-    fork.prepare_inset(source);
+    fork.prepare(angel);
     assert_eq!(fork.card_capture.as_ref().unwrap().moves.len(), 1);
     let grants = fork.state.cast_permissions.grants.clone();
     let exile = fork
@@ -7929,7 +7929,7 @@ fn preparation_resolution_upkeep_checks_each_sources_live_link_twice() {
         assert_eq!(game.state.pending_triggers.len(), 1, "{name}");
         game.flush_triggers();
         let mut prepared = game.clone();
-        prepared.prepare_inset(source);
+        prepared.prepare(permanent);
         let grants = prepared.state.cast_permissions.grants.clone();
         prepared.resolve_top_of_stack();
         assert_eq!(prepared.state.cast_permissions.grants, grants);
@@ -8048,7 +8048,7 @@ fn preparation_resolution_tomekeeper_modes_target_a_creature_before_resolution()
     for mode in [0, 1] {
         let mut game = root.clone();
         if mode == 1 {
-            game.prepare_inset(source);
+            game.prepare(angel);
         }
         game.choose_trigger_mode(player, mode).unwrap();
         assert!(game.flush_triggers().is_some());
@@ -8096,7 +8096,7 @@ fn emeritus_of_truce_resolves_for_the_bound_player_and_source() {
                 // Leave a qualifying but unprepared new appearance on one fork.
                 // Idempotent prepare would otherwise hide a stale source lookup.
                 if recipient == opponent {
-                    game.unprepare_inset(returned);
+                    game.unprepare(returned);
                 }
             }
             let grants = game.state.cast_permissions.grants.clone();

@@ -2426,7 +2426,7 @@ impl Game {
                 self.recorded_object_matches_predicate(object, predicate, asker)
             }),
             Condition::SourceUnprepared => {
-                source_permanent().is_some_and(|p| self.prepared_copy(p.object).is_none())
+                source_permanent().is_some_and(|p| !self.is_prepared(p.object))
             }
             // A departed attacker's row stays in `attack_targets`; only
             // creatures still in combat count (CR 506.4).
