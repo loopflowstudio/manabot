@@ -477,3 +477,14 @@ For MTG-705 engine measurement, reuse the same-host card-perf runs. The
 engine and both CI example sources at `a46e359423` match `ca334c26fd`.
 Use the HOB-free curated matchup for rule-omission controls in a temporary
 source archive. The six HOB boards always use the full rules.
+
+## MTG-698 sync
+
+Keep the MTG-698 review files in `scratch/`. Append the Scene result after
+main's new ledger rows, preserving the existing row order.
+
+## MTG-705 sync with Scene card frames
+
+Keep the HOB 3 plan and tour at their current paths for the coverage graph.
+Both Tasks' working notes are in `scratch/questions.md`. The Scene plan
+and tour are in main commit `31a2adc5c3`.
