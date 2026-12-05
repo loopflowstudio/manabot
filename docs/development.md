@@ -444,8 +444,8 @@ tests/academy/test_academy_drift_gates.py::test_ws_play_request_types_have_ui_se
 tests/academy/test_academy_drift_gates.py::test_protocol_schemas_and_fixtures_are_consumed PASSED
 ```
 
-Every HTTP route in `managym/academy/server.py` must have a caller in non-test
-`academy/ui/src/` and every UI `/api/` or `/ws/` path must match a route; every
+The gate matches route paths in `managym/academy/server.py` with `/api/` and
+`/ws/` paths in non-test `academy/ui/src/` in both directions. Every
 `/ws/play` discriminator in the `PlayRequest` union must have a sender in
 `academy/ui/src/`, and each sender must have a server request type. Every
 `protocol/*.schema.json` must have a production consumer, and every
