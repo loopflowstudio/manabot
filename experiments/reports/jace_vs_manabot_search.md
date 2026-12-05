@@ -185,7 +185,7 @@ Etude recorded USD 1.12 for earlier runs. The G4 confirmations have pending cost
 | Width-64 G4 expanded loose-flat calibration | `5a17bc3c44` | `jace_vs_manabot_search/evals-df2a5684ea4b` | `colab-g4-s8`, CUDA `fp32` | Succeeded: 4/4 deals, 16 games, 178 roots | ~0.02 |
 | Width-384 G4 expanded loose-flat calibration | `7ac9e8eebe` | `jace_vs_manabot_search/evals-c458224e8c18` | `colab-g4-s8`, CUDA `bf16` | Succeeded: 4/4 deals, 16 games, 226 roots | ~0.02 |
 | Width-64 G4 fresh confirmation | `3566a0cf53` | `jace_vs_manabot_search/evals-f933d05929ba` | `colab-g4-s8`, CUDA `fp32` | Admitted: 24 fresh deals for each of 5 pairings | Pending |
-| Width-384 G4 fresh confirmation | `126310783e` | `jace_vs_manabot_search/evals-80d79eed443f` | `colab-g4-s8`, CUDA `bf16` | Admitted: 24 fresh direct deals | Pending |
+| Width-384 G4 fresh confirmation | `126310783e` | `jace_vs_manabot_search/evals-80d79eed443f` | `colab-g4-s8`, CUDA `bf16` | Wrong host: all 24 blocks stopped before the first Command, 0 games | ~0.02 |
 
 ### Pinned commits, checkpoints and inputs
 
@@ -214,6 +214,7 @@ uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_m
 uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-df2a5684ea4b.zip
 uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-e865289d38c8-2.zip
 uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-c458224e8c18.zip
+uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-80d79eed443f.zip
 uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/failures/40931-mirror-backup.jsonl
 ```
 
@@ -241,3 +242,5 @@ The Etude declaration in `experiments/jace_vs_manabot_search.py` selects stages 
 - **2026-12-05 19:53 UTC** — Seed-40931 diagnostic retry completed on owned MLX. Both backup rules won two of the four crossed legs. All four replay hashes verified and all recorded latencies and priors were finite.
 
 - **2026-12-05 19:58 UTC** — Freeze the champion direct duel at one-world S2 versus 32-world loose flat on the same G4 host. On 226 roots their means were 0.21292 and 0.21804 s (ratio 0.977) and p95s were 0.66431 and 0.67080 s. The ratios against 16, 24, 48, 64 and 96 mirror worlds were 1.259, 1.101, 0.805, 0.687 and 0.521. All 16 replay hashes verified.
+
+- **2026-12-05 20:40 UTC** — Etude assigned the champion confirmation to G4 `colab-g4-s8-5424c0e0f69b` (host `2dcc70cfe61d`). All 24 failed receipts retain the seed and the same host mismatch. No game started and there were no Commands or outcomes. Retry the frozen allocation on the calibrated G4 when a slot opens. The second G4 was still serving another experiment after this attempt ended.
