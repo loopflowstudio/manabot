@@ -63,11 +63,6 @@ import managym
 SEEDS = (73701, 73702)
 ENDPOINT = 300
 SMOKE_UPDATES = 10
-# Raw checkpoints in frames-on arm order, filled after the new timing and parity gate.
-GRID_SMOKE_CHECKPOINTS: tuple[str, str] | None = (
-    "d258a741d7d91cbb18a17b8bdb7d4103d951ed7c836d300c9ee9d145624a8a28",
-    "0f3a91dc4f02d52c07c0105c3166c22da29ab1a6fa72c1e17ab4e931f5164b6d",
-)
 ARMS: tuple[tuple[str, Encoder, bool], ...] = (
     ("gru-base", "gru", False),
     ("gru-frames", "gru", True),
@@ -83,7 +78,11 @@ TLA_DEALS = tuple(held_out_deal(index) for index in PANEL)
 ARM_NAMES = tuple(name for name, _, _ in ARMS)
 COHORT = "cast-pricing"
 COHORT_JOBS = {f"{arm}-{COHORT}": arm for arm in ARM_NAMES}
-SMOKE_JOBS = tuple(f"{arm}-{COHORT}-smoke" for arm, _, frames in ARMS if frames)
+# Each raw checkpoint identifies the reviewed timing and parity run for its encoder.
+GRID_SMOKE_CHECKPOINTS = {
+    "gru-frames-cast-pricing-smoke": "d258a741d7d91cbb18a17b8bdb7d4103d951ed7c836d300c9ee9d145624a8a28",
+    "tf-frames-cast-pricing-smoke": "0f3a91dc4f02d52c07c0105c3166c22da29ab1a6fa72c1e17ab4e931f5164b6d",
+}
 PRIMARY_EDGES = (
     ("tf-base", "gru-base"),
     ("tf-frames", "gru-frames"),
@@ -206,8 +205,6 @@ def train(config: Config) -> None:
 
 
 def grid_admitted(state: ExperimentState) -> bool:
-    if GRID_SMOKE_CHECKPOINTS is None:
-        return False
     receipts = {
         (run.launch, receipt.artifact.sha256)
         for run in state.runs
@@ -216,10 +213,7 @@ def grid_admitted(state: ExperimentState) -> bool:
         and receipt.at.get("updates") == SMOKE_UPDATES
         and receipt.at.get("training_seconds", 0) > 0
     }
-    return all(
-        receipt in receipts
-        for receipt in zip(SMOKE_JOBS, GRID_SMOKE_CHECKPOINTS, strict=True)
-    )
+    return GRID_SMOKE_CHECKPOINTS.items() <= receipts
 
 
 def training_jobs(
@@ -262,27 +256,24 @@ def training_jobs(
             max_usd=Decimal("1.95"),
             max_attempts=1,
         )
-        if grid:
-            jobs.append(job)
-        elif frames:
+        if not grid:
             # Time both encoder families with the more expensive frame layout.
-            jobs.append(
-                job.model_copy(
-                    update={
-                        "name": f"{name}-smoke",
-                        "config": config.model_copy(
-                            update={
-                                "updates": SMOKE_UPDATES,
-                                "checkpoint_every": SMOKE_UPDATES,
-                            }
-                        ),
-                        "seeds": SEEDS[:1],
-                        "setup": setup + CUDA_GATE,
-                        "max_hours": 0.75,
-                        "max_usd": Decimal("2.10"),
-                    }
-                )
+            job = job.model_copy(
+                update={
+                    "name": f"{name}-smoke",
+                    "config": config.model_copy(
+                        update={
+                            "updates": SMOKE_UPDATES,
+                            "checkpoint_every": SMOKE_UPDATES,
+                        }
+                    ),
+                    "seeds": SEEDS[:1],
+                    "setup": setup + CUDA_GATE,
+                    "max_hours": 0.75,
+                    "max_usd": Decimal("2.10"),
+                }
             )
+        jobs.append(job)
     return jobs
 
 

@@ -10,6 +10,10 @@ damping horizon referenced to 10,000 updates. Raw weights are published every
 50 updates. The candidate endpoint is update 400. Paid smoke and training
 together have a USD 20 cap on the shared `rp-pro6000-s8` template.
 
+The completed study used update 300 and cost USD 5.31. For the scores and
+the decision to default to the Transformer with frames off, see the
+[endpoint readout](#endpoint-readout) and [interpretation](#what-the-results-support).
+
 ## Predictions
 
 - For each frame layout, the Transformer will take 1.0–1.2× the GRU's warm
@@ -597,8 +601,8 @@ action indices and native digests for every shared decision.
 
 Scoring stopped with the deadline, arena, checkpoint and deal unchanged.
 The remaining equal-time, equal-update and own-update-50 TLA scores and the
-FDN panel are incomplete. The readout counted one invalid deal in two panels
-and 2,689 missing scheduled entries. The frozen rule withheld promotion at
+FDN panel were incomplete at that stop. The readout counted one invalid deal
+in two panels and 2,689 missing scheduled entries. The frozen rule withheld promotion at
 this readout. The study had established training health and packed throughput
 but had not settled the endpoint strength or transfer claims.
 
@@ -636,18 +640,27 @@ from the study's [complete-deal reader](../../.lf/scratch/mtg-737/read_compariso
 An entry is one scheduled deal in one comparison and seed. It counts only
 after all four legs score and pass Command replay. One delivered deal can
 supply more than one panel in the same arena. The readout records its Etude
-run and environment for each scored entry. A comparison with an unscored
-deal has no estimate for that seed, and pooling requires both seeds.
-Scores are percentages for the first policy, with 95% whole-deal intervals
-unless marked otherwise. Contrasts are in percentage points.
+run and environment for each scored entry in `score_deliveries` and the leg
+failures for unscored entries in `unscored_deals`. Fetch the sealed JSON from
+the repository root with the [team's R2 credentials](../README.md#data).
+
+```sh
+uv run --extra artifacts python -m manabot.data fetch \
+  experiments/data/tla-scene-encoder-2x2/readout-300s.json
+```
+
+A comparison with an unscored deal has no estimate for that seed, and pooling
+requires both seeds. Scores are percentages for the first policy, with 95%
+whole-deal intervals unless marked otherwise. Contrasts are in percentage
+points.
 
 | Panel | Scored / scheduled entries | Supplying environment (entry count) |
 | --- | ---: | --- |
 | TLA at update 200 | 1,024/1,024 | `2d1de77aca35d292bada7a1386db1c6766bd2e962133182a1fa6ca007863ace7` (1,024) |
 | TLA at equal training time | 1,279/1,280 | `2d1de77aca35d292bada7a1386db1c6766bd2e962133182a1fa6ca007863ace7` (1,022)<br>`fd38c3ffea09b2affffd854d76134eb9400e9d0fb4b4190850c13519706c7e96` (257) |
-| TLA at update 300 | 127/1,280 | `2d1de77aca35d292bada7a1386db1c6766bd2e962133182a1fa6ca007863ace7` (127) |
+| TLA at update 300 | 1,279/1,280 | `2d1de77aca35d292bada7a1386db1c6766bd2e962133182a1fa6ca007863ace7` (127)<br>`fd38c3ffea09b2affffd854d76134eb9400e9d0fb4b4190850c13519706c7e96` (1,152) |
 | FDN zero-shot at update 300 | 1,152/1,152 | `37398876753b9c1ab4321d2864e07729ab80c91f395b13bd3913b00f7d77c9ed` (1,152) |
-| TLA at update 300 vs own update 50 | 0/128 | — |
+| TLA at update 300 vs own update 50 | 128/128 | `fd38c3ffea09b2affffd854d76134eb9400e9d0fb4b4190850c13519706c7e96` (128) |
 
 ### TLA at equal training time
 
@@ -670,17 +683,17 @@ unless marked otherwise. Contrasts are in percentage points.
 
 | Comparison | Seed 73701 | Seed 73702 | Pooled |
 | --- | ---: | ---: | ---: |
-| `tf-frames` vs `tf-base` | Unavailable (0/64) | Unavailable (0/64) | Unavailable |
-| `tf-frames` vs `gru-frames` | Unavailable (0/64) | Unavailable (0/64) | Unavailable |
-| `tf-frames` vs `gru-base` | Unavailable (0/64) | Unavailable (0/64) | Unavailable |
-| `tf-base` vs `gru-frames` | Unavailable (0/64) | Unavailable (0/64) | Unavailable |
-| `tf-base` vs `gru-base` | Unavailable (0/64) | Unavailable (0/64) | Unavailable |
-| `gru-frames` vs `gru-base` | Unavailable (0/64) | Unavailable (0/64) | Unavailable |
-| `gru-base` vs `native-v4` | 18.36 [14.06, 23.05] | Unavailable (0/64) | Unavailable |
-| `gru-frames` vs `native-v4` | Unavailable (0/64) | Unavailable (63/64) | Unavailable |
-| `tf-base` vs `native-v4` | Unavailable (0/64) | Unavailable (0/64) | Unavailable |
-| `tf-frames` vs `native-v4` | Unavailable (0/64) | Unavailable (0/64) | Unavailable |
-| Frames × Transformer vs native-v4 (pp) | Unavailable | Unavailable | Unavailable |
+| `tf-frames` vs `tf-base` | 44.53 [39.84, 49.22] | 48.44 [43.36, 53.52] | 46.48 [42.97, 49.80] |
+| `tf-frames` vs `gru-frames` | 46.88 [42.58, 50.78] | 49.22 [44.14, 54.30] | 48.05 [44.92, 51.17] |
+| `tf-frames` vs `gru-base` | 53.12 [48.44, 57.81] | 52.34 [47.66, 56.64] | 52.73 [49.02, 56.05] |
+| `tf-base` vs `gru-frames` | 51.95 [47.27, 56.64] | 49.22 [44.53, 53.91] | 50.59 [47.26, 53.91] |
+| `tf-base` vs `gru-base` | 50.78 [46.88, 55.08] | 52.73 [48.05, 57.42] | 51.76 [48.44, 54.88] |
+| `gru-frames` vs `gru-base` | 53.91 [48.05, 59.77] | 49.61 [44.14, 55.08] | 51.76 [48.05, 55.86] |
+| `gru-base` vs `native-v4` | 18.36 [14.06, 23.05] | 18.75 [14.06, 23.44] | 18.55 [14.65, 22.66] |
+| `gru-frames` vs `native-v4` | 24.61 [19.91, 29.69] | Unavailable (63/64) | Unavailable |
+| `tf-base` vs `native-v4` | 23.44 [18.75, 28.52] | 19.92 [15.23, 25.00] | 21.68 [17.77, 25.59] |
+| `tf-frames` vs `native-v4` | 21.88 [16.80, 26.95] | 20.31 [15.23, 25.78] | 21.09 [16.80, 25.59] |
+| Frames × Transformer vs native-v4 (pp) | −7.81 [−14.84, −1.56] | Unavailable | Unavailable |
 
 ### FDN zero-shot at update 300
 
@@ -702,10 +715,17 @@ unless marked otherwise. Contrasts are in percentage points.
 
 | Comparison | Seed 73701 | Seed 73702 | Pooled |
 | --- | ---: | ---: | ---: |
-| `gru-base` | Unavailable (0/16) | Unavailable (0/16) | Unavailable |
-| `gru-frames` | Unavailable (0/16) | Unavailable (0/16) | Unavailable |
-| `tf-base` | Unavailable (0/16) | Unavailable (0/16) | Unavailable |
-| `tf-frames` | Unavailable (0/16) | Unavailable (0/16) | Unavailable |
+| `gru-base` | 64.06 [56.25, 71.88] | 81.25 [68.75, 92.19] | 72.66 [64.84, 79.69] |
+| `gru-frames` | 65.62 [53.12, 78.12] | 73.44 [62.50, 82.81] | 69.53 [61.72, 77.34] |
+| `tf-base` | 64.06 [53.12, 75.00] | 73.44 [62.50, 82.81] | 68.75 [60.16, 76.56] |
+| `tf-frames` | 67.19 [57.81, 76.56] | 57.81 [43.75, 73.44] | 62.50 [53.12, 72.66] |
+
+Every arm's update-300 checkpoint scored above 50% against its own update-50
+checkpoint in both seeds. Pooled scores ranged from 62.50% to 72.66%, and all
+four pooled intervals were above 50%. The interval for `tf-frames@73702`
+still includes 50%. This is a training-progress check on 16 deals per seed,
+with a different early opponent for each arm. It neither ranks the arms nor
+establishes a gain against `native-v4`.
 
 ### Historical comparison against GRU with frames off
 
@@ -717,7 +737,7 @@ unless marked otherwise. Contrasts are in percentage points.
 
 ### What the results support
 
-The two frame-matched duels tell different stories. At equal time, the
+The frame-matched duels point in different directions. At equal time, the
 Transformer scored 49.61% [46.48, 52.54] against GRU with frames off
 and 52.93% [49.41, 56.45] with frames on. The former misses the predicted
 53–58% and its point estimate is on the wrong side of 50%. The latter
@@ -733,7 +753,9 @@ estimates. The frames-on Transformer scored 48.05% [44.92, 51.17] against
 its matched GRU, behind in both. With the Transformer held fixed, frames
 scored 46.48% [42.97, 49.80] against frames off. Against `native-v4`, the
 frames interaction was −7.81 points [−14.84, −1.56] in seed 73701. The
-pooled interaction remains unavailable because of deal 40939.
+pooled interaction remains unavailable because of deal 40939. The GRU's
+direct frames-on duel was 51.76% [48.05, 55.86] at equal update, reversing
+the equal-time point estimate but leaving the direction uncertain.
 
 On FDN at equal update, the frames-off Transformer scored 52.54%
 [49.02, 56.05] against the frames-off GRU and gained +2.34 points
@@ -767,5 +789,12 @@ The equal-time panel sealed 257 additional four-leg deals in Etude run
 `tla-scene-encoder-2x2-fdn-300s-a284008f3f7c`, including its independent
 40939. Run `tla-scene-encoder-2x2-fdn-300s-906b9146b267` scored the
 remaining 921 deals (3,684 replay-verified legs) in 2,821 scoring seconds
-on the pinned CPU writer. No new invalid deals or failed Command replays
-appeared.
+on the pinned CPU writer.
+
+The same pinned CPU writer (Etude writer revision `20f24bbd8a`) sealed
+1,152 remaining equal-update deals (4,608 replay-verified legs) in
+`tla-scene-encoder-2x2-equal-update-300s-ab2c84d7f832` and all 128 own-u50
+deals (512 replay-verified legs) in
+`tla-scene-encoder-2x2-own-u50-300s-2d3e17d3c2f9`. Across the five panels,
+4,862 of 4,864 scheduled entries scored. The two unscored entries are the
+same TLA deal 40939 in two panels. There were zero failed Command replays.

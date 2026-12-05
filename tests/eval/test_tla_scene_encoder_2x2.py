@@ -26,79 +26,54 @@ from tests.eval.test_vector_eval import _fixture_checkpoint
 
 
 @pytest.mark.experiment_data(POOLS)
-def test_training_grid_requires_reviewed_blackwell_smokes(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_training_grid_requires_reviewed_blackwell_smokes() -> None:
     path = tla_trophy.ROOT / "experiments/tla_scene_encoder_2x2.py"
     experiment = path.stem
-    smoke_names = set(study.SMOKE_JOBS)
+    smoke_names = set(study.GRID_SMOKE_CHECKPOINTS)
     empty = ExperimentState(experiment)
     fresh = read_training_jobs(path, state=empty)
     assert {request.job.name for request in fresh} == smoke_names
     assert len(fresh) == 2
 
     seed = study.SEEDS[0]
-    digests = ("a" * 64, "b" * 64)
-    runs = []
-    for name, sha256 in zip(study.SMOKE_JOBS, digests, strict=True):
+
+    def smoke_run(
+        name: str, sha256: str, update: int = study.SMOKE_UPDATES
+    ) -> TrainingRunSummary:
         run = TrainingRunSummary.queued(f"{name}@{seed}", experiment, name, seed)
         checkpoint = CheckpointRecord(
             run=run.name,
             experiment=experiment,
             policy=PolicyKey(job=name, seed=seed),
             ordinal=1,
-            at={"updates": study.SMOKE_UPDATES, "training_seconds": 123},
+            at={"updates": update, "training_seconds": 123},
             artifact=ArtifactRef(
                 uri=f"r2://manabot/jobs/{experiment}/{run.name}/raw.safetensors",
                 sha256=sha256,
                 size_bytes=1,
             ),
         )
-        runs.append(
-            replace(run, state="finished", checkpoints=Checkpoints([checkpoint]))
-        )
+        return replace(run, state="finished", checkpoints=Checkpoints([checkpoint]))
 
-    qualified = replace(empty, runs=tuple(runs))
-    monkeypatch.setattr(study, "GRID_SMOKE_CHECKPOINTS", None)
-    assert {job.name for job in study.training_jobs(qualified)} == smoke_names
-    monkeypatch.setattr(study, "GRID_SMOKE_CHECKPOINTS", digests)
-    failed = replace(qualified, runs=(runs[0], replace(runs[1], state="failed")))
-    assert {job.name for job in study.training_jobs(failed)} == smoke_names
-    incomplete = replace(
-        qualified,
-        runs=(
-            runs[0],
-            replace(
-                runs[1],
-                checkpoints=Checkpoints(
-                    [runs[1].checkpoints[0].model_copy(update={"at": {"updates": 9}})]
-                ),
-            ),
-        ),
+    first, second = (
+        smoke_run(job, sha) for job, sha in study.GRID_SMOKE_CHECKPOINTS.items()
     )
-    assert {job.name for job in study.training_jobs(incomplete)} == smoke_names
-    # A recheck can coexist with a previous receipt for the same job and seed.
+    digest = study.GRID_SMOKE_CHECKPOINTS[second.launch]
     earlier = replace(
-        runs[0],
-        name=f"{study.SMOKE_JOBS[0]}-earlier@{seed}",
-        checkpoints=Checkpoints(
-            [
-                runs[0]
-                .checkpoints[0]
-                .model_copy(
-                    update={
-                        "artifact": runs[0]
-                        .checkpoints[0]
-                        .artifact.model_copy(update={"sha256": "c" * 64})
-                    }
-                )
-            ]
-        ),
+        smoke_run(second.launch, "c" * 64), name=f"{second.launch}-earlier@{seed}"
     )
+    for unqualified in (
+        replace(second, state="failed"),
+        smoke_run(second.launch, digest, 9),
+        earlier,
+    ):
+        state = replace(empty, runs=(first, unqualified))
+        assert {job.name for job in study.training_jobs(state)} == smoke_names
+
+    # A recheck can coexist with a previous receipt for the same job and seed.
     requests = read_training_jobs(
         path,
-        state=replace(qualified, runs=(*runs, earlier)),
-        function=study.training_jobs,
+        state=replace(empty, runs=(first, second, earlier)),
     )
     assert {(request.job.name, request.seed) for request in requests} == {
         (job, seed) for job in study.COHORT_JOBS for seed in study.SEEDS

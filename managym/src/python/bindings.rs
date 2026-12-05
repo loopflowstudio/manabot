@@ -979,6 +979,8 @@ pub struct PyPlayer {
     #[pyo3(get, set)]
     pub additional_combats: u32,
     #[pyo3(get, set)]
+    pub additional_end_steps: u32,
+    #[pyo3(get, set)]
     pub no_maximum_hand_size: bool,
     #[pyo3(get, set)]
     pub enduring_story: bool,
@@ -996,6 +998,10 @@ pub struct PyPlayer {
     #[pyo3(get)]
     pub pooled_mana_classes: Vec<PyPooledManaClass>,
     spent_graveyard_types: Vec<(u32, crate::state::card::CardType)>,
+    /// Each source that dealt this player combat damage this turn, as it was
+    /// then: its shown definition's registry key and whether it was legendary.
+    #[pyo3(get)]
+    pub combat_damage_sources: Vec<(Option<i32>, bool)>,
     /// Player id whose next turn ends this player's hand-only casting.
     #[pyo3(get)]
     pub hand_only_until: Option<i32>,
@@ -1242,6 +1248,7 @@ impl From<PlayerData> for PyPlayer {
             spells_cast_last_turn: value.spells_cast_last_turn,
             extra_turns: value.extra_turns,
             additional_combats: value.additional_combats,
+            additional_end_steps: value.additional_end_steps,
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
             enduring_story: value.enduring_story,
@@ -1255,6 +1262,7 @@ impl From<PlayerData> for PyPlayer {
                 .map(Into::into)
                 .collect(),
             spent_graveyard_types: value.spent_graveyard_types,
+            combat_damage_sources: value.combat_damage_sources,
             hand_only_until: value.hand_only_until,
             effects: value.effects.into_iter().map(Into::into).collect(),
         }
@@ -1290,6 +1298,7 @@ impl From<PyPlayer> for PlayerData {
             spells_cast_last_turn: value.spells_cast_last_turn,
             extra_turns: value.extra_turns,
             additional_combats: value.additional_combats,
+            additional_end_steps: value.additional_end_steps,
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
             enduring_story: value.enduring_story,
@@ -1303,6 +1312,7 @@ impl From<PyPlayer> for PlayerData {
                 .map(Into::into)
                 .collect(),
             spent_graveyard_types: value.spent_graveyard_types,
+            combat_damage_sources: value.combat_damage_sources,
             hand_only_until: value.hand_only_until,
             effects: value.effects.into_iter().map(Into::into).collect(),
         }
@@ -2049,6 +2059,10 @@ impl PyPermanent {
     #[getter]
     fn damaged_permanents(&self) -> Vec<i32> {
         self.data.damaged_permanents.clone()
+    }
+    #[getter]
+    fn crewed_vehicles(&self) -> Vec<i32> {
+        self.data.crewed_vehicles.clone()
     }
     #[getter]
     fn ability_resolutions(&self) -> Vec<(usize, u32)> {

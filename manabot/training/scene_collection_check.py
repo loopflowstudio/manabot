@@ -15,6 +15,7 @@ from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.rl import policy_logs
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.infra.profiler import Profiler
+from manabot.scene.input import JaggedPrograms
 from manabot.scene.rows import SceneRows
 from manabot.training.learning import Precision
 from manabot.verify.text_observation import priority_root
@@ -106,8 +107,8 @@ def assert_scene_parity(
             printed = admitted.programs.card_batch
             assert printed is not None
             for table in (admitted.programs, printed.programs):
-                assert table.jagged is not None
-                assert len(set(table.jagged.lengths)) > 1
+                assert isinstance(table.schedule, JaggedPrograms)
+                assert len(set(table.schedule.lengths)) > 1
         with learner.forward_precision():
             logits, values = model.forward_distribution(admitted)
         logs = policy_logs(logits.float(), admitted.legal, check_numerics=True)

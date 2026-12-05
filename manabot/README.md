@@ -1373,49 +1373,30 @@ Adam and the cumulative counts) and the `game-attempts/` ledgers. Moving files c
 it does not admit an old run under new source or alter its frozen world,
 protocol or cost limits.
 
-The private Torch Scene policy encodes each visible card from its printed
-program and rules characteristics. `SceneConfig.encoder` selects the sequence
-encoder for programs longer than two tokens. The default is `"transformer"`
-(a pre-norm Transformer of `program_depth` layers — `2` by default — using
-packed variable-length attention with `heads` matching the board blocks,
-per-head QK RMSNorm, FP32 rotary position embeddings and a pre-pool
-`LayerNorm`, without padded length buckets). Set `encoder="gru"` for the
-contextual packed GRU. Shorter programs pool raw token embeddings directly.
-`width` must be positive and divisible by `heads`; `encoder="transformer"` also
-requires an even head width (`(width // heads) % 2 == 0`), and CUDA BF16
-training requires `head_width % 8 == 0`. `program_depth` must be at least `1`
-and must stay `2` when `encoder != "transformer"`. `mlp_mult` sets each
-`SceneBlock` feed-forward hidden width to `mlp_mult * width` (at least `1`,
-default `None`, which preserves the historical `heads * width` width). Its
-default 20-column object layout reads power and toughness on the battlefield.
-Set `card_frames=True` to read them across visible zones and supply mana value,
-counters, card types, legendary status, evergreen keywords and outside-game
-status on the same attention token. Both layouts include viewer-disclosed
-sideboard inventory.
+The private Torch Scene policy encodes programs longer than two tokens with
+a packed rotary Transformer by default. Set `encoder="gru"` for
+the contextual packed GRU. Programs of one or two tokens use the sum of their
+raw embeddings. Both encoders require positive `width` and `heads`, with
+`width` divisible by `heads`. Transformer head width must be even for rotary
+positions. CUDA BF16 training requires a head width divisible by eight.
+
+`program_depth` sets the number of Transformer program layers. It must be
+positive and defaults to `2`, the only value allowed for non-Transformer
+encoders. A positive `mlp_mult` sets the board blocks' feed-forward hidden
+width to `mlp_mult * width`. The default `None` keeps it at `heads * width`.
+
+The default 20-column object layout reads power and toughness on the
+battlefield. Set `card_frames=True` to read
+them across visible zones and supply mana value, counters, card types,
+legendary status, evergreen keywords and outside-game status on the same
+attention token. Both layouts include viewer-disclosed sideboard inventory.
 [Scene columns and disclosure](../docs/engine.md#experimental-scene-graph)
 
 ```python
 from manabot.backends.torch.scene_policy import ScenePolicy
-from manabot.scene.config import SceneConfig
 
-scene = SceneConfig(
-    width=384,
-    heads=6,
-    depth=8,
-    program_depth=6,
-    mlp_mult=4,
-)
-policy = ScenePolicy(
-    scene.width,
-    scene.heads,
-    depth=scene.depth,
-    encoder=scene.encoder,
-    card_frames=scene.card_frames,
-    program_depth=scene.program_depth,
-    mlp_mult=scene.mlp_mult,
-)
+policy = ScenePolicy(384, 6, depth=8, program_depth=6, mlp_mult=4)
 print(policy.config)
-# SceneConfig(width=384, heads=6, depth=8, encoder='transformer', card_frames=False, program_depth=6, mlp_mult=4)
 ```
 
 Scene shares action capacity, overflow and seat mana settings with v11.
@@ -1448,9 +1429,13 @@ Each game keeps its own attention sequence and legal action slots. Unreadable
 decisions retain their layout for replay.
 [Game failure ledger](../docs/training.md#game-failures)
 
-The original w64l2 L4 run passed the collection-to-learner parity gate.
-CUDA BF16 on-policy critic parity remains open at w160l8 (MTG-744).
+The original w64l2 L4 run passed the collection-to-learner parity gate. On
+the L4, CUDA BF16 on-policy critic parity remains open at w160l8 (MTG-744).
 [Scene throughput report](../experiments/reports/tla_scene_throughput.md#december-4-l4-optimization)
+On an RTX PRO 6000 Blackwell at w160l8, all four encoder and card-frame arms
+passed the BF16 gate before and after fused Adam; the largest critic
+difference was 0.00185 against the 0.002 tolerance.
+[Blackwell gate](../experiments/reports/tla_scene_encoder_2x2.md#corrected-cohort)
 
 Reports read Etude runs. Saved regime run records have no reader here
 ([saved regimes](../docs/training.md#saved-regimes)).

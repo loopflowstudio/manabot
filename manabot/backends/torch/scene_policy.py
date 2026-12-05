@@ -27,6 +27,7 @@ from manabot.scene.input import (
     CardBatch,
     PreparedScene,
     ProgramTable,
+    RecurrentPrograms,
     SceneBatch,
     SceneGraph,
     SceneInput,
@@ -122,8 +123,8 @@ def apply_rope(q: Tensor, k: Tensor, cos: Tensor, sin: Tensor) -> tuple[Tensor, 
     return rotate(q), rotate(k)
 
 
-class ProgramBlock(nn.Module):
-    """Contextualize each program with pre-norm attention and feed-forward layers."""
+class SceneAttention(nn.Module):
+    """Attention projections shared by both blocks, with checkpoint keys at block scope."""
 
     def __init__(self, width: int, heads: int) -> None:
         super().__init__()
@@ -131,9 +132,26 @@ class ProgramBlock(nn.Module):
         self.attention_norm = nn.LayerNorm(width)
         self.qkv = nn.Linear(width, 3 * width)
         self.output = nn.Linear(width, width)
+        # Match MultiheadAttention's initialization for the packed Q/K/V map.
         nn.init.xavier_uniform_(self.qkv.weight)
         nn.init.zeros_(self.qkv.bias)
         nn.init.zeros_(self.output.bias)
+
+    def project_qkv(self, tokens: Tensor) -> tuple[Tensor, Tensor, Tensor]:
+        q, k, v = (
+            self.qkv(self.attention_norm(tokens))
+            .unflatten(-1, (3, self.heads, -1))
+            .unbind(1)
+        )
+        q, k = qk_rms_norm(q, k, 1.3)
+        return q, k, v
+
+
+class ProgramBlock(SceneAttention):
+    """Contextualize each program with pre-norm attention and feed-forward layers."""
+
+    def __init__(self, width: int, heads: int) -> None:
+        super().__init__(width, heads)
         self.mlp_norm = nn.LayerNorm(width)
         self.mlp = nn.Sequential(
             layer_init(nn.Linear(width, 2 * width)),
@@ -149,29 +167,16 @@ class ProgramBlock(nn.Module):
         cos: Tensor,
         sin: Tensor,
     ) -> Tensor:
-        q, k, v = (
-            self.qkv(self.attention_norm(tokens))
-            .unflatten(-1, (3, self.heads, -1))
-            .unbind(1)
-        )
-        q, k = qk_rms_norm(q, k, 1.3)
+        q, k, v = self.project_qkv(tokens)
         q, k = apply_rope(q, k, cos, sin)
         attention = attend_packed(q, k, v, offsets, lengths)
         tokens = tokens + self.output(attention.reshape_as(tokens))
         return tokens + self.mlp(self.mlp_norm(tokens))
 
 
-class SceneBlock(nn.Module):
+class SceneBlock(SceneAttention):
     def __init__(self, width: int, heads: int, *, mlp_mult: int | None = None) -> None:
-        super().__init__()
-        self.heads = heads
-        self.attention_norm = nn.LayerNorm(width)
-        self.qkv = nn.Linear(width, 3 * width)
-        self.output = nn.Linear(width, width)
-        # Match MultiheadAttention's initialization for the packed Q/K/V map.
-        nn.init.xavier_uniform_(self.qkv.weight)
-        nn.init.zeros_(self.qkv.bias)
-        nn.init.zeros_(self.output.bias)
+        super().__init__(width, heads)
         self.message_norm = nn.LayerNorm(width)
         self.source = nn.Linear(width, width, bias=False)
         self.target = nn.Linear(width, width, bias=False)
@@ -196,12 +201,7 @@ class SceneBlock(nn.Module):
         lengths: tuple[int, ...],
         log_count: Tensor,
     ) -> Tensor:
-        q, k, v = (
-            self.qkv(self.attention_norm(nodes))
-            .unflatten(-1, (3, self.heads, -1))
-            .unbind(1)
-        )
-        q, k = qk_rms_norm(q, k, 1.3)
+        q, k, v = self.project_qkv(nodes)
         head_width = v.shape[-1]
         q, k, v = multiplicity_keys(q, k, v, log_count)
         attention = attend_packed(q, k, v, offsets, lengths)
@@ -380,23 +380,21 @@ class ScenePolicy(nn.Module):
 
     def encode_program_tokens(self, table: ProgramTable[Tensor]) -> Tensor:
         tokens = self.words(table.words) + self.number(table.numbers.unsqueeze(-1))
-        states = tokens
-        if self.gru is not None:
-            if table.gru_gather is not None:
-                live, _ = packed_gru(
-                    self.gru, tokens[table.gru_gather], table.gru_sizes
-                )
-                states = tokens.index_copy(0, table.gru_gather, live)
-        elif self.program_norm is not None and (jagged := table.jagged) is not None:
-            angles = jagged.positions[:, None].float() * self.rope_frequencies
+        schedule = table.schedule
+        if schedule is None:
+            return tokens
+        hidden = tokens[schedule.gather]
+        if isinstance(schedule, RecurrentPrograms):
+            assert self.gru is not None
+            hidden, _ = packed_gru(self.gru, hidden, schedule.sizes)
+        else:
+            assert self.program_norm is not None
+            angles = schedule.positions[:, None].float() * self.rope_frequencies
             cos, sin = angles.cos()[:, None, :], angles.sin()[:, None, :]
-            hidden = tokens[jagged.gather]
             for layer in self.transformer:
-                hidden = layer(hidden, jagged.offsets, jagged.lengths, cos, sin)
-            states = tokens.index_copy(
-                0, jagged.gather, self.program_norm(hidden).to(tokens.dtype)
-            )
-        return states
+                hidden = layer(hidden, schedule.offsets, schedule.lengths, cos, sin)
+            hidden = self.program_norm(hidden).to(tokens.dtype)
+        return tokens.index_copy(0, schedule.gather, hidden)
 
     @staticmethod
     def pool_programs(table: ProgramTable[Tensor], states: Tensor) -> Tensor:

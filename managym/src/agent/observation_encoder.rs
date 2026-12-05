@@ -89,6 +89,10 @@ pub enum FactKind {
     ChosenName = 20,
     ChosenOpponent = 21,
     ChosenParity = 22,
+    /// A source that dealt a player combat damage this turn, joined to the
+    /// player, as it was then (CR 510.2): source_definition its shown
+    /// definition, value 1 if it was legendary.
+    CombatDamageSource = 23,
 }
 
 impl FactKind {
@@ -100,7 +104,7 @@ impl FactKind {
         }
     }
 
-    pub const ALL: [FactKind; 21] = [
+    pub const ALL: [FactKind; 22] = [
         FactKind::Counter,
         FactKind::AddedSubtype,
         FactKind::SetName,
@@ -122,6 +126,7 @@ impl FactKind {
         FactKind::ChosenName,
         FactKind::ChosenOpponent,
         FactKind::ChosenParity,
+        FactKind::CombatDamageSource,
     ];
 }
 
@@ -546,13 +551,15 @@ pub fn encode_rows(
 
     let mut next = continuation_rows;
     for source in obs.agent_permanents.iter().chain(&obs.opponent_permanents) {
-        for &target in &source.damaged_permanents {
-            check_capacity("damage relations", next + 1, limits.relations)?;
+        let pairs = (source.damaged_permanents.iter().map(|&target| (11, target)))
+            .chain(source.crewed_vehicles.iter().map(|&vehicle| (12, vehicle)));
+        for (kind, target) in pairs {
+            check_capacity("turn history relations", next + 1, limits.relations)?;
             let mut row = [Cell::ZERO; relation::WIDTH];
             // A standalone pair owns its pooling group, separate from pending work.
             row[relation::FRAME] =
                 Integer((obs.continuation.len() + next - continuation_rows + 1) as i64);
-            row[relation::KIND] = Integer(11);
+            row[relation::KIND] = Integer(kind);
             row[relation::SOURCE] = link(Some(source.id));
             row[relation::REFERENCE] = link(Some(target));
             row[relation::VALID] = Integer(1);
@@ -616,6 +623,8 @@ fn turn_state_row(player: &PlayerData, turn: &TurnData) -> [Cell; TURN_STATE_DIM
     row[turn_state::EQUIP_ABILITIES_ACTIVATED] =
         Integer(i64::from(history.equip_abilities_activated));
     row[turn_state::MAX_ATTACK_BATCH_POWER] = Integer(i64::from(history.max_attack_batch_power));
+    row[turn_state::COMBAT_PHASES] = Integer(i64::from(history.combat_phases));
+    row[turn_state::END_STEPS] = Integer(i64::from(history.end_steps));
     row[turn_state::NONCOMBAT_DAMAGE_TAKEN_LAST_TURN] =
         Integer(i64::from(player.noncombat_damage_taken_last_turn));
     row[turn_state::LIFE_LOST] = Scalar(player.turn_history.life_lost as f32 / 20.0);
@@ -754,6 +763,7 @@ fn encode_player_features(player: &PlayerData, turn: &TurnData, out: &mut [Cell]
     }
     out[player::EXTRA_TURNS] = Integer(player.extra_turns as i64);
     out[player::ADDITIONAL_COMBATS] = Integer(player.additional_combats as i64);
+    out[player::ADDITIONAL_END_STEPS] = Integer(i64::from(player.additional_end_steps));
 }
 
 /// Facts every card row of one observation reads.
@@ -990,7 +1000,10 @@ struct Fact {
     id: i32,
     detail: i32,
     values: [i64; 2],
-    effect: Option<(i64, i32, Option<i32>)>,
+    /// Duration code and timestamp of the effect that states this fact.
+    effect: Option<(i64, i32)>,
+    /// Registry key of the definition the fact cites.
+    source_definition: Option<i32>,
 }
 
 /// The facts `PlayerData`, `CardData` and `PermanentData` state as open
@@ -998,6 +1011,19 @@ struct Fact {
 /// cards, agent permanents, opponent permanents).
 fn facts(obs: &Observation) -> Vec<Fact> {
     let mut out = Vec::new();
+    for player in [&obs.agent, &obs.opponent] {
+        for &(definition, legendary) in &player.combat_damage_sources {
+            out.push(Fact {
+                object: player.id,
+                kind: FactKind::CombatDamageSource,
+                id: 0,
+                detail: 0,
+                values: [i64::from(legendary), 0],
+                effect: None,
+                source_definition: definition,
+            });
+        }
+    }
     let mut push = |object: i32, kind: FactKind, id: i32, value: i64| {
         out.push(Fact {
             object,
@@ -1006,6 +1032,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
             detail: 0,
             values: [value, 0],
             effect: None,
+            source_definition: None,
         })
     };
     for player in [&obs.agent, &obs.opponent] {
@@ -1185,6 +1212,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                     detail: value,
                     values: [kind as i64, ordinal as i64],
                     effect: None,
+                    source_definition: None,
                 });
             }
         }
@@ -1196,6 +1224,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                 detail: name_value(attackers),
                 values: [0; 2],
                 effect: None,
+                source_definition: None,
             });
         }
     }
@@ -1209,7 +1238,8 @@ fn facts(obs: &Observation) -> Vec<Fact> {
             id: name_value("CopyEffect"),
             detail: 0,
             values: [0; 2],
-            effect: Some((2, permanent.timestamp(), Some(copy.registry_key))),
+            effect: Some((2, permanent.timestamp())),
+            source_definition: Some(copy.registry_key),
         });
         for exception in &copy.exceptions {
             copy_exception_facts(permanent.id, exception, &mut out);
@@ -1223,7 +1253,8 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                 id: name_value(&format!("CounterKind::{kind}")),
                 detail: 0,
                 values: [0; 2],
-                effect: Some((0, timestamp, None)),
+                effect: Some((0, timestamp)),
+                source_definition: None,
             });
         }
     }
@@ -1237,6 +1268,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                 detail: value,
                 values: [kind as i64, ordinal as i64],
                 effect: None,
+                source_definition: None,
             });
         }
     }
@@ -1257,6 +1289,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                     detail: name_value(detail),
                     values: [token_kind as i64, ordinal as i64],
                     effect: None,
+                    source_definition: None,
                 });
             }
         }
@@ -1273,6 +1306,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                     detail: value,
                     values: [kind as i64, ordinal as i64],
                     effect: None,
+                    source_definition: None,
                 });
             }
         }
@@ -1292,6 +1326,7 @@ fn permission_facts(obs: &Observation, out: &mut Vec<Fact>) {
                 detail: value,
                 values: [i64::from(kind), ordinal as i64],
                 effect: None,
+                source_definition: None,
             });
         }
     };
@@ -1355,7 +1390,8 @@ fn copy_exception_facts(object: i32, effect: &ContinuousEffectData, out: &mut Ve
             id,
             detail: token_value,
             values: [token_kind as i64, ordinal as i64],
-            effect: Some((duration, effect.timestamp, effect.source_registry_key)),
+            effect: Some((duration, effect.timestamp)),
+            source_definition: effect.source_registry_key,
         });
     }
     for detail in if details.is_empty() { vec![0] } else { details } {
@@ -1365,7 +1401,8 @@ fn copy_exception_facts(object: i32, effect: &ContinuousEffectData, out: &mut Ve
             id,
             detail,
             values,
-            effect: Some((duration, effect.timestamp, effect.source_registry_key)),
+            effect: Some((duration, effect.timestamp)),
+            source_definition: effect.source_registry_key,
         });
     }
 }
@@ -1420,11 +1457,12 @@ fn encode_facts(
                 .values
                 .map(|n| Cell::Payload(n, fact.kind.payload_divisor())),
         );
-        if let Some((duration, timestamp, source)) = fact.effect {
+        if let Some((duration, timestamp)) = fact.effect {
             row[fact::DURATION] = Integer(duration);
             row[fact::TIMESTAMP] = Integer(ranks[&timestamp]);
-            row[fact::SOURCE_DEFINITION] = Integer(source.map_or(0, |key| i64::from(key) + 1));
         }
+        row[fact::SOURCE_DEFINITION] =
+            Integer(fact.source_definition.map_or(0, |key| i64::from(key) + 1));
         row[fact::VALID] = Integer(1);
         out.write(Table::Facts, 0, slot, &row)?;
     }
@@ -1652,6 +1690,29 @@ mod tests {
     }
 
     #[test]
+    fn effect_provenance_and_cited_definitions_fill_separate_fact_columns() {
+        let mut obs = sample_observation();
+        obs.agent_permanents[0].keyword_counter_timestamps = [("Trample".into(), 7)].into();
+        obs.opponent.combat_damage_sources = vec![(Some(4), true)];
+        let encoded = encode(&obs, &ObservationEncoderConfig::default()).unwrap();
+        let rows = encoded.rows("facts");
+        let of_kind = |kind: super::FactKind| {
+            rows.iter()
+                .find(|row| row[fact::KIND] == f32::from(kind as u8))
+                .unwrap()
+        };
+        let counter = of_kind(super::FactKind::KeywordCounterTimestamp);
+        assert!(
+            counter[fact::TIMESTAMP] > 0.0,
+            "a counter keeps its timestamp rank"
+        );
+        assert_eq!(counter[fact::SOURCE_DEFINITION], 0.0);
+        let hit = of_kind(super::FactKind::CombatDamageSource);
+        assert_eq!(hit[fact::TIMESTAMP], 0.0);
+        assert_eq!(hit[fact::SOURCE_DEFINITION], 5.0, "registry key + 1");
+    }
+
+    #[test]
     fn fact_capacity_rejects_overflow_and_preserves_every_row() {
         let mut obs = sample_observation();
         obs.agent_permanents[0].used_abilities = (0..140).collect();
@@ -1786,6 +1847,7 @@ mod tests {
                 spells_cast_last_turn: 0,
                 extra_turns: 0,
                 additional_combats: 0,
+                additional_end_steps: 0,
                 combat_mana: 0,
                 mana: [0; 6],
                 lesson_mana: [0; 6],
@@ -1793,6 +1855,7 @@ mod tests {
                 pooled_mana_classes: Vec::new(),
                 hand_only_until: None,
                 spent_graveyard_types: vec![],
+                combat_damage_sources: vec![],
                 counters: Default::default(),
                 hexproof: false,
                 no_maximum_hand_size: false,
@@ -1830,6 +1893,7 @@ mod tests {
                 spells_cast_last_turn: 0,
                 extra_turns: 0,
                 additional_combats: 0,
+                additional_end_steps: 0,
                 combat_mana: 0,
                 mana: [0; 6],
                 lesson_mana: [0; 6],
@@ -1837,6 +1901,7 @@ mod tests {
                 pooled_mana_classes: Vec::new(),
                 hand_only_until: None,
                 spent_graveyard_types: vec![],
+                combat_damage_sources: vec![],
                 counters: Default::default(),
                 hexproof: false,
                 no_maximum_hand_size: false,

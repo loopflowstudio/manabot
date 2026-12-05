@@ -1,31 +1,45 @@
-at: f646839c7a788df53175502d514d157226138e21
+at: 8926cc3872de24decf97bc2b45f664f6007371bd
 first:
   - path: experiments/reports/tla_scene_encoder_2x2.md
-    why: Equal-time duels, score coverage, and directed default
+    why: Default decision, five scored panels, and timeout exception
   - path: experiments/ledger.tsv
-    why: Standing choices for program encoder and card frames
+    why: Standing choices for encoder and card frames
+  - path: manabot/README.md
+    why: Fresh policy defaults and device-specific parity results
   - path: manabot/scene/config.py
-    why: Shared Transformer default for fresh Scene policies
-  - path: manabot/scene/checkpoint.py
-    why: GRU compatibility and the rotary encoder receipt
-  - path: manabot/backends/torch/scene_policy.py
-    why: Packed rotary program encoder and shared attention dispatch
+    why: Encoder choices and head width constraints
   - path: manabot/scene/input.py
-    why: Contiguous spans for packed program reductions
+    why: Program order for attention, step order for recurrence
+  - path: manabot/backends/torch/scene_policy.py
+    why: Packed rotary attention, span pooling, and feature projections
+  - path: manabot/scene/checkpoint.py
+    why: Legacy GRU loading and rotary Transformer receipt
+  - path: manabot/backends/torch/precision.py
+    why: Float32 cuDNN recurrence under BF16 autocast
   - path: managym/src/flow/play.rs
-    why: Shared permission terms and displayed cast prices
-  - path: managym/src/scene/tests.rs
-    why: Prepared-state preservation and Iroh Command parity
+    why: Shared cast prices for native priority offers
+  - path: managym/src/scene/choices.rs
+    why: Scene exposes cast prices without changing offer order
   - path: experiments/tla_scene_encoder_2x2.py
-    why: Corrected cohort, matched schedules, and training-only charts
+    why: Smoke receipts, training arms, and checkpoint schedules
   - path: .lf/scratch/mtg-737/score_endpoint.py
-    why: Arena-scoped resumption and durable timeout exclusion
+    why: Per-arena deliveries and resumable four-leg matches
   - path: .lf/scratch/mtg-737/read_comparison.py
-    why: Four-leg evidence, paired estimates, and historical intervals
-  - path: .lf/scratch/mtg-737/test_read_comparison.py
-    why: Partial deals, interrupted work, and arena isolation
-  - path: tests/eval/test_tla_scene_encoder_2x2.py
-    why: One time budget across all crossed comparisons
+    why: Deal scores, replay failures, and paired estimates
+  - path: tests/model/test_scene_programs.py
+    why: Packed positions, span scores, and gradients
   - path: tests/training/test_scene_self_play.py
-    why: Depth-eight cache and learner parity around Adam
-hide: []
+    why: Collection and learner parity around fused Adam
+  - path: tests/model/test_scene_multiplicity.py
+    why: Stacking parity across both encoders and layouts
+  - path: managym/src/scene/tests.rs
+    why: Iroh cast prices and Command parity
+  - path: tests/eval/test_tla_scene_encoder_2x2.py
+    why: Grid admission and equal-time checkpoint selection
+  - path: .lf/scratch/mtg-737/test_read_comparison.py
+    why: Incomplete deals and isolation between arenas
+  - path: experiments/data.manifest.json
+    why: Content address of the sealed readout
+hide:
+  - path: .lf/scratch/concept-review.html
+    why: Compiled copy of the review page

@@ -10,7 +10,12 @@ import torch
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.scene_policy import ScenePolicy, message_weights
 from manabot.scene.config import Encoder, SceneConfig
-from manabot.scene.input import ProgramRanges, SceneInput
+from manabot.scene.input import (
+    JaggedPrograms,
+    ProgramRanges,
+    RecurrentPrograms,
+    SceneInput,
+)
 from manabot.scene.rows import PackedScenes, SceneRows
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import AZULA, announce, choices, choose, pay
@@ -41,8 +46,10 @@ def test_span_reads_the_preceding_context_only_in_contextual_encoders(
     spans = [text.reference(program, (1, 4)) for program in (left, right)]
     short = text.reference(tail[:2])
     table = text.table(torch.from_numpy)
-    assert (table.jagged is not None) == (encoder == "transformer")
-    assert (table.gru_gather is None) == (encoder == "transformer")
+    assert isinstance(
+        table.schedule,
+        JaggedPrograms if encoder == "transformer" else RecurrentPrograms,
+    )
     result = model.encode_programs(table)
     if encoder == "separate-gru":
         assert spans[0] == spans[1]
@@ -76,8 +83,8 @@ def test_transformer_packs_long_programs_with_independent_rotary_positions(
     text.reference(neighbor)
     swapped = text.reference(reordered)
     table = text.table(torch.from_numpy)
-    jagged = table.jagged
-    assert jagged is not None
+    jagged = table.schedule
+    assert isinstance(jagged, JaggedPrograms)
     assert jagged.lengths == (4, 3, 4)
     assert jagged.gather.tolist() == [*range(4), *range(5, 12)]
     assert jagged.offsets.tolist() == [0, 4, 7, 11]
@@ -99,7 +106,7 @@ def test_transformer_packs_long_programs_with_independent_rotary_positions(
     shorts = ProgramRanges("transformer", model.vocabulary.catalog)
     shorts.reference(program[:2])
     table = shorts.table(torch.from_numpy)
-    assert table.jagged is None
+    assert table.schedule is None
     torch.testing.assert_close(
         model.encode_program_tokens(table),
         model.words(table.words) + model.number(table.numbers[:, None]),
