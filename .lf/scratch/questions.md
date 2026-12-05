@@ -292,3 +292,29 @@ Keep the FIN plan, notes, review pages and tour in the active scratch slots.
 The MTG-780 versions remain in main at `ca2349014f`. Keep main's ability
 sweep, mana attribution and QA changes. The catalog is unchanged by the sync
 and the existing verifiers still read all three FIN conformance receipts.
+
+## MTG-739 design choices
+
+Use the existing width-64 checkpoint and a one-public-pass importance weight for
+the behavioral contrast. The published belief recipe trains on Gray Ogre and
+the hand-prediction study used closed TLA. Averaging two conditional orders at
+an interior tree node tests whether the chooser benefits from a frozen future.
+Choose a single contrast on the screen and reserve fresh deals for confirmation.
+
+For the integrated run, use the declared owned mini-r2 pool with the MLX
+extra for the pinned width-64 policy. Etude 0.5.3 stores the USD 15 ceiling
+with `etude limit set search_world_sampling --max-usd 15`.
+
+### MTG-739 sync onto `7ecaa35f17`
+
+Keep main's shared scratch history and append only this Task's design notes.
+The evaluator prerequisites landed and the study ran. The report records the
+calibration, screen and confirmation. Retain both sides' artifact entries,
+ledger rows and experiment discovery entries without re-recording evidence.
+
+### Publication review
+
+Keep the experiment code and run receipts as recorded. Treat the confirmation
+as a recommendation to keep uniform physical deals, with a useful strength
+gain still inside the interval. The two-world refresh screen met the mean-time
+band, but does not isolate an equal-world-count effect.

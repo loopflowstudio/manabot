@@ -259,6 +259,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "search_filtering",
         "search_sweep",
         "search_tree_architecture",
+        "search_world_sampling",
         "seat_comparison",
         "tla_aligned_bf16",
         "tla_compile",

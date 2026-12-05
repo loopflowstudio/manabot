@@ -71482,6 +71482,22 @@
    "sha256": "9885adcfb19379c309638f8462b2df7c3d4fea2068ee65af6f93b4d312db0b23",
    "bytes": 28733686
   },
+  "experiments/data/search_world_sampling/evals-837b52be8046/leg-0.json": {
+   "sha256": "8adf5a7dc6e0c1cfa9c9ec755024fc983f5c5207f36caddaadfb3993b3da09e8",
+   "bytes": 186816
+  },
+  "experiments/data/search_world_sampling/evals-837b52be8046/leg-1.json": {
+   "sha256": "2cd134e59f540afc635341c846b7955c66933040409aaeb6cd97bf2d67dba815",
+   "bytes": 192523
+  },
+  "experiments/data/search_world_sampling/evals-837b52be8046/leg-2.json": {
+   "sha256": "d08e17997d96820708a5e3ab447deff43137bd99906e164d71ccd0d93a3db698",
+   "bytes": 187852
+  },
+  "experiments/data/search_world_sampling/evals-837b52be8046/leg-3.json": {
+   "sha256": "8e2eb0c02e799dd62db6850f04c14f63197aee3b9f58d114b78c86be0f250828",
+   "bytes": 185484
+  },
   "experiments/data/seat-comparison-v1/curves.svg": {
    "sha256": "964876ffe00c14e7817d5763ed659c1370993c653383155ed4520e968af25b11",
    "bytes": 57340
