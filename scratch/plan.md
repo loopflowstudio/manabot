@@ -920,6 +920,11 @@ To reproduce the table, run the default workspace release build of
 `/usr/bin/time -l` for N = 4, 8 and 16. Raw results, the two layout traces
 and the scan counter are in `.cache/mtg711-perf/slice16/`.
 
+At `700d57af3c`, the diff verifier passed against `d1535f1436` in
+906.603 seconds (3 conformance, 358 rules, 2,603 card, 40 vector and
+235 Python tests). This closes FIN engine tuning. MTG-783 owns the
+remaining payment search growth as the board doubles.
+
 ## Review targets
 
 Concept review 2 (`b634fec473`) met all Slice 8 targets and aligned all five shared mechanisms; Slice 9 fixed the step-start cost (CI `Engine Budget` passed, digests identical). Ship-review 1 (`6808b78c77`) iterated only for three CI regressions, now repaired in Slice 10 (`4f39a9b073`):
