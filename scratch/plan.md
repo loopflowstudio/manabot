@@ -205,21 +205,9 @@ Boards to add to `managym/examples/bench_states/fin.rs` and measure in `card-per
 
 Each slice is scoped for 30–50 minutes of implementation, riskiest primitive first, preserving complete offers, deterministic replay, exact fork identity, viewer privacy, and frozen v11 input layouts. Every card test lives in `managym/cards/tests/cards/fin.rs` (in `fin.rs::cards()` order) and every upstream XMage/Forge/Phase scenario we reproduce is recorded in `managym/tests/fixtures/external_scenarios.jsonl`.
 
-### Slice 1 — Unify library-pool `SelectCards` visibility + `Memories Returning`, `Choco, Seeker of Paradise`, `Delivery Moogle` (3 cards)
+### Slice 1 — done in `3c7b4e6f93` (Memories Returning, Choco, Delivery Moogle)
 
-- **Shared engine changes:**
-  - `managym/src/flow/decision.rs`: add `public: bool` to `Decision::SelectCards`; return `pool` from `publicly_revealed()` when `public: true`; include library objects from `Decision::SelectCards.pool` in `revealed_objects()` / `library_inspection()`.
-  - `managym/src/flow/resolution.rs`: track `this_way_revealed: bool` on `EffectFrame` (set by `Effect::Reveal`, cleared by `MillCards`/`Surveil`); propagate `public` onto `Decision::SelectCards` when selecting from `CardsThisWay` (if revealed) or `Unselected` (if `selected_revealed`); skip re-emitting `GameEvent::CardRevealed` in `Effect::OpponentChoosesRevealed` when `frame.selected_revealed` is already true.
-  - `managym/src/agent/observation.rs`: unify `visit_visible_cards` so `Decision::SelectCards` uses `decision.revealed_objects()` and `visible.public()` (deleting the ad-hoc `Decision::SelectCards { from: Some(SelectionDomain::LibraryTop(_)), .. }` branch at line 3501).
-  - `managym/src/flow/{selection_sampling.rs, interchangeable.rs}` + `managym/src/agent/{continuation.rs, record_vocabulary.rs}`: verify exact pinning/privacy of private vs public nested library `SelectCards`.
-- **Obsolete symbols deleted:** Ad-hoc `Decision::SelectCards { from: Some(SelectionDomain::LibraryTop(_)), .. }` match arm in `managym/src/agent/observation.rs` (replaced by unified `Decision::revealed_objects()` / `publicly_revealed()`).
-- **Cards authored (3):** `Memories Returning`, `Choco, Seeker of Paradise`, `Delivery Moogle`.
-- **Upstream test citations & Rust tests:**
-  - XMage `MemoriesReturning.java` (0–5 card short-library handling) & Forge `memories_returning.txt` -> `fin::memories_returning_alternates_revealed_picks_handles_short_libraries_and_forks_cleanly` (plus viewer-privacy & mid-resolution fork/cold-restore check).
-  - XMage `ChocoSeekerOfParadise.java` & Forge `choco_seeker_of_paradise.txt` -> `fin::choco_counts_attacking_birds_separates_hand_and_lands_and_preserves_privacy` (plus `sample_world` privacy check).
-  - XMage `SearchLibraryGraveyardPutInHandEffect.java` & Forge `ChangeZoneEffect.java` (`OriginAlternative`) & Phase `search_library.rs::allows_hidden_zone_partial_find` -> `fin::delivery_moogle_separates_graveyard_only_from_library_and_graveyard_search` (cross-card interaction with `Wan Shi Tong` for `LibrarySearched`).
-- **Checks:** `CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 -p managym-engine -p managym-cards --lib --test fin --test rules_tests --test observability -E 'test(fin::memories_returning) | test(fin::choco) | test(fin::delivery_moogle) | test(selection_sampling) | test(record_vocabulary) | test(observability::every_effect_variant_reaches_the_learning_tokens)'`.
-- **Changed surfaces:** Native engine (`flow/`, `agent/`), learning-token vocabulary (`record_vocabulary.rs`).
+Built: `Decision::SelectCards.look: Option<LibraryLook>` (`Private` / `Revealed`), derived at decision creation from the game's own reveal state (`was_revealed_in_library`) instead of a new `EffectFrame` flag; observation's `LibraryTop` arm deleted; `OpponentChoosesRevealed` and the reveal-into-hand check in `proposed_event.rs` skip cards the instruction already revealed (5 `CardRevealed` events for Memories Returning, not 7). Checks: `fin::` + selection/reveal/library/observability/record_vocabulary filters over `managym-engine --lib`, `fin`, `tla`, `fra`, `observability` (272 passed, 79 s) and `rules_tests` reveal/select/library/search/sampling (19 passed). Findings for later passes: `sample_world` privacy and `external_scenarios.jsonl` rows for these three cards are not yet written; Delivery Moogle's library branch with a graveyard fallback uses `min: 0` for the fallback (recorded in `questions.md`).
 
 ### Slice 2 — `PlayDuration::UntilYourNextEndStep` + `Opera Love Song` (1 card)
 

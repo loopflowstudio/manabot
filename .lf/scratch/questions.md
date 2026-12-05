@@ -292,3 +292,14 @@ Keep the FIN plan, notes, review pages and tour in the active scratch slots.
 The MTG-780 versions remain in main at `ca2349014f`. Keep main's ability
 sweep, mana attribution and QA changes. The catalog is unchanged by the sync
 and the existing verifiers still read all three FIN conformance receipts.
+
+# MTG-712 Slice 1 assumptions
+
+- `LibraryLook` is derived from the live reveal ledger (`was_revealed_in_library`)
+  rather than the planned `EffectFrame.this_way_revealed` flag: one source of
+  truth, no new frame state. `LibraryTop` private looks keep `look: None` so
+  existing decision digests do not move.
+- Delivery Moogle's "library and/or graveyard" branch searches the library
+  first (may fail to find, CR 701.23b) and then offers the graveyard with
+  `min: 0`; the graveyard-only mode keeps `min: 1`. Reversible if review wants
+  the fallback mandatory.
