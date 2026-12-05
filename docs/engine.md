@@ -1943,16 +1943,20 @@ Each route follows the four CR 509.3 trigger forms:
   player and a creature they control. An entry that fails those checks enters
   without blocking (CR 506.3a, 506.3e), including when the attacked planeswalker
   has departed. `make_creature_block` accepts tapped and untapped creatures and
-  returns `false` for an existing pair. `make_attacker_blocked` returns `false`
-  for an already-blocked attacker.
+  allows each blocker to block at most one attacker still in combat. It returns
+  `false` and emits no triggers if the blocker is already assigned to an
+  attacker still in combat. `make_attacker_blocked` returns `false` for an
+  already-blocked attacker.
 - **Combat damage and observations.** Blockers added by an effect or by entering
-  blocking participate in combat damage assignment and deal combat damage; an
-  attacker blocked without a blocker deals no combat damage unless it has
-  trample. Native `Observation`, `Scene`, and Academy `experience` expose
-  effect-added blocks through `PermanentData.blocked` and
-  `PermanentData.blocking` (with `blocking == None` for an orphaned blocker,
-  while Scene's `blocking` flag reads `CombatState::is_blocking`). Effect-added
-  blocks do not write `BlockersDeclared` or alter `DeclareBlockers` offers.
+  blocking participate in combat damage assignment while they and their
+  attacker remain in combat. An attacker blocked without a blocker deals no
+  combat damage unless it has trample. Native `Observation` and Academy
+  `experience` expose effect-added blocks through `PermanentData.blocked` and
+  `PermanentData.blocking`. Scene shows the same combat links. For an orphaned
+  blocker, `PermanentData.blocking` is `None`, and Scene and decision memory
+  still flag the creature as blocking.
+  Effect-added blocks do not write `BlockersDeclared` or alter `DeclareBlockers`
+  offers.
 
 ## Objects and zones
 

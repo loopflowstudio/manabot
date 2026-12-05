@@ -612,16 +612,19 @@ impl Game {
 
     /// Make a battlefield creature block after the blocker declaration (CR 509.3a–d).
     /// Returns whether it began blocking this attacker.
+    /// A creature can block at most one attacker that is still in combat.
     pub fn make_creature_block(&mut self, blocker: PermanentId, attacker: PermanentId) -> bool {
         if !self.can_add_blocker(blocker, attacker) {
             return false;
         }
         let combat = self.state.combat.as_ref().expect("attacking");
-        if combat
-            .attacker_to_blockers
-            .get(&attacker)
-            .is_some_and(|blockers| blockers.contains(&blocker))
-        {
+        if combat.attackers().any(|current_attacker| {
+            combat
+                .attacker_to_blockers
+                .get(&current_attacker)
+                .is_some_and(|blockers| blockers.contains(&blocker))
+                && self.still_in_combat(current_attacker)
+        }) {
             return false;
         }
         let mut assignment = BlockAssignment::default();

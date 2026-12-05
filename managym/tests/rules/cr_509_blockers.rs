@@ -388,7 +388,10 @@ fn cr_509_effect_block_captures_all_four_forms_once_per_occurrence() {
     assert!(s.game_mut().make_creature_block(blocker, first));
     assert!(!s.game_mut().make_creature_block(blocker, first));
     assert!(!s.game_mut().make_attacker_blocked(first));
-    assert!(s.game_mut().make_creature_block(blocker, second));
+    assert!(!s.game_mut().make_creature_block(blocker, second));
+    let combat = s.game().state.combat.as_ref().unwrap();
+    assert!(!combat.is_blocked(second));
+    assert!(combat.attacker_to_blockers[&second].is_empty());
     let extra = s
         .game_mut()
         .create_token("token.soldier", PlayerId(1))
@@ -404,9 +407,6 @@ fn cr_509_effect_block_captures_all_four_forms_once_per_occurrence() {
             (0, blocker, PlayerId(1)),
             (1, first, PlayerId(0)),
             (2, first, PlayerId(0)),
-            (3, blocker, PlayerId(1)),
-            (1, second, PlayerId(0)),
-            (2, second, PlayerId(0)),
             (3, blocker, PlayerId(1)),
             (0, extra, PlayerId(1)),
             (1, first, PlayerId(0)),
@@ -463,16 +463,6 @@ fn cr_509_orphaned_blocker_stays_blocking_and_changes_the_hash() {
         .collect();
     later.sort_unstable();
     assert_eq!(later, [1, 2, 3]);
-    let object = s.game().permanent_object(blocker).unwrap();
-    s.game_mut().move_object(object, ZoneType::Graveyard);
-    assert!(s
-        .game()
-        .state
-        .combat
-        .as_ref()
-        .unwrap()
-        .orphaned_blockers
-        .is_empty());
 }
 
 #[test]
@@ -501,7 +491,14 @@ fn cr_509_effect_blocks_ignore_departed_attackers_in_retained_combat_rows() {
     assert!(s.game_mut().make_creature_block(blocker, departing));
     let object = s.game().permanent_object(departing).unwrap();
     s.game_mut().move_object(object, ZoneType::Graveyard);
+    let first_assignment = s.game().state.pending_triggers.len();
     assert!(s.game_mut().make_creature_block(blocker, other));
+    let mut later: Vec<_> = s.game().state.pending_triggers[first_assignment..]
+        .iter()
+        .map(|trigger| trigger.ability_index)
+        .collect();
+    later.sort_unstable();
+    assert_eq!(later, [1, 2, 3]);
     let view = Observation::for_player(s.game(), PlayerId(0));
     assert_eq!(
         view.opponent_permanents

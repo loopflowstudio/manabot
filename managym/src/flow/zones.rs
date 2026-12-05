@@ -1621,9 +1621,6 @@ impl Game {
             default_content_pack().retain_copiable_values(&self.copiable_object(lki.object));
         self.state.object_to_permanent[lki.object.slot()] = None;
         self.state.permanents[lki.permanent] = None;
-        if let Some(combat) = &mut self.state.combat {
-            combat.orphaned_blockers.retain(|&id| id != lki.permanent);
-        }
         self.record_object_lki(lki);
         meld_partner
     }
