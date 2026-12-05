@@ -1,195 +1,119 @@
-<h1>MTG-605 ship review: Measure which printed card abilities resolve in bounded rules fuzzing</h1>
+<h1>MTG-766 ship review: keep trigger doublers active for simultaneous battlefield departures</h1>
 
-<p><strong>Status (headless ship-review).</strong> Built across seven passes, concept-reviewed at Pass 6, compressed in <code>c4638dec0d</code>, QA-verified from a clean scratch directory in <code>d58be2975a</code>, synced with <code>main</code> at <code>5feea24c69</code> (<code>9de84162d8</code>), and published in <a href="https://github.com/loopflowstudio/manabot/pull/779">PR #779</a>. All 16 CI jobs in <a href="https://github.com/loopflowstudio/manabot/actions/runs/47512358585">run 47512358585</a> passed — including <strong>Semantic Kernel Conformance</strong> (new <code>jou</code> coverage gate + uploaded artifact) and <strong>Engine Budget</strong> (PASS, all 4 digests identical, zero net regression vs <code>main</code>). Headless ship-review fixed one stale receipt filename in <a href=".lf/qa/semantic-conformance.md">semantic-conformance.md</a> (<code>1d149cc4ed</code>), filed one follow-up Task in <code>engine</code> (local Task <code>2b74ce</code>: <em>Make land mana abilities reachable in ability coverage starts</em>; pending Linear sync via <code>lf task sync 2b74ce</code>), refreshed <a href=".lf/scratch/tour.yaml">tour.yaml</a>, and advanced to delivery. <strong>MTG-765</strong> (Krenko CPU timeout) and <strong>MTG-753</strong> (stale <code>evidence.json</code>) remain tracked in <code>engine</code>. Questions 1&ndash;4 below remain open for confirmation or reversal before merge.</p>
+<p><strong>Status.</strong> Published in <a href="https://github.com/loopflowstudio/manabot/pull/780">PR #780</a> (<code>3c5dca30d2</code>, synced to <code>main</code> at <code>6dacc9ef70</code>). All 27 checks passed in <a href="https://github.com/loopflowstudio/manabot/actions/runs/47516109589">CI run 47516109589</a>, including <strong>Rust Tests</strong>, <strong>Semantic Kernel Conformance</strong>, and <strong>Engine Budget</strong> (PASS, all 4 digests identical, zero net regression over <code>main</code>). Concept review (<a href=".lf/scratch/concept-review.html">concept-review.html</a>) verified both design targets against XMage, Forge, and Phase. Real-play QA (<a href=".lf/scratch/qa.html">qa.html</a>) confirmed simultaneous board wipes and 100 seeded debug games with snapshot round-trips. Headless ship-review refreshes <a href=".lf/scratch/tour.yaml">tour.yaml</a>, drops all four outside notes (none clears the bar for a follow-up Task), and advances to delivery.</p>
 
-<h2>1. What was built</h2>
+<h2>What changes</h2>
 
-<p>Before this branch, <code>semantic_conformance</code> could replay 14 frozen traces and fuzz six authored matchups, but nothing told an engine or card-coverage developer which printed abilities of catalog cards had ever actually resolved in rules play, or gave replayable seeds for hangs, panics, or invariant breaks across the full catalog. Now <code>semantic_conformance coverage</code> runs one seeded, bounded debug game per selected front-face card (with engine <code>debug_assert!</code>s live), counts which printed abilities stacked, resolved, or applied as replacements/prevention, and writes a deterministic JSON report (schema 2) plus deduplicated <code>FailureReceipt</code> files (schema 3) replayable with <code>semantic_conformance replay &lt;receipt.json&gt;</code>.</p>
+<p>Under CR 603.10a and CR 603.2d, leaves-the-battlefield, death, sacrifice, and leaves-a-graveyard triggers look back to the game state immediately before the event — including how many times they trigger. Before this branch, a permanent with <code>StaticAbility::TriggersAdditionalTime</code> (<em>Wizard's Staff</em>, <em>Katara, the Fearless</em>, <em>Bifur, Melodic Rider</em>, or any future trigger doubler) stopped doubling triggers if it left the battlefield in the same simultaneous event batch as the triggering permanent. Symmetrically, a doubler entering in the same batch could erroneously double a departure trigger, and a doubler whose abilities were lost or whose condition failed pre-batch could read post-batch state instead.</p>
 
-<p><strong>How to try it</strong> (one line; runs the four-card Journey into Nyx set in ~1 s after debug build):</p>
-<pre><code data-no-check>cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- coverage --sets jou --seed 24301 --max-commands 128 --report target/semantic-conformance/ability-coverage.json --failure-dir target/semantic-conformance/coverage-failures</code></pre>
+<p>Now every look-back trigger freezes its extra-trigger count from the pre-batch board. The un-ignored witness <code>hob::wizards_staff_doubles_dies_damage_when_destroyed_with_its_wearer</code> (XMage ledger row 224) now deals 4 damage twice (leaving the opponent at 12 instead of 16) when a spell destroys both artifacts and creatures together.</p>
 
-<p><strong>Real output from CI</strong> (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47512358585/job/145650334655">Semantic Kernel Conformance, run 47512358585</a>):</p>
-<pre><code data-no-check>fuzzed 32 cases / 7207 commands from seed 24301
-coverage: 4 definitions, 9 abilities (resolved 4/6 rated, 0 stacked_never_resolved, 2 never_reached; 2 applied, 0 never_applied), 0 failures
-report: target/semantic-conformance/ability-coverage.json
-played 4 cases / 300 commands
-Artifact semantic-conformance-ability-coverage has been successfully uploaded! Final size is 764 bytes.</code></pre>
+<p><strong>Try it</strong> (runs both the sacrifice control and the simultaneous-destruction witness):</p>
+<pre><code data-no-check>CARGO_BUILD_JOBS=2 cargo test --manifest-path managym/Cargo.toml --package managym-cards --test hob wizards_staff_doubles_dies_damage</code></pre>
 
-<p><strong>Full-catalog baseline (Pass 6 union, seed 24301, 128 commands, 30 s process-CPU budget).</strong> Measured in two debug runs (<a href=".lf/scratch/coverage-baseline.md">coverage-baseline.md</a>) because <code>m13.krenko_mob_boss</code> stops the sweep on a confirmed 30 s CPU timeout (<a href="loopflow://manabot/task/MTG-765">MTG-765</a> in <code>engine</code>) and the remaining 914 front faces resume via <code>--cards "$(jq -r '.not_run | join(",")' report.json)"</code> with zero failures: <strong>1,842 completed cases / 170,836 commands</strong>, <strong>1,421 of 2,327</strong> resolution-rated abilities resolved (<strong>61.07%</strong>), <strong>903</strong> <code>never_reached</code>, <strong>3</strong> <code>stacked_never_resolved</code> (<em>Fanatical Firebrand</em> activation; <em>Felidar Sovereign</em> and <em>Lantern of the Lost</em> triggers), <strong>134</strong> replacements/prevention <code>applied</code> vs <strong>84</strong> <code>never_applied</code>, and <strong>1,093</strong> <code>listed</code> (ordinary statics and keywords). Identical to Pass 5's counts (scope-stable by card-key FNV-1a seeding).</p>
+<p><strong>Real output (Rust witness &amp; Python QA):</strong></p>
+<pre><code data-no-check>hob::wizards_staff_doubles_dies_damage_after_a_sacrifice ... ok
+hob::wizards_staff_doubles_dies_damage_when_destroyed_with_its_wearer ... ok</code></pre>
 
 <table>
   <thead>
-    <tr><th>Ability kind</th><th>Resolved</th><th>Stacked only</th><th>Never reached</th><th>Applied</th><th>Never applied</th><th>Listed</th></tr>
+    <tr><th>Real-play board &rarr; spell (Python <code>Env</code>, debug wheel)</th><th>Base (<code>5feea24c69</code>)</th><th>Branch</th><th>CR 603.10a / 603.2d</th></tr>
   </thead>
   <tbody>
-    <tr><td>Triggered</td><td>699</td><td>2</td><td>463</td><td>0</td><td>0</td><td>0</td></tr>
-    <tr><td>Activated</td><td>268</td><td>1</td><td>287</td><td>0</td><td>0</td><td>0</td></tr>
-    <tr><td>Spell</td><td>389</td><td>0</td><td>65</td><td>0</td><td>0</td><td>0</td></tr>
-    <tr><td>Mana</td><td>5</td><td>0</td><td>33</td><td>0</td><td>0</td><td>0</td></tr>
-    <tr><td>Triggered mana</td><td>0</td><td>0</td><td>2</td><td>0</td><td>0</td><td>0</td></tr>
-    <tr><td>Adventure / Omen / Prepared</td><td>55</td><td>0</td><td>25</td><td>0</td><td>0</td><td>0</td></tr>
-    <tr><td>Replacement</td><td>0</td><td>0</td><td>0</td><td>131</td><td>76</td><td>0</td></tr>
-    <tr><td>Static</td><td>5</td><td>0</td><td>28</td><td>3</td><td>8</td><td>448</td></tr>
-    <tr><td>Keyword</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>645</td></tr>
-    <tr><td><strong>Total</strong></td><td><strong>1,421</strong></td><td><strong>3</strong></td><td><strong>903</strong></td><td><strong>134</strong></td><td><strong>84</strong></td><td><strong>1,093</strong></td></tr>
+    <tr><td><em>Katara, the Fearless</em> + <em>Pretending Poxbearers</em> &rarr; <em>Day of Judgment</em></td><td>1 Ally token</td><td><strong>2 Ally tokens</strong></td><td>2</td></tr>
+    <tr><td><em>Katara</em> + 2&times; <em>Poxbearers</em> &rarr; <em>Day of Judgment</em></td><td>2 Ally tokens</td><td><strong>4 Ally tokens</strong></td><td>4</td></tr>
+    <tr><td><em>Poxbearers</em> alone &rarr; <em>Day of Judgment</em> (control)</td><td>1 Ally token</td><td>1 Ally token</td><td>1</td></tr>
+    <tr><td><em>Katara</em> + <em>Poxbearers</em> &rarr; <em>Lightning Bolt</em> on <em>Poxbearers</em> (control)</td><td>2 Ally tokens</td><td>2 Ally tokens</td><td>2</td></tr>
+    <tr><td><em>Katara</em> + <em>Poxbearers</em> &rarr; <em>Lightning Bolt</em> on <em>Katara</em> (control)</td><td>0 Ally tokens</td><td>0 Ally tokens</td><td>0</td></tr>
   </tbody>
 </table>
 
-<h3>Engine Budget &amp; hot-path performance diagnosis</h3>
+<h2>How it works</h2>
 
-<p>Because the diff touches <code>managym/</code>, CI ran paired release <strong>Engine Budget</strong> benchmarks (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47512358585/job/145650334698">run 47512358585</a>, GitHub-hosted <code>ubuntu-24.04</code>, AMD EPYC 9V74, ABBA 2-sample median, candidate <code>9de84162d8</code> vs baseline reference <code>142f2748d</code>, tolerance 10%): <strong>PASS</strong>. All four deterministic digests match identically (<strong>zero trajectory shift</strong>). Comparing against <code>main</code>'s engine tip (<code>37f3a92bd8</code>, <a href="https://github.com/loopflowstudio/manabot/actions/runs/47510229005/job/145643599301">run 47510229005</a>, since <code>5feea24c69</code> touched no engine Rust) separates the intervening <code>main</code> merges from MTG-605's own cost:</p>
+<p>In <code>managym</code>, simultaneous zone moves execute inside <code>Game::commit_event_batch</code> (the atomic event-batch committer in <code>managym/src/flow/proposed_event.rs</code>). Before any object moves, it captures pre-batch trigger watchers as <code>TriggerSourceSnapshot</code> values (transient snapshots holding each watcher's object id, controller, and optional last-known information, or LKI). Layered continuous effects and functioning static abilities are cached on <code>LayerBoard</code>, whose <code>StaticKinds</code> struct tracks whole-board boolean flags so readers can skip scanning statics when no card on the board has a given ability kind.</p>
+
+<lf-diff path="managym/src/flow/triggers.rs" lines="158-174">
+  <lf-note line="169">Crate-private and <code>#[serde(skip)]</code>: v16 replay JSON, observations, policy input, and protocol schemas are byte-identical. <code>Some(n)</code> means evaluated pre-batch (never falls back to the live board); <code>None</code> means the current board answers.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/triggers.rs" lines="1808-1828">
+  <lf-note line="1816">Look-back sources return their frozen count immediately. Live triggers short-circuit in O(1) via <code>StaticKinds.trigger_doubler</code> on doubler-free boards instead of walking functioning statics on every trigger. The old <code>lki.permanent</code> fallback is gone.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/triggers.rs" lines="2384-2408">
+  <lf-note line="2399">Both <code>snapshot_trigger_sources()</code> (battlefield departures, deaths, sacrifices) and <code>graveyard_departure_sources()</code> route here. Holding one <code>BoardScan</code> (debug-only cache validation guard; zero-cost in release) validates <code>LayerBoard</code> once per batch instead of once per source.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/statics.rs" lines="525-545">
+  <lf-note line="529">Set in <code>StaticKinds::note</code> for both battlefield and command-zone statics during <code>LayerBoard</code> evaluation, matching <code>for_each_functioning_static</code>.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/statics.rs" lines="1980-1992">
+  <lf-note line="1987">With the frozen count answering departures, <code>StaticScope::Attached</code> only asks whether the attachment is attached now. <code>attached_permanent_or_departed</code> is deleted.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/cards/tests/cards/hob.rs" lines="8678-8687">
+  <lf-note old-line="8683">Removed <code>#[ignore = "MTG-766: ..."]</code>; both sacrifice and simultaneous-destruction witnesses now run on every build.</lf-note>
+</lf-diff>
+
+<p><strong>Key invariants for future work:</strong></p>
+<table>
+  <thead>
+    <tr><th>Type / invariant</th><th>Contract</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>TriggerSourceSnapshot.additional_triggers</code></td><td><code>Option&lt;usize&gt;</code>, crate-private, <code>#[serde(skip)]</code>. <code>Some(n)</code> on look-back snapshots from <code>snapshot_lookback_sources</code>; <code>None</code> on live/post-batch sources (<code>indexed_sources</code>, <code>From&lt;ObjectLki&gt;</code>, discard/ability sources).</td></tr>
+    <tr><td><code>StaticKinds.trigger_doubler</code></td><td><code>bool</code> on <code>LayerBoard</code> (6 &rarr; 7 <code>bool</code>s). True iff any functioning battlefield or command-zone static is <code>StaticAbility::TriggersAdditionalTime(_)</code>.</td></tr>
+    <tr><td>Serialized &amp; public surfaces</td><td>Unchanged: no <code>GameState</code>, <code>ObjectLki</code>, <code>CardDefinition</code>, v11/Scene policy input, <code>protocol/*.schema.json</code>, or public Python API diffs.</td></tr>
+  </tbody>
+</table>
+
+<h2>Engine Budget &amp; performance diagnosis</h2>
+
+<p><strong>CI result: PASS</strong> (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47516109589/job/145661954777">Engine Budget job, run 47516109589</a>, AMD EPYC 9V74, 4 vCPU, release, tolerance 10%). All four digests match the recorded reference <code>142f2748d</code> identically (512 games, 115,897 steps — zero trajectory shift).</p>
 
 <table>
   <thead>
-    <tr><th>Metric</th><th>Ref <code>142f2748d</code> &rarr; <code>main</code> <code>37f3a92bd8</code></th><th>Ref <code>142f2748d</code> &rarr; PR #779 <code>9de84162d8</code></th><th>Implied MTG-605 vs <code>main</code></th><th>Digest</th></tr>
+    <tr><th>Metric</th><th>Reference (<code>142f2748d</code>)</th><th>PR #780 (<code>3c5dca30d2</code>)</th><th>PR #780 vs ref</th><th><code>main</code> (<code>6dacc9ef70</code>, Xeon)</th><th><code>main</code> prior (<code>91fa97c740</code>, EPYC)</th></tr>
   </thead>
   <tbody>
-    <tr><td><code>bench_steps</code> throughput (512 games, 115,897 steps)</td><td>24,206.9 &rarr; 23,377.9/s (&minus;3.42%)</td><td>24,226.5 &rarr; 23,503.9/s (&minus;2.98%)</td><td><strong>+0.44 pp</strong></td><td><code data-no-check>3012881727928954212</code> (match)</td></tr>
-    <tr><td><code>bench_search</code> total (seeds 1&ndash;3)</td><td>88.394 &rarr; 91.846 s (+3.91%)</td><td>89.161 &rarr; 92.998 s (+4.30%)</td><td>+0.39 pp (noise)</td><td>All 3 match</td></tr>
-    <tr><td><code>bench_search</code> worst reply</td><td>2.101 &rarr; 2.172 s (+3.38%)</td><td>2.118 &rarr; 2.195 s (+3.65%)</td><td>+0.26 pp (noise)</td><td>All 3 match</td></tr>
-    <tr><td>Per-seed breakdown (PR #779 artifact)</td><td colspan="3">Seed 1: 38.899 &rarr; 40.408 s (+3.88%, worst 2.118 &rarr; 2.195 s, +3.65%) &middot; Seed 2: 23.246 &rarr; 24.324 s (+4.64%, worst 1.264 &rarr; 1.315 s, +4.07%) &middot; Seed 3: 27.015 &rarr; 28.266 s (+4.63%, worst 1.478 &rarr; 1.535 s, +3.83%)</td><td><code data-no-check>16887867...</code>, <code data-no-check>47620827...</code>, <code data-no-check>50160264...</code></td></tr>
+    <tr><td>Steps throughput</td><td>18,826.0/s</td><td>18,238.6/s</td><td>&minus;3.12%</td><td>&minus;2.51% (29,304.4/s)</td><td>&minus;4.57% (35,101.5/s)</td></tr>
+    <tr><td>Search total</td><td>114.146 s</td><td>121.200 s</td><td>+6.18%</td><td>+3.99% (75.027 s)</td><td>+6.65% (63.429 s)</td></tr>
+    <tr><td>Search worst reply</td><td>2.715 s</td><td>2.840 s</td><td>+4.61%</td><td>+2.55% (1.752 s)</td><td>+5.61% (1.507 s)</td></tr>
+    <tr><td>Digests (steps + 3 search seeds)</td><td colspan="5">All 4 identical (<code data-no-check>3012881727928954212</code>; seeds <code data-no-check>16887867001761502607</code>, <code data-no-check>4762082723140902459</code>, <code data-no-check>5016026495055840944</code>)</td></tr>
   </tbody>
 </table>
 
+<p><strong>Per-seed breakdown &amp; root cause of the +6.18% vs reference <code>142f2748d</code>.</strong> Across the downloaded <code>engine-budget</code> CI artifacts, all three search seeds moved uniformly on PR #780 (seed 1: 49.782 s &rarr; 52.695 s, +5.85%; seed 2: 29.720 s &rarr; 31.606 s, +6.35%; seed 3: 34.644 s &rarr; 36.899 s, +6.51%; interleaved samples repeatable at 121.092 s / 121.396 s). That delta is inherited from <code>main</code> between <code>142f2748d</code> and <code>6dacc9ef70</code> (specifically the <code>CostModification</code> refactor at <code>91fa97c740</code>, which measured +6.65% search total and &minus;4.57% steps throughput on AMD EPYC in <a href="https://github.com/loopflowstudio/manabot/actions/runs/47513811578">run 47513811578</a>, and +3.99% / &minus;2.51% on Intel Xeon at <code>6dacc9ef70</code> in <a href="https://github.com/loopflowstudio/manabot/actions/runs/47515180689">run 47515180689</a>). Relative to <code>main</code>, MTG-766 adds no measurable regression.</p>
+
+<p><strong>Hot-path &amp; allocation audit:</strong></p>
 <ul>
-  <li><strong>Attribution:</strong> Virtually all of the +3.6&ndash;4.3% delta against reference <code>142f2748d</code> was already present on <code>main</code> at <code>37f3a92bd8</code> from intervening engine merges (HOB 3, target progression, block triggers, VOW can't-block statics). Against <code>main</code>, MTG-605 is slightly faster on <code>bench_steps</code> (+0.44 pp) and within ABBA sample-to-sample noise on <code>bench_search</code> (+0.26&ndash;0.39 pp; the two reference samples themselves differed by 0.95%: 88.784 s vs 89.629 s).</li>
-  <li><strong>Hot-path and allocation impact:</strong> <code>Game</code> adds 8 inline bytes (<code>ability_coverage: Option&lt;Box&lt;AbilityCoverageSink&gt;&gt;</code>, staying under the 5,248-byte <code>size_of::&lt;Game&gt;()</code> ceiling), initialized to <code>None</code> on <code>Game::new</code>, <code>Game::clone</code>, and <code>GameSnapshot</code> restore. Zero heap allocations occur when coverage is off. Hot hooks (<code>push_to_stack</code>, <code>capture_resolution</code>, <code>prepare_activated_ability</code>, <code>copy_stack_object</code>, mana activation/resolution, <code>apply_replacement</code>) guard on a single predicted-false <code>Option::is_some()</code> check. <code>tick.rs</code> switches precombat Saga lore scans to <code>layer_views</code> (one shared continuous-effect evaluation without finalizing activation costs), and <code>combat_actions.rs</code> + <code>observation.rs</code> wrap battlefield scans in a <code>BoardScan</code> (an immutable borrow guard that validates the layer board once per scan instead of per permanent).</li>
+  <li><strong>Zero new heap allocations</strong> and zero growth to inline <code>size_of</code> ceilings (<code>StaticKinds</code> grows from 6 to 7 <code>bool</code>s inside <code>LayerBoard</code>; <code>TriggerSourceSnapshot</code> adds one inline <code>Option&lt;usize&gt;</code> on a transient per-batch <code>Vec</code>).</li>
+  <li><strong>Doubler-free boards (100% of Engine Budget decks):</strong> non-look-back triggers now short-circuit in O(1) via <code>StaticKinds.trigger_doubler</code> instead of scanning functioning statics on every trigger. In <code>snapshot_lookback_sources</code>, calling <code>additional_trigger_times</code> per look-back source clones/drops <code>Arc&lt;LayerBoard&gt;</code> once per source before returning 0; keeping one flag check in <code>additional_trigger_times</code> (from compress commit <code>71ab4a29c7</code>) shows no measurable cost on either <code>bench_steps</code> or <code>bench_search</code>.</li>
 </ul>
 
-<h2>2. How it works</h2>
-
-<p><strong>Shared bounded runner, process-CPU watchdog, and dual-mode replay.</strong> <code>run_case</code> in <a href="managym/src/conformance/bounded.rs">bounded.rs</a> owns the single step loop shared by <code>fuzz</code>, <code>coverage</code>, and <code>replay</code>. On Unix, <code>case_clock()</code> reads <code>CLOCK_PROCESS_CPUTIME_ID</code> via <code>libc</code> so host load cannot invent timeouts; wall time only wakes the watchdog thread to sample CPU time. A timeout records the in-flight action on the tape, invokes <code>on_timeout</code> (which writes the receipt and, for <code>coverage</code>, the partial report + summary line), and exits non-zero. <code>replay_failure_with</code> replays panic/invariant receipts from their seeds and compares step, tape, checkpoint, and error; timeout receipts replay their recorded tape and report <code>reproduced timeout</code> or <code>no longer times out</code> with the slowest step.</p>
-
-<lf-diff path="managym/src/conformance/bounded.rs" lines="214-286">
-  <lf-note line="215">Process CPU clock on Unix isolates engine slowdowns from shared-host scheduling; non-Unix falls back to monotonic wall time.</lf-note>
-  <lf-note line="279">Wall-clock <code>wait_timeout</code> only schedules the next sample of the budget clock; the stationary-clock unit test proves wall stalls never fire it.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/conformance/bounded.rs" lines="460-496">
-  <lf-note line="464">Timeout receipts feed the recorded <code>action_tape</code> straight into <code>run_case</code>, absorbing small CPU-step drift (e.g. Krenko step 125 &rarr; 123).</lf-note>
-</lf-diff>
-
-<p><strong>Scoped starts, loud row validation, and partial reports.</strong> <a href="managym/src/conformance/coverage.rs">coverage.rs</a> seeds every front-face card with an FNV-1a hash of its catalog key so a card's game and row are identical under <code>--cards</code>, <code>--sets &lt;set&gt;</code>, and <code>--sets all</code>. <code>start_for</code> builds legal decks and uses quiet <code>GameStateEdit</code>s (including the new native-only <code>MoveCard</code>) to place the target card in hand, two basics of each color on the hero's battlefield, two creatures + a Forest on the opponent's battlefield, <em>Giant Growth</em> in the opponent's hand, and three cards in each graveyard. <code>card_row</code> maps every printed ability to its status and fails the entire run if any in-scope count lacks a rated printed row.</p>
-
-<lf-diff path="managym/src/conformance/coverage.rs" lines="272-295">
-  <lf-note line="279">Row-validation guard added in Pass 6; immediately caught rules-supplied replacements (starting loyalty, finality, adventure exile) masquerading as printed abilities.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/conformance/coverage.rs" lines="476-505">
-  <lf-note line="488">Schema 2 names the per-kind rankings <code>never_reached_by_kind</code> and <code>stacked_never_resolved_by_kind</code> and prints <code>{summary}</code> before exiting on timeout so partial sweeps report counts cleanly.</lf-note>
-</lf-diff>
-
-<p><strong>Opt-in attribution beside the engine.</strong> <a href="managym/src/flow/ability_coverage.rs">ability_coverage.rs</a> keeps every counter and attribution rule out of <code>GameState</code> (never hashed, <code>None</code> on clone). <code>coverage_stack</code> attributes spells, adventures, omens, prepared spells, triggers (including ward/vanishing keyword triggers mapped back to their printed static slot), and activations; <code>resolve</code> walks <code>EffectFrame</code> completions beside <code>capture_resolution</code> so countered, fizzled, or failed intervening-&ldquo;if&rdquo; (CR 603.4) triggers stay <code>stacked_never_resolved</code> while declined &ldquo;may&rdquo; abilities count as <code>resolved</code> (CR 608.2d). Granted abilities attribute to the grantor's static slot via <code>GrantKey</code>.</p>
-
-<lf-diff path="managym/src/flow/ability_coverage.rs" lines="239-280">
-  <lf-note line="250">Permanent spells without a spell program skip <code>AbilityKind::Spell</code> so they cannot emit phantom counts.</lf-note>
-  <lf-note line="264">Granted triggers and activations roll up to the grantor's printed <code>Static</code> slot via <code>coverage_grant</code>.</lf-note>
-</lf-diff>
-
-<p><strong>Printed vs rules-supplied replacements.</strong> <a href="managym/src/flow/proposed_event.rs">proposed_event.rs</a> separates <code>ReplacementCandidate::printed</code> and <code>::printed_static</code> (<code>printed: true</code>, asserted <code>AbilityRating::Application</code> in debug) from <code>::rule</code> (loyalty, lore, vanishing counters, adventure exile, finality) and <code>::effect_replacement</code> (<code>printed: false</code>). Only printed replacements increment <code>applied</code> in <code>apply_replacement</code>.</p>
-
-<lf-diff path="managym/src/flow/proposed_event.rs" lines="615-645">
-  <lf-note line="639">Debug-asserts every static replacement candidate has <code>AbilityRating::Application</code> so new static replacements cannot silently land on <code>Listed</code> rows.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/proposed_event.rs" lines="3175-3186"></lf-diff>
-
-<p><strong>Shared layer scans &amp; CI gate.</strong> Three one-to-five-line edits share layer evaluation across immutable battlefield scans (<a href="managym/src/flow/tick.rs">tick.rs</a>, <a href="managym/src/flow/combat_actions.rs">combat_actions.rs</a>, <a href="managym/src/agent/observation.rs">observation.rs</a>), and <a href=".github/workflows/ci.yml">ci.yml</a> runs <code>coverage --sets jou</code> inside <em>Semantic Kernel Conformance</em> and always uploads the report and receipts:</p>
-
-<lf-diff path="managym/src/flow/tick.rs" lines="443-453"></lf-diff>
-<lf-diff path="managym/src/flow/combat_actions.rs" lines="907-912"></lf-diff>
-<lf-diff path="managym/src/agent/observation.rs" lines="1747-1754"></lf-diff>
-<lf-diff path=".github/workflows/ci.yml" lines="258-276"></lf-diff>
-
-<h2>3. Key data structures and APIs</h2>
+<h2>Trade-offs &amp; security</h2>
 
 <ul>
-  <li><strong>Coverage report JSON (<code>schema_version: 2</code>, <a href="managym/src/conformance/coverage.rs">coverage.rs</a>):</strong>
-    <ul>
-      <li>Top-level fields: <code>schema_version</code> (<code>2</code>), <code>content_digest</code>, <code>seed</code>, <code>max_commands</code>, <code>case_timeout_ms</code>, <code>cases</code>, <code>commands</code>, <code>elapsed_ms</code>, optional <code>stopped_at</code> (catalog key on timeout), <code>not_run</code> (remaining front-face catalog keys), <code>totals</code> (<code>Map&lt;AbilityKind, Map&lt;Status, usize&gt;&gt;</code>), <code>cards</code> (<code>Vec&lt;CardRow&gt;</code>), <code>never_reached_by_kind</code> and <code>stacked_never_resolved_by_kind</code> (<code>Vec&lt;(AbilityKind, { count, sample_cards })&gt;</code> — array length is number of <em>kinds</em>; row counts live in <code>totals</code>), and <code>failures</code> (<code>Vec&lt;{ error, receipt }&gt;</code>).</li>
-      <li>Per-card row: <code>{ definition, face: "front"|"back"|"meld", name, abilities: [{ kind, printed_index, counts?: { stacked, resolved, applied }, status }] }</code>. Status values: <code>resolved</code>, <code>stacked_never_resolved</code>, <code>never_reached</code>, <code>applied</code>, <code>never_applied</code>, <code>listed</code> (omits <code>counts</code>).</li>
-    </ul>
-  </li>
-  <li><strong><code>FailureReceipt</code> JSON (<code>schema_version: 3</code>, <a href="managym/src/conformance/bounded.rs">bounded.rs</a>):</strong>
-    <ul>
-      <li>Replaces <code>orientation</code> with flattened <code>Case { start: Start { decks: Vec&lt;PlayerConfig&gt;, edits: Vec&lt;GameStateEdit&gt; }, game_seed, choice_seed, max_commands, case_timeout_ms, reference: Option&lt;String&gt; }</code> alongside <code>contract_id</code>, <code>content_digest</code>, <code>optimized</code>, <code>failing_step</code>, <code>action_tape</code>, <code>last_matching_checkpoint</code>, and <code>error</code>. Empty <code>start.edits</code> marks an ordinary turn-1 start.</li>
-    </ul>
-  </li>
-  <li><strong><code>AbilityRating</code> &amp; <code>StaticAbility::coverage_rating()</code> (<a href="managym/state/src/card.rs">managym/state/src/card.rs</a>):</strong> classifies each printed static as <code>Application</code> (<code>EntersTapped</code>, <code>Protection</code>), <code>Resolution</code> (granting statics, <code>Ward</code>, <code>Vanishing</code>, <code>SetsLandType</code>, etc.), or <code>Listed</code>.</li>
-  <li><strong><code>AbilityCoverageSink</code> &amp; <code>AbilityKey(CardDefId, AbilityKind, usize)</code> (<a href="managym/src/flow/ability_coverage.rs">ability_coverage.rs</a>):</strong> crate-internal sink stored as <code>Option&lt;Box&lt;AbilityCoverageSink&gt;&gt;</code> on <code>Game</code>, holding <code>counts</code> plus side tables for in-flight stack abilities, spells, and mana production.</li>
-  <li><strong><code>GameStateEdit::MoveCard { player, name, zone, to: CardDestination }</code> (<a href="managym/src/flow/state_edit.rs">state_edit.rs</a>):</strong> additive native-only variant (<code>CardDestination::Hand | Graveyard</code>). Not added to <code>managym/__init__.pyi</code>; <code>PyGameStateEdit::__repr__</code> serializes it via JSON if inspected. <code>scripts/public_api.py check</code> passes unchanged.</li>
-  <li><strong>CLI (<a href="managym/src/bin/semantic_conformance.rs">semantic_conformance.rs</a>):</strong> adds <code>coverage (--sets all|&lt;csv&gt; | --cards &lt;set.slug,...&gt;) --seed &lt;n&gt; --max-commands &lt;n&gt; --report &lt;file&gt; --failure-dir &lt;dir&gt; [--case-timeout-ms &lt;n&gt;]</code> and <code>--help</code>/<code>-h</code>/<code>help</code> across all subcommands.</li>
+  <li><strong>Settled default — frozen count per source vs latched doubler list:</strong> Storing <code>Option&lt;usize&gt;</code> on <code>TriggerSourceSnapshot</code> reuses the sole <code>additional_trigger_times</code> evaluator while the pre-batch board is intact, avoiding duplicated <code>StaticScope</code> and <code>condition_holds</code> logic. Forge and Phase latch the doubler objects instead so event-filtered doublers can match at firing time. Because <code>additional_triggers</code> is crate-private and <code>#[serde(skip)]</code>, switching later when the first event-filtered card arrives breaks nothing.</li>
+  <li><strong>Intentional behavior cleanup — deleting <code>attached_permanent_or_departed</code> and the <code>lki.permanent</code> fallback:</strong> Concept review reversed kickoff's choice to keep those fallbacks. Auditing every caller of <code>matches_static_scope</code> (<code>statics.rs</code>, <code>triggers.rs</code>, <code>combat_actions.rs</code>) confirms no other path passes a departed permanent; all gameplay departures commit via <code>commit_event_batch</code>, and both <em>Wizard's Staff</em> witnesses pass through the frozen count. Unit fixtures calling raw <code>move_object</code> outside a batch must now source snapshots from <code>snapshot_trigger_sources()</code> first; <code>retained_departure_predicate_uses_departing_copy_after_reentry</code> in <code>managym/src/flow/target_authority_tests.rs</code> was updated accordingly and now expects <code>2</code> (the departing copy itself is a doubler, matching the <em>Drivnod, Carnage Dominus</em> ruling).</li>
+  <li><strong>Security:</strong> Pure deterministic rules logic inside <code>managym/src/flow/</code>. No auth, secrets, network, persistence, or untrusted input boundary changes; <code>lf security-review</code> is not needed.</li>
 </ul>
 
-<h2>4. Trade-offs and invariants going forward</h2>
+<h2>Outside findings</h2>
 
-<p><strong>Choices made headless (plan choices 1&ndash;18, adopting concept-review recommendations):</strong></p>
-<ul>
-  <li><strong>Counting model (choices 1&ndash;3, 12):</strong> two counts (<code>stacked</code>, <code>resolved</code>) plus <code>applied</code> for replacements/prevention instead of a seven-outcome taxonomy; granted abilities and ward/vanishing triggers count on the grantor's printed static slot (lowering the headline rate slightly because unused grants read <code>never_reached</code>).</li>
-  <li><strong>Receipt &amp; timeout design (choices 4&ndash;5, 7, 13&ndash;14):</strong> one unified <code>FailureReceipt</code> v3 (older un-frozen v2 receipts in CI artifacts no longer parse; frozen <code>ReplayCase</code> traces are untouched); error-string deduplication keeping the shortest tape (no delta minimizer); process CPU time via <code>libc</code> on Unix with a 30 s default shared by <code>fuzz</code> and <code>coverage</code> (accepted gap: a thread blocked on a lock/I/O with zero CPU never fires the CPU watchdog, backstopped by CI's job timeout); a timeout ends the sweep after saving a partial report + <code>not_run</code> rather than spawning a child process per case.</li>
-  <li><strong>CLI, scope &amp; API boundaries (choices 6, 8&ndash;11, 17&ndash;18):</strong> subcommand named <code>coverage</code>; <code>--cards &lt;csv&gt;</code> takes catalog keys (<code>&lt;set&gt;.&lt;slug&gt;</code>) rather than printed names (avoids comma ambiguity); FNV-1a key seeding makes every card's row identical across scopes; CI gates on failures only on <code>--sets jou</code> (no resolution-rate floor yet); <code>GameStateEdit::MoveCard</code> stays native-only off <code>__init__.pyi</code>; top-level rankings are named <code>*_by_kind</code> (schema 2) and stopped runs print the <code>coverage:</code> summary; shipping with <code>MTG-765</code> open.</li>
-  <li><strong>Attribution implementation (choice 16):</strong> keeps key recovery in <code>ability_coverage.rs</code> + <code>layers.rs::coverage_static_source</code> instead of carrying printed slots on hot layer types, guarded by the loud row check.</li>
-</ul>
-
-<p><strong>Invariants that must continue to hold:</strong></p>
-<ul>
-  <li><code>Game.ability_coverage</code> stays <code>None</code> by default, on <code>Game::clone</code>, and on <code>GameSnapshot</code> restore, and never enters <code>MATCH_STATE_HASH</code> or observations; <code>size_of::&lt;Game&gt;() &lt;= 5248</code> holds.</li>
-  <li>Every in-scope count must map to a rated printed row (<code>card_row</code> fails loudly otherwise); rules-supplied replacements must construct via <code>ReplacementCandidate::rule</code> or <code>::effect_replacement</code> (<code>printed: false</code>), and every <code>printed_static</code> candidate must have <code>AbilityRating::Application</code>.</li>
-  <li>Each card's coverage case depends only on <code>(seed, card_seed_key(key), max_commands)</code>, never on catalog position or selected scope (note: the two keyless <code>MeldResult</code> definitions only appear in <code>--sets all</code>, not in <code>--cards &lt;not_run&gt;</code> resumes).</li>
-  <li><strong>Security surface:</strong> none — offline CLI and debug test harness with no auth, credentials, network, untrusted input, or deployment changes. <code>lf security-review</code> is not needed.</li>
-</ul>
-
-<h2>5. Findings (outside this PR)</h2>
-
-<lf-component name="decision" id="f1" title="Land mana abilities are structurally unreachable from start_for (33/38 mana rows)" recommendation="File Task">
-  <p><strong>Filed headless as local Task <code>2b74ce</code> in <code>engine</code></strong> (sync to Linear with <code>lf task sync 2b74ce</code>). QA found that every land's mana ability &mdash; basics, Guildgates, Temples, and TLA utility lands, including both <code>never_reached</code> rows in CI's <code>--sets jou</code> gate (<em>Temple of Epiphany</em>, <em>Temple of Malady</em>) &mdash; reads <code>never_reached</code>. A throwaway unit test pairing <em>Temple of Malady</em> with <em>Duress</em> proved counting works (<code>stacked: 1, resolved: 1</code>). The cause is <code>start_for</code>: the hero's deck is all basics and the graveyard cards are uncastable, so when the card under test is a land nothing in its own game ever spends mana (and counts from other games are dropped for scope stability). Fixing <code>start_for</code> changes every card's start state and shifts the Pass 6 headline (1,421/2,327), so it belongs in its own Task rather than an inline ship-review edit.</p>
+<lf-component name="decision" id="f1" title="1. Frozen count has no event filter for event-specific doublers" recommendation="Drop">
+  <p>Cards like <em>Teysa Karlov</em>, <em>Drivnod, Carnage Dominus</em>, and <em>Gandalf the White</em> double only specific trigger events. None of the three catalog doublers (<em>Wizard's Staff</em>, <em>Katara, the Fearless</em>, <em>Bifur, Melodic Rider</em>) filters by event. Replacing crate-private, unserialized <code>additional_triggers: Option&lt;usize&gt;</code> with latched doublers belongs with the first event-filtered card, not a speculative Task now.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="Krenko, Mob Boss exceeds the 30 s debug CPU budget on large Goblin boards" recommendation="File Task">
-  <p><strong>Already tracked as <a href="loopflow://manabot/task/MTG-765">MTG-765</a> in <code>engine</code></strong> (unstarted). Confirmed by the Unix process-CPU watchdog at step 125 and reproduced on replay at step 123 (<code>30031.39 ms CPU</code>) declining attacker 805. Earlier sampling pointed at repeated debug layer validation in <code>check_triggers_for_event</code>. Until MTG-765 lands, a full <code>--sets all</code> sweep takes two commands (stop at Krenko, then resume <code>not_run</code>); CI's <code>--sets jou</code> gate is unaffected.</p>
+<lf-component name="decision" id="f2" title="2. Eager pre-batch counting on boards that hold a doubler" recommendation="Drop">
+  <p>When a doubler is on the battlefield, every departure batch counts extra occurrences for every look-back source whether or not a trigger fires. Boards without a doubler skip the scan via <code>StaticKinds.trigger_doubler</code>, and Engine Budget decks carry no doubler. Measure only if a training recipe plays <em>Katara, the Fearless</em> and shows batch-snapshot overhead.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="Pre-existing semantic_conformance check --root drift against stale evidence.json" recommendation="Drop">
-  <p><strong>Already tracked by <a href="loopflow://manabot/task/MTG-753">MTG-753</a> in <code>engine</code></strong> (<em>Retire broken public-commitment verifier and keep one current receipt per conformance corpus</em>). <code>check --root conformance/semantic-kernel-w17-v6</code> compares against historical <code>evidence.json</code> while <code>tests/semantic_conformance_tests.rs</code> pins <code>evidence-cant-block-static.json</code>. Fixed the stale filename in <a href=".lf/qa/semantic-conformance.md">semantic-conformance.md</a> inline (<code>1d149cc4ed</code>); no new Task needed.</p>
+<lf-component name="decision" id="f3" title="3. Simultaneous lethal combat damage and mixed graveyard/battlefield batch lack standalone tests" recommendation="Drop">
+  <p>Both scenarios commit through the same <code>commit_event_batch</code> &rarr; <code>snapshot_lookback_sources</code> path already verified by the wipe, sacrifice, and graveyard-reanimation tests in <code>managym/tests/rules/cr_603_trigger_examples.rs</code> and <code>managym/cards/tests/cards/hob.rs</code>. No separate branch exists to diverge.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="Carry printed-slot provenance on effective activated abilities and statics" recommendation="Drop">
-  <p>Plan choice 16 / Pass 5 review Q3. Storing the printed slot directly on effective activated abilities and statics would delete the five side tables in <code>AbilityCoverageSink</code>, <code>layers.rs::coverage_static_source</code>, <code>printed_trigger_key</code>'s reverse-count heuristic for ward/vanishing, and three carried <code>printed_index</code> fields. Dropped for now because the loud row check in <code>card_row</code> already catches attribution drift immediately, whereas modifying hot layer types risks <em>Engine Budget</em> for a diagnostic-only benefit.</p>
-  <button data-lf='{"kind":"task.create","wave":"engine","title":"Carry printed-slot provenance on effective activated abilities and statics"}'>File Task in engine</button>
+<lf-component name="decision" id="f4" title="4. Python QA did not equip Wizard's Staff, trigger Bifur, or open Academy UI" recommendation="Drop">
+  <p><em>Wizard's Staff</em> is covered by both Rust witnesses in <code>hob.rs</code>, <em>Bifur, Melodic Rider</em>'s pre-batch condition check is covered by <code>cr_603_10a_doubler_condition_is_read_before_the_batch</code>, and Academy UI labels and protocol schemas are untouched.</p>
 </lf-component>
-
-<lf-component name="decision" id="f5" title="Operator ergonomics: in-tool --seeds union, tracked per-set never-resolved report, and delta minimization" recommendation="Drop">
-  <p>Three deferred operator conveniences from <code>plan.md</code>: (1) multi-seed union in-tool so <code>never_reached</code> is not one 128-command game's verdict, (2) a checked-in per-set never-resolved ledger for the card-coverage operator, and (3) receipt delta minimization. Dropped until real usage asks for them: key seeding already enables a shell loop + <code>jq</code> union, CI uploads the <code>jou</code> report artifact, and the full catalog surfaced only one failure (Krenko).</p>
-  <button data-lf='{"kind":"task.create","wave":"engine","title":"Add multi-seed union and receipt minimization to semantic_conformance coverage"}'>File Task in engine</button>
-</lf-component>
-
-<lf-component name="decision" id="f6" title="Minor deferred hygiene items" recommendation="Drop">
-  <p>Six small items intentionally left alone: (1) reusing <code>--failure-dir</code> keeps older receipt files alongside a clean report (documented in <a href=".lf/qa/semantic-conformance.md">semantic-conformance.md</a>; the report's <code>failures</code> list is authoritative and CI uses fresh runners); (2) <code>CoverageSummary</code> repeats six numbers already in <code>totals</code> (now used by both completed and stopped CLI summaries); (3) <code>coverage_rating</code> defaults unknown statics to <code>Listed</code> (guarded by <code>printed_static</code>'s <code>debug_assert_eq!</code>); (4) <code>--resume report.json</code> (obviated once MTG-765 lands); (5) tape-driven replay for non-timeout receipts (pre-action setup failures have no tape entry); (6) Tier 2 set-pool starts and <code>SeekDeclineAndCounter</code> (replaced by <code>Orientation</code> and the two-count model).</p>
-</lf-component>
-
-<h2>6. Questions</h2>
-
-<div data-choice="q1" data-label="1. Ship with Krenko (MTG-765) open">
-  <p><strong>1.</strong> Full-catalog <code>--sets all</code> stops at <code>m13.krenko_mob_boss</code> (confirmed 30 s debug CPU timeout, tracked in <a href="loopflow://manabot/task/MTG-765">MTG-765</a>) and finishes cleanly via <code>not_run</code> resume; CI's <code>--sets jou</code> gate passes. Ship PR #779 now with MTG-765 open?</p>
-  <button data-value="a">a. Ship now with MTG-765 open &mdash; Krenko is a real replayable engine bug this Task set out to surface, and CI passes (headless default)</button>
-  <button data-value="b">b. Hold PR #779 until MTG-765 lands so one single <code>--sets all</code> run completes end-to-end</button>
-</div>
-
-<div data-choice="q2" data-label="2. Land mana start gap (2b74ce)">
-  <p><strong>2.</strong> Every land's mana ability reads <code>never_reached</code> because <code>start_for</code> gives the hero no castable spell in a land's own game (33/38 <code>mana</code> rows; filed as local Task <code>2b74ce</code> in <code>engine</code>). Keep that as a follow-up Task or pull it into PR #779?</p>
-  <button data-value="a">a. Keep as follow-up Task <code>2b74ce</code> (sync with <code>lf task sync 2b74ce</code>) and ship the verified Pass 6 baseline now (headless default)</button>
-  <button data-value="b">b. Fix <code>start_for</code> in this PR before merge (changes every card's start state and requires a ~30 min full-catalog re-baseline)</button>
-</div>
-
-<div data-choice="q3" data-label="3. CLI subcommand name and --cards format">
-  <p><strong>3.</strong> The CLI ships as <code>semantic_conformance coverage</code> with <code>--cards &lt;set.slug,...&gt;</code> (plan choices 6 &amp; 9). Lock these names now before external scripts and CI rely on them?</p>
-  <button data-value="a">a. Keep <code>coverage</code> and comma-separated catalog keys <code>--cards &lt;set.slug,...&gt;</code> (unambiguous for card names with commas; headless default)</button>
-  <button data-value="b">b. Rename the subcommand or switch to repeatable <code>--card &lt;name&gt;</code> accepting printed card names before merging</button>
-</div>
-
-<div data-choice="q4" data-label="4. Report rankings and GameStateEdit::MoveCard visibility">
-  <p><strong>4.</strong> Report schema 2 keeps top-level <code>never_reached_by_kind</code> and <code>stacked_never_resolved_by_kind</code>, and <code>GameStateEdit::MoveCard</code> stays native-only off <code>managym/__init__.pyi</code> (plan choices 11 &amp; 17). Keep both defaults?</p>
-  <button data-value="a">a. Keep both <code>*_by_kind</code> rankings (surfaces stacked-only engine suspects without <code>jq</code>) and keep <code>MoveCard</code> native-only (no public API surface change; headless default)</button>
-  <button data-value="b">b. Delete the two top-level ranking arrays (use <code>totals</code> + <code>cards</code>) or publish <code>GameStateEdit.move_card</code> in Python before merging</button>
-</div>

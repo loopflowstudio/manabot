@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-605 ship review: Measure which printed card abilities resolve in bounded rules fuzzing</title>
+<title>MTG-766 ship review: keep trigger doublers active for simultaneous battlefield departures</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,474 +848,221 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-605 ship review: Measure which printed card abilities resolve in bounded rules fuzzing</h1>
+<h1>MTG-766 ship review: keep trigger doublers active for simultaneous battlefield departures</h1>
 
-<p><strong>Status (headless ship-review).</strong> Built across seven passes, concept-reviewed at Pass 6, compressed in <code>c4638dec0d</code>, QA-verified from a clean scratch directory in <code>d58be2975a</code>, synced with <code>main</code> at <code>5feea24c69</code> (<code>9de84162d8</code>), and published in <a href="https://github.com/loopflowstudio/manabot/pull/779">PR #779</a>. All 16 CI jobs in <a href="https://github.com/loopflowstudio/manabot/actions/runs/47512358585">run 47512358585</a> passed — including <strong>Semantic Kernel Conformance</strong> (new <code>jou</code> coverage gate + uploaded artifact) and <strong>Engine Budget</strong> (PASS, all 4 digests identical, zero net regression vs <code>main</code>). Headless ship-review fixed one stale receipt filename in <a href=".lf/qa/semantic-conformance.md">semantic-conformance.md</a> (<code>1d149cc4ed</code>), filed one follow-up Task in <code>engine</code> (local Task <code>2b74ce</code>: <em>Make land mana abilities reachable in ability coverage starts</em>; pending Linear sync via <code>lf task sync 2b74ce</code>), refreshed <a href=".lf/scratch/tour.yaml">tour.yaml</a>, and advanced to delivery. <strong>MTG-765</strong> (Krenko CPU timeout) and <strong>MTG-753</strong> (stale <code>evidence.json</code>) remain tracked in <code>engine</code>. Questions 1&ndash;4 below remain open for confirmation or reversal before merge.</p>
+<p><strong>Status.</strong> Published in <a href="https://github.com/loopflowstudio/manabot/pull/780">PR #780</a> (<code>3c5dca30d2</code>, synced to <code>main</code> at <code>6dacc9ef70</code>). All 27 checks passed in <a href="https://github.com/loopflowstudio/manabot/actions/runs/47516109589">CI run 47516109589</a>, including <strong>Rust Tests</strong>, <strong>Semantic Kernel Conformance</strong>, and <strong>Engine Budget</strong> (PASS, all 4 digests identical, zero net regression over <code>main</code>). Concept review (<a href=".lf/scratch/concept-review.html">concept-review.html</a>) verified both design targets against XMage, Forge, and Phase. Real-play QA (<a href=".lf/scratch/qa.html">qa.html</a>) confirmed simultaneous board wipes and 100 seeded debug games with snapshot round-trips. Headless ship-review refreshes <a href=".lf/scratch/tour.yaml">tour.yaml</a>, drops all four outside notes (none clears the bar for a follow-up Task), and advances to delivery.</p>
 
-<h2>1. What was built</h2>
+<h2>What changes</h2>
 
-<p>Before this branch, <code>semantic_conformance</code> could replay 14 frozen traces and fuzz six authored matchups, but nothing told an engine or card-coverage developer which printed abilities of catalog cards had ever actually resolved in rules play, or gave replayable seeds for hangs, panics, or invariant breaks across the full catalog. Now <code>semantic_conformance coverage</code> runs one seeded, bounded debug game per selected front-face card (with engine <code>debug_assert!</code>s live), counts which printed abilities stacked, resolved, or applied as replacements/prevention, and writes a deterministic JSON report (schema 2) plus deduplicated <code>FailureReceipt</code> files (schema 3) replayable with <code>semantic_conformance replay &lt;receipt.json&gt;</code>.</p>
+<p>Under CR 603.10a and CR 603.2d, leaves-the-battlefield, death, sacrifice, and leaves-a-graveyard triggers look back to the game state immediately before the event — including how many times they trigger. Before this branch, a permanent with <code>StaticAbility::TriggersAdditionalTime</code> (<em>Wizard's Staff</em>, <em>Katara, the Fearless</em>, <em>Bifur, Melodic Rider</em>, or any future trigger doubler) stopped doubling triggers if it left the battlefield in the same simultaneous event batch as the triggering permanent. Symmetrically, a doubler entering in the same batch could erroneously double a departure trigger, and a doubler whose abilities were lost or whose condition failed pre-batch could read post-batch state instead.</p>
 
-<p><strong>How to try it</strong> (one line; runs the four-card Journey into Nyx set in ~1 s after debug build):</p>
-<pre><code data-no-check>cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- coverage --sets jou --seed 24301 --max-commands 128 --report target/semantic-conformance/ability-coverage.json --failure-dir target/semantic-conformance/coverage-failures</code></pre>
+<p>Now every look-back trigger freezes its extra-trigger count from the pre-batch board. The un-ignored witness <code>hob::wizards_staff_doubles_dies_damage_when_destroyed_with_its_wearer</code> (XMage ledger row 224) now deals 4 damage twice (leaving the opponent at 12 instead of 16) when a spell destroys both artifacts and creatures together.</p>
 
-<p><strong>Real output from CI</strong> (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47512358585/job/145650334655">Semantic Kernel Conformance, run 47512358585</a>):</p>
-<pre><code data-no-check>fuzzed 32 cases / 7207 commands from seed 24301
-coverage: 4 definitions, 9 abilities (resolved 4/6 rated, 0 stacked_never_resolved, 2 never_reached; 2 applied, 0 never_applied), 0 failures
-report: target/semantic-conformance/ability-coverage.json
-played 4 cases / 300 commands
-Artifact semantic-conformance-ability-coverage has been successfully uploaded! Final size is 764 bytes.</code></pre>
+<p><strong>Try it</strong> (runs both the sacrifice control and the simultaneous-destruction witness):</p>
+<pre><code data-no-check>CARGO_BUILD_JOBS=2 cargo test --manifest-path managym/Cargo.toml --package managym-cards --test hob wizards_staff_doubles_dies_damage</code></pre>
 
-<p><strong>Full-catalog baseline (Pass 6 union, seed 24301, 128 commands, 30 s process-CPU budget).</strong> Measured in two debug runs (<a href=".lf/scratch/coverage-baseline.md">coverage-baseline.md</a>) because <code>m13.krenko_mob_boss</code> stops the sweep on a confirmed 30 s CPU timeout (<a href="loopflow://manabot/task/MTG-765">MTG-765</a> in <code>engine</code>) and the remaining 914 front faces resume via <code>--cards "$(jq -r '.not_run | join(",")' report.json)"</code> with zero failures: <strong>1,842 completed cases / 170,836 commands</strong>, <strong>1,421 of 2,327</strong> resolution-rated abilities resolved (<strong>61.07%</strong>), <strong>903</strong> <code>never_reached</code>, <strong>3</strong> <code>stacked_never_resolved</code> (<em>Fanatical Firebrand</em> activation; <em>Felidar Sovereign</em> and <em>Lantern of the Lost</em> triggers), <strong>134</strong> replacements/prevention <code>applied</code> vs <strong>84</strong> <code>never_applied</code>, and <strong>1,093</strong> <code>listed</code> (ordinary statics and keywords). Identical to Pass 5's counts (scope-stable by card-key FNV-1a seeding).</p>
+<p><strong>Real output (Rust witness &amp; Python QA):</strong></p>
+<pre><code data-no-check>hob::wizards_staff_doubles_dies_damage_after_a_sacrifice ... ok
+hob::wizards_staff_doubles_dies_damage_when_destroyed_with_its_wearer ... ok</code></pre>
 
 <table>
   <thead>
-    <tr><th>Ability kind</th><th>Resolved</th><th>Stacked only</th><th>Never reached</th><th>Applied</th><th>Never applied</th><th>Listed</th></tr>
+    <tr><th>Real-play board &rarr; spell (Python <code>Env</code>, debug wheel)</th><th>Base (<code>5feea24c69</code>)</th><th>Branch</th><th>CR 603.10a / 603.2d</th></tr>
   </thead>
   <tbody>
-    <tr><td>Triggered</td><td>699</td><td>2</td><td>463</td><td>0</td><td>0</td><td>0</td></tr>
-    <tr><td>Activated</td><td>268</td><td>1</td><td>287</td><td>0</td><td>0</td><td>0</td></tr>
-    <tr><td>Spell</td><td>389</td><td>0</td><td>65</td><td>0</td><td>0</td><td>0</td></tr>
-    <tr><td>Mana</td><td>5</td><td>0</td><td>33</td><td>0</td><td>0</td><td>0</td></tr>
-    <tr><td>Triggered mana</td><td>0</td><td>0</td><td>2</td><td>0</td><td>0</td><td>0</td></tr>
-    <tr><td>Adventure / Omen / Prepared</td><td>55</td><td>0</td><td>25</td><td>0</td><td>0</td><td>0</td></tr>
-    <tr><td>Replacement</td><td>0</td><td>0</td><td>0</td><td>131</td><td>76</td><td>0</td></tr>
-    <tr><td>Static</td><td>5</td><td>0</td><td>28</td><td>3</td><td>8</td><td>448</td></tr>
-    <tr><td>Keyword</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>645</td></tr>
-    <tr><td><strong>Total</strong></td><td><strong>1,421</strong></td><td><strong>3</strong></td><td><strong>903</strong></td><td><strong>134</strong></td><td><strong>84</strong></td><td><strong>1,093</strong></td></tr>
+    <tr><td><em>Katara, the Fearless</em> + <em>Pretending Poxbearers</em> &rarr; <em>Day of Judgment</em></td><td>1 Ally token</td><td><strong>2 Ally tokens</strong></td><td>2</td></tr>
+    <tr><td><em>Katara</em> + 2&times; <em>Poxbearers</em> &rarr; <em>Day of Judgment</em></td><td>2 Ally tokens</td><td><strong>4 Ally tokens</strong></td><td>4</td></tr>
+    <tr><td><em>Poxbearers</em> alone &rarr; <em>Day of Judgment</em> (control)</td><td>1 Ally token</td><td>1 Ally token</td><td>1</td></tr>
+    <tr><td><em>Katara</em> + <em>Poxbearers</em> &rarr; <em>Lightning Bolt</em> on <em>Poxbearers</em> (control)</td><td>2 Ally tokens</td><td>2 Ally tokens</td><td>2</td></tr>
+    <tr><td><em>Katara</em> + <em>Poxbearers</em> &rarr; <em>Lightning Bolt</em> on <em>Katara</em> (control)</td><td>0 Ally tokens</td><td>0 Ally tokens</td><td>0</td></tr>
   </tbody>
 </table>
 
-<h3>Engine Budget &amp; hot-path performance diagnosis</h3>
+<h2>How it works</h2>
 
-<p>Because the diff touches <code>managym/</code>, CI ran paired release <strong>Engine Budget</strong> benchmarks (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47512358585/job/145650334698">run 47512358585</a>, GitHub-hosted <code>ubuntu-24.04</code>, AMD EPYC 9V74, ABBA 2-sample median, candidate <code>9de84162d8</code> vs baseline reference <code>142f2748d</code>, tolerance 10%): <strong>PASS</strong>. All four deterministic digests match identically (<strong>zero trajectory shift</strong>). Comparing against <code>main</code>'s engine tip (<code>37f3a92bd8</code>, <a href="https://github.com/loopflowstudio/manabot/actions/runs/47510229005/job/145643599301">run 47510229005</a>, since <code>5feea24c69</code> touched no engine Rust) separates the intervening <code>main</code> merges from MTG-605's own cost:</p>
+<p>In <code>managym</code>, simultaneous zone moves execute inside <code>Game::commit_event_batch</code> (the atomic event-batch committer in <code>managym/src/flow/proposed_event.rs</code>). Before any object moves, it captures pre-batch trigger watchers as <code>TriggerSourceSnapshot</code> values (transient snapshots holding each watcher's object id, controller, and optional last-known information, or LKI). Layered continuous effects and functioning static abilities are cached on <code>LayerBoard</code>, whose <code>StaticKinds</code> struct tracks whole-board boolean flags so readers can skip scanning statics when no card on the board has a given ability kind.</p>
+
+<div class="lf-codeblock" data-path="managym/src/flow/triggers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/triggers.rs:158-174</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -162,6 +162,11 @@ pub(crate) struct TriggerSourceSnapshot {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="162" data-line="162"><td class="lf-ln lf-ln-old">162</td><td class="lf-ln lf-ln-new">162</td><td class="lf-sign"> </td><td>    /// hand see the discard (CR 113.6m, 603.10a).</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="163" data-line="163"><td class="lf-ln lf-ln-old">163</td><td class="lf-ln lf-ln-new">163</td><td class="lf-sign"> </td><td>    #[serde(skip)]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="164" data-line="164"><td class="lf-ln lf-ln-old">164</td><td class="lf-ln lf-ln-new">164</td><td class="lf-sign"> </td><td>    discarded: bool,</td></tr>
+<tr class="lf-add lf-code-row" data-line="165"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">165</td><td class="lf-sign">+</td><td>    /// Extra occurrences of the source&#39;s triggers, counted on the board the</td></tr>
+<tr class="lf-add lf-code-row" data-line="166"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">166</td><td class="lf-sign">+</td><td>    /// snapshot was taken from when that board is gone by the time the</td></tr>
+<tr class="lf-add lf-code-row" data-line="167"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">167</td><td class="lf-sign">+</td><td>    /// triggers fire (CR 603.2d, 603.10a). `None`: the current board answers.</td></tr>
+<tr class="lf-add lf-code-row" data-line="168"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">168</td><td class="lf-sign">+</td><td>    #[serde(skip)]</td></tr>
+<tr class="lf-add lf-code-row" data-line="169"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">169</td><td class="lf-sign">+</td><td>    additional_triggers: Option&lt;usize&gt;,</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Crate-private and <code>#[serde(skip)]</code>: v16 replay JSON, observations, policy input, and protocol schemas are byte-identical. <code>Some(n)</code> means evaluated pre-batch (never falls back to the live board); <code>None</code> means the current board answers.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="165" data-line="170"><td class="lf-ln lf-ln-old">165</td><td class="lf-ln lf-ln-new">170</td><td class="lf-sign"> </td><td>}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="166" data-line="171"><td class="lf-ln lf-ln-old">166</td><td class="lf-ln lf-ln-new">171</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="167" data-line="172"><td class="lf-ln lf-ln-old">167</td><td class="lf-ln lf-ln-new">172</td><td class="lf-sign"> </td><td>impl TriggerSourceSnapshot {</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="managym/src/flow/triggers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/triggers.rs:1808-1828</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1801,17 +1808,18 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1801" data-line="1808"><td class="lf-ln lf-ln-old">1801</td><td class="lf-ln lf-ln-new">1808</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1802" data-line="1809"><td class="lf-ln lf-ln-old">1802</td><td class="lf-ln lf-ln-new">1809</td><td class="lf-sign"> </td><td>    /// Extra occurrences of one of `source`&#39;s triggered abilities: one for</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1803" data-line="1810"><td class="lf-ln lf-ln-old">1803</td><td class="lf-ln lf-ln-new">1810</td><td class="lf-sign"> </td><td>    /// each &quot;triggers an additional time&quot; static whose scope covers the</td></tr>
+<tr class="lf-add lf-code-row" data-line="1811"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1811</td><td class="lf-sign">+</td><td>    /// source (CR 603.2d). A look-back snapshot carries its count from the</td></tr>
+<tr class="lf-add lf-code-row" data-line="1812"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1812</td><td class="lf-sign">+</td><td>    /// board before the event; any other source is counted on the current</td></tr>
+<tr class="lf-add lf-code-row" data-line="1813"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1813</td><td class="lf-sign">+</td><td>    /// board, where it must still be a permanent.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1808" data-line="1814"><td class="lf-ln lf-ln-old">1808</td><td class="lf-ln lf-ln-new">1814</td><td class="lf-sign"> </td><td>    fn additional_trigger_times(&amp;self, source: &amp;TriggerSourceSnapshot) -&gt; usize {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1809" data-line="1815"><td class="lf-ln lf-ln-old">1809</td><td class="lf-ln lf-ln-new">1815</td><td class="lf-sign"> </td><td>        use crate::state::card::StaticAbility;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1810"><td class="lf-ln lf-ln-old">1810</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        let Some(permanent) = self</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1811"><td class="lf-ln lf-ln-old">1811</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            .lookup_current_permanent(source.object)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1812"><td class="lf-ln lf-ln-old">1812</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            .ok()</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1813"><td class="lf-ln lf-ln-old">1813</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            .or_else(|| source.lki.as_ref().map(|lki| lki.permanent))</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1814"><td class="lf-ln lf-ln-old">1814</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        else {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1816"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1816</td><td class="lf-sign">+</td><td>        if let Some(extra) = source.additional_triggers {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Look-back sources return their frozen count immediately. Live triggers short-circuit in O(1) via <code>StaticKinds.trigger_doubler</code> on doubler-free boards instead of walking functioning statics on every trigger. The old <code>lki.permanent</code> fallback is gone.</td></tr>
+<tr class="lf-add lf-code-row" data-line="1817"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1817</td><td class="lf-sign">+</td><td>            return extra;</td></tr>
+<tr class="lf-add lf-code-row" data-line="1818"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1818</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1819"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1819</td><td class="lf-sign">+</td><td>        if !self.layer_board().static_kinds.trigger_doubler {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1820"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1820</td><td class="lf-sign">+</td><td>            return 0;</td></tr>
+<tr class="lf-add lf-code-row" data-line="1821"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1821</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1822"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1822</td><td class="lf-sign">+</td><td>        let Ok(permanent) = self.lookup_current_permanent(source.object) else {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1815" data-line="1823"><td class="lf-ln lf-ln-old">1815</td><td class="lf-ln lf-ln-new">1823</td><td class="lf-sign"> </td><td>            return 0;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1816" data-line="1824"><td class="lf-ln lf-ln-old">1816</td><td class="lf-ln lf-ln-new">1824</td><td class="lf-sign"> </td><td>        };</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1817" data-line="1825"><td class="lf-ln lf-ln-old">1817</td><td class="lf-ln lf-ln-new">1825</td><td class="lf-sign"> </td><td>        let mut extra = 0usize;</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="managym/src/flow/triggers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/triggers.rs:2384-2408</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -2376,13 +2384,26 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2376" data-line="2384"><td class="lf-ln lf-ln-old">2376</td><td class="lf-ln lf-ln-new">2384</td><td class="lf-sign"> </td><td>    /// object&#39;s own, so leave-the-battlefield abilities look back in time</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2377" data-line="2385"><td class="lf-ln lf-ln-old">2377</td><td class="lf-ln lf-ln-new">2385</td><td class="lf-sign"> </td><td>    /// (CR 603.6c, 603.10a).</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2378" data-line="2386"><td class="lf-ln lf-ln-old">2378</td><td class="lf-ln lf-ln-new">2386</td><td class="lf-sign"> </td><td>    pub(crate) fn snapshot_trigger_sources(&amp;self) -&gt; Vec&lt;TriggerSourceSnapshot&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="2387"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2387</td><td class="lf-sign">+</td><td>        self.snapshot_lookback_sources(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2380" data-line="2388"><td class="lf-ln lf-ln-old">2380</td><td class="lf-ln lf-ln-new">2388</td><td class="lf-sign"> </td><td>            EventKinds::of(EventKind::CardMoved)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2381" data-line="2389"><td class="lf-ln lf-ln-old">2381</td><td class="lf-ln lf-ln-new">2389</td><td class="lf-sign"> </td><td>                | EventKinds::of(EventKind::PermanentSacrificed)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2382" data-line="2390"><td class="lf-ln lf-ln-old">2382</td><td class="lf-ln lf-ln-new">2390</td><td class="lf-sign"> </td><td>                | EventKinds::of(EventKind::DeathBatch),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2383" data-line="2391"><td class="lf-ln lf-ln-old">2383</td><td class="lf-ln lf-ln-new">2391</td><td class="lf-sign"> </td><td>        )</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2384" data-line="2392"><td class="lf-ln lf-ln-old">2384</td><td class="lf-ln lf-ln-new">2392</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2385" data-line="2393"><td class="lf-ln lf-ln-old">2385</td><td class="lf-ln lf-ln-new">2393</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="2394"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2394</td><td class="lf-sign">+</td><td>    /// Sources of look-back triggers, each with its extra occurrences counted</td></tr>
+<tr class="lf-add lf-code-row" data-line="2395"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2395</td><td class="lf-sign">+</td><td>    /// on the board before the event, so a doubler leaving, entering or</td></tr>
+<tr class="lf-add lf-code-row" data-line="2396"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2396</td><td class="lf-sign">+</td><td>    /// changing in the same event neither adds nor removes one (CR 603.2d,</td></tr>
+<tr class="lf-add lf-code-row" data-line="2397"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2397</td><td class="lf-sign">+</td><td>    /// 603.10a).</td></tr>
+<tr class="lf-add lf-code-row" data-line="2398"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2398</td><td class="lf-sign">+</td><td>    fn snapshot_lookback_sources(&amp;self, kinds: EventKinds) -&gt; Vec&lt;TriggerSourceSnapshot&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="2399"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2399</td><td class="lf-sign">+</td><td>        let _scan = self.board_scan();</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Both <code>snapshot_trigger_sources()</code> (battlefield departures, deaths, sacrifices) and <code>graveyard_departure_sources()</code> route here. Holding one <code>BoardScan</code> (debug-only cache validation guard; zero-cost in release) validates <code>LayerBoard</code> once per batch instead of once per source.</td></tr>
+<tr class="lf-add lf-code-row" data-line="2400"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2400</td><td class="lf-sign">+</td><td>        let mut sources = self.indexed_sources(kinds);</td></tr>
+<tr class="lf-add lf-code-row" data-line="2401"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2401</td><td class="lf-sign">+</td><td>        for source in &amp;mut sources {</td></tr>
+<tr class="lf-add lf-code-row" data-line="2402"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2402</td><td class="lf-sign">+</td><td>            source.additional_triggers = Some(self.additional_trigger_times(source));</td></tr>
+<tr class="lf-add lf-code-row" data-line="2403"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2403</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="2404"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2404</td><td class="lf-sign">+</td><td>        sources</td></tr>
+<tr class="lf-add lf-code-row" data-line="2405"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2405</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="2406"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2406</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2386" data-line="2407"><td class="lf-ln lf-ln-old">2386</td><td class="lf-ln lf-ln-new">2407</td><td class="lf-sign"> </td><td>    /// Current snapshots of the indexed objects with an ability of any of</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2387" data-line="2408"><td class="lf-ln lf-ln-old">2387</td><td class="lf-ln lf-ln-new">2408</td><td class="lf-sign"> </td><td>    /// `kinds`, in object order.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2388" data-line="2409"><td class="lf-ln lf-ln-old">2388</td><td class="lf-ln lf-ln-new">2409</td><td class="lf-sign"> </td><td>    fn indexed_sources(&amp;self, kinds: EventKinds) -&gt; Vec&lt;TriggerSourceSnapshot&gt; {</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="managym/src/flow/statics.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/statics.rs:525-545</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -525,6 +525,8 @@ pub(super) struct StaticKinds {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="525" data-line="525"><td class="lf-ln lf-ln-old">525</td><td class="lf-ln lf-ln-new">525</td><td class="lf-sign"> </td><td>    /// Grants keywords to its controller&#39;s spells.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="526" data-line="526"><td class="lf-ln lf-ln-old">526</td><td class="lf-ln lf-ln-new">526</td><td class="lf-sign"> </td><td>    pub(super) spell_keyword_grant: bool,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="527" data-line="527"><td class="lf-ln lf-ln-old">527</td><td class="lf-ln lf-ln-new">527</td><td class="lf-sign"> </td><td>    pub(super) spell_spending: bool,</td></tr>
+<tr class="lf-add lf-code-row" data-line="528"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">528</td><td class="lf-sign">+</td><td>    /// Makes triggered abilities trigger an additional time (CR 603.2d).</td></tr>
+<tr class="lf-add lf-code-row" data-line="529"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">529</td><td class="lf-sign">+</td><td>    pub(super) trigger_doubler: bool,</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Set in <code>StaticKinds::note</code> for both battlefield and command-zone statics during <code>LayerBoard</code> evaluation, matching <code>for_each_functioning_static</code>.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="528" data-line="530"><td class="lf-ln lf-ln-old">528</td><td class="lf-ln lf-ln-new">530</td><td class="lf-sign"> </td><td>}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="529" data-line="531"><td class="lf-ln lf-ln-old">529</td><td class="lf-ln lf-ln-new">531</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="530" data-line="532"><td class="lf-ln lf-ln-old">530</td><td class="lf-ln lf-ln-new">532</td><td class="lf-sign"> </td><td>impl StaticKinds {</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -538,6 +540,7 @@ impl StaticKinds {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="538" data-line="540"><td class="lf-ln lf-ln-old">538</td><td class="lf-ln lf-ln-new">540</td><td class="lf-sign"> </td><td>                what: crate::state::card::ProhibitedAction::CastOrActivateNonmana,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="539" data-line="541"><td class="lf-ln lf-ln-old">539</td><td class="lf-ln lf-ln-new">541</td><td class="lf-sign"> </td><td>                ..</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="540" data-line="542"><td class="lf-ln lf-ln-old">540</td><td class="lf-ln lf-ln-new">542</td><td class="lf-sign"> </td><td>            } =&gt; self.nonmana_lock = true,</td></tr>
+<tr class="lf-add lf-code-row" data-line="543"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">543</td><td class="lf-sign">+</td><td>            StaticAbility::TriggersAdditionalTime(_) =&gt; self.trigger_doubler = true,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="541" data-line="544"><td class="lf-ln lf-ln-old">541</td><td class="lf-ln lf-ln-new">544</td><td class="lf-sign"> </td><td>            StaticAbility::KeywordGrant(grant)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="542" data-line="545"><td class="lf-ln lf-ln-old">542</td><td class="lf-ln lf-ln-new">545</td><td class="lf-sign"> </td><td>                if matches!(grant.scope, StaticScope::SpellsYouControl(_)) =&gt;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="543" data-line="546"><td class="lf-ln lf-ln-old">543</td><td class="lf-ln lf-ln-new">546</td><td class="lf-sign"> </td><td>            {</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="managym/src/flow/statics.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/statics.rs:1980-1992</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1980,12 +1983,8 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1980" data-line="1983"><td class="lf-ln lf-ln-old">1980</td><td class="lf-ln lf-ln-new">1983</td><td class="lf-sign"> </td><td>    ) -&gt; bool {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1981" data-line="1984"><td class="lf-ln lf-ln-old">1981</td><td class="lf-ln lf-ln-new">1984</td><td class="lf-sign"> </td><td>        let predicate = match scope {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1982" data-line="1985"><td class="lf-ln lf-ln-old">1982</td><td class="lf-ln lf-ln-new">1985</td><td class="lf-sign"> </td><td>            StaticScope::This =&gt; return source == Some(target),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1983"><td class="lf-ln lf-ln-old">1983</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            // An attachment still names a host that has just left, until</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1984"><td class="lf-ln lf-ln-old">1984</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            // state-based actions unattach it (CR 603.10a); departed</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1985"><td class="lf-ln lf-ln-old">1985</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            // permanent ids are never reused.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1986" data-line="1986"><td class="lf-ln lf-ln-old">1986</td><td class="lf-ln lf-ln-new">1986</td><td class="lf-sign"> </td><td>            StaticScope::Attached =&gt; {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1987"><td class="lf-ln lf-ln-old">1987</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                return source.and_then(|id| self.attached_permanent_or_departed(id))</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1988"><td class="lf-ln lf-ln-old">1988</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    == Some(target)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1987"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1987</td><td class="lf-sign">+</td><td>                return source.and_then(|id| self.attached_permanent(id)) == Some(target)</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">With the frozen count answering departures, <code>StaticScope::Attached</code> only asks whether the attachment is attached now. <code>attached_permanent_or_departed</code> is deleted.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1989" data-line="1988"><td class="lf-ln lf-ln-old">1989</td><td class="lf-ln lf-ln-new">1988</td><td class="lf-sign"> </td><td>            }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1990" data-line="1989"><td class="lf-ln lf-ln-old">1990</td><td class="lf-ln lf-ln-new">1989</td><td class="lf-sign"> </td><td>            StaticScope::AttackingEnchantedPlayer =&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1991" data-line="1990"><td class="lf-ln lf-ln-old">1991</td><td class="lf-ln lf-ln-new">1990</td><td class="lf-sign"> </td><td>                return source</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="managym/cards/tests/cards/hob.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/hob.rs:8678-8687</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -8680,7 +8680,6 @@ fn wizards_staff_doubles_dies_damage_after_a_sacrifice() {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="8680" data-line="8680"><td class="lf-ln lf-ln-old">8680</td><td class="lf-ln lf-ln-new">8680</td><td class="lf-sign"> </td><td>}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="8681" data-line="8681"><td class="lf-ln lf-ln-old">8681</td><td class="lf-ln lf-ln-new">8681</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="8682" data-line="8682"><td class="lf-ln lf-ln-old">8682</td><td class="lf-ln lf-ln-new">8682</td><td class="lf-sign"> </td><td>#[test]</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="8683"><td class="lf-ln lf-ln-old">8683</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>#[ignore = &quot;MTG-766: Trigger doubling misses equipment destroyed with its wearer&quot;]</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Removed <code>#[ignore = "MTG-766: ..."]</code>; both sacrifice and simultaneous-destruction witnesses now run on every build.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="8684" data-line="8683"><td class="lf-ln lf-ln-old">8684</td><td class="lf-ln lf-ln-new">8683</td><td class="lf-sign"> </td><td>fn wizards_staff_doubles_dies_damage_when_destroyed_with_its_wearer() {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="8685" data-line="8684"><td class="lf-ln lf-ln-old">8685</td><td class="lf-ln lf-ln-new">8684</td><td class="lf-sign"> </td><td>    check_wizards_staff_dies_damage(true);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="8686" data-line="8685"><td class="lf-ln lf-ln-old">8686</td><td class="lf-ln lf-ln-new">8685</td><td class="lf-sign"> </td><td>}</td></tr>
+</tbody></table></div></div>
+
+<p><strong>Key invariants for future work:</strong></p>
+<table>
+  <thead>
+    <tr><th>Type / invariant</th><th>Contract</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>TriggerSourceSnapshot.additional_triggers</code></td><td><code>Option&lt;usize&gt;</code>, crate-private, <code>#[serde(skip)]</code>. <code>Some(n)</code> on look-back snapshots from <code>snapshot_lookback_sources</code>; <code>None</code> on live/post-batch sources (<code>indexed_sources</code>, <code>From&lt;ObjectLki&gt;</code>, discard/ability sources).</td></tr>
+    <tr><td><code>StaticKinds.trigger_doubler</code></td><td><code>bool</code> on <code>LayerBoard</code> (6 &rarr; 7 <code>bool</code>s). True iff any functioning battlefield or command-zone static is <code>StaticAbility::TriggersAdditionalTime(_)</code>.</td></tr>
+    <tr><td>Serialized &amp; public surfaces</td><td>Unchanged: no <code>GameState</code>, <code>ObjectLki</code>, <code>CardDefinition</code>, v11/Scene policy input, <code>protocol/*.schema.json</code>, or public Python API diffs.</td></tr>
+  </tbody>
+</table>
+
+<h2>Engine Budget &amp; performance diagnosis</h2>
+
+<p><strong>CI result: PASS</strong> (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47516109589/job/145661954777">Engine Budget job, run 47516109589</a>, AMD EPYC 9V74, 4 vCPU, release, tolerance 10%). All four digests match the recorded reference <code>142f2748d</code> identically (512 games, 115,897 steps — zero trajectory shift).</p>
 
 <table>
   <thead>
-    <tr><th>Metric</th><th>Ref <code>142f2748d</code> &rarr; <code>main</code> <code>37f3a92bd8</code></th><th>Ref <code>142f2748d</code> &rarr; PR #779 <code>9de84162d8</code></th><th>Implied MTG-605 vs <code>main</code></th><th>Digest</th></tr>
+    <tr><th>Metric</th><th>Reference (<code>142f2748d</code>)</th><th>PR #780 (<code>3c5dca30d2</code>)</th><th>PR #780 vs ref</th><th><code>main</code> (<code>6dacc9ef70</code>, Xeon)</th><th><code>main</code> prior (<code>91fa97c740</code>, EPYC)</th></tr>
   </thead>
   <tbody>
-    <tr><td><code>bench_steps</code> throughput (512 games, 115,897 steps)</td><td>24,206.9 &rarr; 23,377.9/s (&minus;3.42%)</td><td>24,226.5 &rarr; 23,503.9/s (&minus;2.98%)</td><td><strong>+0.44 pp</strong></td><td><code data-no-check>3012881727928954212</code> (match)</td></tr>
-    <tr><td><code>bench_search</code> total (seeds 1&ndash;3)</td><td>88.394 &rarr; 91.846 s (+3.91%)</td><td>89.161 &rarr; 92.998 s (+4.30%)</td><td>+0.39 pp (noise)</td><td>All 3 match</td></tr>
-    <tr><td><code>bench_search</code> worst reply</td><td>2.101 &rarr; 2.172 s (+3.38%)</td><td>2.118 &rarr; 2.195 s (+3.65%)</td><td>+0.26 pp (noise)</td><td>All 3 match</td></tr>
-    <tr><td>Per-seed breakdown (PR #779 artifact)</td><td colspan="3">Seed 1: 38.899 &rarr; 40.408 s (+3.88%, worst 2.118 &rarr; 2.195 s, +3.65%) &middot; Seed 2: 23.246 &rarr; 24.324 s (+4.64%, worst 1.264 &rarr; 1.315 s, +4.07%) &middot; Seed 3: 27.015 &rarr; 28.266 s (+4.63%, worst 1.478 &rarr; 1.535 s, +3.83%)</td><td><code data-no-check>16887867...</code>, <code data-no-check>47620827...</code>, <code data-no-check>50160264...</code></td></tr>
+    <tr><td>Steps throughput</td><td>18,826.0/s</td><td>18,238.6/s</td><td>&minus;3.12%</td><td>&minus;2.51% (29,304.4/s)</td><td>&minus;4.57% (35,101.5/s)</td></tr>
+    <tr><td>Search total</td><td>114.146 s</td><td>121.200 s</td><td>+6.18%</td><td>+3.99% (75.027 s)</td><td>+6.65% (63.429 s)</td></tr>
+    <tr><td>Search worst reply</td><td>2.715 s</td><td>2.840 s</td><td>+4.61%</td><td>+2.55% (1.752 s)</td><td>+5.61% (1.507 s)</td></tr>
+    <tr><td>Digests (steps + 3 search seeds)</td><td colspan="5">All 4 identical (<code data-no-check>3012881727928954212</code>; seeds <code data-no-check>16887867001761502607</code>, <code data-no-check>4762082723140902459</code>, <code data-no-check>5016026495055840944</code>)</td></tr>
   </tbody>
 </table>
 
+<p><strong>Per-seed breakdown &amp; root cause of the +6.18% vs reference <code>142f2748d</code>.</strong> Across the downloaded <code>engine-budget</code> CI artifacts, all three search seeds moved uniformly on PR #780 (seed 1: 49.782 s &rarr; 52.695 s, +5.85%; seed 2: 29.720 s &rarr; 31.606 s, +6.35%; seed 3: 34.644 s &rarr; 36.899 s, +6.51%; interleaved samples repeatable at 121.092 s / 121.396 s). That delta is inherited from <code>main</code> between <code>142f2748d</code> and <code>6dacc9ef70</code> (specifically the <code>CostModification</code> refactor at <code>91fa97c740</code>, which measured +6.65% search total and &minus;4.57% steps throughput on AMD EPYC in <a href="https://github.com/loopflowstudio/manabot/actions/runs/47513811578">run 47513811578</a>, and +3.99% / &minus;2.51% on Intel Xeon at <code>6dacc9ef70</code> in <a href="https://github.com/loopflowstudio/manabot/actions/runs/47515180689">run 47515180689</a>). Relative to <code>main</code>, MTG-766 adds no measurable regression.</p>
+
+<p><strong>Hot-path &amp; allocation audit:</strong></p>
 <ul>
-  <li><strong>Attribution:</strong> Virtually all of the +3.6&ndash;4.3% delta against reference <code>142f2748d</code> was already present on <code>main</code> at <code>37f3a92bd8</code> from intervening engine merges (HOB 3, target progression, block triggers, VOW can't-block statics). Against <code>main</code>, MTG-605 is slightly faster on <code>bench_steps</code> (+0.44 pp) and within ABBA sample-to-sample noise on <code>bench_search</code> (+0.26&ndash;0.39 pp; the two reference samples themselves differed by 0.95%: 88.784 s vs 89.629 s).</li>
-  <li><strong>Hot-path and allocation impact:</strong> <code>Game</code> adds 8 inline bytes (<code>ability_coverage: Option&lt;Box&lt;AbilityCoverageSink&gt;&gt;</code>, staying under the 5,248-byte <code>size_of::&lt;Game&gt;()</code> ceiling), initialized to <code>None</code> on <code>Game::new</code>, <code>Game::clone</code>, and <code>GameSnapshot</code> restore. Zero heap allocations occur when coverage is off. Hot hooks (<code>push_to_stack</code>, <code>capture_resolution</code>, <code>prepare_activated_ability</code>, <code>copy_stack_object</code>, mana activation/resolution, <code>apply_replacement</code>) guard on a single predicted-false <code>Option::is_some()</code> check. <code>tick.rs</code> switches precombat Saga lore scans to <code>layer_views</code> (one shared continuous-effect evaluation without finalizing activation costs), and <code>combat_actions.rs</code> + <code>observation.rs</code> wrap battlefield scans in a <code>BoardScan</code> (an immutable borrow guard that validates the layer board once per scan instead of per permanent).</li>
+  <li><strong>Zero new heap allocations</strong> and zero growth to inline <code>size_of</code> ceilings (<code>StaticKinds</code> grows from 6 to 7 <code>bool</code>s inside <code>LayerBoard</code>; <code>TriggerSourceSnapshot</code> adds one inline <code>Option&lt;usize&gt;</code> on a transient per-batch <code>Vec</code>).</li>
+  <li><strong>Doubler-free boards (100% of Engine Budget decks):</strong> non-look-back triggers now short-circuit in O(1) via <code>StaticKinds.trigger_doubler</code> instead of scanning functioning statics on every trigger. In <code>snapshot_lookback_sources</code>, calling <code>additional_trigger_times</code> per look-back source clones/drops <code>Arc&lt;LayerBoard&gt;</code> once per source before returning 0; keeping one flag check in <code>additional_trigger_times</code> (from compress commit <code>71ab4a29c7</code>) shows no measurable cost on either <code>bench_steps</code> or <code>bench_search</code>.</li>
 </ul>
 
-<h2>2. How it works</h2>
-
-<p><strong>Shared bounded runner, process-CPU watchdog, and dual-mode replay.</strong> <code>run_case</code> in <a href="managym/src/conformance/bounded.rs">bounded.rs</a> owns the single step loop shared by <code>fuzz</code>, <code>coverage</code>, and <code>replay</code>. On Unix, <code>case_clock()</code> reads <code>CLOCK_PROCESS_CPUTIME_ID</code> via <code>libc</code> so host load cannot invent timeouts; wall time only wakes the watchdog thread to sample CPU time. A timeout records the in-flight action on the tape, invokes <code>on_timeout</code> (which writes the receipt and, for <code>coverage</code>, the partial report + summary line), and exits non-zero. <code>replay_failure_with</code> replays panic/invariant receipts from their seeds and compares step, tape, checkpoint, and error; timeout receipts replay their recorded tape and report <code>reproduced timeout</code> or <code>no longer times out</code> with the slowest step.</p>
-
-<div class="lf-codeblock" data-path="managym/src/conformance/bounded.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/conformance/bounded.rs:214-286</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,686 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="214"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">214</td><td class="lf-sign">+</td><td>#[cfg(unix)]</td></tr>
-<tr class="lf-add lf-code-row" data-line="215"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">215</td><td class="lf-sign">+</td><td>pub(super) fn case_clock() -&gt; Duration {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Process CPU clock on Unix isolates engine slowdowns from shared-host scheduling; non-Unix falls back to monotonic wall time.</td></tr>
-<tr class="lf-add lf-code-row" data-line="216"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">216</td><td class="lf-sign">+</td><td>    let mut time = libc::timespec {</td></tr>
-<tr class="lf-add lf-code-row" data-line="217"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">217</td><td class="lf-sign">+</td><td>        tv_sec: 0,</td></tr>
-<tr class="lf-add lf-code-row" data-line="218"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">218</td><td class="lf-sign">+</td><td>        tv_nsec: 0,</td></tr>
-<tr class="lf-add lf-code-row" data-line="219"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">219</td><td class="lf-sign">+</td><td>    };</td></tr>
-<tr class="lf-add lf-code-row" data-line="220"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">220</td><td class="lf-sign">+</td><td>    // SAFETY: time points to writable storage for one timespec.</td></tr>
-<tr class="lf-add lf-code-row" data-line="221"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">221</td><td class="lf-sign">+</td><td>    let status = unsafe { libc::clock_gettime(libc::CLOCK_PROCESS_CPUTIME_ID, &amp;mut time) };</td></tr>
-<tr class="lf-add lf-code-row" data-line="222"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">222</td><td class="lf-sign">+</td><td>    assert_eq!(status, 0, &quot;cannot read process CPU time&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="223"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">223</td><td class="lf-sign">+</td><td>    Duration::new(time.tv_sec as u64, time.tv_nsec as u32)</td></tr>
-<tr class="lf-add lf-code-row" data-line="224"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">224</td><td class="lf-sign">+</td><td>}</td></tr>
-<tr class="lf-add lf-code-row" data-line="225"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">225</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="226"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">226</td><td class="lf-sign">+</td><td>#[cfg(not(unix))]</td></tr>
-<tr class="lf-add lf-code-row" data-line="227"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">227</td><td class="lf-sign">+</td><td>pub(super) fn case_clock() -&gt; Duration {</td></tr>
-<tr class="lf-add lf-code-row" data-line="228"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">228</td><td class="lf-sign">+</td><td>    use std::time::Instant;</td></tr>
-<tr class="lf-add lf-code-row" data-line="229"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">229</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="230"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">230</td><td class="lf-sign">+</td><td>    static ORIGIN: std::sync::OnceLock&lt;Instant&gt; = std::sync::OnceLock::new();</td></tr>
-<tr class="lf-add lf-code-row" data-line="231"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">231</td><td class="lf-sign">+</td><td>    ORIGIN.get_or_init(Instant::now).elapsed()</td></tr>
-<tr class="lf-add lf-code-row" data-line="232"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">232</td><td class="lf-sign">+</td><td>}</td></tr>
-<tr class="lf-add lf-code-row" data-line="233"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">233</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="234"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">234</td><td class="lf-sign">+</td><td>fn step_timing(step: usize, elapsed: Duration) -&gt; String {</td></tr>
-<tr class="lf-add lf-code-row" data-line="235"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">235</td><td class="lf-sign">+</td><td>    let clock = if cfg!(unix) { &quot;CPU&quot; } else { &quot;wall&quot; };</td></tr>
-<tr class="lf-add lf-code-row" data-line="236"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">236</td><td class="lf-sign">+</td><td>    format!(</td></tr>
-<tr class="lf-add lf-code-row" data-line="237"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">237</td><td class="lf-sign">+</td><td>        &quot;step {step} ({:.2} ms {clock})&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="238"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">238</td><td class="lf-sign">+</td><td>        elapsed.as_secs_f64() * 1_000.0</td></tr>
-<tr class="lf-add lf-code-row" data-line="239"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">239</td><td class="lf-sign">+</td><td>    )</td></tr>
-<tr class="lf-add lf-code-row" data-line="240"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">240</td><td class="lf-sign">+</td><td>}</td></tr>
-<tr class="lf-add lf-code-row" data-line="241"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">241</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="242"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">242</td><td class="lf-sign">+</td><td>pub(super) fn run_case(</td></tr>
-<tr class="lf-add lf-code-row" data-line="243"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">243</td><td class="lf-sign">+</td><td>    case: Case,</td></tr>
-<tr class="lf-add lf-code-row" data-line="244"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">244</td><td class="lf-sign">+</td><td>    tape: Option&lt;&amp;[Value]&gt;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="245"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">245</td><td class="lf-sign">+</td><td>    clock: impl Fn() -&gt; Duration + Sync,</td></tr>
-<tr class="lf-add lf-code-row" data-line="246"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">246</td><td class="lf-sign">+</td><td>    on_timeout: impl Fn(&amp;FailureReceipt, Duration) -&gt; Result&lt;String, String&gt; + Sync,</td></tr>
-<tr class="lf-add lf-code-row" data-line="247"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">247</td><td class="lf-sign">+</td><td>    mut after_step: impl FnMut(&amp;mut Execution),</td></tr>
-<tr class="lf-add lf-code-row" data-line="248"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">248</td><td class="lf-sign">+</td><td>) -&gt; CaseOutcome {</td></tr>
-<tr class="lf-add lf-code-row" data-line="249"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">249</td><td class="lf-sign">+</td><td>    let timeout = Duration::from_millis(case.case_timeout_ms);</td></tr>
-<tr class="lf-add lf-code-row" data-line="250"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">250</td><td class="lf-sign">+</td><td>    let progress = Mutex::new(Progress {</td></tr>
-<tr class="lf-add lf-code-row" data-line="251"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">251</td><td class="lf-sign">+</td><td>        receipt: FailureReceipt::new(case.clone()),</td></tr>
-<tr class="lf-add lf-code-row" data-line="252"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">252</td><td class="lf-sign">+</td><td>        started: Some(clock()),</td></tr>
-<tr class="lf-add lf-code-row" data-line="253"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">253</td><td class="lf-sign">+</td><td>        finished: false,</td></tr>
-<tr class="lf-add lf-code-row" data-line="254"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">254</td><td class="lf-sign">+</td><td>    });</td></tr>
-<tr class="lf-add lf-code-row" data-line="255"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">255</td><td class="lf-sign">+</td><td>    let changed = Condvar::new();</td></tr>
-<tr class="lf-add lf-code-row" data-line="256"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">256</td><td class="lf-sign">+</td><td>    let stop = |progress: &amp;mut Progress, elapsed| {</td></tr>
-<tr class="lf-add lf-code-row" data-line="257"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">257</td><td class="lf-sign">+</td><td>        progress.receipt.error = timeout_error(case.case_timeout_ms);</td></tr>
-<tr class="lf-add lf-code-row" data-line="258"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">258</td><td class="lf-sign">+</td><td>        match on_timeout(&amp;progress.receipt, elapsed) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="259"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">259</td><td class="lf-sign">+</td><td>            Ok(message) =&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="260"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">260</td><td class="lf-sign">+</td><td>                println!(&quot;{message}&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="261"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">261</td><td class="lf-sign">+</td><td>                std::process::exit(0);</td></tr>
-<tr class="lf-add lf-code-row" data-line="262"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">262</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="263"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">263</td><td class="lf-sign">+</td><td>            Err(error) =&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="264"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">264</td><td class="lf-sign">+</td><td>                eprintln!(&quot;semantic conformance failed: {error}&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="265"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">265</td><td class="lf-sign">+</td><td>                std::process::exit(1);</td></tr>
-<tr class="lf-add lf-code-row" data-line="266"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">266</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="267"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">267</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="268"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">268</td><td class="lf-sign">+</td><td>    };</td></tr>
-<tr class="lf-add lf-code-row" data-line="269"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">269</td><td class="lf-sign">+</td><td>    thread::scope(|scope| {</td></tr>
-<tr class="lf-add lf-code-row" data-line="270"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">270</td><td class="lf-sign">+</td><td>        scope.spawn(|| {</td></tr>
-<tr class="lf-add lf-code-row" data-line="271"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">271</td><td class="lf-sign">+</td><td>            let mut progress = progress.lock().unwrap();</td></tr>
-<tr class="lf-add lf-code-row" data-line="272"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">272</td><td class="lf-sign">+</td><td>            while !progress.finished {</td></tr>
-<tr class="lf-add lf-code-row" data-line="273"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">273</td><td class="lf-sign">+</td><td>                if let Some(started) = progress.started {</td></tr>
-<tr class="lf-add lf-code-row" data-line="274"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">274</td><td class="lf-sign">+</td><td>                    let elapsed = clock().saturating_sub(started);</td></tr>
-<tr class="lf-add lf-code-row" data-line="275"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">275</td><td class="lf-sign">+</td><td>                    if elapsed &gt;= timeout {</td></tr>
-<tr class="lf-add lf-code-row" data-line="276"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">276</td><td class="lf-sign">+</td><td>                        stop(&amp;mut progress, elapsed);</td></tr>
-<tr class="lf-add lf-code-row" data-line="277"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">277</td><td class="lf-sign">+</td><td>                    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="278"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">278</td><td class="lf-sign">+</td><td>                    // Wall time only schedules the next sample of the budget clock.</td></tr>
-<tr class="lf-add lf-code-row" data-line="279"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">279</td><td class="lf-sign">+</td><td>                    let wait = (timeout - elapsed).max(Duration::from_millis(1));</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Wall-clock <code>wait_timeout</code> only schedules the next sample of the budget clock; the stationary-clock unit test proves wall stalls never fire it.</td></tr>
-<tr class="lf-add lf-code-row" data-line="280"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">280</td><td class="lf-sign">+</td><td>                    (progress, _) = changed.wait_timeout(progress, wait).unwrap();</td></tr>
-<tr class="lf-add lf-code-row" data-line="281"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">281</td><td class="lf-sign">+</td><td>                } else {</td></tr>
-<tr class="lf-add lf-code-row" data-line="282"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">282</td><td class="lf-sign">+</td><td>                    progress = changed.wait(progress).unwrap();</td></tr>
-<tr class="lf-add lf-code-row" data-line="283"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">283</td><td class="lf-sign">+</td><td>                }</td></tr>
-<tr class="lf-add lf-code-row" data-line="284"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">284</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="285"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">285</td><td class="lf-sign">+</td><td>        });</td></tr>
-<tr class="lf-add lf-code-row" data-line="286"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">286</td><td class="lf-sign">+</td><td></td></tr>
-</tbody></table></div></div>
-
-<div class="lf-codeblock" data-path="managym/src/conformance/bounded.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/conformance/bounded.rs:460-496</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,686 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="460"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">460</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="461"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">461</td><td class="lf-sign">+</td><td>    let timeout = receipt.error == timeout_error(case.case_timeout_ms);</td></tr>
-<tr class="lf-add lf-code-row" data-line="462"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">462</td><td class="lf-sign">+</td><td>    let outcome = run_case(</td></tr>
-<tr class="lf-add lf-code-row" data-line="463"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">463</td><td class="lf-sign">+</td><td>        case.clone(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="464"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">464</td><td class="lf-sign">+</td><td>        timeout.then_some(receipt.action_tape.as_slice()),</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Timeout receipts feed the recorded <code>action_tape</code> straight into <code>run_case</code>, absorbing small CPU-step drift (e.g. Krenko step 125 &rarr; 123).</td></tr>
-<tr class="lf-add lf-code-row" data-line="465"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">465</td><td class="lf-sign">+</td><td>        clock,</td></tr>
-<tr class="lf-add lf-code-row" data-line="466"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">466</td><td class="lf-sign">+</td><td>        |observed, elapsed| {</td></tr>
-<tr class="lf-add lf-code-row" data-line="467"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">467</td><td class="lf-sign">+</td><td>            if !timeout {</td></tr>
-<tr class="lf-add lf-code-row" data-line="468"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">468</td><td class="lf-sign">+</td><td>                return Err(format!(&quot;replay timed out: {}&quot;, observed.error));</td></tr>
-<tr class="lf-add lf-code-row" data-line="469"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">469</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="470"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">470</td><td class="lf-sign">+</td><td>            let timing = if observed.action_tape.is_empty() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="471"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">471</td><td class="lf-sign">+</td><td>                format!(&quot;setup ({:.2} ms)&quot;, elapsed.as_secs_f64() * 1_000.0)</td></tr>
-<tr class="lf-add lf-code-row" data-line="472"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">472</td><td class="lf-sign">+</td><td>            } else {</td></tr>
-<tr class="lf-add lf-code-row" data-line="473"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">473</td><td class="lf-sign">+</td><td>                step_timing(observed.failing_step, elapsed)</td></tr>
-<tr class="lf-add lf-code-row" data-line="474"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">474</td><td class="lf-sign">+</td><td>            };</td></tr>
-<tr class="lf-add lf-code-row" data-line="475"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">475</td><td class="lf-sign">+</td><td>            Ok(format!(</td></tr>
-<tr class="lf-add lf-code-row" data-line="476"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">476</td><td class="lf-sign">+</td><td>                &quot;reproduced timeout at {timing}: {}&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="477"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">477</td><td class="lf-sign">+</td><td>                observed.error</td></tr>
-<tr class="lf-add lf-code-row" data-line="478"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">478</td><td class="lf-sign">+</td><td>            ))</td></tr>
-<tr class="lf-add lf-code-row" data-line="479"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">479</td><td class="lf-sign">+</td><td>        },</td></tr>
-<tr class="lf-add lf-code-row" data-line="480"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">480</td><td class="lf-sign">+</td><td>        after_step,</td></tr>
-<tr class="lf-add lf-code-row" data-line="481"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">481</td><td class="lf-sign">+</td><td>    );</td></tr>
-<tr class="lf-add lf-code-row" data-line="482"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">482</td><td class="lf-sign">+</td><td>    if timeout &amp;&amp; outcome.failure.is_none() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="483"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">483</td><td class="lf-sign">+</td><td>        let slowest = outcome.slowest_step.map_or_else(</td></tr>
-<tr class="lf-add lf-code-row" data-line="484"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">484</td><td class="lf-sign">+</td><td>            || &quot;no recorded actions&quot;.to_owned(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="485"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">485</td><td class="lf-sign">+</td><td>            |(step, elapsed)| format!(&quot;slowest {}&quot;, step_timing(step, elapsed)),</td></tr>
-<tr class="lf-add lf-code-row" data-line="486"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">486</td><td class="lf-sign">+</td><td>        );</td></tr>
-<tr class="lf-add lf-code-row" data-line="487"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">487</td><td class="lf-sign">+</td><td>        return Ok(format!(</td></tr>
-<tr class="lf-add lf-code-row" data-line="488"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">488</td><td class="lf-sign">+</td><td>            &quot;{} no longer times out ({slowest})&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="489"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">489</td><td class="lf-sign">+</td><td>            path.display()</td></tr>
-<tr class="lf-add lf-code-row" data-line="490"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">490</td><td class="lf-sign">+</td><td>        ));</td></tr>
-<tr class="lf-add lf-code-row" data-line="491"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">491</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="492"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">492</td><td class="lf-sign">+</td><td>    let observed = outcome</td></tr>
-<tr class="lf-add lf-code-row" data-line="493"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">493</td><td class="lf-sign">+</td><td>        .failure</td></tr>
-<tr class="lf-add lf-code-row" data-line="494"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">494</td><td class="lf-sign">+</td><td>        .ok_or_else(|| format!(&quot;{} no longer reproduces: {}&quot;, path.display(), receipt.error))?;</td></tr>
-<tr class="lf-add lf-code-row" data-line="495"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">495</td><td class="lf-sign">+</td><td>    receipt.compare(&amp;observed, path)</td></tr>
-<tr class="lf-add lf-code-row" data-line="496"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">496</td><td class="lf-sign">+</td><td>}</td></tr>
-</tbody></table></div></div>
-
-<p><strong>Scoped starts, loud row validation, and partial reports.</strong> <a href="managym/src/conformance/coverage.rs">coverage.rs</a> seeds every front-face card with an FNV-1a hash of its catalog key so a card's game and row are identical under <code>--cards</code>, <code>--sets &lt;set&gt;</code>, and <code>--sets all</code>. <code>start_for</code> builds legal decks and uses quiet <code>GameStateEdit</code>s (including the new native-only <code>MoveCard</code>) to place the target card in hand, two basics of each color on the hero's battlefield, two creatures + a Forest on the opponent's battlefield, <em>Giant Growth</em> in the opponent's hand, and three cards in each graveyard. <code>card_row</code> maps every printed ability to its status and fails the entire run if any in-scope count lacks a rated printed row.</p>
-
-<div class="lf-codeblock" data-path="managym/src/conformance/coverage.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/conformance/coverage.rs:272-295</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,735 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="272"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">272</td><td class="lf-sign">+</td><td>    add(AbilityKind::Static, card.statics.len(), &amp;|index| {</td></tr>
-<tr class="lf-add lf-code-row" data-line="273"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">273</td><td class="lf-sign">+</td><td>        card.statics[index].coverage_rating()</td></tr>
-<tr class="lf-add lf-code-row" data-line="274"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">274</td><td class="lf-sign">+</td><td>    });</td></tr>
-<tr class="lf-add lf-code-row" data-line="275"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">275</td><td class="lf-sign">+</td><td>    add(AbilityKind::Keyword, card.keywords.iter().count(), &amp;|_| {</td></tr>
-<tr class="lf-add lf-code-row" data-line="276"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">276</td><td class="lf-sign">+</td><td>        AbilityRating::Listed</td></tr>
-<tr class="lf-add lf-code-row" data-line="277"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">277</td><td class="lf-sign">+</td><td>    });</td></tr>
-<tr class="lf-add lf-code-row" data-line="278"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">278</td><td class="lf-sign">+</td><td>    if let Some((AbilityKey(_, kind, index), _)) =</td></tr>
-<tr class="lf-add lf-code-row" data-line="279"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">279</td><td class="lf-sign">+</td><td>        definition_counts(counts, definition.id).find(|(AbilityKey(_, kind, index), _)| {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Row-validation guard added in Pass 6; immediately caught rules-supplied replacements (starting loyalty, finality, adventure exile) masquerading as printed abilities.</td></tr>
-<tr class="lf-add lf-code-row" data-line="280"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">280</td><td class="lf-sign">+</td><td>            !abilities</td></tr>
-<tr class="lf-add lf-code-row" data-line="281"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">281</td><td class="lf-sign">+</td><td>                .iter()</td></tr>
-<tr class="lf-add lf-code-row" data-line="282"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">282</td><td class="lf-sign">+</td><td>                .any(|row| row.kind == *kind &amp;&amp; row.printed_index == *index &amp;&amp; row.counts.is_some())</td></tr>
-<tr class="lf-add lf-code-row" data-line="283"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">283</td><td class="lf-sign">+</td><td>        })</td></tr>
-<tr class="lf-add lf-code-row" data-line="284"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">284</td><td class="lf-sign">+</td><td>    {</td></tr>
-<tr class="lf-add lf-code-row" data-line="285"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">285</td><td class="lf-sign">+</td><td>        return Err(format!(</td></tr>
-<tr class="lf-add lf-code-row" data-line="286"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">286</td><td class="lf-sign">+</td><td>            &quot;coverage count has no rated printed row: ({}, {:?}, {kind:?}, {index})&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="287"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">287</td><td class="lf-sign">+</td><td>            definition.key, definition.face</td></tr>
-<tr class="lf-add lf-code-row" data-line="288"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">288</td><td class="lf-sign">+</td><td>        ));</td></tr>
-<tr class="lf-add lf-code-row" data-line="289"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">289</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="290"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">290</td><td class="lf-sign">+</td><td>    Ok(CardRow {</td></tr>
-<tr class="lf-add lf-code-row" data-line="291"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">291</td><td class="lf-sign">+</td><td>        definition: definition.key,</td></tr>
-<tr class="lf-add lf-code-row" data-line="292"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">292</td><td class="lf-sign">+</td><td>        face: definition.face,</td></tr>
-<tr class="lf-add lf-code-row" data-line="293"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">293</td><td class="lf-sign">+</td><td>        name: definition.name,</td></tr>
-<tr class="lf-add lf-code-row" data-line="294"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">294</td><td class="lf-sign">+</td><td>        abilities,</td></tr>
-<tr class="lf-add lf-code-row" data-line="295"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">295</td><td class="lf-sign">+</td><td>    })</td></tr>
-</tbody></table></div></div>
-
-<div class="lf-codeblock" data-path="managym/src/conformance/coverage.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/conformance/coverage.rs:476-505</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,735 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="476"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">476</td><td class="lf-sign">+</td><td>        let report = Report {</td></tr>
-<tr class="lf-add lf-code-row" data-line="477"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">477</td><td class="lf-sign">+</td><td>            schema_version: 2,</td></tr>
-<tr class="lf-add lf-code-row" data-line="478"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">478</td><td class="lf-sign">+</td><td>            content_digest: default_content_pack().content_digest(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="479"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">479</td><td class="lf-sign">+</td><td>            seed: self.seed,</td></tr>
-<tr class="lf-add lf-code-row" data-line="480"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">480</td><td class="lf-sign">+</td><td>            max_commands: self.max_commands,</td></tr>
-<tr class="lf-add lf-code-row" data-line="481"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">481</td><td class="lf-sign">+</td><td>            case_timeout_ms: self.case_timeout_ms,</td></tr>
-<tr class="lf-add lf-code-row" data-line="482"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">482</td><td class="lf-sign">+</td><td>            cases: summary.cases,</td></tr>
-<tr class="lf-add lf-code-row" data-line="483"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">483</td><td class="lf-sign">+</td><td>            commands: summary.commands,</td></tr>
-<tr class="lf-add lf-code-row" data-line="484"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">484</td><td class="lf-sign">+</td><td>            elapsed_ms: self.began.elapsed().as_millis(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="485"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">485</td><td class="lf-sign">+</td><td>            stopped_at,</td></tr>
-<tr class="lf-add lf-code-row" data-line="486"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">486</td><td class="lf-sign">+</td><td>            not_run,</td></tr>
-<tr class="lf-add lf-code-row" data-line="487"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">487</td><td class="lf-sign">+</td><td>            totals,</td></tr>
-<tr class="lf-add lf-code-row" data-line="488"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">488</td><td class="lf-sign">+</td><td>            never_reached_by_kind: rank_misses(&amp;cards, Status::NeverReached),</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Schema 2 names the per-kind rankings <code>never_reached_by_kind</code> and <code>stacked_never_resolved_by_kind</code> and prints <code>{summary}</code> before exiting on timeout so partial sweeps report counts cleanly.</td></tr>
-<tr class="lf-add lf-code-row" data-line="489"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">489</td><td class="lf-sign">+</td><td>            stacked_never_resolved_by_kind: rank_misses(&amp;cards, Status::StackedNeverResolved),</td></tr>
-<tr class="lf-add lf-code-row" data-line="490"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">490</td><td class="lf-sign">+</td><td>            cards,</td></tr>
-<tr class="lf-add lf-code-row" data-line="491"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">491</td><td class="lf-sign">+</td><td>            failures,</td></tr>
-<tr class="lf-add lf-code-row" data-line="492"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">492</td><td class="lf-sign">+</td><td>        };</td></tr>
-<tr class="lf-add lf-code-row" data-line="493"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">493</td><td class="lf-sign">+</td><td>        atomic_write_json(self.report_path, &amp;report)?;</td></tr>
-<tr class="lf-add lf-code-row" data-line="494"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">494</td><td class="lf-sign">+</td><td>        if let Some((_, receipt)) = stopped {</td></tr>
-<tr class="lf-add lf-code-row" data-line="495"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">495</td><td class="lf-sign">+</td><td>            let path = timeout_receipt?.expect(&quot;a timeout writes a receipt&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="496"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">496</td><td class="lf-sign">+</td><td>            println!(&quot;{summary}&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="497"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">497</td><td class="lf-sign">+</td><td>            return Err(format!(</td></tr>
-<tr class="lf-add lf-code-row" data-line="498"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">498</td><td class="lf-sign">+</td><td>                &quot;{}; replay {}; partial report {}&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="499"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">499</td><td class="lf-sign">+</td><td>                receipt.error,</td></tr>
-<tr class="lf-add lf-code-row" data-line="500"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">500</td><td class="lf-sign">+</td><td>                path.display(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="501"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">501</td><td class="lf-sign">+</td><td>                self.report_path.display()</td></tr>
-<tr class="lf-add lf-code-row" data-line="502"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">502</td><td class="lf-sign">+</td><td>            ));</td></tr>
-<tr class="lf-add lf-code-row" data-line="503"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">503</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="504"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">504</td><td class="lf-sign">+</td><td>        Ok(summary)</td></tr>
-<tr class="lf-add lf-code-row" data-line="505"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">505</td><td class="lf-sign">+</td><td>    }</td></tr>
-</tbody></table></div></div>
-
-<p><strong>Opt-in attribution beside the engine.</strong> <a href="managym/src/flow/ability_coverage.rs">ability_coverage.rs</a> keeps every counter and attribution rule out of <code>GameState</code> (never hashed, <code>None</code> on clone). <code>coverage_stack</code> attributes spells, adventures, omens, prepared spells, triggers (including ward/vanishing keyword triggers mapped back to their printed static slot), and activations; <code>resolve</code> walks <code>EffectFrame</code> completions beside <code>capture_resolution</code> so countered, fizzled, or failed intervening-&ldquo;if&rdquo; (CR 603.4) triggers stay <code>stacked_never_resolved</code> while declined &ldquo;may&rdquo; abilities count as <code>resolved</code> (CR 608.2d). Granted abilities attribute to the grantor's static slot via <code>GrantKey</code>.</p>
-
-<div class="lf-codeblock" data-path="managym/src/flow/ability_coverage.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/ability_coverage.rs:239-280</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,420 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="239"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">239</td><td class="lf-sign">+</td><td>    /// Count a spell or ability put on the stack; the caller checks coverage is on.</td></tr>
-<tr class="lf-add lf-code-row" data-line="240"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">240</td><td class="lf-sign">+</td><td>    pub(super) fn coverage_stack(&amp;mut self, stack: &amp;StackObject) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="241"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">241</td><td class="lf-sign">+</td><td>        let key = match stack {</td></tr>
-<tr class="lf-add lf-code-row" data-line="242"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">242</td><td class="lf-sign">+</td><td>            StackObject::Spell(spell) =&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="243"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">243</td><td class="lf-sign">+</td><td>                let kind = match spell.profile {</td></tr>
-<tr class="lf-add lf-code-row" data-line="244"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">244</td><td class="lf-sign">+</td><td>                    SpellProfile::Adventure =&gt; AbilityKind::Adventure,</td></tr>
-<tr class="lf-add lf-code-row" data-line="245"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">245</td><td class="lf-sign">+</td><td>                    SpellProfile::Omen =&gt; AbilityKind::Omen,</td></tr>
-<tr class="lf-add lf-code-row" data-line="246"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">246</td><td class="lf-sign">+</td><td>                    _ if spell.from_prepared =&gt; AbilityKind::Prepared,</td></tr>
-<tr class="lf-add lf-code-row" data-line="247"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">247</td><td class="lf-sign">+</td><td>                    _ =&gt; AbilityKind::Spell,</td></tr>
-<tr class="lf-add lf-code-row" data-line="248"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">248</td><td class="lf-sign">+</td><td>                };</td></tr>
-<tr class="lf-add lf-code-row" data-line="249"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">249</td><td class="lf-sign">+</td><td>                let definition = spell.source_definition_id;</td></tr>
-<tr class="lf-add lf-code-row" data-line="250"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">250</td><td class="lf-sign">+</td><td>                if kind == AbilityKind::Spell</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Permanent spells without a spell program skip <code>AbilityKind::Spell</code> so they cannot emit phantom counts.</td></tr>
-<tr class="lf-add lf-code-row" data-line="251"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">251</td><td class="lf-sign">+</td><td>                    &amp;&amp; !default_content_pack()</td></tr>
-<tr class="lf-add lf-code-row" data-line="252"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">252</td><td class="lf-sign">+</td><td>                        .definition(definition)</td></tr>
-<tr class="lf-add lf-code-row" data-line="253"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">253</td><td class="lf-sign">+</td><td>                        .is_some_and(|face| has_spell_program(face))</td></tr>
-<tr class="lf-add lf-code-row" data-line="254"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">254</td><td class="lf-sign">+</td><td>                {</td></tr>
-<tr class="lf-add lf-code-row" data-line="255"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">255</td><td class="lf-sign">+</td><td>                    return;</td></tr>
-<tr class="lf-add lf-code-row" data-line="256"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">256</td><td class="lf-sign">+</td><td>                }</td></tr>
-<tr class="lf-add lf-code-row" data-line="257"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">257</td><td class="lf-sign">+</td><td>                let key = AbilityKey(definition, kind, 0);</td></tr>
-<tr class="lf-add lf-code-row" data-line="258"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">258</td><td class="lf-sign">+</td><td>                let sink = self.coverage_sink();</td></tr>
-<tr class="lf-add lf-code-row" data-line="259"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">259</td><td class="lf-sign">+</td><td>                sink.spells.insert(spell.object, key);</td></tr>
-<tr class="lf-add lf-code-row" data-line="260"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">260</td><td class="lf-sign">+</td><td>                sink.count(key).stacked += 1;</td></tr>
-<tr class="lf-add lf-code-row" data-line="261"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">261</td><td class="lf-sign">+</td><td>                return;</td></tr>
-<tr class="lf-add lf-code-row" data-line="262"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">262</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="263"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">263</td><td class="lf-sign">+</td><td>            StackObject::TriggeredAbility(ability) =&gt; match ability.acquired {</td></tr>
-<tr class="lf-add lf-code-row" data-line="264"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">264</td><td class="lf-sign">+</td><td>                Some(grant) =&gt; self.coverage_grant(grant),</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Granted triggers and activations roll up to the grantor's printed <code>Static</code> slot via <code>coverage_grant</code>.</td></tr>
-<tr class="lf-add lf-code-row" data-line="265"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">265</td><td class="lf-sign">+</td><td>                None if ability.inline_effects.is_none() =&gt; Some(printed_trigger_key(</td></tr>
-<tr class="lf-add lf-code-row" data-line="266"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">266</td><td class="lf-sign">+</td><td>                    ability.source_definition_id,</td></tr>
-<tr class="lf-add lf-code-row" data-line="267"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">267</td><td class="lf-sign">+</td><td>                    ability.ability_index,</td></tr>
-<tr class="lf-add lf-code-row" data-line="268"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">268</td><td class="lf-sign">+</td><td>                )),</td></tr>
-<tr class="lf-add lf-code-row" data-line="269"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">269</td><td class="lf-sign">+</td><td>                None =&gt; None,</td></tr>
-<tr class="lf-add lf-code-row" data-line="270"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">270</td><td class="lf-sign">+</td><td>            },</td></tr>
-<tr class="lf-add lf-code-row" data-line="271"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">271</td><td class="lf-sign">+</td><td>            StackObject::ActivatedAbility(ability) =&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="272"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">272</td><td class="lf-sign">+</td><td>                self.coverage_sink().abilities.get(&amp;ability.id).copied()</td></tr>
-<tr class="lf-add lf-code-row" data-line="273"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">273</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="274"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">274</td><td class="lf-sign">+</td><td>        };</td></tr>
-<tr class="lf-add lf-code-row" data-line="275"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">275</td><td class="lf-sign">+</td><td>        if let Some(key) = key {</td></tr>
-<tr class="lf-add lf-code-row" data-line="276"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">276</td><td class="lf-sign">+</td><td>            let sink = self.coverage_sink();</td></tr>
-<tr class="lf-add lf-code-row" data-line="277"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">277</td><td class="lf-sign">+</td><td>            sink.abilities.insert(stack.id(), key);</td></tr>
-<tr class="lf-add lf-code-row" data-line="278"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">278</td><td class="lf-sign">+</td><td>            sink.count(key).stacked += 1;</td></tr>
-<tr class="lf-add lf-code-row" data-line="279"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">279</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="280"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">280</td><td class="lf-sign">+</td><td>    }</td></tr>
-</tbody></table></div></div>
-
-<p><strong>Printed vs rules-supplied replacements.</strong> <a href="managym/src/flow/proposed_event.rs">proposed_event.rs</a> separates <code>ReplacementCandidate::printed</code> and <code>::printed_static</code> (<code>printed: true</code>, asserted <code>AbilityRating::Application</code> in debug) from <code>::rule</code> (loyalty, lore, vanishing counters, adventure exile, finality) and <code>::effect_replacement</code> (<code>printed: false</code>). Only printed replacements increment <code>applied</code> in <code>apply_replacement</code>.</p>
-
-<div class="lf-codeblock" data-path="managym/src/flow/proposed_event.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/proposed_event.rs:615-645</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -613,17 +615,31 @@ impl ReplacementCandidate {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="613" data-line="615"><td class="lf-ln lf-ln-old">613</td><td class="lf-ln lf-ln-new">615</td><td class="lf-sign"> </td><td>                copy_definition: None,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="614" data-line="616"><td class="lf-ln lf-ln-old">614</td><td class="lf-ln lf-ln-new">616</td><td class="lf-sign"> </td><td>            },</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="615" data-line="617"><td class="lf-ln lf-ln-old">615</td><td class="lf-ln lf-ln-new">617</td><td class="lf-sign"> </td><td>            effect,</td></tr>
-<tr class="lf-add lf-code-row" data-line="618"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">618</td><td class="lf-sign">+</td><td>            printed: true,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="616" data-line="619"><td class="lf-ln lf-ln-old">616</td><td class="lf-ln lf-ln-new">619</td><td class="lf-sign"> </td><td>            source_definition: None,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="617" data-line="620"><td class="lf-ln lf-ln-old">617</td><td class="lf-ln lf-ln-new">620</td><td class="lf-sign"> </td><td>        }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="618" data-line="621"><td class="lf-ln lf-ln-old">618</td><td class="lf-ln lf-ln-new">621</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="619" data-line="622"><td class="lf-ln lf-ln-old">619</td><td class="lf-ln lf-ln-new">622</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="623"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">623</td><td class="lf-sign">+</td><td>    /// A replacement supplied by the rules, with an index outside printed text.</td></tr>
-<tr class="lf-add lf-code-row" data-line="624"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">624</td><td class="lf-sign">+</td><td>    fn rule(source: ObjectId, definition_index: usize, effect: ReplacementEffect) -&gt; Self {</td></tr>
-<tr class="lf-add lf-code-row" data-line="625"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">625</td><td class="lf-sign">+</td><td>        Self {</td></tr>
-<tr class="lf-add lf-code-row" data-line="626"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">626</td><td class="lf-sign">+</td><td>            printed: false,</td></tr>
-<tr class="lf-add lf-code-row" data-line="627"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">627</td><td class="lf-sign">+</td><td>            ..Self::printed(source, definition_index, effect)</td></tr>
-<tr class="lf-add lf-code-row" data-line="628"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">628</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="629"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">629</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="630"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">630</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="620" data-line="631"><td class="lf-ln lf-ln-old">620</td><td class="lf-ln lf-ln-new">631</td><td class="lf-sign"> </td><td>    /// A replacement derived from the source&#39;s static ability at</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="621" data-line="632"><td class="lf-ln lf-ln-old">621</td><td class="lf-ln lf-ln-new">632</td><td class="lf-sign"> </td><td>    /// `definition_index`.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="622" data-line="633"><td class="lf-ln lf-ln-old">622</td><td class="lf-ln lf-ln-new">633</td><td class="lf-sign"> </td><td>    fn printed_static(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="623" data-line="634"><td class="lf-ln lf-ln-old">623</td><td class="lf-ln lf-ln-new">634</td><td class="lf-sign"> </td><td>        source: ObjectId,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="624" data-line="635"><td class="lf-ln lf-ln-old">624</td><td class="lf-ln lf-ln-new">635</td><td class="lf-sign"> </td><td>        definition_index: usize,</td></tr>
-<tr class="lf-add lf-code-row" data-line="636"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">636</td><td class="lf-sign">+</td><td>        ability: &amp;StaticAbility,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="625" data-line="637"><td class="lf-ln lf-ln-old">625</td><td class="lf-ln lf-ln-new">637</td><td class="lf-sign"> </td><td>        effect: ReplacementEffect,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="626" data-line="638"><td class="lf-ln lf-ln-old">626</td><td class="lf-ln lf-ln-new">638</td><td class="lf-sign"> </td><td>    ) -&gt; Self {</td></tr>
-<tr class="lf-add lf-code-row" data-line="639"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">639</td><td class="lf-sign">+</td><td>        debug_assert_eq!(</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Debug-asserts every static replacement candidate has <code>AbilityRating::Application</code> so new static replacements cannot silently land on <code>Listed</code> rows.</td></tr>
-<tr class="lf-add lf-code-row" data-line="640"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">640</td><td class="lf-sign">+</td><td>            ability.coverage_rating(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="641"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">641</td><td class="lf-sign">+</td><td>            crate::state::card::AbilityRating::Application</td></tr>
-<tr class="lf-add lf-code-row" data-line="642"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">642</td><td class="lf-sign">+</td><td>        );</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="627" data-line="643"><td class="lf-ln lf-ln-old">627</td><td class="lf-ln lf-ln-new">643</td><td class="lf-sign"> </td><td>        let mut candidate = Self::printed(source, definition_index, effect);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="628" data-line="644"><td class="lf-ln lf-ln-old">628</td><td class="lf-ln lf-ln-new">644</td><td class="lf-sign"> </td><td>        candidate.identity.static_ability = true;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="629" data-line="645"><td class="lf-ln lf-ln-old">629</td><td class="lf-ln lf-ln-new">645</td><td class="lf-sign"> </td><td>        candidate</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -645,6 +661,7 @@ impl ReplacementCandidate {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="645" data-line="661"><td class="lf-ln lf-ln-old">645</td><td class="lf-ln lf-ln-new">661</td><td class="lf-sign"> </td><td>                copy_definition: None,</td></tr>
-</tbody></table></div></div>
-
-<div class="lf-codeblock" data-path="managym/src/flow/proposed_event.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/proposed_event.rs:3175-3186</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -3155,7 +3175,13 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3155" data-line="3175"><td class="lf-ln lf-ln-old">3155</td><td class="lf-ln lf-ln-new">3175</td><td class="lf-sign"> </td><td>    /// Automatic and player-chosen replacements consume their identity together</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3156" data-line="3176"><td class="lf-ln lf-ln-old">3156</td><td class="lf-ln lf-ln-new">3176</td><td class="lf-sign"> </td><td>    /// with the transformation, so neither path can offer it a second time.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3157" data-line="3177"><td class="lf-ln lf-ln-old">3157</td><td class="lf-ln lf-ln-new">3177</td><td class="lf-sign"> </td><td>    fn apply_replacement(&amp;mut self, pending: &amp;mut PendingEvent, candidate: &amp;ReplacementCandidate) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3178"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3178</td><td class="lf-sign">+</td><td>        let identity = candidate.identity;</td></tr>
-<tr class="lf-add lf-code-row" data-line="3179"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3179</td><td class="lf-sign">+</td><td>        if candidate.printed &amp;&amp; self.ability_coverage.is_some() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3180"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3180</td><td class="lf-sign">+</td><td>            if let Some(key) = self.coverage_replacement(identity) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3181"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3181</td><td class="lf-sign">+</td><td>                self.coverage_sink().count(key).applied += 1;</td></tr>
-<tr class="lf-add lf-code-row" data-line="3182"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3182</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="3183"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3183</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="3184"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3184</td><td class="lf-sign">+</td><td>        pending.applied.push(identity);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3159" data-line="3185"><td class="lf-ln lf-ln-old">3159</td><td class="lf-ln lf-ln-new">3185</td><td class="lf-sign"> </td><td>        if let ReplacementEffect::EntersAsCopy {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3160" data-line="3186"><td class="lf-ln lf-ln-old">3160</td><td class="lf-ln lf-ln-new">3186</td><td class="lf-sign"> </td><td>            on: EntryCopyScope::OtherYouControl(_),</td></tr>
-</tbody></table></div></div>
-
-<p><strong>Shared layer scans &amp; CI gate.</strong> Three one-to-five-line edits share layer evaluation across immutable battlefield scans (<a href="managym/src/flow/tick.rs">tick.rs</a>, <a href="managym/src/flow/combat_actions.rs">combat_actions.rs</a>, <a href="managym/src/agent/observation.rs">observation.rs</a>), and <a href=".github/workflows/ci.yml">ci.yml</a> runs <code>coverage --sets jou</code> inside <em>Semantic Kernel Conformance</em> and always uploads the report and receipts:</p>
-
-<div class="lf-codeblock" data-path="managym/src/flow/tick.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/tick.rs:443-453</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -443,11 +443,10 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="443" data-line="443"><td class="lf-ln lf-ln-old">443</td><td class="lf-ln lf-ln-new">443</td><td class="lf-sign"> </td><td>                // player puts a lore counter on each Saga they control.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="444" data-line="444"><td class="lf-ln lf-ln-old">444</td><td class="lf-ln lf-ln-new">444</td><td class="lf-sign"> </td><td>                let active = self.active_player();</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="445" data-line="445"><td class="lf-ln lf-ln-old">445</td><td class="lf-ln lf-ln-new">445</td><td class="lf-sign"> </td><td>                let events = self</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="446"><td class="lf-ln lf-ln-old">446</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    .battlefield_permanents(active)</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="447"><td class="lf-ln lf-ln-old">447</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    .into_iter()</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="448"><td class="lf-ln lf-ln-old">448</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    .filter(|&amp;id| self.characteristics(id).final_chapter().is_some())</td></tr>
-<tr class="lf-add lf-code-row" data-line="446"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">446</td><td class="lf-sign">+</td><td>                    .layer_views(self.iter_battlefield_permanents(active))</td></tr>
-<tr class="lf-add lf-code-row" data-line="447"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">447</td><td class="lf-sign">+</td><td>                    .filter(|(_, view)| view.final_chapter().is_some())</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="449" data-line="448"><td class="lf-ln lf-ln-old">449</td><td class="lf-ln lf-ln-new">448</td><td class="lf-sign"> </td><td>                    .map(</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="450"><td class="lf-ln lf-ln-old">450</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        |id| crate::flow::proposed_event::ProposedEvent::CounterChange {</td></tr>
-<tr class="lf-add lf-code-row" data-line="449"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">449</td><td class="lf-sign">+</td><td>                        |(id, _)| crate::flow::proposed_event::ProposedEvent::CounterChange {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="451" data-line="450"><td class="lf-ln lf-ln-old">451</td><td class="lf-ln lf-ln-new">450</td><td class="lf-sign"> </td><td>                            provenance: crate::flow::proposed_event::CounterProvenance::new(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="452" data-line="451"><td class="lf-ln lf-ln-old">452</td><td class="lf-ln lf-ln-new">451</td><td class="lf-sign"> </td><td>                                crate::flow::proposed_event::EventCause::TurnAction,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="453" data-line="452"><td class="lf-ln lf-ln-old">453</td><td class="lf-ln lf-ln-new">452</td><td class="lf-sign"> </td><td>                            ),</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/src/flow/combat_actions.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/combat_actions.rs:907-912</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -906,6 +906,7 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="907" data-line="907"><td class="lf-ln lf-ln-old">907</td><td class="lf-ln lf-ln-new">907</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="908" data-line="908"><td class="lf-ln lf-ln-old">908</td><td class="lf-ln lf-ln-new">908</td><td class="lf-sign"> </td><td>    pub(crate) fn eligible_attackers(&amp;self, player: PlayerId) -&gt; Vec&lt;PermanentId&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="909"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">909</td><td class="lf-sign">+</td><td>        let _scan = self.board_scan();</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="909" data-line="910"><td class="lf-ln lf-ln-old">909</td><td class="lf-ln lf-ln-new">910</td><td class="lf-sign"> </td><td>        self.iter_battlefield_permanents(player)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="910" data-line="911"><td class="lf-ln lf-ln-old">910</td><td class="lf-ln lf-ln-new">911</td><td class="lf-sign"> </td><td>            .filter(|&amp;permanent_id| self.permanent_can_attack(permanent_id))</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="911" data-line="912"><td class="lf-ln lf-ln-old">911</td><td class="lf-ln lf-ln-new">912</td><td class="lf-sign"> </td><td>            .collect()</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/src/agent/observation.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/observation.rs:1747-1754</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1747,6 +1747,7 @@ impl Observation {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1747" data-line="1747"><td class="lf-ln lf-ln-old">1747</td><td class="lf-ln lf-ln-new">1747</td><td class="lf-sign"> </td><td>        let ids = sides</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1748" data-line="1748"><td class="lf-ln lf-ln-old">1748</td><td class="lf-ln lf-ln-new">1748</td><td class="lf-sign"> </td><td>            .into_iter()</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1749" data-line="1749"><td class="lf-ln lf-ln-old">1749</td><td class="lf-ln lf-ln-new">1749</td><td class="lf-sign"> </td><td>            .flat_map(|player| game.iter_battlefield_including_phased_out(player));</td></tr>
-<tr class="lf-add lf-code-row" data-line="1750"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1750</td><td class="lf-sign">+</td><td>        let _scan = game.board_scan();</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1750" data-line="1751"><td class="lf-ln lf-ln-old">1750</td><td class="lf-ln lf-ln-new">1751</td><td class="lf-sign"> </td><td>        for (perm_id, characteristics) in game.characteristics_many(ids) {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1751" data-line="1752"><td class="lf-ln lf-ln-old">1751</td><td class="lf-ln lf-ln-new">1752</td><td class="lf-sign"> </td><td>            let permanent = game.state.permanents[perm_id].as_ref().unwrap();</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1752" data-line="1753"><td class="lf-ln lf-ln-old">1752</td><td class="lf-ln lf-ln-new">1753</td><td class="lf-sign"> </td><td>            self.add_permanent(game, perm_id, permanent, &amp;characteristics, viewer);</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path=".github/workflows/ci.yml"><div class="lf-codeblock-header"><span class="lf-codeblock-path">.github/workflows/ci.yml:258-276</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -256,6 +256,23 @@ jobs:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="258" data-line="258"><td class="lf-ln lf-ln-old">258</td><td class="lf-ln lf-ln-new">258</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="259"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">259</td><td class="lf-sign">+</td><td>      - name: Run bounded ability coverage on Journey into Nyx cards</td></tr>
-<tr class="lf-add lf-code-row" data-line="260"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">260</td><td class="lf-sign">+</td><td>        run: |</td></tr>
-<tr class="lf-add lf-code-row" data-line="261"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">261</td><td class="lf-sign">+</td><td>          cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \</td></tr>
-<tr class="lf-add lf-code-row" data-line="262"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">262</td><td class="lf-sign">+</td><td>            coverage --sets jou --seed 24301 --max-commands 128 \</td></tr>
-<tr class="lf-add lf-code-row" data-line="263"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">263</td><td class="lf-sign">+</td><td>            --report target/semantic-conformance/ability-coverage.json \</td></tr>
-<tr class="lf-add lf-code-row" data-line="264"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">264</td><td class="lf-sign">+</td><td>            --failure-dir target/semantic-conformance/coverage-failures</td></tr>
-<tr class="lf-add lf-code-row" data-line="265"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">265</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="266"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">266</td><td class="lf-sign">+</td><td>      - name: Preserve ability coverage report and replay seeds</td></tr>
-<tr class="lf-add lf-code-row" data-line="267"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">267</td><td class="lf-sign">+</td><td>        if: always()</td></tr>
-<tr class="lf-add lf-code-row" data-line="268"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">268</td><td class="lf-sign">+</td><td>        uses: actions/upload-artifact@v4</td></tr>
-<tr class="lf-add lf-code-row" data-line="269"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">269</td><td class="lf-sign">+</td><td>        with:</td></tr>
-<tr class="lf-add lf-code-row" data-line="270"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">270</td><td class="lf-sign">+</td><td>          name: semantic-conformance-ability-coverage</td></tr>
-<tr class="lf-add lf-code-row" data-line="271"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">271</td><td class="lf-sign">+</td><td>          path: |</td></tr>
-<tr class="lf-add lf-code-row" data-line="272"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">272</td><td class="lf-sign">+</td><td>            target/semantic-conformance/ability-coverage.json</td></tr>
-<tr class="lf-add lf-code-row" data-line="273"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">273</td><td class="lf-sign">+</td><td>            target/semantic-conformance/coverage-failures/*.json</td></tr>
-<tr class="lf-add lf-code-row" data-line="274"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">274</td><td class="lf-sign">+</td><td>          if-no-files-found: ignore</td></tr>
-<tr class="lf-add lf-code-row" data-line="275"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">275</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="259" data-line="276"><td class="lf-ln lf-ln-old">259</td><td class="lf-ln lf-ln-new">276</td><td class="lf-sign"> </td><td>  frontend:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="260" data-line="277"><td class="lf-ln lf-ln-old">260</td><td class="lf-ln lf-ln-new">277</td><td class="lf-sign"> </td><td>    name: Academy UI</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="261" data-line="278"><td class="lf-ln lf-ln-old">261</td><td class="lf-ln lf-ln-new">278</td><td class="lf-sign"> </td><td>    needs: [changes]</td></tr>
-</tbody></table></div></div>
-
-<h2>3. Key data structures and APIs</h2>
+<h2>Trade-offs &amp; security</h2>
 
 <ul>
-  <li><strong>Coverage report JSON (<code>schema_version: 2</code>, <a href="managym/src/conformance/coverage.rs">coverage.rs</a>):</strong>
-    <ul>
-      <li>Top-level fields: <code>schema_version</code> (<code>2</code>), <code>content_digest</code>, <code>seed</code>, <code>max_commands</code>, <code>case_timeout_ms</code>, <code>cases</code>, <code>commands</code>, <code>elapsed_ms</code>, optional <code>stopped_at</code> (catalog key on timeout), <code>not_run</code> (remaining front-face catalog keys), <code>totals</code> (<code>Map&lt;AbilityKind, Map&lt;Status, usize&gt;&gt;</code>), <code>cards</code> (<code>Vec&lt;CardRow&gt;</code>), <code>never_reached_by_kind</code> and <code>stacked_never_resolved_by_kind</code> (<code>Vec&lt;(AbilityKind, { count, sample_cards })&gt;</code> — array length is number of <em>kinds</em>; row counts live in <code>totals</code>), and <code>failures</code> (<code>Vec&lt;{ error, receipt }&gt;</code>).</li>
-      <li>Per-card row: <code>{ definition, face: "front"|"back"|"meld", name, abilities: [{ kind, printed_index, counts?: { stacked, resolved, applied }, status }] }</code>. Status values: <code>resolved</code>, <code>stacked_never_resolved</code>, <code>never_reached</code>, <code>applied</code>, <code>never_applied</code>, <code>listed</code> (omits <code>counts</code>).</li>
-    </ul>
-  </li>
-  <li><strong><code>FailureReceipt</code> JSON (<code>schema_version: 3</code>, <a href="managym/src/conformance/bounded.rs">bounded.rs</a>):</strong>
-    <ul>
-      <li>Replaces <code>orientation</code> with flattened <code>Case { start: Start { decks: Vec&lt;PlayerConfig&gt;, edits: Vec&lt;GameStateEdit&gt; }, game_seed, choice_seed, max_commands, case_timeout_ms, reference: Option&lt;String&gt; }</code> alongside <code>contract_id</code>, <code>content_digest</code>, <code>optimized</code>, <code>failing_step</code>, <code>action_tape</code>, <code>last_matching_checkpoint</code>, and <code>error</code>. Empty <code>start.edits</code> marks an ordinary turn-1 start.</li>
-    </ul>
-  </li>
-  <li><strong><code>AbilityRating</code> &amp; <code>StaticAbility::coverage_rating()</code> (<a href="managym/state/src/card.rs">managym/state/src/card.rs</a>):</strong> classifies each printed static as <code>Application</code> (<code>EntersTapped</code>, <code>Protection</code>), <code>Resolution</code> (granting statics, <code>Ward</code>, <code>Vanishing</code>, <code>SetsLandType</code>, etc.), or <code>Listed</code>.</li>
-  <li><strong><code>AbilityCoverageSink</code> &amp; <code>AbilityKey(CardDefId, AbilityKind, usize)</code> (<a href="managym/src/flow/ability_coverage.rs">ability_coverage.rs</a>):</strong> crate-internal sink stored as <code>Option&lt;Box&lt;AbilityCoverageSink&gt;&gt;</code> on <code>Game</code>, holding <code>counts</code> plus side tables for in-flight stack abilities, spells, and mana production.</li>
-  <li><strong><code>GameStateEdit::MoveCard { player, name, zone, to: CardDestination }</code> (<a href="managym/src/flow/state_edit.rs">state_edit.rs</a>):</strong> additive native-only variant (<code>CardDestination::Hand | Graveyard</code>). Not added to <code>managym/__init__.pyi</code>; <code>PyGameStateEdit::__repr__</code> serializes it via JSON if inspected. <code>scripts/public_api.py check</code> passes unchanged.</li>
-  <li><strong>CLI (<a href="managym/src/bin/semantic_conformance.rs">semantic_conformance.rs</a>):</strong> adds <code>coverage (--sets all|&lt;csv&gt; | --cards &lt;set.slug,...&gt;) --seed &lt;n&gt; --max-commands &lt;n&gt; --report &lt;file&gt; --failure-dir &lt;dir&gt; [--case-timeout-ms &lt;n&gt;]</code> and <code>--help</code>/<code>-h</code>/<code>help</code> across all subcommands.</li>
+  <li><strong>Settled default — frozen count per source vs latched doubler list:</strong> Storing <code>Option&lt;usize&gt;</code> on <code>TriggerSourceSnapshot</code> reuses the sole <code>additional_trigger_times</code> evaluator while the pre-batch board is intact, avoiding duplicated <code>StaticScope</code> and <code>condition_holds</code> logic. Forge and Phase latch the doubler objects instead so event-filtered doublers can match at firing time. Because <code>additional_triggers</code> is crate-private and <code>#[serde(skip)]</code>, switching later when the first event-filtered card arrives breaks nothing.</li>
+  <li><strong>Intentional behavior cleanup — deleting <code>attached_permanent_or_departed</code> and the <code>lki.permanent</code> fallback:</strong> Concept review reversed kickoff's choice to keep those fallbacks. Auditing every caller of <code>matches_static_scope</code> (<code>statics.rs</code>, <code>triggers.rs</code>, <code>combat_actions.rs</code>) confirms no other path passes a departed permanent; all gameplay departures commit via <code>commit_event_batch</code>, and both <em>Wizard's Staff</em> witnesses pass through the frozen count. Unit fixtures calling raw <code>move_object</code> outside a batch must now source snapshots from <code>snapshot_trigger_sources()</code> first; <code>retained_departure_predicate_uses_departing_copy_after_reentry</code> in <code>managym/src/flow/target_authority_tests.rs</code> was updated accordingly and now expects <code>2</code> (the departing copy itself is a doubler, matching the <em>Drivnod, Carnage Dominus</em> ruling).</li>
+  <li><strong>Security:</strong> Pure deterministic rules logic inside <code>managym/src/flow/</code>. No auth, secrets, network, persistence, or untrusted input boundary changes; <code>lf security-review</code> is not needed.</li>
 </ul>
 
-<h2>4. Trade-offs and invariants going forward</h2>
-
-<p><strong>Choices made headless (plan choices 1&ndash;18, adopting concept-review recommendations):</strong></p>
-<ul>
-  <li><strong>Counting model (choices 1&ndash;3, 12):</strong> two counts (<code>stacked</code>, <code>resolved</code>) plus <code>applied</code> for replacements/prevention instead of a seven-outcome taxonomy; granted abilities and ward/vanishing triggers count on the grantor's printed static slot (lowering the headline rate slightly because unused grants read <code>never_reached</code>).</li>
-  <li><strong>Receipt &amp; timeout design (choices 4&ndash;5, 7, 13&ndash;14):</strong> one unified <code>FailureReceipt</code> v3 (older un-frozen v2 receipts in CI artifacts no longer parse; frozen <code>ReplayCase</code> traces are untouched); error-string deduplication keeping the shortest tape (no delta minimizer); process CPU time via <code>libc</code> on Unix with a 30 s default shared by <code>fuzz</code> and <code>coverage</code> (accepted gap: a thread blocked on a lock/I/O with zero CPU never fires the CPU watchdog, backstopped by CI's job timeout); a timeout ends the sweep after saving a partial report + <code>not_run</code> rather than spawning a child process per case.</li>
-  <li><strong>CLI, scope &amp; API boundaries (choices 6, 8&ndash;11, 17&ndash;18):</strong> subcommand named <code>coverage</code>; <code>--cards &lt;csv&gt;</code> takes catalog keys (<code>&lt;set&gt;.&lt;slug&gt;</code>) rather than printed names (avoids comma ambiguity); FNV-1a key seeding makes every card's row identical across scopes; CI gates on failures only on <code>--sets jou</code> (no resolution-rate floor yet); <code>GameStateEdit::MoveCard</code> stays native-only off <code>__init__.pyi</code>; top-level rankings are named <code>*_by_kind</code> (schema 2) and stopped runs print the <code>coverage:</code> summary; shipping with <code>MTG-765</code> open.</li>
-  <li><strong>Attribution implementation (choice 16):</strong> keeps key recovery in <code>ability_coverage.rs</code> + <code>layers.rs::coverage_static_source</code> instead of carrying printed slots on hot layer types, guarded by the loud row check.</li>
-</ul>
-
-<p><strong>Invariants that must continue to hold:</strong></p>
-<ul>
-  <li><code>Game.ability_coverage</code> stays <code>None</code> by default, on <code>Game::clone</code>, and on <code>GameSnapshot</code> restore, and never enters <code>MATCH_STATE_HASH</code> or observations; <code>size_of::&lt;Game&gt;() &lt;= 5248</code> holds.</li>
-  <li>Every in-scope count must map to a rated printed row (<code>card_row</code> fails loudly otherwise); rules-supplied replacements must construct via <code>ReplacementCandidate::rule</code> or <code>::effect_replacement</code> (<code>printed: false</code>), and every <code>printed_static</code> candidate must have <code>AbilityRating::Application</code>.</li>
-  <li>Each card's coverage case depends only on <code>(seed, card_seed_key(key), max_commands)</code>, never on catalog position or selected scope (note: the two keyless <code>MeldResult</code> definitions only appear in <code>--sets all</code>, not in <code>--cards &lt;not_run&gt;</code> resumes).</li>
-  <li><strong>Security surface:</strong> none — offline CLI and debug test harness with no auth, credentials, network, untrusted input, or deployment changes. <code>lf security-review</code> is not needed.</li>
-</ul>
-
-<h2>5. Findings (outside this PR)</h2>
+<h2>Outside findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Land mana abilities are structurally unreachable from start_for (33/38 mana rows)</span>
-    <span class="lf-decision-rec">Recommended: File Task</span>
+    <span class="lf-decision-title">1. Frozen count has no event filter for event-specific doublers</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Filed headless as local Task <code>2b74ce</code> in <code>engine</code></strong> (sync to Linear with <code>lf task sync 2b74ce</code>). QA found that every land's mana ability &mdash; basics, Guildgates, Temples, and TLA utility lands, including both <code>never_reached</code> rows in CI's <code>--sets jou</code> gate (<em>Temple of Epiphany</em>, <em>Temple of Malady</em>) &mdash; reads <code>never_reached</code>. A throwaway unit test pairing <em>Temple of Malady</em> with <em>Duress</em> proved counting works (<code>stacked: 1, resolved: 1</code>). The cause is <code>start_for</code>: the hero's deck is all basics and the graveyard cards are uncastable, so when the card under test is a land nothing in its own game ever spends mana (and counts from other games are dropped for scope stability). Fixing <code>start_for</code> changes every card's start state and shifts the Pass 6 headline (1,421/2,327), so it belongs in its own Task rather than an inline ship-review edit.</p>
+  <p>Cards like <em>Teysa Karlov</em>, <em>Drivnod, Carnage Dominus</em>, and <em>Gandalf the White</em> double only specific trigger events. None of the three catalog doublers (<em>Wizard's Staff</em>, <em>Katara, the Fearless</em>, <em>Bifur, Melodic Rider</em>) filters by event. Replacing crate-private, unserialized <code>additional_triggers: Option&lt;usize&gt;</code> with latched doublers belongs with the first event-filtered card, not a speculative Task now.</p>
 </div>
-  <div data-choice="f1" data-label="Land mana abilities are structurally unreachable from start_for (33/38 mana rows)">
+  <div data-choice="f1" data-label="1. Frozen count has no event filter for event-specific doublers">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1325,13 +1072,13 @@ Artifact semantic-conformance-ability-coverage has been successfully uploaded! F
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Krenko, Mob Boss exceeds the 30 s debug CPU budget on large Goblin boards</span>
-    <span class="lf-decision-rec">Recommended: File Task</span>
+    <span class="lf-decision-title">2. Eager pre-batch counting on boards that hold a doubler</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Already tracked as <a href="loopflow://manabot/task/MTG-765">MTG-765</a> in <code>engine</code></strong> (unstarted). Confirmed by the Unix process-CPU watchdog at step 125 and reproduced on replay at step 123 (<code>30031.39 ms CPU</code>) declining attacker 805. Earlier sampling pointed at repeated debug layer validation in <code>check_triggers_for_event</code>. Until MTG-765 lands, a full <code>--sets all</code> sweep takes two commands (stop at Krenko, then resume <code>not_run</code>); CI's <code>--sets jou</code> gate is unaffected.</p>
+  <p>When a doubler is on the battlefield, every departure batch counts extra occurrences for every look-back source whether or not a trigger fires. Boards without a doubler skip the scan via <code>StaticKinds.trigger_doubler</code>, and Engine Budget decks carry no doubler. Measure only if a training recipe plays <em>Katara, the Fearless</em> and shows batch-snapshot overhead.</p>
 </div>
-  <div data-choice="f2" data-label="Krenko, Mob Boss exceeds the 30 s debug CPU budget on large Goblin boards">
+  <div data-choice="f2" data-label="2. Eager pre-batch counting on boards that hold a doubler">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1341,13 +1088,13 @@ Artifact semantic-conformance-ability-coverage has been successfully uploaded! F
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Pre-existing semantic_conformance check --root drift against stale evidence.json</span>
+    <span class="lf-decision-title">3. Simultaneous lethal combat damage and mixed graveyard/battlefield batch lack standalone tests</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Already tracked by <a href="loopflow://manabot/task/MTG-753">MTG-753</a> in <code>engine</code></strong> (<em>Retire broken public-commitment verifier and keep one current receipt per conformance corpus</em>). <code>check --root conformance/semantic-kernel-w17-v6</code> compares against historical <code>evidence.json</code> while <code>tests/semantic_conformance_tests.rs</code> pins <code>evidence-cant-block-static.json</code>. Fixed the stale filename in <a href=".lf/qa/semantic-conformance.md">semantic-conformance.md</a> inline (<code>1d149cc4ed</code>); no new Task needed.</p>
+  <p>Both scenarios commit through the same <code>commit_event_batch</code> &rarr; <code>snapshot_lookback_sources</code> path already verified by the wipe, sacrifice, and graveyard-reanimation tests in <code>managym/tests/rules/cr_603_trigger_examples.rs</code> and <code>managym/cards/tests/cards/hob.rs</code>. No separate branch exists to diverge.</p>
 </div>
-  <div data-choice="f3" data-label="Pre-existing semantic_conformance check --root drift against stale evidence.json">
+  <div data-choice="f3" data-label="3. Simultaneous lethal combat damage and mixed graveyard/battlefield batch lack standalone tests">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1357,81 +1104,20 @@ Artifact semantic-conformance-ability-coverage has been successfully uploaded! F
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Carry printed-slot provenance on effective activated abilities and statics</span>
+    <span class="lf-decision-title">4. Python QA did not equip Wizard&#39;s Staff, trigger Bifur, or open Academy UI</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p>Plan choice 16 / Pass 5 review Q3. Storing the printed slot directly on effective activated abilities and statics would delete the five side tables in <code>AbilityCoverageSink</code>, <code>layers.rs::coverage_static_source</code>, <code>printed_trigger_key</code>'s reverse-count heuristic for ward/vanishing, and three carried <code>printed_index</code> fields. Dropped for now because the loud row check in <code>card_row</code> already catches attribution drift immediately, whereas modifying hot layer types risks <em>Engine Budget</em> for a diagnostic-only benefit.</p>
-  <button data-lf='{"kind":"task.create","directory":"/Users/jack/src/manabot.mtg-605-measure-which-card","request_id":"__LF_REQUEST_ID__","title":"Carry printed-slot provenance on effective activated abilities and statics","request":null,"wave":"engine","parent":null,"graph":null,"session":null,"run":false}'>File Task in engine</button>
+  <p><em>Wizard's Staff</em> is covered by both Rust witnesses in <code>hob.rs</code>, <em>Bifur, Melodic Rider</em>'s pre-batch condition check is covered by <code>cr_603_10a_doubler_condition_is_read_before_the_batch</code>, and Academy UI labels and protocol schemas are untouched.</p>
 </div>
-  <div data-choice="f4" data-label="Carry printed-slot provenance on effective activated abilities and statics">
+  <div data-choice="f4" data-label="4. Python QA did not equip Wizard&#39;s Staff, trigger Bifur, or open Academy UI">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f5">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Operator ergonomics: in-tool --seeds union, tracked per-set never-resolved report, and delta minimization</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
-  </div>
-  <div class="lf-decision-body">
-  <p>Three deferred operator conveniences from <code>plan.md</code>: (1) multi-seed union in-tool so <code>never_reached</code> is not one 128-command game's verdict, (2) a checked-in per-set never-resolved ledger for the card-coverage operator, and (3) receipt delta minimization. Dropped until real usage asks for them: key seeding already enables a shell loop + <code>jq</code> union, CI uploads the <code>jou</code> report artifact, and the full catalog surfaced only one failure (Krenko).</p>
-  <button data-lf='{"kind":"task.create","directory":"/Users/jack/src/manabot.mtg-605-measure-which-card","request_id":"__LF_REQUEST_ID__","title":"Add multi-seed union and receipt minimization to semantic_conformance coverage","request":null,"wave":"engine","parent":null,"graph":null,"session":null,"run":false}'>File Task in engine</button>
-</div>
-  <div data-choice="f5" data-label="Operator ergonomics: in-tool --seeds union, tracked per-set never-resolved report, and delta minimization">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f6">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Minor deferred hygiene items</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
-  </div>
-  <div class="lf-decision-body">
-  <p>Six small items intentionally left alone: (1) reusing <code>--failure-dir</code> keeps older receipt files alongside a clean report (documented in <a href=".lf/qa/semantic-conformance.md">semantic-conformance.md</a>; the report's <code>failures</code> list is authoritative and CI uses fresh runners); (2) <code>CoverageSummary</code> repeats six numbers already in <code>totals</code> (now used by both completed and stopped CLI summaries); (3) <code>coverage_rating</code> defaults unknown statics to <code>Listed</code> (guarded by <code>printed_static</code>'s <code>debug_assert_eq!</code>); (4) <code>--resume report.json</code> (obviated once MTG-765 lands); (5) tape-driven replay for non-timeout receipts (pre-action setup failures have no tape entry); (6) Tier 2 set-pool starts and <code>SeekDeclineAndCounter</code> (replaced by <code>Orientation</code> and the two-count model).</p>
-</div>
-  <div data-choice="f6" data-label="Minor deferred hygiene items">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<h2>6. Questions</h2>
-
-<div data-choice="q1" data-label="1. Ship with Krenko (MTG-765) open">
-  <p><strong>1.</strong> Full-catalog <code>--sets all</code> stops at <code>m13.krenko_mob_boss</code> (confirmed 30 s debug CPU timeout, tracked in <a href="loopflow://manabot/task/MTG-765">MTG-765</a>) and finishes cleanly via <code>not_run</code> resume; CI's <code>--sets jou</code> gate passes. Ship PR #779 now with MTG-765 open?</p>
-  <button data-value="a">a. Ship now with MTG-765 open &mdash; Krenko is a real replayable engine bug this Task set out to surface, and CI passes (headless default)</button>
-  <button data-value="b">b. Hold PR #779 until MTG-765 lands so one single <code>--sets all</code> run completes end-to-end</button>
-</div>
-
-<div data-choice="q2" data-label="2. Land mana start gap (2b74ce)">
-  <p><strong>2.</strong> Every land's mana ability reads <code>never_reached</code> because <code>start_for</code> gives the hero no castable spell in a land's own game (33/38 <code>mana</code> rows; filed as local Task <code>2b74ce</code> in <code>engine</code>). Keep that as a follow-up Task or pull it into PR #779?</p>
-  <button data-value="a">a. Keep as follow-up Task <code>2b74ce</code> (sync with <code>lf task sync 2b74ce</code>) and ship the verified Pass 6 baseline now (headless default)</button>
-  <button data-value="b">b. Fix <code>start_for</code> in this PR before merge (changes every card's start state and requires a ~30 min full-catalog re-baseline)</button>
-</div>
-
-<div data-choice="q3" data-label="3. CLI subcommand name and --cards format">
-  <p><strong>3.</strong> The CLI ships as <code>semantic_conformance coverage</code> with <code>--cards &lt;set.slug,...&gt;</code> (plan choices 6 &amp; 9). Lock these names now before external scripts and CI rely on them?</p>
-  <button data-value="a">a. Keep <code>coverage</code> and comma-separated catalog keys <code>--cards &lt;set.slug,...&gt;</code> (unambiguous for card names with commas; headless default)</button>
-  <button data-value="b">b. Rename the subcommand or switch to repeatable <code>--card &lt;name&gt;</code> accepting printed card names before merging</button>
-</div>
-
-<div data-choice="q4" data-label="4. Report rankings and GameStateEdit::MoveCard visibility">
-  <p><strong>4.</strong> Report schema 2 keeps top-level <code>never_reached_by_kind</code> and <code>stacked_never_resolved_by_kind</code>, and <code>GameStateEdit::MoveCard</code> stays native-only off <code>managym/__init__.pyi</code> (plan choices 11 &amp; 17). Keep both defaults?</p>
-  <button data-value="a">a. Keep both <code>*_by_kind</code> rankings (surfaces stacked-only engine suspects without <code>jq</code>) and keep <code>MoveCard</code> native-only (no public API surface change; headless default)</button>
-  <button data-value="b">b. Delete the two top-level ranking arrays (use <code>totals</code> + <code>cards</code>) or publish <code>GameStateEdit.move_card</code> in Python before merging</button>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-605"},"directory":"/Users/jack/src/manabot.mtg-605-measure-which-card","base":"5feea24c6922e0bf08f42810657687bc0fe1b7c0","head":"1d149cc4ed","path":".lf/scratch/ship-review.html","build_id":"332be73ab3928144","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-766"},"directory":"/Users/jack/src/manabot.mtg-766-keep-trigger-doublers","base":"6dacc9ef703f710cb16b8bd4d7e81c3aed2246ec","head":"3c5dca30d2","path":".lf/scratch/ship-review.html","build_id":"e21c2f352a4fcfaf","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
