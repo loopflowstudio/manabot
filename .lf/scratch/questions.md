@@ -1272,3 +1272,18 @@ sequences.
 
 Keep the MTG-652 plan and concept review at their active scratch paths.
 The MTG-660 plan and HOB 3 concept review remain in `467329fd19`.
+
+## MTG-652 implementation choices
+
+- Capture effect-created block triggers at the mutation. `process_game_events`
+  records predicate matches and counterpart controllers while the event is
+  current. Priority setup retains stack placement and target choices.
+- Keep `create_token_blocking` as the single new public entry helper. Use
+  `PermanentId` at the method boundary and resolve it to an exact `ObjectId`
+  in the pending `ZoneEntry`. Engine unit tests use the private batch path for
+  cards and multiple tokens. Validate entering pairs on the completed batch
+  after control refresh so simultaneous departures have the same outcome in
+  either proposal order.
+- Use the current CR 506.3e citation for defending-player restrictions on
+  entrants. The existing-creature verb keeps the planned live-defender scope.
+  Blockerless effects test whether a creature is still attacking and unblocked.

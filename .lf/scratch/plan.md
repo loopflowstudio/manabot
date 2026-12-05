@@ -36,16 +36,16 @@ pub struct BlockAssignment {
 
 The `BlocksAssigned` doc comment drops "nonempty list of blockers from one completed declaration". Boxing shrinks the variant (`size_of::<GameEvent>() <= 56`, `event.rs:344`). Emission is suppressed only when `became_blocked`, `blocked_by` and `newly_blocking` are all empty, so a blockerless block is never dropped.
 
-**CR 509.1g lives in one field.** `attacker_to_blockers` already says who blocks. The only fact it loses is a blocker whose attacker left combat, so `CombatState` gains `orphaned_blockers: Vec<PermanentId>` (skip-if-empty), written only by `remove_from_combat` when it deletes an attacker's row, and cleared of a blocker that itself leaves. It sits beside `attacker_removed`. `CombatState::is_blocking(id)` = in the map or orphaned, and every reader goes through it: `permanent_in_combat` (`statics.rs`), Scene's `blocking` flag, and the 509.3a check in the verb. `declare_blocker` gains no write. Native `PermanentData.blocking` stays the attacker id and is `None` for an orphan. `CanonicalCombat` hashes `orphaned_blockers` skip-if-empty, so `MATCH_STATE_HASH_VERSION` stays 42 and ordinary games' digests are unchanged.
+**CR 509.1g lives in one field.** `attacker_to_blockers` records assignments, including retained rows after normal departures. `CombatState::remove_from_combat` records surviving blockers whose last attacker row it deletes in `orphaned_blockers`. A blocker leaving combat clears its entry. `CombatState::is_blocking(id)` reads the map and orphan list for live creatures. `PermanentData.blocking` links to a surviving attacker when there is one. `CanonicalCombat` omits an empty orphan list from version 42 and includes it when populated.
 
 ### Producers
 
 1. **Completed declaration (`tick.rs` DeclareBlockers TBA):** the map is empty when the declaration starts, so completion still reads the whole map and only changes the payload: every declared attacker is in `became_blocked`, every pair in `blocked_by`, every distinct declared blocker in `newly_blocking`, `entered_blocking: false`. `on_step_start`, `can_block`, `eligible_blockers`, `declared_blocks`, `BlockersDeclared` and `record_public_blockers` are untouched.
-2. **`Game::make_creature_block(blocker, attacker) -> bool`** (`combat_actions.rs`): requires the declaration to be complete, `attacker` attacking, `blocker` a battlefield creature (tapped or not) controlled by `defending_player_of(attacker)` (CR 506.3d), and the pair not already formed. It emits `became_blocked` iff `!was_blocked`, the pair, and `newly_blocking` iff `!is_blocking(blocker)` before the write.
-3. **Entering blocking:** `ZoneEntry.blocked_attacker: Option<ObjectId>` beside `attack_target` (exact object, CR 400.7; kept only for battlefield entries). `install_permanent` checks CR 506.3a (creature) and 506.3d, then writes the map and `blocked`. `commit_batch` aggregates one `BlockAssignment` per simultaneous batch (`entered_blocking: true`, `newly_blocking: []`). One helper, `Game::create_token_blocking`, mirrors `create_token_attacking`. The batch and card-move cases are tested through existing `ZoneEntry`-taking paths; add `create_tokens_blocking` / `move_onto_battlefield_blocking` only if a test cannot reach `ZoneEntry` otherwise.
+2. **`Game::make_creature_block(blocker, attacker) -> bool`** (`combat_actions.rs`): requires a completed declaration, a live attacker, a battlefield creature controlled by its defender, and a new pair. It records the pair, the attacker's transition to blocked, and the blocker's transition to blocking.
+3. **Entering blocking:** `ZoneEntry.blocked_attacker: Option<ObjectId>` names an exact attacker (CR 400.7). After the batch installs entrants and refreshes control, it checks the entrants' types and controllers (CR 506.3a, 506.3e–f) and the attacker's current combat status. One `BlockAssignment` captures the simultaneous blocks (`entered_blocking: true`, `newly_blocking: []`). `Game::create_token_blocking` mirrors `create_token_attacking`. The batch and card-move tests use `ZoneEntry` directly.
 4. **`Game::make_attacker_blocked(attacker) -> bool`:** requires the declaration to be complete, the attacker attacking and not already blocked. It adds the attacker to `blocked` and emits `became_blocked: [attacker]` only.
 
-**Settling (open, decide in implement):** the declaration emits and lets the step settle. The verbs should do the same, emit-only, if the tests can settle after the call. Settling inside a verb could put triggers on the stack in the middle of a future card's effect. Keep `process_game_events` + `settle_event_boundary` inside the verbs only if a test shows emit-only loses CR 509.3f/603.2 characteristics.
+**Settling.** Effect verbs match event predicates and bind counterparts on the event board. Stack placement and targeting occur at pre-priority stabilization. The simultaneous batch uses its ordinary event boundary.
 
 ## Shared mechanisms
 
@@ -55,7 +55,7 @@ The `BlocksAssigned` doc comment drops "nonempty list of blockers from one compl
 ## Absent and error states
 
 - No combat, declaration not yet complete, attacker departed or not attacking (CR 400.7): verbs return `false`, entries enter non-blocking, and nothing is emitted.
-- Noncreature entering blocking (506.3a), wrong controller or departed planeswalker defender (506.3d, 506.4c): the permanent enters non-blocking with no trigger, and `make_creature_block` returns `false`.
+- A creature assigned as a blocker must have the attacker's live defender as its controller. A noncreature entry, wrong controller, or departed planeswalker permits entry without a block (CR 506.3a, 506.3e).
 - Pair already formed: `make_creature_block` returns `false`.
 - Blocker already blocking another attacker, orphan included: the block is added with `newly_blocking: []`. 509.3b/d fire, and 509.3c fires if the attacker was unblocked.
 - Attacker already blocked: `make_attacker_blocked` returns `false`. The other routes omit the attacker from `became_blocked` and still fire 509.3d (plus 509.3a–b except when entering blocking).
@@ -66,28 +66,60 @@ CR 509.3e/509.3g triggers. Multi-blocking declaration (702.19b). Pre-declaration
 
 ## Passes
 
-### Pass 1: payload, orphan field, four producers, directed witnesses (next)
+### Pass 1: implemented in `98dfbfa870`
 
-Deliver in one pass:
-- `BlockAssignment` + boxed variant, with `triggers.rs`, `interchangeable.rs` (`walk_event`, `walk_combat_state`, `walk_zone_entry`) and `observation.rs` updated.
-- `orphaned_blockers` + `is_blocking`, with `remove_from_combat`, `statics.rs`, `scene/mod.rs` and `hash.rs` updated.
-- Declaration payload in `tick.rs`, both verbs plus `defending_player_of`, `ZoneEntry.blocked_attacker` / `EventResult` arrival / `commit_batch`, `create_token_blocking`, and projections in `effect_execution.rs` (`"enters blocking"`) and `scene/replacements.rs`.
-- Directed tests in `managym/tests/rules/cr_509_blockers.rs`, one per route, each naming its scenario:
-  1. Effect-made block on an unblocked attacker fires all four forms with exact bindings. Repeating the pair is a no-op. An already-blocking or orphaned blocker suppresses 509.3a only. Noncreature or wrong-controller calls are no-ops.
-  2. Entering blocking: a single token, a simultaneous batch and a card move fire 509.3c once and 509.3d per blocker, never 509.3a–b. CR 506.3a/d rejections enter non-blocking.
-  3. Blockerless: 509.3c fires once and 509.3a/b/d do not. Unblocked damage is prevented (not with trample). `blocked` with no blocker shows in Observation, Scene and `experience`.
-  4. Already-blocked attacker, on every route: generic becomes-blocked does not re-fire, and by-a-creature fires per new blocker.
-  5. Binding: `ObjectSelector::Triggering`, `PlayerSelector::TriggeringPlayer` and `TargetSpec` + Triggering resolve on the bound counterpart and the chosen target.
-  6. Before the declaration completes, each route does nothing (one test).
-  7. Damage: a blocker added by an effect or by entering is assigned damage and deals damage (first-strike snapshot and assignment order traced).
-  8. Hash: an orphaned blocker changes the digest, and existing conformance digests stay unchanged.
-- Existing declaration tests (`cr_509_blockers`, `sth`, `vow`, `fra`, `c17`, `usg`, `decision_group`, `presentation_events`, `structured_offers`, `interchangeable`, `state_edit`) pass unchanged.
+One payload covers declaration, effect-made pairs, simultaneous card/token
+entry and blockerless blocks. Directed witnesses cover the four trigger forms,
+binding and targeting, deferred entry, orphaned blockers, damage, and the
+native board projections. Academy's `decision_surface_view` reads the same
+native fields. See the review checkpoint for the remaining damage and
+state-hash decisions.
 
-Checks, in the foreground: `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test-threads 2 --test rules cr_509_`, then `semantic_conformance_tests` and the card tests above; `cargo fmt --all --check`; `cargo check -p managym --features python`.
+### Review checkpoint
 
-### Pass 2: release check
+The many-to-many block relationship reaches damage assignment. A directed probe
+used the two attackers and Gray Ogre from `effect_block_fixture`, disabled the
+observer's abilities, declined the normal block, and called `make_creature_block`
+for both attackers before combat damage. Summing the Ogre's combat `DamageDealt`
+events gives **4**, against the CR 510.1d budget of **2**. The trigger occurrences
+are correct. `visit_combat_damage` visits each attacker row independently and
+assigns the blocker its entire power in each row. The current damage prompt also
+assumes the active player chooses. Before exposing this route through a card,
+realign the plan around one outgoing damage budget per combatant and a defending
+player decision for the blocker's split. Keep the trigger witnesses for both
+pairs. [Comprehensive Rules 510.1d](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.pdf)
+
+Ordinary battlefield departures retain their combat rows. Actual detachment
+via phasing, control change, or a state edit drops a row and needs the orphan
+field. Effect verbs check that the attacker is still live even when the row
+survives. Observation selects a surviving attacker if the blocker has both a
+retained dead-attacker row and a live assignment. The phased-out-attacker
+fixture isolates the added canonical hash field. Replay states with that field
+need a compatibility decision. The frozen `ur-vs-gw-5eed` trace passed on the
+final implementation run.
+
+### Pass 2: release check after realignment
 
 Run `concept-review` against the targets, then Engine Budget digests (`bench_steps`, `bench_search` identical) and `uv run python scripts/public_api.py check`.
+
+## Verification
+
+Pass base `723589102b32f3b0aa0accb0e4a061dbaf30169e` contained the plan, docs
+and sync. It supplied no implementation test result.
+
+From `managym/`, nextest filtered `rules_tests`, `semantic_conformance_tests`,
+and the engine library to `cr_509_blockers`,
+`simultaneous_token_and_card_entries_block`, `scene_shows_blockerless_attacker`,
+and `frozen_ur_vs_gw_5eed`. All 17 tests passed in 1.070 s after a 4m 58s
+debug build. `cargo fmt --manifest-path managym/Cargo.toml --all --check`
+and `git diff --check` passed. From `managym/`,
+`CARGO_BUILD_JOBS=2 uv run --no-sync --project .. cargo check --locked -p managym --features python`
+passed in 1m 27s.
+
+`uv run --no-sync python scripts/verify_plan.py run --base 723589102b32f3b0aa0accb0e4a061dbaf30169e`
+stopped at its environment check for `maturin` and `pytest`. The public API
+script requires `pydantic`. The full verifier, remaining card and corpus
+checks, and Engine Budget are deferred.
 
 ## Review targets
 
@@ -97,7 +129,8 @@ From concept review 1 (plan only). The next review checks:
 - Each effect route is a no-op before the blocker declaration completes, pinned by a test.
 - The entry field is `ZoneEntry.blocked_attacker`. `BlockAssignment.newly_blocking` is empty whenever `entered_blocking`, with a doc comment and a debug assert. The `BlocksAssigned` doc comment describes every route.
 - Of the speculative helpers, only `create_token_blocking` is public on `Game`, unless a test needs another.
-- Directed tests 1–8 above pass, and the existing declaration tests and digests are unchanged.
+- The directed tests and frozen trace pass. Review replay compatibility for
+  states where explicit removal populates `orphaned_blockers`.
 
 ## Deferred findings
 
@@ -108,10 +141,6 @@ From concept review 1 (plan only). The next review checks:
 
 - `docs/engine.md` (`### Block triggers and effect-added blockers` and updated `TriggerCondition::Blocks` / `BecomesBlocked` listing under `## Cards as programs`)
 - `managym/README.md` (`### Combat declaration and damage rules`)
-
-**Design details surfaced while writing docs (settle in implement):**
-- **`Game::create_token_blocking` attacker parameter type:** documented as `create_token_blocking(&mut self, key: &str, controller: PlayerId, attacker: PermanentId) -> Option<PermanentId>` to match `make_creature_block`, `make_attacker_blocked`, and `CombatState::attackers()`, converting the live attacker permanent to its `ObjectId` for `ZoneEntry.blocked_attacker` internally. Alternative: take `attacker: ObjectId` directly.
-- **`ZoneEntry` visibility for batched/card-move tests:** `ZoneEntry` is `pub(crate)` in `managym-engine`, so integration tests in `managym/tests/rules/cr_509_blockers.rs` cannot construct `ZoneEntry` directly. Either place the batched-token and card-move entering-blocking witnesses in `managym-engine` unit tests or add `pub` helpers (`create_tokens_blocking` / `move_onto_battlefield_blocking`) on `Game` and document them if made public.
 
 ## Done when
 
