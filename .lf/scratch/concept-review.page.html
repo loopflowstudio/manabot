@@ -1,188 +1,133 @@
-<h1>MTG-754 concept review: the external-engine scenario ledger, as built</h1>
+<h1>MTG-754 concept review: the scenario ledger after the review fixes</h1>
 
-<p><strong>Area taken.</strong> The rules-test suite under <code>managym/tests/rules/</code> with the whole change
-in it: the two ledgers that index it (<code>cr_examples.jsonl</code> and the new
-<code>external_scenarios.jsonl</code>), the shared guard, the 43 new rules tests, the scenario helpers they share,
-and the README section a contributor reads first. The use: one maintainer or a headless verification run on one
-checkout, no network at test time, who (a) mines a scenario from XMage, Forge or Phase, (b) later fixes a
-divergence, or (c) authors a mechanic and asks which waiting scenarios it unlocks. The Task's own commits touch
-only tests, the fixture and docs; no engine, state, schema or catalog code changed, so there is no new shared
-rules mechanism to compare against Phase, Forge and XMage.</p>
+<p><strong>Area taken.</strong> The rules-test suite under <code>managym/tests/rules/</code> with the whole branch
+in it: the two ledgers that index it (<code>cr_examples.jsonl</code>, and the new
+<code>external_scenarios.jsonl</code> with 83 tested and 9 waiting rows), the shared guard, the 43 new rules
+tests, the scenario helpers in <code>tests/support/</code>, and the README section a contributor reads first.
+The use: one maintainer or a headless verification run on one checkout, no network at test time, who (a) mines
+a scenario from XMage, Forge or Phase, (b) later fixes a divergence, or (c) authors a mechanic and asks which
+waiting scenarios it unlocks. The branch's own commits touch only tests, fixtures and docs, so there is no new
+shared rules mechanism to compare against Phase, Forge and XMage.</p>
 
-<p><strong>Verdict.</strong> The concepts line up. Every review target holds. What is left is small and all of
-one kind: places where the new ledger says the same thing as its neighbour in slightly different words. Two
-fixes for this work, both under twenty lines; the rest are notes.</p>
+<p><strong>Verdict.</strong> The concepts line up and the three review targets hold. Nothing to fix in this
+work. The diffs below are against <code>55b15221a8</code>, the last review, and show what closed its two
+findings.</p>
 
 <h2>Review targets</h2>
 
 <table>
-<thead><tr><th>Target</th><th>Met?</th><th>What I saw</th></tr></thead>
+<thead><tr><th>Target</th><th>Met?</th><th>What I saw at <code>5708818557</code></th></tr></thead>
 <tbody>
-<tr><td>Tests filed by rule; no row fields <code>mechanic</code>, <code>fail</code>, <code>task</code>,
-<code>why</code>, <code>repaired</code>; no <code>_REV</code> constants</td><td>Yes</td>
-<td>All 92 rows have exactly <code>engine, source_file, source_test, rule, summary, status</code> plus
-<code>test</code> or <code>needs</code> (<code>deny_unknown_fields</code> enforces it). New tests sit in
-<code>cr_NNN_*.rs</code>; four modules were added for sections that had none (303, 707, 716, 725). Pins are
-only the three README tree links.</td></tr>
-<tr><td>Both guards share one helper; neither repeats <code>rule_number</code>, <code>is_bug_reason</code> or
-<code>registered_modules</code></td><td>Yes</td>
-<td><code>ledger_guard.rs</code> owns all three plus <code>Status</code>; <code>cr_examples_ledger.rs</code>
-shrank to 52 lines and the new guard is 92.</td></tr>
-<tr><td>Deleting an <code>MTG-</code> ignore needs no ledger edit</td><td>Yes</td>
-<td><code>referenced_test</code> accepts a witness with or without a bug-reason ignore; the row never mentions
-it. Untested in practice: the mined scenarios found no divergence, so the suite has no <code>MTG-</code>
-ignore today.</td></tr>
-<tr><td>At least one row names a pre-existing test</td><td>Yes</td>
-<td>28 of the 71 distinct witnesses exist at the base revision (card tests in thirteen sets, plus older rules
-tests such as <code>cr_702_first_strike_kills_before_normal_damage</code>).</td></tr>
-<tr><td>Combat has 14–18 tested rows across two or more engines, and every <code>source_test</code> matches a
-method at the pinned file</td><td>Yes</td>
-<td>18 combat rows from all three engines. I fetched all 48 cited files at the pins and found every one of
-the 92 method names (<code>void name(</code> or <code>fn name(</code>).</td></tr>
+<tr><td>Phase rows at 509.3a and 509.3b use <code>multi-blocking</code>; the README query covers both fixtures;
+contributor rules say to reuse slugs</td><td>Yes</td>
+<td>The README's query, run as written, prints <code>"702.19b" "509.3a" "509.3b"</code>: one CR-ledger row and
+the two Phase rows. The rule "Reuse a <code>needs</code> slug from either ledger before adding a new one" sits
+between "read the target module" and "file new tests by rule".</td></tr>
+<tr><td>Abundance keeps <code>optional-draw-replacement</code> because only the optional form is missing</td>
+<td>Yes</td>
+<td><code>ReplacementEffect::DrawInstead</code> is in <code>state/src/card.rs</code> and used by one VOW and one
+HOB definition, both mandatory. The row's summary is about declining the replacement, which the engine cannot
+offer. The slug names the real gap.</td></tr>
+<tr><td>Priority setups in <code>support/game.rs</code>, flicker helper in <code>support/play.rs</code>;
+<code>rules/mod.rs</code> holds only module declarations</td><td>Yes</td>
+<td><code>rules/mod.rs</code> is 42 <code>mod</code> lines and nothing else. Twelve rules modules import the
+three helpers from support.</td></tr>
 </tbody>
 </table>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
-<thead><tr><th>What a person works with</th><th>What the code gives it</th><th>Lines up?</th><th>What is wrong</th></tr></thead>
+<thead><tr><th>What a person works with</th><th>What the code gives it</th><th>Lines up?</th><th>Remark</th></tr></thead>
 <tbody>
 <tr><td>A rules scenario: a position, some actions, the outcome the Comprehensive Rules require</td>
-<td>One <code>#[test]</code> in the <code>cr_NNN_*.rs</code> module of its rule, named
-<code>cr_&lt;rule&gt;_&lt;behavior&gt;</code></td><td>Yes</td>
-<td>CR 611 tests live in <code>cr_613_continuous_effects.rs</code> and CR 615 in
-<code>cr_614_replacement.rs</code>; the test name carries the real rule. Fine at this size (note A).</td></tr>
+<td>One <code>#[test]</code> in the <code>cr_NNN_*.rs</code> module of its rule, named for rule and
+behavior</td><td>Yes</td><td>—</td></tr>
 <tr><td>Where a scenario came from</td><td>Row key <code>(engine, source_file, source_test)</code>, nowhere
 else</td><td>Yes</td><td>—</td></tr>
-<tr><td>"This scenario is covered"</td><td><code>status: "tested"</code> + <code>test</code>, same enum as the
-CR ledger</td><td>Yes</td><td>Ten witnesses back more than one row. The largest, four Phase rows on one
-Adventure test, checks a four-case table that matches the four rows one for one.</td></tr>
-<tr><td>"managym gets this wrong; Task X will fix it"</td><td><code>#[ignore = "MTG-&lt;n&gt;: …"]</code> on the
-witness only</td><td>Yes</td><td>—</td></tr>
-<tr><td>"We want this scenario and can't run it yet"</td><td><code>status: "needs"</code> + slugs, the CR
-ledger's shape</td><td><strong>No</strong></td>
-<td>Same shape, different words. Two of the seven slugs name a mechanic the CR ledger already names
-differently, so "what does authoring X unlock" gives a partial answer. Finding 1.</td></tr>
-<tr><td>"Not applicable to this engine"</td><td>The shared <code>Status::OutOfScope</code>, which the external
-guard refuses with a panic</td><td>Yes, loosely</td><td>The external ledger's type admits a status its guard
-rejects. One line of code and one clear message; a second enum would cost more than it saves (note B).</td></tr>
-<tr><td>Setting up a constructed position</td><td><code>support/game.rs</code>
-(<code>five_color_setup</code> and friends) and now also three free functions at the foot of
-<code>rules/mod.rs</code></td><td><strong>No</strong></td>
-<td>One action, two homes. Finding 2.</td></tr>
+<tr><td>"This scenario is covered"</td><td><code>status: "tested"</code> + <code>test</code>, the CR ledger's
+enum</td><td>Yes</td><td>83 rows name 71 tests.</td></tr>
+<tr><td>"managym gets this wrong; a Task will fix it"</td><td><code>#[ignore = "MTG-&lt;n&gt;: …"]</code> on the
+witness only</td><td>Yes</td><td>No mined scenario diverged, so the suite has none today (note C).</td></tr>
+<tr><td>"We want this scenario and can't run it yet"</td><td><code>status: "needs"</code> + slugs, one
+vocabulary across both ledgers</td><td>Yes</td>
+<td>Was the one "no" last time. A mechanic the CR ledger already names now has that name here.</td></tr>
+<tr><td>"What does authoring this mechanic unlock?"</td><td>One <code>jq</code> query over both fixtures, in the
+README</td><td>Yes</td><td>—</td></tr>
+<tr><td>Setting up a constructed position</td><td><code>support/game.rs</code>: <code>five_color_setup</code>,
+<code>combat_priority_setup</code>, <code>response_priority_setup</code>,
+<code>five_color_unfunded_setup</code></td><td>Yes</td>
+<td>One home. The two new setups build on <code>five_color_setup</code> and each docstring says which priority
+windows it keeps open with trivial skipping on.</td></tr>
+<tr><td>Exile a creature and return it at once</td><td><code>support/play.rs::flicker_permanent</code></td>
+<td>Yes</td><td><code>support/cards.rs::blink_with_ascension</code> does the same through a named card's
+end-step trigger. Different timing, different callers; not a duplicate.</td></tr>
 <tr><td>The engine version that was read</td><td>Three tree links in the README</td><td>Yes</td><td>—</td></tr>
-<tr><td>Checking a ledger against the tests</td><td><code>ledger_guard.rs</code>, called by two thin
-guards</td><td>Yes</td><td>—</td></tr>
-<tr><td>Adopting it: "how do I add a scenario?"</td><td>README section
-<em>External-engine rules scenarios ledger</em>: schema, one example of each status, guard command, four
-contributor rules</td><td>Yes</td><td>The section reads top to bottom as the steps a person takes. It lacks
-the one query the <code>needs</code> column exists for; folded into finding 1.</td></tr>
+<tr><td>Checking a ledger against the tests</td><td><code>ledger_guard.rs</code>, called by two thin guards
+(52 and 92 lines)</td><td>Yes</td><td>—</td></tr>
+<tr><td>Adopting it: "how do I add a scenario?"</td><td>README section <em>External-engine rules scenarios
+ledger</em></td><td>Yes</td><td>Reads top to bottom as the steps a person takes: pins, guard command, row
+shape, the three queries, five contributor rules.</td></tr>
 </tbody>
 </table>
 
-<h2>The biggest mismatch: one missing mechanic, two names</h2>
-
-<p>The reason both ledgers share a <code>needs</code> vocabulary is the third use above: someone authors a
-mechanic and wants every scenario that was waiting on it. That only works if a mechanic has one slug.
-Today it does not.</p>
+<h2>What was the biggest mismatch, and how it closed</h2>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Now.</strong> A creature blocking more than one attacker is <code>multi-blocking</code> in the CR
-ledger and <code>blocking-additional-creatures</code> here. A replaced draw is <code>draw-replacement</code>
-there and <code>optional-draw-replacement</code> here.</p>
+<p><strong>At the last review.</strong> A creature blocking more than one attacker had two names, so the
+"what does this unlock" query missed the Phase rows.</p>
 <pre><code>$ jq -c 'select(.needs|index("multi-blocking")?)|.rule' \
     managym/tests/fixtures/{cr_examples,external_scenarios}.jsonl
 "702.19b"</code></pre>
-<p>The two Phase rows at CR 509.3a and 509.3b are missed.</p>
 </slot>
 <slot name="after">
-<p><strong>Proposed.</strong> The external rows take the CR ledger's slug where one exists. The same query
-returns all three scenarios:</p>
+<p><strong>Now.</strong> Same command, copied from the README:</p>
 <pre><code>"702.19b"
 "509.3a"
 "509.3b"</code></pre>
-<p>The README gains that query as the documented way to ask "what does this mechanic unlock", next to the
-existing count-by-section command.</p>
 </slot>
 </lf-component>
 
-<p>The rows in question, and the CR-ledger row that already names the first mechanic:</p>
+<lf-diff path="managym/tests/fixtures/external_scenarios.jsonl" lines="21-22"></lf-diff>
 
-<lf-file path="managym/tests/fixtures/external_scenarios.jsonl" lines="21-22"></lf-file>
-<lf-file path="managym/tests/fixtures/external_scenarios.jsonl" lines="50-50"></lf-file>
-<lf-file path="managym/tests/fixtures/cr_examples.jsonl" lines="168-168"></lf-file>
+<p>The setups moved out of the module list and beside the setup they wrap:</p>
 
-<p>Passed over: having the guard check external slugs against the CR ledger's set. Five of the seven external
-slugs are new mechanics the CR examples never mention (<code>attack-costs</code>,
-<code>cast-during-library-search</code>, <code>counter-placement-prohibitions</code>,
-<code>effects-that-make-attackers-blocked</code>, <code>panglacial-wurm</code>), so a closed set would be wrong
-and an "allowed new slugs" list would be machinery for nine rows. A reader's check when adding a
-<code>needs</code> row is enough; say so in the README rule that already tells contributors to read the target
-module first.</p>
+<lf-diff path="managym/tests/support/game.rs" lines="266-284"></lf-diff>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Use the CR ledger's slug for a mechanic it already names" recommendation="Fix here">
-<p><strong>This work.</strong> Rename <code>blocking-additional-creatures</code> to <code>multi-blocking</code>
-(lines 21–22) and <code>optional-draw-replacement</code> to <code>draw-replacement</code> (line 50) in
-<code>external_scenarios.jsonl</code>. Add to the README section one <code>jq</code> query over both fixtures
-that lists the rows waiting on a slug, and one sentence in the contributor rules: reuse a slug from either
-ledger before coining one. Three fixture lines and about six README lines; no guard change. The slugs are not
-frozen evidence and nothing else reads them, so this stays cheap until other tooling starts to.</p>
-<p>I read "optional" as a property of the card (Abundance says "you may"), not a second mechanic: the engine
-lacks draw replacement either way. If someone knows managym already has mandatory draw replacement and only
-the optional form is missing, keep that slug and drop this half.</p>
-</lf-component>
+<p>None for this work.</p>
 
-<lf-component name="decision" id="f2" title="2. Move the three scenario helpers from rules/mod.rs into support" recommendation="Fix here">
-<p><strong>This work.</strong> The branch added <code>combat_priority_setup</code>,
-<code>response_priority_setup</code> and <code>flicker_permanent</code> below the module list in
-<code>rules/mod.rs</code>. Twelve rules modules call them. Position setup already has an owner,
-<code>tests/support/game.rs</code>, where <code>five_color_setup</code> lives and where these two wrap it;
-<code>support/cards.rs</code> already holds the other exile-and-return helper,
-<code>blink_with_ascension</code>. A person looking for "the setup that keeps priority windows open with
-trivial skipping on" looks in support and does not find it, and card tests cannot reach it at all.</p>
-<p>Move the two setups to <code>support/game.rs</code> and <code>flicker_permanent</code> to
-<code>support/play.rs</code> beside <code>cast_card</code> and <code>resolve_top</code>; update the imports in
-the twelve modules. No behavior change.</p>
-<lf-file path="managym/tests/rules/mod.rs" lines="43-59"></lf-file>
+<lf-component name="decision" id="f1" title="1. The CR ledger's draw-replacement slug names something the engine now has" recommendation="Drop">
+<p><strong>Separate outcome, and a small one.</strong> Two CR-example rows wait on
+<code>draw-replacement</code>: 118.11 (with <code>non-mana-cumulative-upkeep</code>) and 616.2 (with
+<code>life-gain-replacement</code>). Mandatory <code>DrawInstead</code> landed on <code>main</code> before this
+branch's base, so that slug may be stale on both. Each row still waits on its other slug, so removing it
+unlocks no test today.</p>
+<p>This branch neither adds nor edits those rows. Whoever authors cumulative upkeep or life-gain replacement
+will run the README query, land on these rows and re-triage them then. A Task for a two-word edit that changes
+no status is not worth filing; the plan's "File Task candidate" entry can be dropped.</p>
+<lf-file path="managym/tests/fixtures/external_scenarios.jsonl" lines="50-50"></lf-file>
 </lf-component>
 
 <h3>Notes (no change asked)</h3>
 
 <ul>
-<li><strong>A. Sections 611 and 615 share a neighbour's module.</strong> Two CR 611.3 tests sit in
-<code>cr_613_continuous_effects.rs</code> and one CR 615.6 test in <code>cr_614_replacement.rs</code>. The plan
-allowed 615–616 there, and each test name starts with its true rule, so <code>grep cr_611_</code> finds them.
-Split when either section has enough tests to be a module of its own.</li>
-<li><strong>B. <code>Status::OutOfScope</code> is representable for external rows.</strong> The guard rejects
-it at line 79 with a clear message. A separate two-variant enum would duplicate <code>validate</code> to remove
-one <code>panic!</code>.</li>
-<li><strong>C. Older witnesses have looser names.</strong> Seven reused tests carry only a section
-(<code>cr_702_flying_cant_be_blocked_by_ground</code> for a 702.9b row). They predate this work and the row's
-<code>rule</code> supplies the subrule. Renaming them is churn with no reader.</li>
-<li><strong>D. The ignore path is unexercised.</strong> No mined scenario diverged, so nothing on this branch
-has shown an <code>MTG-</code> ignore passing the external guard end to end. The CR ledger uses the same
-<code>referenced_test</code> code with real ignores elsewhere in the suite's history, so I would not add a
-synthetic case for it.</li>
-<li><strong>E. Speculative: a pinned file moves or a method is renamed upstream.</strong> The pins are commits,
-so cited rows stay true forever; a re-pin is a deliberate later act and can re-run the fetch check used for
-this review. No machinery needed now.</li>
+<li><strong>A. Sections 611 and 615 share a neighbour's module.</strong> Each test name starts with its true
+rule, so <code>grep cr_611_</code> finds them. Split when a section has enough tests to stand alone.</li>
+<li><strong>B. <code>Status::OutOfScope</code> is representable for external rows.</strong> The external guard
+rejects it with a clear message. A second enum would duplicate <code>validate</code> to remove one
+<code>panic!</code>.</li>
+<li><strong>C. The ignore path is unexercised on this branch.</strong> Both ledgers share
+<code>referenced_test</code>, so the first real divergence will use code the CR ledger already relies on.</li>
+<li><strong>D. <code>combat_priority_setup</code> is called only from the two combat modules;
+<code>response_priority_setup</code> from eleven.</strong> The names match their callers.</li>
+<li><strong>E. Speculative: an upstream file moves or a method is renamed.</strong> Pins are commits, so cited
+rows stay true. A re-pin is a deliberate later act.</li>
 </ul>
 
 <h2>Questions</h2>
 
-<ol>
-<li>Finding 1, second half: does managym lack draw replacement altogether, or only the optional
-("you may instead") form? The answer picks between <code>draw-replacement</code> and keeping
-<code>optional-draw-replacement</code>.</li>
-<li>Finding 2: fold the helper move into this PR (recommended; it is this branch's addition), or leave the
-helpers where the twelve callers already find them?</li>
-</ol>
-
-<div data-choice="q2" data-label="2. Helper move">
-<button data-value="2a">2a — move into support in this PR</button>
-<button data-value="2b">2b — leave in rules/mod.rs</button>
-</div>
-<div data-question="q1" data-label="1. Draw replacement slug"><textarea></textarea></div>
+<p>None. Finding 1 is a recommendation to drop a deferred item; say otherwise and it becomes a
+<code>coverage</code> Task.</p>
