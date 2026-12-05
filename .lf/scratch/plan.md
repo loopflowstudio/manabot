@@ -61,33 +61,16 @@ Both commands exit 0 with `0 failures`, `stopped_at` absent, and `not_run` empty
 
 ### Pass 1: Fix Krenko debug CPU timeout and collect full-catalog baseline
 
-**Pass 1a (`76651c73e6`, done):** `TrackedState::next_declarer` / `decline_declarer` keep revisions; `BoardScan` held across attacker/blocker offers, the decline path, untap exemptions (read before any untap, CR 502.3) and each event's trigger-source read; `trigger_index()` skips its debug rebuild inside a scan and `board_scan()` validates any trigger index cached at current revisions. Krenko seed 24301: 113 s → 51 s wall, still timing out at step 125. Targeted nextest (rules attack/block/untap/trigger/token, interchangeable, match-state hash, all 14 frozen traces) and tla untap/stun card tests pass.
+**Pass 1a (`76651c73e6`, done):** revision-neutral declaration accessors, `BoardScan` across declaration/untap/trigger reads. Krenko 113 s → 51 s, still timing out (board reaches ≈6,000 objects; per-read validation was ≈20,000 full board walks in step 125).
 
-**Finding — the per-decline budget is broken.** Replaying the receipt with a battlefield counter: player 0 has 790 permanents at step 112, 1,558 at 113, 3,096 at 121; step 125 resolves Krenko again (≈3,100 token members) and then declines ≈6,200 attackers. Every validated scan is one full `compute_board` (6,000 objects; creature-type `String` vectors in `build_seed`/`finish_object` dominate). Samples at step 125 split evenly between `member_question → board_scan` (one validation per token member, no state write between members) and the decline loop (`declare_attacker_action_space` scan + `declare_attacker` scan per creature). "One walk per decline" is therefore ≈20,000 walks of a 6,000-object board in one step: far over 30 s. The remaining fix must make debug validation O(1) per batch, not per member.
+**Pass 1b (`44124f1cda`, `61fdd49cad`, `c805f25dd7`, done):**
+- Debug `TrackedState` counts every mutable access (`writes`, `NonZeroU32`, fits the `DerivedCache <= 112` padding); `validate_derived` checks the cached board and trigger index once per write. `BoardScan`, its call sites and tests are gone; `managym/AGENTS.md` updated. `next_declarer`/`decline_declarer` do not count (no derived reader touches the queues; chose exemption over moving the fields, questions.md #6).
+- `ReferenceCensus` binary-searches a sorted `(object, slot)` index; `WatchList` replaces `push_unique`; anchor views cached by position.
+- `--sets` selects `cards_printed_in` (reprints); `--sets jou` plays 5 cases; `--sets fdn` includes Krenko.
+- Krenko seed 24301: 51 s timeout → 3.1 s → **1.9 s wall**, 0 failures, 97 MB RSS. Regression test `m13::krenko_doubles_a_wide_goblin_board_within_the_case_budget` (500 Goblins doubled + one decline, 0.3 s debug).
+- Checks: engine lib 761/761; rules + interchangeable + match-state hash + frozen traces 410/410; card roots `tla`,`m` 657/657.
 
-**Pass 1b (next):**
-- Validate on write, not on read: a debug-only `validated: (Revisions, quiet_writes)` stamp in `DerivedCache`, where `TrackedState` counts every typed-accessor write that leaves some revision unchanged. A read revalidates only when the stamp differs; `BoardScan` then reduces to this stamp (delete it if nothing else needs it, and rewrite the `managym/AGENTS.md` sentence). Token-batch member questions then validate once.
-- Declines still write between reads. Either (a) prove `compute_board`/`build_trigger_index` cannot read declaration bookkeeping by moving `attackers_to_declare` / `blockers_to_declare` / `declined_*` into a field those readers cannot reach, so `next_declarer`/`decline_declarer` do not count as quiet writes; or (b) decline the whole run of queued creatures interchangeable with a declined one in one action under `skip_trivial` (published decisions unchanged). Prefer (a): no behavior change, no skip-mode split.
-- Then item 2 below (census `O(N^3)`), since ≈6,200 declines × one game walk is still ≈38 M object visits.
-- Re-measure Krenko; only then items 4–5.
-
-
-1. **Narrow `TrackedState` accessors for combat declaration queues/declined lists** (`managym/src/flow/game.rs`, `tick.rs`, `combat_actions.rs`):
-   - Add zero-revision-bump accessors for popping `attackers_to_declare` / `blockers_to_declare` and pushing `declined_attackers` / `declined_blockers` (neither field feeds layers, statics, mana pools, or triggers; debug `assert_eq!(*board, self.compute_board(None))` immediately verifies soundness).
-   - Hold `let _scan = self.board_scan()` across `declare_attacker_action_space` and `declare_blocker_action_space`.
-2. **Eliminate `O(N^3)` declined-attacker interchangeability scan** (`managym/src/flow/interchangeable.rs`):
-   - Start with a `sample` of the attacker-decline step (the MTG-605 baseline left it unprofiled) and fix the frames it shows.
-   - Target: one forced decline costs one walk of the game plus `N log N` in declined creatures, never declined × board.
-   - `ReferenceCensus` owns one sorted `(ObjectId, slot)` index built in `run`; `mark_object` binary-searches it at every watch size. No size threshold unless release `bench_steps` moves.
-   - `push_unique` (line 2082) is a third quadratic site: it scans `watch` per pair. Deduplicate the watch list with the same sort.
-   - Do not short-circuit on the first matching anchor: a named anchor is not interchangeable with its twin while a later unnamed one can be, and stopping early changes which offers fold.
-3. **Eliminate `O(N^2)` debug validation during batch token entry** (`managym/src/flow/triggers.rs`):
-   - Extend the existing scan rule instead of adding a cache: `trigger_index()` skips its debug rebuild-and-compare while a `BoardScan` is held (the same `derived.scans` count `layer_board()` reads), and `drain_pending_events` holds a `BoardScan` around the immutable read phase of each event. No hand-held `(revisions, index)` tuple. Update the `BoardScan` sentence in `managym/AGENTS.md` ("for the raw layer board only").
-4. **Select a set by its printings** (`managym/src/conformance/coverage.rs::inventory`): `CoverageScope::Sets` selects the keys in `pack.cards_printed_in(set)` and rejects a code the index does not know; `all` is unchanged. Add a test that `--sets fdn` includes `m13.krenko_mob_boss`, and say "including reprints" in the scope paragraph of `managym/README.md`. The PR step `--sets jou` grows from 4 to 9 games.
-5. **Verify Krenko and collect full-catalog baseline**:
-   - Confirm `coverage --cards m13.krenko_mob_boss --seed 24301 --max-commands 128 --case-timeout-ms 30000` exits 0 well under 30 s CPU, and add directed debug regression tests for large Goblin-board token entry and attacker decline.
-   - Verify `semantic_conformance_tests` (all 14 frozen traces) and `bench_footprint` (`size_of::<Game>() <= 5248`).
-   - Run debug `coverage --sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000`, confirm 0 failures across all 1,843 front faces, and write the baseline per-set resolved-of-rated report (one scoped run per Standard set, plus `--sets vow,fra,hob,tla,fdn`) to `.lf/scratch/ability-sweep-report.md`.
+**Pass 1 complete.** Full-catalog debug sweep at `c805f25dd7`: 1,843 cases, 0 failures, 108 s wall (well under the 18 min shard threshold — no `--shard`), 94 MB RSS. Baseline in `.lf/scratch/ability-sweep-report.md`: all 1,422/2,330 (61.0%); Standard union 1,208/1,986 (60.8%), 776 `never_reached`; catalog `stacked_never_resolved` = Firebrand, Felidar Sovereign, Lantern of the Lost. Deferred: release `bench_steps`/`bench_search` digests (census index allocates per run in release; check in Pass 4), `bench_footprint`, `verify_plan.py`.
 
 ### Pass 2: Triage `stacked_never_resolved` (catalog) and `never_reached` (Standard) and fix/file bugs
 
