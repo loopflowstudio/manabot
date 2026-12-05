@@ -519,3 +519,14 @@ live attempt and from disk. The public API snapshot matched.
   adds no new decision kind. Reversible: card-perf can swap in the bounded
   decision if `vivi-high-power-payment` shows cost. Dropped the planned
   `restriction` field; no card needs it.
+
+## MTG-711 Slice 2 (Y'shtola Rhul, Genji Glove)
+
+- Kept one owner for the per-turn counts: the active player's
+  `PlayerTurnHistory.{combat_phases, end_steps}` instead of also adding
+  `TurnState.{combat_phases_this_turn, end_steps_this_turn}`. Only the active
+  player's turn has phases, and the history struct already feeds the hash,
+  observation and turn reset.
+- `additional_end_steps` is `u32` (not `u8`) to match the other counts and
+  `ScheduleView`; `TurnState` size growth is within padding-insensitive
+  ceilings (engine lib tests passed).
