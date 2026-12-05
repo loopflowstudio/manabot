@@ -1,67 +1,148 @@
-<h1>MTG-764 concept review: the built change</h1>
+<h1>MTG-228 concept review: which object an earthbend return finds, and when it fires</h1>
 
-<p>Area: what a stacked spell's <code>from_prepared</code> flag means, from the engine's <code>SpellOnStack</code> through Observation, v11, Scene, Experience, Academy and LLM text, for one engine whose stack row is published API on the <code>0.3.x</code> line. Reviewed at <code>7f71d7d3aa</code> against the plan review at <code>0994ea683b</code>.</p>
+<p><strong>Area:</strong> managym's delayed "when it dies or is exiled" watcher: object identity
+(<code>state/src/zone.rs</code>), the leave-the-battlefield hook (<code>flow/zones.rs</code>) and earthbend's
+resolution (<code>flow/resolution.rs</code>), as every game runner, search fork and Academy session plays it on one
+engine build. <strong>Stage:</strong> built review of two passes; the branch changes tests and one comment.</p>
 
-<p><strong>Result: advance. The code does what the plan review asked, on every surface, and adds no concept.</strong> One overwrite is gone from <code>prepare_copy</code>; the flag now means "is a prepare spell" everywhere it is read, and the cast facts (<code>spent</code>, <code>leave_stack</code>, the <code>SpellCast</code> event) still stay off copies. <code>plan.md</code> has no open review targets and gains none.</p>
+<p><strong>Verdict: advance.</strong> The domain and code concepts line up on every row this Task touches, and all
+four review targets hold. The one mismatch the plan review claimed was this review's own error: it read CR 700.4 as
+"a creature dies". Pass 2 tested that reading with real cards, watched it break the rules, and left the engine
+alone.</p>
 
-<h2>Domain vs code concepts</h2>
+<h2>Domain concepts against code concepts</h2>
 
 <table>
-<tr><th>Rules concept</th><th>Code concept</th><th>At <code>HEAD</code></th></tr>
-<tr><td><strong>Prepare spell</strong>: the inset spell of a preparation card on the stack. A copy of one is one (CR 723.3d).</td><td><code>SpellOnStack.from_prepared</code></td><td><strong>Matches.</strong> <code>prepare_copy</code> carries it like <code>profile</code> and <code>kicked</code>, for live, last-known and chained copies.</td></tr>
-<tr><td><strong>Prepared spell</strong> (Codie): a spell you <em>cast</em> from a prepared creature's copy.</td><td><code>TriggerCondition::Prepared</code>, reading the flag only inside <code>GameEvent::SpellCast</code> (<code>triggers.rs:2592</code>)</td><td>Matches. Copies emit no cast event, so Codie does not re-trigger; <code>fra::codie_copies_prepared_spells…</code> holds the stack at <code>[true, true]</code> with one trigger.</td></tr>
-<tr><td>The cast route</td><td><code>CastChoices.from_prepared</code>, also Scene's announce node (<code>scene/choices.rs:167</code>)</td><td>Matches. An announce node is a cast in progress, so the cast fact and the identity agree there.</td></tr>
-<tr><td>A copy was never cast (CR 707.10)</td><td><code>spent</code> cleared, <code>leave_stack</code> reset, no turn cast</td><td>Matches. The SOS witness asserts <code>[(true, 1), (true, 0)]</code> and one cast this turn; Twinned Vision's Fork copy has <code>flashback == false</code>.</td></tr>
-<tr><td>What a viewer is told</td><td>Field docs on six surfaces, LLM text, Academy badge</td><td>Matches. All say "prepare spell"; "prepared spell" survives only on the trigger and its description.</td></tr>
+  <thead><tr><th>Rules concept</th><th>Code concept</th><th>Match</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>An object that changes zones is a new object (CR 400.7)</td>
+      <td><code>ObjectId</code> = slot + generation; every move mints generation + 1</td>
+      <td>Yes</td>
+    </tr>
+    <tr>
+      <td>A zone-change trigger finds the object it became, and nothing later (CR 400.7e, 603.6)</td>
+      <td><code>ZoneManager::successor</code>: exactly generation + 1, only while that appearance is still in a
+        zone; <code>departure_arrivals</code> narrows to graveyard or exile</td>
+      <td>Yes, now pinned by three active tests</td>
+    </tr>
+    <tr>
+      <td>The watcher belongs to one battlefield stint and follows that permanent through characteristic changes
+        (CR 603.7c)</td>
+      <td><code>DelayedTriggerEvent::Leaves { watched }</code>, removed on any departure, with no type check</td>
+      <td>Yes, now pinned by three active tests</td>
+    </tr>
+    <tr>
+      <td>"Dies": put into a graveyard from the battlefield (CR 700.4), whatever its types</td>
+      <td><code>to_zone == Graveyard</code></td>
+      <td>Yes (the plan review said no, wrongly)</td>
+    </tr>
+    <tr>
+      <td>"It" in "return it"</td>
+      <td>The land stands in as the trigger's source and the effect moves <code>ObjectSelector::This</code></td>
+      <td>Works; an overloaded name (note 3)</td>
+    </tr>
+    <tr>
+      <td>Returns "under your control" (CR 701.66a)</td>
+      <td><code>under: Some(PlayerSelector::Owner)</code></td>
+      <td>Differs only for a land its controller does not own (finding 2)</td>
+    </tr>
+  </tbody>
 </table>
 
-<h2>Biggest mismatch, now closed</h2>
+<p>The whole mechanism is still these two excerpts, unchanged by the branch:</p>
+
+<lf-file path="managym/state/src/zone.rs" lines="353-356"></lf-file>
+<lf-file path="managym/src/flow/resolution.rs" lines="4796-4806"></lf-file>
+
+<h2>Biggest mismatch: the review's, not the engine's</h2>
+
+<p>The plan review proposed gating the graveyard branch on <code>lki.was_creature()</code>, borrowing the spelling
+<code>zones.rs</code> uses for "whenever a <em>creature</em> dies" abilities. Those abilities name a creature in their
+own text. Earthbend's trigger names "it", one specific permanent, and CR 603.7c keeps that reference when the
+permanent stops being a creature. Two questions that look alike and are not.</p>
 
 <lf-component name="before-after">
-<div slot="before">
-<p><strong>Base:</strong> the copy path erased a rules identity as if it were a cast fact, and every surface documented the erasure.</p>
-<lf-diff path="managym/src/flow/retarget.rs" base="origin/main"></lf-diff>
-</div>
-<div slot="after">
-<p><strong><code>HEAD</code>:</strong> the three resets left in <code>prepare_copy</code> are exactly the facts of a cast. The identity rides along.</p>
-<lf-file path="managym/src/flow/retarget.rs" lines="416-428"></lf-file>
-<lf-file path="managym/state/src/stack_object.rs" lines="13-15"></lf-file>
-</div>
+  <div slot="before">
+    <p>Proposed by the plan review, tried in Pass 2 and reverted. With it, a Forest earthbent by Badgermole Cub,
+    turned into a plain land by Imprisoned in the Moon and destroyed by Meteor Sword stays in the graveyard: the
+    new test fails at its stack assertion.</p>
+    <pre><code>if (to_zone == ZoneType::Graveyard
+        &amp;&amp; lki.is_some_and(|lki| lki.was_creature()))
+    || (or_exiled &amp;&amp; to_zone == ZoneType::Exile)</code></pre>
+  </div>
+  <div slot="after">
+    <p>What the engine does and keeps doing: the zone alone decides.</p>
+    <lf-file path="managym/src/flow/zones.rs" lines="1693-1700"></lf-file>
+  </div>
 </lf-component>
 
-<h2>Shared mechanism check</h2>
+<p>The test that holds the line, using only catalog cards and real casts:</p>
 
-<p>The <code>## Shared mechanisms</code> note in <code>plan.md</code> stands as written: XMage's <code>PrepareTest.copiedPrepareSpellRemainsPrepareSpell</code> is the only precedent with a regression; Forge and Phase have none. The directed test exercises that scenario and two the precedent does not: a copy of a copy (Fork on the first copy, third Treasure) and, in <code>tests/model/test_scene_prepared.py</code>, a copy made from last known information after the original is countered.</p>
+<lf-diff path="managym/tests/rules/cr_603_triggers.rs" lines="20-49"></lf-diff>
 
-<lf-file path="managym/cards/tests/cards/sos.rs" lines="764-809"></lf-file>
-
-<p>Run here at <code>HEAD</code>: <code>sos::copying_a_prepare_spell_preserves_its_rules_identity</code>, <code>fra::codie_copies_prepared_spells…</code>, <code>fra::heartwood_mana_pays_its_prepared_spell…</code> and <code>fra::twinned_vision_draws_two…</code>, 4 passed.</p>
-
-<h2>Every reader of the flag</h2>
+<h2>Review targets</h2>
 
 <table>
-<tr><th>Reader</th><th>Meaning it needs</th><th>Holds</th></tr>
-<tr><td><code>flow/triggers.rs</code> <code>Prepared</code></td><td>prepared spell, at cast</td><td>Yes: gated on <code>SpellCast</code></td></tr>
-<tr><td><code>flow/ability_coverage.rs</code></td><td>prepare spell</td><td>Yes: a copy counts as <code>AbilityKind::Prepared</code>, as copied Adventures and Omens count under their inset</td></tr>
-<tr><td>Observation, v11 <code>stack::FROM_PREPARED</code>, JSON, Python binding</td><td>prepare spell</td><td>Yes: forwarded, no layout change</td></tr>
-<tr><td>Scene stack node</td><td>prepare spell</td><td>Yes</td></tr>
-<tr><td>Experience <code>StackEntryView</code>, schema, Academy badge</td><td>prepare spell</td><td>Yes: badge reads <code>prepare spell</code>; schema description regenerated</td></tr>
-<tr><td>LLM text</td><td>prepare spell</td><td>Yes: <code>"; prepare spell"</code> on both rows, <code>mana to cast</code> on the original only</td></tr>
-<tr><td><code>flow/interchangeable.rs</code></td><td>ignored (<code>from_prepared: _</code>)</td><td>Unchanged</td></tr>
+  <thead><tr><th>Target</th><th>State</th><th>Evidence</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>Every new test's name prefix matches its rule file</td>
+      <td>Met</td>
+      <td>Three <code>cr_400_7e_earthbend_*</code> in <code>cr_400_identity.rs</code>, three
+        <code>cr_603_7c_earthbend_*</code> in <code>cr_603_triggers.rs</code></td>
+    </tr>
+    <tr>
+      <td>The Unsummon branch never claims to kill a non-creature land</td>
+      <td>Met</td>
+      <td>It asserts the watcher list is empty in hand, replays the Forest with <code>Action::PlayLand</code>, then
+        moves it with <code>move_object</code> and asserts an empty stack</td>
+    </tr>
+    <tr>
+      <td>Watcher survives loss of the creature type; exile still returns; a second zone change still breaks the
+        link</td>
+      <td>Met</td>
+      <td>Meteor Sword test; Banisher Priest test; Scavenging Ooze and same-graveyard tests</td>
+    </tr>
+    <tr>
+      <td><code>managym/tests/rules/</code> has zero <code>#[ignore]</code> attributes</td>
+      <td>Met</td>
+      <td><code>grep '#\[ignore'</code> finds only the format string in <code>ledger_guard.rs</code></td>
+    </tr>
+  </tbody>
 </table>
+
+<p>At the original review, the plan's nextest filter ran five tests, all passing. After compression split
+the hand and ability-loss cases, the full debug rules suite ran all six regressions and passed after sync.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="The field name reads as a cast fact it no longer is" recommendation="Drop">
-<p><em>Separate outcome, clash with a published name.</em> <code>from_prepared</code> on the stack row means "is a prepare spell"; on <code>CastChoices</code> it still means "this cast uses the preparation grant". A rename breaks the public API, the v11 column, the Scene node and the Experience wire key, so it waits for <code>0.4.0</code>. Already under <code>## Deferred findings</code>.</p>
+<lf-component name="decision" id="f1" title="1. A creature-only dies check (withdrawn)" recommendation="Drop">
+  <p><strong>This work, closed.</strong> The earlier finding was wrong about CR 700.4. The same condition serves
+  <code>DelayedEvent::Dies</code> ("when that creature dies this turn"), which is right for the same reason: "that
+  creature" names a permanent, not a type requirement.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="A cast prepare spell and its copy can look identical to a viewer" recommendation="Drop">
-<p><em>Note.</em> Both rows are <code>is_copy</code> and both carry <code>from_prepared</code>; only <code>mana_spent</code> and stack order differ, and a prepare spell cast for no mana loses the first. No current card reads "was cast" off a stacked instant or sorcery. Already under <code>## Deferred findings</code>.</p>
+<lf-component name="decision" id="f2" title="2. The return uses the owner, the rules say &quot;your control&quot; (CR 701.66a)" recommendation="File Task">
+  <p><strong>Separate outcome.</strong> Changing <code>under</code> moves serialized <code>DelayedTrigger</code> bytes
+  in every Badgermole Cub game, an Engine Budget and conformance re-recording nobody has approved. It differs from
+  the rules only when a player earthbends a land they control and do not own. Cost: one field, one re-recording.
+  The branch neither adds to nor edits that field.</p>
 </lf-component>
 
-<h2>Left to CI</h2>
+<lf-component name="decision" id="f3" title="3. Two ways to say &quot;the watched object&quot; in a delayed trigger" recommendation="Drop">
+  <p><strong>Note.</strong> Earthbend makes the land the trigger's source so <code>This</code> walks departure to
+  arrival; <code>CreateDelayedTrigger</code> keeps its object in <code>remembered</code>, whose selector reads live
+  objects only. No implemented card needs "when that creature dies, return it", and unifying them moves trigger
+  bytes.</p>
+</lf-component>
 
-<ul>
-<li>The full <code>scripts/verify_plan.py</code> run across all 17 card targets, conformance, rules and engine checks.</li>
-</ul>
+<lf-component name="decision" id="f4" title="4. Shared earthbend fixture" recommendation="Resolved">
+  <p><code>earthbend_forest</code> lives in <code>support/play.rs</code>, shared by the CR 400 and CR 603 tests.</p>
+</lf-component>
+
+<h2>Not checked</h2>
+
+<p>No comparison against Phase, Forge or XMage: the branch adds and reshapes no shared mechanism. Engine Budget and
+the broader semantic fuzz run in CI; the plan records the local <code>verify_plan.py</code> run and the fourteen
+frozen replay digests as passing with no baseline regenerated.</p>

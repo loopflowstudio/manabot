@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-764 concept review: the built change</title>
+<title>MTG-228 concept review: which object an earthbend return finds, and when it fires</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,154 +848,201 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-764 concept review: the built change</h1>
+<h1>MTG-228 concept review: which object an earthbend return finds, and when it fires</h1>
 
-<p>Area: what a stacked spell's <code>from_prepared</code> flag means, from the engine's <code>SpellOnStack</code> through Observation, v11, Scene, Experience, Academy and LLM text, for one engine whose stack row is published API on the <code>0.3.x</code> line. Reviewed at <code>7f71d7d3aa</code> against the plan review at <code>0994ea683b</code>.</p>
+<p><strong>Area:</strong> managym's delayed "when it dies or is exiled" watcher: object identity
+(<code>state/src/zone.rs</code>), the leave-the-battlefield hook (<code>flow/zones.rs</code>) and earthbend's
+resolution (<code>flow/resolution.rs</code>), as every game runner, search fork and Academy session plays it on one
+engine build. <strong>Stage:</strong> built review of two passes; the branch changes tests and one comment.</p>
 
-<p><strong>Result: advance. The code does what the plan review asked, on every surface, and adds no concept.</strong> One overwrite is gone from <code>prepare_copy</code>; the flag now means "is a prepare spell" everywhere it is read, and the cast facts (<code>spent</code>, <code>leave_stack</code>, the <code>SpellCast</code> event) still stay off copies. <code>plan.md</code> has no open review targets and gains none.</p>
+<p><strong>Verdict: advance.</strong> The domain and code concepts line up on every row this Task touches, and all
+four review targets hold. The one mismatch the plan review claimed was this review's own error: it read CR 700.4 as
+"a creature dies". Pass 2 tested that reading with real cards, watched it break the rules, and left the engine
+alone.</p>
 
-<h2>Domain vs code concepts</h2>
+<h2>Domain concepts against code concepts</h2>
 
 <table>
-<tr><th>Rules concept</th><th>Code concept</th><th>At <code>HEAD</code></th></tr>
-<tr><td><strong>Prepare spell</strong>: the inset spell of a preparation card on the stack. A copy of one is one (CR 723.3d).</td><td><code>SpellOnStack.from_prepared</code></td><td><strong>Matches.</strong> <code>prepare_copy</code> carries it like <code>profile</code> and <code>kicked</code>, for live, last-known and chained copies.</td></tr>
-<tr><td><strong>Prepared spell</strong> (Codie): a spell you <em>cast</em> from a prepared creature's copy.</td><td><code>TriggerCondition::Prepared</code>, reading the flag only inside <code>GameEvent::SpellCast</code> (<code>triggers.rs:2592</code>)</td><td>Matches. Copies emit no cast event, so Codie does not re-trigger; <code>fra::codie_copies_prepared_spells…</code> holds the stack at <code>[true, true]</code> with one trigger.</td></tr>
-<tr><td>The cast route</td><td><code>CastChoices.from_prepared</code>, also Scene's announce node (<code>scene/choices.rs:167</code>)</td><td>Matches. An announce node is a cast in progress, so the cast fact and the identity agree there.</td></tr>
-<tr><td>A copy was never cast (CR 707.10)</td><td><code>spent</code> cleared, <code>leave_stack</code> reset, no turn cast</td><td>Matches. The SOS witness asserts <code>[(true, 1), (true, 0)]</code> and one cast this turn; Twinned Vision's Fork copy has <code>flashback == false</code>.</td></tr>
-<tr><td>What a viewer is told</td><td>Field docs on six surfaces, LLM text, Academy badge</td><td>Matches. All say "prepare spell"; "prepared spell" survives only on the trigger and its description.</td></tr>
+  <thead><tr><th>Rules concept</th><th>Code concept</th><th>Match</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>An object that changes zones is a new object (CR 400.7)</td>
+      <td><code>ObjectId</code> = slot + generation; every move mints generation + 1</td>
+      <td>Yes</td>
+    </tr>
+    <tr>
+      <td>A zone-change trigger finds the object it became, and nothing later (CR 400.7e, 603.6)</td>
+      <td><code>ZoneManager::successor</code>: exactly generation + 1, only while that appearance is still in a
+        zone; <code>departure_arrivals</code> narrows to graveyard or exile</td>
+      <td>Yes, now pinned by three active tests</td>
+    </tr>
+    <tr>
+      <td>The watcher belongs to one battlefield stint and follows that permanent through characteristic changes
+        (CR 603.7c)</td>
+      <td><code>DelayedTriggerEvent::Leaves { watched }</code>, removed on any departure, with no type check</td>
+      <td>Yes, now pinned by three active tests</td>
+    </tr>
+    <tr>
+      <td>"Dies": put into a graveyard from the battlefield (CR 700.4), whatever its types</td>
+      <td><code>to_zone == Graveyard</code></td>
+      <td>Yes (the plan review said no, wrongly)</td>
+    </tr>
+    <tr>
+      <td>"It" in "return it"</td>
+      <td>The land stands in as the trigger's source and the effect moves <code>ObjectSelector::This</code></td>
+      <td>Works; an overloaded name (note 3)</td>
+    </tr>
+    <tr>
+      <td>Returns "under your control" (CR 701.66a)</td>
+      <td><code>under: Some(PlayerSelector::Owner)</code></td>
+      <td>Differs only for a land its controller does not own (finding 2)</td>
+    </tr>
+  </tbody>
 </table>
 
-<h2>Biggest mismatch, now closed</h2>
+<p>The whole mechanism is still these two excerpts, unchanged by the branch:</p>
+
+<div class="lf-codeblock" data-path="managym/state/src/zone.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/zone.rs:353-356</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="353"><td class="lf-ln lf-ln-single">353</td><td>    pub fn successor(&amp;self, object: ObjectId) -&gt; Option&lt;ObjectId&gt; {</td></tr>
+<tr class="lf-code-row" data-line="354"><td class="lf-ln lf-ln-single">354</td><td>        let next = ObjectId::in_slot(object.slot(), object.generation().checked_add(1)?);</td></tr>
+<tr class="lf-code-row" data-line="355"><td class="lf-ln lf-ln-single">355</td><td>        self.zone_of(next).map(|_| next)</td></tr>
+<tr class="lf-code-row" data-line="356"><td class="lf-ln lf-ln-single">356</td><td>    }</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:4796-4806</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="4796"><td class="lf-ln lf-ln-single">4796</td><td>    fn departure_arrivals(&amp;self, departed: ObjectId) -&gt; impl Iterator&lt;Item = ObjectId&gt; + &#39;_ {</td></tr>
+<tr class="lf-code-row" data-line="4797"><td class="lf-ln lf-ln-single">4797</td><td>        std::iter::once(departed)</td></tr>
+<tr class="lf-code-row" data-line="4798"><td class="lf-ln lf-ln-single">4798</td><td>            .chain(self.object_lki(departed).and_then(|lki| lki.meld_partner))</td></tr>
+<tr class="lf-code-row" data-line="4799"><td class="lf-ln lf-ln-single">4799</td><td>            .filter_map(|previous| self.state.zones.successor(previous))</td></tr>
+<tr class="lf-code-row" data-line="4800"><td class="lf-ln lf-ln-single">4800</td><td>            .filter(|arrival| {</td></tr>
+<tr class="lf-code-row" data-line="4801"><td class="lf-ln lf-ln-single">4801</td><td>                matches!(</td></tr>
+<tr class="lf-code-row" data-line="4802"><td class="lf-ln lf-ln-single">4802</td><td>                    self.state.zones.zone_of(*arrival),</td></tr>
+<tr class="lf-code-row" data-line="4803"><td class="lf-ln lf-ln-single">4803</td><td>                    Some(ZoneType::Graveyard | ZoneType::Exile)</td></tr>
+<tr class="lf-code-row" data-line="4804"><td class="lf-ln lf-ln-single">4804</td><td>                )</td></tr>
+<tr class="lf-code-row" data-line="4805"><td class="lf-ln lf-ln-single">4805</td><td>            })</td></tr>
+<tr class="lf-code-row" data-line="4806"><td class="lf-ln lf-ln-single">4806</td><td>    }</td></tr>
+</tbody></table></div></div>
+
+<h2>Biggest mismatch: the review's, not the engine's</h2>
+
+<p>The plan review proposed gating the graveyard branch on <code>lki.was_creature()</code>, borrowing the spelling
+<code>zones.rs</code> uses for "whenever a <em>creature</em> dies" abilities. Those abilities name a creature in their
+own text. Earthbend's trigger names "it", one specific permanent, and CR 603.7c keeps that reference when the
+permanent stops being a creature. Two questions that look alike and are not.</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><strong>Base:</strong> the copy path erased a rules identity as if it were a cast fact, and every surface documented the erasure.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/retarget.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/retarget.rs</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -420,9 +420,9 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="420" data-line="420"><td class="lf-ln lf-ln-old">420</td><td class="lf-ln lf-ln-new">420</td><td class="lf-sign"> </td><td>                        .expect(&quot;copiable spell has a face&quot;)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="421" data-line="421"><td class="lf-ln lf-ln-old">421</td><td class="lf-ln lf-ln-new">421</td><td class="lf-sign"> </td><td>                        .apply_copy_exceptions(exceptions);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="422" data-line="422"><td class="lf-ln lf-ln-old">422</td><td class="lf-ln lf-ln-new">422</td><td class="lf-sign"> </td><td>                }</td></tr>
-<tr class="lf-add lf-code-row" data-line="423"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">423</td><td class="lf-sign">+</td><td>                // The copy is still a prepare spell (CR 723.3d), but it was</td></tr>
-<tr class="lf-add lf-code-row" data-line="424"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">424</td><td class="lf-sign">+</td><td>                // never cast (CR 707.10) or subject to flashback&#39;s exit (CR 702.34a).</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="423" data-line="425"><td class="lf-ln lf-ln-old">423</td><td class="lf-ln lf-ln-new">425</td><td class="lf-sign"> </td><td>                spell.spent = spell.spent.without_mana();</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="424"><td class="lf-ln lf-ln-old">424</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                // A stack copy was never cast using the original&#39;s permission.</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="425"><td class="lf-ln lf-ln-old">425</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                spell.from_prepared = false;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="426" data-line="426"><td class="lf-ln lf-ln-old">426</td><td class="lf-ln lf-ln-new">426</td><td class="lf-sign"> </td><td>                spell.leave_stack = crate::state::permission::LeaveStack::Normal;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="427" data-line="427"><td class="lf-ln lf-ln-old">427</td><td class="lf-ln lf-ln-new">427</td><td class="lf-sign"> </td><td>                spell.controller = controller;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="428" data-line="428"><td class="lf-ln lf-ln-old">428</td><td class="lf-ln lf-ln-new">428</td><td class="lf-sign"> </td><td>            }</td></tr>
-</tbody></table></div></div>
+    <p>Proposed by the plan review, tried in Pass 2 and reverted. With it, a Forest earthbent by Badgermole Cub,
+    turned into a plain land by Imprisoned in the Moon and destroyed by Meteor Sword stays in the graveyard: the
+    new test fails at its stack assertion.</p>
+    <pre><code>if (to_zone == ZoneType::Graveyard
+        &amp;&amp; lki.is_some_and(|lki| lki.was_creature()))
+    || (or_exiled &amp;&amp; to_zone == ZoneType::Exile)</code></pre>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><strong><code>HEAD</code>:</strong> the three resets left in <code>prepare_copy</code> are exactly the facts of a cast. The identity rides along.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/retarget.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/retarget.rs:416-428</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="416"><td class="lf-ln lf-ln-single">416</td><td>        match &amp;mut stacked {</td></tr>
-<tr class="lf-code-row" data-line="417"><td class="lf-ln lf-ln-single">417</td><td>            StackObject::Spell(spell) =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="418"><td class="lf-ln lf-ln-single">418</td><td>                if !exceptions.is_empty() {</td></tr>
-<tr class="lf-code-row" data-line="419"><td class="lf-ln lf-ln-single">419</td><td>                    face.as_mut()</td></tr>
-<tr class="lf-code-row" data-line="420"><td class="lf-ln lf-ln-single">420</td><td>                        .expect(&quot;copiable spell has a face&quot;)</td></tr>
-<tr class="lf-code-row" data-line="421"><td class="lf-ln lf-ln-single">421</td><td>                        .apply_copy_exceptions(exceptions);</td></tr>
-<tr class="lf-code-row" data-line="422"><td class="lf-ln lf-ln-single">422</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="423"><td class="lf-ln lf-ln-single">423</td><td>                // The copy is still a prepare spell (CR 723.3d), but it was</td></tr>
-<tr class="lf-code-row" data-line="424"><td class="lf-ln lf-ln-single">424</td><td>                // never cast (CR 707.10) or subject to flashback&#39;s exit (CR 702.34a).</td></tr>
-<tr class="lf-code-row" data-line="425"><td class="lf-ln lf-ln-single">425</td><td>                spell.spent = spell.spent.without_mana();</td></tr>
-<tr class="lf-code-row" data-line="426"><td class="lf-ln lf-ln-single">426</td><td>                spell.leave_stack = crate::state::permission::LeaveStack::Normal;</td></tr>
-<tr class="lf-code-row" data-line="427"><td class="lf-ln lf-ln-single">427</td><td>                spell.controller = controller;</td></tr>
-<tr class="lf-code-row" data-line="428"><td class="lf-ln lf-ln-single">428</td><td>            }</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/state/src/stack_object.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/stack_object.rs:13-15</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="13"><td class="lf-ln lf-ln-single">13</td><td>    /// A prepare spell, including copies of a prepare spell (CR 723.3d).</td></tr>
-<tr class="lf-code-row" data-line="14"><td class="lf-ln lf-ln-single">14</td><td>    #[serde(skip_serializing_if = &quot;std::ops::Not::not&quot;)]</td></tr>
-<tr class="lf-code-row" data-line="15"><td class="lf-ln lf-ln-single">15</td><td>    pub from_prepared: bool,</td></tr>
+    <p>What the engine does and keeps doing: the zone alone decides.</p>
+    <div class="lf-codeblock" data-path="managym/src/flow/zones.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/zones.rs:1693-1700</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1693"><td class="lf-ln lf-ln-single">1693</td><td>            for trigger in watching {</td></tr>
+<tr class="lf-code-row" data-line="1694"><td class="lf-ln lf-ln-single">1694</td><td>                let DelayedTriggerEvent::Leaves { or_exiled, .. } = trigger.event else {</td></tr>
+<tr class="lf-code-row" data-line="1695"><td class="lf-ln lf-ln-single">1695</td><td>                    continue;</td></tr>
+<tr class="lf-code-row" data-line="1696"><td class="lf-ln lf-ln-single">1696</td><td>                };</td></tr>
+<tr class="lf-code-row" data-line="1697"><td class="lf-ln lf-ln-single">1697</td><td>                if to_zone == ZoneType::Graveyard || (or_exiled &amp;&amp; to_zone == ZoneType::Exile) {</td></tr>
+<tr class="lf-code-row" data-line="1698"><td class="lf-ln lf-ln-single">1698</td><td>                    self.fire_delayed_trigger(&amp;trigger, departed, player);</td></tr>
+<tr class="lf-code-row" data-line="1699"><td class="lf-ln lf-ln-single">1699</td><td>                }</td></tr>
+<tr class="lf-code-row" data-line="1700"><td class="lf-ln lf-ln-single">1700</td><td>            }</td></tr>
 </tbody></table></div></div>
 
   </div>
 </div>
 
 
-<h2>Shared mechanism check</h2>
+<p>The test that holds the line, using only catalog cards and real casts:</p>
 
-<p>The <code>## Shared mechanisms</code> note in <code>plan.md</code> stands as written: XMage's <code>PrepareTest.copiedPrepareSpellRemainsPrepareSpell</code> is the only precedent with a regression; Forge and Phase have none. The directed test exercises that scenario and two the precedent does not: a copy of a copy (Fork on the first copy, third Treasure) and, in <code>tests/model/test_scene_prepared.py</code>, a copy made from last known information after the original is countered.</p>
-
-<div class="lf-codeblock" data-path="managym/cards/tests/cards/sos.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/sos.rs:764-809</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="764"><td class="lf-ln lf-ln-single">764</td><td>    let copy = only_exiled(&amp;s, &quot;Craft with Pride&quot;);</td></tr>
-<tr class="lf-code-row" data-line="765"><td class="lf-ln lf-ln-single">765</td><td>    cast_card(&amp;mut s, copy);</td></tr>
-<tr class="lf-code-row" data-line="766"><td class="lf-ln lf-ln-single">766</td><td>    resolve_top(&amp;mut s);</td></tr>
-<tr class="lf-code-row" data-line="767"><td class="lf-ln lf-ln-single">767</td><td>    let spells: Vec&lt;_&gt; = s</td></tr>
-<tr class="lf-code-row" data-line="768"><td class="lf-ln lf-ln-single">768</td><td>        .game()</td></tr>
-<tr class="lf-code-row" data-line="769"><td class="lf-ln lf-ln-single">769</td><td>        .state</td></tr>
-<tr class="lf-code-row" data-line="770"><td class="lf-ln lf-ln-single">770</td><td>        .stack_objects</td></tr>
-<tr class="lf-code-row" data-line="771"><td class="lf-ln lf-ln-single">771</td><td>        .iter()</td></tr>
-<tr class="lf-code-row" data-line="772"><td class="lf-ln lf-ln-single">772</td><td>        .map(|stack| {</td></tr>
-<tr class="lf-code-row" data-line="773"><td class="lf-ln lf-ln-single">773</td><td>            let StackObject::Spell(spell) = stack else {</td></tr>
-<tr class="lf-code-row" data-line="774"><td class="lf-ln lf-ln-single">774</td><td>                panic!(&quot;two spells&quot;);</td></tr>
-<tr class="lf-code-row" data-line="775"><td class="lf-ln lf-ln-single">775</td><td>            };</td></tr>
-<tr class="lf-code-row" data-line="776"><td class="lf-ln lf-ln-single">776</td><td>            assert_eq!(s.game().state[spell.object].name, &quot;Craft with Pride&quot;);</td></tr>
-<tr class="lf-code-row" data-line="777"><td class="lf-ln lf-ln-single">777</td><td>            (spell.from_prepared, spell.spent.total())</td></tr>
-<tr class="lf-code-row" data-line="778"><td class="lf-ln lf-ln-single">778</td><td>        })</td></tr>
-<tr class="lf-code-row" data-line="779"><td class="lf-ln lf-ln-single">779</td><td>        .collect();</td></tr>
-<tr class="lf-code-row" data-line="780"><td class="lf-ln lf-ln-single">780</td><td>    assert_eq!(</td></tr>
-<tr class="lf-code-row" data-line="781"><td class="lf-ln lf-ln-single">781</td><td>        spells,</td></tr>
-<tr class="lf-code-row" data-line="782"><td class="lf-ln lf-ln-single">782</td><td>        [(true, 1), (true, 0)],</td></tr>
-<tr class="lf-code-row" data-line="783"><td class="lf-ln lf-ln-single">783</td><td>        &quot;the copy is also a prepare spell, but was not cast&quot;</td></tr>
-<tr class="lf-code-row" data-line="784"><td class="lf-ln lf-ln-single">784</td><td>    );</td></tr>
-<tr class="lf-code-row" data-line="785"><td class="lf-ln lf-ln-single">785</td><td>    assert_eq!(</td></tr>
-<tr class="lf-code-row" data-line="786"><td class="lf-ln lf-ln-single">786</td><td>        s.game()</td></tr>
-<tr class="lf-code-row" data-line="787"><td class="lf-ln lf-ln-single">787</td><td>            .state</td></tr>
-<tr class="lf-code-row" data-line="788"><td class="lf-ln lf-ln-single">788</td><td>            .turn</td></tr>
-<tr class="lf-code-row" data-line="789"><td class="lf-ln lf-ln-single">789</td><td>            .casts_for(PlayerId(0), HistoryTurn::ThisTurn)</td></tr>
-<tr class="lf-code-row" data-line="790"><td class="lf-ln lf-ln-single">790</td><td>            .len(),</td></tr>
-<tr class="lf-code-row" data-line="791"><td class="lf-ln lf-ln-single">791</td><td>        1</td></tr>
-<tr class="lf-code-row" data-line="792"><td class="lf-ln lf-ln-single">792</td><td>    );</td></tr>
-<tr class="lf-code-row" data-line="793"><td class="lf-ln lf-ln-single">793</td><td></td></tr>
-<tr class="lf-code-row" data-line="794"><td class="lf-ln lf-ln-single">794</td><td>    let first_copy = top_spell(&amp;s).object;</td></tr>
-<tr class="lf-code-row" data-line="795"><td class="lf-ln lf-ln-single">795</td><td>    let before_fork = s.snapshot();</td></tr>
-<tr class="lf-code-row" data-line="796"><td class="lf-ln lf-ln-single">796</td><td>    settle(&amp;mut s);</td></tr>
-<tr class="lf-code-row" data-line="797"><td class="lf-ln lf-ln-single">797</td><td>    assert_eq!(s.battlefield_permanents_named(0, &quot;Treasure Token&quot;).len(), 2);</td></tr>
-<tr class="lf-code-row" data-line="798"><td class="lf-ln lf-ln-single">798</td><td></td></tr>
-<tr class="lf-code-row" data-line="799"><td class="lf-ln lf-ln-single">799</td><td>    s.restore(&amp;before_fork);</td></tr>
-<tr class="lf-code-row" data-line="800"><td class="lf-ln lf-ln-single">800</td><td>    cast(&amp;mut s, &quot;Fork&quot;);</td></tr>
-<tr class="lf-code-row" data-line="801"><td class="lf-ln lf-ln-single">801</td><td>    assert!(s.choose_target(Target::StackSpell(first_copy)));</td></tr>
-<tr class="lf-code-row" data-line="802"><td class="lf-ln lf-ln-single">802</td><td>    resolve_top(&amp;mut s);</td></tr>
-<tr class="lf-code-row" data-line="803"><td class="lf-ln lf-ln-single">803</td><td>    let forked = top_spell(&amp;s);</td></tr>
-<tr class="lf-code-row" data-line="804"><td class="lf-ln lf-ln-single">804</td><td>    assert_ne!(forked.object, first_copy);</td></tr>
-<tr class="lf-code-row" data-line="805"><td class="lf-ln lf-ln-single">805</td><td>    assert!(forked.from_prepared);</td></tr>
-<tr class="lf-code-row" data-line="806"><td class="lf-ln lf-ln-single">806</td><td>    assert_eq!(forked.spent.total(), 0);</td></tr>
-<tr class="lf-code-row" data-line="807"><td class="lf-ln lf-ln-single">807</td><td>    settle(&amp;mut s);</td></tr>
-<tr class="lf-code-row" data-line="808"><td class="lf-ln lf-ln-single">808</td><td>    assert_eq!(s.battlefield_permanents_named(0, &quot;Treasure Token&quot;).len(), 3);</td></tr>
-<tr class="lf-code-row" data-line="809"><td class="lf-ln lf-ln-single">809</td><td>}</td></tr>
+<div class="lf-codeblock" data-path="managym/tests/rules/cr_603_triggers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/tests/rules/cr_603_triggers.rs:20-49</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1,18 +1,113 @@</td></tr>
+<tr class="lf-add lf-code-row" data-line="20"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">20</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="21"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">21</td><td class="lf-sign">+</td><td>/// CR 603.7c, 700.4: the watcher still fires if the same permanent becomes</td></tr>
+<tr class="lf-add lf-code-row" data-line="22"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">22</td><td class="lf-sign">+</td><td>/// a noncreature before it goes from the battlefield to the graveyard.</td></tr>
+<tr class="lf-add lf-code-row" data-line="23"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">23</td><td class="lf-sign">+</td><td>#[test]</td></tr>
+<tr class="lf-add lf-code-row" data-line="24"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">24</td><td class="lf-sign">+</td><td>fn cr_603_7c_earthbend_returns_land_that_stopped_being_a_creature() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="25"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">25</td><td class="lf-sign">+</td><td>    let mut s = five_color_setup(&amp;[&quot;Badgermole Cub&quot;, &quot;Imprisoned in the Moon&quot;, &quot;Meteor Sword&quot;]);</td></tr>
+<tr class="lf-add lf-code-row" data-line="26"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">26</td><td class="lf-sign">+</td><td>    let forest = earthbend_forest(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="27"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">27</td><td class="lf-sign">+</td><td>    let original = card_of(&amp;s, forest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="28"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">28</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="29"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">29</td><td class="lf-sign">+</td><td>    cast(&amp;mut s, &quot;Imprisoned in the Moon&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="30"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">30</td><td class="lf-sign">+</td><td>    assert!(s.choose_target(Target::Permanent(forest)));</td></tr>
+<tr class="lf-add lf-code-row" data-line="31"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">31</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="32"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">32</td><td class="lf-sign">+</td><td>    assert!(!s.game().characteristics(forest).is_creature());</td></tr>
+<tr class="lf-add lf-code-row" data-line="33"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">33</td><td class="lf-sign">+</td><td>    assert_eq!(s.game().permanent_object(forest), Some(original));</td></tr>
+<tr class="lf-add lf-code-row" data-line="34"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">34</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="35"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">35</td><td class="lf-sign">+</td><td>    s.set_player_mana_pool(0, &quot;7&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="36"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">36</td><td class="lf-sign">+</td><td>    cast(&amp;mut s, &quot;Meteor Sword&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="37"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">37</td><td class="lf-sign">+</td><td>    pass_until(&amp;mut s, ActionSpaceKind::ChooseTarget);</td></tr>
+<tr class="lf-add lf-code-row" data-line="38"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">38</td><td class="lf-sign">+</td><td>    assert!(s.choose_target(Target::Permanent(forest)));</td></tr>
+<tr class="lf-add lf-code-row" data-line="39"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">39</td><td class="lf-sign">+</td><td>    resolve_top(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="40"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">40</td><td class="lf-sign">+</td><td>    assert_eq!(zone_of(&amp;s, original), Some(ZoneType::Graveyard));</td></tr>
+<tr class="lf-add lf-code-row" data-line="41"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">41</td><td class="lf-sign">+</td><td>    assert_eq!(s.game().state.stack_objects.len(), 1, &quot;earthbend return&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="42"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">42</td><td class="lf-sign">+</td><td>    assert!(s.game().state.delayed_triggers.is_empty());</td></tr>
+<tr class="lf-add lf-code-row" data-line="43"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">43</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="44"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">44</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="45"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">45</td><td class="lf-sign">+</td><td>    let returned = permanent_of(&amp;s, original).expect(&quot;earthbend returns the Forest&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="46"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">46</td><td class="lf-sign">+</td><td>    assert_ne!(returned, forest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="47"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">47</td><td class="lf-sign">+</td><td>    assert!(tapped(&amp;s, returned));</td></tr>
+<tr class="lf-add lf-code-row" data-line="48"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">48</td><td class="lf-sign">+</td><td>    assert_eq!(counters(&amp;s, returned), 0);</td></tr>
+<tr class="lf-add lf-code-row" data-line="49"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">49</td><td class="lf-sign">+</td><td>}</td></tr>
 </tbody></table></div></div>
 
-<p>Run here at <code>HEAD</code>: <code>sos::copying_a_prepare_spell_preserves_its_rules_identity</code>, <code>fra::codie_copies_prepared_spells…</code>, <code>fra::heartwood_mana_pays_its_prepared_spell…</code> and <code>fra::twinned_vision_draws_two…</code>, 4 passed.</p>
-
-<h2>Every reader of the flag</h2>
+<h2>Review targets</h2>
 
 <table>
-<tr><th>Reader</th><th>Meaning it needs</th><th>Holds</th></tr>
-<tr><td><code>flow/triggers.rs</code> <code>Prepared</code></td><td>prepared spell, at cast</td><td>Yes: gated on <code>SpellCast</code></td></tr>
-<tr><td><code>flow/ability_coverage.rs</code></td><td>prepare spell</td><td>Yes: a copy counts as <code>AbilityKind::Prepared</code>, as copied Adventures and Omens count under their inset</td></tr>
-<tr><td>Observation, v11 <code>stack::FROM_PREPARED</code>, JSON, Python binding</td><td>prepare spell</td><td>Yes: forwarded, no layout change</td></tr>
-<tr><td>Scene stack node</td><td>prepare spell</td><td>Yes</td></tr>
-<tr><td>Experience <code>StackEntryView</code>, schema, Academy badge</td><td>prepare spell</td><td>Yes: badge reads <code>prepare spell</code>; schema description regenerated</td></tr>
-<tr><td>LLM text</td><td>prepare spell</td><td>Yes: <code>"; prepare spell"</code> on both rows, <code>mana to cast</code> on the original only</td></tr>
-<tr><td><code>flow/interchangeable.rs</code></td><td>ignored (<code>from_prepared: _</code>)</td><td>Unchanged</td></tr>
+  <thead><tr><th>Target</th><th>State</th><th>Evidence</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>Every new test's name prefix matches its rule file</td>
+      <td>Met</td>
+      <td>Three <code>cr_400_7e_earthbend_*</code> in <code>cr_400_identity.rs</code>, three
+        <code>cr_603_7c_earthbend_*</code> in <code>cr_603_triggers.rs</code></td>
+    </tr>
+    <tr>
+      <td>The Unsummon branch never claims to kill a non-creature land</td>
+      <td>Met</td>
+      <td>It asserts the watcher list is empty in hand, replays the Forest with <code>Action::PlayLand</code>, then
+        moves it with <code>move_object</code> and asserts an empty stack</td>
+    </tr>
+    <tr>
+      <td>Watcher survives loss of the creature type; exile still returns; a second zone change still breaks the
+        link</td>
+      <td>Met</td>
+      <td>Meteor Sword test; Banisher Priest test; Scavenging Ooze and same-graveyard tests</td>
+    </tr>
+    <tr>
+      <td><code>managym/tests/rules/</code> has zero <code>#[ignore]</code> attributes</td>
+      <td>Met</td>
+      <td><code>grep '#\[ignore'</code> finds only the format string in <code>ledger_guard.rs</code></td>
+    </tr>
+  </tbody>
 </table>
+
+<p>At the original review, the plan's nextest filter ran five tests, all passing. After compression split
+the hand and ability-loss cases, the full debug rules suite ran all six regressions and passed after sync.</p>
 
 <h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">The field name reads as a cast fact it no longer is</span>
+    <span class="lf-decision-title">1. A creature-only dies check (withdrawn)</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Separate outcome, clash with a published name.</em> <code>from_prepared</code> on the stack row means "is a prepare spell"; on <code>CastChoices</code> it still means "this cast uses the preparation grant". A rename breaks the public API, the v11 column, the Scene node and the Experience wire key, so it waits for <code>0.4.0</code>. Already under <code>## Deferred findings</code>.</p>
+  <p><strong>This work, closed.</strong> The earlier finding was wrong about CR 700.4. The same condition serves
+  <code>DelayedEvent::Dies</code> ("when that creature dies this turn"), which is right for the same reason: "that
+  creature" names a permanent, not a type requirement.</p>
 </div>
-  <div data-choice="f1" data-label="The field name reads as a cast fact it no longer is">
+  <div data-choice="f1" data-label="1. A creature-only dies check (withdrawn)">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1005,13 +1052,16 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">A cast prepare spell and its copy can look identical to a viewer</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
+    <span class="lf-decision-title">2. The return uses the owner, the rules say &quot;your control&quot; (CR 701.66a)</span>
+    <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Note.</em> Both rows are <code>is_copy</code> and both carry <code>from_prepared</code>; only <code>mana_spent</code> and stack order differ, and a prepare spell cast for no mana loses the first. No current card reads "was cast" off a stacked instant or sorcery. Already under <code>## Deferred findings</code>.</p>
+  <p><strong>Separate outcome.</strong> Changing <code>under</code> moves serialized <code>DelayedTrigger</code> bytes
+  in every Badgermole Cub game, an Engine Budget and conformance re-recording nobody has approved. It differs from
+  the rules only when a player earthbends a land they control and do not own. Cost: one field, one re-recording.
+  The branch neither adds to nor edits that field.</p>
 </div>
-  <div data-choice="f2" data-label="A cast prepare spell and its copy can look identical to a viewer">
+  <div data-choice="f2" data-label="2. The return uses the owner, the rules say &quot;your control&quot; (CR 701.66a)">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1019,13 +1069,48 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </div>
 
 
-<h2>Left to CI</h2>
+<div class="lf-decision" data-decision-id="f3">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">3. Two ways to say &quot;the watched object&quot; in a delayed trigger</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
+  </div>
+  <div class="lf-decision-body">
+  <p><strong>Note.</strong> Earthbend makes the land the trigger's source so <code>This</code> walks departure to
+  arrival; <code>CreateDelayedTrigger</code> keeps its object in <code>remembered</code>, whose selector reads live
+  objects only. No implemented card needs "when that creature dies, return it", and unifying them moves trigger
+  bytes.</p>
+</div>
+  <div data-choice="f3" data-label="3. Two ways to say &quot;the watched object&quot; in a delayed trigger">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
 
-<ul>
-<li>The full <code>scripts/verify_plan.py</code> run across all 17 card targets, conformance, rules and engine checks.</li>
-</ul>
+
+<div class="lf-decision" data-decision-id="f4">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">4. Shared earthbend fixture</span>
+    <span class="lf-decision-rec">Recommended: Resolved</span>
+  </div>
+  <div class="lf-decision-body">
+  <p><code>earthbend_forest</code> lives in <code>support/play.rs</code>, shared by the CR 400 and CR 603 tests.</p>
+</div>
+  <div data-choice="f4" data-label="4. Shared earthbend fixture">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<h2>Not checked</h2>
+
+<p>No comparison against Phase, Forge or XMage: the branch adds and reshapes no shared mechanism. Engine Budget and
+the broader semantic fuzz run in CI; the plan records the local <code>verify_plan.py</code> run and the fourteen
+frozen replay digests as passing with no baseline regenerated.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-764"},"directory":"/Users/jack/src/manabot.mtg-764-preserve-prepare-spell","base":"8bfe753c6d02f73b9043f9068df0807859a50105","head":"7f71d7d3aa","path":".lf/scratch/concept-review.html","build_id":"20a10b99e83aa30d","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-228"},"directory":"/Users/jack/src/manabot.mtg-228-track-a-land","base":"origin/main","head":"2eff838787","path":".lf/scratch/concept-review.html","build_id":"efea400e17182fc6","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
