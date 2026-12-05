@@ -727,8 +727,11 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         if base not in ("quick", "loose", "tree"):
             raise ValueError("select a screened mirror opponent")
         if phase == "calibration":
+            opponents = (opponent,)
+            if allocations := os.environ.get("JACE_MIRROR_WORLDS"):
+                opponents = tuple(f"{base}@{int(n)}" for n in allocations.split(","))
             timing = (
-                opponent,
+                *opponents,
                 *(
                     f"s2@{int(n)}"
                     for n in os.environ.get("JACE_WORLDS", "1,2,4,8,16").split(",")
