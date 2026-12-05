@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-763 QA: prepared permanents across phasing</title>
+<title>MTG-767 QA: The Mechanist and Sanguine Statuette replace creature types</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,79 +848,66 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-763 QA: prepared permanents across phasing</h1>
+<h1>MTG-767 QA: The Mechanist and Sanguine Statuette replace creature types</h1>
 
-<p>Debug wheel of the branch, real <code>managym.Env</code> games: both seats play prepared creatures plus Teferi's Protection, with uniform-random choices biased 70% toward casting. Every decision checked the copy invariant for both viewers, encoded v11 through a tiny catalog <code>ActorCritic</code>, built Scene rows and rendered the LLM text decision.</p>
+<p>Built a release wheel of the branch at <code>7c37c7eef7</code> into <code>.runs/qa767/</code>.
+Then played real <code>managym.Env</code> games and read each permanent the way an LLM policy reads it,
+through <code>capture_text_decision(env).text</code>. Every action went through the listed offers.
+No mocks or internal setters were used. <code>GameStateEdit</code> set up the board.</p>
 
-<h2>Result</h2>
+<h2>Directed scenarios</h2>
 <table>
-<tr><th>Run</th><th>Games</th><th>Decisions</th><th>Prepared phase-ins</th><th>Recreated copy cast</th><th>Failures</th></tr>
-<tr><td>Engine + v11 + Scene, seeds 1000–1599</td><td>600</td><td>112,452</td><td>1,090</td><td>—</td><td>0</td></tr>
-<tr><td>+ LLM text, before fixes, seeds 1000–1299</td><td>300</td><td>37,852 (stopped)</td><td>412</td><td>263</td><td><b>182 games</b></td></tr>
-<tr><td>+ LLM text, after fixes, seeds 1000–1299</td><td>300</td><td>55,963</td><td>556</td><td>363</td><td>0</td></tr>
+<tr><th>Scenario</th><th>Before</th><th>After resolution</th><th>Next turn</th></tr>
+<tr><td>Mechanist targets a Thopter token</td><td>1/1 artifact creature, flying</td>
+<td>3/1, flying, <code>creature types set to Construct</code> (Thopter gone)</td>
+<td>1/1 Thopter again, no override</td></tr>
+<tr><td>Mechanist targets a Clue token</td><td>0/0 noncreature artifact</td>
+<td>3/1 artifact creature, flying, <code>animated yes</code>, <code>creature types set to Construct</code></td>
+<td>Noncreature artifact Clue again</td></tr>
+<tr><td>Animated Clue keeps its Clue ability</td><td colspan="3">After resolution, the offer list still contains
+<code>Activate ability of P2 (Clue Token)</code>. Taking it sacrificed the Clue.</td></tr>
+<tr><td>Sanguine Statuette, Blood sacrificed, mode 1</td><td>0/0 noncreature artifact</td>
+<td>3/3, haste, <code>creature types set to Vampire</code></td><td>—</td></tr>
 </table>
 
-<p>Invariant: a prepared, phased-in permanent has exactly one exile card with a prepared cast permission naming it; a phased-out or unprepared one has none; no copy outlives its source. A live transcript showed the copy vanishing at Teferi's Protection and a fresh copy (new object id, same source) appearing at the controller's next untap.</p>
+<p>Stack label for the Mechanist ability:</p>
+<pre>S1: activated ability [D8]; controller You; source P1 (The Mechanist, Aerial Artisan); Target artifact token you control becomes a creature in addition to its other types until end of turn. Target artifact token you control has base power and toughness 3/1 until end of turn. Target artifact token you control becomes Construct until end of turn. Target artifact token you control gains flying until end of turn; ability 1; targets clause 1: P2 (Clue Token).</pre>
 
-<h2>Broken, now fixed</h2>
-<ol>
-<li><b>Every game with a prepared permanent crashed the LLM text agent.</b> <code>effect_phrase</code> has a closed table of modification names and raised <code>TextEncodingError: unknown modification Prepared</code>. The prepared record has no native description, so it reaches that table. Added <code>"Prepared": "prepared"</code>; text now reads <code>Effect 1: prepared; … affects P3 (Goblin Glasswright)</code>. <code>test_prepared_designation_reaches_text</code> fails without the fix.
-<div class="lf-codeblock" data-path="manabot/semantic/text_observation.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/semantic/text_observation.py</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -540,6 +540,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -&gt; str:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="540" data-line="540"><td class="lf-ln lf-ln-old">540</td><td class="lf-ln lf-ln-new">540</td><td class="lf-sign"> </td><td>        &quot;CantBlock&quot;: &quot;can&#39;t block&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="541" data-line="541"><td class="lf-ln lf-ln-old">541</td><td class="lf-ln lf-ln-new">541</td><td class="lf-sign"> </td><td>        &quot;DoesntUntap&quot;: &quot;doesn&#39;t untap during its controller&#39;s untap step&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="542" data-line="542"><td class="lf-ln lf-ln-old">542</td><td class="lf-ln lf-ln-new">542</td><td class="lf-sign"> </td><td>        &quot;Saddled&quot;: &quot;saddled&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="543"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">543</td><td class="lf-sign">+</td><td>        &quot;Prepared&quot;: &quot;prepared&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="543" data-line="544"><td class="lf-ln lf-ln-old">543</td><td class="lf-ln lf-ln-new">544</td><td class="lf-sign"> </td><td>        &quot;CantActivateAbilities&quot;: &quot;its activated abilities can&#39;t be activated&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="544" data-line="545"><td class="lf-ln lf-ln-old">544</td><td class="lf-ln lf-ln-new">545</td><td class="lf-sign"> </td><td>        &quot;MustBeBlocked&quot;: &quot;must be blocked if able&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="545" data-line="546"><td class="lf-ln lf-ln-old">545</td><td class="lf-ln lf-ln-new">546</td><td class="lf-sign"> </td><td>        &quot;MustBeBlockedByAllAble&quot;: &quot;all creatures able to block it do so&quot;,</td></tr>
-</tbody></table></div></div></li>
-<li><b>Pyre Rhymer's prepared spell broke text capture (pre-existing since <code>ac7e2ee22c</code>).</b> Molten Tide's waiting "whenever you tap a Mountain for mana" trigger projects delayed-event code 9, but capture admission bounded codes at <code>MAX_DELAYED_EVENT_CODE = 8</code> and rejected the frame (<code>invalid continuation frame relationship</code>). Raised the bound to 9. Its text also read "Whenever you tap Mountain land a permanent for mana"; it now reads "Whenever you tap a Mountain land for mana". <code>test_waiting_mana_trigger_reaches_text</code> covers both.
-<div class="lf-codeblock" data-path="managym/src/agent/continuation.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/continuation.rs</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -251,12 +251,13 @@ pub struct ContinuationFrame {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="251" data-line="251"><td class="lf-ln lf-ln-old">251</td><td class="lf-ln lf-ln-new">251</td><td class="lf-sign"> </td><td>    pub until_next_turn: bool,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="252" data-line="252"><td class="lf-ln lf-ln-old">252</td><td class="lf-ln lf-ln-new">252</td><td class="lf-sign"> </td><td>}</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="253" data-line="253"><td class="lf-ln lf-ln-old">253</td><td class="lf-ln lf-ln-new">253</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-del lf-code-row" data-old-line="254"><td class="lf-ln lf-ln-old">254</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>pub const MAX_DELAYED_EVENT_CODE: u8 = 8;</td></tr>
-<tr class="lf-add lf-code-row" data-line="254"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">254</td><td class="lf-sign">+</td><td>pub const MAX_DELAYED_EVENT_CODE: u8 = 9;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="255" data-line="255"><td class="lf-ln lf-ln-old">255</td><td class="lf-ln lf-ln-new">255</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="256" data-line="256"><td class="lf-ln lf-ln-old">256</td><td class="lf-ln lf-ln-new">256</td><td class="lf-sign"> </td><td>/// A waiting delayed trigger&#39;s event as its frame&#39;s `decision`: 1 the watched</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="257" data-line="257"><td class="lf-ln lf-ln-old">257</td><td class="lf-ln lf-ln-new">257</td><td class="lf-sign"> </td><td>/// object dies, 2 it dies or is exiled, 3 any creature dies, 4 the end</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="258" data-line="258"><td class="lf-ln lf-ln-old">258</td><td class="lf-ln lf-ln-new">258</td><td class="lf-sign"> </td><td>/// step, 5 its controller casts a matching spell, 6 upkeep,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="259"><td class="lf-ln lf-ln-old">259</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>/// 7 its controller&#39;s end step, 8 a `TriggerCondition` watcher. Frequency is projected separately.</td></tr>
-<tr class="lf-add lf-code-row" data-line="259"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">259</td><td class="lf-sign">+</td><td>/// 7 its controller&#39;s end step, 8 a `TriggerCondition` watcher, 9 its controller</td></tr>
-<tr class="lf-add lf-code-row" data-line="260"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">260</td><td class="lf-sign">+</td><td>/// taps a matching permanent for mana. Frequency is projected separately.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="260" data-line="261"><td class="lf-ln lf-ln-old">260</td><td class="lf-ln lf-ln-new">261</td><td class="lf-sign"> </td><td>pub fn delayed_event_code(event: &amp;DelayedTriggerEvent) -&gt; u8 {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="261" data-line="262"><td class="lf-ln lf-ln-old">261</td><td class="lf-ln lf-ln-new">262</td><td class="lf-sign"> </td><td>    match event {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="262" data-line="263"><td class="lf-ln lf-ln-old">262</td><td class="lf-ln lf-ln-new">263</td><td class="lf-sign"> </td><td>        DelayedTriggerEvent::Leaves {</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -734,8 +735,9 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="734" data-line="735"><td class="lf-ln lf-ln-old">734</td><td class="lf-ln lf-ln-new">735</td><td class="lf-sign"> </td><td>            predicate_program.append(&amp;mut frame.program);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="735" data-line="736"><td class="lf-ln lf-ln-old">735</td><td class="lf-ln lf-ln-new">736</td><td class="lf-sign"> </td><td>            frame.program = predicate_program;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="736" data-line="737"><td class="lf-ln lf-ln-old">736</td><td class="lf-ln lf-ln-new">737</td><td class="lf-sign"> </td><td>            if let Some(description) = &amp;mut frame.program_description {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="737"><td class="lf-ln lf-ln-old">737</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                let permanent =</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="738"><td class="lf-ln lf-ln-old">738</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    super::ability_description::predicate_description(predicate, &quot;a permanent&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="738"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">738</td><td class="lf-sign">+</td><td>                let permanent = super::ability_description::with_indefinite_article(</td></tr>
-<tr class="lf-add lf-code-row" data-line="739"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">739</td><td class="lf-sign">+</td><td>                    &amp;super::ability_description::predicate_description(predicate, &quot;permanent&quot;),</td></tr>
-<tr class="lf-add lf-code-row" data-line="740"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">740</td><td class="lf-sign">+</td><td>                );</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="739" data-line="741"><td class="lf-ln lf-ln-old">739</td><td class="lf-ln lf-ln-new">741</td><td class="lf-sign"> </td><td>                *description = format!(&quot;Whenever you tap {permanent} for mana, {description}&quot;);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="740" data-line="742"><td class="lf-ln lf-ln-old">740</td><td class="lf-ln lf-ln-new">742</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="741" data-line="743"><td class="lf-ln lf-ln-old">741</td><td class="lf-ln lf-ln-new">743</td><td class="lf-sign"> </td><td>        }</td></tr>
-</tbody></table></div></div></li>
-</ol>
+<h2>Random games</h2>
+<p>200 seeded games, seeds 20000–20199, with Island 9, Mountain 9, and four each of The Mechanist, Sanguine Statuette
+and Relm's Sketching on both sides. The script rendered the text at every decision and took a random offer.
+All 200 games finished, with no exceptions or panics, in 197 s at host load about 78.
+Relm's Sketching makes token copies of the Statuette, which The Mechanist can then target.</p>
+<table>
+<tr><th>Permanent</th><th>Override seen</th><th>Decisions</th></tr>
+<tr><td>Sanguine Statuette</td><td>Vampire</td><td>10,244</td></tr>
+<tr><td>Sanguine Statuette (token copy)</td><td>Construct</td><td>7,623</td></tr>
+<tr><td>Clue Token</td><td>Construct</td><td>1,224</td></tr>
+<tr><td>Blood Token</td><td>Construct</td><td>269</td></tr>
+</table>
 
-<h2>Checks</h2>
+<h2>Other checks</h2>
 <ul>
-<li><code>tests/semantic/test_text_observation.py</code>: 126 passed.</li>
-<li>Rust filter <code>continuation|delayed|pyre|molten|prepar|glasswright|description</code> across fra, sos, observability and engine lib: 76 passed (debug).</li>
+<li>The release <code>.so</code> was copied atomically into <code>managym/</code>.
+The checked-in one was a debug build from before the compress pass.
+Academy choice navigation, drift gates, and authored-match authority and parity tests passed (18 tests).</li>
+<li><code>MATCH_STATE_HASH_VERSION</code> is unchanged, so no Academy fixture replay was needed beyond the implement step's refresh.</li>
 </ul>
+
+<h2>Fixes</h2>
+<p>No product fixes were needed. <code>.lf/qa/engine.md</code> had told readers to join permanents to names
+through <code>agent_cards</code>, but <code>Card</code> has no name field. The guide now points to the text rendering
+and the forced-target trap. While testing, a script expected a target prompt and instead
+activated the Clue's ability.</p>
 
 <h2>Not reached</h2>
 <ul>
-<li>Academy in a browser. The change adds no UI; Scene rows and v11 encoding of the designation were exercised every decision.</li>
-<li>Control-changing phase-in and a prepared permanent copying an inset-less object: no catalog card reaches them in play; the SOS unit tests cover the first, the second is the deferred finding in the plan.</li>
+<li>Academy's browser table does not show <code>creature_types</code>.
+This was already deferred in the plan as a separate UI change, so I did not check it in a browser.</li>
+<li>Strict Clippy and release-profile lint remain for CI, as the plan says.</li>
 </ul>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-763"},"directory":"/Users/jack/src/manabot.mtg-763-recreate-prepared-insets","base":"64e7b6478a8e0ed91a903671edbf5a909191a189","head":"56a885939b","path":".lf/scratch/qa.html","build_id":"b1f057ad4222e8ba","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-767"},"directory":"/Users/jack/src/manabot.mtg-767-replace-prior-creature","base":"64e7b6478a8e0ed91a903671edbf5a909191a189","head":"7c37c7eef7","path":".lf/scratch/qa.html","build_id":"f0487b2cfeed71fb","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

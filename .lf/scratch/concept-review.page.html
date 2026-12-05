@@ -1,81 +1,65 @@
-<h1>MTG-763 concept review: the built change</h1>
+<h1>MTG-767 concept review: the plan, before code</h1>
 
-<p>Area: how managym tracks a prepared permanent and the spell copy it keeps in exile, across phasing. It serves one engine process stepping games for training, search and Academy; legal actions, observations, Scene and state-based actions all read the same <code>Game</code>. Reviewed at <code data-no-check>982a55e035</code>, after the first implementation pass.</p>
+<p>Area: how card definitions say "becomes a [creature type] artifact creature" (CR 205.1b), for one engine catalog whose content digest is pinned by Academy fixtures and conformance receipts. Reviewed at <code>3bfb370b9f</code>; no production code has changed yet.</p>
 
-<p><strong>Result: advance.</strong> The code matches the domain model the plan review settled on, and all three review targets hold. Nothing found blocks the outcome; three below-bar items wait for ship review.</p>
+<p><strong>Result: the plan's rule reading and engine choice are right; its scope was one card short.</strong> <code>plan.md</code> now also moves Sanguine Statuette, which has the same wording and the same defect. No engine, schema or policy-input change is needed, and nothing here needs a person's decision.</p>
 
-<h2>Domain versus code</h2>
-
-<table>
-<thead><tr><th>Domain concept</th><th>Code at HEAD</th><th>Match</th></tr></thead>
-<tbody>
-<tr><td>The permanent is prepared until its copy is cast, it is unprepared, or it leaves (CR 723.3)</td><td>A <code>Modification::Prepared</code> record on the battlefield appearance, read by <code>is_prepared</code>. Departure ends it through the existing <code>end_effects_on</code></td><td>Yes</td></tr>
-<tr><td>The copy of its prepare spell in exile</td><td>A <code>SpellCopy</code> in exile with a <code>PlayKeyword::Prepared</code> grant naming the permanent. The grant links copy to permanent and no longer answers "is it prepared"</td><td>Yes</td></tr>
-<tr><td>Phasing out: the copy goes, the designation stays</td><td><code>record_continuous</code> calls <code>remove_prepared_copy</code> beside the leave-combat step</td><td>Yes</td></tr>
-<tr><td>Phasing in: the current controller makes a new copy of the current prepare spell</td><td><code>phase_in</code> calls <code>create_prepared_copy</code> for each prepared object, after <code>refresh_control()</code></td><td>Yes</td></tr>
-<tr><td>Casting the copy ends preparation, even if the spell is countered</td><td>The cast commit reads the copy's source before the move to the stack and calls <code>unprepare_inset</code> after it</td><td>Yes</td></tr>
-<tr><td>The copy reflects the permanent's current prepare spell</td><td>Built at prepare and at phase-in only; a change of copiable values in between leaves the old copy</td><td>Partly (note 1)</td></tr>
-</tbody>
-</table>
-
-<h2>Review targets</h2>
+<h2>Domain vs code concepts</h2>
 
 <table>
-<thead><tr><th>Target</th><th>Status</th><th>Evidence</th></tr></thead>
-<tbody>
-<tr><td><code>effects.rs</code> owns the phasing transitions, <code>zones.rs</code> owns the designation and copy lifecycle; the effect filter, cast-permission authority and departure state-based action keep their jobs</td><td>Met</td><td>The two hooks below are the only prepared code in <code>effects.rs</code>. <code>end_effects</code> gained visibility and no behavior; <code>cast_permission.rs</code> and <code>sba.rs</code> are not in the diff</td></tr>
-<tr><td>The previously ignored SOS test sees Craft with Pride vanish, Twofold Intent appear, and no copy return after Twofold Intent is cast</td><td>Met</td><td><code>prepared_designation_remakes_the_current_inset_when_phasing_in</code> passes with its <code>#[ignore]</code> removed, with twelve other prepared SOS tests</td></tr>
-<tr><td>Preparation reaches both viewers' v11 shared effects and Scene without a new layout column</td><td>Met</td><td><code>phased_out_prepared_designation_reaches_observation_and_v11</code> and <code>scene_keeps_the_prepared_designation_on_the_phased_out_source</code> pass; the change adds one name to <code>MODIFICATION_NAMES</code> and one runtime token, no column</td></tr>
-</tbody>
+<tr><th>Rules concept</th><th>Code concept</th><th>Match</th></tr>
+<tr><td>"becomes a [type] artifact creature": replaces creature types, keeps card types and other subtypes</td><td><code>Modification::SetCreatureTypes</code></td><td>Matches. The layer pass drops creature subtypes, keeps <code>Clue</code>, appends the new list.</td></tr>
+<tr><td>"in addition to its other types" / "It's still a land": keeps everything</td><td><code>Modification::AddSubtypes</code></td><td>Matches for the seven cards that print a retention clause.</td></tr>
+<tr><td>The Mechanist, Sanguine Statuette: first wording</td><td><code>AddSubtypes</code></td><td><strong>Mismatch.</strong> Both keep the prior creature type.</td></tr>
+<tr><td>Chimeric Staff: first wording</td><td><code>SetCreatureTypes</code></td><td>Matches; it is the precedent.</td></tr>
+<tr><td>What a viewer sees after a set</td><td><code>PermanentData.creature_types = Some([...])</code>, <code>temp_subtypes</code> empty</td><td>Matches the existing <code>lci</code>/<code>snc</code>/<code>emn</code> contract. Tensor and LLM text read it.</td></tr>
 </table>
 
-<h2>Biggest mismatch, now closed: "prepared" had no state of its own</h2>
+<p>The engine already has one type per rule. The defect is two definitions picking the wrong one.</p>
+
+<lf-file path="managym/src/flow/layers.rs" lines="3561-3570"></lf-file>
+
+<h2>Biggest mismatch and recommendation</h2>
+
+<p>The plan excluded "other cards using <code>AddSubtypes</code>" wholesale. Sorting them by printed wording leaves exactly one more card on The Mechanist's row.</p>
 
 <lf-component name="before-after">
-<slot name="before">
-<p><strong>Base</strong></p>
-<ul>
-<li>"Prepared" meant <code>prepared_copy(source).is_some()</code>. Removing the copy was the same act as unpreparing.</li>
-<li>Phasing touched nothing, so the old copy stayed castable-looking in exile while its source was phased out.</li>
-<li>Casting unprepared the source only as a side effect of the copy leaving exile.</li>
-</ul>
-</slot>
-<slot name="after">
-<p><strong>HEAD</strong></p>
-<ul>
-<li>One query, <code>is_prepared</code>, reads the record. <code>Condition::SourceUnprepared</code> reads it too.</li>
-<li>Four verbs in <code>zones.rs</code>: <code>prepare_inset</code>, <code>unprepare_inset</code>, <code>create_prepared_copy</code>, <code>remove_prepared_copy</code>. Phasing calls only the two copy verbs.</li>
-<li>Casting calls <code>unprepare_inset</code> by name.</li>
-</ul>
-</slot>
+<div slot="before">
+<p><strong>Plan as written:</strong> fix The Mechanist only.</p>
+<lf-file path="managym/cards/src/vow.rs" lines="3729-3734"></lf-file>
+<p>Sanguine Statuette keeps <code>AddSubtypes</code>. A token copy of it that The Mechanist made a Construct, then animated by a Blood sacrifice, is a Construct Vampire. A later Task fixing it pays a second full receipt refresh.</p>
+</div>
+<div slot="after">
+<p><strong>Plan now (proposed, not yet built):</strong> both cards use the Chimeric Staff form.</p>
+<lf-file path="managym/cards/src/usg.rs" lines="152-158"></lf-file>
+<p>One digest move, one receipt set, named <code>artifact-creature-types</code> for the rule since it no longer covers one card. New test: <code>vow::sanguine_statuette_replaces_a_prior_creature_type_with_vampire</code>.</p>
+</div>
 </lf-component>
 
-<p>The two phasing hooks, each beside the step that already owned the transition:</p>
-
-<lf-diff path="managym/src/flow/effects.rs"></lf-diff>
-
-<p>The lifecycle verbs:</p>
-
-<lf-file path="managym/src/flow/zones.rs" lines="737-828"></lf-file>
-
-<p>The split is XMage's shape (<code>prepared</code> plus <code>preparedSpellCopyId</code>, with <code>removePreparedCopy</code> in <code>phaseOut</code> and <code>createPreparedCopy</code> in <code>phaseIn</code>). Phase keeps the designation through phasing and removes the copy at the next state-based check; no player acts in between, so the two are indistinguishable. Storing the designation as a record, as <code>Saddled</code> and <code>PhasedOut</code> are, is what carries it to observations, learning tokens, LLM text and Scene with no new field.</p>
+<p>The Mechanist today:</p>
+<lf-file path="managym/cards/src/tla.rs" lines="9503-9511"></lf-file>
 
 <h2>Findings</h2>
 
-<p>None meets the bar for another pass. All three are recorded under <code>## Deferred findings</code> in the plan.</p>
-
-<lf-component name="decision" id="n1" title="1. Note: the copy is refreshed only at prepare and at phase-in" recommendation="Drop">
-<p><em>Speculative; separate outcome if a card ever needs it.</em> While a prepared permanent is phased in, a change to its copiable values leaves the copy as it was (<code>changing_copiable_values_leaves_preparation_as_it_was</code>, behavior on the base). The new mirror case: a prepared permanent that phases in while copying something with no prepare spell has a designation and no copy, and gets no copy if that copy effect later ends. Reaching it takes a copy effect that outlasts the untap step and then ends, on a prepared permanent that phased out. No catalog card does this, and XMage refreshes at the same two moments. The diff does not edit the copy-effect path.</p>
+<lf-component name="decision" id="f1" title="Sanguine Statuette shares the rule and the defect" recommendation="Fix here">
+<p><em>This work.</em> One line in <code>vow.rs</code> plus one test. Applied to <code>plan.md</code> (rule table, source of truth, pass step 1, acceptance check). Reversible: drop the vow edit.</p>
 </lf-component>
 
-<lf-component name="decision" id="n2" title="2. Verb names mix two nouns" recommendation="Drop">
-<p><em>This work, optional, minutes.</em> <code>prepare_inset</code> and <code>unprepare_inset</code> act on the designation; <code>create_prepared_copy</code> and <code>remove_prepared_copy</code> act on the copy. "Inset" is the printed spell, which neither pair changes. <code>prepare</code> and <code>unprepare</code> would say it; all four are <code>pub(super)</code>, so a rename is free.</p>
+<lf-component name="decision" id="f2" title="Record receipts after syncing main" recommendation="Fix here">
+<p><em>This work.</em> The receipts bind <code>content_digest</code>, so any card change landing on <code>main</code> first forces a re-record. <code>origin/main</code> has not moved since kickoff and <code>valakut-other-mountains</code> is still the active set in all three pins. Added as pass step 0.</p>
 </lf-component>
 
-<lf-component name="decision" id="n3" title="3. A phase-out with a duration exists only in tests" recommendation="File Task">
-<p><em>Separate outcome, small.</em> Carried from the plan review. Engine tests still phase permanents out with <code>EndOfTurn</code> as a shortcut; such a record expires without running <code>phase_in</code>, so a prepared permanent phased out that way gets no copy back. No card produces it. The fix is to convert those tests to <code>Indefinite</code> and let the untap step phase them in, which the diff does not touch.</p>
+<lf-component name="decision" id="f3" title="Keep BecomeCreature; do not switch to AddTypes([Artifact, Creature])" recommendation="Drop">
+<p><em>Note.</em> The target must be an artifact to be legal at resolution, and any later type removal wins by timestamp either way, so the two forms cannot differ for this card. The plan's choice stands.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="Academy renders neither creature_types nor temp_subtypes" recommendation="File Task">
+<p><em>Separate outcome, small.</em> <code>academy/ui/src/lib/types.ts</code> carries both fields and no component reads them, so a person watching sees no type-line change when a Thopter becomes a Construct. Older than this Task and outside its diff. Recorded under <code>## Deferred findings</code>.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="One 'becomes' effect is written as four effects with four copies of the target" recommendation="Drop">
+<p><em>Note.</em> The rules have one effect, one target, one timestamp; 19 definitions repeat the selector per modification. This diff neither adds to nor edits that shape. Recorded under <code>## Deferred findings</code>.</p>
 </lf-component>
 
 <h2>Open questions</h2>
-
-<p>None. No public API, wire format or pilot contract changes: the modification name and runtime token are additions.</p>
+<p>None. Nothing in this Task is irreversible: receipts are additive and the prior set stays frozen.</p>

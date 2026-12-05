@@ -1,39 +1,31 @@
-# MTG-763: Recreate prepared insets when permanents phase in
+# MTG-767 — Artifact creature types
 
-Pass 1 built in `3ecea51616` from `ec4357eef5616261f1b1c8d55fa22071323b6936`: phasing preserves the prepared designation, removes the old exile copy immediately, and recreates the current copiable inset after control settles. Casting ends preparation at payment commit.
+The Mechanist, Aerial Artisan turns an artifact token you control into a 3/1 flying Construct until end of turn. Under CR 205.1b, a Thopter loses its creature type and a Clue keeps its artifact subtype. Cleanup restores each token's original characteristics. Sanguine Statuette uses the same wording when a Blood sacrifice makes it a 3/3 Vampire artifact creature with haste.
 
-## Review targets
+## Implementation
 
-- `managym/src/flow/effects.rs` owns the phasing transitions. `managym/src/flow/zones.rs` owns the designation and copy lifecycle. The generic effect filter, cast-permission authority, and departure state-based action retain their existing jobs.
-- Run `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter -p managym-cards --test sos prepared_designation_remakes_the_current_inset_when_phasing_in --test-threads 2`. The previously ignored test now sees Craft with Pride vanish, Twofold Intent appear, and no copy come back after Twofold Intent is cast.
-- Review `docs/engine.md` with the SOS, observability, and Scene tests. Preparation reaches both viewers' v11 shared effects and Scene without a new layout column.
+- In `managym/cards/src/{tla,vow}.rs`, both abilities use `BecomeCreature` and `SetCreatureTypes`. The existing layer implementation replaces creature subtypes and preserves other subtypes. The observation exposes the replacement in `creature_types`. Explicit type-retention clauses on other cards continue to use `AddSubtypes`.
+- The Clue and Thopter tests in `managym/cards/tests/cards/tla.rs` are the XMage witnesses named in `managym/tests/fixtures/external_scenarios.jsonl`. They check type, stats, flying, observation and cleanup. The VOW regression copies Sanguine Statuette with Relm's Sketching, animates the copy with The Mechanist, then sacrifices Blood. Only Vampire remains. Both replacement regressions failed on the old definitions.
+- Five Academy opening fixtures were refreshed from their recorded offers. The active semantic-kernel, authored-match authority and authored-match parity receipts use the suffix `artifact-creature-types`. The corpus directories are listed in `conformance/README.md`. Previous receipts remain frozen. See `questions.md` for scope and compatibility decisions.
 
 ## Verification
 
-Formatting and diff checks passed. The catalog check took 7.31s, SOS and observability passed 123 tests in 1.685s, and the engine preparation and Scene filter passed eight in 0.157s (test execution times). The pass-scoped verifier receipt, including elapsed time and commands, is `.cache/verify-plan.json` after a passing run.
+The implementation checks covered commit `63aaa4f7b8` against pass base `dfc6ee70e2dd8f8f30fd3f76d84d88896365c1e7`.
 
-MTG-764 remains ignored. Bounded phase-out records exist only as shortcuts in other tests and do not run the untap phase-in transition.
+- The diff verifier passed 853 card tests, 23 semantic conformance tests and 235 Python tests. The external scenario ledger passed. Five targeted Academy and vocabulary test files passed 52 tests.
+- All 14 semantic cases preserved their 2,810 commands and outcomes. The authored match preserved its 174 Commands, offers, events and winner across 1,050 viewer comparisons. The five Academy openings changed only catalog-bound hashes and IDs.
+- Rust formatting and `cargo check -p managym-cards` passed. Strict Clippy on the TLA and VOW test targets stopped in unchanged `managym-state` code on `large_enum_variant` and `should_implement_trait`. Full lint and release-profile checks remain for CI or review.
 
-## Concept review (built, pass 1)
+The compress pass shared The Mechanist's target selector and reused each Clue observation. The card crate check, four card tests, frozen replay and catalog digest check all passed.
 
-All three review targets are met at `982a55e035`: the two phasing hooks are the only prepared code in `effects.rs`, the SOS phase-in test passes without `#[ignore]`, and the observability and Scene tests show the designation to both viewers with no new column. Page: `.lf/scratch/concept-review.page.html`.
-
-## Deferred findings
-
-- Note, speculative: the copy is refreshed only at prepare and at phase-in. A prepared permanent that phases in while copying an object with no prepare spell keeps its designation with no copy, and gets none if that copy effect later ends. No catalog card reaches it; XMage refreshes at the same moments; the diff does not edit the copy-effect path.
-- Separate outcome, small: engine tests phase permanents out with `EndOfTurn` as a shortcut, which expires without `phase_in`. Convert them to `Indefinite` and the untap step. The diff neither adds to nor edits those tests.
-
-## Compress
-
-Preparation takes the live permanent selected by resolution or installed on
-entry. Cast commit uses the existing exact-copy lookup before moving the spell.
-The Teferi’s Protection scenario checks both sources across phasing by identity.
-
-From `managym/`, `CARGO_BUILD_JOBS=2 cargo check -p managym-cards` passed.
-The focused command passed all 24 selected tests, including SOS, v11 and Scene.
+To exercise both cards and the active evidence together, run from `managym/`.
 
 ```sh
-CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter \
-  -p managym-cards --test sos --test observability -p managym-engine --lib \
-  -E 'test(/prepar|glasswright|emeritus_of_truce|changing_copiable_values/)' --test-threads 2
+CARGO_BUILD_JOBS=2 cargo nextest run -p managym -p managym-cards \
+  --test tla --test vow --test semantic_conformance_tests --test-threads 2 \
+  -E 'test(tla::the_mechanist_) | test(vow::sanguine_statuette_) | test(=frozen_ur_vs_gw_5eed) | test(=frozen_case_inventory_covers_the_complete_manifest_and_evidence)'
 ```
+
+## Deferred finding
+
+Academy's frontend carries `creature_types` and `temp_subtypes` in `academy/ui/src/lib/types.ts`. Displaying the changed type line in the browser is a separate UI change. The policy tensor and LLM text already expose the replacement.

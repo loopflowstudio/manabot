@@ -43,8 +43,14 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   mana ability's color choice is correct: SBAs wait for priority. Academy's
   game end is a "Game Over" dialog with "Rematch".
   Battlefield permanents are `agent_permanents`, with their own ids (the ones
-  activation offers focus) and an integer `registry_key`; join them to a name
-  through `agent_cards` rows that have the same `registry_key`.
+  activation offers focus) and an integer `registry_key`; `Card` rows carry no
+  name. For names and effect-set state (`creature types set to …`, P/T, type
+  flags), read `capture_text_decision(env).text` from
+  `manabot.semantic.text_observation`: its `P<n> (Name)` lines and `A<n> — …`
+  offers are what an LLM policy sees, so pick actions by matching those lines.
+  `skip_trivial` resolves a lone target itself, so the next offer list may
+  already be priority. `GameStateEdit.create_token(key, player)` places
+  catalog tokens (`token.clue`, `token.thopter_1_1_c_flying`).
 - Policy vocabulary/admission changes (`record_vocabulary.rs`, token kinds,
   `manabot/policy/admission.py`): the consumer is training's catalog policy.
   Check that fresh program keys equal `catalog_tokens()` ∪ `runtime_tokens()`

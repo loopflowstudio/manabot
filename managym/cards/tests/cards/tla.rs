@@ -6648,18 +6648,21 @@ fn the_mechanist_makes_clues_and_flies_them_until_end_of_turn() {
     assert!(view.types.is_artifact() && view.types.is_creature());
     assert!(view.has_subtype("Clue") && view.has_subtype("Construct"));
     assert_eq!(view.pt(), (3, 1));
-    assert!(observed_keywords(&s, clue).has(Keyword::Flying));
-    assert!(observed(&s, clue)
-        .temp_subtypes
-        .contains(&"Construct".into()));
+    let observation = observed(&s, clue);
+    assert!(observation.characteristics.keywords.has(Keyword::Flying));
+    assert_eq!(observation.creature_types, Some(vec!["Construct".into()]));
+    assert!(observation.temp_subtypes.is_empty());
 
     s.advance_to_active_step(1, StepKind::Main);
-    assert!(!is_creature(&s, clue), "until end of turn");
-    assert!(!observed_keywords(&s, clue).has(Keyword::Flying));
+    let view = s.game().characteristics(clue);
+    assert!(view.types.is_artifact() && !view.is_creature());
+    assert!(view.has_subtype("Clue") && !view.has_subtype("Construct"));
+    let observation = observed(&s, clue);
+    assert!(!observation.characteristics.keywords.has(Keyword::Flying));
+    assert!(observation.creature_types.is_none());
 }
 
 #[test]
-#[ignore = "MTG-767: animation keeps the token's prior creature type"]
 fn the_mechanist_replaces_the_creature_type_of_a_thopter() {
     let mut s = combat_priority_setup(&["The Mechanist, Aerial Artisan"]);
     let mechanist = s.force_permanent_on_battlefield(0, "The Mechanist, Aerial Artisan");
@@ -6676,6 +6679,17 @@ fn the_mechanist_replaces_the_creature_type_of_a_thopter() {
     assert!(view.keywords.has(Keyword::Flying));
     assert!(view.has_subtype("Construct"));
     assert!(!view.has_subtype("Thopter"));
+    let observation = observed(&s, thopter);
+    assert_eq!(observation.creature_types, Some(vec!["Construct".into()]));
+    assert!(observation.temp_subtypes.is_empty());
+
+    s.advance_to_active_step(1, StepKind::Main);
+    let view = s.game().characteristics(thopter);
+    assert!(view.types.is_artifact() && view.types.is_creature());
+    assert_eq!(view.pt(), (1, 1));
+    assert!(view.keywords.has(Keyword::Flying));
+    assert!(view.has_subtype("Thopter") && !view.has_subtype("Construct"));
+    assert!(observed(&s, thopter).creature_types.is_none());
 }
 
 #[test]

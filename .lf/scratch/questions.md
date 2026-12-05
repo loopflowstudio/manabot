@@ -1,43 +1,29 @@
-# MTG-763 decisions and assumptions
+# MTG-767 decisions and assumptions
 
-Headless kickoff choices (reversible):
+Headless kickoff choices (reversible, recorded for ship-review):
 
-1. **Store the prepared designation as `Modification::Prepared` (`EffectDuration::Indefinite`) in `GameState.effects`.**
-   - Matches `Modification::PhasedOut`, `Modification::Saddled`, and `Modification::ModeChosen`.
-   - Automatically makes a phased-out prepared permanent observable in `Observation` (`PermanentData.effects` / `Observation.effects`), v11 shared effects (`MODIFICATION_NAMES` + `runtime_tokens()`), LLM descriptions, and Scene (`scene/mod.rs`), prevents `interchangeable.rs` from collapsing phased-out prepared/unprepared permanents, clears automatically in `end_effects_on` on battlefield departure, and requires zero changes to `Permanent` footprint (`<= 168` bytes), `managym/__init__.pyi`, `tests/public_api.json`, v11 columns, or Scene `ObjectNode`.
-   - Alternatives passed over:
-     - `Permanent.prepared: bool`: would require either breaking v11 permanent columns / `FactKind` category size + published `managym.Permanent` API or leaving phased-out prepared designations unobservable in policy input and Scene.
-     - Side table on `CastPermissions`: would leave phased-out prepared designations unobservable and duplicate departure cleanup and interchangeability logic.
+1. **Keep `Modification::BecomeCreature` alongside `Modification::SetCreatureTypes(vec!["Construct".into()])`.**
+   - The Mechanist only targets an artifact token you control (`CardPredicate { token: true, card_type: Some(CardType::Artifact), .. }`), so the target is already an artifact when targeted and at resolution. `BecomeCreature` adds `CardType::Creature` while retaining `Artifact` and any other prior card types (CR 205.1b) without emitting the extra shared-effect `program` tokens that `Modification::AddTypes(vec![CardType::Artifact, CardType::Creature])` attaches.
+   - Alternative passed over: switching `BecomeCreature` to `AddTypes(vec![CardType::Artifact, CardType::Creature])` (as `usg.chimeric_staff` does). That only differs if a static effect with an earlier timestamp removes `Artifact` after resolution; the Task brief specifies using `SetCreatureTypes` in `tla.rs`.
 
-2. **Remove the exiled prepared copy immediately on phase-out in `record_continuous`; the lifecycle verbs alone own the copy.**
-   - Matches `remove_permanent_from_combat` in `record_continuous` and XMage's `phaseOut`. Phase removes it at the next state-based check instead; no player acts in between, so the two are indistinguishable here.
-   - Concept review dropped the planned `grant_player` gate: with the copy and its grant removed at phase-out and at unprepare, a permission-time check would guard a state that cannot exist.
+2. **Update the Clue test's observation check from `temp_subtypes` to `creature_types`.**
+   - Probed `managym/src/flow/layers.rs` and `managym/src/agent/observation.rs`: `SetCreatureTypes` sets `creature_types_set = true` and populates `PermanentData.creature_types = Some(vec!["Construct"])` while intentionally leaving `PermanentData.temp_subtypes` empty (matching `managym/cards/tests/cards/lci.rs:86-87`, `"set, not added"`).
+   - Alternative passed over: making `SetCreatureTypes` also push to `added_subtypes` / `temp_subtypes`. That would contradict the established `lci.rs` / `snc.rs` / `emn.rs` contract and change engine layer semantics across all `SetCreatureTypes` cards.
 
-3. **Remake the copy in `Game::phase_in`, after `refresh_control()`.**
-   - `phase_in` already computes the permanents phasing in, and XMage and Phase both hook the phase-in operation itself.
-   - Concept review replaced the kickoff choice of hooking `end_effects`. That hook existed to cover a `PhasedOut` record expiring by duration, which no card produces (six tests use it as a shortcut), and it would have made the generic record filter refresh control and create objects, including when it runs inside a zone move.
-   - Consequence: a test that phases a prepared permanent out with `EndOfTurn` gets no copy back when the record expires. Tests here use `Indefinite`.
+3. **Name the new active conformance and parity receipts `artifact-creature-types` and keep `valakut-other-mountains` frozen.**
+   - Follows the exact precedent of `cd80069563` (MTG-768: `valakut-other-mountains`), keeping historical receipts immutable while binding current `ContentPack.content_digest` and match-state hash v42.
 
-4. **Phasing in while copying an object with no prepare spell creates no copy and leaves the prepared designation intact (CR 723.3).**
-   - CR 723.3 removes the prepared designation only on casting the associated copy, `Effect::Unprepare`, or leaving the battlefield. If the permanent has no `InsetSpell::Prepared` at phase-in, `create_prepared_copy` simply does nothing.
-   - Alternative passed over: clearing `Modification::Prepared` when phasing in without an inset.
+4. **Leave `managym/perf/baseline.json` untouched.**
+   - Probed `managym/examples/` and `conformance/semantic-kernel-w17-v6/`: `The Mechanist, Aerial Artisan` does not appear in any `bench_search` or `bench_steps` decklist, and those benchmark digests do not hash `ContentPack.content_digest`.
 
-5. **Use CR 723.3 from the pinned 2026-11-06 rule ledger.**
-   - The equivalent XMage and Phase witnesses use older 722.3 numbering.
+Concept review (plan pass):
 
-6. **Test the announced cast before payment commits.**
-   - The native targeting and payment prompts provide no cancel action, and
-     `commit_spell_payment` moves the copy and unprepares its source. The
-     Twofold Intent scenario checks the same copy remains in exile at the
-     target prompt. No synthetic rollback path was added.
+5. **`vow.sanguine_statuette` moves with The Mechanist.** Its text ("become a 3/3 Vampire artifact creature") is the same CR 205.1b wording and it used the same `AddSubtypes`. Folding it in costs one line and one test and shares the receipt refresh; leaving it would need a second full refresh later. Because two cards now move, the receipt set is named `artifact-creature-types` for the rule instead of `mechanist-creature-types`. Reversible: drop the vow edit and test to return to the single-card plan.
 
-7. A prepared copy belongs to the exact source named by its grant. The
-   two-Glasswright test checks that link for each source independently of
-   the order in which the grants are stored.
+Implementation used the verifier's optimized dev extension for regeneration,
+within the implement step's build scope. The native Rust recorder and the
+rebuilt Python extension agreed on the new catalog digest.
 
-QA (headless):
-
-8. Fixed `MAX_DELAYED_EVENT_CODE` (8 → 9) and Molten Tide's waiting-trigger
-   text in this Task rather than a separate one: Pyre Rhymer is a prepared
-   card, the sweep reached it in 182 of 300 games, and the fix is one bound
-   plus one phrase. Pre-existing on main since `ac7e2ee22c`.
+The compress pass follows Sanguine Statuette's local `becomes` closure
+for The Mechanist. Keeping four ordered modifications gives each ability
+one place to declare its target and duration with the same catalog data.

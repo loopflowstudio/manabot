@@ -1,33 +1,58 @@
-<h1>MTG-763 QA: prepared permanents across phasing</h1>
+<h1>MTG-767 QA: The Mechanist and Sanguine Statuette replace creature types</h1>
 
-<p>Debug wheel of the branch, real <code>managym.Env</code> games: both seats play prepared creatures plus Teferi's Protection, with uniform-random choices biased 70% toward casting. Every decision checked the copy invariant for both viewers, encoded v11 through a tiny catalog <code>ActorCritic</code>, built Scene rows and rendered the LLM text decision.</p>
+<p>Built a release wheel of the branch at <code>7c37c7eef7</code> into <code>.runs/qa767/</code>.
+Then played real <code>managym.Env</code> games and read each permanent the way an LLM policy reads it,
+through <code>capture_text_decision(env).text</code>. Every action went through the listed offers.
+No mocks or internal setters were used. <code>GameStateEdit</code> set up the board.</p>
 
-<h2>Result</h2>
+<h2>Directed scenarios</h2>
 <table>
-<tr><th>Run</th><th>Games</th><th>Decisions</th><th>Prepared phase-ins</th><th>Recreated copy cast</th><th>Failures</th></tr>
-<tr><td>Engine + v11 + Scene, seeds 1000–1599</td><td>600</td><td>112,452</td><td>1,090</td><td>—</td><td>0</td></tr>
-<tr><td>+ LLM text, before fixes, seeds 1000–1299</td><td>300</td><td>37,852 (stopped)</td><td>412</td><td>263</td><td><b>182 games</b></td></tr>
-<tr><td>+ LLM text, after fixes, seeds 1000–1299</td><td>300</td><td>55,963</td><td>556</td><td>363</td><td>0</td></tr>
+<tr><th>Scenario</th><th>Before</th><th>After resolution</th><th>Next turn</th></tr>
+<tr><td>Mechanist targets a Thopter token</td><td>1/1 artifact creature, flying</td>
+<td>3/1, flying, <code>creature types set to Construct</code> (Thopter gone)</td>
+<td>1/1 Thopter again, no override</td></tr>
+<tr><td>Mechanist targets a Clue token</td><td>0/0 noncreature artifact</td>
+<td>3/1 artifact creature, flying, <code>animated yes</code>, <code>creature types set to Construct</code></td>
+<td>Noncreature artifact Clue again</td></tr>
+<tr><td>Animated Clue keeps its Clue ability</td><td colspan="3">After resolution, the offer list still contains
+<code>Activate ability of P2 (Clue Token)</code>. Taking it sacrificed the Clue.</td></tr>
+<tr><td>Sanguine Statuette, Blood sacrificed, mode 1</td><td>0/0 noncreature artifact</td>
+<td>3/3, haste, <code>creature types set to Vampire</code></td><td>—</td></tr>
 </table>
 
-<p>Invariant: a prepared, phased-in permanent has exactly one exile card with a prepared cast permission naming it; a phased-out or unprepared one has none; no copy outlives its source. A live transcript showed the copy vanishing at Teferi's Protection and a fresh copy (new object id, same source) appearing at the controller's next untap.</p>
+<p>Stack label for the Mechanist ability:</p>
+<pre>S1: activated ability [D8]; controller You; source P1 (The Mechanist, Aerial Artisan); Target artifact token you control becomes a creature in addition to its other types until end of turn. Target artifact token you control has base power and toughness 3/1 until end of turn. Target artifact token you control becomes Construct until end of turn. Target artifact token you control gains flying until end of turn; ability 1; targets clause 1: P2 (Clue Token).</pre>
 
-<h2>Broken, now fixed</h2>
-<ol>
-<li><b>Every game with a prepared permanent crashed the LLM text agent.</b> <code>effect_phrase</code> has a closed table of modification names and raised <code>TextEncodingError: unknown modification Prepared</code>. The prepared record has no native description, so it reaches that table. Added <code>"Prepared": "prepared"</code>; text now reads <code>Effect 1: prepared; … affects P3 (Goblin Glasswright)</code>. <code>test_prepared_designation_reaches_text</code> fails without the fix.
-<lf-diff path="manabot/semantic/text_observation.py"></lf-diff></li>
-<li><b>Pyre Rhymer's prepared spell broke text capture (pre-existing since <code>ac7e2ee22c</code>).</b> Molten Tide's waiting "whenever you tap a Mountain for mana" trigger projects delayed-event code 9, but capture admission bounded codes at <code>MAX_DELAYED_EVENT_CODE = 8</code> and rejected the frame (<code>invalid continuation frame relationship</code>). Raised the bound to 9. Its text also read "Whenever you tap Mountain land a permanent for mana"; it now reads "Whenever you tap a Mountain land for mana". <code>test_waiting_mana_trigger_reaches_text</code> covers both.
-<lf-diff path="managym/src/agent/continuation.rs"></lf-diff></li>
-</ol>
+<h2>Random games</h2>
+<p>200 seeded games, seeds 20000–20199, with Island 9, Mountain 9, and four each of The Mechanist, Sanguine Statuette
+and Relm's Sketching on both sides. The script rendered the text at every decision and took a random offer.
+All 200 games finished, with no exceptions or panics, in 197 s at host load about 78.
+Relm's Sketching makes token copies of the Statuette, which The Mechanist can then target.</p>
+<table>
+<tr><th>Permanent</th><th>Override seen</th><th>Decisions</th></tr>
+<tr><td>Sanguine Statuette</td><td>Vampire</td><td>10,244</td></tr>
+<tr><td>Sanguine Statuette (token copy)</td><td>Construct</td><td>7,623</td></tr>
+<tr><td>Clue Token</td><td>Construct</td><td>1,224</td></tr>
+<tr><td>Blood Token</td><td>Construct</td><td>269</td></tr>
+</table>
 
-<h2>Checks</h2>
+<h2>Other checks</h2>
 <ul>
-<li><code>tests/semantic/test_text_observation.py</code>: 126 passed.</li>
-<li>Rust filter <code>continuation|delayed|pyre|molten|prepar|glasswright|description</code> across fra, sos, observability and engine lib: 76 passed (debug).</li>
+<li>The release <code>.so</code> was copied atomically into <code>managym/</code>.
+The checked-in one was a debug build from before the compress pass.
+Academy choice navigation, drift gates, and authored-match authority and parity tests passed (18 tests).</li>
+<li><code>MATCH_STATE_HASH_VERSION</code> is unchanged, so no Academy fixture replay was needed beyond the implement step's refresh.</li>
 </ul>
+
+<h2>Fixes</h2>
+<p>No product fixes were needed. <code>.lf/qa/engine.md</code> had told readers to join permanents to names
+through <code>agent_cards</code>, but <code>Card</code> has no name field. The guide now points to the text rendering
+and the forced-target trap. While testing, a script expected a target prompt and instead
+activated the Clue's ability.</p>
 
 <h2>Not reached</h2>
 <ul>
-<li>Academy in a browser. The change adds no UI; Scene rows and v11 encoding of the designation were exercised every decision.</li>
-<li>Control-changing phase-in and a prepared permanent copying an inset-less object: no catalog card reaches them in play; the SOS unit tests cover the first, the second is the deferred finding in the plan.</li>
+<li>Academy's browser table does not show <code>creature_types</code>.
+This was already deferred in the plan as a separate UI change, so I did not check it in a browser.</li>
+<li>Strict Clippy and release-profile lint remain for CI, as the plan says.</li>
 </ul>
