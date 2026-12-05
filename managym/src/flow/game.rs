@@ -1010,7 +1010,7 @@ impl TrackedState {
     }
 
     /// Record a distinct source appearance that dealt combat damage to a
-    /// player; history conditions read it.
+    /// player.
     pub(crate) fn record_combat_hit_source(&mut self, hit: super::turn::CombatHitSource) {
         if !self.state.turn.combat_hit_sources.contains(&hit) {
             self.revisions.history += 1;

@@ -203,12 +203,7 @@ Boards to measure in `card-perf` via `bench_states` at sizes `4, 8, 16`:
 
 ## Review targets
 
-For the next concept review (from concept review 1, `f800a750e0`):
-
-1. One combat hit on a player is written once: `DamageRecipient::CombatPlayer` and `record_combat_player` are gone, and `rg "CombatPlayer\(" managym/src` finds no damage-history rows.
-2. `combat_damage_to_players` (permanent and stack observation) and `Scope::DamagedBySourceInCombat` read `combat_hit_sources`, with unchanged results on their existing tests.
-3. A directed test: an attacker hits a player, leaves and returns as a new appearance; that appearance's `combat_damage_to_players` is empty (CR 400.7), and Blitzball still unlocks if the source was legendary.
-4. `hash.rs` and `interchangeable.rs` carry one combat-hit field each, and the diff verifier passes on the slice commit.
+Concept review 2 (`b634fec473`, on `5bb0ed1d63`) found all four Slice 8 targets met (one combat-hit record; `combat_players` backs observation and `Scope::DamagedBySourceInCombat`; CR 400.7 directed check in `fin::blitzball_*`; one hash field and one folding walk) and all five shared mechanisms aligned. Its one *Fix here*, the stale doc comments on `TurnState.damage_pairs` (`turn.rs:477`) and `record_combat_hit_source` (`game.rs:1013`), is fixed in the realign commit (comments only). No targets remain for this Task's concept loop; the next steps are QA against `.lf/qa/external-scenarios.md` (XMage/Forge upstream scenarios, per the Task comment of 2026-12-05) and ship-review.
 
 ## Deferred findings
 

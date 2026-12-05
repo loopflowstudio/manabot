@@ -474,7 +474,8 @@ pub struct TurnState {
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub graveyard_arrivals: Vec<(ObjectId, bool)>,
 
-    /// Positive damage to permanents and combat damage to players this turn.
+    /// Positive damage one permanent dealt another this turn; combat damage
+    /// to players is `combat_hit_sources`.
     #[serde(skip_serializing_if = "DamageHistory::is_empty")]
     pub damage_pairs: DamageHistory,
     /// Each distinct appearance of a source dealing combat damage to a
