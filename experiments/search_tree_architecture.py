@@ -258,7 +258,7 @@ def choose(
             target = tree.policy
             tree_commands = tree.commands
             sets, shared = len(tree.effective_worlds), tree.shared_sets
-            effective = sum(tree.effective_worlds)
+            effective = float(sum(tree.effective_worlds))
         action = sample_search_target(target, seed=seed)
     check()
     elapsed = perf_counter() - started
@@ -506,17 +506,17 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                 tags=(f"{model}-{phase}",),
             )
         )
-    paths = [*scoring_sources(), Path(__file__).resolve()]
+    environment = Environment(
+        name=ARENA,
+        files=source_bundle_sha256([*scoring_sources(), Path(__file__).resolve()]),
+        config={"pools": corpus_input().sha256, "decklists": "open"},
+    )
     return [
         EvalJob(
             tournament=Benchmark(
-                name=f"{ARENA}-{model}-{phase}-{machine}",
+                name=f"{ARENA}-{model}-{phase}-{machine}-{environment.identity[:12]}",
                 seatings=tuple(seats),
-                environment=Environment(
-                    name=ARENA,
-                    files=source_bundle_sha256(paths),
-                    config={"pools": corpus_input().sha256, "decklists": "open"},
-                ),
+                environment=environment,
             ),
             play=play,
             workers=1,
