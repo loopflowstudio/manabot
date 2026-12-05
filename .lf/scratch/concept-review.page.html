@@ -1,16 +1,50 @@
-<h1>MTG-746 concept review: the plan, before it is built</h1>
+<h1>MTG-746 concept review: the fix as built</h1>
 
 <p><strong>Area taken.</strong> How the engine describes "what this object looks like to something copying
 it" (<code>ContentPack::object_row</code>, <code>CopiableValues</code>) and how that description reaches a
 policy as tokens (v11 <code>effect_execution::copiable_values</code>, Scene, the canonical state hash). The
 use: self-play on VOW and ZNR decks, where a double-faced card that is itself a copy (Mirrorhall Mimic,
-Glasspool Mimic) leaves the battlefield or is copied, and the next observation must encode without crashing
-a training run. The branch holds only the plan (<code>2071ec29c9</code>), so this reviews the plan and the
-code it will change.</p>
+Glasspool Mimic) leaves the battlefield or is copied, and the next observation must encode without stopping
+a training run. This pass reviews the whole branch against its base <code>31a2adc5c3</code>, with the fix
+(<code>3f101bcb65</code>) in it.</p>
 
-<p><strong>Verdict.</strong> The plan's one-expression fix is the right one and makes the system smaller.
-The plan's test list is about four times larger than the defect needs, and one of its tests guards a
-property unrelated to the defect. No <code>## Review targets</code> section exists in the plan.</p>
+<p><strong>Verdict.</strong> Nothing to change. The branch is the one-expression fix the plan-stage review
+confirmed, plus four tests. All six review targets hold. The one remaining mismatch (a catalog link carried
+on runtime rows) is smaller than it was and stays a separate outcome. I read the code and the verification
+receipt (<code>.cache/verify-plan.json</code>: passed at <code>3f101bcb65</code>); I did not rerun the
+tests.</p>
+
+<h2>Review targets</h2>
+
+<table>
+<thead><tr><th>#</th><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><code>card.name.clone()</code> branch gone; doc comment updated</td><td>yes</td>
+<td>The branch is deleted. The comment reads "on a transforming object's front face, its back-face name
+unless a copy covers both faces".</td></tr>
+<tr><td>2</td><td>One table test, 3 hosts × 5 targets, plus two controls</td><td>yes</td>
+<td><code>double_faced_copy_rows_only_name_an_exposed_back_face</code>. Hosts: Mirrorhall Mimic, Glasspool
+Mimic, Delver under an end-of-turn copy. Targets: Stitched Assistant, <code>token.zombie</code>, a manifest,
+Cecil front, Cecil back. Each pair asserts <code>back_face == None</code> and the expected catalog row
+(card, token and back face match; front face and manifest are inline). Uncopied Cecil and a token copy of
+Cecil both keep <code>Some("Cecil, Redeemed Paladin")</code>.</td></tr>
+<tr><td>3</td><td>Debug v11 writer run on a departed copy, card and token</td><td>yes</td>
+<td><code>last_known_double_faced_copies_admit_their_program_tokens</code> runs the departing frame for a
+Mimic that copied Stitched Assistant and one that copied the Zombie token. Both carry "copy overrides faces"
+and have no missing program tokens.</td></tr>
+<tr><td>4</td><td>Scene projects a DFC under a token copy</td><td>yes</td>
+<td><code>scene_projects_a_double_faced_permanent_under_a_temporary_token_copy</code>: Delver under an
+end-of-turn copy of the Zombie token projects and admits.</td></tr>
+<tr><td>5</td><td>One Python test through <code>prepare</code>, no forward pass</td><td>yes</td>
+<td><code>tests/model/test_copy_override_vocabulary.py</code> has one test. It plays the real line (cast,
+target, exploit itself), reaches the Scry decision with the departed copy in the continuation, then encodes
+and prepares with <code>record_vocabulary="catalog"</code>.</td></tr>
+<tr><td>6</td><td>No invariant test; no vocabulary, digest or embedding change</td><td>yes</td>
+<td>The diff touches <code>content_pack.rs</code>, two Rust test modules and the new Python test only.
+<code>record_vocabulary.rs</code>, <code>test_effect_vocabulary.py</code> and <code>managym/perf</code> are
+untouched.</td></tr>
+</tbody>
+</table>
 
 <h2>Do the concepts line up?</h2>
 
@@ -25,177 +59,134 @@ property unrelated to the defect. No <code>## Review targets</code> section exis
 </tr>
 <tr>
 <td>A double-faced permanent's two physical faces and which is up (CR 712.8)</td>
-<td><code>TransformingFaces { front, back, back_up }</code>, each face a <code>(CardDefId, printed)</code></td>
+<td><code>TransformingFaces { front, back, back_up }</code></td>
 <td>yes</td>
 <td></td>
 </tr>
 <tr>
-<td>A copy effect on a double-faced card covers both faces: it looks like the copied thing whichever face is up</td>
-<td><code>Object::copy_overrides_faces()</code>, carried as <code>CopiableValues.copy_overrides_faces</code></td>
+<td>A copy on a double-faced card covers both faces: it looks like the copied thing whichever face is up</td>
+<td><code>Object::copy_overrides_faces()</code>, carried as <code>CopiableValues.copy_overrides_faces</code>
+and written as the "copy overrides faces" token</td>
 <td>yes</td>
 <td></td>
 </tr>
 <tr>
 <td>"This front face has a back face" on a printed card</td>
-<td><code>ObjectDefinition.back_face: Option&lt;String&gt;</code> on a catalog row: "the next row is my back"</td>
+<td><code>ObjectDefinition.back_face</code> on a catalog row</td>
 <td>yes</td>
 <td></td>
 </tr>
 <tr>
-<td>Nothing a player sees</td>
-<td>The same <code>back_face</code> string on a <em>runtime</em> row built by <code>object_row</code></td>
-<td><strong>no</strong></td>
-<td>One name, two ideas. On a runtime row it is derived from <code>faces</code> and
-<code>copy_overrides_faces</code>, which sit beside it. Since <code>c3205c05c9</code> it also means "my own
-copied name" when the copy covers both faces, which no reader understands: the token writer looks the
-string up as a card and either emits an unregistered reference or fails.</td>
+<td>"The other side of this permanent is card Y"</td>
+<td><code>back_face</code> on a runtime row from <code>object_row</code></td>
+<td>yes, now</td>
+<td>Before the fix the field also meant "my own copied name" under an overriding copy. It now means one
+thing: a catalog back-face name, or nothing. It is still derived from <code>faces</code> and
+<code>copy_overrides_faces</code> beside it (finding 2).</td>
 </tr>
 <tr>
 <td>"Is this copy just card X with these exceptions?"</td>
-<td><code>catalog_copiable_row</code> compares the runtime row to a catalog row, <code>back_face</code> string included</td>
-<td>yes, once fixed</td>
-<td>Today the overloaded string makes a Mimic copying any single-faced card fail the match and fall to a full inline dump.</td>
+<td><code>catalog_copiable_row</code></td>
+<td>yes</td>
+<td>A Mimic copying a single-faced card, a registered token or a back face now matches the catalog row,
+so the policy reads one reference plus the flag instead of a full inline definition.</td>
 </tr>
 </tbody>
 </table>
 
-<h2>The biggest mismatch</h2>
+<h2>The change</h2>
 
-<p>A catalog link is being used as a runtime fact. <code>back_face</code> was written for catalog rows, where
-the string always names the next row. <code>object_row</code> reuses the row type for live objects and fills
-the field from the object's physical faces:</p>
-
-<lf-file path="managym/src/cards/content_pack.rs" lines="647-669"></lf-file>
-
-<p>The reader that matters treats the field as a card name and nothing else:</p>
-
-<lf-file path="managym/src/cards/tokens.rs" lines="299-302"></lf-file>
-
-<p>So the branch at line 662 hands the writer the copied creature's name. A registered single-faced card
-gives a reference outside the policy vocabulary (v11 <code>prepare</code> raises, debug builds panic). A
-token, a face-down manifest (<code>""</code>) or a renamed creature gives no row at all and panics in
-release.</p>
+<lf-diff path="managym/src/cards/content_pack.rs">
+<lf-note line="659">The whole fix. A copy that covers both faces has no other face to name, so the field is
+absent. Every other case is unchanged: the name is always <code>faces.back.1.name</code>, a catalog
+back-face row.</lf-note>
+</lf-diff>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Today.</strong> Mirrorhall Mimic enters as a copy of Stitched Assistant, front face up.</p>
+<p><strong>Base.</strong> Mirrorhall Mimic enters as a copy of Stitched Assistant, front face up.</p>
 <pre>object_row.back_face  = Some("Stitched Assistant")
-catalog_copiable_row  = None        (None != Some(..))
+catalog_copiable_row  = None
 tokens                = full inline definition
                         + DefinitionRef(Stitched Assistant)   &lt;- not in vocabulary
 copy overrides faces  = true</pre>
+<p>With a token, manifest or renamed creature as the target, the name has no card row and the writer
+panics in release.</p>
 </slot>
 <slot name="after">
-<p><strong>Proposed (the plan's fix).</strong> A copy that covers both faces has no other face to name.</p>
+<p><strong>Branch.</strong></p>
 <pre>object_row.back_face  = None
 catalog_copiable_row  = Some(Stitched Assistant)
 tokens                = "copy definition" -> Stitched Assistant
                         + "copy overrides faces": true
-                        + "copy exceptions": [Spirit]</pre>
-<pre>back_face: (!card.copy_overrides_faces())
-    .then(|| self.transforming_faces(card))
-    .flatten()
-    .filter(|faces| !faces.back_up)
-    .map(|faces| faces.back.1.name.clone()),</pre>
+                        + "copy exceptions": [...]</pre>
+<p>Token target: matches <code>token.zombie</code> by its registered id. Manifest and front-face targets:
+inline definition with no <code>back_face</code> field.</p>
 </slot>
 </lf-component>
 
-<p>I walked the fix through the cases the plan lists against the code as it stands:</p>
+<p>What must survive, and does: an uncopied transforming permanent and a transforming token copy of one
+(CR 707.8a) still name their back face, which the table test's two controls assert. What changes on purpose:
+the token stream and non-card state hash for a double-faced object under a copy. No checkpoint vocabulary
+moves, and the pinned pilot replay passed.</p>
 
-<ul>
-<li><strong>Mimic copies a single-faced card or a token.</strong> The row matches the copied thing's catalog
-row; the policy gets a reference, the flag and the exceptions. Less output than today.</li>
-<li><strong>Mimic copies a back face</strong> (Cecil, Redeemed Paladin). <code>values.faces</code> is the
-Mimic's own, so the "single-faced copy of a back face" guard does not reject it and the back-face row
-matches. Correct.</li>
-<li><strong>Mimic copies a front face</strong> (Cecil, Dark Knight). The catalog row has a back and the copy
-does not, so no match and an inline dump with no <code>back_face</code>. This is what a plain Clone of Cecil
-already gets.</li>
-<li><strong>Back face up, or face down.</strong> Already <code>None</code> today; unchanged.</li>
-<li><strong>A transforming card or token that is not an overriding copy.</strong> Unchanged; the name is
-always <code>faces.back.1.name</code>, a catalog back-face row.</li>
-<li><strong>State hash.</strong> Only non-card objects hash this row. A token whose copy covers two faces is
-still told apart from a plain token copy by <code>backing_definition_id</code>.</li>
-</ul>
+<p>The test that would fail if the feature broke: restoring the old branch makes every one of the 15 pairs
+fail on <code>back_face == None</code>, and the Python test fails in <code>prepare</code>.</p>
 
-<p>What was passed over, and why. Registering every card as a definition reference still fails for tokens,
-manifests and renamed creatures, and breaks existing checkpoints. Making the writer tolerate unknown names
-hides the next producer bug. Removing <code>back_face</code> from runtime rows altogether (serialize from
-<code>faces.back.0</code>, the id already in hand) is the cleaner end state, since the field would stop
-round-tripping id → name → id, but it changes the serialized row and the token stream for every transforming
-token and so the engine-budget digests. That is a separate outcome with no present failure behind it.</p>
+<lf-file path="managym/src/agent/effect_execution.rs" lines="2590-2630"></lf-file>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Build the plan's fix as written" recommendation="Fix here">
-<p>Delete the <code>card.name.clone()</code> branch. After it, the runtime <code>back_face</code> can only
-be a catalog back-face name, by construction of <code>catalog_faces</code>. Update the doc comment on
-<code>object_row</code> to say "on a transforming object's front face, unless a copy covers both faces".
-This work.</p>
+<lf-component name="decision" id="f1" title="1. The built fix matches the reviewed design" recommendation="Drop">
+<p>No change asked. The plan-stage findings are all applied: the branch is deleted, the invariant test is
+gone, the matrix is one table test plus one run per writer, and the Python test stops at
+<code>prepare</code>.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Drop the Token / Emblem / MeldResult catalog invariant test" recommendation="Drop">
-<p>The plan adds a test that every <code>BackFace</code>, <code>Token</code>, <code>Emblem</code> and
-<code>MeldResult</code> row appears as a <code>DefinitionRef</code> in <code>catalog_tokens()</code>. It
-would not have failed on this defect: the bad reference was to an ordinary card row. The back-face part is
-true by construction (every back face is referenced by its front's row). The token and emblem parts
-constrain something else: a token no card creates is legitimately unreferenced and no runtime writer can
-emit it. The test would fail the first time someone registers a token ahead of its card. The plan's own
-audit found zero rows absent. The guard that does cover this class already exists: the debug vocabulary
-assertion in <code>TokenWriter::into_rules_tokens</code>.</p>
+<lf-component name="decision" id="f2" title="2. Runtime rows should not carry a catalog link at all" recommendation="File Task">
+<p>Separate outcome, carried from the plan-stage review and already listed in the plan's deferred findings.
+The runtime <code>back_face</code> is a function of <code>faces</code> and
+<code>copy_overrides_faces</code> in the same struct, and the writer turns the name back into the id
+<code>faces.back.0</code> already holds. Serializing from the id removes the name lookup. It would also let
+a Mimic copying Cecil's front face match Cecil's catalog row instead of falling to an inline definition,
+because the match would compare printed values only.</p>
+<p>Not here because it moves the token stream and state digests for every transforming token, which needs
+an engine-budget recording and a pinned-pilot check that this Task has no approval for. Fold it into the
+next change that already moves those digests. No failure sits behind it today.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Cut the test matrix to what funnels through object_row" recommendation="Fix here">
-<p>The plan asks for twelve copy cases across six surfaces. Every surface reads the one value
-<code>object_row</code> produces, so the cases belong on that function and each downstream writer needs one
-run:</p>
-<ul>
-<li>One table test on <code>object_row</code> and <code>catalog_copiable_row</code>: host (Mirrorhall Mimic,
-Glasspool Mimic, Delver under a duration copy) × target (single-faced card, token, face-down manifest,
-front face, back face), plus the two unchanged controls (Cecil, and a token copy of Cecil).</li>
-<li>One v11 writer run in debug for a departed Mimic that copied a card and one that copied a token, since
-those are the two failure shapes (unregistered reference; no row).</li>
-<li>One Scene projection for the token target.</li>
-<li>One Python test: Mimic copies Stitched Assistant, exploits itself, reaches the scry, and
-<code>policy.prepare(batch)</code> succeeds. This is the test a person running <code>fra-vow</code> would
-notice. The companion Python token test repeats the Rust one across the binding and can go.</li>
-</ul>
-<p>The forward pass in the Python test adds model time and no coverage; <code>prepare</code> is where
-admission happens.</p>
+<lf-component name="decision" id="f3" title="3. Token copy of a Mimic that is a copy" recommendation="File Task">
+<p>Separate outcome: a rules question the diff neither adds nor edits. <code>from_copiable_values</code>
+gives such a token the Mimic's physical faces as backing. The branch asserts only that this shape encodes.
+See question 1.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Runtime rows should not carry a catalog link at all" recommendation="File Task">
-<p>Separate outcome, not this work. <code>CopiableValues.definition.back_face</code> is derived from
-<code>faces</code> and <code>copy_overrides_faces</code> in the same struct, and the writer turns the name
-back into the id <code>faces.back.0</code> already holds. Serializing the back face from the id would remove
-the name lookup on runtime rows. It moves the token stream and state digests for transforming tokens, so it
-needs an engine-budget recording and a check against the pinned pilot. Worth doing only when another change
-is already moving those digests.</p>
-</lf-component>
-
-<h2>Notes (speculative, no fix asked)</h2>
+<h2>Notes (no fix asked)</h2>
 
 <ul>
-<li><code>definition_id(name)</code> resolves by printed name. If two back faces ever share a name the
-runtime reference could name the wrong row. No such pair exists in the pack today. Finding 4 would remove
-the question.</li>
-<li>A token copy of a Mimic-that-is-a-copy is built by <code>from_copiable_values</code> with the Mimic's
-physical faces as backing, so the token is a two-faced object under a copy. Whether a token copy of a
-permanent whose copy effect covers both faces should inherit those faces is a rules question this plan
-neither adds nor edits; see question 2.</li>
+<li>The Engine Budget digest comparison is left to CI. Both benchmark workloads use the curated Lessons and
+Allies decks, which hold no double-faced copy host, so no movement is expected.</li>
+<li>I did not check the copy-over-two-faces rule against Phase, Forge and XMage. The mechanism
+(<code>copy_overrides_faces</code>) landed in <code>c3205c05c9</code>; this branch changes only how one
+field of its record is filled.</li>
+<li>The plan-stage question on keeping the Token / Emblem / MeldResult invariant test was settled in a
+headless realign by dropping it. Ship-review can restore it as a guard for card batches; it would fail
+whenever a token is registered before the card that creates it.</li>
+<li><code>definition_id(name)</code> resolves by printed name. If two back faces ever shared a name the
+runtime reference could name the wrong row. No such pair exists; finding 2 removes the question.</li>
+<li><code>origin/main</code> is one commit ahead and does not touch these files.</li>
 </ul>
 
 <h2>Questions</h2>
 
-<div data-question="q1" data-label="1. Catalog invariant test">
-<p>1. Drop the Token / Emblem / MeldResult invariant test (finding 2), or keep it as a guard for future card
-batches?</p>
+<div data-question="q1" data-label="1. Token copy of an overriding copy">
+<p>1. Should a token copy of Mirrorhall Mimic-as-Stitched-Assistant be a plain token Stitched Assistant with
+no faces behind it? If yes, that is its own Task.</p>
 <textarea></textarea>
 </div>
 
-<div data-question="q2" data-label="2. Token copy of an overriding copy">
-<p>2. Should a token copy of Mirrorhall Mimic-as-Stitched-Assistant be a plain token Stitched Assistant with
-no faces behind it? If yes that is its own Task; this plan's pending <code>TokenSource::Copy</code> test
-would then assert the current shape only as "does not crash".</p>
+<div data-question="q2" data-label="2. Back face by id">
+<p>2. File finding 2 as a Task now, or leave it in the plan's deferred findings until another change moves
+the transforming-token digests?</p>
 <textarea></textarea>
 </div>
