@@ -46,7 +46,7 @@ CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --ignore
    - `Condition::SourceUnprepared` reads `!self.is_prepared(p.object)` instead of `self.prepared_copy(p.object).is_none()`.
    - `grant_player`, `preparation_source` and the SBA at `sba.rs:365` do not change. The lifecycle verbs own the copy: no exiled prepared copy exists while its permanent is phased out or unprepared, so there is no grant for a permission check to refuse. The SBA keeps its one job, removing the copy after its source leaves the battlefield.
 
-5. **Docs (`docs/engine.md`, the "A prepared permanent links..." paragraphs):** describe the designation and the copy as two things: what ends the designation (cast, unprepare, leaving), what removes only the copy (phasing out), and that phasing in remakes it from the current copiable values. "No linked copy" becomes "unprepared" for Skycoach Waypoint and the FRA upkeep triggers.
+5. **Docs (edited in place: `docs/engine.md`):** describes the designation (`Modification::Prepared`) and the exiled copy as two things, what ends the designation (cast, unprepare, leaving), what removes only the copy (phasing out), phasing in remaking the copy from current copiable values (with the Goblin Glasswright -> Quill-Blade Laureate and Gray Ogre examples), and Skycoach Waypoint / FRA upkeep triggers checking unprepared status.
 
 ## Boundaries & security
 
@@ -68,7 +68,7 @@ Implement the full change coherently in one pass:
 
 1. Add `Modification::Prepared` across `managym/state/src/effect.rs`, `managym/src/flow/mana/profile.rs`, `managym/src/agent/observation.rs`, `managym/src/agent/ability_description.rs`, `managym/src/agent/record_vocabulary.rs`, and `managym/cards/tests/cards/observability.rs`.
 2. Split `is_prepared` / `prepare_inset` / `unprepare_inset` / `create_prepared_copy` / `remove_prepared_copy` in `managym/src/flow/zones.rs`, unprepare on cast in `push_spell_to_stack`, and update `Condition::SourceUnprepared` in `managym/src/flow/statics.rs`.
-3. Hook phase-out (`record_continuous`) and phase-in (`phase_in`) in `managym/src/flow/effects.rs`; update the prepared paragraphs in `docs/engine.md`.
+3. Hook phase-out (`record_continuous`) and phase-in (`phase_in`) in `managym/src/flow/effects.rs`; confirm `docs/engine.md` stays aligned with the implementation.
 4. Un-ignore `prepared_designation_remakes_the_current_inset_when_phasing_in` in `managym/cards/tests/cards/sos.rs` and add directed regression tests covering:
    - Casting the recreated `Twofold Intent` works and unprepares the permanent so a second phase cycle creates nothing.
    - A permanent unprepared before phasing out (via `Effect::Unprepare` or via casting + countering its copy) creates nothing on phase-in.
@@ -90,7 +90,7 @@ Implement the full change coherently in one pass:
 - XMage (`PermanentImpl`): `prepared` flag plus `preparedSpellCopyId`; `phaseOut` calls `removePreparedCopy` at once, `phaseIn` calls `createPreparedCopy`, and a prepared permanent whose current values have no prepare spell stays prepared with no copy. This plan matches it, with the flag held as a record so observations and departure cleanup come from existing paths.
 - Phase (`tests/integration/prepared_linked_copy_sba.rs`, `hostile_phased_out_source_releases_the_copy_and_cannot_cast`): `prepared` on the object survives phasing; the copy goes at the next state-based check, not at phase-out. The difference is not observable here: no player acts between Teferi's Protection resolving and that check.
 - Forge (`Card.preparedEffect`): the designation is an effect object that remembers the copy; `setPrepared(null)` makes the copy cease to exist. Its phasing path was not read.
-- Rule numbers: XMage and Phase both cite 722.3a-c. Confirm against the Comprehensive Rules text before writing a citation into code; `managym/state/src/ability.rs` cites 723.1 for ending the turn.
+- Rule numbers: this repository's pinned CR 2026-11-06 ledgers (`managym/tests/fixtures/cr_examples.jsonl` and `external_scenarios.jsonl`) cite `723.3a-d` for Prepare (older XMage/Phase code cites `722.3a-c`, and `managym/state/src/ability.rs` cites `723.1` for ending the turn). Use `723.3` if citing the pinned 2026-11-06 edition in code comments.
 - Directed test: `prepared_designation_remakes_the_current_inset_when_phasing_in` (`managym/cards/tests/cards/sos.rs`).
 
 ## Deferred findings

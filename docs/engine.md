@@ -2682,24 +2682,44 @@ for object in game.state.zones.zone_objects(ZoneType::Graveyard, player).iter() 
 let zone = game.state.zones.zone_of(game.state.object_of(card));
 ```
 
-A prepared permanent links its battlefield appearance to a spell copy in exile.
-The copy belongs to the controller at preparation. Its casting permission follows
-the permanent’s current controller. Both viewers see the current caster and the
-`follows_source_controller` term before control changes. If Agent of Treachery takes Blossom-Blessed
-Angel, its new controller can pay for the linked Seed Suture and cast it during
-their main phase with an empty stack. Emergency Phytomedic’s controller can
-still cast its own Seed Suture. Casting moves the copy to the stack and ends the
-link, even if the spell is subsequently countered. A source that leaves the
-battlefield loses its link, and the next state-based check removes the exile copy.
-A returning Angel creates a fresh copy. A Command bound to the departed Angel
-is stale even when submitted at the current decision revision.
+Prepared state has two parts: a prepared designation (`Modification::Prepared`
+on the permanent’s battlefield appearance) and an associated spell copy in exile
+linked to that appearance. The copy belongs to the permanent’s controller when
+it is created, and its casting permission follows the permanent’s current
+controller. Both viewers see the designation in observations, v11 shared effects
+and Scene, along with the current caster and the `follows_source_controller`
+term before control changes. If Agent of Treachery takes Blossom-Blessed Angel,
+its new controller can pay for the linked Seed Suture and cast it during their
+main phase with an empty stack. Emergency Phytomedic’s controller can still cast
+its own Seed Suture.
 
-Skycoach Waypoint can target any creature. When its ability resolves, a creature
-with a prepare spell and no linked copy gains one. Preparing it again keeps the
-same copy and permission. The three FRA creatures that prepare during upkeep
-check the link both when upkeep begins and when their trigger resolves.
-Infinite Coursework taps and unprepares its attached creature when the Aura’s
-entry trigger resolves. Only that creature’s linked copy ceases to exist.
+Three events end the prepared designation: casting the copy (which moves it to
+the stack and unprepares the permanent immediately, even if the spell is later
+countered), an unprepare effect, and leaving the battlefield (where the next
+state-based check removes the exiled copy). A returning Angel is a new
+appearance that prepares fresh; a Command bound to the departed Angel is stale
+even at the current decision revision.
+
+Phasing out removes only the exiled copy immediately and leaves the prepared
+designation intact, so viewers still distinguish a phased-out prepared permanent
+from an unprepared one. When that permanent phases back in, its current
+controller creates a fresh exiled copy of its current copiable prepare spell,
+linked to the same battlefield appearance. For example, if a prepared Goblin
+Glasswright (with Craft with Pride in exile) becomes a copy of Quill-Blade
+Laureate, phases out, and phases back in, Craft with Pride ceases to exist on
+phase-out and phasing in creates a fresh Twofold Intent in exile instead. If the
+permanent has no prepare spell in its copiable values when it phases in (for
+instance, while copying Gray Ogre), no copy is created and the prepared
+designation stays intact.
+
+Skycoach Waypoint can target any creature. When its ability resolves, an
+unprepared creature with a prepare spell becomes prepared and creates its exiled
+copy; preparing an already-prepared creature leaves its existing designation and
+any copy unchanged. The three FRA creatures that prepare during upkeep check
+whether they are unprepared both when upkeep begins and when their trigger
+resolves. Infinite Coursework taps and unprepares its attached creature when the
+Aura’s entry trigger resolves, ending that creature’s prepared designation and
+removing only its linked copy.
 
 Emeritus of Truce gives the chosen player a flying Inkling before comparing
 creature counts. Its trigger can prepare only the battlefield appearance that
