@@ -1849,6 +1849,19 @@ fn declining_exploit_has_no_payoff() {
     assert!(hand(&s, 0).is_empty());
 }
 
+/// Graf Reaver exploits a creature and destroys an opposing planeswalker.
+#[test]
+fn graf_reaver_exploits_to_destroy_a_planeswalker() {
+    let mut s = five_color_setup(&["Graf Reaver", "Gray Ogre", "Ajani Resolute"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let walker = s.force_permanent_on_battlefield(1, "Ajani Resolute");
+    cast_paid(&mut s, "Graf Reaver");
+    exploit(&mut s, ogre);
+    // The only planeswalker is the forced target.
+    settle(&mut s);
+    assert!(s.game().state.permanents[walker].is_none());
+}
+
 // ---------------------------------------------------------------------------
 // Training (CR 702.149)
 // ---------------------------------------------------------------------------
@@ -1909,6 +1922,18 @@ fn training_compares_power_at_declaration_and_trains_when_the_counter_lands() {
     settle(&mut s);
     assert!(s.game().state.permanents[savior].is_none());
     assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+}
+
+/// Apprentice Sharpshooter trains attacking beside a greater-power creature.
+#[test]
+fn apprentice_sharpshooter_trains_beside_a_bigger_attacker() {
+    let mut s = five_color_setup(&["Apprentice Sharpshooter", "Hill Giant"]);
+    let sharpshooter = s.force_permanent_on_battlefield(0, "Apprentice Sharpshooter");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    attack(&mut s, &[sharpshooter, giant]);
+    assert_eq!(stack_len(&s), 1);
+    resolve_top(&mut s);
+    assert_eq!(counters(&s, sharpshooter), 1);
 }
 
 #[test]
