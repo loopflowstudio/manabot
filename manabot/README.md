@@ -1428,9 +1428,13 @@ Each game keeps its own attention sequence and legal action slots. Unreadable
 decisions retain their layout for replay.
 [Game failure ledger](../docs/training.md#game-failures)
 
-The original w64l2 L4 run passed the collection-to-learner parity gate.
-CUDA BF16 on-policy critic parity remains open at w160l8 (MTG-744).
+The original w64l2 L4 run passed the collection-to-learner parity gate. On
+the L4, CUDA BF16 on-policy critic parity remains open at w160l8 (MTG-744).
 [Scene throughput report](../experiments/reports/tla_scene_throughput.md#december-4-l4-optimization)
+On an RTX PRO 6000 Blackwell at w160l8, all four encoder and card-frame arms
+passed the BF16 gate before and after fused Adam; the largest critic
+difference was 0.00185 against the 0.002 tolerance.
+[Blackwell gate](../experiments/reports/tla_scene_encoder_2x2.md#corrected-cohort)
 
 Reports read Etude runs. Saved regime run records have no reader here
 ([saved regimes](../docs/training.md#saved-regimes)).
