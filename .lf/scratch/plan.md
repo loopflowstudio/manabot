@@ -4,8 +4,8 @@ The sync with MTG-726 adopts main's match-state hash version 42. The v41
 comparisons below describe the earlier build. The active semantic receipt
 is `evidence-play-permissions-ability-resolution.json`. Against main's v42
 receipt, 11 of 14 trace digests change while command counts, outcomes and
-terminal hashes match. Pass 5 still owns the retained spell copy lifetime
-and Academy receipt comparison.
+terminal hashes match. Pass 5 bounds retained spell copy data and records
+the remaining Academy and Engine Budget differences for review.
 
 ## User-visible outcome
 
@@ -152,17 +152,66 @@ A diagnostic build excluded every matching ward trigger from copy capture. It mo
 
 A diagnostic that restored the reference's mana receipts and removed only the resolving ward trigger as its resolution began recovered all workload identities exactly, with 117,146 steps, step digest `14376018159429316568`, and the three committed search digests. Ward triggers still waiting on the stack could cause a capture as on the reference. The newly retained targets from ward counters and the mana previously retained when ward was still waiting account for the moved games. The patch and digest outputs are under `.cache/mtg683/receipts/resolving-ward-*`.
 
-### Pass 5 — Copy data ends with the last trigger that names the spell (next)
+### Pass 5 — Copy data ends with the last trigger that names the spell
 
-Concept review 3 (`47afebcedb`, `.lf/scratch/concept-review.page.html`) found `SpellLki.copiable` is created when a waiting or stacked trigger names the departing spell (`flow/zones.rs`) and never removed, so it stays in canonical state and the payment census (`interchangeable.rs:359`) until game end. That is the cause of the Academy hash drift from command 112 and of moved workload digests. No "release at empty-stack priority" exists; review 2 was wrong about that.
+Started at `eb49e458ae`. Implemented in `55a451fdfc`: share the capture and
+release predicate, clear copy data on the last triggered-ability removal, and
+clear it with all triggers when a turn ends. The directed checks cover Ward
+alone, Teach by Example retaining and using the copy, equivalent Forest
+payments and Sundial clearing the retained copy. The 21-test directed run,
+the cards crate check, pinned v11 pilot and public API check passed.
+The verifier scoped to `eb49e458ae` passed 2,652 Rust and 232 Python tests in
+424.871 seconds. See `.cache/mtg683/receipts/verify-plan-pass-5.log`.
 
-1. Lift the capture condition in `flow/zones.rs` into one predicate (`names_departed_spell` or similar) shared by capture and release.
-2. In `remove_stack_ability` (and per dropped trigger in `exile_stack`, `resolution.rs:1099`), when the removed object is a triggered ability whose `context` is `Target::StackSpell(object)` and no other waiting or stacked trigger names that spell, set that entry's `copiable = None`. `Effect::EndTheTurn` clears `pending_triggers` then `exile_stack`; there it may clear every entry's copy data once. No change to `state/hash.rs` (an empty field already drops from the canonical form).
-3. Add an assertion at the end of `ward_counter_preserves_the_copy_and_groups_later_forest_payments` that the countered spell's `copiable` is `None`; add a directed case where ward alone counters a spell and the state after ward's final step has no copy data. The interchangeable.rs:245 comment ("history except live `copiable`") then holds.
-4. Replay the two frozen Academy checks. Expected: from command 112 on, digests match the frozen receipt; only the four suspended choices (commands 52, 65, 70, 89) and the two program inventory rows (revisions 66, 71) differ. If so, re-record the Academy authority and parity receipts and list the differences (review Q2 → 2a, headless; marked for `ship-review`).
-5. One paired C/R/R/C release run of `bench_steps`/`bench_search` against `8936514ea`. Attribute every moved game: expected cause is a spell that left the stack under a waiting trigger, where the base kept its mana receipt forever and split equal Forests (step seed 30, It'll Quench Ya!). If every moved game has that cause, adopt the new baseline with that sentence beside it and judge worst reply from that run (Q3 → 3a, headless; marked for `ship-review`). If any game moves for another reason, name it before adopting. Do not quote Pass 1's +20.7%.
+Concept review 3 (`47afebcedb`) traced the Pass 4 drift from command 112 to
+the retained copy data surviving in canonical state and the payment census
+through game end. Releasing it fixed that rules-state drift. Version 42
+already omits the field when empty.
 
-Pass 5 teaches whether the residency change plus a bounded copy lifetime leaves only intended differences in every frozen receipt.
+**Academy counterexample.** The four affected checkpoints are revisions 53,
+66, 71 and 90, after Commands 52, 65, 70 and 89. Authority keeps all 174
+Commands, offers, event records and the terminal witness. Its inventory adds
+Water Tribe Rallier's activation at revision 66 and Compassionate Healer's
+trigger at revision 71. Headless and replay viewer digests also move only at
+those four checkpoints. The live viewer 0 digests move at all 122 checkpoints
+from revision 53 through terminal. Academy enables decision memory and records
+the resolving stack entry as part of the opponent's response context when each
+suspended choice commits. Removing just those four references from the
+candidate's projected decision memory reproduces both frozen viewer 0 digests
+at all 118 nonsuspended revisions in that range. Viewer 1, presentation
+tracks and rules state have no persistent drift.
+
+The candidate authority and parity receipts passed against the new engine.
+Keep the frozen pins for review because the comparison exceeded the four
+checkpoints and two inventory rows approved for re-recording. The staged
+receipts and memory check are in `.cache/mtg683/receipts/` as
+`authored-authority-pass-5-staged.json`, `authored-parity-pass-5.json` and
+`authored-pass-5-live-memory.txt`. Review can accept the memory changes with
+the correct scope. The terminal rules hash is unchanged at
+`5fd5bab84293f542699272ab6767d28ebcc1b564d5d75f917b03b56a0391bb8b`.
+
+**Engine Budget.** The paired C/R/R/C release run on the M4 Max against
+`8936514ea` took 176.11 seconds at 35.9 MiB peak RSS. Steps/s rose from
+48,677 to 48,767, total search rose from 40.870 to 41.685 seconds, and worst
+reply rose from 0.993 to 1.029 seconds. All three timings are within 10%.
+The 512 games take 117,147 steps instead of 117,146. The step digest moves
+from `14376018159429316568` to `1676816197134017414`. Search digests for
+seeds 1–3 move to `5672197869059552103`, `18223045793411486107`, and
+`9481023092729342986`. Samples and comparison are in
+`.cache/mtg683/receipts/engine-budget-pass-5/`.
+
+The per-game comparison finds one changed step game, seed 30. A control on
+`8936514ea` ignores mana origins from expired copy records only in the
+interchangeability scan. It reproduces all 512 per-game step results and
+search seed 1. The seed 30 witness is the Forest that paid for Allies at
+Last before It'll Quench Ya! countered it under a waiting Ward trigger.
+Ignoring all payment references from expired records adds no matches.
+Ignoring those payment references plus expired targets for nonland
+permanents reproduces every full search digest, including seeds 2 and 3,
+while still counting the departed spell itself and any other target.
+Keep the benchmark baseline pinned for review because dead mana receipts
+account for only part of the change. The scope controls and full digests are
+in `engine-budget-pass-5/attribution*.txt` and `control-*-search.jsonl`.
 
 ## Review targets
 
@@ -190,5 +239,5 @@ For the next `concept-review` (after Pass 5):
 - **Removing the existing spell clone in `resolve_top_of_stack`** — File Task (`engine-performance` graph): a speed change with its own before/after, not part of the CR 608.2 rules change.
 - **Converting the 62 `resolution_tests.rs` `EffectFrame::new` sites to back each frame with a real stack ability** — Drop: churn with no behavior behind it; the `Priority` comment rewrite covers the meaning.
 - **Capture `SpellLki.copiable` only for a trigger that can copy the spell (review 2 option 1b)** — Drop (concept review 3): a copy trigger's data would still need a release; with Pass 5's release the broader capture costs one `Arc` for a ward resolution.
-- **Move `Arc<CopiableSpell>` onto `TriggeredAbilityOnStack`/`PendingTrigger`** — File into MTG-625's brief (no new Task): the trigger's lifetime becomes the data's by construction, deleting Pass 5's release, the capture stack scan and `SpellLki.copiable`; needs both readers (`retarget.rs`, `effect_execution.rs`) moved and a canonical-form change, and touches the type MTG-625 reshapes.
+- **Move `Arc<CopiableSpell>` onto `TriggeredAbilityOnStack`/`PendingTrigger`** — Added to MTG-625's brief: the trigger's lifetime becomes the data's by construction, deleting Pass 5's release, the capture stack scan and `SpellLki.copiable`; needs both readers (`retarget.rs`, `effect_execution.rs`) moved and a canonical-form change, and touches the type MTG-625 reshapes.
 - **`spell_lki` grows one entry per departed spell and is in every clone and hash** — Drop here; an `engine-performance` question if a footprint run points at it.

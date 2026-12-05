@@ -1,4 +1,4 @@
-at: 3d94c7758f5e834f99a9af18a2b477f6ee88028f
+at: 55a451fdfc12aaf2d7d0300a74d8806ebdb263cf
 first:
   - path: docs/engine.md
     why: Resolving abilities and state-trigger suppression through choices
@@ -6,12 +6,16 @@ first:
     why: Resolving stack entries in v11 and Scene
   - path: conformance/README.md
     why: Semantic checkpoints changed during suspended resolution
+  - path: .lf/scratch/plan.md
+    why: Pass 5 Academy replay and Engine Budget evidence
+  - path: managym/state/src/stack_object.rs
+    why: Copy data shares its lifetime with referring triggers
   - path: managym/src/flow/decision.rs
     why: The root frame owns its ability's final step
   - path: managym/src/flow/resolution.rs
-    why: Resolving abilities retain their stack entry
+    why: Ability residency and turn-ending cleanup
   - path: managym/src/flow/zones.rs
-    why: Ability removal and copy capture without mana provenance
+    why: One trigger predicate bounds copy capture and release
   - path: managym/src/flow/interchangeable.rs
     why: Retained spell references affect payment offer folding
   - path: managym/src/flow/triggers.rs
@@ -39,7 +43,7 @@ first:
   - path: managym/cards/tests/cards/emn.rs
     why: A resolving trigger leaves below its spell copies
   - path: managym/cards/tests/cards/stx.rs
-    why: Ward, the waiting copy, and interchangeable Forests
+    why: Ward, Teach, grouped payments and turn ending
   - path: managym/src/flow/resolution_tests.rs
     why: Sampling keeps all aliases of each hidden capture
   - path: managym/tests/semantic_conformance_tests.rs
