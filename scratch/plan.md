@@ -207,17 +207,49 @@ reports `calls` / `states` / `triggers_found` per checkpoint at sizes 4, 8, 16:
 
 No new card shows per-rollout superlinear payment or trigger work.
 
-**Optimize scope (for `engine-measure`).** Profile only the two bench
-regressions: `bench_search` +13.4% and `bench_steps` +8.2% retired instructions
-against `5feea24c69`, with digests unchanged. These are games without FIN cards,
-so look at per-step costs the slices added to shared paths. Candidates are
-turn-history writes (`TurnOccurrence`, `PlayerTurnHistory.{combat_phases,
-end_steps}`, `additional_end_steps`), `crewed_this_turn`, the per-hit
-`Arc<Characteristics>` snapshot in `DamageHistory` (Slice 5), the
-`SpendingObject.types` unification in payment search (Slice 4), and any clone
-growth in `GameState`. Bisect the slice commits on retired instructions before
-rewriting. If the remaining cost turns out to be a global hotspot this branch
-did not add, leave it to an `engine-performance` Task.
+## Engine measure (2026-12-05)
+
+Same host, method and base as card-perf. Each first-parent commit was built from
+a `git archive` copy (`tar -m`, so a shared target dir rebuilds) and run once on
+`bench_steps`. Every digest matches `3012881727928954212`.
+
+| Point | `bench_steps` instructions | Step |
+|---|---|---|
+| base `5feea24c69` | 35.72e9 / 35.74e9 | — |
+| branch start `1f2d8ce264` | 35.63e9 | ≈ base |
+| Slice 1 `0828316e72` | 35.55e9 | −0.2% |
+| **Slice 2 `1fb83b2f6d`** | **37.78e9 / 37.90e9** | **+6.3%** |
+| Slice 3 `5b56f017f5` | 37.86e9 | ≈0 |
+| Slice 4 `67aeef4c24` | 37.99e9 | +0.3% |
+| merge `2be4687938` | 37.91e9 | ≈0 |
+| Slice 5 `d88bbc0c3b` | 38.00e9 | +0.2% |
+| merge `71e71af6e5` | 38.12e9 | +0.3% |
+| Slice 6 `bf7de09710` (catalog only) | 38.53e9 | +1.1% |
+| HEAD `4b5b28b972` | 38.49e9 / 38.60e9 | — |
+
+**Cause of the regression.** `Game::on_step_start` (`tick.rs:347`) calls
+`self.state.turn.record_occurrence(step)` at **every** step start. `self.state`
+is `TrackedState`, and its `DerefMut` bumps every cache revision. That drops
+the layer board, trigger index and characteristics cache at every step for
+every game, FIN card or not. The profile shows it as more `evaluate_board`,
+`CharacteristicView::matches`, `DerivedCache::invalidate` and
+`build_trigger_index`. Two checks confirm it, both with digests unchanged:
+- Slice 2 with only that call deleted: 35.49e9.
+- HEAD with the write routed through `TrackedState::turn_history_mut` (bumps only
+  `history`, and only at `BeginningOfCombat`/`End`): `bench_steps` 36.30e9 /
+  36.18e9 (+1.3–1.6% vs base, was +7.7%) and `bench_search` 665.9e9 (+0.6%,
+  was +13.4%).
+
+**Residual (~1.5% `bench_steps`) after the fix.** Slices 3–5 add ≈0.2–0.3% each,
+in the run-to-run noise. Slice 6 changes only the catalog and adds 1.1%. Three
+sampled runs per side show no function that scans the catalog. They show
+inlining changes (`Game::characteristics` and `object_pt` now appear as
+symbols) and more allocator `madvise`. That is codegen and layout drift, with
+no target to plan against. Follow-up for `engine-performance`, not this Task:
+catalog growth costs ~1% per ~20 cards in games that never see those cards.
+
+Prototype builds, profiles and binaries are in `.cache/mtg711-measure/`
+(`slice9-prototype.patch` is the measured HEAD fix; `bin/varB` its binaries).
 
 ---
 
@@ -256,9 +288,33 @@ did not add, leave it to an `engine-performance` Task.
 
 - **Handoff on `2656228332` (release extension rebuilt from `299776394d`):** handoff checks 1–5 all passed (conformance 3, scryfall 12, state_edit 23, vocabulary/effect 23; Python text 14, input scales 14, vocabulary/admission/pinned pilot/coverage 46, layout/edits/archive 67, public API check + contract 16). Two Academy opening fixtures refreshed (digests only). A wider `tests/academy -k academy` run (549 passed) found the authored-match receipts stale since Slice 6 (definition ids shift with the catalog; Slice 2 counts move every hash) and `semantic_conformance_tests` failing on every frozen case; neither binary is in the diff verifier's selection. Recorded a `fin-1-core` set: semantic evidence keeps 14 cases / 2,810 commands and outcomes, authored match keeps its summary, 174 Commands and winner, parity 1,050 viewer comparisons with no divergence; `semantic_conformance_tests` 20 passed, authored-match/learn evidence 15 passed.
 
+### Slice 9 — step starts write turn occurrences through `turn_history_mut` (engine-measure)
+
+Hypothesis: the +8.2% `bench_steps` / +13.4% `bench_search` regression is the
+full-revision bump from `self.state.turn.record_occurrence(step)` at every step
+start. Measured on the prototype: the fix recovers all but ~1.5% / 0.6%.
+- In `on_step_start`, replace the call with a match that runs only for
+  `StepKind::BeginningOfCombat` and `StepKind::End`:
+  `self.state.turn_history_mut(active).combat_phases += 1` (or `end_steps`).
+  Delete `TurnState::record_occurrence`. `turn_history_mut` is already the one
+  write path for `PlayerTurnHistory`, so this removes a second path.
+- `ReadSet::condition` (`layers.rs`, the `self.state.history = true` arm): add
+  `Condition::FirstOfTurn(_)`. With the full bump gone, a static that reads the
+  counts must declare `history` so the counts invalidate it. Today only
+  intervening-if triggers (Genji Glove), which are evaluated live, read it.
+- Focused check: `fin::{yshtola_rhul_*, genji_glove_*}`, `fin::synergies::*`,
+  `turn::additional_end_steps_*`, then release `bench_steps` and `bench_search`
+  on `/usr/bin/time -l` with unchanged digests and at most ~+2% / +1% vs
+  `5feea24c69`. Then `bench_states yshtola-end-steps-and-genji-combats --sizes
+  4,8,16` (`--features benchmark`): its counters may only fall, because the
+  caches now survive step starts.
+- Preserved: complete choices, observation capacities, native skipping,
+  debug cache assertions (`assert_finished` and the incremental board checks
+  in debug test runs).
+
 ## Review targets
 
-Concept review 2 (`b634fec473`, on `5bb0ed1d63`) found all four Slice 8 targets met (one combat-hit record; `combat_players` backs observation and `Scope::DamagedBySourceInCombat`; CR 400.7 directed check in `fin::blitzball_*`; one hash field and one folding walk) and all five shared mechanisms aligned. Its one *Fix here*, the stale doc comments on `TurnState.damage_pairs` (`turn.rs:477`) and `record_combat_hit_source` (`game.rs:1013`), is fixed in the realign commit (comments only). No targets remain for this Task's concept loop; the next steps are QA against `.lf/qa/external-scenarios.md` (XMage/Forge upstream scenarios, per the Task comment of 2026-12-05) and ship-review.
+Concept review 2 (`b634fec473`, on `5bb0ed1d63`) found all four Slice 8 targets met (one combat-hit record; `combat_players` backs observation and `Scope::DamagedBySourceInCombat`; CR 400.7 directed check in `fin::blitzball_*`; one hash field and one folding walk) and all five shared mechanisms aligned. Its one *Fix here*, the stale doc comments on `TurnState.damage_pairs` (`turn.rs:477`) and `record_combat_hit_source` (`game.rs:1013`), is fixed in the realign commit (comments only). No targets remain for this Task's concept loop. The next steps are Slice 9 (the step-start cache regression), then QA against `.lf/qa/external-scenarios.md` (XMage/Forge upstream scenarios, per the Task comment of 2026-12-05) and ship-review.
 
 ## Deferred findings
 
