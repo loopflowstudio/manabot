@@ -2436,6 +2436,36 @@ impl PaymentModel<'_> {
                         {
                             continue;
                         }
+                        // A bare tap has only its output mode left to choose.
+                        // Try it in printed order with the tap already reserved,
+                        // keeping the zero-fee Spend in the executable witness.
+                        if ability.tap_source
+                            && ability.cost.mana_value == 0
+                            && ability.chosen.is_none()
+                            && !ability.sacrifice_source
+                            && !ability.limited
+                            && ability.life_cost == 0
+                            && ability.life_delta == 0
+                        {
+                            for (mode, output) in ability.outputs.iter().enumerate() {
+                                let mut next = (*state).clone();
+                                next.resources.untapped[index] = false;
+                                next.prefix = None;
+                                next.pool.add(output);
+                                if let Some(mut path) = self.witness(next, policy, visited) {
+                                    path.splice(
+                                        0..0,
+                                        [
+                                            ability.kind.step(source.permanent),
+                                            PaymentStep::Spend,
+                                            PaymentStep::Output(mode),
+                                        ],
+                                    );
+                                    return Some(path);
+                                }
+                            }
+                            continue;
+                        }
                         let mut obligations = Self::activation_obligations(ability);
                         obligations.extend_from_slice(&state.obligations);
                         let mut next = PaymentSearchState {

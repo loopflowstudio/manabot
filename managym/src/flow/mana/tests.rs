@@ -1597,6 +1597,41 @@ fn modal_source(index: usize, outputs: &[&str], cost: &str) -> ManaSource {
     source(index, None, vec![ability])
 }
 
+#[test]
+fn free_taps_preserve_the_full_payment_witness() {
+    let model = PaymentModel {
+        coupled: None,
+        cache: None,
+        sources: Arc::new(vec![
+            modal_source(0, &["G", "U", "R"], ""),
+            modal_source(1, &["U", "R"], ""),
+            modal_source(2, &["BB"], "R"),
+        ]),
+        life: life_budget(20),
+    };
+    // A tapped source cannot activate twice in one search. Giving each
+    // free tap a one-use limit exercises the ordinary obligation path.
+    let mut reference = model.clone();
+    for source in &mut Arc::make_mut(&mut reference.sources)[..2] {
+        source.abilities[0].limited = true;
+    }
+    for obligations in [
+        vec![pay("1")],
+        vec![pay("R"), pay("U")],
+        vec![pay("BBU")],
+        vec![pay("RRR")],
+    ] {
+        let search = |model: &PaymentModel| {
+            model.witness(
+                search_state(model, obligations.clone()),
+                SourcePolicy::All,
+                &mut PaymentSearch::new(&obligations),
+            )
+        };
+        assert_eq!(search(&model), search(&reference), "{obligations:?}");
+    }
+}
+
 /// The same search without the color-set bound, as a reference.
 fn total_bound_search(
     model: &PaymentModel,
