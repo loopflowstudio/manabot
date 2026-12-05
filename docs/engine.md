@@ -3123,7 +3123,7 @@ shuffles.
 | Observations | `Observation::for_player` in [`agent/observation.rs`](../managym/src/agent/observation.rs) |
 | Env, fork, determinize | [`agent/env.rs`](../managym/src/agent/env.rs), [`flow/search.rs`](../managym/src/flow/search.rs) |
 | Batched games | [`agent/vector_env.rs`](../managym/src/agent/vector_env.rs), [`manabot/env/failures.py`](../manabot/env/failures.py) |
-| Replay verification and records | [`manabot/sim/replay.py`](../manabot/sim/replay.py), [`canonical_replay.rs`](../managym/src/canonical_replay.rs) (record shape) |
+| Replay verification and records | [`managym/recording.py`](../managym/recording.py), [`managym/replay.py`](../managym/replay.py), [`manabot/sim/replay.py`](../manabot/sim/replay.py) |
 | Possible worlds | [`possible_worlds.rs`](../managym/src/possible_worlds.rs) |
 | Cards and rules types | [`managym/cards/src/`](../managym/cards/src/), [`managym/state/`](../managym/state/) |
 | Worlds | [`world.rs`](../managym/src/world.rs), [WORLDS.md](../WORLDS.md) |

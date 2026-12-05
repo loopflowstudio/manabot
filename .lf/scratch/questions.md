@@ -31,6 +31,60 @@ from the Saga-only build also found repeated validation during immutable
 attacker eligibility and permanent observation scans. Use the existing
 `BoardScan` guard at those two call sites.
 
+## MTG-605 sync with the Academy protocol retirement
+
+Keep the coverage plan, concept review and tour at the active scratch paths.
+Main at `60c5947856` retains the MTG-734 versions. Keep both sets of decision
+notes and document the Academy drift gates alongside the Journey into Nyx
+coverage gate.
+
+---
+
+# MTG-734 decisions and assumptions
+
+Headless kickoff choices, marked for ship-review in `.lf/scratch/plan.md`:
+
+1. **Retire single-step Study Retry (`study_branch.py`, "Try another line", `self._study_roots`) alongside Study-v1 Evidence.** Play on from here + See its line already deliver persistent multi-step forks via SQLite + `RecordWalker`, and retiring Study Retry removes ~1,100+ additional lines, eliminates per-decision `env.clone_env()` RAM growth, and lets `CanonicalReplayV1` / `replay_index.py` / `replay-index.ts` delete cleanly. Watch games currently have no Play-on-from-here button (can be added later on `played_from` + `RecordWalker`).
+2. **Retire unreferenced `POST /api/watch` alongside the 3 legacy Trace/Watch read routes.** Zero `academy/ui/src/` callers (UI uses `/api/watch/setups/{handle}`); retiring it lets the CI route-reachability gate start with an empty allowlist while keeping internal `watch.create_watch()`.
+3. **Keep `ChoiceStep` / `CandidateSource` / `ChoiceAnswer` additive in `protocol/experience-v1.schema.json` (`experience.rs`, `experience.py`, `types.ts`) until `0.4.0`, tagged `# compatibility: remove in 0.4.0 (experience-v1 compound choice fields)`.** Deleting all ~1,850L of compound-offer lowering in `decision_surface.rs` is independent of `experience.rs` and ships now; keeping `experience-v1.schema.json` unchanged keeps `0.3.x` patch-clean and preserves `experience_protocol_sha256` and `bolt-target.json`.
+4. **Exclude sunsetting `managym/academy/packs/{elemental-world,tla-gw-allies-jeong-vs-ur-lessons}` from MTG-734.** Actively used by `DeckSelector.svelte` and `scripts/release/validate.py`; coordinate with `MTG-388`.
+5. **Delete all 4 `protocol/fixtures/advice-*.json` files plus un-run historical `conformance/public_commitment_parity.py` and `scripts/verify-public-commitment-parity`**, leaving frozen receipts under `conformance/public-commitment-parity-w17-{v1,v2}/` untouched.
+
+Plan-stage concept review (`bcf101e1d8`), recommended answers taken headless; each open for ship-review:
+
+6. **Fork order (1a):** retire Study Retry now; watched/imported games and opponent decisions have no fork until "Play on from any recorded decision" (`played_from` with a seat) lands as its own `academy` Task. Alternative 1b: hold the Study Retry deletion until then. This narrows Wave measure 4 for a release — a person should confirm.
+7. **Wave goal (2a):** rewrite GOAL.md's "Start from … Study forks, and fixture advice" to name Play on from here, See its line and saved analyses, with this delivery.
+8. **Frozen decision keys (3a):** empty `source`/`help`/`choices`/`answers` keys and the `object_candidates` numbering stay untagged frozen spellings of decision schema version 8. Alternative 3b: tag for 0.4.0, forcing a fingerprint/snapshot break then.
+
+Pass 2 took three local choices.
+
+- Checkpoint capture runs before the native step and the rules RNG draw. Only conformance accumulates those engine snapshots. The live session keeps its pending decision clone for previews and grouped Commands.
+- Replace the deleted Rust structured-offer test in the parity source manifest with the checkpoint probe. Build the browser unit tests' priority and attack cases from existing board fixtures. The frozen receipts were verified byte for byte.
+- A Watch step whose producer has left memory returns HTTP 409 with `watch_stopped`.
+
+Pass 3 keeps only the acting observation, the chosen Command and its
+frame metadata in each deliberate step. Retain prompt controls and displayed
+deck names with the frame because stops and seat swaps can change them.
+Watch keeps the other hand separately for spectator reveal. Compact JSON
+separators contribute to the storage reduction without changing JSON values.
+An old encoded choice link opens the latest saved position.
+
+The storage comparison held the freshly rebuilt native extension constant.
+Both runs played UR Lessons against random GW Allies with deal seed 0, stops
+off and human choices from `random.Random(3)` for eight prompts, then a
+new `Random(3)` to finish. Read `attempts.trace_json` as UTF-8. The 152-step
+game ended with seat 1 winning in both runs. The old and compact unfinished
+rows resumed at `42d7eed889127320af762d94dba0edb2ac357fadfd6c266b615a511d475ef03e`.
+Reading and reopening left the old JSON untouched. One further Command
+produced a compact row with 20 steps.
+
+Pass 4 uses the existing unsupported-message reply for the retired indexed
+action. The route check reads full path templates in History and Replay,
+including the two preview variants. The WebSocket comparison ran the original
+and compact serializers on the same installed engine with fixed game IDs and
+time. Play used UR Lessons against random GW Allies with deal seed 0 and auto
+pass off. The measurements are the raw UTF-8 sizes of the first observation.
+
 ---
 
 # MTG-731 decisions and assumptions
@@ -1274,6 +1328,15 @@ condition. Preserve the learned program for an unconditional controller
 predicate. Use the shared target relation for partner checks and keep the
 activation cost check within candidate selection.
 
+## MTG-734 sync with MTG-707
+
+Keep the Academy retirement plan, concept review and tour at the working paths.
+The HOB 4 versions remain in main at `145eab78b0`. Keep both Tasks' decision
+notes here. The five retired schemas duplicated main's additions to the live
+Experience v1 schema (`pay_life` and `cant_attack`). Keep those additions in
+Experience v1 and keep the obsolete schemas deleted. Retain main's frozen HOB
+4 conformance receipts.
+
 ## MTG-660 sync with MTG-707
 
 Keep MTG-660's plan and reviews at the active scratch paths and both sets of
@@ -1509,3 +1572,104 @@ and listed statics and keywords have their own counts.
   the case completes.
 - Q3: Printed-slot provenance on activated abilities and statics stays
   deferred as a possible `engine` Task.
+
+---
+
+## MTG-734 sync with MTG-660
+
+Keep the Academy retirement plan, concept review and tour at the active
+paths. Main at `df32d944ee` retains MTG-660's versions. Keep both Tasks'
+decision notes and main's CR 508.8 receipts. Document those receipts beside
+the live authority probe and the frozen public-commitment evidence.
+
+## MTG-734 built concept review (`ebc05649d2`)
+
+Open for ship-review, recommended option taken headless:
+
+- Fork gap (finding 1): **1a** ship with the gap stated and the "Play on from
+  any recorded decision" Task filed; alternative 1b holds the branch until the
+  wider fork lands.
+- Pre-SQLite JSON traces (finding 3): recommend **2a**, tag for 0.4.0 in a
+  separate Task; alternatives delete now or keep indefinitely.
+- At 0.4.0: **3a** rename `recovery` on ordinary observations with the
+  compound-choice removal, or 3b keep the released name.
+
+## MTG-734 compression
+
+The plan kept one cloned engine at the current prompt for grouped input and
+payment previews. Both use only its native revision and fingerprint, which
+the published decision already owns. Use that address for previews and each
+compiled step. Keep the clone used inside native preview and the checkpoints
+used for checkout conformance.
+
+## QA (2026-12-04)
+
+- Pre-existing, out of scope: every Play on from here observation stores a
+  ~55 KB `definition_names` map (584 KB for a 9-event fork on this branch,
+  1.18 MB on the base). Ship-review may file it as its own Task. Replay's
+  "Finished · You wins" grammar also predates this branch.
+
+## MTG-734 publication sync
+
+Keep the Academy retirement plan, concept review and tour at the active paths
+and preserve both sets of decision notes. The HOB 3 originals remain in main
+at `7bd946a171`. Keep HOB 3's payment-provenance schema additions in the live
+Experience v1 schema and keep the five superseded schemas retired. Retain main's
+new frozen conformance receipts.
+
+
+The subsequent sync with `762d196508` brought in the external rules
+scenario tests and their ledger. Keep both sets of notes and the Academy
+QA at its working paths. The upstream review pages remain at that revision.
+Keep earlier QA screenshots that this review does not replace.
+
+After compression, resuming at a saved human decision makes no Python
+engine clone. The resume test refuses any clone during that call and still
+compares the frame, native state digest and stored trace history.
+
+The synced 0.3.2 extension passed the public API check. Svelte check,
+the static build, 520 Vitest tests, seven Watch, Replay, import and swap
+Chromium tests, and the checkout Python and CLI replay smoke passed.
+All 14 resume tests passed with the updated assertion. The full browser
+matrix and isolated release-wheel smokes remain for CI.
+The wider Python run passed 306 checks, including the public package
+boundaries, CI selection, compatibility deadlines and recording contracts.
+Its only two failures were the stale clone assertion in the two resume
+variants fixed above. The checked authored-match parity and authority
+receipts also passed after rebuilding the 0.3.2 extension.
+The new rules ledger referenced a deleted compound-offer test. Its Forge
+508.1d case now points to the surviving grouped combat test, which rejects
+attacking with the optional Gray Ogre alone and accepts declaring both
+creatures. The final scoped nextest run passed 381 tests with two skipped,
+covering Experience v1, rules, interchangeability and semantic conformance.
+The final focused Python run passed all 13 checks.
+
+
+## MTG-734 ship-review (headless)
+
+- Fixed two small items inline in `95c206753f`:
+  1. `tests/semantic/test_elemental_world.py:255` (`frame = update["frame"]` →
+     `update["recovery"]["frame"]`), which was the sole failure in CI run
+     `47495899172` (`Academy Integration / contracts`).
+  2. `academy/ui/src/routes/replay/+page.svelte:276` (`"Finished · You wins"` →
+     `"Finished · You win"`), surfaced in QA.
+- Verified CI `Engine Budget` (run `47495899172`, candidate `b454d9f480` vs
+  reference `142f2748d`): PASS, all 4 digests identical, `bench_steps`
+  29,986.8 → 29,608.0/s (-1.26%), `bench_search` total 72.589 → 73.396 s
+  (+1.11%), worst reply 1.711 → 1.735 s (+1.40%), zero hot-path or allocation
+  changes.
+- Filed three follow-up Tasks in the `academy` Wave (saved locally; Linear sync
+  pending via `lf task sync <id>` because headless `mini-heart` has no Linear
+  credential):
+  - `d760b6`: *Play on from any recorded decision: watched and imported games,
+    either seat* (also named in PR #772's `## Player impact` section).
+  - `671270`: *Tag pre-SQLite JSON trace reading for 0.4.0 and track 0.4.0
+    Academy wire cleanup*.
+  - `fe8e76`: *Narrow open-decklist observation definition_names to cards in
+    the match*.
+- Dropped path-only route-method matching and `ed2.` bookmark fidelity; left
+  `SEMANTIC_DECISION_VERSION` v8→v9 untagged with a one-click `data-lf` filing
+  button on `.lf/scratch/ship-review.page.html`.
+- Refreshed `.lf/scratch/tour.yaml`, compiled `.lf/scratch/ship-review.html`,
+  and advanced to delivery; questions 1–4 remain open on the page for
+  confirmation or reversal before merge.

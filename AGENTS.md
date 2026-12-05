@@ -81,8 +81,8 @@ patch line so existing code can still construct values with the previous keys.
 
 Code dependencies flow `managym.academy` → `managym` and `manabot` → `managym`.
 Academy never imports manabot or Torch; optional bot capabilities are discovered
-through the `managym.bots` provider entry points; optional historical replay/advice
-capabilities use `managym.academy.bots`.
+through the `managym.bots` provider entry points; optional historical replay
+verification uses `managym.academy.bots`.
 PyPI distributes the engine as `managym` and training as `manabot`, released
 together at the same version. Release builds use `scripts/release/prepare.py`
 to stage self-contained source archives; direct engine sdists from the workspace

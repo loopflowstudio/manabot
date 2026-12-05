@@ -516,7 +516,6 @@ mod tests {
             command_id: "boomerang-target".into(),
             expected_revision: frame.revision,
             offer_id: offer.id.0,
-            answers: vec![],
             object_preconditions: vec![candidate],
         };
         env.execute_semantic_command(&command).unwrap();
@@ -751,7 +750,6 @@ mod card_history_tests {
                 command_id: format!("hellkite-{}-{index}", frame.revision),
                 expected_revision: frame.revision,
                 offer_id: frame.offers[index].id.0,
-                answers: vec![],
                 object_preconditions: vec![],
             }
         };
@@ -1010,7 +1008,6 @@ mod card_history_tests {
             command_id: "return-giant".into(),
             expected_revision: frame.revision,
             offer_id: frame.offers[index].id.0,
-            answers: vec![],
             object_preconditions: vec![],
         };
         let snapshot = env.snapshot().unwrap();
