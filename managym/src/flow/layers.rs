@@ -2,6 +2,7 @@
 //! instructions, not final values, when determining dependencies. A context is
 //! private derived data; it never calls `Game::characteristics`.
 
+use crate::state::cost_modification::{CostChange, CostModification, CostTarget, ManaAmount};
 use crate::{
     flow::{
         combat::AttackTarget,
@@ -450,6 +451,38 @@ impl<'a> EvaluatedBoard<'a> {
     }
 }
 
+impl Game {
+    /// Look up the printed source of an effective replacement or prevention
+    /// ability. Only coverage needs to retain the layer node's attribution.
+    pub(super) fn coverage_static_source(
+        &self,
+        object: ObjectId,
+        index: usize,
+    ) -> Option<(ObjectId, usize)> {
+        let Some(permanent) = self.state.permanent_of(object) else {
+            return Some((object, index));
+        };
+        evaluate_board(self, None, |board| {
+            let row = board.objects.get(permanent.0)?.as_ref()?;
+            let seed = board.seeds.get(permanent.0)?.as_deref()?;
+            let entry = row
+                .statics_override
+                .as_deref()
+                .unwrap_or(&seed.statics)
+                .get(index)?;
+            match *entry.key.as_slice() {
+                [usize::MAX, slot, ..] => match entry.origin {
+                    AbilityOrigin::Object(source) => Some((source, slot)),
+                    _ => None,
+                },
+                [_, usize::MAX, ..] => None,
+                [source, slot, ..] => Some((self.permanent_object(PermanentId(source))?, slot)),
+                _ => None,
+            }
+        })
+    }
+}
+
 /// The proposed appearance and its permanent row. Neither belongs to a zone
 /// or to the game's permanent slots until the simultaneous batch commits.
 pub(super) struct EnteringPermanent {
@@ -887,6 +920,28 @@ impl ReadSet {
         }
     }
 
+    pub(super) fn cost_modification(&mut self, modifier: &CostModification) {
+        if let Some(condition) = &modifier.condition {
+            self.condition(condition);
+        }
+        if let Some(CostTarget::Matching {
+            predicate,
+            per_counter,
+        }) = &modifier.target
+        {
+            self.predicate(predicate);
+            self.state.counters |= per_counter.is_some();
+        }
+        match &modifier.change {
+            CostChange::Increase(ManaAmount::Generic(amount))
+            | CostChange::Reduce {
+                amount: ManaAmount::Generic(amount),
+                ..
+            } => self.value(amount),
+            _ => {}
+        }
+    }
+
     pub(super) fn value(&mut self, value: &EffectValue) {
         match value {
             EffectValue::Arithmetic { left, right, .. } => {
@@ -1077,8 +1132,8 @@ pub(super) fn mana_ability_reads(ability: &ActivatedAbilityDefinition) -> Option
     if let Some(sacrifice) = ability.sacrifice() {
         reads.predicate(&sacrifice.predicate);
     }
-    if let Some(reduction) = &ability.cost_reduction_per {
-        reads.predicate(reduction);
+    for modifier in &ability.cost_modifications {
+        reads.cost_modification(modifier);
     }
     for effect in &ability.effects {
         effect_reads(&mut reads, effect);

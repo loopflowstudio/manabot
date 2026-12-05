@@ -155,7 +155,7 @@ def timing_drift(
             )
 
     starts = []
-    for leg in range(spec.legs):
+    for leg in spec.leg_numbers:
         match = spec.matchup.match(leg).model_copy(
             update={
                 "mana_floats": (space.config.mana_floats,) * 2,

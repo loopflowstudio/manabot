@@ -40,7 +40,7 @@ def test_retained_choice_position(tmp_path: Path, family: str) -> None:
     # JSON is checked against the live producer, including full offers and projection.
     position = POSITIONS[family]
     session = GameSession(tmp_path)
-    frame = session.new_game(position.config)["frame"]
+    frame = session.new_game(position.config)["recovery"]["frame"]
     for ordinal, step in enumerate(position.prefix):
         offer = next(o for o in frame["offers"] if o["id"] == step.offer_id)
         assert offer["label"] == step.label
@@ -105,7 +105,7 @@ def test_accumulate_wisdom_order_survives_reconnect_and_commits_once(
         with client.websocket_connect("/ws/play") as socket:
             socket.send_json({"type": "new_game", "config": position.config})
             initial = settled_message(socket)
-            frame = initial["frame"]
+            frame = initial["recovery"]["frame"]
             for ordinal, step in enumerate(prefix):
                 assert any(
                     offer["id"] == step.offer_id and offer["label"] == step.label

@@ -9,6 +9,7 @@ use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords,
     PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticKeywordGrant, StaticScope,
 };
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
 use managym_state::payment::How;
@@ -181,14 +182,15 @@ fn sanguine_indulgence() -> CardDefinition {
             name: "Sanguine Indulgence".into(),
             mana_cost: Some(ManaCost::parse("{3}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
-            statics: vec![StaticAbility::CostsLess {
-                amount: EffectValue::Fixed(3),
-                condition: Some(Condition::this_turn_at_least(
-                    PlayerSelector::You,
-                    TurnCount::LifeGained,
-                    3,
-                )),
-            }],
+            statics: vec![
+                CostModification::reduce(CostSubject::This, EffectValue::Fixed(3))
+                    .when(Condition::this_turn_at_least(
+                        PlayerSelector::You,
+                        TurnCount::LifeGained,
+                        3,
+                    ))
+                    .into(),
+            ],
             spell_effects: vec![Effect::return_to_hand(ObjectSelector::Targets(
                 spec.clone(),
             ))],

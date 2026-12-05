@@ -4,9 +4,10 @@
 use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind, AgentError},
     flow::{
+        combat::DeclarationKind,
         combat_actions::AttackObligation,
         decision::{EffectFrame, FrameCompletion},
-        event::GameEvent,
+        event::{BlockAssignment, BlockerStatus, GameEvent},
         game::{Game, GameOutcome, GameProcedure},
         priority::LoopSample,
         proposed_event::EventBinding,
@@ -145,6 +146,10 @@ impl Game {
             }
 
             if let Some(space) = action_space {
+                debug_assert!(
+                    space.kind != ActionSpaceKind::Priority || !self.has_instruction_reveals(),
+                    "a library reveal outlived its instruction"
+                );
                 let (space, aliases) = self.fold_action_space(space);
                 if space.actions.is_empty() {
                     return Err(AgentError(format!(
@@ -443,11 +448,10 @@ impl Game {
                 // player puts a lore counter on each Saga they control.
                 let active = self.active_player();
                 let events = self
-                    .battlefield_permanents(active)
-                    .into_iter()
-                    .filter(|&id| self.characteristics(id).final_chapter().is_some())
+                    .layer_views(self.iter_battlefield_permanents(active))
+                    .filter(|(_, view)| view.final_chapter().is_some())
                     .map(
-                        |id| crate::flow::proposed_event::ProposedEvent::CounterChange {
+                        |(id, _)| crate::flow::proposed_event::ProposedEvent::CounterChange {
                             provenance: crate::flow::proposed_event::CounterProvenance::new(
                                 crate::flow::proposed_event::EventCause::TurnAction,
                             ),
@@ -482,8 +486,8 @@ impl Game {
                 {
                     return self.suspended_decision_action_space();
                 }
-                let combat = self.state.combat.get_or_insert_default();
-                let Some(attacker) = combat.attackers_to_declare.pop() else {
+                let Some(attacker) = self.state.next_declarer(DeclarationKind::Attackers) else {
+                    let combat = self.state.combat.get_or_insert_default();
                     combat.attack_tax_charged = false;
                     combat.declined_attackers.clear();
                     combat.detached_declarers.clear();
@@ -553,30 +557,40 @@ impl Game {
             }
             StepKind::DeclareBlockers => {
                 let defending = self.non_active_player();
-                let combat = self.state.combat.get_or_insert_default();
-                let Some(blocker) = combat.blockers_to_declare.pop() else {
+                let Some(blocker) = self.state.next_declarer(DeclarationKind::Blockers) else {
+                    let combat = self.state.combat.get_or_insert_default();
                     combat.declined_blockers.clear();
                     combat.detached_declarers.clear();
-                    let assignments: Vec<_> = combat
-                        .attacker_to_blockers
-                        .iter()
-                        .filter(|(_, blockers)| !blockers.is_empty())
-                        .map(|(attacker, blockers)| (*attacker, blockers.clone()))
-                        .collect();
-                    let visible_assignments = assignments
-                        .iter()
-                        .filter_map(|(attacker, blockers)| {
-                            let attacker = self.permanent_event_ref(*attacker)?;
-                            let blockers = blockers
-                                .iter()
-                                .filter_map(|blocker| self.permanent_event_ref(*blocker))
-                                .collect::<Vec<_>>();
-                            (!blockers.is_empty()).then_some((attacker, blockers))
-                        })
-                        .collect::<Vec<_>>();
+                    let mut assignments = Vec::new();
+                    let mut visible_assignments = Vec::new();
+                    let combat = self.state.combat.as_ref().expect("block declaration");
+                    for (&attacker, blockers) in &combat.attacker_to_blockers {
+                        if blockers.is_empty() {
+                            continue;
+                        }
+                        for (index, &blocker) in blockers.iter().enumerate() {
+                            // Each blocker declares once. The attacker's first blocker
+                            // also makes it become blocked (CR 509.3c).
+                            assignments.push(BlockAssignment {
+                                attacker,
+                                became_blocked: index == 0,
+                                blocker: Some((blocker, BlockerStatus::NewlyBlocking)),
+                            });
+                        }
+                        let Some(attacker) = self.permanent_event_ref(attacker) else {
+                            continue;
+                        };
+                        let blockers: Vec<_> = blockers
+                            .iter()
+                            .filter_map(|&id| self.permanent_event_ref(id))
+                            .collect();
+                        if !blockers.is_empty() {
+                            visible_assignments.push((attacker, blockers));
+                        }
+                    }
                     self.record_public_blockers(defending, &visible_assignments);
                     if !assignments.is_empty() {
-                        self.emit_trigger_event(GameEvent::BlocksAssigned { assignments });
+                        self.emit_trigger_event(GameEvent::BlocksAssigned(assignments));
                     }
                     if !visible_assignments.is_empty() {
                         self.emit_observation_event(GameEvent::BlockersDeclared {

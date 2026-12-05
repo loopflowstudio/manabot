@@ -109,7 +109,7 @@ pub fn cast_targets(game: &crate::Game) -> Vec<crate::agent::action::Action> {
     };
     let spell = targeting.cast.spell(&game.state[targeting.object]);
     let requirements = spell.target_requirements_for_modes(&targeting.chosen_modes);
-    let requirement = &requirements[targeting.requirement_index];
+    let requirement = &requirements[targeting.targets.clause];
     assert_eq!(
         (
             requirement.min_for(i32::from(targeting.cast.x), targeting.cast.kicked),

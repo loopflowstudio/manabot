@@ -141,7 +141,6 @@ def test_ordinary_policy_has_complete_programs_and_trains_on_a_real_offer(
     pack = BoundSemanticPack.from_env(native)
     assert pack.definition_count == managym.CARD_DEFINITION_COUNT
     assert pack.schema.raw["schema_version"] == 10
-    pack.pad_catalog()
     policy, value = agent(device_input(agent, observation))
     action_count = len(observation.action_space.actions)
     assert torch.isfinite(policy[:, :action_count]).all()
@@ -252,7 +251,7 @@ def test_academy_records_a_real_elemental_command_with_the_exact_pack(
             "auto_pass": False,
         }
     )
-    frame = update["frame"]
+    frame = update["recovery"]["frame"]
     assert frame["asset_pack"] == ELEMENTAL_WORLD_PACK.reference
     result = session.hero_command(
         {

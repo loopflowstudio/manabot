@@ -61,7 +61,6 @@ fn command(game: &Game, index: usize) -> Command {
         command_id: format!("name.{index}"),
         expected_revision: frame.revision,
         offer_id: frame.offers[index].id.0,
-        answers: vec![],
         object_preconditions: vec![],
     }
 }

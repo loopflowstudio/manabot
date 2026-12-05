@@ -14,7 +14,7 @@ recipe with a checkpoint ladder:
 - `training_jobs()` declares the job `elemental`: fresh seeds on the current
   loop with `elemental_self_play()` settings, without current-game recovery;
 - `eval_jobs(state)` asks for the grid and pairs of each run's rated
-  checkpoints, played by `experiments.elemental_play.play`;
+  checkpoints, played by `experiments.elemental_play.play_batch`;
 - `report()` draws them beside training.
 
     uv run etude launch experiments/elemental.py --revision COMMIT --updates 3200 \\
@@ -63,7 +63,7 @@ from experiments.elemental_play import (
     eval_environment,
     h2h_groups,
     heuristic_code,
-    play,
+    play_batch,
     rows,
 )
 from manabot.experiment.setup import machine_setup
@@ -201,13 +201,13 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     # The full grid is every scheduled game; the subset is any subset update's.
     jobs = [
         EvalJob(
-            play=play,
+            play_batch=play_batch,
             tournament=_grid(GRID, "full", schedule()),
             checkpoints=full,
             max_hours=EVAL_HOURS,
         ),
         EvalJob(
-            play=play,
+            play_batch=play_batch,
             tournament=_grid(SUBSET, "subset", heuristic_games(CADENCE, None)[1]),
             checkpoints=subset,
             max_hours=EVAL_HOURS,
@@ -217,7 +217,9 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         ladder = Benchmark(
             name=PAIRS, environment=eval_environment(), seatings=tuple(pairs)
         )
-        jobs.append(EvalJob(play=play, tournament=ladder, max_hours=EVAL_HOURS))
+        jobs.append(
+            EvalJob(play_batch=play_batch, tournament=ladder, max_hours=EVAL_HOURS)
+        )
     return jobs
 
 

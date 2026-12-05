@@ -20,7 +20,7 @@ def play(
     """Choose at random for up to `commands` decisions; `tag` keeps Command
     ids apart when one game is played in several calls."""
     for index in range(commands):
-        frame = game.current_message()["frame"]
+        frame = game.current_message()["recovery"]["frame"]
         if frame["status"] == "game_over":
             return
         offer = rng.choice(frame["offers"])

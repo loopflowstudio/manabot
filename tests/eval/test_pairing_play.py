@@ -2,10 +2,9 @@
 
 from collections.abc import Iterator
 from dataclasses import replace
-import json
+import hashlib
 from pathlib import Path
 from typing import Literal
-from unittest.mock import Mock
 
 from etude.checkpoints import CheckpointRef
 from etude.eval.query import compare
@@ -18,29 +17,33 @@ from etude.eval.records import (
     Seating,
     checkpoint_player,
 )
+from etude.eval.result import Result
 from etude.eval.tournament import evaluating
 from etude.records import ArtifactRef
 import pytest
 import torch
 
-from experiments import tla_frontier
-from manabot.backends import inference
+from experiments import mana_taps, native_heuristic_v4, tla_frontier
 from manabot.backends.torch.checkpoint import save_checkpoint, save_scene_policy
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.match import Match as EnvMatch
 from manabot.env.observation import ObservationSpace
 from manabot.eval import agents, pairing
-from manabot.eval.agents import Sampler, blank_decision_memory
+from manabot.eval.agents import blank_decision_memory
+from manabot.eval.batch_play import play_deals
+from manabot.eval.behaviour import Play, PlayCounts, checkpoint_counts
 from manabot.eval.card_query import CardSelection, audit, card_data, card_db
-from manabot.eval.evaluation import EvaluationRequest
-from manabot.eval.match import derive_seed
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.identity import file_sha256
 from manabot.scene.rows import SceneSpace
+from manabot.sim.card_evidence import EvidenceRef, encode_evidence, read_evidence
 from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
 from manabot.sim.matchup import AuthoredMatchup, DeckMatchup
+from manabot.sim.replay import verify_record
 import managym
+from managym.recording import GameRecord
+from managym.statistics import Reduction
 from tests.fixtures.observation_rows import observation_arrays
 
 
@@ -111,71 +114,104 @@ def fixture_scene_checkpoint(
     )
 
 
-@pytest.mark.parametrize(
-    "card_frames", [False, True, None], ids=["scene-20", "scene-47", "v11"]
-)
-def test_frontier_registers_its_checkpoint_layout(
-    tmp_path: Path, cpu_threads: None, card_frames: bool | None
-) -> None:
-    fresh = tla_frontier.settings(tla_frontier.FrontierConfig(size="w64")).observation
-    assert fresh.policy_input_version == 11
+def test_frontier_pairing_spec_holds_the_frozen_schedule() -> None:
     protocol = tla_frontier.PROTOCOL
-    matchup = tla_frontier.deck_matchup(
-        tla_frontier.corpus(), protocol, protocol.pairs[0]
+    pair = protocol.pairs[0]
+    heuristic = tla_frontier.trophy_heuristic(HEURISTIC_VERSION)
+    other = tla_frontier.trophy_heuristic(HEURISTIC_VERSION)
+    spec = tla_frontier.pairing_spec(
+        Match(players=(other, heuristic), config=pair, games=4)
     )
-    if card_frames is None:
-        ref = fixture_checkpoint(tmp_path, 19, ObservationSpace(fresh))
-    else:
-        ref = fixture_scene_checkpoint(tmp_path, fresh, card_frames=card_frames)
-    player = checkpoint_player(ref)
-    read = agents.policy_cache("cpu").read
-    registered, path = tla_frontier._registration(
-        player, "candidate", matchup, fresh, read=read
+    assert spec.deal == pair.deal and spec.legs == 4
+    assert spec.matchup == tla_frontier.deck_matchup(
+        tla_frontier.corpus(), protocol, pair
     )
-    assert path == player.checkpoint.path
-    assert registered.checkpoint_sha256 == ref.artifact.sha256
-    if card_frames is not None:
-        assert read(player.checkpoint).space == SceneSpace.from_config(
-            fresh, card_frames=card_frames
+    off_schedule = pair.model_copy(update={"deal": pair.deal + 1})
+    with pytest.raises(ValueError, match="frozen schedule"):
+        tla_frontier.pairing_spec(
+            Match(players=(other, heuristic), config=off_schedule, games=4)
         )
-    with pytest.raises(ValueError, match="observation differs"):
-        tla_frontier._registration(
-            player,
-            "candidate",
-            matchup,
-            fresh.model_copy(update={"max_actions": 32}),
-            read=read,
+    with pytest.raises(ValueError, match="heuristic support"):
+        tla_frontier.pairing_spec(
+            Match(
+                players=(other, tla_frontier.trophy_heuristic(None)),
+                config=pair,
+                games=4,
+            )
         )
 
 
-def test_frontier_play_keeps_the_scoring_cache_through_both_registrations(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cpu_threads: None
+def test_frontier_plays_scene_against_v11_checkpoints(
+    tmp_path: Path, cpu_threads: None
 ) -> None:
-    monkeypatch.delenv("MANABOT_EVAL_DEVICE", raising=False)
-    monkeypatch.delenv("ETUDE_EVAL_DEVICE", raising=False)
-    monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(tmp_path))
-    available = {"cuda": False, "mlx": True, "mps": False, "cpu": True}
-    monkeypatch.setattr(inference, "device_available", available.__getitem__)
     observation = tla_frontier.OBSERVATION
     scene = fixture_scene_checkpoint(tmp_path, observation)
     v11 = fixture_checkpoint(tmp_path, 20, ObservationSpace(observation))
     match = Match(
         players=(checkpoint_player(scene), checkpoint_player(v11)),
         config=tla_frontier.PROTOCOL.pairs[0],
-        games=1,
+        games=4,
     )
-    evaluated = Mock(return_value=Mock(rows=[]))
-    monkeypatch.setattr(tla_frontier, "evaluate", evaluated)
+    result = play_deal(match, tla_frontier.pairing_spec(match))
+    plays = result.tables["plays"]
+    assert len(plays) == 8
+    assert all(row["valid"] for row in plays), [row["failure"] for row in plays]
 
-    policies = agents.resident_policies("cpu")
-    start_loads = policies.loads
-    tla_frontier.play(match)
-    evaluated.assert_called_once()
-    request = evaluated.call_args.args[0]
-    assert request.candidate.checkpoint_sha256 == scene.artifact.sha256
-    assert request.opponent.checkpoint_sha256 == v11.artifact.sha256
-    assert agents.resident_policies("cpu") is policies
-    assert policies.loads == start_loads + 2
+
+def test_retained_records_feed_spot_checks_and_behaviour(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cpu_threads: None
+) -> None:
+    monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(tmp_path / "out"))
+    checkpoint = fixture_checkpoint(
+        tmp_path, 21, ObservationSpace(tla_frontier.OBSERVATION)
+    )
+    match = Match(
+        players=(
+            checkpoint_player(checkpoint),
+            tla_frontier.trophy_heuristic(HEURISTIC_VERSION),
+        ),
+        config=tla_frontier.PROTOCOL.pairs[0],
+        games=1,
+        index=0,
+    )
+    spec = replace(tla_frontier.pairing_spec(match), keep_game_logs=True)
+    monkeypatch.setattr(mana_taps, "pairing_spec", lambda _: spec)
+    results: list[object] = []
+    play_deals(
+        [match],
+        lambda _, result: results.append(result),
+        mana_taps.pairing_spec,
+        policies=agents.resident_policies("cpu"),
+    )
+    [result] = results
+    assert isinstance(result, Result)
+    checked = mana_taps.with_spot_checks(match, result)
+    spots = checked.tables["mana_spot_checks"]
+    assert sorted((row["game"], row["game_seat"]) for row in spots) == [
+        (leg, seat) for leg in range(4) for seat in (0, 1)
+    ]
+    assert len(checked.blobs) == len(result.blobs) + 4
+    assert {row["replay_sha256"] for row in spots} == {
+        hashlib.sha256(blob).hexdigest() for blob in checked.blobs[-4:]
+    }
+    directory = pairing.leg_directory(match, tmp_path / "out")
+    counts = native_heuristic_v4.retained_counts(directory, spec)
+    assert [tuple(row.seat for row in pair) for pair in counts] == [(0, 1)] * 4
+
+
+def play_deal(match: Match, spec: pairing.PairingSpec) -> Result:
+    """Play one deal through the vector runner and return its Etude result."""
+    results: list[Result | Exception] = []
+    play_deals(
+        [match],
+        lambda _, result: results.append(result),
+        lambda _: spec,
+        policies=agents.resident_policies("cpu"),
+    )
+    [result] = results
+    if isinstance(result, Exception):
+        raise result
+    return result
 
 
 @pytest.mark.parametrize(
@@ -227,34 +263,22 @@ def test_pairing_plays_native_disclosure_and_blanked_checkpoint(
         )
     assert candidate.key != opponent.key
     match = Match(players=(candidate, opponent), games=4)
-    evaluate = Mock(wraps=pairing.evaluate)
-    monkeypatch.setattr(pairing, "evaluate", evaluate)
     monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(tmp_path))
     # Deal 1 bounds each recurrent policy's history to under 300 decisions per leg.
     spec = pairing.PairingSpec(matchup, 1, "cross", 60, "fixture-pairing")
-    result = pairing.play_pairing(match, spec)
-    request: EvaluationRequest = evaluate.call_args.args[0]
-    assert request.authored_matchup is not None
-    reduced = pairing.admit_pairing(match, replace(spec, precision="bf16")).request
-    assert reduced.key.evaluation_compute_envelope_id == "etude-policy-bf16-auto-v1"
-    assert reduced.opponent.compute_class_id == "etude-policy-bf16-auto-v1"
-    pair = (request.candidate.player_id, request.opponent.player_id)
-    for player in pair:
-        assert derive_seed(reduced.key, pair, 1, player) == derive_seed(
-            request.key, pair, 1, player
-        )
+    inputs = pairing.admit_pairing(match, spec)
+    assert (inputs["candidate"].sha256 == inputs["opponent"].sha256) == blank
+    # Seeds follow the deal and role, never the players' precision.
+    reduced = replace(spec, precision="bf16")
+    assert [leg.player_seeds for leg in pairing.pairing_legs(match, spec)] == [
+        leg.player_seeds for leg in pairing.pairing_legs(match, reduced)
+    ]
+    result = play_deal(match, spec)
     env = managym.Env(seed=123)
-    env.reset(EnvMatch(request.authored_matchup.match()).to_rust())
+    env.reset(EnvMatch(matchup.match()).to_rust())
     decklists = observation_arrays(space, env.observation_for_player(0))["decklists"]
     assert decklists[0].any()
     assert bool(decklists[1].any()) == (disclosure == "open")
-    assert request.opponent.player_spec.get("blank_decision_memory", False) == blank
-    sampled_opponent = evaluate.call_args.kwargs["agents"]["opponent"]
-    assert isinstance(sampled_opponent, Sampler)
-    assert sampled_opponent.blank_decision_memory == blank
-    if blank:
-        assert request.candidate.checkpoint_sha256 == request.opponent.checkpoint_sha256
-        assert request.candidate.identity_sha256 != request.opponent.identity_sha256
 
     rows = result.tables["plays"]
     assert "behaviour" not in result.tables
@@ -264,7 +288,8 @@ def test_pairing_plays_native_disclosure_and_blanked_checkpoint(
     assert all(row["valid"] for row in rows)
     for game in range(4):
         assert sum(float(row["score"]) for row in rows if row["game"] == game) == 1.0
-    assert (tmp_path / "arena" / match.key).is_dir()
+    # Valid legs leave nothing on disk.
+    assert not (tmp_path / "arena").exists()
 
 
 def test_pairing_plays_a_checkpoint_against_the_heuristic(
@@ -304,39 +329,49 @@ def test_pairing_plays_a_checkpoint_against_the_heuristic(
         ),
     )
     track = tmp_path / "track"
+    spec = pairing.PairingSpec(matchup, 123, "cross", 60, "fixture-pairing")
     with evaluating(benchmark, experiment="pairing", directory=track) as active:
         [match] = active.matches
-        result = pairing.play_pairing(
-            match, pairing.PairingSpec(matchup, 123, "cross", 60, "fixture-pairing")
-        )
+        result = play_deal(match, spec)
         active.store(match, result)
     rows = result.tables["plays"]
     assert len(rows) == 8 and all(row["valid"] for row in rows)
     for game in range(4):
         assert sum(float(row["score"]) for row in rows if row["game"] == game) == 1.0
+    assert not (tmp_path / "arena").exists()
 
-    retained = tmp_path / "arena" / match.key
-    assert not (retained / "cards").exists()
-    request = json.loads((retained / "evaluation.json").read_bytes())["request"]
-    assert request["opponent"]["player_spec"]["max_actions"] == 64
-    native = json.loads((retained / "statistics.json").read_bytes())["tables"]["play"]
-    checkpoint = [native[2 * leg + leg % 2] for leg in range(4)]
+    # Replay each stored game independently to recount its native-seat play.
+    legs = {leg.game: leg for leg in pairing.pairing_legs(match, spec)}
+    native: dict[int, tuple[PlayCounts, PlayCounts]] = {}
+    for body, play in zip(
+        result.blobs,
+        [row for row in result.tables["card_plays"] if row["seat"] == 0],
+        strict=True,
+    ):
+        evidence = read_evidence(
+            body,
+            EvidenceRef(
+                path="",
+                sha256=str(play["evidence_sha256"]),
+                bytes=int(play["evidence_bytes"]),
+                game=str(play["game"]),
+            ),
+        )
+        record = GameRecord.model_validate(evidence.trace.data)
+        assert record.player_policies is not None
+        assert "heuristic:64" in record.player_policies
+        reduction = Reduction((Play(),))
+        receipt, _ = verify_record(record, failed=False, reduction=reduction)
+        assert receipt.passed
+        first_row, second_row = reduction.rows[0]
+        native[legs[evidence.game].index] = (first_row, second_row)
     behaviour = result.tables["behaviour"]
     assert len(behaviour) == 4
-    for leg, (row, expected) in enumerate(zip(behaviour, checkpoint, strict=True)):
+    for leg, row in enumerate(behaviour):
         deck = matchup.decks(leg)[leg % 2]
         opponent_deck = matchup.decks(leg)[1 - leg % 2]
-        expected = dict(expected)
-        timing = expected.pop("cast_timing")
-        expected.update(
-            timing, main_phase_casts=timing["main1_casts"] + timing["main2_casts"]
-        )
-        expected["chump_attacks"] = expected.pop("attackers_lost_for_nothing")
-        expected["chump_blocks"] = expected.pop("blockers_lost_for_nothing")
         assert row == {
-            **expected,
-            "seat": 0,
-            "game_seat": leg % 2,
+            **checkpoint_counts(native[leg], leg % 2),
             "game": leg,
             "deck": deck,
             "opponent_deck": opponent_deck,
@@ -351,7 +386,7 @@ def test_pairing_plays_a_checkpoint_against_the_heuristic(
             "candidate",
             "opponent",
         }
-        checked = audit(db, track)
+        checked = audit(db, track, replay=True)
         assert checked.games == len(result.blobs) == 4
         assert checked.problems == ()
         for value, native_value, per in (
@@ -361,10 +396,48 @@ def test_pairing_plays_a_checkpoint_against_the_heuristic(
             rates = compare(db, table="behaviour", value=value, per=per)
             [rate] = [r for r in rates if r.opponent == (heuristic.key,)]
             assert rate.subject == (match.players[0].key,)
+            counted = [native[leg][leg % 2] for leg in range(4)]
             assert rate.value == pytest.approx(
-                sum(row[native_value] for row in checkpoint)
-                / sum(row[per] for row in checkpoint)
+                sum(getattr(row, native_value) for row in counted)
+                / sum(getattr(row, per) for row in counted)
             )
+
+    # The replay is the independent check: a corrupted action fails it.
+    evidence = read_evidence(
+        result.blobs[0],
+        EvidenceRef(
+            path="",
+            sha256=str(result.tables["card_plays"][0]["evidence_sha256"]),
+            bytes=int(result.tables["card_plays"][0]["evidence_bytes"]),
+            game=str(result.tables["card_plays"][0]["game"]),
+        ),
+    )
+    record = GameRecord.model_validate(evidence.trace.data)
+    actions = record.games[0].actions
+    actions[len(actions) // 2] = 999
+    settled = pairing.settle_leg(legs[evidence.game], record)
+    assert not settled.receipt.passed
+    assert settled.evidence.outcome == "replay_failed"
+    assert settled.score is None and settled.failure == "replay_failed"
+
+
+def test_stored_pairing_evidence_reads_unchanged() -> None:
+    """A blob written before `LegContext` validates and re-encodes byte for byte."""
+    body = (Path(__file__).parent / "data" / "pairing_evidence_v1.json.gz").read_bytes()
+    reference = EvidenceRef(
+        path="",
+        sha256=hashlib.sha256(body).hexdigest(),
+        bytes=len(body),
+        game="fixture-pairing:candidate__opponent:1:2",
+    )
+    evidence = read_evidence(body, reference)
+    context = evidence.trace.context
+    assert (context.leg, context.deal_seed, context.winner) == (2, 1, 1)
+    assert context.terminated and context.outcome == "win_loss"
+    assert encode_evidence(evidence) == (
+        body,
+        reference.model_copy(update={"path": f"evidence/{reference.sha256}.json.gz"}),
+    )
 
 
 def test_blanking_refuses_ambiguous_values() -> None:

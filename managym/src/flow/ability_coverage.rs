@@ -1,0 +1,475 @@
+//! Catalog attribution for the bounded conformance runner. No rules state owns
+//! these counters, and search clones run with the sink disabled.
+
+use std::collections::BTreeMap;
+
+use serde::Serialize;
+
+use super::{
+    decision::{EffectFrame, FrameCompletion},
+    game::Game,
+    proposed_event::ReplacementId,
+};
+use crate::{
+    cards::content_pack::default_content_pack,
+    state::{
+        ability::GrantKey,
+        card::{
+            AbilityRating, ActivatedAbilityDefinition, CardDefId, PrintedCharacteristics,
+            SpellProfile,
+        },
+        game_object::{ObjectId, PermanentId, PublicId},
+        stack_object::StackObject,
+    },
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum AbilityKind {
+    Spell,
+    Adventure,
+    Omen,
+    Prepared,
+    Activated,
+    Triggered,
+    Mana,
+    TriggeredMana,
+    Replacement,
+    Static,
+    Keyword,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct AbilityKey(pub CardDefId, pub AbilityKind, pub usize);
+
+pub(crate) fn has_spell_program(face: &PrintedCharacteristics) -> bool {
+    !face.spell_effects.is_empty() || face.types.is_instant_or_sorcery()
+}
+
+pub(crate) fn keyword_trigger_slots(
+    face: &PrintedCharacteristics,
+) -> impl DoubleEndedIterator<Item = usize> + '_ {
+    // ContentPack::register appends these rules in static-slot order.
+    face.statics
+        .iter()
+        .enumerate()
+        .flat_map(|(slot, ability)| std::iter::repeat_n(slot, ability.keyword_triggers().len()))
+}
+
+fn printed_trigger_key(definition: CardDefId, index: usize) -> AbilityKey {
+    default_content_pack()
+        .definition(definition)
+        .and_then(|face| {
+            let from_end = face.abilities.len().checked_sub(index + 1)?;
+            keyword_trigger_slots(face).rev().nth(from_end)
+        })
+        .map_or(
+            AbilityKey(definition, AbilityKind::Triggered, index),
+            |slot| AbilityKey(definition, AbilityKind::Static, slot),
+        )
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize)]
+pub(crate) struct AbilityCounts {
+    pub stacked: u64,
+    pub resolved: u64,
+    pub applied: u64,
+}
+
+impl AbilityCounts {
+    pub(crate) fn accumulate(&mut self, other: Self) {
+        self.stacked += other.stacked;
+        self.resolved += other.resolved;
+        self.applied += other.applied;
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct AbilityCoverageSink {
+    pub counts: BTreeMap<AbilityKey, AbilityCounts>,
+    pub abilities: BTreeMap<PublicId, AbilityKey>,
+    spells: BTreeMap<ObjectId, AbilityKey>,
+    pub mana_bonus: Option<AbilityKey>,
+    pub mana_activations: BTreeMap<(PermanentId, usize), AbilityKey>,
+    pub mana_output: BTreeMap<ObjectId, AbilityKey>,
+}
+
+impl AbilityCoverageSink {
+    pub(crate) fn count(&mut self, key: AbilityKey) -> &mut AbilityCounts {
+        self.counts.entry(key).or_default()
+    }
+
+    pub(crate) fn mana(&mut self, key: AbilityKey) {
+        let counts = self.count(key);
+        counts.stacked += 1;
+        counts.resolved += 1;
+    }
+
+    pub(crate) fn resolve(&mut self, frame: &EffectFrame) {
+        let mut completion = &frame.completion;
+        let key = loop {
+            match completion {
+                FrameCompletion::Ability(id) => break self.abilities.remove(id),
+                FrameCompletion::Spell { object, .. } => break self.spells.remove(object),
+                FrameCompletion::Frame(parent)
+                | FrameCompletion::Selection(parent)
+                | FrameCompletion::Pass(parent) => completion = &parent.completion,
+                _ => break None,
+            }
+        };
+        if let Some(key) = key {
+            self.count(key).resolved += 1;
+        }
+    }
+}
+
+impl Game {
+    /// The sink of a game that has coverage on; callers check first.
+    pub(super) fn coverage_sink(&mut self) -> &mut AbilityCoverageSink {
+        self.ability_coverage
+            .as_deref_mut()
+            .expect("ability coverage is on")
+    }
+
+    pub(super) fn coverage_face(&self, object: ObjectId) -> Option<CardDefId> {
+        let face = match self.state.object(object) {
+            Ok(object_row) => {
+                if object_row.is_face_down() {
+                    return None;
+                }
+                self.copiable_object(object).definition_id
+            }
+            Err(_) => self.object_lki(object).map_or_else(
+                || {
+                    self.state
+                        .objects
+                        .retained_base(object)
+                        .map(|(base, _)| base)
+                },
+                |lki| {
+                    Some(
+                        lki.copiable
+                            .as_ref()
+                            .and_then(|value| value.definition_id)
+                            .unwrap_or(lki.definition_id),
+                    )
+                },
+            )?,
+        };
+        default_content_pack().definition(face).map(|_| face)
+    }
+
+    pub(super) fn coverage_grant(&self, grant: GrantKey) -> Option<AbilityKey> {
+        let index = grant.static_slot()?;
+        let permanent = grant.grantor()?;
+        let source = self
+            .permanent_object(permanent)
+            .or_else(|| self.departed_permanent_lki(permanent).map(|lki| lki.object))?;
+        let face = self.coverage_face(source)?;
+        Some(AbilityKey(face, AbilityKind::Static, index))
+    }
+
+    pub(super) fn coverage_activation(
+        &self,
+        source: ObjectId,
+        index: usize,
+        ability: &ActivatedAbilityDefinition,
+    ) -> Option<AbilityKey> {
+        if let Some(grant) = ability.acquired {
+            return self.coverage_grant(grant);
+        }
+        let face = self.coverage_face(source)?;
+        let printed = default_content_pack().definition(face)?;
+        // The viewed index is primary when it identifies the printed program.
+        // Dynamic prices are irrelevant to the catalog program.
+        let same_program = |entry: &ActivatedAbilityDefinition| {
+            entry.effects == ability.effects && entry.costs == ability.costs
+        };
+        let index = if printed
+            .activated_abilities
+            .get(index)
+            .is_some_and(same_program)
+        {
+            index
+        } else {
+            printed.activated_abilities.iter().position(same_program)?
+        };
+        Some(AbilityKey(face, AbilityKind::Activated, index))
+    }
+
+    /// Remember which printed ability a new activation on the stack came from.
+    pub(super) fn coverage_activated(
+        &mut self,
+        id: PublicId,
+        source: ObjectId,
+        index: usize,
+        ability: &ActivatedAbilityDefinition,
+    ) {
+        if self.ability_coverage.is_none() {
+            return;
+        }
+        if let Some(key) = self.coverage_activation(source, index, ability) {
+            self.coverage_sink().abilities.insert(id, key);
+        }
+    }
+
+    /// The printed ability a printed replacement or prevention counts against.
+    pub(super) fn coverage_replacement(&self, identity: ReplacementId) -> Option<AbilityKey> {
+        if !identity.static_ability {
+            let face = identity
+                .copy_definition
+                .or_else(|| self.coverage_face(identity.source))?;
+            return Some(AbilityKey(
+                face,
+                AbilityKind::Replacement,
+                identity.definition_index,
+            ));
+        }
+        let (source, slot) =
+            self.coverage_static_source(identity.source, identity.definition_index)?;
+        let face = self.coverage_face(source)?;
+        let printed = default_content_pack().definition(face)?.statics.get(slot)?;
+        (printed.coverage_rating() == AbilityRating::Application).then_some(AbilityKey(
+            face,
+            AbilityKind::Static,
+            slot,
+        ))
+    }
+
+    /// Count a spell or ability put on the stack; the caller checks coverage is on.
+    pub(super) fn coverage_stack(&mut self, stack: &StackObject) {
+        let key = match stack {
+            StackObject::Spell(spell) => {
+                let kind = match spell.profile {
+                    SpellProfile::Adventure => AbilityKind::Adventure,
+                    SpellProfile::Omen => AbilityKind::Omen,
+                    _ if spell.from_prepared => AbilityKind::Prepared,
+                    _ => AbilityKind::Spell,
+                };
+                let definition = spell.source_definition_id;
+                if kind == AbilityKind::Spell
+                    && !default_content_pack()
+                        .definition(definition)
+                        .is_some_and(|face| has_spell_program(face))
+                {
+                    return;
+                }
+                let key = AbilityKey(definition, kind, 0);
+                let sink = self.coverage_sink();
+                sink.spells.insert(spell.object, key);
+                sink.count(key).stacked += 1;
+                return;
+            }
+            StackObject::TriggeredAbility(ability) => match ability.acquired {
+                Some(grant) => self.coverage_grant(grant),
+                None if ability.inline_effects.is_none() => Some(printed_trigger_key(
+                    ability.source_definition_id,
+                    ability.ability_index,
+                )),
+                None => None,
+            },
+            StackObject::ActivatedAbility(ability) => {
+                self.coverage_sink().abilities.get(&ability.id).copied()
+            }
+        };
+        if let Some(key) = key {
+            let sink = self.coverage_sink();
+            sink.abilities.insert(stack.id(), key);
+            sink.count(key).stacked += 1;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::state::{
+        ability::{Ability, Actor, Condition, Effect, TriggerCondition, TurnStep},
+        game_object::{AbilitySource, PlayerId},
+        player::PlayerConfig,
+        stack_object::TriggeredAbilityOnStack,
+        zone::ZoneType,
+    };
+
+    #[test]
+    fn keyword_triggers_keep_their_printed_static_slot() {
+        use crate::state::card::{AbilityRating, StaticAbility};
+
+        let pack = default_content_pack();
+        let koma = pack.definition_id("Koma, World-Eater").unwrap();
+        assert_eq!(
+            printed_trigger_key(koma, 0),
+            AbilityKey(koma, AbilityKind::Triggered, 0)
+        );
+        assert_eq!(
+            printed_trigger_key(koma, 1),
+            AbilityKey(koma, AbilityKind::Static, 1)
+        );
+
+        let vanishing = StaticAbility::Vanishing(3);
+        assert_eq!(vanishing.coverage_rating(), AbilityRating::Resolution);
+        let mut face = PrintedCharacteristics::default();
+        face.add_static(StaticAbility::CantBeCountered);
+        face.add_static(vanishing);
+        assert_eq!(keyword_trigger_slots(&face).collect::<Vec<_>>(), [1, 1]);
+    }
+
+    #[test]
+    fn copied_attached_activation_keeps_the_grantors_printed_slot() {
+        use crate::state::game_object::{AttachmentTarget, Target};
+
+        let player = PlayerId(0);
+        let deck = [
+            ("Gray Ogre".into(), 4),
+            ("Splinter Twin".into(), 4),
+            ("Forest".into(), 32),
+        ]
+        .into();
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("one", deck),
+                PlayerConfig::new("two", [("Forest".into(), 40)].into()),
+            ],
+            24301,
+            true,
+        );
+        let ogre = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let aura = game
+            .scenario_force_battlefield(player, "Splinter Twin", true)
+            .unwrap();
+        let source = game.permanent_object(ogre).unwrap();
+        let grantor = game.permanent_object(aura).unwrap();
+        game.state.permanents[aura].as_mut().unwrap().attached_to =
+            Some(AttachmentTarget::Permanent(source));
+        game.ability_coverage = Some(Box::default());
+        let ability = game.characteristics(ogre).activated_abilities[0].clone();
+        let stacked = game
+            .prepare_activated_ability(player, ogre, 0, ability, 0, false)
+            .unwrap();
+        let original = Target::StackAbility(stacked.id);
+        game.push_to_stack(StackObject::ActivatedAbility(stacked));
+        game.copy_stack_object(original, player).unwrap();
+        let key = AbilityKey(game.state[grantor].definition_id, AbilityKind::Static, 0);
+        let counts = &game.ability_coverage.as_ref().unwrap().counts;
+        assert_eq!(counts.len(), 1);
+        assert_eq!(counts[&key].stacked, 2);
+    }
+
+    #[test]
+    fn a_game_ending_instruction_counts_as_a_resolution() {
+        let decks = ["one", "two"]
+            .into_iter()
+            .map(|name| PlayerConfig::new(name, [("Forest".into(), 24)].into()))
+            .collect::<Vec<_>>();
+        let mut game = Game::new(decks, 24301, true);
+        game.ability_coverage = Some(Box::default());
+        let player = PlayerId(0);
+        let source = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        let face = game.state[source].definition_id;
+        let key = AbilityKey(face, AbilityKind::Triggered, 0);
+        let mut printing = default_content_pack()
+            .definition(face)
+            .unwrap()
+            .printed
+            .as_ref()
+            .clone();
+        printing.abilities.push(Ability::Triggered {
+            condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+            intervening_if: None,
+            effects: vec![Effect::WinGame],
+        });
+        let id = game.state.id_gen_mut().next_id();
+        game.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+            id,
+            controller: player,
+            source_identity: AbilitySource::exact(source),
+            source_definition_id: face,
+            source_face: Some(Arc::new(printing)),
+            source_lki: None,
+            program: true,
+            triggering_amount: 0,
+            remembered: Vec::new(),
+            source_transforms: 0,
+            ability_index: 0,
+            targets: Vec::new(),
+            target_req_indices: Vec::new(),
+            target_divisions: Vec::new(),
+            context: None,
+            player: None,
+            kicked: false,
+            x: 0,
+            spent: Default::default(),
+            chosen_modes: Vec::new(),
+            inline_effects: None,
+            intervening_if: None,
+            acquired: None,
+        }));
+        game.resolve_top_of_stack();
+        assert!(game.is_game_over());
+        let counts = game.ability_coverage.as_ref().unwrap().counts[&key];
+        assert_eq!((counts.stacked, counts.resolved), (1, 1));
+    }
+
+    #[test]
+    fn an_intervening_if_can_stack_without_resolving() {
+        let decks = ["one", "two"]
+            .into_iter()
+            .map(|name| PlayerConfig::new(name, [("Forest".into(), 24)].into()))
+            .collect::<Vec<_>>();
+        let mut game = Game::new(decks, 24301, true);
+        game.ability_coverage = Some(Box::default());
+        let player = PlayerId(0);
+        let source = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        let face = game.state[source].definition_id;
+        let key = AbilityKey(face, AbilityKind::Triggered, 0);
+        for condition in [
+            Condition::AnyGraveyardAtLeast { count: 1 },
+            Condition::Always,
+        ] {
+            let mut printing = default_content_pack()
+                .definition(face)
+                .unwrap()
+                .printed
+                .as_ref()
+                .clone();
+            printing.abilities.push(Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                intervening_if: Some(condition),
+                effects: vec![Effect::gain_life(1)],
+            });
+            let id = game.state.id_gen_mut().next_id();
+            game.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+                id,
+                controller: player,
+                source_identity: AbilitySource::exact(source),
+                source_definition_id: face,
+                source_face: Some(Arc::new(printing)),
+                source_lki: None,
+                program: true,
+                triggering_amount: 0,
+                remembered: Vec::new(),
+                source_transforms: 0,
+                ability_index: 0,
+                targets: Vec::new(),
+                target_req_indices: Vec::new(),
+                target_divisions: Vec::new(),
+                context: None,
+                player: None,
+                kicked: false,
+                x: 0,
+                spent: Default::default(),
+                chosen_modes: Vec::new(),
+                inline_effects: None,
+                intervening_if: None,
+                acquired: None,
+            }));
+            game.resolve_top_of_stack();
+            let counts = game.ability_coverage.as_ref().unwrap().counts[&key];
+            assert_eq!(counts.resolved, counts.stacked - 1);
+        }
+    }
+}

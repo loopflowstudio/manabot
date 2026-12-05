@@ -42,10 +42,9 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   the game. To compare UI revisions, build each into its own directory and
   point a separate CLI server at each build. Use the same decks, `--opponent
   search --sims 16`, `--seed` and human choices to compare the same game.
-  Open each launch in its own browser context. For a multi-game evaluation
-  trace, call `manabot.eval.match.play_cell` with
-  `tests.eval.arena_fixture.arena_fixture()` anchors, several `deal_seeds` and
-  `legs=(0, 1)` (six games took about 80 s under load). To test Ctrl-C, start the
+  Open each launch in its own browser context. For an evaluation record, call
+  `tests.fixtures.evaluation_record.evaluation_record(<dir>)` (one kept
+  `play_pairings` leg). To test Ctrl-C, start the
   CLI with `start_new_session=True` and SIGINT restored, as below; with `nohup … &`
   SIGINT is ignored and the server looks hung (SIGTERM the Python child then).
   The dev `.venv` serves it with `uv run --extra play managym academy play …`.
@@ -106,8 +105,8 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   manabot/recipes/elemental.py --config '{"updates": 2, "streams": 4,
   "record_games": 1, "statistics": true}' --until updates=1` records eight
   Elemental games and statistics in about 9 s on CPU; a changed key on
-  `--resume` must refuse with `run_identity_conflict`. `play_cell` with two legs
-  writes `games/<cell>.jsonl`. Count `read_records(<dir>)` against the games
+  `--resume` must refuse with `run_identity_conflict`. `evaluation_record` writes
+  `arena/<match>/failures/<deal>.<leg>.jsonl`. Count `read_records(<dir>)` against the games
   played: duplicates mean a second file in that directory. A different-world
   record can be made by editing `identities.world`/`card_digest` in a copy.
   Stall checks: `"stall_seconds": 0.3` in the local recipe config and
@@ -327,10 +326,13 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
 - Live Academy QA without fixtures: build first, then start the ordinary
   `managym.academy.server:app` with `ACADEMY_TRACES_DIR` pointing into an ignored
   `.runs/` directory and `ACADEMY_PLAY_RECORD_ORIGIN=automated_validation`.
-  The dev `.venv` has no uvicorn/fastapi. Start the API with
-  `UV_PROJECT_ENVIRONMENT=<ignored .runs dir>/play-venv uv run --python 3.13
-  --locked --only-group play-runtime uvicorn …` from the root, which imports the
-  checkout's `managym`. Without `UV_PROJECT_ENVIRONMENT`, `--only-group` syncs the
+  A synced dev `.venv` (`--extra play --extra dev`) has uvicorn, FastAPI and
+  the `manabot` bot providers: `.venv/bin/python -m uvicorn
+  managym.academy.server:app` offers the hosted policy as opponent and in
+  Replay's "Policy to analyse with". The play-runtime venv
+  (`UV_PROJECT_ENVIRONMENT=<ignored .runs dir>/play-venv uv run --python 3.13
+  --locked --only-group play-runtime uvicorn …`) has no providers, only Random
+  and Passive. Without `UV_PROJECT_ENVIRONMENT`, `--only-group` syncs the
   shared `.venv` down to that group. Saved games are rows in
   `<traces>/play.sqlite` `attempts.trace_json` (`config` omits default
   settings). In zsh, pass multi-word script arguments explicitly, because
@@ -535,6 +537,13 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   Useful real-game cards: Watery Grasp and Path to Redemption (Auras that name
   themselves as a restriction source), Tiger-Dillo (own conditional
   restriction), Sokka with Ty Lee (granted Menace/Prowess named in Inspect).
+  Printed "can't block": 12 each Swamp, Mountain, Falkenrath Forebear, Blood
+  Hypnotist and Vampire Interloper against `60 Plains`, `--opponent passive
+  --seed 3`. Playing a land and then casting each turn puts all three on the
+  battlefield by turn 13. Battlefield cards are
+  `[data-testid=board-card]:not([data-testid=hand-ribbon] *)`. Same-name
+  cards stack, so hover with `force: true`. Opponent playback has no offers,
+  so press Space until offers appear.
 - Swap sides (Play → Settings → This game, `[data-testid=swap-sides]`): a
   policy launched from `etude train manabot/recipes/local.py` needs
   `--deck ur_lessons --opponent-deck gw_allies` (otherwise `setup.invalid`).
@@ -721,3 +730,21 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   `--traces-dir` and open `/?game=<id>`: a changed rule shows "This game no
   longer plays as recorded at step N" with "Open its Replay", whose last
   position reads "Stopped · saved recording only".
+- Games saved by an older trace format (returning user): export the base
+  source with `git archive` into an ignored directory, build
+  with this checkout's `.venv/bin/maturin build --release` (about 4 min),
+  symlink `academy/ui/node_modules` from this checkout and run
+  `ACADEMY_STATIC_BUILD=1 npm run build` there. Serve its API from
+  `/private/tmp` with `sys.path.insert(0, '<base>')` and its `npm run preview`
+  on other ports, record games into a `.runs/` traces dir (one finished, one
+  left mid-game), copy the dir as a pristine baseline, then point this
+  checkout's server at it. Check `attempts.trace_json` keys before and after:
+  reading must not rewrite a row; the first save after `/?game=<id>` does.
+- Replay's `recording-status` and the Analysis menu sit inside the closed
+  Settings `<details>`: wait with `state: 'attached'` and read `textContent`.
+  After "Analyse with…", the open menu covers **See its line**; click
+  `game-menu` again to close it (Escape does not). The UI's "Position N" is
+  1-based: Position 14 is `positions[13]`.
+- `/ws/play` sends two `command_outcome` messages per accepted Command, the
+  early commitment and the settled reply, with the same `update.receipt`;
+  count Commands by `receipt.command_id`, not by messages.

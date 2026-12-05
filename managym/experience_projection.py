@@ -464,7 +464,9 @@ def _serialize_player(
             else {}
         ),
         **(
-            {"noncombat_damage_taken_last_turn": player.noncombat_damage_taken_last_turn}
+            {
+                "noncombat_damage_taken_last_turn": player.noncombat_damage_taken_last_turn
+            }
             if player.noncombat_damage_taken_last_turn
             else {}
         ),
@@ -567,7 +569,7 @@ def _definitions_known_to_viewer(observation: managym.Observation) -> set[int]:
 
 
 def decision_surface_view(env: managym.Env, viewer: int) -> dict[str, Any]:
-    """Current viewer projection for play, recorded decisions and Study roots.
+    """Current viewer projection for play and recorded decisions.
 
     The native fixed-viewer observation owns inspection visibility; the native
     continuation owns explanatory context. Default historical serialization is

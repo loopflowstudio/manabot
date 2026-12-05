@@ -1,5 +1,8 @@
 # Evaluation statistics cost
 
+The driver measured the scalar arena, which has been removed; the last commit
+with `experiments/evaluation_statistics_cost.py` is `ba4e4967ad`.
+
 ## Question and method
 
 Jack Heart, 2026-11-17: "fix the unified path; run some performance numbers to establish impact of stats code".

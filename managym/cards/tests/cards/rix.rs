@@ -245,3 +245,47 @@ fn etali_casts_exiled_spells_in_either_order_or_stops() {
         }
     }
 }
+
+/// Etali exiles both top cards; lands are never offered, so two lands leave
+/// nothing to cast and one spell is the only offer.
+#[test]
+fn etali_offers_only_the_exiled_nonland_cards() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, pin_library_top},
+        inspect::{now, zone_of},
+        play::{attack_with, choose, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+    for bolt in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Etali, Primal Storm", "Lightning Bolt"]);
+        let etali = s.force_permanent_on_battlefield(0, "Etali, Primal Storm");
+        clear_summoning_sickness(&mut s, etali);
+        let top = if bolt { "Lightning Bolt" } else { "Forest" };
+        let mine = pin_library_top(&mut s, 0, &[top])[0];
+        let theirs = pin_library_top(&mut s, 1, &["Forest"])[0];
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, etali);
+        s.pass_priority();
+        s.pass_priority();
+        if bolt {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+            let bolt = now(&s, mine);
+            choose(
+                &mut s,
+                |a| matches!(a, Action::SelectCard { object, .. } if *object == bolt),
+            );
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+        }
+        assert_eq!(zone_of(&s, now(&s, theirs)), Some(ZoneType::Exile));
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        s.assert_life(1, if bolt { 20 - 6 - 3 } else { 20 - 6 });
+    }
+}

@@ -15,6 +15,7 @@ fn foundations_5d_death_baron() {
     let baron = s.force_permanent_on_battlefield(0, "Death Baron");
     assert_eq!(s.game().characteristics(baron).pt(), (2, 2));
     assert_eq!(s.game().characteristics(zombie).pt(), (3, 3));
+    assert!(!keywords(&s, baron).has(Keyword::Deathtouch));
     until_end_of_turn(
         &mut s,
         zombie,
@@ -27,6 +28,7 @@ fn foundations_5d_death_baron() {
     );
     assert_eq!(s.game().characteristics(zombie).pt(), (3, 3));
     assert_eq!(s.game().characteristics(baron).pt(), (3, 3));
+    assert!(keywords(&s, baron).has(Keyword::Deathtouch));
     assert!(keywords(&s, zombie).has(Keyword::Deathtouch));
     assert!(!keywords(&s, enemy).has(Keyword::Deathtouch));
     assert!(!keywords(&s, ogre).has(Keyword::Deathtouch));

@@ -5,6 +5,7 @@ use managym::state::{
 
 use crate::support::game::*;
 use crate::support::inspect::{missing_object, owned_card};
+use crate::support::play::flicker_permanent;
 
 #[test]
 fn cr_400_7_leave_and_reenter_keeps_the_card_but_makes_new_objects() {
@@ -768,4 +769,26 @@ fn cr_400_battlefield_traversal_preserves_empty_and_both_seat_order() {
             .zone_objects(ZoneType::Battlefield, player)
             .iter()));
     }
+}
+
+#[test]
+fn cr_400_7_self_pump_does_not_reach_a_returned_source() {
+    use crate::support::{
+        inspect::{card_of, permanent_of},
+        play::{activate, resolve_top},
+    };
+    let mut s = response_priority_setup(&["Shivan Dragon", "Unsummon"]);
+    let source = s.force_permanent_on_battlefield(0, "Shivan Dragon");
+    let card = card_of(&s, source);
+    activate(&mut s, source, 0);
+
+    let mut live = s.clone();
+    resolve_top(&mut live);
+    assert_eq!(live.game().characteristics(source).power, 6);
+
+    flicker_permanent(&mut s, source);
+    let returned = permanent_of(&s, card).expect("returned creature");
+    assert_ne!(returned, source);
+    resolve_top(&mut s);
+    assert_eq!(s.game().characteristics(returned).power, 5);
 }
