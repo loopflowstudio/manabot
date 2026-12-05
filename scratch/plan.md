@@ -953,6 +953,24 @@ All met by pass 8 (`95c5feb196`), checked in code at realign: `TargetClause` doc
 
 ## Handoff check log
 
+### Compress handoff
+
+Checked `c510365326` with the payment changes from `c06b65ebe9`.
+Mana abilities and unpaid obligations share the candidate set, payment method
+and outstanding count. The directed sacrifice fixture offers a tapped Ogre
+before an Ogre that left and returned. It rejects the source, the reserved
+Ogre, the stale appearance and a Bear with the wrong name.
+
+- `cargo check -p managym-cards` passed. The focused debug run passed 299
+  tests, including all 128 HOB tests, 3 conformance tests, 12 Scryfall
+  catalog tests and 23 state-edit tests.
+- The rebuilt CPython 3.13 development extension passed 58 Python checks
+  covering text labels, observed fields, model input scales and game state
+  edits. Its world card digest matched the pre-compress extension,
+  `0aaf00041992c3e4965736a52fe1c5aec167e8fef3d9eafbde8cff66c25cc420`.
+
+### Earlier implementation checks
+
 Sync onto `879aee0a37` keeps resolving abilities on the stack. The payment
 census reads their spell references there, including when a departed
 spell's mana receipt is still needed. The combined
