@@ -2,7 +2,7 @@
 
 Would a different distribution of hands or library orders improve a frozen policy's game score at the same mean decision time? This finding compares each change head-to-head with its own physical-deal mirror incumbent on held-out TLA trophy pools. The strongest confound is that replacing duplicate hands also replaces independent future draws, and an expensive sampler can afford fewer worlds. We first measure the estimators on identical positions, then play fresh four-game blocks at calibrated budgets. The cumulative Etude ceiling is **USD 15**, including setup, retries and any replication. Width 64 runs on the free mini-r2. The unit of inference is the deal for this checkpoint.
 
-**Calibration complete; screen queued.** Exact hand strata raised the top-two Q-gap variance about sixfold at 0–3 unknown cards, the opposite of the predicted ≥20% reduction. Independent library orders raised it by 27%, consistent with the predicted ≥15% benefit of a shared order. Refreshed interior orders cost 1.56× the frozen-order tree at four worlds, so the screen gives them two worlds.
+**Screen complete; strata confirmation queued.** Exact hand strata raised the top-two Q-gap variance about sixfold at 0–3 unknown cards, the opposite of the predicted ≥20% reduction. Independent library orders raised it by 27%, consistent with the predicted ≥15% benefit of a shared order. Refreshed interior orders cost 1.56× the frozen-order tree at four worlds, so the screen gave them two worlds. On four screen deals no candidate's interval excluded even: strata and one-pass weights each scored 10–6, independent orders 9–7 and refresh 8–8. Strata goes to confirmation on table order.
 
 ## Question
 
@@ -55,7 +55,7 @@ Calibration run `search_world_sampling/evals-837b52be8046-2` delivered all four 
 | Stage | Intended deals | Completed blocks | Planned games |
 | --- | --- | ---: | ---: |
 | Calibration | 200–203 | 4 / 4 | 16 |
-| Screen | 200–203 for each of four contrasts | 0 / 16 | 64 |
+| Screen | 200–203 for each of four contrasts | 16 / 16 | 64 |
 | Confirmation, conditional on the screen | 240–271 or 240–263 | 0 | 128 or 96 |
 
 ### Time per decision on mini-r2
@@ -86,11 +86,24 @@ Paired on the same roots (first searched root per leg in each slice), ratio of m
 
 Ranges span the pass and turn slices. Strata's increase follows from the declared estimator: with two or three unknown cards the support exceeds 16 hands, so 15 exact hands carry little mass and one tail hand carries the rest. Mean particle ESS was 2.6 at two unknown cards and 1.4 at three (16 at zero and four or more). The one-pass weights were available at 121 roots after an opponent pass, with mean ESS 15.3, hand-level ESS 6.1 and no zero likelihoods.
 
+### Screen on mini-r2
+
+Screen run `search_world_sampling/evals-57f6693e4b51` played every block; all 64 games replayed to completion and no decision recorded a non-finite value. Score is the candidate's, against its incumbent, with a 95% bootstrap over the four deal blocks. Time ratio is the candidate's mean over its own played decisions against the incumbent's in the same games.
+
+| Candidate (worlds) | Incumbent | W–D–L | Score | 95% interval | Time ratio |
+| --- | --- | --- | ---: | --- | ---: |
+| Exact hand strata (16) | Flat (16) | 10–0–6 | 0.625 | 0.375–0.875 | 0.95 |
+| Independent library order (16) | Flat (16) | 9–0–7 | 0.562 | 0.250–0.875 | 0.97 |
+| Refreshed interior order (2) | Frozen tree (4) | 8–0–8 | 0.500 | 0.312–0.688 | 0.96 |
+| One-pass weights (16) | Flat (16) | 10–0–6 | 0.625 | 0.375–0.875 | 0.88 |
+
+One-pass weights missed ±10% on played decisions: they searched 2.5% fewer of their decisions (skip rate 0.571 against 0.503), while their searched-decision mean was 1.02 times the incumbent's. Strata and one-pass weights tie on score, and strata precedes it in the comparison table, so strata is the finalist. The shared-order prediction reads as the complement of independent's score, 0.438, below the predicted 0.5 but with an interval of 0.125–0.750.
+
 The checkpoint is the raw update 1000 of `tla_trophies_floor/tau-x2@40902`. The four calibration deals resolve to seeds 41100–41103. On the integrated revision, a one-world CPU check at the opening decision of deal 200 returned a finite action-value gap for each of the six modes. This exercised the worker's search entry point without scoring a game.
 
 ## Interpretation
 
-Calibration misses the strata prediction in the opposite direction: with 0–3 unknown cards the declared strata estimator has 5.9 times the flat search's Q-gap variance. Sharing one library order across actions lowers variance by 21% relative to independent orders (1/1.27), meeting the predicted ≥15%. One-pass weights barely change variance, and refreshed interior orders lower it by 18% at 1.56 times the time. Paired scores await the screen. The incumbent remains the standing physical-deal search. The planned inference applies to one checkpoint. In the pass-weight comparison, the raw policy supplies the pass likelihood even though the head-to-head opponent uses search.
+Calibration misses the strata prediction in the opposite direction: with 0–3 unknown cards the declared strata estimator has 5.9 times the flat search's Q-gap variance. Sharing one library order across actions lowers variance by 21% relative to independent orders (1/1.27), meeting the predicted ≥15%. One-pass weights barely change variance, and refreshed interior orders lower it by 18% at 1.56 times the time. The screen's four deals cannot separate any candidate from its incumbent. Confirmation of strata on 32 fresh deals decides whether its sixfold variance costs or buys playing strength. The incumbent remains the standing physical-deal search. The planned inference applies to one checkpoint. In the pass-weight comparison, the raw policy supplies the pass likelihood even though the head-to-head opponent uses search.
 
 ## Run ledger
 
@@ -98,7 +111,7 @@ Calibration misses the strata prediction in the opposite direction: with 0–3 u
 | --- | --- | --- | --- | ---: |
 | Calibration | `778a1e37b00af0ccd4167646e50ad3941c0ee269` | `search_world_sampling/evals-837b52be8046` | mini-r2 (owned), failed | $0.00 |
 | Calibration retry | `d9a80d5ed72314cbc4d62738df6e68489e3b7d3b` | `search_world_sampling/evals-837b52be8046-2` | mini-r2 (owned), succeeded 4/4 | $0.00 |
-| Screen | `54f7935701d25ab2c10d5e1dd3468617213be0ce` | `search_world_sampling/evals-57f6693e4b51` | mini-r2 (owned), queued | $0.00 |
+| Screen | `54f7935701d25ab2c10d5e1dd3468617213be0ce` | `search_world_sampling/evals-57f6693e4b51` | mini-r2 (owned), succeeded 16/16 | $0.00 |
 
 ### Before the prerequisite merges (2026-12-04)
 
@@ -111,7 +124,7 @@ Calibration misses the strata prediction in the opposite direction: with 0–3 u
 ### Pinned checkpoint, declaration state, and artifact store receipts
 
 - **Pinned width-64 checkpoint:** `tla_trophies_floor/tau-x2@40902`, `out/policies/00001000-raw.safetensors` (`updates=1000`), URI `r2://manabot/jobs/tla_trophies_floor/tau-x2@40902/out/policies/00001000-raw.safetensors`, SHA-256 `e99899b91d7a20a86ff69645dc094eb475894afb491b9eee5d08f84506a20bbd`, size `5,671,666` bytes.
-- **Declaration state ([`experiments/search_world_sampling.py`](../search_world_sampling.py)):** Exposes the screen (`CALIBRATION = NOMINAL`, `MATCHED = {strata: 16, independent: 16, refresh: 2, pass: 16}`, `FINALIST = None`, `CONFIRMATION_DEALS = 32`, `ARENA = "search-world-sampling"`, `max_hours = 8`, `max_usd = Decimal(15)`, `max_attempts = 1`).
+- **Declaration state ([`experiments/search_world_sampling.py`](../search_world_sampling.py)):** Exposes the screen (`CALIBRATION = NOMINAL`, `MATCHED = {strata: 16, independent: 16, refresh: 2, pass: 16}`, `FINALIST = "strata"`, `CONFIRMATION_DEALS = 32`, `ARENA = "search-world-sampling"`, `max_hours = 8`, `max_usd = Decimal(15)`, `max_attempts = 1`).
 - **Condition-key mapping in code:** `flat` = uniform physical deals, 16 shuffles (shared library order); `strata` = exact hand strata (0–3 unknown cards); `independent` = independent library order per action; `tree` = frozen-order two-ply mirror tree, 4 worlds; `refresh` = refreshed interior library order (two-ply tree); `pass` = one-pass behavioral weights.
 - **Artifact store:** Zero result files generated under `experiments/data/`; `experiments/data.manifest.json` unchanged; `git ls-files experiments/data/` empty.
 
@@ -127,3 +140,4 @@ Calibration misses the strata prediction in the opposite direction: with 0–3 u
 - **2026-12-04, calibration delivery fix.** Etude refused a NumPy scalar in `decisions.ess` after the first four-leg block. The worker now emits a Python float, checked with Etude’s table validator. The retry uses Etude’s environment identity in the tournament name so the corrected scorer can submit the same four deals. All four records for seed 41101 replay to completion (164, 240, 178 and 146 Commands) and are published under `experiments/data/search_world_sampling/evals-837b52be8046`. [MTG-739](loopflow://manabot/task/MTG-739)
 
 - **2026-12-05, calibration.** The retry delivered all four blocks on mini-r2 for $0.00. Refresh missed ±10% at four worlds. Two worlds is the closest count from a local CPU timing of the same code, so the screen budgets are strata 16, independent 16, pass 16 and refresh 2. The incumbents stay at flat 16 and tree 4.
+- **2026-12-05, screen and machine.** The screen played all 16 blocks on mini-r2 for $0.00; strata is the finalist. Confirmation moves to a slot of the shared 8-slot Colab G4 (`--rent colab-g4-s8`) instead of the mini-r2 queue, with one worker and `OMP_NUM_THREADS=MKL_NUM_THREADS=1`. Both arms keep 16 worlds. The confirmation's per-decision timing on that machine is the recheck: if strata misses ±10% there, its result is reported without a matched-time claim.

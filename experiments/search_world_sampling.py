@@ -33,6 +33,7 @@ from etude.eval.result import Result, Row
 from etude.jobs import EvalJob, ExperimentState
 from etude.records import ArtifactRef
 from etude.report import Curve, Matches, Ranking, Report, Score
+from etude.spec import Variable
 import numpy as np
 from pydantic import BaseModel
 
@@ -75,7 +76,7 @@ NOMINAL: dict[Arm, int] = {
 CALIBRATION = NOMINAL.copy()
 # Commit matched counts and then the winning contrast before fresh play.
 MATCHED: dict[Arm, int] = {"strata": 16, "independent": 16, "refresh": 2, "pass": 16}
-FINALIST: Arm | None = None
+FINALIST: Arm | None = "strata"
 CONFIRMATION_DEALS = 32
 ARENA = "search-world-sampling"
 POLICY = CheckpointRef(
@@ -698,6 +699,11 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             max_hours=8,
             max_usd=Decimal(15),
             max_attempts=1,
+            # One slot of a packed machine; both arms share this limit.
+            environment=tuple(
+                Variable(name=name, value="1")
+                for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS")
+            ),
         )
     ]
 
