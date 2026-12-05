@@ -339,32 +339,10 @@ def parity(
         controls = (0, 1)
     else:
         controls = (0, 1, 3)
-    model: ScenePolicy
-    with arm_scope("base", device, mode):
-        torch.manual_seed(seed)
-        model = ScenePolicy(
-            width, heads, depth=depth, encoder="gru", card_frames=frames
-        )
-        learner = Learner(
-            model, device, minibatch_rows=16, execution_rows=16, precision=mode
-        )
-        assert device != "cuda" or learner.optimizer.param_groups[0]["fused"]
-        sample = CollectionSession(device=device, seed=609, precision=mode)
-        cold = CollectionSession(device=device, seed=609, precision=mode)
-        weights = {}
-        samples = {}
-        for step in range(controls[-1] + 1):
-            if step in controls:
-                weights[step] = snapshot(model)
-                samples[step] = (sample.snapshot_rng(), cold.snapshot_rng())
-            drawn = collection_scores(model, sample, cold, inputs)
-            if step != controls[-1]:
-                logs, values, _ = learner_scores(learner, rows)
-                actions = torch.from_numpy(drawn["partial"].actions).to(device)
-                learner.step(
-                    values.square().mean() - logs.gather(1, actions[:, None]).mean(),
-                    1.0,
-                )
+    learner, sample, cold, weights, samples = matched_weights(
+        device, mode, width, heads, depth, seed, frames, inputs, controls
+    )
+    model = learner.agent
 
     records = []
     saved_cases: set[str] = set()
@@ -461,6 +439,45 @@ def parity(
     }
 
 
+def matched_weights(
+    device: str,
+    mode: Precision,
+    width: int,
+    heads: int,
+    depth: int,
+    seed: int,
+    frames: bool,
+    inputs: Decisions,
+    controls: tuple[int, ...],
+) -> tuple:
+    with arm_scope("base", device, mode):
+        torch.manual_seed(seed)
+        model = ScenePolicy(
+            width, heads, depth=depth, encoder="gru", card_frames=frames
+        )
+        learner = Learner(
+            model, device, minibatch_rows=16, execution_rows=16, precision=mode
+        )
+        assert device != "cuda" or learner.optimizer.param_groups[0]["fused"]
+        sample = CollectionSession(device=device, seed=609, precision=mode)
+        cold = CollectionSession(device=device, seed=609, precision=mode)
+        weights = {}
+        samples = {}
+        for step in range(controls[-1] + 1):
+            if step in controls:
+                weights[step] = snapshot(model)
+                samples[step] = (sample.snapshot_rng(), cold.snapshot_rng())
+            drawn = collection_scores(model, sample, cold, inputs)
+            if step != controls[-1]:
+                logs, values, _ = learner_scores(learner, inputs.rows)
+                actions = torch.from_numpy(drawn["partial"].actions).to(device)
+                learner.step(
+                    values.square().mean() - logs.gather(1, actions[:, None]).mean(),
+                    1.0,
+                )
+    return learner, sample, cold, weights, samples
+
+
 def timed(device: str, work: Callable[[], None]) -> dict[str, float | int | None]:
     cuda = device == "cuda"
     if cuda:
@@ -497,14 +514,15 @@ def timing(
     heads: int,
     depth: int,
     seed: int,
+    frames: bool = False,
 ) -> dict[str, object]:
-    inputs = decisions(False)
+    inputs = decisions(frames)
     repetitions = 1 if device == "cpu" else 4
     multiplier = 1 if device == "cpu" else 4
     rows = SceneRows(inputs.rows.scenes * multiplier, 64)
     with arm_scope("ABC", device, mode):
         torch.manual_seed(seed)
-        model = ScenePolicy(width, heads, depth=depth)
+        model = ScenePolicy(width, heads, depth=depth, card_frames=frames)
         learner = Learner(
             model,
             device,
@@ -536,6 +554,7 @@ def timing(
 
     return {
         "case": name,
+        "card_frames": frames,
         "rows": len(rows),
         "nodes": sum(len(row.nodes) for row in rows.scenes),
         "edges": sum(len(row.edges) for row in rows.scenes),

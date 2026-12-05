@@ -709,3 +709,17 @@ resolving ability. Baseline adoption remains a ship-review decision.
   Left moving `Arc<CopiableSpell>` onto triggers with `MTG-625`.
 - Questions 1–4 remain open for confirmation or reversal on
   `.lf/scratch/ship-review.page.html`.
+
+## MTG-744 Pass 3
+
+Does substituting an aligned per-kind column projection remove the frames-on
+critic failures at 160/8/8 step 0 and 160/5/8 step 1? Predict that a column
+linear's BF16 output changes with batch size and float32 column projection
+clears the 0.002 bound for both cases. Compare the three node norms separately
+before promoting a precision change. Retain the results if the prediction fails.
+
+Use one Blackwell timing rental with a USD 0.50 maximum. Pass 2's full
+unsettled machine cap of USD 0.92356667 plus this launch stays below the
+USD 1.50 Task limit. Use the historical word order for attribution because
+the sync added the `finish ability` catalog token. Require identical packed
+decision tables for the replay and use the current vocabulary for acceptance.
