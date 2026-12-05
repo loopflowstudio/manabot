@@ -263,7 +263,9 @@ jobs:
             --report target/semantic-conformance/ability-coverage.json \
             --failure-dir target/semantic-conformance/coverage-failures
 
-      # Cards whose past timeouts or attribution errors the full sweep found.
+      # Cards the full sweep flagged. The step fails only on execution failures
+      # or step timeouts (Krenko's wide-board timeout); Felidar's attribution is
+      # pinned by a unit test, and Firebrand and Lantern are correct fizzles.
       - name: Run ability coverage regression canary
         if: success() || failure()
         run: |
