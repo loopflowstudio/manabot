@@ -105,3 +105,20 @@ Keep the four conflicting scratch files scoped to MTG-240. The MTG-228 versions 
   all 54 work rows. The largest measured peak RSS was 44 MiB. The comparison
   excludes wall time because the host was busy. Engine Budget remains a CI
   check and the committed baseline is unchanged.
+
+## Ship review (headless)
+
+- PR #797 (`8efcee3491`) passed CI including `Engine Budget` (run `47557522938`,
+  job `145791119476`, artifact `15948474466`): `steps throughput` 29,108.8/s
+  vs 30,005.8/s (−2.99%), `search total` 74.906 s vs 71.964 s (+4.09%),
+  `search worst reply` 1.753 s vs 1.709 s (+2.57%) against reference
+  `142f2748d`, with all four digests identical. Comparing merge base
+  `0ceae02f9d`'s own CI run (`47551997277`, −2.83% steps / +4.16% search total /
+  +2.41% worst reply vs `142f2748d`) shows the offset predates this PR; net
+  delta from `layers.rs` is ~0.0% (within runner noise).
+- Bundled all three deferred timestamp-renewal findings (CR 613.7f/g face
+  changes and transforms, v11 entry keyword counter timestamp preservation on
+  renewal, and `CopyData` `unwrap_or(permanent.id)` alignment) into one
+  follow-up Task `b8dfab` in wave `engine` (pending Linear sync).
+- Updated `.lf/scratch/tour.yaml` (`at: 8efcee349167bae65e08933c4c992440dd2e2aaa`)
+  and compiled `.lf/scratch/ship-review.html`. Decision: advance.

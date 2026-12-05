@@ -1,4 +1,4 @@
-at: 560fc482354e74b6116f9b7acdefa38d75d360c8
+at: 8efcee349167bae65e08933c4c992440dd2e2aaa
 first:
   - path: docs/engine.md
     why: Rules for timestamp renewal and effect expiry
@@ -19,3 +19,5 @@ hide:
     why: Compiled copy of the concept review source
   - path: .lf/scratch/qa.html
     why: Compiled copy of the QA source
+  - path: .lf/scratch/ship-review.html
+    why: Compiled copy of the ship review source
