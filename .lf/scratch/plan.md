@@ -1,215 +1,109 @@
-# MTG-605: Measure which card abilities resolve in bounded rules fuzzing
+# Task 28153b: Full-catalog ability coverage sweep, Krenko timeout, and Standard triage
 
-Task sentence: "reports, per card in the catalog, which abilities ever resolve
-(and which never do), plus every engine panic, hang or invariant break it hits,
-each with a replayable seed." File non-trivial bugs the full-catalog sweep
-surfaces as Tasks in `engine`; fix cheap localized ones here.
+Follow-up to PR #779 (MTG-605, `6dacc9ef70`), which built `semantic_conformance coverage` but gated only `jou` in CI and left the Krenko CPU timeout (`MTG-765`) and full-catalog triage open.
 
-The catalog sweeps and verification are recorded in [the baseline](coverage-baseline.md).
-The concept review (`.lf/scratch/concept-review.page.html`) found the first
-plan built about twice what the Task asks: a second fuzzer and receipt, a
-seven-way outcome taxonomy, a minimizer, two hang detectors, two position
-tiers, two policy modes and a hand-picked cohort. This plan is the smaller one
-it recommends.
+## Outcome & demo
 
-## User-visible outcome
+1. **Zero-failure full-catalog debug sweep** across all non-fixture catalog cards (1,843 front faces, 66 back faces, 2 meld results), with the Krenko, Mob Boss debug CPU timeout fixed (also resolving `MTG-765`).
+2. **Per-set resolved-of-rated report** in `.lf/scratch/ability-sweep-report.md` (before and after harness improvements), covering every first-printing set and full set membership (including reprints via `reprints.tsv` / `world::set_cards`) for Standard sets `vow`, `fra`, `hob`, `tla`, and `fdn`.
+3. **Complete triage** of every `stacked_never_resolved` row in the catalog and every `never_reached` row across `vow`, `fra`, `hob`, `tla`, and `fdn`: harness gaps separated from real rules/card bugs using card tests and constructed `Scenario::new` positions; cheap localized bugs fixed here with directed tests, and non-trivial bugs filed as `coverage` Tasks with committed `#[ignore]` reproducing witnesses.
+4. **Targeted `start_for` harness improvements** driven by the largest measured `never_reached` clusters, keeping starts strictly legal (`PlayerConfig::submit_to_world()` + `GameStateEdit`), deterministic, and fast.
+5. **CI coverage gate decided and wired**: deterministic PR smoke + regression canary in `.github/workflows/ci.yml` plus a scheduled nightly full-catalog debug sweep in `.github/workflows/ability-coverage-nightly.yml`.
+
+**Headless acceptance check (first end-to-end slice):**
 
 ```sh
-cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
-  coverage --sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000 \
+CARGO_BUILD_JOBS=2 cargo build --locked --manifest-path managym/Cargo.toml --bin semantic_conformance
+managym/target/debug/semantic_conformance coverage \
+  --cards m13.krenko_mob_boss --seed 24301 --max-commands 128 --case-timeout-ms 30000 \
+  --report target/semantic-conformance/krenko.json \
+  --failure-dir target/semantic-conformance/krenko-failures
+managym/target/debug/semantic_conformance coverage \
+  --sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000 \
   --report target/semantic-conformance/ability-coverage.json \
   --failure-dir target/semantic-conformance/coverage-failures
 ```
 
-Debug build, so engine `debug_assert!`s are live. Prints a short summary and
-writes a deterministic JSON report (`elapsed_ms` aside):
+Both commands exit 0 with `0 failures`, `stopped_at` absent, and `not_run` empty.
 
-- Every non-fixture catalog card in scope (`--sets all|<csv>` or
-  `--cards <csv>`), with each printed ability keyed
-  `(definition, face, kind, printed_index)` and its counts. The report derives
-  a status: `resolved` (resolved > 0), `stacked_never_resolved`
-  (stacked > 0), `never_reached`. Replacement and prevention effects read
-  `applied` or `never_applied`. Ordinary statics and keywords are listed.
-  Each card and its back face use that card’s key-seeded case, regardless of
-  scope. The report includes totals by kind and status.
-- A ranking of `never_reached` and `stacked_never_resolved` by ability kind,
-  with sample cards, so generator work and engine suspects are separated.
-- Every distinct failure (panic, timeout, invariant break, `AgentError`), one
-  receipt per distinct error string (shortest tape kept), replayable with
-  `semantic_conformance replay <receipt.json>`.
+## Source of truth & affected surfaces
 
-Unknown set or card fails before any game. Exits non-zero if any failure was
-recorded, after writing the report and receipts. On timeout, coverage saves
-a partial report with the completed cases, the card key in `stopped_at` and
-the remaining front-face keys in `not_run`.
+- **Coverage runner & report**: `managym/src/conformance/coverage.rs` (`start_for`, `inventory`, schema-2 JSON report), `managym/src/conformance/bounded.rs` (CPU-time watchdog, receipts), `managym/src/bin/semantic_conformance.rs`.
+- **Attribution sink**: `managym/src/flow/ability_coverage.rs` and `managym/src/flow/decision.rs` (`run_payment_frame` resolution completion on game-ending effects such as `Effect::WinGame` / `Effect::LoseGame`).
+- **Krenko debug slowdown sites** (verified by probe on `6dacc9ef70`: step 120 timed out at 5 s CPU, Pass 6 timed out at step 125 token creation and replayed to timeout at step 123 attacker decline):
+  - `managym/src/flow/game.rs` (`TrackedState`), `managym/src/flow/tick.rs` (`StepKind::DeclareAttackers` / `StepKind::DeclareBlockers` popping declaration queues), `managym/src/flow/combat_actions.rs` (`declare_attacker` / `declare_blocker` pushing declined lists): mutating declaration queues and declined lists currently goes through `DerefMut`, bumping `Revisions.characteristics` and `Revisions.triggers` on every auto-skipped Goblin decline.
+  - `managym/src/flow/interchangeable.rs` (`ReferenceCensus::mark_object`, `interchangeable_with_any_permanent`, `declined_interchangeable_permanent`): `mark_object` linearly scans `watch` for every object in `walk_game`, and `declined_interchangeable_permanent` passes all N declined Goblins into `watch` on every auto-skipped decline (`O(N^3)`).
+  - `managym/src/flow/triggers.rs` (`drain_pending_events`, `check_triggers_for_event`, `trigger_index`): a large `CreateTokens` batch calls `trigger_index()` (which debug-asserts `build_trigger_index()` + `layer_board()`) and `layer_board()` (which debug-asserts `compute_board(None)`) twice per entering token without caching across unchanged revisions (`O(N^2)` in debug).
+- **Card & rules surfaces**: any defective definitions under `managym/cards/src/` or engine rules under `managym/src/flow/`, with directed tests in `managym/cards/tests/cards/<set>.rs` or `managym/tests/rules/`.
+- **CI workflows**: `.github/workflows/ci.yml` (`semantic-conformance` job) and new `.github/workflows/ability-coverage-nightly.yml` (mirroring `macos-nightly.yml`).
+- **Invariants & absent/error states**:
+  - No change to `Game` inline size ceiling (`size_of::<Game>() <= 5248`), native action order, trivial-decision skipping, `MATCH_STATE_HASH`, frozen `conformance/semantic-kernel-w17-v6/` traces, or release `Engine Budget` (`bench_steps` / `bench_search`) digests.
+  - `never_reached` means "not reached in this start state/seed," never proof of unreachability; every Standard `never_reached` disposition must cite either a passing behavior test or a constructed `Scenario::new` check.
+  - `coverage` exits non-zero on any execution failure, phantom-row attribution error, or step timeout after persisting partial report and failure receipt.
 
-## Shared mechanisms
+## Boundaries & security
 
-- **Coverage sink.** `Option<Box<AbilityCoverageSink>>` on `Game`, outside
-  `GameState`, `None` by default and on clone, never hashed — mirrors
-  statistics/presentation sinks. Keeps `MATCH_STATE_HASH` and the 14 frozen
-  `conformance/semantic-kernel-w17-v6/` cases untouched. `size_of::<Game>()`
-  ceiling 5248 must hold.
-- **Two counts per ability key**: `stacked` where an object goes on the stack,
-  `resolved` beside the four existing `capture_resolution` calls
-  (`flow/decision.rs:2040,2045,2047`, `flow/resolution.rs:2729`). Mana
-  abilities count both at once (`flow/mana.rs`). Replacement/prevention gets
-  one `applied` count at `apply_replacement` (`flow/proposed_event.rs`). No
-  fizzle, CR 603.4, counter or decline hooks: a declined "may" has resolved
-  (CR 608.2d); countered/fizzled/intervening-if all read as stacked, not
-  resolved.
-- **Granted abilities** count against the grantor's static ability that
-  printed the grant (via `granted_by`); printed-in-place abilities count
-  against their own `(definition, face, kind, index)`.
-- **One case loop, one receipt.** `fuzz` and `coverage` share one case
-  function: build a start, play seeded legal actions, run harness invariants
-  after each step, catch panics, write a receipt. `fuzz` adds the reference
-  executor (unchanged flags and behaviour); `coverage` turns the sink on and
-  aggregates. `FailureReceipt` gains `start: Start { decks, edits:
-  Vec<GameStateEdit> }` in place of `orientation` (schema bump; `Orientation`
-  becomes a named start with no edits). `ReplayCase` (frozen) is untouched.
-- **Starts** use only the player's own legal deck plus `GameStateEdit`s.
-  `GameStateEdit` (`flow/state_edit.rs:69`) gains hand and graveyard
-  destinations; nothing else gets a private placement vocabulary. Receipts say
-  whether their start had edits, so triage can tell reachable positions from
-  injected ones.
-- **Timeouts**: keep each chosen action before stepping. A watchdog at
-  `--case-timeout-ms` (default 30000, process CPU on Unix, wall elsewhere)
-  writes the receipt and exits non-zero.
-  Coverage also writes its partial report. No `Game::tick()` iteration cap.
-- **Invariants** (`conformance/invariants.rs`): only checks the engine lacks —
-  zone/stack bijections and `Observation::for_player` for both seats. A check
-  that proves generally useful moves into the engine as a `debug_assert!`.
-- **Positive controls** wrap the step function in the harness; no fault hook
-  in the engine.
+- **Local resource budget**:
+  - Builds use `CARGO_BUILD_JOBS=2`; nextest uses `--test-threads 2`.
+  - Serial debug `coverage --sets all` keeps one game live; prior sweeps peaked at **52–84 MiB RSS** (expected peak **<128 MiB** on the 128 GiB host, leaving >99% free). Check host free memory before starting the full sweep; run one sweep at a time, never in a retry loop, and never induce artificial load.
+- **CI job budget**:
+  - PR `semantic-conformance` coverage step stays **<15 s** on `ubuntu-latest` (`--sets jou` + pinned regression canary `--cards`).
+  - Nightly full-catalog debug sweep runs in `.github/workflows/ability-coverage-nightly.yml` with `timeout-minutes: 60` and `concurrency: cancel-in-progress: false` (projected ~18–30 min serial on `ubuntu-latest`; add `--shard` only if Pass 3 local timing exceeds 18 min).
+- **Security**: No auth, secrets, outbound network calls, or untrusted input paths change. `lf security-review` is not needed.
+
+## What goes
+
+- Replace `.lf/scratch/plan.md` and `.lf/scratch/questions.md` (previously MTG-605's landed notes from `6dacc9ef70`) with Task 28153b's plan and decisions.
+- No production files or public APIs are deleted. Temporary reports remain under gitignored `target/semantic-conformance/`.
+- **Exclusions**: Do not add a parallel runner or a second fuzzer; do not gate CI on a resolution-rate percentage threshold (gate on zero failures/timeouts); do not add card-specific cheats to `start_for`; do not touch `manabot/` or published Python APIs.
 
 ## Passes
 
-**Pass 1 complete** in `f97a2a7309` and `bbf0302259`. The first sweep found 1,109 unreached rows and six stacked-only rows. Triggered, activated and spell programs account for 1,049 of the unreached rows. See [the baseline](coverage-baseline.md) for scope, limits and checks.
+### Pass 1: Fix Krenko debug CPU timeout and collect full-catalog baseline
 
-**Pass 2 complete** in `ec1172c34c`. Seeded creature, graveyard and spell targets and doubled the starting basics. [Four-set coverage](coverage-baseline.md#four-set-comparison) rose from 92 to 121 resolved rows.
+1. **Narrow `TrackedState` accessors for combat declaration queues/declined lists** (`managym/src/flow/game.rs`, `tick.rs`, `combat_actions.rs`):
+   - Add zero-revision-bump accessors for popping `attackers_to_declare` / `blockers_to_declare` and pushing `declined_attackers` / `declined_blockers` (neither field feeds layers, statics, mana pools, or triggers; debug `assert_eq!(*board, self.compute_board(None))` immediately verifies soundness).
+   - Hold `let _scan = self.board_scan()` across `declare_attacker_action_space` and `declare_blocker_action_space`.
+2. **Eliminate `O(N^3)` declined-attacker interchangeability scan** (`managym/src/flow/interchangeable.rs`):
+   - Replace the linear scan in `ReferenceCensus::mark_object` with an `O(1)` lookup when `watch.len() > 16` (sorted slice + binary search or stack-local `HashMap<ObjectId, usize>`).
+   - In `declined_interchangeable_permanent` / `any_interchangeable_permanent`, avoid watching every redundant identical declined token when checking a single candidate (short-circuit on first matching unnamed anchor / deduplicate identical buckets against candidate before census).
+3. **Eliminate `O(N^2)` debug validation during batch token entry** (`managym/src/flow/triggers.rs`):
+   - Inside `drain_pending_events`, validate and hold `(revisions, Arc<TriggerIndex>, bool entry_trigger_suppression)` across the `for event in events` loop, refreshing only when `self.state.revisions()` changes (and holding a `BoardScan` around the immutable read phase of each event).
+4. **Verify Krenko and collect full-catalog baseline**:
+   - Confirm `coverage --cards m13.krenko_mob_boss --seed 24301 --max-commands 128 --case-timeout-ms 30000` exits 0 well under 30 s CPU, and add directed debug regression tests for large Goblin-board token entry and attacker decline.
+   - Verify `semantic_conformance_tests` (all 14 frozen traces) and `bench_footprint` (`size_of::<Game>() <= 5248`).
+   - Run debug `coverage --sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000`, confirm 0 failures across all 1,843 front faces, and write the baseline per-set resolved-of-rated report (first-printing sets + full Standard `vow,fra,hob,tla,fdn` with reprints) to `.lf/scratch/ability-sweep-report.md`.
 
-**Pass 3 complete** in `2e01418034`. Shared layer reads clear the Krenko timeout. The [full sweep](coverage-baseline.md#completed-full-catalog-sweep) completed 1,843 cases with zero failures and 1,444 of 2,305 resolution-rated abilities resolved.
+### Pass 2: Triage `stacked_never_resolved` (catalog) and `never_reached` (Standard) and fix/file bugs
 
-**Pass 4 complete** in `1b6ab3923a` and `937b673cc9`. CI runs `coverage --sets jou`, logs its resolution rate and uploads the report and receipts. [Regression checks and release digests](coverage-baseline.md#pass-4-ci-gate-and-regression-checks) passed.
+1. **Triage every `stacked_never_resolved` row in the full catalog**:
+   - Fix game-ending resolution attribution in `managym/src/flow/decision.rs` (`run_payment_frame`): when an instruction ends the game (`Effect::WinGame`, `Effect::LoseGame`) before `FrameCompletion` runs, record `ability_coverage.resolve(&frame)` (without disturbing `card_capture` or frozen replay digests) and add a directed test in `flow/ability_coverage.rs` (verifying `zen.felidar_sovereign`).
+   - Inspect every remaining `stacked_never_resolved` row (probed: `rix.fanatical_firebrand`, `vow.lantern_of_the_lost`, plus any newly exposed rows) in a constructed `Scenario::new` position to confirm legitimate fizzle/counter/command-cap vs engine/card defect.
+2. **Triage every `never_reached` (and `never_applied`) row in Standard sets (`vow`, `fra`, `hob`, `tla`, `fdn`)**:
+   - Cover both first-printing cards and reprints in those 5 sets.
+   - Cluster rows by mechanical prerequisite so repeated start-state gaps are quantified for Pass 3.
+   - Cross-check each ability against existing tests in `managym/cards/tests/cards/{vow,fra,hob,tla,fdn}.rs` (and original set test files for reprints). For every unreached ability not already exercised by a passing test — or whose prerequisites are already met in `start_for` — write and run a constructed `Scenario::new` probe.
+   - **Real bugs**: fix localized card/rules bugs directly with directed tests in the owning test file; for non-trivial engine bugs needing new state variants or broader design work, commit an `#[ignore = "Task <ID>: ..."]` reproducing witness test and file a `coverage` Task via `lf task create`.
+   - Record every disposition in `.lf/scratch/ability-sweep-report.md`.
 
-**Pass 5 complete** in `d268f4901a`. The key-seeded [measurement](coverage-baseline.md#pass-5-key-seeded-measurement) returned 1,842 cases and resolved 1,421 of 2,327 rated abilities. Krenko timed out at the 30-second boundary and reproduced the case-level slowdown. The clean all-catalog criterion remains open in [MTG-765](loopflow://manabot/task/MTG-765).
+### Pass 3: Improve `start_for` harness for top gaps and re-run full catalog
 
-**Pass 6 complete** in `cb4ca534a7` and `38b64238d4`. Step budget is process CPU on unix; replay of a timeout receipt says `reproduced` or `no longer times out`; stopped reports carry `not_run`; every count must land on a printed row (caught rules-supplied replacements on first use). [Full-catalog union](coverage-baseline.md#pass-6-full-catalog-seed-24301-128-commands-30-s-cpu-step-budget): 1,842 cases, 1,421 of 2,327 rated resolved (61.07%, identical to Pass 5), 903 never_reached, 3 stacked_never_resolved; Krenko's CPU timeout (replays `reproduced timeout at step 123 (30031.39 ms CPU)`) is the only failure, restated with numbers in [MTG-765](loopflow://manabot/task/MTG-765).
+1. Using Pass 2's measured `never_reached` cluster counts, expand `start_for` in `managym/src/conformance/coverage.rs` with minimal, legal, low-overhead fixture permanents/spells (using `PlayerConfig::submit_to_world()` + `GameStateEdit`, no card-specific branches):
+   - Add a ready friendly creature plus a simple artifact and enchantment on player 0's battlefield (unlocking friendly targets, Auras/Equipment, sacrifice fodder, crew, friendly-creature combat/death triggers, artifact/enchantment synergies).
+   - Add a simple artifact and enchantment plus a second land (and playable instant/sorcery if warranted by Pass 2 clusters) to the opponent so removal, counterspells, and opponent-cast triggers fire.
+   - Keep fixture cards vanilla/near-vanilla so per-case runtime stays bounded and Krenko remains fast.
+2. Re-run debug `coverage --sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000`:
+   - Confirm 0 failures across the entire catalog and verify no new `stacked_never_resolved` bugs surfaced.
+   - Update `.lf/scratch/ability-sweep-report.md` with before/after resolved-of-rated rates (overall, per first-printing set, and per Standard set with reprints) and measured wall/CPU time.
 
-**Pass 7 complete** in `3804400871`. Report schema 2 names the per-kind rankings `never_reached_by_kind` and `stacked_never_resolved_by_kind`; a stopped coverage run prints the `coverage:` line (`CoverageSummary` implements `Display`, shared with the CLI) before the failure. Watchdog subprocess test asserts the line; the integration helper asserts the new keys. `coverage --sets jou`: 4/6 rated resolved, 0 failures. `verify_plan.py run --base HEAD` passed in 596 s.
+### Pass 4: Wire CI workflows and run full validation
 
-## Review targets
-
-Pass 7 met every target (checked in realign against `3804400871`):
-the report has no top-level `never_reached`/`stacked_never_resolved`, schema
-version is 2 and the README names `*_by_kind`; a stopped run prints the
-`coverage:` line and `coverage_timeout` asserts it; the Pass 6 union reads
-1,421/2,327, 903, 3 here and in the baseline; `verify_plan.py run --base HEAD`
-passed, so earlier targets hold. No consumer in CI or docs reads the old keys.
-Remaining work is ship-review: settle choices 1–18 below and the deferred
-findings; MTG-765 (Krenko CPU timeout) stays open per choice 18.
-
-## Choices made headless (for ship-review)
-
-Each takes the concept review's recommendation; alternative in brackets.
-
-1. Two counts plus `applied` [full seven-outcome taxonomy — drives most of the
-   generator's size and no report reader acts on the split].
-2. Replacements counted at `apply_replacement` [list as not measured].
-3. Grants count against the grantor's printing static [count only
-   printed-in-place abilities].
-4. One reshaped `FailureReceipt`; older receipt files in CI artifacts stop
-   parsing [keep the old type, add a second]. Receipts are not frozen evidence.
-5. No minimizer; dedupe by error string, keep the shortest tape [delta
-   minimization — separate outcome if receipts prove hard to triage].
-6. Subcommand named `coverage` [`ability-fuzz`]. Settle before CI and docs
-   cite it.
-7. Timeout ends the run, after `coverage` writes its partial report
-   [continue the sweep — Rust cannot stop the stuck thread; child process per
-   case — isolation this use has not asked for].
-8. CI gate on failures only, no 75% floor or timing budgets set before
-   measuring.
-9. `--cards <csv>` takes comma-separated catalog keys (`<set>.<slug>`, e.g.
-   `tla.water_tribe_rallier,lea.lightning_bolt`) [repeatable `--card <name>`
-   accepting printed card names — needed if printed names are wanted because
-   many card names contain commas, e.g. `Minsc, Beloved Ranger`].
-
-10. (Pass 5, concept-review Q1) Reseed coverage by card key and rerun the
-    sweep now, before the 62.65% figure is cited [keep index seeding and
-    document scope dependence].
-11. (Q2) `GameStateEdit::MoveCard` stays native-only; no `__init__.pyi`
-    change [publish `GameStateEdit.move_card`; or fold battlefield into one
-    `MoveCard` verb, which changes the edit journal wire format].
-12. (Q3) Granting statics are rated, lowering the headline rate once
-    [keep grants out of the rate].
-13. (Q4) `fuzz` keeps the watchdog at the shared 30 s default [no watchdog
-    in `fuzz`, as before this branch].
-14. (Pass 6, Q1) Step budget is process CPU time on unix, with a direct
-    `libc` dependency [keep the wall clock, relax only replay, document
-    "quiet host" — leaves target 7 and MTG-765 hostage to machine load].
-    Accepted gap: a thread blocked without CPU never fires. The engine step
-    has no locks or I/O, and CI's job timeout backstops it.
-15. (Q2) MTG-765 waits on the Krenko rerun and closes if the case completes
-    [profile large boards regardless].
-16. (Q3) Printed-slot provenance on effective activated abilities and
-    statics stays deferred [file an `engine` Task; touches hot layer types
-    and needs an Engine Budget run].
-
-17. (Pass 7, Q1) Rename the per-kind rankings to `*_by_kind` and print the
-    summary on a stopped run [delete both rankings, since `totals` and
-    `cards` hold the data — passed over because the stacked-only cards are
-    the engine suspects this Task surfaces; or leave the report and fix only
-    the record].
-18. (Pass 7, Q2) The branch ships with MTG-765 open: the Task asks for
-    failures with replayable seeds, Krenko is one, and CI's `--sets jou`
-    gate is unaffected [hold the branch until MTG-765 lands and one
-    `--sets all` run completes].
-
-## Docs drafted (pre-implementation)
-
-- `managym/README.md` (`### Ability coverage fuzzing`)
-- `conformance/README.md`
-- `docs/development.md` (CI table and conformance paragraph)
-
-## Exclusions
-
-No second rules oracle; no Python, `managym/__init__.pyi` or Academy UI
-changes (the additive `GameStateEdit` variants are the one shared surface —
-check Academy's edit schema accepts them); no change to frozen conformance
-digests or `MATCH_STATE_HASH_VERSION`; no long-running fuzz daemon. Training
-statistics (`capture_resolution` → `Statistics::resolution`, per physical
-copy) stay separate. Offline, no security surface.
-
-## Deferred findings
-
-- **Drop** — Tier 2 set-pool turn-1 starts: `Orientation` already is that.
-- **Drop** — `SeekDeclineAndCounter` policy and counterspell choreography:
-  existed only to hit taxonomy outcomes.
-- **File Task if wanted** — tracked per-set never-resolved list for the
-  card-coverage operator (report lands in `target/` here).
-- **File Task if wanted** — in-tool `--seeds` union so `never_reached` is not
-  one 128-command game's verdict (a shell loop works once Pass 5 lands).
-- **Drop** — carry a printed index on every ability in `Characteristics`
-  (true fix for key recovery; touches hot layer types for a diagnostic).
-- **Drop** — `Start::build` opening-hand detection by `ChooseMode{0}`/`Decline`
-  fails loudly on a new opening decision; fine today.
-- **File Task if wanted** — tape-driven replay plus delta minimization, if
-  receipts prove hard to triage.
-- **File Task if wanted** — (Pass 5 review Q3) carry the printed slot on
-  effective activated abilities and statics. This would delete the five sink
-  side tables, the `coverage_static_source` layer-key decoder in `layers.rs`
-  and the three carried `printed_index` fields. It needs an Engine Budget
-  run.
-- **Drop** — `CoverageSummary` repeats six numbers from `totals`. This is
-  cosmetic.
-- **Drop** — `coverage_rating` ends in `_ => Listed`. A new static variant
-  stays listed until someone rates it. The `printed_static` `debug_assert`
-  covers replacements.
-- **Drop** — `--resume report.json` that runs `not_run` and merges one
-  report: MTG-765 removes the only known need.
-- **Drop** — tape-driven replay for every receipt (one mechanism): a failure
-  raised before an action is chosen has no tape entry; speculative.
-- **Drop** — `printed_trigger_key` recovers ward/vanishing slots by counting
-  from the end of `face.abilities`; the row check now fails loudly if it
-  drifts. Folds into the deferred printed-slot provenance Task.
+1. **PR gate (`.github/workflows/ci.yml`, `semantic-conformance` job)**:
+   - Keep `coverage --sets jou --seed 24301 --max-commands 128` and add a fast deterministic regression canary step running `coverage --cards m13.krenko_mob_boss,zen.felidar_sovereign,rix.fanatical_firebrand,vow.lantern_of_the_lost` (plus any bugs fixed in Pass 2) with `--seed 24301 --max-commands 128`.
+2. **Nightly full-catalog sweep (`.github/workflows/ability-coverage-nightly.yml`)**:
+   - Add a scheduled nightly workflow (`cron` + `workflow_dispatch`, `concurrency: cancel-in-progress: false`, `timeout-minutes: 60`) on `ubuntu-latest` that builds and runs debug `coverage --sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000`, prints the summary, and uploads the JSON report and any failure receipts via `actions/upload-artifact@v4`.
+3. **Final validation**:
+   - `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`
+   - `actionlint .github/workflows/ci.yml .github/workflows/ability-coverage-nightly.yml`
+   - `uv run --no-sync python scripts/verify_plan.py run` (all affected Rust rules/card/conformance tests and Python checks)
+   - Release `bench_steps` and `bench_search` check confirming identical committed digests and no performance regression.
