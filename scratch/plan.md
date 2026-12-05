@@ -246,9 +246,7 @@ Findings:
 
 ## Review targets
 
-For concept review 2:
-- `hob.gleaming_splendor`'s ability description says "each target player draws"; one-player `TargetClause` cards (EMN, FDN) describe unchanged; the `TargetClause` doc comment says every legal player target in APNAP order.
-- A directed HOB test shows Desolation Prowler's 2-life payment triggering The Master of Lake-town's mill.
+All met by pass 8 (`95c5feb196`), checked in code at realign: `TargetClause` doc comment (`managym/state/src/ability.rs:1348`) names every legal player target in APNAP order; `ability_description.rs` reads "each target player" only for multi-player clauses (lib test `player_clauses_with_several_targets_read_each_target_player`); `hob::paying_life_for_desolation_prowler_mills_to_the_master_of_laketown` exists. Concept review 1 raised no other `Fix here` finding. Next step is `ship-review`, which decides finding 1 (below) and the Uncover X = 0 reading.
 
 ## Deferred findings
 
