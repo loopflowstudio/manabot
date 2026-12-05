@@ -886,7 +886,7 @@ class ActorCritic(nn.Module):
                 obs.memory,
                 self.semantic_cards.token_embedding,
                 self.name_candidates.public_definitions(
-                    state.programs, bucketed=obs.bucket_needs is not None
+                    state.programs, bucketed=obs.bucketed
                 ),
                 self.name_candidates.embedding,
             )
@@ -923,7 +923,7 @@ class ActorCritic(nn.Module):
             self.semantic_cards.token_embedding,
             self.name_candidates.public_definitions(
                 self.semantic_cards.definitions(obs.programs),
-                bucketed=obs.bucket_needs is not None,
+                bucketed=obs.bucketed,
             ),
             self.name_candidates.embedding,
         )
@@ -1142,9 +1142,7 @@ class ActorCritic(nn.Module):
             # Every object reader sees the normalized table; the raw
             # `programs` keep scoring naming candidates and decision memory.
             definitions = self._definition_table(
-                self.name_candidates.public_definitions(
-                    programs, bucketed=obs.bucket_needs is not None
-                )
+                self.name_candidates.public_definitions(programs, bucketed=obs.bucketed)
                 if self.name_candidates is not None
                 else programs
             )

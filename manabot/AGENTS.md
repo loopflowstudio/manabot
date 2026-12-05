@@ -66,6 +66,9 @@ the completed Future also owns the host result.
 Jagged CUDA attention's static sequence bound must not exceed the physical
 packed token total, even when a short execution chunk retains more padded
 slots. Bound it from host shape metadata; do not read a CUDA scalar for it.
+Compiled forwards branch on `Prepared.bucketed`. The NumPy `bucket_needs`
+array is host telemetry for collection, and Dynamo cannot guard it under
+`torch.inference_mode()`.
 ### Functions and objects (Python)
 
 Use a class where it offers something genuinely valuable, and avoid one where

@@ -27,8 +27,10 @@ from manabot.infra.config import RewardConfig
 from manabot.policy.prepare import pack
 from manabot.training.rollout import collection
 from manabot.training.rollout.collection import close_collector, collect, open_collector
+from tests.fixtures.layouts import layout
 from tests.model.policy_fixture import recipe
 from tests.model.prepared_routes import device_input
+from tests.model.test_inference import _policy
 
 
 def _make_agent(
@@ -294,6 +296,28 @@ def test_packed_gru_schedule_avoids_dynamo_recompiles() -> None:
 
     # Pre-break + post-break frames compile once; no recompile per len(sizes).
     assert torch._dynamo.utils.counters["frames"]["total"] <= 4
+
+
+def test_compiled_inference_on_bucketed_checkpoint_rows() -> None:
+    threads = torch.get_num_threads()
+    try:
+        case = _policy(semantic=True)
+        agent = case.agent.eval()
+        host = agent.prepare(case.obs, inference=True, layout=layout(bucketed=True))
+        assert isinstance(host.bucket_needs, np.ndarray)
+        assert host.bucketed
+        with torch.inference_mode():
+            agent.cache_programs()
+            obs = device_input(agent, host)
+            expected = agent.forward_distribution(obs)
+            forward = torch.compile(
+                type(agent)._forward_distribution_body, backend="eager", dynamic=True
+            )
+            actual = forward(agent, obs, agent._prepared_programs(obs))
+        torch.testing.assert_close(actual, expected)
+    finally:
+        torch._dynamo.reset()
+        torch.set_num_threads(threads)
 
 
 def test_decision_memory_gru_compiles_with_exact_quota_rollout() -> None:
