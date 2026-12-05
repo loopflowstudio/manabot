@@ -51,6 +51,8 @@ Before scoring, a one-world width-64 check on the seed-42 turn-three fixture gav
 
 2026-12-05 06:17 UTC — Etude admitted width-384 timing on `rp-l40s-s6-83c21c387e3f` while the Mini was occupied. The worker verified the 106,746,778-byte update-800 checkpoint and the 17,321,701-byte pool corpus before setup.
 
+2026-12-05 — Width-64 screening retained a failed mirror-backup decision on seed 40931 after 246 Commands. Replaying the prefix with chooser 1, search seed 7275429957265654409 and 16 worlds reproduced a hero win probability of 1.0000000000000002. Dividing by the sum of the floating-point mirror weights during backup gave Q = [1, 1] on the same root, with 32 splits and 864 simulated Commands. The finite and range checks still apply. The corrected declaration can select the failed seating with `JACE_RETRY_SEATINGS='mirror-backup vs no-probe deal 31'`. The original Command record is in `experiments/data/jace_vs_manabot_search/failures/40931-mirror-backup.jsonl`. [Implementation and reproducer](loopflow://manabot/task/MTG-756)
+
 ### Width-64 common-position timing
 
 On mini-r2 (Apple M1, MLX fp32), vector S2 reduced mean decision time by **10.1%**, missing the predicted 25% reduction. The serial and vector searches agreed on all 178 choices, probe sizes, split counts and simulated Command counts. Their largest absolute Q difference across 206 paired offers was 5.96 × 10⁻⁸. Default vector S2 took 4.25 times Quick's mean decision time and 11.00 times the full tree's.

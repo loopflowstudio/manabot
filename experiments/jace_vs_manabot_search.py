@@ -324,7 +324,7 @@ def selective_values(
             target = regularized_update(
                 p / p.sum(), signed, np.full_like(p, 1 / len(p)), alpha=0.02, beta=1
             )
-            values[node] = float(target @ q)
+            values[node] = float(np.average(q, weights=target))
         elif maximizing:
             values[node] = max(q)
         elif arm.backup == "minimax":
@@ -771,6 +771,14 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         for i in indices
         for first, second in dict.fromkeys(pairs)
     )
+    # A corrected scoring source has a fresh Etude identity. Submit only the
+    # failed seatings when the earlier source already delivered the rest.
+    if wanted := os.environ.get("JACE_RETRY_SEATINGS"):
+        names_to_retry = set(wanted.split(","))
+        seatings = tuple(s for s in seatings if s.name in names_to_retry)
+        missing = names_to_retry - {s.name for s in seatings}
+        if missing:
+            raise ValueError(f"unknown retry seatings: {sorted(missing)}")
     # Two calibration allocations at the same deal retain distinct tournament memberships.
     schedule = "-".join(timing) if timing else "-".join(sorted(names))
     return [
