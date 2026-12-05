@@ -1,53 +1,38 @@
-at: 937a2a9e48c614275855fac175f4d062219f3da7
+at: e7331024079b1396926cd88c4fed652bc11171ec
 first:
-  - path: scratch/plan.md
-    why: FIN cohort, payment measurements and handoff checks
-  - path: managym/cards/src/fin.rs
-    why: Card definitions that exercise the new rules
-  - path: managym/cards/src/ogw.rs
-    why: Wastes lives with its first printing
-  - path: managym/state/src/card.rs
-    why: Variable mana production and cycling abilities
-  - path: managym/state/src/mana.rs
-    why: Which activations can spend restricted mana
-  - path: managym/src/flow/mana.rs
-    why: Outstanding costs, source bounds and ordered payment witnesses
-  - path: managym/src/flow/mana/tests.rs
-    why: Restricted fuel, competing taps and exact witness order
-  - path: managym/examples/bench_states/fin.rs
-    why: FIN payment and turn-schedule measurements
-  - path: managym/src/flow/turn.rs
-    why: Step counts, crew history and combat damage
-  - path: managym/src/flow/tick.rs
-    why: When scheduled steps begin
-  - path: managym/src/flow/damage.rs
-    why: Source characteristics captured when combat damage lands
-  - path: managym/src/flow/interchangeable.rs
-    why: Which histories distinguish otherwise interchangeable permanents
-  - path: managym/cards/tests/cards/fin.rs
-    why: Card behavior and cross-card interactions
-  - path: managym/src/format/mod.rs
-    why: Wastes in Constructed and Limited
-  - path: docs/observation-and-model.md
-    why: How turn history reaches policy inputs
-  - path: managym/src/agent/observation_encoder.rs
-    why: Crew relations and combat damage facts
-  - path: managym/src/agent/public_facts.rs
-    why: Which step changes split a public pass sequence
-  - path: managym/src/python/observation_batch/archive.rs
-    why: Earlier writers preserve their observation layout
-  - path: tests/model/test_scene_multiplicity.py
-    why: Stacked and expanded scenes produce equivalent gradients
-  - path: conformance/README.md
-    why: Recorded outcomes and changes in trace digests
+  - path: docs/engine.md
+    why: Target slots, divided amounts, and resolution contracts
+  - path: managym/README.md
+    why: Architecture notes for target slots and divided clauses
+  - path: .lf/scratch/plan.md
+    why: Retained failure diagnosis and validation evidence
+  - path: managym/src/flow/decision.rs
+    why: Legal announced slots in their original clause order
+  - path: managym/src/flow/targeting.rs
+    why: Bind division totals and target bounds at announcement
+  - path: managym/src/flow/play.rs
+    why: Pass announced X when checking cast target availability
+  - path: managym/src/flow/resolution.rs
+    why: Read slot legality, presence, and amounts separately
+  - path: managym/src/flow/retarget.rs
+    why: Notify only permanents new to the complete assignment
+  - path: managym/src/flow/target_authority_tests.rs
+    why: Exercise announcements, copied targets, and retarget notifications
+  - path: managym/src/flow/resolution_tests.rs
+    why: Pin exact legality, last known information, and recipient reads
+  - path: managym/cards/tests/cards/tla.rs
+    why: Witness both retained failure routes and ordinary casting
+  - path: managym/cards/tests/cards/fdn.rs
+    why: An illegal host invalidates its dependent targets
+  - path: managym/cards/tests/cards/vow.rs
+  - path: managym/cards/tests/cards/rna.rs
+    why: Pin announced shares and preexisting counters
+  - path: managym/cards/tests/cards/definitions.rs
+    why: Audit which slots authored programs may read
 hide:
-  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-fin-1-core-prepared-phase-in.json
-    why: Regenerated authored match evidence
-  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-fin-1-core-prepared-phase-in.json
-    why: Regenerated live and replay comparison evidence
-  - path: conformance/semantic-kernel-w17-v6/evidence-fin-1-core-prepared-phase-in.json
-    why: Regenerated semantic trace digests
-  - path: managym/academy/fixtures/
-    why: Regenerated opening observations and digests
-  - path: managym/tests/fixtures/scryfall_cards.json
-    why: Reference printing records
+  - path: .lf/scratch/concept-review.html
+    why: Compiled from the concept review source beside it
+  - path: .lf/scratch/qa.html
+    why: Compiled from the QA source beside it
+  - path: .lf/scratch/ship-review.html
+    why: Compiled from the ship review source beside it

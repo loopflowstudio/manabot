@@ -9396,7 +9396,8 @@ fn divine_resilience_targets_one_creature_or_any_number_when_kicked() {
 /// Fiery Annihilation offers only Equipment attached to its creature
 /// target, exiles it with the damage, and exiles the creature if it would
 /// die. Equipment moved to another creature in response is an illegal
-/// target and stays, while the damage still resolves.
+/// target and stays, while the damage still resolves. Hexproof on the
+/// creature also makes its still-attached Equipment target illegal.
 #[test]
 fn fiery_annihilation_exiles_only_equipment_still_attached_to_its_target() {
     use crate::support::{
@@ -9431,7 +9432,7 @@ fn fiery_annihilation_exiles_only_equipment_still_attached_to_its_target() {
     attach(&mut s, on_ogre, ogre);
     let giant_card = s.game().permanent_object(giant).unwrap();
     let root = s.snapshot();
-    for moved in [false, true] {
+    for (moved, protected) in [(false, false), (true, false), (false, true)] {
         s.restore(&root);
         cast_card(&mut s, spell);
         assert!(s.choose_target(Target::Permanent(giant)));
@@ -9442,9 +9443,26 @@ fn fiery_annihilation_exiles_only_equipment_still_attached_to_its_target() {
         if moved {
             attach(&mut s, on_giant, ogre);
         }
+        if protected {
+            until_end_of_turn(
+                &mut s,
+                giant,
+                Modification::AddKeywords(managym::state::card::Keywords::of(&[Keyword::Hexproof])),
+            );
+        }
         settle(&mut s);
-        assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Exile));
-        assert_eq!(s.game().state.permanents[on_giant].is_some(), moved);
+        assert_eq!(
+            zone_of(&s, giant_card),
+            Some(if protected {
+                ZoneType::Battlefield
+            } else {
+                ZoneType::Exile
+            })
+        );
+        assert_eq!(
+            s.game().state.permanents[on_giant].is_some(),
+            moved || protected
+        );
         assert!(s.game().state.permanents[on_ogre].is_some());
     }
     // A creature without Equipment leaves only the declined second clause.
