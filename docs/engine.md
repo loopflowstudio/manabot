@@ -129,6 +129,83 @@ pub fn for_player(game: &Game, viewer: PlayerId) -> Self {
 Consumers read the encoded arrays by name; see
 [encoded observations](#encoded-observations).
 
+#### Recent events and hidden-zone moves
+
+`Observation.recent_events` carries the last step's viewer-projected event rows.
+When an opponent moves a card between hidden locations—such as London mulligan
+redraws (`HAND -> LIBRARY`, `LIBRARY -> HAND`), mulligan bottoming
+(`HAND -> LIBRARY`), draws, or face-down exile to hand/library—the row keeps its
+zones and `controller_id` while clearing the physical card reference
+(`source_kind == EventEntityKindEnum.NONE`, `source_id == -1`,
+`source_incarnation == -1`):
+
+```python
+import managym
+
+deck = {
+    "Mountain": 6,
+    "Island": 6,
+    "Plains": 6,
+    "Forest": 6,
+    "Gray Ogre": 6,
+    "Llanowar Elves": 6,
+}
+game = managym.Env(seed=42)
+obs, _ = game.reset([
+    managym.PlayerConfig("Alice", deck),
+    managym.PlayerConfig("Bob", deck),
+])
+obs, _, _, _, _ = game.step(1)  # seat 0 mulligans
+obs, _, _, _, _ = game.step(1)  # seat 1 mulligans; both redraw -> seat 0 bottoms
+
+moved = [
+    e for e in obs.recent_events
+    if e.event_type == managym.EventTypeEnum.CARD_MOVED
+]
+own = [e for e in moved if e.controller_id == 0]
+opp = [e for e in moved if e.controller_id == 1]
+
+print(
+    len(own),
+    all(e.source_kind == managym.EventEntityKindEnum.CARD and e.source_id >= 0 for e in own),
+)
+# 14 True
+print(
+    len(opp),
+    sorted({
+        (e.from_zone, e.to_zone, int(e.source_kind), e.source_id, e.source_incarnation)
+        for e in opp
+    }),
+)
+# 14 [(0, 1, 0, -1, -1), (1, 0, 0, -1, -1)]
+
+obs, _, _, _, _ = game.step(0)  # seat 0 bottoms one card -> seat 1 bottoms
+bottom = [
+    e for e in obs.recent_events
+    if e.event_type == managym.EventTypeEnum.CARD_MOVED
+]
+print([(e.controller_id, e.from_zone, e.to_zone, int(e.source_kind), e.source_id) for e in bottom])
+# [(0, 1, 0, 0, -1)]
+```
+
+Projection rules for `EventTypeEnum.CARD_MOVED`:
+
+- **Hidden-to-hidden moves:** moving from a non-public source (`HAND`,
+  `LIBRARY`, outside the game, or face-down `EXILE`) to a hidden destination
+  (`HAND` or `LIBRARY`) clears the card reference (`NONE`, `-1`, `-1`) whenever
+  the viewer does not share information with the controller (`viewer ==
+  controller` or controlling that seat). Entitled viewers keep
+  `EventEntityKindEnum.CARD` and the card slot, except outside-game takes to
+  hand, which stay redacted for both viewers.
+- **Public-zone moves:** moving from a face-up public source or to a public
+  destination (`HAND -> BATTLEFIELD`, `HAND -> STACK`, `HAND -> GRAVEYARD`,
+  `LIBRARY -> GRAVEYARD`, face-up `BATTLEFIELD -> HAND`, `GRAVEYARD -> HAND` or
+  `LIBRARY`) keeps `EventEntityKindEnum.CARD` and the card slot, unless the card
+  enters face down or left the battlefield face down into a hidden zone.
+- **Per-seat delivery:** `Env.observation_for_player` omits `recent_events`.
+  Stepped observations and Academy's policy runner project `recent_events` for
+  the seat receiving the observation.
+
 #### Turn steps and Observation JSON
 
 Rust `StepKind` and the integer values of Python's `managym.StepEnum` follow
