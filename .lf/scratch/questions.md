@@ -529,3 +529,11 @@ the departing spell’s choices into its existing last-known record.
   already did this. Left unchanged because it alters History presentation;
   ship-review decides whether to file it (wording "resolving", or emit the line
   at the final step).
+
+## MTG-683 publication
+
+Use the paired [Engine Budget run](https://github.com/loopflowstudio/manabot/actions/runs/47462060668)
+for ship review. Head `a4cecfce85` met the 10% timing budget and reproduced
+the four moved digests and one additional step from Pass 5. Subsequent
+changes update the Fabled Passage and text retarget tests for the visible
+resolving ability. Baseline adoption remains a ship-review decision.
