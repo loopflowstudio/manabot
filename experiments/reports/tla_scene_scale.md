@@ -699,6 +699,13 @@ seeds 40901 and 40902 and a u300 endpoint. The repair adds the selected
 flashback price to the offer, records the exile consequence on the
 announced and stacked spell, and admits the exile-from-hand payment word.
 
+To replay the retained failure prefixes and verify the repair, run the replay
+command in a checkout of `e7b6dc71b` with its matching `managym` extension.
+Exact frame and next-state digests depend on the engine revision. Eight of
+the historical prefixes already diverged during the later `PlayTerms` sync.
+The directed native Scene tests exercise the flashback and exile-payment
+projection on the current engine.
+
 ```sh
 doppler run -p manabot -c prd -- uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' \
   python -m experiments.replay_scene_scale_failures /tmp/scene-scale-ledgers --source r2://manabot/jobs
