@@ -178,6 +178,7 @@ Etude recorded USD 1.12 for earlier runs. The two G4 calibrations have pending c
 | Width-64 & width-384 CUDA calibration vs loose flat | `a95282eee5` | Not admitted | Colab L4 (`colab-l4-4x-s2`, CUDA) | Unadmitted (no open L4 slots; unpriced new-rental quotes): 0/4 deals per width | 0.00 |
 | Width-64 G4 calibration vs loose flat | `911d9163f9` | `jace_vs_manabot_search/evals-6e74ce70f591` | `colab-g4-s8-1fbbb017ce74`, CUDA `fp32` | Succeeded: 4/4 deals, 16 games, 178 roots | ~0.02 |
 | Width-384 G4 calibration vs loose flat | `911d9163f9` | `jace_vs_manabot_search/evals-d81cf970155e` | `colab-g4-s8`, CUDA `bf16` | Admitted, 4 deals planned | Pending |
+| Width-64 G4 expanded loose-flat calibration | `5a17bc3c44` | `jace_vs_manabot_search/evals-df2a5684ea4b` | `colab-g4-s8`, CUDA `fp32` | Admitted, 4 deals planned | Pending |
 | Width-64 & width-384 confirmation | — | Not launched | — | 0/24 deals per width (blocked on calibration) | 0.00 |
 
 ### Pinned commits, checkpoints and inputs
