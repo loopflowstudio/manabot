@@ -360,3 +360,10 @@ Settled design lives in the plan's "Design" section. Open for ship-review:
   | Flat 0.50 s | `w384l8-screen-colab-calibration-2-flat-122-flat_mirror-vs-raw-76b9551bb22f` |
   | Flat 2.00 s | `w384l8-screen-colab-calibration-2-flat-128-flat_mirror-vs-raw-a410978c0065` |
   | Tree 0.50 s | `w384l8-screen-colab-calibration-2-tree-500-mirror_tree-vs-raw-1133e52ac413` |
+
+- **Sync onto `ca2349014f` (reversible).** Keep MTG-738's active plan,
+  decisions, concept review and tour at the shared scratch paths. The
+  incoming MTG-780 scratch versions remain in main at `ca2349014f`.
+  Take main's engine, ability coverage report and QA evidence unchanged.
+  No checked-in conformance receipts changed. Keep held L4 calibration
+  bound to its original scorer at `bd32393fa3`.

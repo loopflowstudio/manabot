@@ -927,6 +927,15 @@ pub fn move_and_settle(s: &mut Scenario, id: ObjectId, zone: ZoneType) -> Object
 // Passing and resolving
 // ---------------------------------------------------------------------------
 
+/// Pay Colossus Hammer's equip cost and resolve the attachment.
+pub fn equip_hammer(s: &mut Scenario, hammer: PermanentId, target: PermanentId) {
+    s.set_player_mana_pool(0, "8");
+    activate(s, hammer, 0);
+    assert!(s.choose_target(Target::Permanent(target)));
+    spend_colorless(s);
+    settle(s);
+}
+
 /// Player 0 casts a Lightning Bolt at `target` (floating {R} when its pool
 /// is empty) and both players pass, so it resolves; triggers it causes wait
 /// for the caller.
