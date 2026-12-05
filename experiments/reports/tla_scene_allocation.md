@@ -39,14 +39,19 @@ The primary screen uses the latest trained checkpoint at or below the
 shortest available active training time. It pairs every arm against native-v4,
 each Scene against v11, and every pair of Scenes on 64 certified held-out TLA
 deals. The equal-update comparison uses the highest positive update common to
-all seven arms. A 32-deal trajectory against native-v4 covers u200, u400, u600
-and u800 where available. FDN transfer uses the TLA equal-time checkpoints for
-two or three Scene finalists and v11 on 64 frozen FDN deals. Pin those arms
-and hashes with the selection rationale after the primary readout. Etude
+the selected roster. By default all seven arms must supply trained checkpoints.
+Use the `runs` map in the scoring selection to pin exact Etude run addresses
+when retrying an arm or deliberately scoring fewer arms. Partial tournaments
+are labeled `partial` and tag the omitted arms without changing shared match
+keys. A 32-deal trajectory against native-v4 covers u200, u400, u600 and u800
+where available. FDN transfer uses the TLA equal-time checkpoints for two or
+three Scene finalists and v11 on 64 frozen FDN deals. After the primary
+readout, keep the same roster and pin every roster member's checkpoint hash,
+the Scene finalists, and the selection rationale. Etude
 0.5.3 reserves the sum of compatible evaluation jobs, so declare one stage
 per quote. With no selection file the runner declares `equal-time`. Select
 the next stage with `{"stage": "equal-update"}`, `{"stage": "trajectory-native"}`,
-or `{"stage": "fdn-top", "checkpoints": {...}, "rationale": "..."}` in
+or `{"stage": "fdn-top", "finalists": [...], "checkpoints": {...}, "rationale": "..."}` in
 `tla_scene_allocation_scoring.json` beside the experiment module. Use the
 same file to set `max_hours` and `max_usd` when a later-stage quote needs
 different limits. The file selects work without changing TLA match identities.
@@ -131,3 +136,41 @@ cannot supply a seven-arm common update or either isolated p2/p6 contrast.
 A later readout from the surviving jobs would be a partial screen and could
 not select finalists for the original six-allocation comparison. There are
 no strength results yet.
+
+### CPU repair and scoring decision
+
+On CPU, replaying the same post-Adam critic activation through the final
+linear projection at 16 and five rows reproduced the `1.4305115e-6` error at
+retained row 15. The inputs to the final projection were identical. Reducing
+the dot product along features instead of dispatching a matrix multiply
+removed the fixed-input discrepancy. The projection still loads the same
+weight and bias keys and backpropagates through both. The two original
+head-64 CPU gate cases pass at the unchanged `1e-6` tolerance, with gradients
+enabled for the regrouped learner batch.
+
+This does not attribute the paid Blackwell failure: it was at retained row 8
+before Adam. Etude accepted the separate `blackwell-parity` declaration from
+`162c1b95c7` offline, with a 15-minute slot and USD 0.50 job cap. Quoting
+against the shared G4 required SSH to the Etude launcher, which timed out.
+No probe or replacement was submitted, no new rental was started, and the
+repair has no Blackwell timing, parity, or checkpoint receipt.
+
+The stored u0 policy headers confirm all four survivors ran on paid source
+`d753675b26cf` with card digest `4b96470d1c48…`. The repaired checkout,
+including its rebuilt extension, reports `bd2b23f54d4c…`. The paid Scene
+writer vocabularies also differ. The learner-state headers give these
+training-input digest prefixes:
+
+| Surviving Scene | Paid source | Repaired checkout |
+| --- | --- | --- |
+| w160l8-p2 | `5d1a621f43f6` | `c28df2058c95` |
+| w160l12-p4 | `6de237266db4` | `2135bd8fe174` |
+| w384l8-p2-m4 | `dcc5ac41eb2cb` | `de6e72fdd143` |
+
+Choose the partial screen of those three Scene arms and the original v11
+control, evaluated on the paid engine. A repaired-current-source retry would
+change the training environment as well as the allocation. The partial
+primary has 10 pairings instead of 28 and cannot test the predicted w256l8-p4
+lead or either isolated p2/p6 contrast. At the 21:29 UTC storage read the four
+arms still had only u0 raw milestones. No strength ranking, FDN finalist
+selection or u4000 recommendation is available yet.

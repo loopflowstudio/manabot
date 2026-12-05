@@ -17,3 +17,28 @@
 15. **Failed CUDA gates.** Leave the four passing jobs on their original leases and retain any delivered milestones. Do not loosen the gate, retry the three failed jobs, or use the survivors as a substitute for the seven-arm TLA ranking. The next decision is whether a verified regrouping repair and a budgeted replacement cohort are possible, or whether to read the surviving arms as an explicitly partial screen.
 
 16. **Built review.** Preserve all seven original run identities and read the four survivors as a possible partial cohort only. Treat the CPU scalar-projection discrepancy as a local diagnosis. The Blackwell discrepancy has a different failing row and optimizer step. Reuse the existing scoring selector if a partial readout is chosen. Settled spend, the repair source and any new quote determine whether a replacement fits. No replacement or partial scoring was launched during review.
+
+17. **Partial scoring selected.** Do not retry from the repaired checkout or
+    combine its future runs with the paid cohort. The Blackwell quote failed
+    on the Etude launcher's SSH connection, and the paid checkpoint and
+    learner headers show that the repaired source also changes the card
+    world and training-input identities. Keep the four original learners
+    running. Use this explicit roster for all four scoring stages once a
+    paid-runtime scorer is available and the selected lines have trained saves:
+
+    ```json
+    {
+      "stage": "equal-time",
+      "runs": {
+        "scene-w160l8-p2": "tla_scene_allocation/scene-w160l8-p2@40902",
+        "scene-w160l12-p4": "tla_scene_allocation/scene-w160l12-p4@40902",
+        "scene-w384l8-p2-m4": "tla_scene_allocation/scene-w384l8-p2-m4@40902",
+        "v11-w384l8-control": "tla_scene_allocation/v11-w384l8-control@40902"
+      }
+    }
+    ```
+
+    Keep the selection here until the scorer can be quoted and fingerprinted
+    with the exact paid engine. The original w256l8-p4 strength prediction and
+    both isolated depth contrasts are unavailable. A durable shared fix for
+    the Blackwell error needs a separate, same-source attribution pass.
