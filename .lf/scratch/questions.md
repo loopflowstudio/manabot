@@ -486,3 +486,8 @@ main's new ledger rows, preserving the existing row order.
 
 - The Notary Hobbits' "if they're not a token" is `Condition::SourceMatches(nontoken)` as an intervening if; the token copies' own entries create nothing.
 - `verify_plan.py` ran on the default merge base (31a2adc5c3) rather than `196824659b`, which would include main's merged Scene changes.
+
+## Realign pass 1 (MTG-707)
+
+- Taken: name the within-clause enum `TargetsTogether` (reads as the rule). Alternative: `ClauseConstraint`, passed over as vaguer. Reversible until ship.
+- Concept-review finding 3 (named cost on `CastPermissionData`) is deferred as File Task: it breaks the published observation surface without approval. Ship-review decides whether to file it now.

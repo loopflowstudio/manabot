@@ -266,6 +266,31 @@ Ordered **riskiest primitive first**, sized for ~30–50 minutes of implementati
 
 Helpers `lands_you_control_pt`, `if_cast_from_graveyard`, `hob_flashback_spell`; 11 directed hob tests (Hospitality dies as 0/0 under River's Grasp). Handoff checks on `a1c992552f`, all passing: hob/catalog/observability roots, effect-variant witness, `conformance_tests`, `catalog scryfall::`, `state_edit`, release cp313 extension rebuilt, `card_tests.py`, text_observation labels, input_scales, effect_vocabulary/admission/record_coverage, pinned_pilot (zero drift) + checkpoint_binding, `public_api.py check`, `coverage.py report --set hob --missing` = 48 (all MTG-705), Academy fixtures refreshed, `verify_plan.py run` (merge base 31a2adc5c3, whole Task diff) verified in 332 s. Open: Gollum ETB whole-ability fizzle when its only target leaves is untested; Engine Budget and full debug suite go to CI.
 
+### Slice 7 — next (concept-review fixes, one pass)
+
+From `.lf/scratch/concept-review.html` (reviewed `2223ea31d2`). Ten of twelve mechanisms landed as one owner; two grew a shape by hand.
+
+1. **Within-clause target relations become one enum (finding 1).** Replace `TargetRequirement.{shares_creature_type, shares_card_type, distinct_card_types, same_graveyard}` (`managym/state/src/ability.rs:3660`) with `together: Option<TargetsTogether>` (`ShareCreatureType` tla, `ShareCardType` hob Burglar's Plot, `DistinctCardTypes` fra, `SameGraveyard` fdn/tdm). One `Game::targets_hold_together(kind, targets)` serves announcement (`triggers.rs:613`), partner pruning (`play.rs:~2982`, `needs_partner()` matches the two sharing kinds) and resolution (`resolution.rs:1522`). `TargetRelation` (cross-clause, names an earlier clause) and `total_mana_value_x` stay separate. Map the old field names in `token_renames.rs` as a compatible rename. Find every site: `grep -rn "shares_card_type\|shares_creature_type\|distinct_card_types\|same_graveyard" managym/src managym/state/src managym/cards/src`.
+2. **Trigger doubling uses the shared scope matcher (finding 2).** `Game::additional_trigger_times` (`triggers.rs:2088`) calls `Game::matches_static_scope` (`statics.rs:1967`) with the grantor and a closure reading the live object or `source.lki`; delete the hand match and its `unreachable!`. Every `StaticScope` then works (Bifur in MTG-705 inherits it).
+3. **Gollum, Obsessed Stalker/the Abandoned ETB fizzle** (slice 6 open item): one directed test that the ETB does nothing when its only chosen target leaves.
+
+Checks: `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test hob --test tla --test fra --test fdn --test tdm --test catalog --test observability`; engine lib `token_renames target_authority_tests resolution_tests triggers play::`; pinned-pilot drift (token rename) and `scripts/public_api.py check`.
+
+## Review targets
+
+The next concept-review passes when:
+
+- `grep -rn "shares_card_type\|shares_creature_type\|distinct_card_types\|same_graveyard" managym/src managym/state/src managym/cards/src` finds only `token_renames.rs` (and doc text); `TargetRequirement` carries one `together: Option<TargetsTogether>` checked by one function from announcement, partner pruning and resolution. `hob::burglars_plot_exchange_shared_type_departure_and_same_controller` and the tla/fra/fdn/tdm card roots using the other three relations pass; pinned pilot shows no drift beyond the mapped rename.
+- `additional_trigger_times` has no `unreachable!` and no per-scope match; a constructed `TriggersAdditionalTime(OtherYouControl(..))` source in `target_authority_tests.rs` (beside line ~1251) doubles another matching creature's trigger and not its own, and `hob::wizards_staff_doubles_equipped_prowess_and_dies_triggers_and_equip_routes` still passes.
+- A directed hob test shows Gollum's ETB fizzles when its only target leaves before resolution.
+
+## Deferred findings
+
+- **File Task — cast-permission view names its cost by flag (concept-review finding 3).** `CastPermissionData` mirrors `PlayCost` as per-variant booleans (`waterbend`, `foretold`, `pay_life`); `WithoutPayingManaCost` and fixed-mana grants are invisible on the permission row (Thranduil's Decree reads as normal cost until the offer prices it). Direct shape: `cost: PlayCostData` serialized by name, old keys as deprecated readers for 0.Y.x. Changes the published observation, protocol schemas, Academy and `tests/public_api.json`, a break nobody approved; `pay_life` follows the existing pattern and is correct. Open for ship-review: file now, or wait for the next cost variant needing a view.
+- **Drop — CR 603.10a look-back for Wizard's Staff** leaving simultaneously with its creature (slice 5); needs a wrath with the Staff on board.
+- **Drop — Gift on permanent spells (CR 702.174j)**; no HOB card needs it (BLB will).
+- **Drop — inherited once-each-turn usage keyed by effective index** (slice 1); no HOB card has a limited Elf activation.
+
 ---
 
 ## Author synergies and interaction checks
