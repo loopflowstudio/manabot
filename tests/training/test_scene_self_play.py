@@ -278,6 +278,17 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
         assert not failures, "\n".join(failures)
 
 
+def test_scene_value_mlp_keeps_float32_under_autocast() -> None:
+    scene = _scene(priority_root(("Opt",), ("Island", "Island")))
+    with TorchBackend().runtime.scoped(1, "float32", "cpu"):
+        model = ScenePolicy(16, 2, depth=1)
+        inputs = model.prepare(scene)
+        with torch.autocast("cpu", dtype=torch.bfloat16):
+            logits, values = model(inputs)
+    assert logits.dtype == torch.bfloat16
+    assert values.dtype == torch.float32
+
+
 def test_scene_trains_on_complete_tla_games(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

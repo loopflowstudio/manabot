@@ -475,16 +475,17 @@ class ScenePolicy(nn.Module):
             )
             / totals[:, None]
         )
-        value = self.value(
-            torch.cat(
-                (
-                    pooled,
-                    encoded.nodes[scene.viewer_players],
-                    encoded.nodes[scene.turns],
-                ),
-                dim=1,
-            )
+        value_input = torch.cat(
+            (
+                pooled,
+                encoded.nodes[scene.viewer_players],
+                encoded.nodes[scene.turns],
+            ),
+            dim=1,
         )
+        # Keep the scalar critic in float32 through both projections.
+        with torch.autocast(value_input.device.type, enabled=False):
+            value = self.value(value_input)
         return logits.squeeze(-1), value.squeeze(-1)
 
 
