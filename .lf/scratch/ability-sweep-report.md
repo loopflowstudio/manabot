@@ -55,7 +55,7 @@ Of the 389 cards with no ability reached at all: 335 reach the battlefield (medi
 All 26 self-ETB triggers on cards that reached the battlefield were checked by text: each has an unmet condition (raid, kicker, intervening-if, no friendly creature/Equipment/Pirate/Dwarf target, no opponent artifact/enchantment or spell). No engine defect.
 Planeswalker example `fra.ajani_resolute`: loyalty 2, the random policy passed twice and Gray Ogre attacked it to death — correct.
 
-Cards with no behavior test naming them: 11, of which 6 are back faces whose front face is tested (Kindly Ancestor, Distracting Geist, Gutter Skulker, Mischievous Catgeist, Wolfkin Outcast, Wedding Crasher). New tests for the other five except Weaver of Blossoms' nightbound face:
+Cards with no behavior test naming them: 11, of which 6 are back faces whose front face is tested (Kindly Ancestor, Distracting Geist, Gutter Skulker, Mischievous Catgeist, Wolfkin Outcast, Wedding Crasher). New tests for the other five (Weaver of Blossoms' nightbound face got `vow::weaver_of_blossoms_taps_for_two_mana_at_night` in Pass 4):
 `vow::graf_reaver_exploits_to_destroy_a_planeswalker`, `vow::apprentice_sharpshooter_trains_beside_a_bigger_attacker`,
 `hob::the_mountain_kings_return_chapter_two_reanimates_a_small_creature`, `hob::great_gilded_boat_recruits_when_you_attack` — all pass. No real bug found, so no Task filed.
 

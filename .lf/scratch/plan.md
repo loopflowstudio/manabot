@@ -80,17 +80,9 @@ Felidar Sovereign attribution fixed with a directed test. Firebrand and Lantern 
 
 Hill Giant for player 0 and Waterbending Scroll and Honor of the Pure for the opponent. The second-spell fixture was measured (cast triggers 1→5 of 78) and dropped. Full catalog: 0 failures, 88 s, 55 MB, 1,422 → 1,568/2,330; Standard 1,208 → 1,330/1,986. New fizzles Fling and Heartfire Immolator were traced and are legitimate. Report updated in `.lf/scratch/ability-sweep-report.md`, start list in `managym/README.md`. Finding for Pass 4: the canary list can add `sth.fling` (pins the target-then-sacrifice fizzle) only if wanted; Krenko stays 0.9 s.
 
-### Pass 4: Wire CI workflows and run full validation
+### Pass 4: CI workflows and validation (done: `2b8de46ed3`, `789b53ff4e`)
 
-1. **PR gate (`.github/workflows/ci.yml`, `semantic-conformance` job)**:
-   - Keep `coverage --sets jou --seed 24301 --max-commands 128` and add a fast deterministic regression canary step running `coverage --cards m13.krenko_mob_boss,zen.felidar_sovereign,rix.fanatical_firebrand,vow.lantern_of_the_lost` (plus any bugs fixed in Pass 2) with `--seed 24301 --max-commands 128`, writing `--report target/semantic-conformance/ability-coverage-canary.json` and `--failure-dir target/semantic-conformance/canary-failures` so the `semantic-conformance-ability-coverage` upload keeps both steps' files.
-2. **Nightly full-catalog sweep (`.github/workflows/ability-coverage-nightly.yml`)**:
-   - Add a scheduled nightly workflow (`cron` + `workflow_dispatch`, `concurrency: cancel-in-progress: false`, `timeout-minutes: 60`) on `ubuntu-latest` that builds and runs debug `coverage --sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000`, prints the summary, and uploads the JSON report and any failure receipts as `ability-coverage-nightly` via `actions/upload-artifact@v4`.
-3. **Final validation**:
-   - `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`
-   - `actionlint .github/workflows/ci.yml .github/workflows/ability-coverage-nightly.yml`
-   - `uv run --no-sync python scripts/verify_plan.py run` (all affected Rust rules/card/conformance tests and Python checks)
-   - Release `bench_steps` and `bench_search` check confirming identical committed digests and no performance regression.
+PR canary step (Krenko, Felidar Sovereign, Firebrand, Lantern; 4 cases, ~0.5 s debug CPU, 38 MB) added to `semantic-conformance` in `ci.yml`, both reports uploaded as `semantic-conformance-ability-coverage`; `ability-coverage-nightly.yml` runs debug `coverage --sets all` (timeout 60 min, no cancel-in-progress) and uploads `ability-coverage-nightly`. Checks: actionlint OK; `cargo fmt --check` OK; `verify_plan.py run --base 9d088d6114` passed in 347 s; `verify_plan.py benchmark-check` (bench_footprint, bench_layers, bench_states, allocation test) 11/11; release `bench_steps` digest 3012881727928954212 and `bench_search` seed 1–3 digests match `managym/perf/baseline.json` (timings are compared on CI's paired runner only). Weaver of Blossoms' nightbound face now has `vow::weaver_of_blossoms_taps_for_two_mana_at_night`. All passes built; nothing remains for implement.
 
 ## Review targets
 
