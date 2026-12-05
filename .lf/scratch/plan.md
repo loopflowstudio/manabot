@@ -117,11 +117,9 @@ Reshape the existing `conformance/bounded.rs` and `conformance/coverage.rs` path
 
 `f548586564` (base `3a5e6f7d79`): counter batches and three wanted-ability origins. Back-face starts must use the front face's legal route, including Flashback for Esper Origins. See [the Pass 2 sweep and checks](ability-sweep-report.md#mtg-780-pass-2).
 
-### Pass 3: Residual gap audit & bug triage
-- Compare marginal fixture effects on the relevant missed families where the Pass 1 bundle gain does not establish which fixture helped.
-- Dump exact Rust details for remaining `never_reached` and `stacked_never_resolved` rows (prioritizing Standard `vow,fra,hob,tla,fdn`).
-- Close any remaining high-leverage systemic clusters (missing counter kinds, condition setups, or edge cases in selector/follow-ups; small constructed positions only where no general scenario applies).
-- For every real engine or card bug surfaced across Passes 1–3: fix cleanly with a directed regression test, or file a scoped bug Task with an ignored reproducing witness if the fix belongs outside this PR.
+### Pass 3 — built
+
+`a9f7f3d5ad` (base `6a6029289d`): audited the exact misses and drove the wanted events in follow-ups. Coverage is 91.6% overall and 91.7% Standard, with zero execution failures. Both remaining stacks resolve at a higher command cap. See [the Pass 3 sweep and checks](ability-sweep-report.md#mtg-780-pass-3).
 
 ### Pass 4: Full verification, docs, and final report
 - Re-run the full debug sweep (`--sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000`), PR canary, `--sets jou`, `fuzz` smoke, `semantic_conformance_tests`, and `conformance` unit tests.

@@ -184,3 +184,71 @@ changing fixtures, and keep the published rating rules fixed.
 - `uv run --no-sync python scripts/verify_plan.py run --base 3a5e6f7d796214e65af34d3bf56eda43affca0d3`
   stopped in 0.16 s at the missing `maturin` and `pytest` prerequisites. No
   verifier receipt. The broader route is deferred to CI.
+
+## MTG-780 Pass 3
+
+The Pass 2 audit matched all 285 unresolved rated rows to their exact printed
+Rust programs, including back faces and meld results. The largest trigger
+families were enters-the-battlefield (61), beginning-of-step (25) and casts
+(22). The 35 static misses included 24 printed Ward abilities. The exact
+coordinates and program dump are under
+`managym/target/semantic-conformance/mtg-780-pass3/`.
+
+The first probe changed when the sweep uses the fixtures it already has.
+After the first start, a matching land play outranks pass, the opponent
+saves its targeted instants for the card under test, and battlefield cases
+pass through unrelated combat and priority choices to reach more turn steps.
+In that probe 26 of 28 missed land-entry triggers and all 24 missed printed
+Ward abilities resolved. The lands and targeted spells were already present
+in Pass 2. This identifies a timing and selection gap in those families,
+without treating the Pass 1 bundle as an isolated measurement of each card
+fixture.
+
+Hand follow-ups also make the prerequisite move for raid, lifegain before
+entry and discard-this. A friendly targeting trigger can start directly on
+the battlefield with a spell to aim at it. The focused Stormchaser Drake
+witness failed from hand and passes from the battlefield. Its existing card
+test confirms the rules and the friendly-versus-opposing distinction.
+
+At `a9f7f3d5ad` (pass base `6a6029289d`), the default debug sweep completed
+1,843 cases and 245,005 commands in **79.92 s** wall and **51.7 MiB** peak RSS.
+It had **zero failures**, no `stopped_at`, and an empty `not_run`.
+
+| scope | Pass 2 resolved/rated | Pass 3 resolved/rated | stacked only | never reached | applied |
+|---|---:|---:|---:|---:|---:|
+| all | 2,045/2,330 (87.8%) | 2,134/2,330 (91.6%) | 2 | 194 | 151/218 |
+| vow | 321/382 (84.0%) | 331/382 (86.6%) | 0 | 51 | 13/31 |
+| fra | 342/386 (88.6%) | 354/386 (91.7%) | 1 | 31 | 34/42 |
+| hob | 232/265 (87.5%) | 248/265 (93.6%) | 0 | 17 | 8/11 |
+| tla | 390/431 (90.5%) | 396/431 (91.9%) | 0 | 35 | 13/21 |
+| fdn | 493/551 (89.5%) | 521/551 (94.6%) | 1 | 29 | 50/65 |
+| vow,fra,hob,tla,fdn | 1,749/1,986 (88.1%) | 1,821/1,986 (91.7%) | 2 | 163 | 118/170 |
+
+Pass 3 gains 98 resolutions and loses nine from Pass 2 (eight triggers and
+the Soulcipher Board activation). No Pass 1 resolutions are lost. Resolved
+coverage of statics grows by 26. Application coverage drops by three at
+this seed (one gain and four losses) and stays separate from the resolved rate.
+
+The two remaining stacks are Kaito, Cunning Infiltrator's ultimate and Koth
+of the Homestead's Plains trigger. Both resolve in a scoped run with a
+192-command cap instead of 128. That run changes the first and follow-up
+budgets, so it shows the programs can resolve without establishing which
+window the shorter sweep missed. No engine or card bug was reproduced.
+Most remaining misses are triggers (131) and activations (41). The prior
+misses still outstanding include 24 entry triggers (specialized entrants or
+conditions, e.g. other Shrines), 20 beginning-of-step triggers and 18 cast
+triggers (e.g. a prepared spell or a spell cast from exile). The nine static
+misses are grants such as loyalty abilities, attachment triggers and mana.
+
+### Pass 3 checks
+
+- Debug `conformance::` unit filter, all 16 passed in 1.34 s (54.87 s with
+  build). The origin test adds witnesses for landfall, Ward, raid, discard,
+  friendly targeting and lifegain before entry.
+- Debug `semantic_conformance_tests` coverage CLI filter, all three passed
+  in 1.31 s (39.52 s with build). All 15 rows in `--sets jou`, the four-card
+  canary and the six-card trigger witness match the full report exactly.
+  The two-case fuzz smoke passed, and both formatting and diff checks passed.
+- `uv run --no-sync python scripts/verify_plan.py run --base 6a6029289dfaa6d1b7f58ad3fb28176bd4a134ea`
+  stopped in 0.60 s because the checkout lacks `maturin` and `pytest`.
+  The broader verifier has no receipt and is deferred to CI.
