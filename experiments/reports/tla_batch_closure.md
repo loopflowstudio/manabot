@@ -51,7 +51,7 @@ At u1 each exact-quota seed completed four games. The bootstrap fractions were 9
 
 - 2026-12-05 05:50 UTC — Colab's assignment lookup on the Etude controller found no runtime for the cancelled 40901 control request `3ae718653764`. The same lookup found the live 40902 control on `04298059f100`. Etude still held the 40901 attempt with a December 6 05:49 UTC rental deadline. Its launcher cost is unknown. [Etude rental safeguards](loopflow://etude/task/1921b4)
 
-- 2026-12-05 11:40 UTC — `complete-games@40902` reached u800. Etude queued the equal-update matchup and the control's two u800 native-v4 evaluations on `mini-r2` as `tla_batch_closure/evals-d13e35cc0f99` at `bc650b2e748b`, with 160 TLA and 160 FDN deals each.
+- 2026-12-05 11:40 UTC — `complete-games@40902` reached u800. Etude queued the equal-update matchup and the control's two u800 native-v4 evaluations on `mini-r2` as `tla_batch_closure/evals-d13e35cc0f99` at `bc650b2e748b`, with 160 TLA and 160 FDN deals each. The control's L4 slot was released; the machine stays rented for `tla_ema_warmup/w384l8@40902`.
 
 ## Completed runs
 
@@ -61,6 +61,7 @@ Run IDs below have the prefix `tla_batch_closure/`. Each u100 evaluation used To
 | --- | --- | --- | ---: |
 | `exact-quota@40901` | `089437cc159e` | u800 in 16,975.82 active seconds, 13,107,200 learner decisions, 86,565 completed games, 12,918 Adam steps | ~$0.47 as of 00:05 UTC on Dec 5 |
 | `exact-quota@40902` | `089437cc159e` | u800 in 15,286.39 active seconds, 13,107,200 learner decisions, 84,958 completed games, 12,941 Adam steps. Etude confirmed its shared L4 ended at 01:33 UTC on Dec 5 | ~$0.73 |
+| `complete-games@40902` | `089437cc159e` | u800 in 58,668.88 active seconds, 34,224,771 learner decisions, 216,132 completed games, 33,817 Adam steps | ~$1.13 |
 | `evals-35552c5bc0b9` | `e0c68a6a2e57` | Exact quota 40901 u100 vs native-v4. TLA 14 wins / 114 losses, FDN 22 / 106 | $0.00 |
 | `evals-a8bb569daceb` | `25e25309dc7b` | Exact quota 40902 u100 vs native-v4. TLA 22 wins / 106 losses, FDN 20 / 108 | $0.00 |
 | `evals-c71703a2937e` | `ee265926b8b5` | Exact quota 40902 u800 vs native-v4. TLA 243 wins / 397 losses, FDN 278 / 362 | $0.00 |
@@ -72,7 +73,7 @@ Exact-quota seed 40901 recorded zero rejected, skipped or nonfinite steps in all
 
 Seed 40902 had three failed games. Two reached the permanent limit and one reached the stack limit. Those games had contributed 826 learner rows, with 142 discarded. Both replay methods reproduced the retained error and frame in all three. The published metrics and reproductions are under `experiments/data/mtg691/exact-quota-40902/`. [Data manifest](../data.manifest.json)
 
-The first 152,612 completed games in the 40902 complete-games control were accompanied by ten games that exceeded the 96-permanent limit. The control discarded all 2,414 learner rows from those ten games. Both positional replay and replay of the 2,414 translated Commands reproduced each error at its recorded frame. The game seeds, action prefixes and Commands are in `experiments/data/mtg691/complete-games-40902/`. [Data manifest](../data.manifest.json) · [Permanent capacity](loopflow://manabot/task/MTG-548)
+Across its 216,132 completed games, the 40902 complete-games control had 16 games that reached an observation-capacity limit: 15 exceeded 96 permanents and one exceeded 32 stack objects. The control discarded all 4,080 learner rows from those games. Both positional replay and replay of the 4,080 translated Commands reproduced each error at its recorded frame. The game seeds, action prefixes, Commands, update metrics and u800 policy are in `experiments/data/mtg691/complete-games-40902/`. [Data manifest](../data.manifest.json) · [Permanent capacity](loopflow://manabot/task/MTG-548) · [Stack capacity](loopflow://manabot/task/MTG-584)
 
 The scored u100 policies and both exact-quota u800 policies are also published under the corresponding arm and seed in `experiments/data/mtg691/`. [Data manifest](../data.manifest.json)
 
@@ -92,7 +93,6 @@ Games are totals within each window. The remaining columns are means over its up
 | Complete games | 40902 | 2–10 | 2,326 | 0% | 0.332 | 0.083 |
 | Complete games | 40902 | 11–50 | 10,854 | 0% | 0.557 | 0.087 |
 
-The 40902 control recorded zero rejected and nonfinite steps across all three windows.
 
 At u100, seed 40902's exact-quota policy scored 17.19% against native-v4 on TLA versus 21.88% for complete games. On FDN the scores were 15.63% and 26.56%. Resampling the 32 complete four-game deals within each set 10,000 times gave a paired exact-quota difference of −4.69 percentage points on TLA (95% interval −13.28 to +3.91) and −10.94 points on FDN (−18.75 to −3.13). These intervals describe deal variation for one trained pair. The second u100 control is pending.
 
@@ -106,8 +106,12 @@ Each combat row pools 2,560 positions from ten probes in u751–800. The gap is 
 | Exact quota | 40901 | Block | 0.65 | 3.83% | −1.82 | +2.97 | +2.02 | +1.24 |
 | Exact quota | 40902 | Attack | 5.45 | 21.72% | −4.03 | +5.10 | +2.67 | −4.61 |
 | Exact quota | 40902 | Block | 0.00 | 13.13% | −2.32 | +7.28 | +3.18 | +3.01 |
+| Complete games | 40902 | Attack | 3.94 | 14.26% | −3.84 | +5.98 | +3.05 | −3.05 |
+| Complete games | 40902 | Block | 0.32 | 5.82% | −1.90 | +5.42 | +3.26 | +1.97 |
 
-Seed 40902 exceeded both standing saturation references (9.3% attack and 4.6% block for v2, 15.1% and 11.1% for v1). Seed 40901 passed both. Across all 800 updates, both seeds had zero skipped, rejected or nonfinite steps. Peak RSS was 3.43 and 3.44 GiB, and peak reserved VRAM was 7.38 and 7.51 GiB, in seed order. The largest selected-action absolute log ratio was 0.0625 and 0.0683 against a 0.2 limit. The all-action means were 0.00194 and 0.00189, with maxima of 0.147 and 0.156. [Standing guards](../../docs/experiments.md#objective-and-guards)
+Exact-quota seed 40902 exceeded both standing saturation references (9.3% attack and 4.6% block for v2, 15.1% and 11.1% for v1). Seed 40901 passed both. Across all 800 updates, both seeds had zero skipped, rejected or nonfinite steps. Peak RSS was 3.43 and 3.44 GiB, and peak reserved VRAM was 7.38 and 7.51 GiB, in seed order. The largest selected-action absolute log ratio was 0.0625 and 0.0683 against a 0.2 limit. The all-action means were 0.00194 and 0.00189, with maxima of 0.147 and 0.156. [Standing guards](../../docs/experiments.md#objective-and-guards)
+
+The 40902 complete-games control reached u800 after 58,668.88 active seconds, 3.84 times its exact-quota pair's clock. At the end it reached 14.26% attack and 5.82% block saturation, above the v2 references and below the v1 references. Across all 800 updates it had zero skipped, rejected or nonfinite steps. Peak RSS was 3.79 GiB and peak reserved VRAM 7.63 GiB. The largest selected-action absolute log ratio was 0.0622, the all-action mean 0.00205 and the maximum 0.174.
 
 Seed 40901 collected 772 learner decisions per active second through u800 and seed 40902 collected 857. Seed 40901 shared its L4 with the 40902 control from 19:01 to 23:54 UTC, starting 95 seconds before that control. Seed 40902 shared its L4 with the FDN champion throughout its run. On the control’s L4 the second slot was free for 11 minutes after 23:54, then filled by `tla_fdn_value_head/scalar@66901`.
 
@@ -126,6 +130,7 @@ For seed 40902 the complete-games u300 checkpoint bracketed the exact-quota fina
 | ---: | --- | ---: | ---: | ---: | ---: | ---: |
 | 40902 | Exact quota u800 | 15,286.39 | 13,107,200 | 84,958 | 12,941 | 857.44 |
 | 40902 | Complete games u200 | 14,204.65 | 7,989,637 | 54,500 | 7,900 | 562.47 |
+| 40902 | Complete games u800 | 58,668.88 | 34,224,771 | 216,132 | 33,817 | 583.35 |
 
 Against native-v4 at those clocks, exact quota scored 6.41 percentage points higher on TLA and 9.38 points higher on FDN. Each policy finished all four games on all 160 deals per set. The intervals below resample whole deals, pairing each policy's result on the same deal, and apply to seed 40902 only.
 
