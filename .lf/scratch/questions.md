@@ -1984,3 +1984,13 @@ Use the current merge base with `origin/main` (`4668922a96`) for the release
 comparison. Use the five existing FIN recipes at their planned sizes. Read
 search counters per complete reply and record simulation counts beside them
 to show how much of the growth comes from offering more choices.
+
+## MTG-711 engine-measure after Slice 10
+
+Reuse the release pair from card-perf because the engine and semantic inputs
+at `7e9fbb8938` match `cf865c2872`. Keep checkpoint selection, rollout
+tracing and the affordability probe local to this measurement. Sizes 4, 8
+and 16 and the existing four-world search are sufficient to separate work per
+choice from the number of choices. For the probe, compare every native
+transition as well as the work counters because skipping a Boolean witness
+request changes the benchmark's witness stream.

@@ -202,8 +202,8 @@ reports `calls` / `states` / `triggers_found` per checkpoint at sizes 4, 8, 16:
 - `blitzball-legendary-combat-and-realm-reborn`: the actions layer makes
   73/109/168 payment calls (sublinear). Postcombat search makes
   9174/15589/24126/36631 calls at 4/8/12/16 with a fixed 28 simulations. This is
-  mildly superlinear (×1.7, then ×2.35 from 8 to 16). The larger boards fund
-  more casts in each rollout. Watch it, but it does not cause the regression.
+  mildly superlinear (×1.7, then ×2.35 from 8 to 16). The post-Slice 10
+  trace below isolates the cost of paying for the same spell on these boards.
 
 No new card shows per-rollout superlinear payment or trigger work.
 
@@ -241,11 +241,65 @@ Each triple below follows that size order.
 and Cargo Ship/Freya's priority payment calls. Both complete replies grew
 over ninefold for a fourfold increase in size. For Blitzball, isolate the
 8-to-16 postcombat payment-call growth with its fixed simulation count.
-The measurements establish costs for these checkpoints. Attribution to the
-FIN mechanics remains open. Existing engine-wide search or payment costs
-belong in `engine-performance` Tasks.
+The checkpoint profiles and the resulting slice follow below.
 
-## Engine measure (2026-12-05)
+### After Slice 10 — profile of the three FIN search checkpoints
+
+**One new slice.** A Realm Reborn grants enough free five-color taps to
+pay ordinary spells outright. The payment solver still constructs ordered
+witnesses for yes/no questions about those spells. Slice 11 below targets
+that work.
+
+The engine and semantic content at `7e9fbb8938` match the measured
+`cf865c2872` trees. In the uninstrumented release comparison above, elapsed
+time was 2.77 s base / 2.79 s candidate for steps and 49.24 s / 41.19 s for
+search. The candidate retired 0.52% and 0.17% more instructions respectively.
+The wall times are single observations on a shared host. The candidate's
+1 ms CPU samples put 84 steps samples in `Observation::populate_permanents`
+and 217 search samples in `priority_action_space` at the top of the stack.
+Those engine-wide costs belong with `engine-performance`.
+
+Rerunning the five FIN recipes reproduced all 279 work rows and their digest.
+For attribution, a diagnostic selected one checkpoint at a time, sampled the
+standard three search timings, then traced each root action and four native
+rollout steps with the harness's four worlds and stream seeds. The nine traced
+replies reproduced the harness's payment and trigger counters and witness
+digests. CPU sample counts below include descendants once per sample and
+exclude fixture setup. The two short profiles support only coarse attribution.
+
+| Checkpoint | Attribution at sizes 4 / 8 / 16 | Decision |
+|---|---|---|
+| Y'shtola, blink target | Committing all root choices examined 280 / 936 / 3,400 trigger sources. Subsequent steps examined 944 / 2,592 / 8,208. Four worlds score each of 6 / 10 / 18 legal targets. At size 16, 2 of 19 search samples included `check_triggers_for_event`. | Wider target choice and more trigger sources both contribute. The profile gives no target in first-end-step bookkeeping. Keep every blink choice. |
+| Cargo Ship and Freya, priority | The root actions took zero witness calls at all sizes. Rollouts starting with equip accounted for 118 / 374 / 1,150 of the 142 / 432 / 1,375 calls. Each plan stayed within 10 calls. At size 16, 4 of 15 search samples included `activation_payable`. | More Gloves lead to more equip rollouts and payment requests. No restricted-mana slice. |
+| Blitzball and A Realm Reborn, postcombat | At sizes 8 and 16 the same seven actions produced 28 simulations and 606 / 622 plans. Calls per plan rose from 25.7 to 58.9. Casting Gray Ogre as the first action in each world alone took 2,564 / 6,848 calls. Recursive `PaymentModel::witness` appeared in 11 of 26 / 52 of 76 search samples, reached through tap offers, mana-mode checks and spell pricing. | The trace counted 21 / 24 cast actions. Most of the growth comes from the cost of answering payment questions. Replacing Capital City with Rumble Arena, which has the same battlefield mana outputs, reproduced both whole-reply call counts exactly. |
+
+A control cast Gray Ogre with N Bender's Waterskins and N/3 Rumble Arenas
+(rounded down). It took 69 / 128 / 170 witness calls on both the base and
+candidate, with byte-identical ordered offers and witness digests. The
+expensive mixed board with the global mana grant is the target for Slice 11.
+
+A positive-only affordability probe ran in a source archive. For one ordinary
+mana obligation it counted distinct untapped sources that could each tap for
+any of the five unrestricted colors at no other cost. When those sources
+alone could cover the entire cost, it answered yes. One pass checked every
+such answer against the original solver and reproduced the search digest.
+
+| Postcombat search | Size 4 | Size 8 | Size 16 |
+|---|---:|---:|---:|
+| Witness calls, candidate → probe | 9,174 → 1,563 | 15,589 → 2,069 | 36,631 → 10,150 |
+| Four Gray Ogre root casts, candidate → probe | 1,264 → 232 | 2,564 → 180 | 6,848 → 336 |
+
+For `blitzball-legendary-combat-and-realm-reborn --sizes 4,8,16 --layers search`,
+including priority, postcombat and setup, the benchmark-feature process went
+from 4,367,047,498 to 1,949,727,260 retired instructions (−55.4%).
+Peak RSS was 47 MiB or less. All 420 postcombat transitions matched on chosen
+action, ordered action space, pending choice, skip count and match-state hash.
+Bypassing requests also changes the benchmark's digest over *requested*
+witnesses. The checked pass retains those requests. The local profiles,
+per-action traces and `rainbow-probe.patch` are in
+`.cache/mtg711-perf/slice10/engine-measure/`.
+
+## Engine measure (2026-12-05, before Slice 9)
 
 Same host, method and base as card-perf. Each first-parent commit was built from
 a `git archive` copy (`tar -m`, so a shared target dir rebuilds) and run once on
@@ -326,11 +380,32 @@ Prototype builds, profiles and binaries are in `.cache/mtg711-measure/`
 
 - **Handoff on `2656228332` (release extension rebuilt from `299776394d`):** handoff checks 1–5 all passed (conformance 3, scryfall 12, state_edit 23, vocabulary/effect 23; Python text 14, input scales 14, vocabulary/admission/pinned pilot/coverage 46, layout/edits/archive 67, public API check + contract 16). Two Academy opening fixtures refreshed (digests only). A wider `tests/academy -k academy` run (549 passed) found the authored-match receipts stale since Slice 6 (definition ids shift with the catalog; Slice 2 counts move every hash) and `semantic_conformance_tests` failing on every frozen case; neither binary is in the diff verifier's selection. Recorded a `fin-1-core` set: semantic evidence keeps 14 cases / 2,810 commands and outcomes, authored match keeps its summary, 174 Commands and winner, parity 1,050 viewer comparisons with no divergence; `semantic_conformance_tests` 20 passed, authored-match/learn evidence 15 passed.
 
-### Slice 9 — done in `6940d37a53` (engine-measure). `on_step_start` writes `combat_phases`/`end_steps` through `turn_history_mut` only at `BeginningOfCombat`/`End`; `TurnState::record_occurrence` deleted; `ReadSet::condition` declares `history` for `FirstOfTurn`. Release on the same host vs base `5feea24c69`: `bench_steps` 35.87e9 vs 35.68e9 (+0.5%, was +7.7%), digest `3012881727928954212`; `bench_search` 667.5e9 vs 661.6–662.3e9 (+0.8%, was +13.4%), digest `5016026495055840944`. `bench_states yshtola-end-steps-and-genji-combats --sizes 4,8,16`: search boards fall at every checkpoint (blink-target 897/1516/2722 → 585/996/1786; attack and priority −29 to −31), no counter rises, per-row outputs and witness digests identical (the aggregate digest moved with the synced engine's match-state hash). Tests: `fin` 61, `turn::additional_end_steps_*`. Diff verifier from `f46f89fa7d` on `6940d37a53` passed in 304s. Engine-performance review re-ran `bench_steps` on the same binaries, alternating order: base 35.65e9 / 35.59e9, `6940d37a53` 35.90e9 / 35.83e9 (+0.6%), digest `3012881727928954212` on all four. No branch regression remains to chase; the open follow-ups are the catalog-growth cost (~1% per ~20 cards, `engine-performance`) and watching `blitzball` postcombat search growth (×2.35 from 8 to 16, more casts per rollout, not per-rollout payment cost).
+### Slice 9 — done in `6940d37a53` (engine-measure). `on_step_start` writes `combat_phases`/`end_steps` through `turn_history_mut` only at `BeginningOfCombat`/`End`; `TurnState::record_occurrence` deleted; `ReadSet::condition` declares `history` for `FirstOfTurn`. Release on the same host vs base `5feea24c69`: `bench_steps` 35.87e9 vs 35.68e9 (+0.5%, was +7.7%), digest `3012881727928954212`; `bench_search` 667.5e9 vs 661.6–662.3e9 (+0.8%, was +13.4%), digest `5016026495055840944`. `bench_states yshtola-end-steps-and-genji-combats --sizes 4,8,16`: search boards fall at every checkpoint (blink-target 897/1516/2722 → 585/996/1786; attack and priority −29 to −31), no counter rises, per-row outputs and witness digests identical (the aggregate digest moved with the synced engine's match-state hash). Tests: `fin` 61, `turn::additional_end_steps_*`. Diff verifier from `f46f89fa7d` on `6940d37a53` passed in 304s. Engine-performance review re-ran `bench_steps` on the same binaries, alternating order: base 35.65e9 / 35.59e9, `6940d37a53` 35.90e9 / 35.83e9 (+0.6%), digest `3012881727928954212` on all four. No branch regression remains to chase; the open follow-ups are the catalog-growth cost (~1% per ~20 cards, `engine-performance`) and measuring `blitzball` postcombat search growth (×2.35 from 8 to 16, attributed in the post-Slice 10 profile above).
 
 ### Slice 10 — Ship-review 1 CI repair — built `4f39a9b073`
 
 Wastes off `format::basics()` (non-snow basics with a basic land type, MTR 7.3; still in `unlimited` for Constructed, CR 100.2a; `subtype::BASIC_LAND_TYPES` shared with `PropertyValue::basic_land_types`), `public_facts::same_player` folds `turn_history.{combat_phases, end_steps}` while `additional_end_steps` still cuts (new `public_facts_step_counters_fold_passes_but_scheduled_end_steps_cut` fails on the old comparison), Scene multiplicity gradient check in float64. Checks on `4f39a9b073` (2026-12-05): public_facts 31/31, format 8/8, ogw 7/7, fin 62/62, catalog 27/27, conformance 3/3, state_edit 24/24, nextest observability filter 23/23, pytest format/scene/observation-contract 77/77, text_observation 14/14, input_scales 14/14; `verify_plan.py run --base e19f2d197d` passed in 219 s (288 pytest). CI rerun on PR #787 is the remaining confirmation.
+
+### Slice 11 — planned: prove affordability from A Realm Reborn's free mana taps
+
+**Hypothesis and deletion.** In `flow/mana.rs`, extend the existing
+affordability shortcut for a single ordinary mana cost. When distinct eligible
+untapped permanents can each supply any one unrestricted color, count one
+unit per permanent against the actual colored and generic pips. On a proven
+yes, eliminate recursive witness construction and caching for that Boolean
+request. Use the existing payment model after reservations. Keep the existing
+solver for coupled payments, additional obligations, unsupported pips and
+insufficient eligible sources. Concrete witness requests keep source order.
+
+**Focused check.** Compare every shortcut success with the uncached solver in
+debug. Exercise a tapped or reserved source, two abilities on one permanent,
+a restricted or paid filter, a true colorless pip, and an insufficient board.
+Run the three postcombat sizes with the same seeds, including the Gray Ogre
+cast and Blitzball activation. Compare ordered offers, selected taps and mana
+modes, concrete first witnesses, skip counts and state hashes through all 420
+transitions. Keep observation capacities and cache invalidation intact.
+Measure the reduction against the table above and rerun the uninstrumented
+release steps and search comparison to catch added common-path scans.
 
 ## Review targets
 
