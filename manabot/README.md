@@ -1375,11 +1375,12 @@ protocol or cost limits.
 
 The private Torch Scene policy encodes each visible card from its printed
 program and rules characteristics. `SceneConfig.encoder` selects the sequence
-encoder for programs longer than two tokens: `"gru"` (default, contextual
-packed GRU) or `"transformer"` (a two-layer pre-norm Transformer using packed
+encoder for programs longer than two tokens. The default is `"transformer"`
+(a two-layer pre-norm Transformer using packed
 variable-length attention with `heads` matching the board blocks, per-head QK
 RMSNorm, FP32 rotary position embeddings and a pre-pool `LayerNorm`, without
-padded length buckets). Shorter programs pool raw token embeddings directly.
+padded length buckets). Set `encoder="gru"` for the contextual packed GRU.
+Shorter programs pool raw token embeddings directly.
 `width` must be positive and divisible by `heads`; `encoder="transformer"` also
 requires an even head width (`(width // heads) % 2 == 0`), and CUDA BF16
 training requires `head_width % 8 == 0`. Its default 20-column object layout
@@ -1393,9 +1394,7 @@ attention token. Both layouts include viewer-disclosed sideboard inventory.
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.scene.config import SceneConfig
 
-scene = SceneConfig(
-    width=160, heads=5, depth=8, encoder="transformer", card_frames=True
-)
+scene = SceneConfig(width=160, heads=5, depth=8)
 policy = ScenePolicy(
     scene.width,
     scene.heads,
@@ -1404,7 +1403,7 @@ policy = ScenePolicy(
     card_frames=scene.card_frames,
 )
 print(policy.config)
-# SceneConfig(width=160, heads=5, depth=8, encoder='transformer', card_frames=True)
+# SceneConfig(width=160, heads=5, depth=8, encoder='transformer', card_frames=False)
 ```
 
 Scene shares action capacity, overflow and seat mana settings with v11.

@@ -8,6 +8,7 @@ import torch
 
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.checkpoint import BACKEND
+from manabot.backends.torch.runtime import create_scene_policy
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.infra.config import ObservationConfig
 from manabot.policy.checkpoint import (
@@ -16,6 +17,7 @@ from manabot.policy.checkpoint import (
     read_safetensors,
     write_safetensors,
 )
+from manabot.scene.config import SceneConfig
 from manabot.scene.rows import SceneRows, SceneSpace
 import managym
 from managym._managym import _scene
@@ -46,7 +48,9 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
         ObservationConfig(max_actions=64, action_overflow="first-legal"),
         card_frames=card_frames,
     )
-    policy = ScenePolicy(16, 2, depth=1, space=space, card_frames=card_frames).eval()
+    policy = ScenePolicy(
+        16, 2, depth=1, encoder="gru", space=space, card_frames=card_frames
+    ).eval()
     rows = SceneRows.from_scene(
         _scene(env, card_frames=card_frames),
         space.settings.max_actions,
@@ -79,6 +83,7 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
     arrays, metadata = read_safetensors(path)
     legacy = json.loads(metadata["hypers"])
     del legacy["agent_hypers"]["card_frames"]
+    del legacy["agent_hypers"]["encoder"]
     metadata["hypers"] = json.dumps(legacy)
     architecture = dict(meta["architecture"])
     del architecture["card_frames"]
@@ -143,14 +148,18 @@ def test_scene_transformer_checkpoint_requires_rotary_architecture(
             managym.PlayerConfig("p1", {"Mountain": 12, "Firebending Lesson": 12}),
         ]
     )
-    policy = ScenePolicy(30, 5, depth=1, encoder="transformer").eval()
+    policy = ScenePolicy(30, 5, depth=1).eval()
     space = policy.observation_space
+    config = SceneConfig(30, 5, depth=1)
+    assert create_scene_policy(space, config).config == policy.config == config
+    assert config.encoder == "transformer" and not config.card_frames
     rows = SceneRows.from_scene(_scene(env), space.settings.max_actions)
     expected = policy.forward_distribution(on_device(policy.prepare(rows), "cpu"))
     path = tmp_path / "transformer.safetensors"
     BACKEND.save_policy(policy, space, path, player_configs=None)
     restored, _ = BACKEND.load_policy(path)
     assert isinstance(restored, ScenePolicy)
+    assert restored.config == config
     torch.testing.assert_close(
         restored.forward_distribution(on_device(restored.prepare(rows), "cpu")),
         expected,

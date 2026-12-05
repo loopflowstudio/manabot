@@ -2848,7 +2848,7 @@ have no join to their exact occurrence. During priority the turn's question
 points to the top stack item, if any.
 
 The Scene policy encodes each holder's program longer than two tokens with
-either a contextual packed GRU (`encoder="gru"`, the default) or a two-layer
+either a contextual packed GRU (`encoder="gru"`) or the default two-layer
 pre-norm Transformer (`encoder="transformer"`), then pools the contextual token
 states inside each edge's span; shorter programs bypass the sequence encoder
 and pool raw token embeddings directly. The Transformer encoder runs packed

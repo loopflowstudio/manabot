@@ -98,7 +98,8 @@ def read_scene_checkpoint(path: Path, record: Mapping[str, Any]) -> SceneCheckpo
             f"Scene checkpoint predates the printed-program architecture; {written_at(record)}"
         )
     hypers = record["hypers"]
-    model_hypers = hypers["agent_hypers"]
+    # Omitted encoders in older hypers meant GRU, regardless of fresh defaults.
+    model_hypers = {"encoder": "gru", **hypers["agent_hypers"]}
     if model_hypers.get("encoder") == "transformer" and (
         not isinstance(architecture, Mapping)
         or architecture.get("program_encoder") != PROGRAM_TRANSFORMER_ARCHITECTURE

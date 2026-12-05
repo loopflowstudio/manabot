@@ -22,7 +22,7 @@ from manabot.backends.torch.policy import ProjectionLayer, layer_init
 from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import Prepared
 from manabot.policy.readings import input_width
-from manabot.scene.config import Encoder, SceneConfig
+from manabot.scene.config import DEFAULT_ENCODER, Encoder, SceneConfig
 from manabot.scene.input import (
     CardBatch,
     PreparedScene,
@@ -225,7 +225,7 @@ class ScenePolicy(nn.Module):
         heads: int | None = None,
         *,
         depth: int = 8,
-        encoder: Encoder = "gru",
+        encoder: Encoder = DEFAULT_ENCODER,
         card_frames: bool = False,
         space: SceneSpace | None = None,
     ) -> None:

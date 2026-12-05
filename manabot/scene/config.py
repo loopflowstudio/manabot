@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import ClassVar, Literal
 
 type Encoder = Literal["transformer", "gru", "separate-gru"]
+DEFAULT_ENCODER: Encoder = "transformer"
 
 
 @dataclass(frozen=True)
@@ -11,7 +12,7 @@ class SceneConfig:
     width: int
     heads: int
     depth: int
-    encoder: Encoder = "gru"
+    encoder: Encoder = DEFAULT_ENCODER
     card_frames: bool = False
     value_kind: ClassVar[Literal["scalar"]] = "scalar"
 
