@@ -413,6 +413,48 @@ cargo run -j2 --release --locked --features benchmark --example bench_states \
   thorin-equipment thranduil-elves --layers search
 ```
 
+### MTG-707 engine-performance review
+
+**Advance from card-perf.** The two profiled changes reduced Thranduil
+activation search and Wizard's Staff trigger-order search at every tested
+size. At 16 donors, the first change saved 4.92% at priority and 4.65%
+after exile. At 16 triggers, the second saved 16.77% on the whole ordering
+reply and eliminated 6,528 allocations. Placing one trigger at eight
+triggers cost 1.95% more instructions, while the whole reply cost 4.16%
+less. These gains use each slice's synced start as its control.
+
+The merge base was `23f3098b02`. The reviewed head `bdabeba344` had the
+same engine as measured candidate `b869eb871c`. Both curated drivers were
+identical at base and head. The paired, uninstrumented release receipts on
+the M4 Max showed **+1.06% steps and +0.64% search retired instructions**
+for the whole branch. The step digest was `1676816197134017414` across
+117,147 decisions in 512 completed games. All 120 search action counts,
+the 8,640 / 7,232 / 6,720 simulations, and all three full-score digests
+matched. The final Staff comparison also matched all 357 constructed work
+rows and 15 ordered-offer witnesses. The directed debug run passed all 17
+tests, including source snapshot serialization, fork-local modes and
+targets after reentry, layer invalidation and payment-cache checks.
+
+Fresh CPU samples of the final release found observation construction in
+716 of 1,874 step samples. Random playout accounted for 2,236 of 2,259
+search samples, including shared priority and layer work. Both sampled
+runs reproduced the base behavior receipts. The profiles and the ordinary
+Equipment control support an `engine-performance` follow-up on observation
+construction, priority enumeration and layer evaluation. The samples cannot
+attribute a sub-percent difference to an individual function.
+
+Large-board replies still grow faster than the board size. From the middle
+to largest fixture, retired instructions grew 2.83× for Staff ordering
+(32 → 64 simulations), 2.30× for both Thranduil checkpoints (28 → 44
+and 32 → 48), 2.27× for Inside Information grants (32 → 56), and
+2.74× / 2.34× for Thorin's first / next Equipment choices (36 → 68 and
+32 → 64). The two-offer hone action scan grew 2.89×, also seen on the
+base with ordinary Equipment. The scoped profiles identified shared
+permission, target and offer processing on the remaining boards. Neither
+those profiles nor the final curated samples identify another HOB-specific
+operation worth removing. Keep these recipes in
+`managym/examples/bench_states/hob.rs` for the shared-engine follow-up.
+
 ---
 
 ## Build slices
