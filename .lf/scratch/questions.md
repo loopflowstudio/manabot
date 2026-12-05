@@ -1239,3 +1239,10 @@ the HOB 3 plan from the current MTG-660 plan. The HOB 4 handoff remains at
 its recording revision. Generate the combined receipts from the engine
 and regenerate the Academy openings from MTG-660's shorter Command
 sequences.
+
+
+## MTG-711 FIN 1 card-batch assumptions (2026-12-04, headless)
+
+- **Wastes in `format/mod.rs` (`Limited` vs `Constructed`):** `ogw.wastes` is defined with `supertypes: vec!["basic".into()]`, empty `subtypes`, and printed `{T}: Add {C}.`, matching CR 205.4c / CR 100.2a (unlimited Constructed copies, matches `CardPredicate::basic_land()`, 0 `BasicLandTypes`). Left `format/mod.rs`'s existing `basics()` contract untouched (so `Constructed.basic_cards() == Limited.basic_cards()` and existing `tests/training/test_format_legality.py` / `test_deck_building_foundations.py` remain intact). Reversible: if MTR 7.2 pool-restricted Wastes in Limited is later needed, split `typed_basic_lands` from `basic_lands` in a dedicated format Task.
+- **Vivi Ornitier high-power mana choices:** Chose bounded sequential `Decision::ManaCombination` (non-decreasing color cursor, width `<= colors.len()`) plus analytic `ManaChoices::Combination` in `PaymentModel` rather than flat `X + 1` `Decision::ManaChoice` modes, keeping action width `<= 2` at arbitrary power and avoiding combinatorial blowup for future 5-color combination abilities. Reversible within `flow/mana.rs` / `decision.rs`.
+- **Turn-schedule observability placement:** Planned `additional_end_steps` on `PlayerData` (parallel to `additional_combats`, append-only v11 `player::ADDITIONAL_END_STEPS`) and `combat_phases` / `end_steps` on `PlayerTurnHistory` (append-only v11 `turn_state::COMBAT_PHASES`, `turn_state::END_STEPS`), plus `crewed_this_turn` and `combat_damage_players` as append-only `relations` row kinds 12 and 13 (mirroring `Damage this turn` kind 11). Reversible before Slice 2/3/5 lands.
