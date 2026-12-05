@@ -260,7 +260,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         return []
     environment = Environment(
         name="manabot-g4-champion-credit",
-        version=source_bundle_sha256(scoring_sources()),
+        files=source_bundle_sha256(scoring_sources()),
     )
     heuristic = Player(
         name=HEURISTIC,
