@@ -296,7 +296,13 @@ Wastes off `format::basics()` (non-snow basics with a basic land type, MTR 7.3; 
 
 ## Review targets
 
-Concept review 2 (`b634fec473`, on `5bb0ed1d63`) found all four Slice 8 targets met (one combat-hit record; `combat_players` backs observation and `Scope::DamagedBySourceInCombat`; CR 400.7 directed check in `fin::blitzball_*`; one hash field and one folding walk) and all five shared mechanisms aligned. Its one *Fix here*, the stale doc comments on `TurnState.damage_pairs` (`turn.rs:477`) and `record_combat_hit_source` (`game.rs:1013`), is fixed in the realign commit (comments only). Slice 9 (`6940d37a53`) fixed the step-start cache invalidation (+8.2%/+13.4% → +0.5–0.8% on M4 Max; CI `Engine Budget` passed within budget on run `47527003691` with all four digests identical). Ship-review 1 (`6808b78c77`) fixed `tests/verify/test_native_observation_contract.py` (24/24 passing), filed `MTG-776` (`engine` wave) for the ~1.1% per ~20 cards catalog-growth overhead in untouched `bench_steps` games, and queued Slice 10 above for the remaining three CI regressions.
+Concept review 2 (`b634fec473`) met all Slice 8 targets and aligned all five shared mechanisms; Slice 9 fixed the step-start cost (CI `Engine Budget` passed, digests identical). Ship-review 1 (`6808b78c77`) iterated only for three CI regressions, now repaired in Slice 10 (`4f39a9b073`):
+
+1. **Met locally.** Wastes is not in `format::basics()` and is refused in Limited pools while Constructed still admits it (`tests/training/test_format_legality.py`, `ogw` 7/7, `format` 8/8).
+2. **Met locally.** `PublicBoard::same_position` folds `combat_phases`/`end_steps` across empty steps and still cuts on `additional_end_steps` (`public_facts` 31/31, including the new failing-on-old-comparison test).
+3. **Met locally.** The Scene multiplicity gradient check runs in float64 and holds at seed 609 (pytest 77/77).
+
+Remaining confirmation: CI on PR #787 at `37dfeafa46` (started 2026-12-05 06:26, in progress at realign). A red job there that these targets name sends the work back here; anything else goes through `ci-fix`.
 
 ## Deferred findings
 
