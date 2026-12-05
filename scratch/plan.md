@@ -196,6 +196,34 @@ Boards to measure in `card-perf` via `bench_states` at sizes `4, 8, 16`:
      - `uv run --extra dev pytest tests/env/test_named_observation_layout.py tests/env/test_game_state_edits.py tests/env/test_observation_batch_archive.py -q`
      - `uv run python scripts/public_api.py check && uv run --extra dev pytest tests/test_public_api_contract.py -q`
 
+
+### Slice 8 — next: one combat-hit record (concept review 1, finding f1, *Fix here*)
+
+Concept review 1 (`.lf/scratch/concept-review.page.html`, commit `f800a750e0`, reviewing `af3dd04764`) found four of the five mechanisms aligned and one event under two records: `damage.rs:151` writes each combat hit on a player both as `DamagePair(source, DamageRecipient::CombatPlayer(player))` in `DamageHistory` and as a `CombatHitSource` snapshot in `TurnState.combat_hit_sources`, each with its own hash field (`hash.rs:91,93`) and folding walk (`interchangeable.rs` `visit_objects`, line 491). Every snapshot names its exact object, so it already answers "which players did this source hit". Taken headless (the review's recommendation; alternative was keeping both records and their duplicate hash/fold fields).
+
+- Delete `DamageRecipient::CombatPlayer`, `DamageHistory::record_combat_player` and the recipient enum if only permanents remain; `DamageHistory` holds permanent-to-permanent damage only, and `recipients()`/`visit_objects()` lose their player-row skips.
+- Add `TurnState::combat_players(source: ObjectId)` over `combat_hit_sources` (filter by the snapshot's object, dedupe players).
+- Convert all three readers: `observation.rs:1963` and `:2167` (`combat_damage_to_players`), and `resolution.rs:4693` (`Scope::DamagedBySourceInCombat`, which the review missed).
+- Remove the player-row hash and folding paths; `combat_hit_sources` keeps its own. Hashes already move on this branch.
+- Check: a source with no LKI snapshot (`snapshot_current_permanent` returning `None`) must still be covered for `combat_damage_to_players`/`DamagedBySourceInCombat`; if it can be `None` for a live attacker, keep that hit some other way rather than lose it.
+- Tests: `fin::blitzball_*`, existing `combat_damage_to_players` observation tests, the `DamagedBySourceInCombat` card tests, plus the new CR 400.7 assertion below; observability `combat_hit_sources` mapping; then the diff verifier.
+- Teaches: whether one snapshot list is enough for every "dealt combat damage to a player" reader, or a reader needs the old object-keyed view.
+
+## Review targets
+
+For the next concept review (from concept review 1, `f800a750e0`):
+
+1. One combat hit on a player is written once: `DamageRecipient::CombatPlayer` and `record_combat_player` are gone, and `rg "CombatPlayer\(" managym/src` finds no damage-history rows.
+2. `combat_damage_to_players` (permanent and stack observation) and `Scope::DamagedBySourceInCombat` read `combat_hit_sources`, with unchanged results on their existing tests.
+3. A directed test: an attacker hits a player, leaves and returns as a new appearance; that appearance's `combat_damage_to_players` is empty (CR 400.7), and Blitzball still unlocks if the source was legendary.
+4. `hash.rs` and `interchangeable.rs` carry one combat-hit field each, and the diff verifier passes on the slice commit.
+
+## Deferred findings
+
+- **N1 Vivi width at absurd power** (*Drop* here): P+1 modes could exceed a policy action cap only above reachable power; `card-perf`'s `vivi-high-power-payment` shape checks it.
+- **N2 `TriggerSubject::ByThisThisTurn { relation, predicate }`** (*Drop*): justified only when a third "…by this this turn" relation arrives; two arms cost nothing.
+- **N3 legendary flag in `combat_damage_sources`** (*Drop*): sound single-card fact today; a future "dealt combat damage by a Ninja" card should carry the source's shown type line instead.
+
 ---
 
 ## Author synergies and cross-card interaction checks
