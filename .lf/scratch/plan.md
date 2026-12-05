@@ -1,188 +1,137 @@
-# MTG-652: Emit block triggers when effects add blockers (CR 509.3a–d)
+# MTG-730: Use one target announcement operation for spells and abilities
 
-## User-visible outcome
+Direction: Give target announcement one ordered slot and clause representation (`TargetAnnouncement`) and one progression for offers, selection, decline, division, and completion across spells, activated abilities, and triggered abilities. Keep producer-specific inputs (cast payable-prefix rule, activation optional opposing chooser and target-cost-reduction pricing, trigger APNAP placement and impossible-trigger removal), preserve `retarget.rs` copy/stack retargeting and resolution legality checks, preserve serialized projections and exact object identity at the state digest boundary, and reduce net production engine lines.
 
-Block triggers (`"Whenever [subject] blocks"`, `"Whenever [subject] blocks a creature"`, `"Whenever [subject] becomes blocked"`, and `"Whenever [subject] becomes blocked by a creature"`) fire accurately not only when blockers are declared in `DeclareBlockers`, but also when, once blockers have been declared, an effect makes an existing creature block an attacker, puts one or more creatures onto the battlefield blocking an attacker, or makes an attacking creature become blocked without a blocker (CR 509.3a–d).
+## Outcome & demo
 
-Each route follows the Comprehensive Rules distinctions:
-- **Generic becomes-blocked (CR 509.3c)** triggers once when an unblocked attacker becomes blocked by any route (declaration, effect-made block, creature entering blocking, or blocked-without-a-blocker), and does **not** re-trigger if the attacker is already blocked (CR 509.1h).
-- **Becomes-blocked-by-a-creature (CR 509.3d)** triggers once per newly blocking creature matching the predicate (by declaration, effect-made block, or creature entering blocking — even when the attacker was already blocked), and does **not** trigger when an attacker becomes blocked without a blocker or when a creature was already blocking that attacker.
-- **Generic blocks (CR 509.3a)** triggers once per creature that newly becomes a blocking creature by declaration or effect (not if it was already a blocking creature under CR 509.1g, even if its previous attacker left combat), and does **not** trigger when a creature is put onto the battlefield blocking.
-- **Blocks-a-creature (CR 509.3b)** triggers once per newly blocked matching attacker by declaration or effect (not if already blocking that attacker), and does **not** trigger when a creature is put onto the battlefield blocking.
-- **Counterpart and target binding** preserve the bound creature (`ObjectSelector::Triggering`) and its controller (`PlayerSelector::TriggeringPlayer`) alongside any chosen trigger targets (`TargetSpec`), and native `Observation`, `Scene`, and Academy `experience` show effect-added blocks through the existing `PermanentData.blocked` / `blocking` fields.
+Spells, activated abilities, and triggered abilities all announce targets and per-clause divisions through one `TargetAnnouncement` representation and one `Game` progression operation in `managym/src/flow/targeting.rs`. Duplicate slot-prefix cursors, optional-clause skip loops, candidate-filtering loops, `ActionSpace` offer builders, and per-clause division hooks in `game.rs`, `play.rs`, `trigger.rs`, `triggers.rs`, and `action.rs` are deleted, shrinking the net production diff under `managym/src/` while preserving offered choices, ordered offers, `Command`s, `Observation` / `Scene` projections, and state/replay digests. The places where the three paths differ today, and the one accepted digest exception, are listed under `## Behaviour differences to settle`.
 
-**Scope (review choice 1a, made headless, mark for ship-review):** the three effect routes act only after the blocker declaration has completed (declare blockers step after its turn-based action, or a later combat step). Before that they return `false` / enter non-blocking and emit nothing. CR 509.1h creates "blocked"/"unblocked" at the declaration, and no catalog card adds a block earlier. *Passed over:* the kickoff's pre-declaration tracking (`already_blocked`, `already_blocking`, a `can_block` exclusion, a `declared_blocks` slice, three hash fields). It would change every Academy and training game's blocker offer for a rules reading the CR does not state. If a card ever needs it, add those fields with the card. The question is in `questions.md`.
+Headless acceptance check (run from the repo root):
 
-**Reach (review choice 2a, headless):** engine verbs plus directed tests, no authored card and no new `Effect` variant, matching `create_token_attacking` (CR 508.4). *Passed over:* authoring one card per route here.
+```sh
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test-threads 2 \
+  -p managym-engine --lib -E 'test(target_authority_tests)' && \
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test-threads 2 \
+  -p managym-cards -p managym --test n_r --test hob --test fdn --test search_state_contract \
+  -E 'test(diaochan) | test(gandalf_spark_starter) | test(chandra) | test(burglar) | binary(=search_state_contract)'
+```
 
-## Source of truth
+Both commands pass in debug with all `debug_assert!` invariants active. The directed fixtures cover v16 targeting serialization, divided multi-clause spells with skipped clauses, opponent-chosen activation targets, and modal triggers with impossible required clauses. Engine Budget CI checks the `bench_steps` digest (`3012881727928954212`) across 512 games and 115,897 steps.
 
-`GameEvent::BlocksAssigned(Vec<BlockAssignment>)` carries one ordered row per
-assignment. Each row names the attacker, whether it became blocked, and its
-optional blocker. The blocker status distinguishes newly blocking, already
-blocking and entering blocking. A blockerless effect has one row with no
-blocker. An empty declaration or entry batch emits no block event.
+## Source of truth & affected surfaces
 
-**CR 509.1g lives in `CombatState`.** `attacker_to_blockers` records assignments, including retained rows after normal departures. `CombatState::remove_from_combat` records blockers whose last attacker row it deletes in `orphaned_blockers`. It clears a blocker from both stores when explicitly removing it from combat. `CombatState::is_blocking(id)` reads both stores for live creatures. `PermanentData.blocking` links to a surviving attacker when there is one. `CanonicalCombat` omits an empty orphan list from version 42 and includes it when populated.
+### Canonical representation (`managym/src/flow/targeting.rs`)
 
-### Producers
+- **`TargetAnnouncement`** (replaces the 4 duplicated fields on `SpellTargeting`, `ActivatedTargeting`, and `PendingTrigger`):
+  - `clause: usize` — current clause cursor (`0..requirements.len()`).
+  - `chosen: Vec<Target>` — ordered chosen targets across all clauses.
+  - `clauses: Vec<usize>` — 1:1 clause index per slot in `chosen`.
+  - `divisions: Vec<i32>` — announced divided amounts aligned with `chosen` (empty until a divided clause assigns shares).
+  - Core methods: `choose(&mut self, target)`, `advance_clause(&mut self)`, `pairs(&self)`, `clause_slots(&self, clause)`, `clause_targets(&self, clause)`, `current_count(&self)`, `compact_clauses(&self)` / `into_compact_parts(self)` (for `ActivatedTargeting` / `ActivatedAbilityOnStack` v16 compatibility where clause-0-only vectors stay empty), and `serialize_spell` / `serialize_activation`.
+- **`TargetStep`** — one progression outcome shared by all three producers:
+  - `Offer { chooser: PlayerId, legal_targets: Vec<Target>, can_decline: bool }`
+  - `Divide { clause: usize, slots: Vec<usize>, total: i32 }`
+  - `Impossible`
+  - `Complete`
+- **Unified `Game` operations in `managym/src/flow/targeting.rs`**:
+  - `clause_candidates` — applies within-clause rules (`can_add_clause_target`), cross-clause lookahead (`relations_admit`), producer-specific payable-prefix predicate, and partner lookahead (`with_partners`).
+  - `advance_target_announcement` — skips optional clauses (`min == 0`) with no legal candidates or `effective_clause_max == 0`, returns `Impossible` for a required clause with no candidate on entry, triggers `clause_division_step` when a clause finishes with `requirement.division.is_some()`, and returns `TargetStep`.
+  - `select_clause_target` — validates actor == chooser and target legality (reusing cached `legal_targets` when available for spells), pushes `(target, clause)`, and advances via `advance_target_announcement`.
+  - `decline_clause_target` — validates actor == chooser, `count >= min`, and `effective_max > min`, checks `clause_division_step`, then advances via `advance_target_announcement`.
+  - `target_action_space` — constructs `ActionSpace { player: Some(chooser), kind: ActionSpaceKind::ChooseTarget, actions, focus }` with `Action::ChooseTarget` offers followed by `Action::Decline` iff `can_decline`.
+  - `begin_division`, `advance_division`, `choose_division_amount`, `finish_division_parent` — moved from `play.rs` into `targeting.rs`; `finish_division_parent` advances `clause` and resumes each producer (`Spell`, `Activation`, `Trigger`).
 
-1. **Completed declaration.** At the end of the declaration, each pair contributes
-   a newly blocking creature. Only the first blocker of each attacker marks it
-   as becoming blocked. Public facts and `BlockersDeclared` use visible references.
-2. **`Game::make_creature_block(blocker, attacker)`.** After validation,
-   `CombatState::assign_blocker` adds the pair and reports whether it marked the
-   attacker blocked. A blocker whose previous attacker left remains already blocking.
-3. **Entering blocking.** The batch pairs `ZoneEntry.blocked_attacker` with the
-   exact arrival of each committed battlefield move, including token entries.
-   After control refresh it resolves both appearances, validates the pair and
-   assigns the blocker. The surviving assignments form one event.
-4. **`Game::make_attacker_blocked(attacker)`.** Marks a live unblocked attacker
-   as blocked and emits a single assignment without a blocker.
+### Producer-specific inputs preserved
 
-**Settling.** Effect verbs match event predicates and bind counterparts on the event board. Stack placement and targeting occur at pre-priority stabilization. The simultaneous batch uses its ordinary event boundary.
+| Producer | Requirements & raw candidates | Payable-prefix rule | Chooser | `Impossible` / `Complete` |
+| --- | --- | --- | --- | --- |
+| **Spell** (`SpellTargeting`, `PendingChoice::ChooseTargets`) | `spell.target_requirements_for_modes(&chosen_modes)`; `legal_spell_targets` (excludes self) | `target_leaves_cost_payable` (monotone over `cost_reduction_if_targets` / `additional_cost`) | `targeting.player` | `Err(AgentError("no legal targets"))` / `finish_casting` (`DivideAmongTargets` if legacy `spell.division > 0`, else `begin_payment`) |
+| **Activation** (`ActivatedTargeting`, `PendingChoice::ActivatedTarget`) | `ability.target_requirements()`; `legal_clause_targets` | Cached per-reduction-amount `can_pay_announced_activation` when `activation_priced_by_targets && !equip_cost_waivable` | `if clause.opponent_chooses { opponent } else { player }` | Up-front `activation_targets_available` + `Err(AgentError("no legal ability targets"))` / `pay_activation` (`into_compact_parts` into `Operation::Activation`) |
+| **Trigger** (`PendingTrigger`, `TriggerPlacement.placing`) | `rule.target_requirements(trigger.final_modes())`; `legal_clause_targets` | Always `true` (triggers have no cost) | `trigger.controller` | Drop trigger and `continue 'placement` in APNAP `flush_triggers` / `place_triggered_ability_on_stack` |
 
-## Shared mechanisms
+### Every consumer & serialization boundary
 
-- **One block event, all routes.** Permanent and delayed triggers read the same
-  assignments. Forge's `BlockEffect` also fires per new pair and checks the
-  attacker's previous blocked status. Managym additionally tracks whether a
-  creature was already blocking for CR 509.3a.
-- **CR 509.1g = map ∪ `orphaned_blockers`**, read only through `CombatState::is_blocking`.
+- **Serialized projections (must remain byte-identical at state-digest / v16 boundary)**:
+  - `PendingTrigger::serialize` (`flow/trigger.rs`): emits `"targets"`, `"target_req_indices"`, optional `"target_divisions"`, `"requirement_index"` in existing v16 field order (locked by `target_authority_tests::pending_source_keeps_v16_field_order_and_nullable_reference`).
+  - `SpellTargeting` (`flow/game.rs`): `#[serde(flatten, serialize_with = "TargetAnnouncement::serialize_spell")] pub targets: TargetAnnouncement` emits `"requirement_index"`, `"chosen"`, `"chosen_req_indices"`, optional `"target_divisions"` in existing order; `PendingChoice::ChooseTargets { #[serde(flatten)] targeting, legal_targets }` keeps its exact JSON shape.
+  - `ActivatedTargeting` (`flow/game.rs`): non-generic (`<A = Box<ActivatedAbilityDefinition>>` removed); `#[serde(flatten, serialize_with = "TargetAnnouncement::serialize_activation")] pub targets: TargetAnnouncement` emits `"chosen"`, optional compact `"target_req_indices"`, optional `"target_divisions"`, optional non-zero `"requirement"` in existing order between `copiable_ability` and `x`.
+  - `DivisionParent` (`flow/game.rs`): `Spell(SpellTargeting)`, `Activation(ActivatedTargeting)`, and `Trigger { player, requirement, chosen, divisions }` keep their exact serialized variants and fields.
+  - `ActivatedAbilityOnStack.target_req_indices`: populated via `targets.into_compact_parts()` so clause-0-only activations keep omitting `"target_req_indices"` in `CanonicalMatchState`.
+- **Internal readers updated from 4 fields to `.targets.*`**:
+  - `managym/src/flow/action.rs` (`pending_choice_action_space` delegates to `spell_target_action_space` / `activation_target_action_space`; `execute_action` dispatch unchanged).
+  - `managym/src/flow/interchangeable.rs` (`walk_pending_trigger`, `walk_activated_targeting`, `walk_spell_targeting`).
+  - `managym/src/agent/continuation.rs` (`fill_spell_targeting`, `fill_activated_targeting`, `announcement_frame`, `trigger_placement` frame builder).
+  - `managym/src/scene/choices.rs` (`spell_targeting`, `activation_targeting`, `trigger_targeting`, `trigger_placement`, `decision`).
+  - `managym/src/flow/mana/preview.rs` (target-dependent cost preview for spells and activations).
+  - `managym/src/benchmark_layers.rs` (`cast_targets`).
+  - `managym/src/agent/observation.rs` (action-space focus — reads `SpellTargeting.object` and `ActivatedTargeting.source`, unaffected except any pattern match updates).
+- **Absent / error states**:
+  - Submitting `ChooseTarget` or `Decline` when no matching announcement is active, by the wrong actor (including the non-chooser on an `opponent_chooses` clause), with an illegal target, or before `min` is met returns `Err(AgentError)` and leaves `pending_choice` / `trigger_placement.placing` restored with prior progress intact.
+  - `PendingTrigger` targeting runs on a `.take()`'d local trigger and restores `placement.placing` on both `Err` and `Ok` before entering `begin_division`, so `finish_division_parent` can write divisions back immediately on auto-assign.
 
-## Absent and error states
+## Behaviour differences to settle
 
-- No combat, declaration not yet complete, attacker departed or not attacking (CR 400.7): verbs return `false`, entries enter non-blocking, and nothing is emitted.
-- A creature assigned as a blocker must have the attacker's live defender as its controller. A noncreature entry, wrong controller, or departed planeswalker permits entry without a block (CR 506.3a, 506.3e).
-- Pair already formed: `make_creature_block` returns `false`.
-- Blocker already blocking a different attacker that is still in combat: `make_creature_block` returns `false` (review 2 choice 1a, headless, mark for ship-review). The engine's model is one attacker per blocker: the declaration, CR 510.1d damage and `PermanentData.blocking: Option<id>` all assume it. *Passed over:* 1b, fixing damage with a per-combatant budget and a defending-player split decision plus a wider Observation field (a new decision shape with no card behind it); 1c, keeping the silent illegal damage for the first card. Multi-block (702.19b or by effect) is one later outcome carrying all three.
-- Blocker whose attacker died (retained row) or left combat (orphan): the new assignment records `AlreadyBlocking`. 509.3b/d fire, and 509.3c fires if the attacker was unblocked. Printed effect blocks (False Orders, Balduvian Warlord) remove the creature from combat first, so they reach the ordinary newly-blocking path.
-- Attacker already blocked: `make_attacker_blocked` returns `false`. The other routes leave `became_blocked` false and still fire 509.3d (plus 509.3a–b except when entering blocking).
+The three existing progressions are not the same rule three times. The shared one uses the rule below; each line names who changes and what proves it inert.
 
-## Exclusions
-
-CR 509.3e/509.3g triggers. Multi-blocking declaration (702.19b). Pre-declaration blocks (above). Authored cards and new `Effect` variants. Academy narration of blockerless blocks (`Kind::Blocked`). No Python public API, protocol schema, Academy UI or receipt changes.
-
-## Passes
-
-### Pass 1: implemented in `98dfbfa870`
-
-One payload covers declaration, effect-made pairs, simultaneous card/token
-entry and blockerless blocks. Directed witnesses cover the four trigger forms,
-binding and targeting, deferred entry, orphaned blockers, damage, and the
-native board projections. Academy's `decision_surface_view` reads the same
-native fields. See the review checkpoint for the remaining damage and
-state-hash decisions.
-
-### Pass 2: implemented in `32db495a82`
-
-Concept review 2 fixes: `make_creature_block` refuses a blocker already blocking a different live attacker (CR 510.1d damage assumes one), decision memory reads `is_blocking`, and only `CombatState::remove_from_combat` writes `orphaned_blockers`.
-
-### Pass 3: verified in `5f511bcf5f`
-
-Release verification passed on `0085664a28fd0b41dac6fcc0b685601eb9f2ce7c`. Keep `MATCH_STATE_HASH_VERSION = 42` for ship-review (review 2 choice 2a). Empty orphan lists keep their canonical bytes. The directed orphan test confirms that populated lists affect the state hash.
-
-### Pass 4: implemented in `04f0822768`
-
-`make_creature_block` and `Observation` share `Game::attacker_blocked_by`; the lookup uses `still_in_combat` to skip retained rows for departed attackers. This closes the remaining finding from review 3 (`b22245cdc0`); review 4 (`df9f68dbf0`) confirmed it.
-
-## Verification
-
-The publication sync brought in main at `60c5947856`. All 29 selected
-rules and semantic conformance checks passed on the synced engine,
-including the 14 frozen replay traces and their inventory. Five engine
-unit tests also passed, covering simultaneous entry, Scene, decision
-memory, public blocker bindings, and state edits during declaration.
-With the rebuilt CPython 3.13 extension, both Academy combat projection
-tests and the object-bound Command cold restore passed. The public API
-snapshot and formatting checks passed. Engine Budget remains with PR CI.
-
-The earlier printed-card QA and the 1,000-game observation comparison
-used `7bd946a171` as their base.
-
-The compression pass from `2ce6c9bfc1` passed all 33 focused nextest checks
-in 28.414 s after the build. These cover all CR 509 blocker cases, simultaneous
-entries, public blocker bindings, Scene, decision memory, the replay inventory
-and all 14 frozen traces.
-
-Pass 4 started at `e4a70ca6ea41a895f674dab77478353c6054020a`.
-
-- Nextest passed all 33 focused checks in 17.077 s (246.74 s with the build),
-  including the CR 509 blocker tests, simultaneous entries, Scene, decision
-  memory, public fact blocker bindings, and the inventory plus all 14 frozen
-  traces. Frozen checkpoint hashes and trace digests matched at hash version 42.
-- `uv run --no-sync python scripts/verify_plan.py run --base e4a70ca6ea41a895f674dab77478353c6054020a`
-  passed 2,832 Rust tests and 275 Python tests in 1,025.573 s. That includes
-  `blocking_one_attacker_differs_from_blocking_another`, which checks the
-  encoded Observation's blocker link. The receipt is `.cache/verify-plan.json`.
-- With the verifier-built extension, `uv run --no-sync python -m pytest -o addopts= -q tests/academy/test_play_modes.py::test_projection_states_combat_assignments_only_while_they_hold`
-  passed in 7.45 s. `cargo fmt --manifest-path managym/Cargo.toml --all --check`
-  and `git diff --check origin/main...HEAD` passed. Engine Budget digest and
-  timing checks remain with PR CI for this revision.
-
-Pass 3 started at `0085664a28fd0b41dac6fcc0b685601eb9f2ce7c`.
-The candidate reproduced the committed `bench_search` digest for each of
-seeds 1–3 and the `bench_steps` digest for 512 games and 115,897 decisions.
-Paired timing remains a PR CI check.
-[Engine Budget recording](https://github.com/loopflowstudio/manabot/actions/runs/47490472284)
-
-- Locked Python 3.13 sync supplied Maturin, pytest, and Pydantic. With the
-  verifier-built extension, `uv run --no-sync python scripts/public_api.py check`
-  matched `tests/public_api.json` in 3.69 s.
-- `uv run --no-sync python scripts/verify_plan.py run --base 439d62472b4596f9e91f4026c5054bf27be279dd`
-  passed 2,848 selected Rust tests and 275 Python tests in 1,839.281 s.
-  The receipt is `.cache/verify-plan-mtg-652-pass-3.json`.
-- The `test(frozen_)` filter on `semantic_conformance_tests` passed the inventory
-  check and all 14 frozen replay traces in 17.04 s, preserving the checkpoint
-  hashes and trace digests. `git diff --check origin/main...HEAD` also passed.
-
-Pass 2 started at `439d62472b4596f9e91f4026c5054bf27be279dd`.
-From `managym/`, the pass-1 nextest filter plus
-`decision_memory_records_blocking_after_the_attacker_leaves_combat` passed all
-18 tests in 1.162 s, including `frozen_ur_vs_gw_5eed`. The debug build took
-3m 18s and the command took 3m 21.73s. `cargo fmt --manifest-path managym/Cargo.toml --all --check`
-and `git diff --check` passed. The scoped verifier stopped in 0.274 s at
-its `maturin` and `pytest` preflight. Pass 3 completed the verifier and release checks.
-
-Pass base `723589102b32f3b0aa0accb0e4a061dbaf30169e` contained the plan, docs
-and sync. It supplied no implementation test result.
-
-From `managym/`, nextest filtered `rules_tests`, `semantic_conformance_tests`,
-and the engine library to `cr_509_blockers`,
-`simultaneous_token_and_card_entries_block`, `scene_shows_blockerless_attacker`,
-and `frozen_ur_vs_gw_5eed`. All 17 tests passed in 1.070 s after a 4m 58s
-debug build. `cargo fmt --manifest-path managym/Cargo.toml --all --check`
-and `git diff --check` passed. From `managym/`,
-`CARGO_BUILD_JOBS=2 uv run --no-sync --project .. cargo check --locked -p managym --features python`
-passed in 1m 27s.
-
-`uv run --no-sync python scripts/verify_plan.py run --base 723589102b32f3b0aa0accb0e4a061dbaf30169e`
-stopped at its environment check for `maturin` and `pytest`. The public API
-script required `pydantic`. Pass 3 completed those checks.
+1. **Payable prefix applies to every candidate.** Today a spell filters by `target_leaves_cost_payable` only on entering a clause (`advance_target_selection`); `choose_target_action` re-offers the same clause unfiltered. Activations filter every candidate. `clause_candidates` filters every candidate for all producers. Spells get stricter from a clause's second target. Prove inert: list catalog spells with `cost_reduction_if_targets` or an `additional_cost` branch and a clause with `max > 1`; for any found, compare ordered offers before and after and record the result. An offer that changes is kept only with its CR 601.2h justification written in the PR.
+2. **`Impossible` is returned only on entering a clause.** When a clause runs out of candidates after a selection, every producer does `debug_assert!(count >= min)` and finishes the clause. This replaces the spell/activation silent under-minimum finish, the trigger's drop after a partial choice, and the activation path that leaves a later required clause pending with nothing to offer (`next_activation_clause`, `min > 0 ||`). Never return `Err` for an action the engine offered. If the assertion fires in the suite, fix the candidate lookahead.
+3. **Trigger cursor during division is a digest change.** With per-clause division `PendingTrigger.targets.clause` serializes as the divided clause (`0` for `hob.gandalf_spark_starter`), where today `requirement_index` is `1`. This is the one exception to byte-identical state: pin the new value in `target_authority_tests`, and confirm no retained replay or snapshot fixture stops at a trigger `DivideAmount`.
+4. **One availability check.** `clause_has_targets` (spell), `activation_targets_available` and the per-clause closure in `trigger_mode_selection` all ask whether an empty announcement can fill each required clause. Route all three through `clause_candidates` on an empty `TargetAnnouncement` with a streaming `nth(min - 1)` consumer. Keep the producer-specific checks for a clause's own relation. Apply partner lookahead to spells too. Burglar's Plot previously offered a cast that returned `AgentError("no legal targets")` when no eligible pair shared a card type.
+5. **Printed requirements, evaluated at use.** Delete the normalised copy made by `trigger_requirements`; pass printed requirements with `x` and `kicked`, and evaluate `min_for` / `effective_clause_max` in the progression. Check `relations_admit` (`later.min > 0`) and `with_partners` (`clause.min`) against the evaluated minimum triggers gave them.
+6. **The spell's cached `legal_targets` is a memo of the shared read**, stored because it is serialized. It is filled only from the function the other producers call.
 
 ## Review targets
 
-Review 4 (`df9f68dbf0`) met both review-3 targets and raised no findings; the review loop is done. Nothing remains for another pass.
+All met at `fecd0ec724` (evidence on `concept-review.page.html`); none open.
 
-Open for ship-review (headless choices, all recommended "keep"): one live attacker per blocker (review question 1), `MATCH_STATE_HASH_VERSION = 42` (question 2; a state-hash contract that is hard to undo once replays record against it), no pre-declaration blocks (question 3). Engine Budget digest and paired timing for `04f0822768` are left to PR CI.
+- Met: `clause_candidates` looks for a partner during spell availability (`17641ce587`). `hob::burglars_plot_requires_a_shared_card_type_to_cast` passes at HEAD with the Diaochan, Gandalf, Chandra and exchange fixtures.
+- Deferred to CI: Engine Budget confirms the `bench_steps` and `bench_search` digests against `managym/perf/baseline.json`.
 
 ## Deferred findings
 
-- Effect-made blocks write no public fact and no `BlockersDeclared`. The board still shows them through `PermanentData.blocked` / `blocking`. Drop: nothing disappears from a seat's view.
-- Pre-declaration block tracking. File a Task only when a card needs it (see Scope).
-- Multi-block (a creature blocking several attackers): CR 510.1d split decision, wider `PermanentData.blocking`, declaration support. File Task when a card needs it.
-- `first_strikers` reads the map directly and skips a first-strike orphan; only whether a first-strike damage step occurs differs. Drop.
-- `interchangeable.rs` keeps a local `is_blocked` closure beside `CombatState::is_blocked`; it predates the branch and runs mid-declaration, where a row can precede the mark. Drop (review 4 note).
-- Shared-mechanism precedent is Forge only; XMage and Phase unread. Drop (review 3 finding 2): no card on these routes, and managym's stricter 509.3a and one-attacker readings follow the rule text.
-- The verbs call `process_game_events` themselves; whether that is the right capture point inside a multi-step card effect waits for that card. Drop (review 3 note).
+- `DivisionParent::Trigger { chosen, divisions }` duplicates the placing trigger's announcement. Removing it changes the serialized `PendingChoice` for every division decision; merge at the next deliberate state schema break (about 40 lines).
+- Spell offers are stored in state while activation and trigger offers are derived. Same reason to wait.
+- The placing-trigger frame in `agent/continuation.rs` reports the end-of-clauses marker as `active_clause` while a trigger divides, where the state cursor is the divided clause. Correcting it changes the v11 observation for Gandalf, Spark Starter, a policy-input change nobody approved.
+- Notes, unreachable in the catalog: partner lookahead is one target deep, so a `together` clause with a minimum of three could dead-end on its third pick; spell availability skips the payable-prefix filter; a later required clause that empties after an earlier pick returns `Err` for spells and activations and leaves no pending choice.
 
-## Docs
+## Boundaries & security
 
-- `docs/engine.md` (`### Block triggers and effect-added blockers` and updated `TriggerCondition::Blocks` / `BecomesBlocked` listing under `## Cards as programs`)
-- `managym/README.md` (`### Combat declaration and damage rules`)
+- **Inline footprint ceilings** (`managym/src/flow/game.rs:1372-1384`): `TargetAnnouncement` holds the exact same `usize` + 3 `Vec` fields (80 bytes) as the 4 fields it replaces on `SpellTargeting`, `ActivatedTargeting`, and `PendingTrigger`. Zero growth to `Object`, `Permanent`, `GameState`, `TrackedState`, `Game`, or `DerivedCache`.
+- **Performance / Engine Budget** (`managym/perf/baseline.json`, 10% tolerance):
+  - `PendingChoice::ChooseTargets` retains `legal_targets: Vec<Target>` so `pending_choice_action_space` does not rescan spell targets.
+  - `activation_targets_available` passes a streaming `nth(min - 1).is_some()` consumer to `clause_candidates` (zero `Vec` allocation when `!clause.needs_partner()`), and `activation_clause_candidates` keeps the per-reduction-amount `BTreeMap<u8, bool>` cache.
+  - `bench_steps` and `bench_search` digests must match `managym/perf/baseline.json` (no unrequested change in offered actions or order).
+- **Security**: Pure internal rules-engine refactor inside `managym/src/flow/`; no auth, secrets, network, file I/O, or untrusted wire schema changes. `lf security-review` is not needed.
 
-## Done when
+## What goes
 
-- Every CR 509.3a–d condition fires with the rule's multiplicity and counterpart/player/target binding across completed declarations, effect-made blocks, creatures entering blocking (token and card, single and batched) and blockerless blocks made once blockers are declared.
-- Already-blocked attackers never re-fire generic becomes-blocked. Blocking creatures, orphans included, never re-fire generic blocks. Entering blocking never fires blocks/blocks-a-creature, and blockerless blocks never fire by-a-creature.
-- Observation, Scene and `experience` agree on effect-added blocks, and existing replay identities and conformance digests are unchanged.
+Deleted in the same change:
+- `managym/src/flow/game.rs`:
+  - Per-struct cursor/slot fields (`requirement_index`, `chosen`, `chosen_req_indices`, `target_divisions` on `SpellTargeting`; `chosen`, `target_req_indices`, `target_divisions`, `requirement` on `ActivatedTargeting`).
+  - Generic `<A = Box<ActivatedAbilityDefinition>>` parameter and `Borrow` bound on `ActivatedTargeting`.
+  - Duplicate slot methods: `SpellTargeting::{choose, clause_slots, clause_targets}`, `ActivatedTargeting::{choose, clause_indices, clause_slots, clause_targets}`.
+- `managym/src/flow/trigger.rs`:
+  - Per-struct cursor/slot fields (`targets`, `target_req_indices`, `target_divisions`, `requirement_index`) and `PendingTrigger::clause_targets`.
+- `managym/src/flow/play.rs`:
+  - Duplicate progression & division paths: `finish_spell_clause`, `advance_target_selection`, `remaining_legal_targets`, `with_activation_targets`, `pending_activated_target`, `take_activated_target`, `finish_activation_clause`, `next_activation_clause`.
+  - Moved to `targeting.rs`: `announcement_division_total`, `effective_clause_max`, `begin_division`, `advance_division`, `choose_division_amount`, `finish_division_parent`, `with_partners`, and spell/activation targeting entry points.
+- `managym/src/flow/triggers.rs`:
+  - Duplicate trigger targeting & division paths: `trigger_requirements`, `trigger_division_total`, `next_trigger_division`, `trigger_relations_admit`, the inline targeting `while` loop and post-loop division block in `flush_triggers`, and the duplicate target-decline logic in `decline_trigger_target`.
+  - Moved to `targeting.rs`: `can_add_clause_target`, `relation_admits`, `relations_admit`, `target_attached_to`, `target_last_known_controller`, `target_mana_value`, `choose_trigger_target`.
+- `managym/src/flow/action.rs`:
+  - Duplicate `ActionSpace` assembly for `PendingChoice::ActivatedTarget` and `PendingChoice::ChooseTargets` in `pending_choice_action_space`.
+
+Explicitly excluded (preserved untouched):
+- `managym/src/flow/retarget.rs` (changing an existing spell/ability or copy's target follows CR 115.7e whole-assignment rules).
+- Resolution legality checking in `managym/src/flow/resolution.rs`.
+- Legacy `PrintedCharacteristics.division: u8` / `PendingChoice::DivideAmongTargets` / `target_shares: Vec<u8>` (`rna.biogenic_upgrade`), which has its own offer contract (`"target_shares"` stage, asks even for 1 target) and serialized fields.
+- Public Python/PyO3 API (`scripts/public_api.py`), `protocol/*.schema.json`, and `managym/state/src/stack_object.rs` field layouts.
+
+## Passes
+
+- Pass 1 implemented the shared representation and progression in `5d38dce37a` (33 fewer production engine lines). The 42 authority tests and 10 targeted card and state tests passed. `uv run --no-sync python scripts/verify_plan.py run --base 19b81861ade09a7d5f620eded1c8067ae752bdd3` passed in 245.537s, including 2,411 card tests and 297 Python tests. The receipt records the implementation commit. Keep Gandalf’s v11 observation projection while pinning the v16 trigger cursor change in pass 2.
+
+- Pass 2 added v16 byte checks, target Commands, continuation and Scene checks, and cold replay in `41845aae29`. A constructed Fiery Annihilation covers division followed by an empty optional clause. Rolling Thunder, Diaochan, and Gandalf cover cold replay. The modal trigger fixture covers mode exclusion and APNAP placement after a drop. All 174 tests in `target_authority_tests` and `resolution_tests` passed.
+- Pass 3 finished local validation on `41845aae29`. `uv run --no-sync python scripts/verify_plan.py run --base 0bc7412cd4863e950a78a29b81abf555c352504c` passed in 216.434s with 2,411 card tests and 297 Python tests. `cargo fmt --all --check` and `cargo check --locked -p managym --features python` passed. The branch removes 33 production engine lines.
+- Review follow-up `17641ce587` requires a legal target pair before offering Burglar’s Plot. The new test failed before the fix and passed afterward with the existing exchange test and 48 target authority tests. `cargo fmt --all --check`, `cargo check --locked -p managym-cards`, and `uv run --no-sync python scripts/verify_plan.py run --base 2029fb15113c8726e69d6a3486d96301a07778bc` passed. The verifier took 250.925s with 2,412 card tests, 336 rules tests, 40 vector tests, three conformance tests, and 235 Python tests.
+- At PR validation, Engine Budget CI compares release performance and digests with `managym/perf/baseline.json`. The expected `bench_steps` digest is `3012881727928954212` and the expected seed 1 `bench_search` digest is `16887867001761502607`.

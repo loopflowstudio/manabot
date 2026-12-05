@@ -103,6 +103,10 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   the authored decks. Remove the worktree afterwards. Include the TLA pool
   human builds too: in MTG-320, 138 authored and Azula games matched while 33
   of 120 pool games exposed a regression (Kyoshi Battle Fan's token attach).
+  When only `state_digest()` differs, no Python call dumps the canonical
+  state; name the decision by `semantic_decision_frame_json()` offer labels
+  (divided amounts are kind 8 `Assign N to … (k remaining)` offers). A cold
+  `from_replay_json` restore drops `recent_events`; compare the rest.
   When games diverge, replay one to the first differing decision on both
   engines and diff the parsed `toJSON()`; permanents' `attached_to`, `power`
   and the cast action's `focus` names locate the card.

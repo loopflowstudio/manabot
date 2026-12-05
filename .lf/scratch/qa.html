@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-652 QA: block triggers when effects add blockers</title>
+<title>MTG-730 QA: one target announcement for spells and abilities</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,73 +848,75 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-652 QA: block triggers when effects add blockers</h1>
+<h1>MTG-730 QA: one target announcement for spells and abilities</h1>
 
-<p>Who this is for: whoever authors the first card that makes a creature block, puts a creature onto the battlefield
-blocking, or makes an attacker "become blocked" — and every runner (training, search, Academy) that must see no change
-in ordinary declared combat. No printed card reaches the new verbs yet, so QA drove them with the printed block-trigger
-cards already in the catalog (Wall of Tears, Tetsuko Umezawa, Pursuer, Dorothea, Vengeful Victim), and checked declared
-combat through the real Python engine against the merge-base build. Nothing broke; no code was changed.</p>
+<p>This change affects every runner that plays games: training, search and Academy. It should change nothing they can
+see. QA played seeded random games through the real Python engine on release wheels of the branch
+(<code data-no-check>7311ed924d</code>) and of its merge base (<code data-no-check>0f43790005</code>), using decks built
+around multi-target, divided, modal and opponent-facing cards. It also ran a debug wheel with every
+<code>debug_assert!</code> active. Nothing broke and no code changed. The only difference from the base is the pinned
+trigger-division cursor (plan item 3).</p>
 
-<h2>1. Printed cards on every route (debug build, HEAD <code data-no-check>d7ca40a42a</code>)</h2>
-<p>A temporary <code>tests/rules/</code> driver (deleted afterwards) put the real cards on the battlefield, attacked,
-then either declared the block through the normal offer or declined it and called the verb a future card would call.
-Board columns are what <code>Observation::for_player</code> reports to the defending seat.</p>
-<pre>[wall/declared after block]    stack=1 board=["179 blocking=Some(178)", "178 attacking blocked"]
-[wall/declared]                Hill Giant zone = Hand
-[wall/effect after block]      pending=1 board=["179 blocking=Some(178)", "178 attacking blocked"]
-[wall/effect]                  Hill Giant zone = Hand
-[wall/blockerless after block] pending=0 board=["178 attacking blocked"]
-[wall/blockerless]             Hill Giant zone = Battlefield</pre>
-<p>Wall of Tears' "blocks a creature" fires on the effect-made block exactly as on a declared one and bounces the
-right attacker at end of combat. A blockerless block fires nothing and bounces nothing (CR 509.3b needs a blocker).</p>
-<pre>[tetsuko/declared end of combat]       life=[20, 19]
-[tetsuko/effect end of combat]         life=[20, 19]
-[tetsuko/token-entering after block]   board=["181 blocking=Some(178)", "178 attacking blocked"]
-[tetsuko/token-entering end of combat] life=[20, 20]
-[tetsuko/blockerless end of combat]    life=[20, 20]</pre>
-<p>Tetsuko's generic "blocks" trigger hits the Elves' controller for a declared or effect-made block, not for a 1/1
-Soldier token put onto the battlefield blocking (CR 509.3a excludes entering blocking), though the token still shows as
-blocking. A blocked attacker with no blocker deals no damage to the defender.</p>
-<pre>[dorothea/declared]   Dorothea zone = Graveyard
-[dorothea/effect]     Dorothea zone = Graveyard
-[dorothea/second]     declared blocking Hill Giant; make_creature_block(Dorothea, Gray Ogre) = false</pre>
-<p>Dorothea's "attacks or blocks" sacrifice fires on an effect-made block. Asking a creature already blocking a live
-attacker to block a second is refused, as the plan's one-attacker model says.</p>
-<p>One thing a card author will notice: after a verb, the trigger sits in <code>pending_triggers</code> and reaches the
-stack at the next priority (stack=0, pending=1 above), while a declared block's trigger is already on the stack when
-the next decision appears. Both resolve before damage; this matches the plan.</p>
-
-<h2>2. Declared combat is unchanged: 1,000 seeded games, both engines</h2>
-<p>Release extensions for HEAD and the merge-base <code data-no-check>7bd946a171</code> were unpacked side by side and the same
-script ran under each (<code>PYTHONPATH</code> switch, <code>managym.__file__</code> printed). Each game steps a seeded random
-legal action and hashes <code>obs.toJSON()</code> at every decision.</p>
-<pre>suite                    games decisions  decisions with a blocker  errors  digest (base = head)
-elemental-world-v2         200    40,969     1,003                  0       fbfe74f865b7cd69
-ur-lessons-vs-gw-allies    200    43,678       778                  0       ce0041ec5fe43dbd
-Hill Giant v Wall of Tears 200    30,178     4,901                  0       f735be0ff68b79af
-Tetsuko v Llanowar Elves   200    39,624     2,279                  0       69d2bfa5fb1641e8
-Hill Giant v Dorothea      200    12,924         0                  0       dc3ad0fa5c70bca8</pre>
-<p>Every offer, tap, event and blocker link the policy and Academy read is byte-identical, including 8,961 decisions with
-a declared blocker on the board. (Dorothea never got cast in the random Plains/Swamp deck; section 1 covers her.)</p>
-
-<h2>Housekeeping</h2>
-<p>The checkout's <code>managym/_managym.cpython-313-darwin.so</code> predated the compress commits; it was replaced
-atomically with the HEAD release build. The QA route is now in <code>.lf/qa/engine.md</code>.</p>
-
-<h2>Where it stands</h2>
+<h2>1. Seeded parity against the merge base (release wheels)</h2>
+<p>There were 420 games per engine, all seeds the same:</p>
 <ul>
-  <li>The directed rules tests cover all four CR 509.3 trigger forms. Wall of Tears and Tetsuko verify the two
-  blocker-side forms with printed cards, and Dorothea verifies the compound "attacks or blocks" trigger.</li>
-  <li>Declared combat observations matched across 1,000 seeded games against the QA base.</li>
-  <li><b>Not reached:</b> Academy in a browser. No card offers these routes there, and the parity digests cover the
-  observation fields Academy renders. A nontoken card entering blocking has no public verb; it was covered by the
-  branch's directed tests, not here.</li>
-  <li><b>Still open (not bugs):</b> the three headless ship-review choices in the plan — one live attacker per blocker,
-  <code>MATCH_STATE_HASH_VERSION = 42</code>, no pre-declaration blocks.</li>
+  <li>60 showcase games: two decks of 5 of each basic plus 3 copies of 10 sampled from Rolling Thunder, Fiery
+  Annihilation, Diaochan, Gandalf Spark Starter, two Chandras, Gandalf Goblins' Bane, Gray Ogre, Llanowar Elves, Hill
+  Giant and Wall of Tears.</li>
+  <li>320 games with random catalog decks: 12 eligible cards × 3 per seat.</li>
+  <li>40 authored games: <code>elemental-world-v2</code> and <code>ur-lessons-vs-gw-allies</code>.</li>
+</ul>
+<p>Each decision hashed <code>obs.toJSON()</code> and <code>env.state_digest()</code>. Actions came from
+<code>random.Random(seed)</code>.</p>
+<pre>games 420   decisions 83,983   ChooseTarget decisions 4,607 (head) = 4,607 (base)
+games reaching a target decision 388   errors 0 on either engine
+games whose hash differs 20 (all showcase, identical decision counts)</pre>
+<p>All 20 games were traced again decision by decision (5,460 decisions):</p>
+<pre>observation (toJSON) differences   0
+state_digest differences          25 — every one a "Assign 1 to … (2 remaining)" division
+                                      right after ChooseTarget, stack empty (trigger still placing)
+other division decisions          68 — byte-identical (Rolling Thunder / Fiery Annihilation spell divisions)</pre>
+<p>Every differing decision splits a total of 3 while a trigger is being placed. That is Gandalf, Spark Starter's
+trigger, whose <code>PendingTrigger</code> cursor now serializes as the divided clause. The plan accepted that digest
+change, and <code>target_authority_tests</code> pins it. Players, policies and Academy see the same offers in the same
+order at every decision.</p>
+
+<h2>2. Debug invariants under random play</h2>
+<p>The branch's debug wheel (<code>maturin build</code> without <code>--release</code>; 76 assertion strings in the
+<code>.so</code>) played 200 games, with 2,548 target decisions and 42,382 decisions in all. No game panicked, so the
+<code>count &gt;= min</code> assertion never fired. The assertion covers a clause that runs out of candidates after a
+selection. The 160 games that used the same seeds as the release run produced identical hashes. The 40 authored games
+used different seeds in this run because the list was shorter, so they are not compared.</p>
+
+<h2>3. Commands at target decisions</h2>
+<p>At 12 ChooseTarget decisions, including multi-target sequences and one that offered Decline, the check sent a
+stale-revision Command and an absent offer id at the current revision before sending a legal one:</p>
+<pre>stale  → AgentError "stale_revision: expected revision 37, authority at 38"   state + frame intact 12/12
+absent → AgentError "offer 99999 is absent from the current frame"             state + frame intact 12/12
+legal  → accepted; chosen targets leave the next offer; Decline appears once the minimum is met</pre>
+
+<h2>4. Interrupt and resume mid-announcement</h2>
+<p>At every ChooseTarget and division decision in 30 showcase games (958 decisions × 2 paths), the check took a
+snapshot. It restored the snapshot exactly and cold through <code>to_replay_json</code> →
+<code>from_replay_json</code>. Then it compared the digest and observation and stepped the same action on the restored
+game and on a clone.</p>
+<pre>exact restore  958/958 identical
+cold replay    958/958 identical state digests before and after the next step;
+               observation differs only in recent_events (same on the base engine — replays don't carry viewer event history)</pre>
+
+<h2>Not reached</h2>
+<ul>
+  <li>Burglar's Plot is a test fixture and not in the eligible catalog, so random play cannot reach it.
+  <code>hob::burglars_plot_requires_a_shared_card_type_to_cast</code> covers it.</li>
+  <li>Opponent-chosen activation targets (<code>opponent_chooses</code>) were not hit deliberately. They are covered by
+  the directed fixtures in <code>target_authority_tests</code>. The random catalog decks may have reached them, and no
+  differences or errors appeared.</li>
+  <li>Academy in a browser was not opened. Observations and semantic frames are byte-identical, so the table renders
+  the same input.</li>
+  <li>Engine Budget digests (<code>bench_steps</code>, <code>bench_search</code>) are left to CI, as the plan says.</li>
 </ul>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-652"},"directory":"/Users/jack/src/manabot.mtg-652-emit-block-triggers","base":"origin/main","head":"f540a5e977","path":".lf/scratch/qa.html","build_id":"4193bf86a779abd1","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-730"},"directory":"/Users/jack/src/manabot.mtg-730-use-one-target","base":"0f43790005e81cdb842220b99c3eb52a53315fb1","head":"7311ed924d","path":".lf/scratch/qa.html","build_id":"4e3c600bd7ebc276","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
