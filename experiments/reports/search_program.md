@@ -28,10 +28,11 @@ the raw-vs-raw decision time as the intercept. Keep worker count, placement
 class, native search threads, backend, precision, and layout fixed from
 calibration through confirmation. Freeze the
 closest measured budget for each arm before confirming on fresh deals
-208–271. Each deal crosses both decks with both seats. Each deployment also
-seats raw against the versioned trophy heuristic as a strength anchor. Deals
-272–435 are reserved for future challengers designed with access to this
-leaderboard.
+208–271. Each deal crosses both decks with both seats. Every standard ladder
+candidate, including raw, faces both raw and native-v4 on the same panel.
+Report the two win rates on their shared complete four-leg deals. Raw-opponent
+timings alone set the latency budget. Deals 272–435 are reserved for future
+challengers designed with access to this leaderboard.
 
 MTG-739 also uses screen deals 200–203 for calibration and has declared a
 conditional confirmation on 240–271 or 240–263. On December 5 at 16:29 UTC,
@@ -74,8 +75,10 @@ guesses, not G4 calibration evidence.
 On December 5, both one-deal G4 probe declarations passed offline Etude
 discovery. The w64 probe seats raw, flat-32 and tree-128 on deal 41092. The
 w384l8 probe seats raw, flat-20 and tree-128 on deal 41104, where L4 flat-20
-missed its deadline. The Etude launcher was unreachable, so these probes
-were not submitted and the current study commitment could not be refreshed.
+missed its deadline. Each probe declares six matches, one per candidate
+against each anchor. The Etude launcher still times out before returning
+status, so the study commitment could not be refreshed and neither probe
+has been submitted.
 
 ## L4 run history
 

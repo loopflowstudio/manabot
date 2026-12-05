@@ -133,6 +133,7 @@ class DecisionContext:
 
 type Chooser = Callable[[DecisionContext, SearchArm], SearchChoice]
 RAW = SearchArm(algorithm="raw")
+STANDARD_ANCHORS = (RAW, None)  # None seats the versioned native trophy heuristic.
 
 
 def raw_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
@@ -604,12 +605,13 @@ def search_eval_jobs(
     play: Callable[[Match[SearchDeal]], Result],
     arms: Sequence[SearchArm],
     panel: Literal["screen", "confirm"],
-    opponent: SearchArm | None = RAW,
+    opponents: Sequence[SearchArm | None] = STANDARD_ANCHORS,
     pass_id: str = "initial",
     positions: Sequence[int] | None = None,
     max_hours: float = 1,
     max_usd: Decimal | None = None,
 ) -> list[EvalJob]:
+    """Seat each arm against both standard anchors unless opponents are specified."""
     default = SCREEN if panel == "screen" else CONFIRM
     eligible = SCREEN if panel == "screen" else range(CONFIRM.start, RESERVE.stop)
     positions = tuple(default if positions is None else positions)
@@ -627,9 +629,15 @@ def search_eval_jobs(
             config=arm.model_dump(mode="json"),
         )
 
-    rival = (
-        trophy_heuristic(HEURISTIC_VERSION) if opponent is None else player(opponent)
-    )
+    rivals = [
+        (
+            opponent,
+            trophy_heuristic(HEURISTIC_VERSION)
+            if opponent is None
+            else player(opponent),
+        )
+        for opponent in opponents
+    ]
     execution = {
         "device": deployment.device,
         "workers": deployment.workers,
@@ -678,6 +686,7 @@ def search_eval_jobs(
             max_attempts=1,
         )
         for arm in arms
+        for opponent, rival in rivals
     ]
 
 
@@ -769,7 +778,7 @@ class SearchRun:
     name: str
     pass_id: str
     candidate: SearchArm
-    opponent: SearchArm | None
+    opponent: SearchArm | Code
     checkpoint: CheckpointRef
     environment: Environment
     deals: tuple[DealResult, ...]
@@ -1030,7 +1039,7 @@ def search_results(
         SearchArm.model_validate(candidate.config),
         SearchArm.model_validate(opponent.config)
         if isinstance(opponent, CheckpointPlayer)
-        else None,
+        else opponent,
         candidate.checkpoint,
         environment,
         tuple(results),

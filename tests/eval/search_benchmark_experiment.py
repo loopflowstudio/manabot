@@ -12,6 +12,7 @@ from experiments.eval_throughput import checkpoint_ref
 from experiments.search_ladder import smoke_pairing
 from manabot.eval.search_benchmark import (
     BUILT_IN_CHOOSERS,
+    RAW,
     DecisionContext,
     SearchArm,
     SearchChoice,
@@ -48,5 +49,6 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         play=canonical_play,
         arms=(SearchArm(algorithm="custom", budget=2, params={"depth": 1}),),
         panel="screen",
+        opponents=(RAW,),
         positions=(192, 193),
     )

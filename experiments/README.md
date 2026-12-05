@@ -58,7 +58,7 @@ has not been run, so typing the command again launches what is new.
 | [batched_baseline](batched_baseline.py) | one GPU recipe ([size and batching study](reports/longer-learning-017.md)) | `batched_baseline` | — | self-play performance and learning curves |
 | [belief](belief.py) | a job that starts from another run | `policy`, then `sampler` from its final checkpoint once state shows it finished ([guide](../docs/training.md#a-recipe-that-starts-from-another-run)) | — | self-play curves and sampler metrics |
 | [deck_belief](deck_belief.py) | closed-decklist deck-completion arms on TLA trophy pools | `uniform`, `trajectory`, `mix` (scratch encoder) and `uniform-frozen` (frozen w64 encoder), three seeds each on local CPU | [report](reports/deck_belief.md) | — |
-| [search_ladder](search_ladder.py) | matched-wall-time search evaluation and compute-scaling curves ([guide](../docs/evaluation.md#search-evaluation)) | — | calibrated open-deck TLA trophy deals (`raw`, `flat_mirror`, `mirror_tree`, heuristic anchor) across pinned deployments | [leaderboard](reports/search_program.md) |
+| [search_ladder](search_ladder.py) | matched-wall-time search evaluation and compute-scaling curves ([guide](../docs/evaluation.md#search-evaluation)) | — | calibrated open-deck TLA trophy deals against raw and native-v4 across pinned deployments | [leaderboard](reports/search_program.md) |
 
 [`llm_claude`](llm_claude.py) and [`llm_qwen`](llm_qwen.py) are eval-only files,
 a language model against a frozen checkpoint over the Elemental decks; they are
@@ -151,16 +151,17 @@ uv run --with 'etude-sdk[eval,s3]==0.5.3' --extra evaluation python -m experimen
   latency, skip, depth, and calibration diagnostics offline.
 - Calibration runs on screen deals `192..207` (16 deals) under the same worker
   count, native search threads, device, precision, and placement class used for confirmation on deals
-  `208..271` (64 deals; reserve `272..435`). Budgets freeze before confirmation,
-  and `raw` vs `trophy_heuristic` anchors each deployment on the same confirm
-  deals.
+  `208..271` (64 deals; reserve `272..435`). Budgets freeze before confirmation.
+  Each candidate defaults to playing both raw and native-v4 on the same deals,
+  including the raw baseline. Only raw-opponent timings calibrate budgets.
 - `MANABOT_SEARCH_STAGE` selects the stage JSON for Etude. Specify
   `max_hours_per_job` and `max_usd_per_job` when quoting a paid provider, and
   keep the stage's `search_execution.placement` equal to that Etude target. Use
   `calibrate` to propose the next budget from an exact 16-deal screen. A probe
   uses `"deals": 1` and a distinct pass ID.
-- `summarize --run <held-run>` reads the stored schedule, reports any missing or
-  incomplete deals with their reasons, and renders the paired whole-deal
+- `summarize --run <held-launch>` reads the stored schedule, reports any missing or
+  incomplete deals with their reasons, and shows both anchor win rates on deals
+  that completed against both. It also renders the paired whole-deal
   bootstrap leaderboard tables (95% CIs, target compliance, and in-duel latency
   ratios) tracked in [`reports/search_program.md`](reports/search_program.md).
 

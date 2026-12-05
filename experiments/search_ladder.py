@@ -21,7 +21,7 @@ from typing import Literal
 
 from etude.checkpoints import CheckpointRef
 from etude.errors import EtudeError, LauncherError
-from etude.eval.records import Match, TournamentRun
+from etude.eval.records import Code, Match, TournamentRun
 from etude.eval.result import Result
 from etude.jobs import EvalJob, ExperimentState
 from etude.records import ArtifactRef
@@ -37,6 +37,7 @@ from manabot.eval.search_benchmark import (
     HISTORICAL_TIMING,
     RAW,
     SCREEN,
+    STANDARD_ANCHORS,
     BudgetTiming,
     DealResult,
     DecisionContext,
@@ -111,8 +112,12 @@ TREE = SearchArm(algorithm="mirror_tree", budget=128)
 class Comparison(StrictModel):
     name: str = Field(pattern=r"^[a-z0-9-]+$")
     candidate: SearchArm
-    opponent: SearchArm | None = RAW  # Null seats the versioned trophy heuristic.
+    opponent: SearchArm | Literal["anchors"] | None = "anchors"
     target_seconds: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+
+    @property
+    def opponents(self) -> tuple[SearchArm | None, ...]:
+        return STANDARD_ANCHORS if self.opponent == "anchors" else (self.opponent,)
 
 
 class Stage(StrictModel):
@@ -168,7 +173,8 @@ def jobs_for(stage: Stage) -> list[EvalJob]:
         raise ValueError("comparison names must be distinct in a stage")
     if (
         stage.max_usd_per_job is not None
-        and stage.max_usd_per_job * len(stage.comparisons) > 20
+        and stage.max_usd_per_job * sum(len(c.opponents) for c in stage.comparisons)
+        > 20
     ):
         raise ValueError("stage exceeds the USD 20 study cap")
     environment = search_environment(extra_sources=(Path(__file__),))
@@ -181,7 +187,7 @@ def jobs_for(stage: Stage) -> list[EvalJob]:
             play=canonical_play,
             arms=(comparison.candidate,),
             panel=stage.panel,
-            opponent=comparison.opponent,
+            opponents=comparison.opponents,
             pass_id=f"{stage.pass_id}-{comparison.name}",
             positions=positions,
             max_hours=stage.max_hours_per_job,
@@ -358,20 +364,19 @@ def held_comparisons(
     missing = []
     for comparison in stage.comparisons:
         pass_id = f"{stage.pass_id}-{comparison.name}"
-        name = search_tournament_name(
-            stage.deployment,
-            stage.panel,
-            pass_id,
-            comparison.candidate,
-            comparison.opponent,
-        )
-        record = by_name.pop(name, None)
-        if record is None:
-            missing.append(comparison.name)
-        else:
-            comparisons.append(
-                MeasuredComparison(comparison.name, record, comparison.target_seconds)
+        for opponent in comparison.opponents:
+            name = search_tournament_name(
+                stage.deployment, stage.panel, pass_id, comparison.candidate, opponent
             )
+            label = comparison.name
+            if comparison.opponent == "anchors" and opponent is None:
+                label += " / heuristic"
+            if (record := by_name.pop(name, None)) is None:
+                missing.append(label)
+            else:
+                comparisons.append(
+                    MeasuredComparison(label, record, comparison.target_seconds)
+                )
     # Labels must never hide a held schedule.
     comparisons.extend(
         MeasuredComparison(record.name, record) for record in by_name.values()
@@ -484,6 +489,36 @@ def diagnostics(
     ]
 
 
+def score_text(deals: Sequence[DealResult]) -> str:
+    interval = score_interval(deals)
+    if interval is None:
+        return "—"
+    return f"{interval.mean:.1%} [{interval.lower:.1%}, {interval.upper:.1%}]"
+
+
+def opponent_label(opponent: SearchArm | Code) -> str:
+    if isinstance(opponent, SearchArm):
+        return opponent.algorithm
+    return str(opponent.config.get("version", opponent.name))
+
+
+def anchor_scores(raw: MeasuredComparison, heuristic: MeasuredComparison) -> str:
+    raw_deals = {deal.key: deal for deal in raw.run.deals}
+    heuristic_deals = {deal.key: deal for deal in heuristic.run.deals}
+    shared = raw_deals.keys() & heuristic_deals.keys()
+    complete = {
+        key
+        for key in shared
+        if raw_deals[key].score is not None and heuristic_deals[key].score is not None
+    }
+    raw_score = score_text([raw_deals[key] for key in complete])
+    heuristic_score = score_text([heuristic_deals[key] for key in complete])
+    return (
+        f"| {raw.label} | {opponent_label(heuristic.run.opponent)} | "
+        f"{len(complete)}/{len(shared)} | {raw_score} | {heuristic_score} |"
+    )
+
+
 def render_results(
     title: str,
     comparisons: Sequence[MeasuredComparison],
@@ -509,7 +544,7 @@ def render_results(
         deals = run.deals
         complete = [deal for deal in deals if deal.score is not None]
         target = comparison.target
-        rival = run.opponent.algorithm if run.opponent else "trophy heuristic"
+        rival = opponent_label(run.opponent)
         first = f"{run.candidate.algorithm} vs {rival} ({comparison.label})"
         counts = f"{len(complete)}/{len(deals)}"
         if len(complete) < len(CONFIRM):
@@ -519,8 +554,7 @@ def render_results(
             "—" if target is None else f"{target:.2f}",
             str(run.candidate.budget or "—"),
         ]
-        interval = score_interval(complete)
-        if interval is None:
+        if not complete:
             cells.extend(["—", "—", counts, "—", direct_delta(deals), "—", "—"])
         else:
             fingerprint = run.timing_fingerprint
@@ -540,7 +574,7 @@ def render_results(
                 compliance = "yes" if timing.meets(target) else "missed"
             opponent_timing = "—"
             ratio = "—"
-            if timing and run.opponent is not None and run.opponent.algorithm != "raw":
+            if timing and isinstance(run.opponent, SearchArm) and run.opponent != RAW:
                 other = Timing.measure(
                     [time for deal in complete for time in deal.times[1]]
                 )
@@ -555,7 +589,7 @@ def render_results(
                     else "—",
                     compliance,
                     counts,
-                    f"{interval.mean:.1%} [{interval.lower:.1%}, {interval.upper:.1%}]",
+                    score_text(complete),
                     direct_delta(deals),
                     opponent_timing,
                     ratio,
@@ -586,13 +620,31 @@ def render_results(
                 "Observed job hours sum the first-start to last-delivery windows per supplying run. They exclude gaps between retries, provisioning, and teardown.",
             ]
         )
+    anchors = []
     paired = []
     for i, high in enumerate(comparisons):
         for low in comparisons[:i]:
             if (
-                high.run.opponent != low.run.opponent
-                or high.run.checkpoint != low.run.checkpoint
+                high.run.checkpoint != low.run.checkpoint
                 or high.run.environment.identity != low.run.environment.identity
+            ):
+                continue
+            if (
+                high.run.pass_id == low.run.pass_id
+                and high.run.candidate == low.run.candidate
+            ):
+                raw, heuristic = (
+                    (high, low) if high.run.opponent == RAW else (low, high)
+                )
+                opponent = heuristic.run.opponent
+                if (
+                    raw.run.opponent == RAW
+                    and isinstance(opponent, Code)
+                    and opponent.name == "heuristic"
+                ):
+                    anchors.append(anchor_scores(raw, heuristic))
+            if (
+                high.run.opponent != low.run.opponent
                 or not high.run.timing_fingerprint
                 or high.run.timing_fingerprint != low.run.timing_fingerprint
             ):
@@ -604,6 +656,15 @@ def render_results(
             paired.append(
                 f"| {high.label} − {low.label} | {paired_delta(high.run.deals, low.run.deals)}{label} |"
             )
+    if anchors:
+        lines.extend(
+            [
+                "",
+                "| Candidate | Heuristic | Complete / shared deals | vs raw (95% CI) | vs heuristic (95% CI) |",
+                "| --- | --- | ---: | --- | --- |",
+                *anchors,
+            ]
+        )
     if paired:
         lines.extend(
             [
@@ -660,7 +721,9 @@ def calibrate(
         measurements, _ = held_comparisons(listing, experiment, run, stage, retries)
         for row in measurements:
             record = row.run
-            raw = (record.candidate, record.opponent) == (RAW, RAW)
+            if record.opponent != RAW:
+                continue
+            raw = record.candidate == RAW
             if (
                 not raw
                 and row.label != comparison
@@ -697,7 +760,7 @@ def calibrate(
                     raw_seconds = timing.mean
                 continue
             arm = record.candidate
-            settings = (arm.algorithm, arm.params, record.opponent)
+            settings = (arm.algorithm, arm.params)
             if original is None:
                 original = settings
             if settings != original or arm.budget is None:
@@ -791,6 +854,7 @@ def smoke(deals: int) -> str:
                 play=play,
                 arms=arms,
                 panel="screen",
+                opponents=(RAW,),
                 positions=SCREEN[:deals],
                 pass_id="smoke",
             )

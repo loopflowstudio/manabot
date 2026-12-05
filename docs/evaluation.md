@@ -808,7 +808,10 @@ configs—no live objects or dynamic plugin installation). A skipped root (such
 as `confidence-skip` above) sets `skipped=True` and returns without drawing
 worlds. The reason is for diagnosis, not how the skip rate is counted. Seat
 `RAW` alongside the candidate to measure the raw-vs-raw intercept on the same
-16 positions.
+16 positions. The default opponents are raw from the same checkpoint and
+the native-v4 heuristic, each on those same 16 deals. Calibration uses only
+the raw opponent. The heuristic matchup measures strength on the same panel
+without changing the latency ruler.
 
 ### Running the ladder CLI
 
@@ -837,19 +840,25 @@ Etude reads the initial w64 screen by default. Set `MANABOT_SEARCH_STAGE`
 to a JSON file selecting `deployment`, `panel`, `pass_id`, `workers`, and
 `comparisons`. Set `search_execution` to the Etude on-demand or pool and
 native thread count, for example `{"placement": "colab-g4-s8", "threads": 1}`
-(the ladder default). Each comparison has a `name`, a `candidate` search arm, an
-`opponent` (default raw, `null` for the trophy heuristic), and optional
-`target_seconds`. Use `positions` for explicit deal indices, or `deals` to
+(the ladder default). Each comparison has a `name`, a `candidate` search arm,
+and optional `target_seconds`. By default (`"opponent": "anchors"`), it
+schedules raw and native-v4 opponents on the same deals. An explicit
+`opponent` search arm seats one opponent for a direct duel or timing-only
+probe. Use `"opponent": null` to seat only native-v4.
+Use `positions` for explicit deal indices, or `deals` to
 take a prefix of the panel. A one-deal probe uses its own `pass_id` and
 `"deals": 1`. Use `"panel": "confirm"` with explicit reserve indices to
-schedule a fresh promotion panel.
+schedule a fresh promotion panel. Quote both jobs per default comparison
+when sizing a stage.
 
 `summarize` reads the stored tournament and its deliveries. Give it an
-individual tournament run or a grouped launch ID, and use `--experiment`
-for a chooser in another experiment. A stage file supplies display labels
+grouped launch ID to read both anchors, or an individual tournament run to
+inspect one matchup. Use `--experiment` for a chooser in another experiment.
+A stage file supplies display labels
 and calibration targets. It cannot replace the recorded match keys,
 checkpoint, or environment. The current checkout need not match the worker's
-scoring revision.
+scoring revision. For historical raw-only stages, omit `--stage` to read only
+what was held.
 
 ```bash
 uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' \
@@ -912,15 +921,17 @@ and the execution actually reported by the worker.
   seed and world draw. The ladder checkpoints use the first 64 native offers
   at the root and at every simulated ply. Live Commands keep the native offer
   IDs. Search work records how many root and simulated decisions hit that cap.
-- **Built-in choosers and strength anchor.** `BUILT_IN_CHOOSERS` provides
+- **Built-in choosers and strength anchors.** `BUILT_IN_CHOOSERS` provides
   `raw` (samples the base policy prior), `flat_mirror` (extracted incumbent
   from `flat_choice`: 1% root probability gate, skip choice, shared world
   prefix, signed outcomes, and mirror update), and `mirror_tree`
   ([`manabot/sim/search/mirror_tree.py`](../manabot/sim/search/mirror_tree.py),
   which expands every root sibling per world even past its nominal Command
-  budget). Every deployment also scores `raw` against the versioned native
-  `trophy_heuristic` on the same confirmation deals so search gains sit beside
-  an external strength anchor.
+  budget). The standard ladder seats each candidate, including `raw`,
+  against both raw and native-v4. The anchor table reports win rates (draws
+  count as half a win) and 95% intervals on the intersection of complete
+  four-leg deals against the two opponents. Individual matchup rows retain
+  all their completed deals, including any without a counterpart.
 - **Clock and execution parity.** Per-decision latency starts before root
   preparation and ends when the chooser returns a legal action index; it
   includes skips, world generation, and synchronous leaf inference, while

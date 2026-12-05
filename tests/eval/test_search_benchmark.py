@@ -10,7 +10,7 @@ from time import perf_counter
 
 from etude.controller.declarations import asked, read_experiment
 from etude.errors import EtudeError
-from etude.eval.records import Environment, TournamentRun
+from etude.eval.records import CheckpointPlayer, Code, Environment, TournamentRun
 from etude.eval.result import Result
 from etude.jobs import ExperimentState
 from etude.records import RunRecord
@@ -347,7 +347,7 @@ def test_colab_screen_declares_cuda_with_pinned_precision(
     discovered = read_experiment(Path(search_ladder.__file__)).eval
     assert discovered is not None
     jobs = asked(discovered, ExperimentState(experiment=search_ladder.EXPERIMENT))
-    assert len(jobs) == len(stage.comparisons)
+    assert len(jobs) == 2 * len(stage.comparisons)
     for job in jobs:
         assert job.workers == 1
         assert "mlx" not in job.extras
@@ -367,6 +367,64 @@ def test_colab_screen_declares_cuda_with_pinned_precision(
             "placement": "colab-g4-s8",
             "threads": 1,
         }
+    for raw, heuristic in zip(jobs[::2], jobs[1::2], strict=True):
+        raw_seatings = raw.tournament.seatings
+        heuristic_seatings = heuristic.tournament.seatings
+        assert [s.config for s in raw_seatings] == [
+            s.config for s in heuristic_seatings
+        ]
+        for control, anchor in zip(raw_seatings, heuristic_seatings, strict=True):
+            assert control.players[0] == anchor.players[0]
+            assert isinstance(control.players[1], CheckpointPlayer)
+            assert (
+                search.SearchArm.model_validate(control.players[1].config) == search.RAW
+            )
+            assert isinstance(anchor.players[1], Code)
+            assert anchor.players[1].config["version"] == "native-v4"
+
+
+def test_stage_cap_counts_both_anchors() -> None:
+    stage = search_ladder.Stage.model_validate(
+        {
+            "max_usd_per_job": "10.01",
+            "comparisons": [
+                {
+                    "name": "flat",
+                    "candidate": {"algorithm": "flat_mirror", "budget": 32},
+                }
+            ],
+        }
+    )
+    with pytest.raises(ValueError, match="USD 20 study cap"):
+        search_ladder.jobs_for(stage)
+
+
+def test_search_deal_replays_both_anchor_seatings(checkpoint: Path) -> None:
+    from experiments.eval_throughput import checkpoint_ref
+
+    deployment = search.SearchDeployment(
+        "fixture", checkpoint_ref(checkpoint, "fixture"), "float32", "cpu"
+    )
+    jobs = search.search_eval_jobs(
+        deployment=deployment,
+        environment=Environment(name="fixture", files="0" * 64),
+        play=search_benchmark_experiment.play,
+        arms=(search.SearchArm(algorithm="custom", budget=2, params={"depth": 1}),),
+        panel="screen",
+        positions=(192,),
+    )
+    for job, reason in zip(jobs, ("raw", "heuristic"), strict=True):
+        (match,) = job.tournament.seatings[0].matches()
+        result = job.play(match)
+        assert len(result.blobs) == 4
+        assert {
+            (row["game"], row["deal"]) for row in result.tables["plays"] if row["valid"]
+        } == {(leg, 41092) for leg in range(4)}
+        assert {
+            row["reason"]
+            for row in result.tables["search_decisions"]
+            if row["seat"] == 1
+        } == {reason}
 
 
 @pytest.mark.parametrize(
@@ -404,7 +462,7 @@ def measured(
     deals: tuple[search.DealResult, ...],
     *,
     candidate: search.SearchArm = search_ladder.FLAT,
-    opponent: search.SearchArm | None = search.RAW,
+    opponent: search.SearchArm = search.RAW,
     target: float | None = None,
 ) -> search_ladder.MeasuredComparison:
     return search_ladder.MeasuredComparison(
@@ -497,6 +555,7 @@ def stored_result(
     execution=None,
     reason: str = "delegated",
     skipped: bool | None = None,
+    wins: int | None = None,
 ) -> Result:
     from hashlib import sha256
 
@@ -508,7 +567,7 @@ def stored_result(
                 {
                     "seat": 0,
                     "game": leg,
-                    "score": 0.5,
+                    "score": 0.5 if wins is None else float(leg < wins),
                     "valid": True,
                     "replay_sha256": sha256(blob).hexdigest(),
                 }
@@ -556,28 +615,33 @@ def test_calibrate_cli_reads_raw_and_custom_members_with_one_pass_id(
             panel="screen",
             pass_id="initial-top2",
         ),
-        (0.02, 0.49),
+        (0.02, 0.03, 0.49, 0.55),
         strict=True,
     ):
         with evaluating(
             job.tournament, experiment="test", directory=root, run=job.tournament.name
         ) as run:
+            heuristic = isinstance(run.matches[0].players[1], Code)
             for match in run.matches:
+                first = match.config["seed"] == 41092
+                if seconds == 0.55 and first:
+                    continue
                 run.store(
                     match,
                     stored_result(
-                        seconds, execution={"placement": "local", "threads": 1}
+                        seconds,
+                        execution={"placement": "local", "threads": 1},
+                        wins=1 if heuristic else 4 if first else 3,
                     ),
                 )
-    raw, candidate = sorted(
-        path.name for path in (root / "test").iterdir() if path.is_dir()
-    )
+    members = sorted(path.name for path in (root / "test").iterdir() if path.is_dir())
+    raw = next(member for member in members if member.endswith("-raw-vs-raw"))
     (root / "run.json").write_text(
         RunRecord(
             id="test/group",
             experiment="test",
             kind="evaluation",
-            members=(f"test/{raw}", f"test/{candidate}"),
+            members=tuple(f"test/{member}" for member in members),
         ).model_dump_json()
     )
     monkeypatch.setattr(
@@ -610,8 +674,33 @@ def test_calibrate_cli_reads_raw_and_custom_members_with_one_pass_id(
             search_ladder.Comparison(name="top2", candidate=custom, target_seconds=0.5),
         )
     )
-    report = search_ladder.summarize("test", "group", tmp_path, stage)
+    stage_file = tmp_path / "stage.json"
+    stage_file.write_text(stage.model_dump_json())
+    with monkeypatch.context() as cli:
+        cli.setattr(
+            sys,
+            "argv",
+            [
+                "search_ladder",
+                "summarize",
+                "--experiment",
+                "test",
+                "--input",
+                str(tmp_path),
+                "--run",
+                "group",
+                "--stage",
+                str(stage_file),
+            ],
+        )
+        search_ladder.main()
+        report = capsys.readouterr().out
     assert "top2_flat vs raw (top2)" in report and "raw vs raw" in report
+    assert "top2_flat vs native-v4 (top2 / heuristic)" in report
+    assert (
+        "| top2 | native-v4 | 15/16 | 75.0% [75.0%, 75.0%] | 25.0% [25.0%, 25.0%] |"
+        in report
+    )
     assert "Not yet held" not in report
     # If only the custom arm exists, calibration explicitly names the missing raw screen.
     shutil.rmtree(root / "test" / raw)
@@ -671,6 +760,7 @@ def test_named_retry_checks_worker_threads_and_etude_allocation(tmp_path: Path) 
         play=search_benchmark_experiment.play,
         arms=(search_ladder.FLAT,),
         panel="screen",
+        opponents=(search.RAW,),
         positions=(192, 193),
     )
     with evaluating(
@@ -767,6 +857,7 @@ def test_historical_deal_retains_unverified_placement_and_suffix_skips(
         play=search_benchmark_experiment.play,
         arms=(search_ladder.FLAT,),
         panel="screen",
+        opponents=(search.RAW,),
         positions=(192,),
     )
     tournament = job.tournament.model_copy(
@@ -815,6 +906,7 @@ def test_retry_can_have_the_same_etude_member_name(
         play=search_benchmark_experiment.play,
         arms=(search_ladder.FLAT,),
         panel="screen",
+        opponents=(search.RAW,),
         positions=(192,),
     )
     for launch, attempt in (("original", "lease-a"), ("retry", "lease-b")):
@@ -1007,6 +1099,7 @@ def test_search_deadline_names_binding_clock(
         play=search_benchmark_experiment.play,
         arms=(search.RAW,),
         panel="screen",
+        opponents=(search.RAW,),
         positions=(192,),
     )
     (match,) = job.tournament.seatings[0].matches()
