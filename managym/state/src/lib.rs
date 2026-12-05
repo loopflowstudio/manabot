@@ -8,6 +8,7 @@
 pub mod ability;
 pub mod binding;
 pub mod card;
+pub mod cost_modification;
 pub mod effect;
 pub mod game_object;
 pub mod mana;

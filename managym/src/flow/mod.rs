@@ -5,6 +5,7 @@ pub mod card_capture;
 pub mod cast_permission;
 pub mod combat;
 pub mod combat_actions;
+mod cost_modification;
 pub mod damage;
 mod day_night;
 pub mod decision;

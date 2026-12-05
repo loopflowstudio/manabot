@@ -2,6 +2,7 @@
 //! instructions, not final values, when determining dependencies. A context is
 //! private derived data; it never calls `Game::characteristics`.
 
+use crate::state::cost_modification::{CostChange, CostModification, CostTarget, ManaAmount};
 use crate::{
     flow::{
         combat::AttackTarget,
@@ -919,6 +920,28 @@ impl ReadSet {
         }
     }
 
+    pub(super) fn cost_modification(&mut self, modifier: &CostModification) {
+        if let Some(condition) = &modifier.condition {
+            self.condition(condition);
+        }
+        if let Some(CostTarget::Matching {
+            predicate,
+            per_counter,
+        }) = &modifier.target
+        {
+            self.predicate(predicate);
+            self.state.counters |= per_counter.is_some();
+        }
+        match &modifier.change {
+            CostChange::Increase(ManaAmount::Generic(amount))
+            | CostChange::Reduce {
+                amount: ManaAmount::Generic(amount),
+                ..
+            } => self.value(amount),
+            _ => {}
+        }
+    }
+
     pub(super) fn value(&mut self, value: &EffectValue) {
         match value {
             EffectValue::Arithmetic { left, right, .. } => {
@@ -1109,8 +1132,8 @@ pub(super) fn mana_ability_reads(ability: &ActivatedAbilityDefinition) -> Option
     if let Some(sacrifice) = ability.sacrifice() {
         reads.predicate(&sacrifice.predicate);
     }
-    if let Some(reduction) = &ability.cost_reduction_per {
-        reads.predicate(reduction);
+    for modifier in &ability.cost_modifications {
+        reads.cost_modification(modifier);
     }
     for effect in &ability.effects {
         effect_reads(&mut reads, effect);
