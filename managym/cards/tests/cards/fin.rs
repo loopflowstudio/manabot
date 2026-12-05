@@ -1893,7 +1893,9 @@ mod core_and_mana {
         // Dies triggers from Ultima's own resolution are discarded with the
         // rest of the stack (CR 725.1a), and the extra end step is gone.
         assert!(s.battlefield_permanents_named(0, "Hero Token").is_empty());
-        assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Treasure Token")
+            .is_empty());
         assert_eq!(s.game().state.turn.additional_end_steps, 0);
         settle(&mut s);
         assert_eq!(s.game().state.turn.turn_number, turn + 1);
