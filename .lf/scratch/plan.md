@@ -68,29 +68,9 @@ Verified engine path for `ObjectSelector::Each { of: Scope::controlled_by(Actor:
 
 Card uses `Except::Triggering` `>= 5` and `TriggerSubject::you_control`; repro un-ignored; three witnesses added. The repro and the simultaneous-departure test fail on the old card; the inverse and Energybending tests pass on both (they guard the new selector). zen::, catalog, observability and external_scenarios are green.
 
-### Pass 2: Rebuild extension, refresh Academy fixtures & conformance receipts, run verifier
+### Pass 2: done (commits "Refresh Academy opening fixtures…", "Record conformance receipts…")
 
-1. Rebuild the native extension from `managym/` and install the `.so` atomically:
-   ```sh
-   (cd managym && uv run --project .. --extra play maturin build --release -i ../.venv/bin/python -m Cargo.toml -o target/wheels)
-   ```
-   Extract `_managym.cpython-313-darwin.so` to a temporary file in `managym/` and rename atomically into place.
-2. Refresh the 5 Academy opening fixtures (confirming offer labels are unchanged):
-   ```sh
-   uv run --extra dev python scripts/refresh_academy_fixtures.py
-   ```
-3. Record new semantic conformance evidence (leaving prior receipts frozen), update `managym/tests/semantic_conformance_tests.rs` to load `evidence-valakut-other-mountains.json`, verify all 14 cases preserve their 2,810 commands and outcomes, and run `semantic_conformance_tests`:
-   ```sh
-   CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
-     --manifest-path managym/Cargo.toml -p managym --test semantic_conformance_tests
-   ```
-4. Update `AUTHORITY_RECEIPT_PATH` in `conformance/authored_match_receipt.py` and `RECEIPT_PATH` in `conformance/authored_match_parity.py` to the `-valakut-other-mountains.json` filenames, generate the authority receipt (`uv run --extra dev python scripts/generate_authored_match_receipt.py`), bind its `AUTHORITY_SHA256` and `TERMINAL_STATE` in `conformance/authored_match_parity.py`, write and verify the parity receipt (`uv run --extra dev python -m conformance.authored_match_parity write` and `verify`), and document the receipt in `conformance/README.md`.
-5. Run formatting, catalog guard, and focused diff verification:
-   ```sh
-   cargo fmt --manifest-path managym/Cargo.toml --all --check
-   uv run --no-project python scripts/card_tests.py
-   uv run --no-sync python scripts/verify_plan.py run
-   ```
+Extension rebuilt and installed; 5 Academy fixtures moved digests and match ids only; `evidence-valakut-other-mountains.json` keeps all 14 cases' 2,810 commands and outcomes (only trace/final-state hashes moved); authored-match authority `e27615ae…` (terminal `76fe4968…`) changes only state/content digests, parity OK over 174 commands and 1,050 viewer comparisons; README updated. `cargo fmt --check`, `scripts/card_tests.py` and `verify_plan.py run --base bb4f33074c` (194 s: conformance 3, rules 354, semantic 23, zen 24, vector_env 40, pytest 235) pass.
 
 ## Reference engines
 
