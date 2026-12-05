@@ -597,3 +597,13 @@ The compute steer leaves the numeric budget blank. Use the two MEDIUM job caps
 as an aggregate USD 12 ceiling, including retries. The G4 and two-slot L4
 quotes admitted the declarations. Prefer the explicit w160l8 teacher route
 because the joint champion has no learner milestones through u1400.
+
+## MTG-520 report pass (unrun / queued)
+
+Both training runs remain queued behind Colab session limits with 0 updates and
+0 of 6,144 games played. Left `experiments/ledger.tsv` unchanged (no verdict
+row for an unrun protocol per `docs/experiments.md`), kept raw as the standing
+export and `learning.ema_warmup=False` as the opt-in default, and registered
+`tla_ema_warmup` in `tests/eval/test_experiment_files.py` so the branch's
+experiment-file suite passes ahead of `review-and-publish`. All three choices
+are reversible once training and `mini-r2` scoring complete.

@@ -55,6 +55,7 @@ from experiments import (
     seat_comparison,
     tla_aligned_bf16,
     tla_compile,
+    tla_ema_warmup,
     tla_fdn_epoch_bracket,
     tla_frontier,
     tla_frontier_snapshots,
@@ -156,6 +157,7 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
         (),
         {"solo-timing": 1, "v3-parity-rerun": 1, "integrated-scale": 1},
     ),
+    (tla_ema_warmup, (), {"w384l8": 2}),
     (tla_frontier, ("--revision", "HEAD"), FRONTIER_JOBS),
     (tla_scene_parity, (), {"scene-smoke": 1, "scene-medium": 2}),
     (
@@ -257,6 +259,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "seat_comparison",
         "tla_aligned_bf16",
         "tla_compile",
+        "tla_ema_warmup",
         "tla_fdn_epoch_bracket",
         "tla_frontier",
         "tla_frontier_snapshots",

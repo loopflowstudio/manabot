@@ -292,3 +292,11 @@ Colab refused G4 and L4 allocation. The shared Etude scheduler retains both
 run IDs in the L4 queue. Resume from those IDs in the report. When an update-800
 pair arrives, run Etude evaluation on mini-r2 and check all 6,144 games across
 both seeds before publication. Production scoring and the export decision are pending.
+
+The report step confirmed both runs remain queued with 0 updates and 0 of 6,144
+games scored while three other experiments occupy active Colab L4 sessions.
+`experiments/reports/tla_ema_warmup.md` now records the pending state in the
+standard report layout (preserving the pre-scoring finding opening and dated
+change log, moving run state and hashes to the appendix), `experiments/ledger.tsv`
+remains unchanged (no verdict for an unrun protocol), and `tla_ema_warmup` is
+registered in `tests/eval/test_experiment_files.py`.
