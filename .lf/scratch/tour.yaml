@@ -1,17 +1,17 @@
-at: d268f4901a91895b9494ebb087042a8fa98e68a1
+at: cb4ca534a7db7714e9b960a9fd33c5886fdd2495
 first:
   - path: managym/README.md
     why: CLI scope, report statuses, timeouts, and replay
   - path: .lf/scratch/coverage-baseline.md
-    why: Reseeded measurements and the retained Krenko case
-  - path: managym/src/conformance/coverage.rs
-    why: Card-key seeding, totals, and partial reports
+    why: Catalog measurements and the confirmed Krenko CPU timeout
   - path: managym/src/conformance/bounded.rs
-    why: Case execution, watchdog, and flat receipt wire format
+    why: Process watchdog, timeout tape replay, and controlled clocks
+  - path: managym/src/conformance/coverage.rs
+    why: Scoped rows, count validation, and partial report continuation
   - path: managym/state/src/card.rs
     why: Static ratings by printed ability variant
   - path: managym/src/flow/ability_coverage.rs
-    why: Printed ability provenance and completion counters
+    why: Printed ability provenance and keyword trigger attribution
   - path: managym/src/flow/layers.rs
     why: Recover the printed grantor from layer node provenance
   - path: managym/src/flow/proposed_event.rs
@@ -32,4 +32,6 @@ first:
     why: Target-dependent resolutions and deterministic CLI reports
   - path: .github/workflows/ci.yml
     why: Journey into Nyx coverage gate and report upload
-hide: []
+hide:
+  - path: managym/Cargo.lock
+    why: Declares the already locked libc dependency

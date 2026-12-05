@@ -1,5 +1,42 @@
 # MTG-605 full-catalog ability coverage baseline
 
+## Pass 6 process CPU budget
+
+Commit `cb4ca534a7` measures process CPU time on Unix and retains wall time
+elsewhere. It checks coverage counts against rated printed rows. Generated
+ward and vanishing triggers count at their printed static slot. A permanent
+spell with no spell program does not produce a spell ability count.
+
+The Pass 5 wall-clock receipt replayed all 123 actions and printed
+`no longer times out (slowest step 122 (24265.70 ms CPU))`. The full
+128-command Krenko case at the same seed hit a **process CPU timeout at
+step 125** when activating permanent 14, Krenko, Mob Boss. It used
+128.35 s user and 1.74 s system CPU over 270.26 s wall time, at 83.78 MiB
+peak RSS. This is a later activation than the attacker-decline step that
+ended Pass 5. The new receipt replay reported `reproduced timeout at step
+123 (30031.39 ms CPU)` while declining attacker 805. The case still exceeds
+the default CPU budget. [MTG-765](loopflow://manabot/task/MTG-765) records
+both steps, the retained seeds and the debug replay commands.
+
+```sh
+result=target/semantic-conformance/pass6
+cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
+  coverage --cards m13.krenko_mob_boss --seed 24301 --max-commands 128 \
+  --case-timeout-ms 30000 --report "$result/krenko.json" \
+  --failure-dir "$result/krenko-failures"
+cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
+  replay "$result/krenko-failures/m13.krenko_mob_boss-game-11910297013155828095-choice-4748454771429313168.json"
+```
+
+The debug sweep keeps one game live. Prior sweeps and the isolated Krenko
+case project under 128 MiB peak RSS for the serial all-catalog run. The
+measurement host reported 40 GiB unused before the sweep.
+
+Fourteen focused engine checks passed in 1.646 s (161.95 s including
+build). They covered the injected timeout and starvation controls, tape
+replay, partial report continuation keys, phantom rows and keyword
+attribution. Rust formatting and `git diff --check` passed.
+
 ## Pass 5 key-seeded measurement
 
 Commit `d268f4901a` ran the catalog at seed 24301 with a 128-command cap

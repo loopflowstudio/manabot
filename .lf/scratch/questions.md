@@ -1673,3 +1673,14 @@ The final focused Python run passed all 13 checks.
 - Refreshed `.lf/scratch/tour.yaml`, compiled `.lf/scratch/ship-review.html`,
   and advanced to delivery; questions 1–4 remain open on the page for
   confirmation or reversal before merge.
+
+## MTG-605 Pass 6 implementation
+
+- Inject a clock jump in a bounded subprocess to exercise timeout handling.
+  The repo prohibits CPU burners. The stationary-clock control waits across
+  the deadline in wall time.
+- Keep v3 timeout receipts and compare the saved action tape on replay under
+  the current clock. A completed timeout tape reports success and timing.
+- Reject counts that have no rated row because listed rows omit their counts.
+  Only spell programs receive spell counts. Ward and vanishing use their
+  printed static slot, including both triggers from one vanishing slot.

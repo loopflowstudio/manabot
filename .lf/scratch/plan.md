@@ -40,7 +40,8 @@ writes a deterministic JSON report (`elapsed_ms` aside):
 
 Unknown set or card fails before any game. Exits non-zero if any failure was
 recorded, after writing the report and receipts. On timeout, coverage saves
-a partial report with the completed cases and the card key in `stopped_at`.
+a partial report with the completed cases, the card key in `stopped_at` and
+the remaining front-face keys in `not_run`.
 
 ## Shared mechanisms
 
@@ -73,7 +74,8 @@ a partial report with the completed cases and the card key in `stopped_at`.
   whether their start had edits, so triage can tell reachable positions from
   injected ones.
 - **Timeouts**: keep each chosen action before stepping. A watchdog at
-  `--case-timeout-ms` (default 30000) writes the receipt and exits non-zero.
+  `--case-timeout-ms` (default 30000, process CPU on Unix, wall elsewhere)
+  writes the receipt and exits non-zero.
   Coverage also writes its partial report. No `Game::tick()` iteration cap.
 - **Invariants** (`conformance/invariants.rs`): only checks the engine lacks —
   zone/stack bijections and `Observation::for_player` for both seats. A check
@@ -93,7 +95,14 @@ a partial report with the completed cases and the card key in `stopped_at`.
 
 **Pass 5 complete** in `d268f4901a`. The key-seeded [measurement](coverage-baseline.md#pass-5-key-seeded-measurement) returned 1,842 cases and resolved 1,421 of 2,327 rated abilities. Krenko timed out at the 30-second boundary and reproduced the case-level slowdown. The clean all-catalog criterion remains open in [MTG-765](loopflow://manabot/task/MTG-765).
 
-## Pass 6 (next): a timeout means engine CPU, and every count lands on a row
+## Pass 6 (in progress): a timeout means engine CPU, and every count lands on a row
+
+Built in `cb4ca534a7` and `38b64238d4` (rules-supplied replacements such as
+starting loyalty no longer count as printed rows; Garruk test covers it).
+Krenko's 128-command case confirmed a real CPU timeout (step 123, 30.03 s);
+MTG-765 restated with the number. Remaining: the `--sets all` sweep with the
+row check, resumed past Krenko via `not_run`, recorded in the baseline.
+The first attempt was stopped after 23 s when the step ended.
 
 The Pass 5 [concept review](concept-review.page.html) held targets 1–6.
 Target 7 failed on host load, not the engine: Krenko's timeout receipt
@@ -142,8 +151,8 @@ For the Pass 6 review to pass:
 1. A step that burns more than `--case-timeout-ms` of process CPU reports
    `timeout: step exceeded`, writes its receipt and, for `coverage`, writes
    the partial report with `stopped_at` and `not_run`. The process exits
-   non-zero. A test injects a CPU-burning step and checks this. A starved
-   process does not fire the watchdog.
+   non-zero. A subprocess test injects a CPU clock jump while a step waits.
+   A stationary CPU clock stays under budget across a longer wall interval.
 2. `replay` of a timeout receipt says `reproduced` (step and CPU) or `no
    longer times out` (slowest step), never "drifted" on step number alone.
    The `hang:` special case is gone. Panic, invariant and paired receipts
