@@ -1132,7 +1132,7 @@
         },
         {
           "path": "managym/src/flow/functioning_abilities.rs",
-          "sha256": "31ac829afd8713ff044a514c326e08252b1e4ca35158566e97e0a70db53be620"
+          "sha256": "7ef26cd45fa544b23c8865aa40481a3192f5dbc8c250f6007e77f2d827d50af0"
         },
         {
           "path": "managym/src/flow/game.rs",
@@ -1607,7 +1607,7 @@
           "sha256": "50f905b6620fb5d5499314db15972c95e7d7ef7a671772b83a7d56ef6d310d85"
         }
       ],
-      "sha256": "876f535af14f5bd1e153359c14cff0aaa45ab23760061ddb3f40e7c0cf1866e1"
+      "sha256": "60c0ffd22fbf7a712f3938419f5631c3e84ae6b853e5a89f0d7f3f439e37cc42"
     },
     "seed": 0
   },
