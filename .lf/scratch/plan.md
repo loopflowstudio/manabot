@@ -1,138 +1,142 @@
-# Prevent unregistered DefinitionRef tokens from copy_overrides_faces and runtime object_row serialization (MTG-746)
+# MTG-731: Use one trajectory boundary representation for learner credit
 
-- **Task:** `c7554d` (MTG-746)
-- **Base revision:** `31a2adc5c38708c89a263eeeb1b82916ee65518b`
-- **Wave:** `engine` (`.lf/wave/engine/GOAL.md`)
+Direction: Resolve same-viewer trajectory boundaries and viewer bootstrap indexes once at learner admission in original `[T, E]` decision row order, then drive scalar GAE, categorical returns, terminal-distance diagnostics, snapshot sibling credit, and offline credit-assignment probes from that single representation while deleting duplicate shape-dependent bootstrap and tail paths from the learner.
+
+MTG-733 (`8dff6fcdab`) is on `main`: Torch is the sole training backend, MLX is inference-only. MTG-691 owns whether exact quota earns promotion.
 
 ## User-visible outcome
 
-Self-play training runs (`fra-vow`, `curriculum-s2-vow`, and any matchup with double-faced copy effects), v11 `policy.prepare(batch)`, debug Rust builds (`TokenWriter::into_rules_tokens`), and Scene projections no longer crash or panic when a transforming or modal double-faced card (such as `Mirrorhall Mimic`, `Glasspool Mimic`, or `Delver of Secrets`) copies a single-faced creature, another DFC, a token, a face-down manifest, or a renamed creature and then departs to LKI, enters a pending token-copy batch, or receives a duration `Modification::Copy`.
-
-Existing v11 checkpoints (including `fra-vow@40903`, `curriculum-s2-vow@40902`, and the pinned pilot) admit the fixed engine output with zero vocabulary changes or checkpoint rebinding.
-
-## Done when
-
-From the brief: transforming/modal DFC copies of single-faced cards, other DFCs and tokens never emit an unregistered `DefinitionRef` or panic; every runtime `DefinitionRef` path is audited; Rust tests cover `object_row`/`copiable_values` across single-faced, DFC and token targets through `missing_program_tokens`; a Python v11 `policy.prepare` regression test reproduces Mirrorhall Mimic copying Stitched Assistant and exploiting itself.
-
-- `ContentPack::object_row` returns `back_face: None` whenever `card.copy_overrides_faces()` is true; otherwise unchanged (catalog back-face name only for front-face-up transforming objects).
-- Both pending token creation and last-known information must encode through the v11 writer. Scene must admit a duration copy of a token, and the model must prepare the Scry decision after Mirrorhall Mimic exploits itself.
-
-## Review targets
-
-The built-code review at `89607f9e70` accepted all six targets. The Rust table now checks pending and departed programs for every host/target pair. Its two Cecil controls cover the exposed back face of a card and of a transforming token. The separate Scene and Python regressions exercise their respective consumers.
-
-## Root cause and de-risked audit
-
-### 1. Primary defect in `ContentPack::object_row`
-
-In `managym/src/cards/content_pack.rs:651-669`:
-
-```rust
-back_face: self
-    .transforming_faces(card)
-    .filter(|faces| !faces.back_up)
-    .map(|faces| {
-        if card.copy_overrides_faces() {
-            card.name.clone()
-        } else {
-            faces.back.1.name.clone()
-        }
-    }),
-```
-
-When a front-face-up transforming or modal DFC has `copy_overrides_faces() == true` (`managym/state/src/game_object.rs:1066-1068`: `form_faces().is_some() && backing().is_some() && copy().is_some()`), `object_row` populates `ObjectDefinition.back_face` with `card.name` (the copied target's name):
-
-1. `catalog_copiable_row` (`managym/src/cards/content_pack.rs:695`) rejects the catalog match because `row.definition.back_face != values.definition.back_face` (`None != Some("Stitched Assistant")`), forcing `effect_execution::copiable_values` (`managym/src/agent/effect_execution.rs:1146-1150`) onto its `append_definition(&values.definition)` fallback.
-2. `TokenWriter::serialize_str` (`managym/src/cards/tokens.rs:518-520`) treats `"back_face"` (in `CARD_NAME_FIELDS`) as a `TokenKind::DefinitionRef` via `pack.definition_id(value)`:
-   - For any of the ~1,756 single-faced or front-face cards not referenced in printed card programs (e.g., `vow.stitched_assistant`), this emits an unregistered `(TokenKind::DefinitionRef, id)` token, crashing v11 `policy.prepare(batch)` (`managym/src/policy_input/admission.rs:404-412`, `managym/src/policy_input/projection/records.rs:36-41`) and panicking in debug `TokenWriter::into_rules_tokens()` (`managym/src/cards/tokens.rs:371-385`).
-   - For any token (`token.zombie`, etc., indexed in `tokens_by_key` rather than `cards_by_name`), face-down manifest (`name == ""`), or renamed creature (`"Legitimate Businessperson"`, `"Humble Merchant"`), `pack.definition_id(value)` returns `None`, causing `ContentError` and an immediate panic in release and debug (`effect_execution.rs:1149`) as well as `SceneReadError::projection` in Scene (`managym/src/scene/mod.rs:654`, `managym/src/scene/replacements.rs:82`).
-3. `Glasspool Mimic` (`managym/cards/src/znr.rs:300`, a modal DFC with `EntersAsCopy`) and any DFC hit by `Effect::BecomeCopy` (`managym/src/flow/resolution.rs:3251-3264`, permanent or duration) hit the same path.
-
-### 2. Exhaustive audit of runtime `TokenKind::DefinitionRef` paths
-
-Probed `catalog_tokens(default_content_pack())` on `31a2adc5c3`:
-- **Catalog inventory:** 1,935 total rows, 179 printed `DefinitionRef`s. **Zero** `DefinitionKind::BackFace`, `Token`, `Emblem`, or `MeldResult` rows are absent from `catalog_tokens()`'s `DefinitionRef` set. The 11 referenced `DefinitionKind::Card` rows are the printed meld/named cards (`Ancestral Anger`, `Bride's Gown`, `Fang, Fearless l'Cie`, `Graf Rats`, `Groom's Finery`, `Hare Apparent`, `Huntmaster of the Fells`, `Midnight Scavengers`, `Sphinx's Approach`, `Vanille, Cheerful l'Cie`, `Wretched Throng`).
-  - The brief mentions "4 FRA land back faces absent from printed def_refs". On `31a2adc5c3`, `managym/cards/src/fra.rs` defines no `back_face` rows, and every `BackFace` row appears among the printed `DefinitionRef`s. The brief's premise is stale, and nothing needs to change.
-
-Audited all 7 `DefinitionRef`-emitting field names in `TokenWriter::serialize_str` (`managym/src/cards/tokens.rs:516-524`):
-
-| Field | Serialized structs/enums | Runtime risk & verdict |
-| --- | --- | --- |
-| `back_face` (`CARD_NAME_FIELDS`) | `DefinitionWire.back_face` (`managym/state/src/card.rs:2347`) | **Broken in `ContentPack::object_row` when `copy_overrides_faces()` is true.** Fixed by setting `back_face: None` when `copy_overrides_faces()` is true. When false, `transforming_faces` always originates from `ContentPack::catalog_faces` -> `back_face_row`, so `faces.back.1.name` is always a catalog `DefinitionKind::BackFace`. `decision_memory.rs:430` uses `ObjectDefinition::face` (`back_face: None`). |
-| `token_name` | `Effect::CreateTokens`, `Effect::CreateTokenAndAttach`, `ReplacementEffect::ReplaceTokenCreation` | Printed definitions (plus `Effect::empower_jace` using `"token.jace"`, printed on FRA cards). All registered tokens are in printed `DefinitionRef`s. Safe. |
-| `emblem_key` | `Effect::CreateEmblem` | Printed definitions only. All registered emblems are in printed `DefinitionRef`s. Safe. |
-| `partner`, `fronts`, `result` (`CARD_NAME_FIELDS`) | `TriggerCondition::Meld`, `Effect::Meld` | Printed definitions only. (`EventBinding::Damage { result: Option<usize> }` and `EntryFace::Melded { partner: CardId, result: CardDefId }` serialize integers/newtypes, never `&str`.) Safe. |
-| `named` | `CardPredicate.named`, `StaticBecome.named` | All tokenized instances come from printed definitions (`resolution.rs:4408` builds a local transient `CardPredicate { named }` for `TargetAndSameName` evaluation only; `decision_memory::PublicChoice.named` never enters `TokenWriter`; `Effect::SearchNamed { named: ObjectSelector }` has no bare-string variant). Safe. |
-
-Audited all runtime token writers (`effect_execution.rs`, `observation.rs`, `continuation.rs`, `observation_encoder.rs`, `decision_memory.rs`, `scene/mod.rs`, `scene/replacements.rs`):
-- `observation.rs:799-802` leaves `Modification::Copy` `program` empty (`description` only).
-- `effect_execution.rs:1106-1131` (`characteristic_values`) writes `battlefield.name` inside a tuple (`self.field == None` -> `TokenKind::Text`, all names registered via `VOCABULARY.content_name`).
-- `effect_execution.rs:1133-1169` (`copiable_values`) and `scene/{mod,replacements}.rs` are the only runtime consumers of `values.definition`, and both are fixed once `object_row` sets `back_face: None` for `copy_overrides_faces() == true`.
-
-## Chosen approach
-
-Resolve the physical faces once per copy snapshot. The row names the catalog back face only when the physical front is up and a copy leaves the back exposed.
-
-- **Transforming/modal DFC copying a single-faced card, token, meld result, or back-face-up DFC** (`copy_overrides_faces == true`): `values.definition.back_face` is `None`. `catalog_copiable_row` matches the copied target's catalog row directly (fast path, no full-definition dump), and `effect_execution::copiable_values` emits `"copy definition"`, `"copy overrides faces": true`, optional `"copy front face"` (if `back_up`), and `"copy exceptions"`.
-- **Transforming/modal DFC copying a front-face-up DFC** (e.g., `Cecil, Dark Knight`): `values.definition.back_face` is `None` while Cecil's catalog row has `back_face: Some("Cecil, Redeemed Paladin")`. `catalog_copiable_row` returns `None` (matching the existing single-faced Clone behavior in `effect_execution.rs:2641-2658`), and `append_definition(&values.definition)` serializes Cecil's front characteristics with no `back_face` field plus `"copy overrides faces": true`—zero unregistered `DefinitionRef`s.
-- **Transforming/modal DFC copying a face-down manifest or renamed creature**: `values.definition.back_face` is `None`; `append_definition` and Scene's `definition_tokens_unchecked` serialize cleanly without panicking.
-- **Non-overridden transforming DFC or transforming token copy of a DFC (CR 707.8a)** (`copy_overrides_faces == false`): unchanged (`back_face` remains `Some(faces.back.1.name)` when `!faces.back_up`, preserving `managym/cards/tests/cards/dsk.rs:465-471`).
-- **Canonical state hashing (`managym/src/state/hash.rs:328`)**: for a card (`object.is_card() == true`), `copied_characteristics` is already `None`; for a token copy with `copy_overrides_faces == true`, `CanonicalCard.backing_definition_id` (`Some(faces.front.0)`) and `front_definition_id` still distinguish it from single-faced copies and across transforms.
-
-### Alternatives passed over (for review)
-
-1. **Register all 1,935 `CardDefId`s as `TokenKind::DefinitionRef` in `record_vocabulary.rs`**: Rejected—still panics on token/manifest/renamed copy targets absent from `cards_by_name`, adds ~1,756 unused rows to `token_embedding`, breaks existing checkpoints (`fra-vow@40903`, `curriculum-s2-vow@40902`, pinned pilot) instead of letting them resume, widens admission for an erroneous emission, and collides with MTG-736.
-2. **Fall through to `faces.back.1.name` (the physical card's own printed back face) when `copy_overrides_faces()` is true**: Rejected—rules-inaccurate (the copy overrides both faces, so `Ghastly Mimicry` is not the copied permanent's back face) and still breaks `catalog_copiable_row` for every single-faced target.
-3. **Coerce unknown `back_face` strings to `Text`/`Null` in `TokenWriter::serialize_str`**: Rejected—masks genuine catalog errors instead of fixing the broken producer.
+- **Learner and credit-clock contributors** work with one internal `TrajectoryBoundaries` record per rollout, computed once in `compute_batch_targets` and carried on `BatchTargets`. Adding a credit clock, return estimator or trajectory diagnostic needs no branch on rectangular `[T, E]` vs packed `TrajectorySpan` layouts and no second calling convention.
+- **Public library consumers** see no break: `RolloutBatch` and `AdmittedRollout` keep their `0.3.x` contracts and `tests/public_api.json` does not change. `docs/training-loop.md` and `minimal.py` keep calling `rl.transition_gae(rewards, values, ends, next_value, gamma, lam)` and `rl.categorical_lambda_returns(...)` unchanged.
+- **Complete-game updates** skip the critic forward pass on the unread reset observation in `next_obs`.
+- Packed (two-seat, snapshot, exact-quota) batches keep bit-identical targets. Fixed-horizon categorical targets take the frozen distribution directly at the cut. The rounding change can propagate through earlier returns.
 
 ## Source of truth
 
-- `ContentPack::object_row` (`managym/src/cards/content_pack.rs`) for runtime `ObjectDefinition` rows.
-- `CopiableValues` (`managym/state/src/game_object.rs`) for copy provenance (`definition`, `faces`, `copy_overrides_faces`, `copy`).
-- `catalog_tokens()` + `record_vocabulary::PROGRAM_VOCABULARY` (`managym/src/cards/tokens.rs`, `managym/src/agent/record_vocabulary.rs`) for v11 program vocabulary admission.
+```python
+# manabot/policy/returns.py (pure NumPy)
+@dataclass(frozen=True)
+class TrajectoryBoundaries:
+    terminals: NDArray[np.bool_]                       # [T,E] the game ended on this row
+    bootstrap_indexes: NDArray[np.intp]                # [T,E] index into next_obs at a cut, else -1
+    cuts: NDArray[np.bool_] = field(init=False)        # bootstrap_indexes >= 0
+    last: NDArray[np.bool_] = field(init=False)        # terminals | cuts
+    last_step: NDArray[np.int64] = field(init=False)   # row of this trajectory's last row (reverse running min)
 
-## Affected surfaces and consumers
+    def __post_init__(self): ...      # validates invariants below, derives the three fields
+    @classmethod
+    def of_columns(cls, terminals): ...  # each column's open final row is cut e
+    def terminal_distances(self): ...    # 0 on terminals, >0 to observed terminal, -1 censored
+    def reverse_waves(self): ...
+    @property
+    def bootstrapped_tail_fraction(self): ...  # cuts / (cuts + terminals)
 
-- `managym/src/cards/content_pack.rs`: fix `object_row` and doc comment.
-- `managym/src/agent/effect_execution.rs`: consumer of `catalog_copiable_row` and `append_definition` (no behavior-breaking code change; add Rust unit tests).
-- `managym/src/scene/{mod,replacements}.rs`: consumer of `definition_tokens_unchecked(&values.definition, ...)` (no code change needed; add test covering duration `Modification::Copy` of a token onto a DFC).
-- `tests/model/test_copy_override_vocabulary.py`: new Python v11 `policy.prepare(batch)` regression test (distinct basename; avoids touching `test_effect_vocabulary.py` to coordinate cleanly with MTG-736).
-- Unchanged consumers that must stay green: `managym/cards/tests/cards/dsk.rs`, `managym/cards/tests/cards/vow.rs`, `managym/tests/rules/cr_202_mana_cost.rs`, `tests/model/test_effect_vocabulary.py`, `tests/model/test_pinned_pilot.py`, `tests/public_api.json`, and `managym/perf/baseline.json` (verify engine budget digests do not move).
+# manabot/training/rollout/collection.py, module function outside __all__
+def trajectory_boundaries(batch: RolloutBatch) -> TrajectoryBoundaries: ...
+```
 
-## Absent and error states
+Invariants (in `__post_init__`): `terminals` nonempty 2D bool; `bootstrap_indexes` same shape, signed integer, `>= -1`; no row both terminal and cut; every column's final row is terminal or cut. Span index range is already checked by `validate_rollout_metadata`, so no `bootstrap_count`. `RolloutBatch.segment_ends()` / `bootstrapped_tail_fraction()` delegate to `trajectory_boundaries(batch)` with unchanged results.
 
-- Non-transforming, back-face-up, face-down, and `copy_overrides_faces() == true` objects emit `object_row.back_face == None`.
-- Only front-face-up transforming objects with `copy_overrides_faces() == false` emit `object_row.back_face == Some(catalog_back_face_name)`.
-- `TokenWriter::serialize_str` continues to fail fast (`Err(ContentError)`) if a `CARD_NAME_FIELDS` string is not in `cards_by_name`, and debug `TokenWriter::into_rules_tokens()` continues to panic on any token outside `PROGRAM_VOCABULARY`.
+Consumers:
+- `manabot.policy.returns.transition_gae`, `categorical_lambda_returns` and `selection_diagnostics` take `boundaries: TrajectoryBoundaries` (no union, no `bootstrap_indexes=` / `segment_ends=`). `terminal_distances` / `reverse_waves` become methods; `bootstrap_cuts` goes.
+- `manabot.backends.torch.rl.transition_gae` / `categorical_lambda_returns` keep the documented `ends` signatures, drop `bootstrap_indexes=` and `counter=`, and build `TrajectoryBoundaries.of_columns(ends)`. Not in `tests/public_api.json`.
+- `compute_batch_targets` builds `boundaries = trajectory_boundaries(admitted.batch)`, calls the host estimators on `batch.rewards` / `batch.values` directly (no host→device→host round trip), runs `bootstrap_predictions` only when `boundaries.cuts.any()` (else `torch.empty((0, width))` using the width it already knows), and stores `boundaries` on `BatchTargets`.
+- `ppo.py` / `damped_policy.py` read `targets.boundaries.bootstrapped_tail_fraction` and pass `targets.boundaries` to `selection_diagnostics`.
+- `credit_assignment_probe.py`: `CreditRows.boundaries` replaces `dones` + `bootstrap_indexes`; calls `trajectory_boundaries(batch)` itself.
+- Categorical cut rows: `targets[cuts] = p` for every layout; `_row_by_row_outcomes` in `tests/training/test_returns.py` starts its tail from `p`.
 
-## Operational boundary
+### Decisions marked for ship-review
 
-- Strictly less work on DFC copies of single-faced cards/tokens (no `card.name.clone()`, hits `catalog_copiable_row` instead of serializing an inline `CardDefinition`).
-- Zero change to `content_digest`, `token_embedding` row count, `record_token_keys`, observation buffer layout, or published Python API.
+1. **Boundaries live on `BatchTargets`** (concept review finding 1). `AdmittedRollout` is policy × batch and is built 2–3 times per snapshot update. `BatchTargets` is already the once-per-rollout credit record checked against its batch. This reads the direction's "once at learner admission" as "once, before learning, in original row order". Admission and bootstrap prediction do not carry a boundary record.
+2. **Snapshot sibling credit keeps the plan's split** (finding 5, fence kept): `grouped_roots` still validates `(snapshot_id, seat)` on spans; `replace_root_targets` reads endpoint and cut from `boundaries.last_step[start, 0]` / `bootstrap_indexes[end, 0]`. The review recommends leaving sibling credit wholly on spans (same lookup, no branch deleted, one source) or moving it wholly onto boundaries (needs a non-span seat check). The Task direction names sibling credit as a consumer, so the split stays; **ship-review should decide** whether to drop the direction's sibling-credit clause. The built review (finding 3) again recommends restoring the span reads (`span.bootstrap_index`, `span.stop`) and removing sibling credit from `manabot/policy/README.md` and `manabot/model/training.md`; targets are identical either way. Fence kept; open as question 1 on the review page.
+3. **Exact `p` at every categorical cut.** The paired run moved rectangular WDL targets by at most `2.98e-8`; packed targets matched exactly. Kept as built; alternative is the interpolated form for rectangular batches (built review question 2).
 
-## Security and privacy
+## Review targets
 
-No auth, credentials, telemetry, untrusted-input, or viewer-privacy changes (`transforming_faces` already returns `None` for face-down objects). `lf security-review` is not needed.
+The post-cleanup review (`concept-review.page.html`, at `ecb1b3e6cc`) met all four targets below; none remain open for this Task. Later checks keep them true:
 
-## Exclusions
+1. `bootstrap_predictions` is the chunk loop only; `compute_batch_targets` owns the empty width.
+2. In `returns.py` and `credit_assignment_probe.py`, `boundaries` names only a `TrajectoryBoundaries`.
+3. `docs/training-loop.md` describes `rl.transition_gae` by `ends` only.
+4. No admission/bootstrap boundaries, no `| TrajectoryBoundaries` unions, packed targets bit-identical, `scripts/public_api.py check` passes with the snapshot unchanged.
 
-- No changes to `managym/src/agent/record_vocabulary.rs` or `tests/model/test_effect_vocabulary.py` (clean coordination with MTG-736).
-- No vocabulary widening or checkpoint schema migration.
-- No card definition edits.
-
-## Concept review
-
-- Plan stage (`d858e49c58`): confirmed the one-expression fix. Dropped the catalog-invariant test. *For ship-review:* the alternative was to keep it as a guard for future card batches. It was passed over because it fails whenever a token is registered before the card that creates it. The test matrix collapsed into the targets above.
-- Built code (`89607f9e70`): nothing to change. The review relied on the `.cache/verify-plan.json` receipt and did not rerun tests. Open questions for ship-review: (1) should a token copy of a Mimic that is a copy be a plain token? (2) should deferred finding 1 be filed now?
+Open for ship-review (no code change in this loop): decision 2 (sibling credit: restore span reads vs keep the split; targets identical either way, fence kept) and decision 3 (exact `p` at cuts). The review's notes (redundant `raw.shape[-1]` check, hand-built `BatchTargets` pairing, `reverse_waves` cost) need no action.
 
 ## Passes
 
-- Pass 1 (`3f101bcb65`): fix plus tests. `scripts/verify_plan.py run --base 3ca4d8d742` passed in 285.7 s, covering Rust conformance, rules, card and engine checks and 294 Python tests. The debug Scene selection passed 8 of 8. The pinned pilot and the public API check passed.
-- Compress passed five debug engine tests covering the copy table, Scene, pending creation and departed forms. The Python Scry regression passed against the checkout’s existing extension.
-- On the sync to `879aee0a37`, all 21 debug effect-execution and Scene tests passed, along with all 17 Python copy, vocabulary and pinned-pilot tests. The public API check and workspace formatting passed.
-- CI covers the Engine Budget digest comparison. The curated Lessons and Allies benchmark decks contain no double-faced copy host.
+- **Passes 1 and 2 are implemented in `d9b692199c`.** The boundary type, estimators, learner updates, sibling credit, probe and transport readers share the representation.
+- **Pass 3 is implemented in `e6039e4ffb`.** Boundary validation, decision-aligned packing, diagnostics, bootstrap chunking and minibatch order are exercised through bounded PPO and damped updates.
+- **Pass 4 is implemented in `084ed8652b`.** The learning rule owns the empty bootstrap width, and the estimators and probe distinguish terminal rows from trajectory endpoints in their names. Reviewed at `ecb1b3e6cc`: all targets met; production Python diff under `manabot/` is +207/−216.
+- **Compress pass.** Snapshot grouping validates identity and hands root row indexes to scoring. WDL siblings read their frozen endpoint targets directly. Both estimators walk backward from endpoints without sorting rows by distance. The 127 focused return, rollout transport, learner and snapshot tests passed in 29.40 seconds.
+- **Next: ship-review.** Decide questions 1 and 2 on `concept-review.page.html`; no further implementation pass planned.
+
+### Evidence from passes 1 and 2
+
+- The verifier used `9482494c0c47c56381237a3d99f5192f3750826c` as its base and passed 347 tests in 45.150 seconds after the final fix. The first run took 122.071 seconds with the dev engine build. The API snapshot check, changed-file Ruff check and framework import checks passed.
+- Against the same base, the seeded 2,000-row packed fixture matched scalar GAE and WDL bit for bit over five lambdas, decision and elapsed counters, and two discounts for GAE. The 17-by-128 rectangular WDL fixture exposed the rounding propagation recorded above.
+- The terminal-only test covers both packed batches and batches retaining a reset row. Scalar and WDL both skip forwarding that row. The wider run caught a critic config lookup on the skipped path, so the empty width now comes from the learning rule and all 70 PPO objective and snapshot retests passed in 16.63 seconds. The combined Python diff under `manabot/` removes four net lines.
+
+### Evidence from pass 3
+
+- The verifier used `2c6a2b61a06678e70b786395fe1d3ba7be03160f` as its base. All 22 focused tests passed in 2.21 seconds, and the verifier took 52.312 seconds including the dev build. Acceptance passed with 428 tests in 143.54 seconds and two CUDA skips. The API snapshot, Ruff and the documented NumPy example passed.
+- The paired CPU comparison ran the same fixtures and native engine with the Python source from `9482494c0c` and the candidate. Weights and the collector used seed 17, the snapshot replay used seed 42, collection sampling used session seed 0, and PPO shuffling used seed 54. The five layouts were complete games, rectangular and packed one-seat exact quota, two-seat exact quota, and snapshot cuts with sibling roots. Scalar PPO, scalar damped and WDL damped produced 15 paired updates, with 180 decisions, 96 collection draws and 40 Adam steps per revision.
+- Collection actions and RNG state after each draw, clock counters, retained decision indexes, minibatch order, PPO RNG state, optimizer exposures, policy parameters and Adam state matched exactly. Rectangular WDL targets, residuals and diagnostic floats moved by at most `2.98e-8`. Targets, selection groups, tail fraction and value scale matched exactly in all other cases.
+
+### Evidence from pass 4
+
+- The verifier used `2453948fd71684c29c3e2adc4e98823f0f7fd151` as its base. All 234 selected tests passed in 10.57 seconds, and the verifier took 12.938 seconds including the dev wheel build.
+- All 131 focused tests passed in 37.98 seconds across returns, trajectory boundaries, memory execution and prefix storage, RL objectives, the offline credit probe, and terminal-only scalar and WDL targets with and without reset rows. Ruff and the public API check passed. The API snapshot matches the Task base. The paired return and optimizer evidence from Pass 3 still applies to the estimator paths.
+
+### Publication verification
+
+- After syncing to `0bd39f924b`, the diff verifier rebuilt the native extension
+  and passed 371 tests. A separate run passed 116 public API, external consumer,
+  package boundary, learning helper and decision-memory tests. Ruff passed on
+  changed Python files, and the API snapshot matches the synced base.
+- The paired CPU training comparisons used the earlier base `879aee0a37` and
+  held the native engine constant. The rectangular one-seat WDL arm's weights
+  changed by at most `1.19e-7`. The other five arms' weights matched exactly.
+
+## Docs
+
+Realign after the built review dropped the `of_columns` and maintained-updates sentences from the `transition_gae` row of `docs/training-loop.md` (finding 4): `manabot.policy.returns` is unpublished. Keep in sync:
+- `manabot/policy/README.md`
+- `docs/training-loop.md`
+
+## Demo and acceptance check
+
+```sh
+uv run --no-sync python scripts/public_api.py check && \
+uv run --no-sync python -m pytest \
+  tests/test_public_api_contract.py tests/infra/test_external_consumer.py tests/test_package_boundaries.py \
+  tests/training/test_returns.py tests/training/test_trajectory_boundaries.py \
+  tests/training/test_rollout_transport.py tests/training/test_batch_closure.py \
+  tests/training/test_two_seat_learning.py tests/training/test_credit_assignment.py \
+  tests/training/test_snapshot_rollouts.py tests/training/test_rl_objectives.py \
+  tests/training/test_ataraxos_gradients.py tests/training/test_learning_pieces.py \
+  tests/training/test_memory_execution_rows.py tests/training/test_memory_prefix_storage.py \
+  tests/training/test_learner_readback.py tests/training/test_collection.py \
+  tests/training/test_game_errors.py tests/eval/test_credit_assignment_probe.py -q && \
+uv run --no-sync ruff check manabot/ tests/ scripts/ && \
+git diff --stat origin/main -- manabot/
+```
+
+Expect a smaller production diff under `manabot/` (a goal, not a gate on names or tests).
+
+## Constraints and known fixtures
+
+- `test_memory_execution_rows.py` chunks `bootstrap_predictions` with `bootstrap_rows=2` over un-compacted `next_obs`; keep one `next_obs` coordinate space (no live-column compaction).
+- `test_memory_prefix_storage.py` admits a terminal-only batch with `len(next_done) == 3` for one column; validation only checks indexes where cuts exist.
+- `test_snapshot_rollouts.py:827` mutates `span.seat` and expects `ValueError("...snapshot ID and seat")`.
+- Cross-module imports in `manabot/` use public names; `returns.py` stays framework-free.
+
+## Exclusions
+
+Collection scheduling, RNG order, minibatch order, credit-clock definitions, exact-quota promotion (MTG-691), MLX, `RolloutBatch` transport layout, GPU runs.
 
 ## Deferred findings
 
-- **File Task: serialize the runtime back face from `faces.back.0`, not by name.** Runtime `back_face` is derived from `faces` and `copy_overrides_faces` in the same struct, and the writer turns the name back into an id it already holds. This change would remove the name lookup and the "two back faces share a name" risk. It moves the token stream and state digests for transforming tokens, so it needs an engine-budget recording and a pinned-pilot check. Fold it into the next change that already moves those digests. No present failure.
-- **File Task (rules question): token copies of a Mimic that is a copy.** `from_copiable_values` gives such a token the Mimic's physical faces as backing. Whether the token should instead be a plain token Stitched Assistant (CR 707.8a vs 707.2) is a separate rules outcome. Pass 1 asserts only that this shape encodes without crashing. There is no pending `TokenSource::Copy` shape assertion.
+- **File Task (0.4.0): one published batch-boundary reader** (finding 6). `RolloutBatch.bootstrap_indexes()` / `segment_ends()` return `None` without explicit spans, so outside callers still branch on layout, and nothing in the repo calls them after this work. Publish one reader (the `trajectory_boundaries` function or a `RolloutBatch` method) and deprecate the two methods. Waits because it adds a published name and the type should settle internally first.
+- **Drop: remove the reset observation from complete-game `next_obs`.** Transport layout change; the skipped forward pass already removes its cost.
+- **Drop: compact dead fixed-horizon bootstrap columns.** Adds a second `next_obs` coordinate space for a layout current recipes do not use.
+- **Drop: cache `reverse_waves`.** The backward walk keeps only the current wave.

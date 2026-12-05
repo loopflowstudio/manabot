@@ -64,6 +64,7 @@ from manabot.policy.credit_clock import ENGINE_CLOCKS
 from manabot.policy.game_input import PolicyRows
 from manabot.policy.inference import InferenceLayout
 from manabot.policy.protocol import BackendPolicy
+from manabot.policy.returns import TrajectoryBoundaries
 from manabot.policy.spans import BatchRow, ObservationSelection
 from manabot.scene.collection import SceneCollection
 from manabot.scene.rows import RecordedScenes, SceneRows, SceneSpace
@@ -560,10 +561,7 @@ class RolloutBatch:
         """Explicit trace boundaries, or None for ordinary column trajectories."""
         if self.trajectories is None:
             return None
-        ends = np.zeros_like(self.dones)
-        for span in self.trajectories:
-            ends[span.stop - 1, 0] = True
-        return ends
+        return trajectory_boundaries(self).last.copy()
 
     def _trajectory_rows(self) -> Iterator[range]:
         if self.trajectories is not None:
@@ -588,12 +586,7 @@ class RolloutBatch:
 
     def bootstrapped_tail_fraction(self) -> float:
         """Share of seat trajectories whose outcomes are still unknown."""
-        cuts = (
-            np.count_nonzero(~self.dones[-1])
-            if self.trajectories is None
-            else sum(span.bootstrap_index is not None for span in self.trajectories)
-        )
-        return float(cuts / (cuts + np.count_nonzero(self.dones)))
+        return trajectory_boundaries(self).bootstrapped_tail_fraction
 
     def observations(self, indexes: np.ndarray) -> ActionRows:
         """Read flat trajectory indexes in order, including repeats and their behavior logs."""
@@ -633,6 +626,14 @@ class RolloutBatch:
         if self.observation_needs is None:
             return None
         return self.observation_needs[indexes]
+
+
+def trajectory_boundaries(batch: RolloutBatch) -> TrajectoryBoundaries:
+    """Resolve terminal and cut rows in rollout order, indexing the original next_obs."""
+    indexes = batch.bootstrap_indexes()
+    if indexes is None:
+        return TrajectoryBoundaries.of_columns(batch.dones)
+    return TrajectoryBoundaries(batch.dones, indexes)
 
 
 def concatenate_observations(

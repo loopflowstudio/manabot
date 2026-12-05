@@ -16,15 +16,24 @@ import torch
 from torch import Tensor
 
 from manabot.backends.torch import rl
-from manabot.backends.torch.arrays import from_numpy, to_numpy
+from manabot.backends.torch.arrays import from_numpy, host_tensor, readback, to_numpy
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.observation import ACTION_TYPE_DIM
 from manabot.policy.credit_clock import clock_counter
+from manabot.policy.returns import (
+    TrajectoryBoundaries,
+    categorical_lambda_returns,
+    transition_gae,
+)
 from manabot.training.learning import DampedPolicyLearning, Learning
-from manabot.training.rollout.collection import RolloutBatch, TrajectorySpan
+from manabot.training.rollout.collection import (
+    RolloutBatch,
+    TrajectorySpan,
+    trajectory_boundaries,
+)
 from manabot.training.rollout.signals import BatchSignals
 from manabot.training.updates.bootstrap import bootstrap_predictions
 from manabot.training.updates.selection import SourceSelection, select_sources
@@ -35,6 +44,7 @@ class BatchTargets:
     """Detached targets and selection for one collected batch and learning rule."""
 
     batch: RolloutBatch
+    boundaries: TrajectoryBoundaries
     learning: Learning | DampedPolicyLearning
     advantages: Tensor
     value_targets: Tensor
@@ -70,7 +80,8 @@ class BatchTargets:
             )
 
 
-def grouped_roots(batch: RolloutBatch) -> list[list[TrajectorySpan]]:
+def grouped_roots(batch: RolloutBatch) -> list[list[int]]:
+    """Root decision rows for each group of same-seat snapshot siblings."""
     ids = batch.branch_group_id
     if ids is None or not (ids >= 0).any():
         return []
@@ -97,45 +108,39 @@ def grouped_roots(batch: RolloutBatch) -> list[list[TrajectorySpan]]:
             raise ValueError(
                 f"branch group {group} roots must share a snapshot ID and seat"
             )
-    return [roots for roots in groups.values() if len(roots) > 1]
+    return [[s.start for s in roots] for roots in groups.values() if len(roots) > 1]
 
 
 def replace_root_targets(
-    groups: list[list[TrajectorySpan]],
+    roots: list[int],
+    boundaries: TrajectoryBoundaries,
     rewards: np.ndarray,
-    bootstrap: np.ndarray,
+    next_value: np.ndarray,
     gamma: float,
     advantages: np.ndarray,
     targets: np.ndarray,
 ) -> None:
     """Write RLOO advantages and sibling-mean targets into root rows in place."""
-    categorical = targets.ndim == 3
-    for roots in groups:
-        outcomes = np.empty((len(roots), 3 if categorical else 1), np.float64)
-        for outcome, span in zip(outcomes, roots, strict=True):
-            if categorical:
-                if span.bootstrap_index is None:
-                    outcome.fill(0)
-                    outcome[int(rewards[span.stop - 1, 0]) + 1] = 1
-                else:
-                    outcome[:] = bootstrap[span.bootstrap_index]
+    end_steps = boundaries.last_step[roots, 0]
+    if targets.ndim == 3:
+        # Each endpoint already holds its one-hot outcome or frozen distribution.
+        outcomes = targets[end_steps, 0].astype(np.float64)
+        returns = outcomes[:, 2] - outcomes[:, 0]
+        targets[roots, 0] = outcomes.mean(axis=0)
+    else:
+        returns = np.empty(len(roots), np.float64)
+        for i, (start, end) in enumerate(zip(roots, end_steps, strict=True)):
+            index = boundaries.bootstrap_indexes[end, 0]
+            value = 0.0 if index < 0 else float(next_value[index])
+            path = rewards[start : end + 1, 0]
+            if gamma == 1:
+                value += path.sum(dtype=np.float64)
             else:
-                value = (
-                    0.0
-                    if span.bootstrap_index is None
-                    else float(bootstrap[span.bootstrap_index])
-                )
-                path = rewards[span.start : span.stop, 0]
-                if gamma == 1:
-                    value += path.sum(dtype=np.float64)
-                else:
-                    for reward in path[::-1]:
-                        value = float(reward) + gamma * value
-                outcome[0] = value
-        rows = [s.start for s in roots]
-        returns = outcomes[:, 2] - outcomes[:, 0] if categorical else outcomes[:, 0]
-        advantages[rows, 0] = returns - (returns.sum() - returns) / (len(rows) - 1)
-        targets[rows, 0] = outcomes.mean(axis=0)
+                for reward in path[::-1]:
+                    value = float(reward) + gamma * value
+            returns[i] = value
+        targets[roots, 0] = returns.mean()
+    advantages[roots, 0] = returns - (returns.sum() - returns) / (len(roots) - 1)
 
 
 def batch_signals(
@@ -210,25 +215,28 @@ def compute_batch_targets(
         ):
             selection_counter = counters[learning.selection_lambda_clock]
             selection_lambda = learning.selection_lambda
-    cuts = batch.bootstrap_indexes()
+    boundaries = trajectory_boundaries(batch)
     with torch.no_grad():
-        rewards = from_numpy(batch.rewards, device)
-        ends = from_numpy(batch.dones, device)
-        values = from_numpy(batch.values, device)
-        rl.require_finite("nonfinite_collection_values", values=values)
-        rl.require_finite("nonfinite_rewards", rewards=rewards)
-        raw = bootstrap_predictions(learner, admitted, bootstrap_agent or learner.agent)
-        rl.require_finite("nonfinite_bootstrap", values=raw)
+        rl.require_finite("nonfinite_collection_values", values=host_tensor(batch.values))
+        rl.require_finite("nonfinite_rewards", rewards=host_tensor(batch.rewards))
         categorical = (
             isinstance(learning, DampedPolicyLearning)
             and learner.agent.config.value_kind == "categorical_wdl"
         )
-        if raw.shape[-1] != (3 if categorical else 1):
+        width = 3 if categorical else 1
+        if boundaries.cuts.any():
+            raw = bootstrap_predictions(
+                learner, admitted, bootstrap_agent or learner.agent
+            )
+        else:
+            raw = torch.empty((0, width), dtype=torch.float32, device=device)
+        rl.require_finite("nonfinite_bootstrap", values=raw)
+        if raw.shape[-1] != width:
             raise ValueError("bootstrap critic width differs from the learning rule")
 
-        def gae(lam: float, counter: np.ndarray | None) -> tuple[Tensor, Tensor]:
-            return rl.transition_gae(
-                rewards, values, ends, next_value, gamma, lam, cuts, counter
+        def gae(lam: float, counter: np.ndarray | None) -> tuple[np.ndarray, np.ndarray]:
+            return transition_gae(
+                batch.rewards, batch.values, boundaries, next_value, gamma, lam, counter
             )
 
         if categorical:
@@ -243,52 +251,50 @@ def compute_batch_targets(
                 raise ValueError(
                     "saved value differs from collection outcome probabilities"
                 )
-            bootstrap = rl.outcome_probabilities(raw)
-            next_value = rl.expected_outcome(bootstrap)
-            value_targets = rl.categorical_lambda_returns(
-                from_numpy(outcomes, device),
-                rewards,
-                ends,
+            probabilities = rl.outcome_probabilities(raw)
+            bootstrap, next_value = readback(
+                probabilities, rl.expected_outcome(probabilities)
+            )
+            host_targets = categorical_lambda_returns(
+                outcomes,
+                batch.rewards,
+                boundaries,
                 bootstrap,
                 learning.value_lambda,
-                cuts,
                 counter=value_counter,
             )
         else:
-            bootstrap = next_value = raw.squeeze(-1)
-            _, value_targets = gae(learning.value_lambda, counter=value_counter)
-        advantages, _ = gae(learning.policy_lambda, counter=policy_counter)
+            next_value = to_numpy(raw.squeeze(-1))
+            _, host_targets = gae(learning.value_lambda, counter=value_counter)
+        host_advantages, _ = gae(learning.policy_lambda, counter=policy_counter)
         selection_advantages = None
         if selection_lambda is not None:
             selection_advantages, _ = gae(selection_lambda, counter=selection_counter)
-        groups = grouped_roots(batch)
-        if groups:
-            host_advantages = to_numpy(advantages).copy()
-            host_targets = to_numpy(value_targets).copy()
+        for roots in grouped_roots(batch):
             replace_root_targets(
-                groups,
+                roots,
+                boundaries,
                 batch.rewards,
-                to_numpy(bootstrap),
+                next_value,
                 gamma,
                 host_advantages,
                 host_targets,
             )
-            advantages = from_numpy(host_advantages, device)
-            value_targets = from_numpy(host_targets, device)
             if selection_advantages is not None:
                 # Both traces rank grouped roots by the same leave-one-out return.
-                roots = [span.start for group in groups for span in group]
-                host_selection = to_numpy(selection_advantages).copy()
-                host_selection[roots] = host_advantages[roots]
-                selection_advantages = from_numpy(host_selection, device)
+                selection_advantages[roots] = host_advantages[roots]
+        advantages = from_numpy(host_advantages, device)
+        value_targets = from_numpy(host_targets, device)
         rl.require_finite("nonfinite_advantages", advantages=advantages)
+        ranking = advantages
         if selection_advantages is not None:
+            ranking = from_numpy(selection_advantages, device)
             rl.require_finite(
-                "nonfinite_selection_advantages", advantages=selection_advantages
+                "nonfinite_selection_advantages", advantages=ranking
             )
         rl.require_finite("nonfinite_value_targets", targets=value_targets)
         expected = rl.expected_outcome(value_targets) if categorical else value_targets
-        residuals = expected - values
+        residuals = expected - from_numpy(batch.values, device)
         positive = (
             np.ones(batch.actions.shape, bool)
             if batch.sample_weight is None
@@ -298,7 +304,7 @@ def compute_batch_targets(
         if learning.root_actor_weight == 0 and batch.is_root_decision is not None:
             eligible = positive & ~batch.is_root_decision
         retained, sources = select_sources(
-            advantages if selection_advantages is None else selection_advantages,
+            ranking,
             eligible,
             batch.episode_source,
             learning.filter_kind,
@@ -308,6 +314,7 @@ def compute_batch_targets(
         )
         return BatchTargets(
             batch=batch,
+            boundaries=boundaries,
             learning=learning.model_copy(deep=True),
             advantages=advantages,
             value_targets=value_targets,

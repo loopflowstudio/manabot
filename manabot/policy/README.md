@@ -119,11 +119,43 @@ restore the full action width.
   refuses files that are not containers (`NotAContainer`); `read_metadata`
   reads only the header. `UnsupportedPolicy` is what a backend raises for a
   configuration it does not implement.
-- `returns.py` holds the returns and advantage-selection recursions over host
-  NumPy rows (`transition_gae`, `selection_mask`, `quantile`,
-  `terminal_distances`). Update diagnostics read them and Torch's
-  `transition_gae` wraps them; Torch's device-side selection matches them bit
-  for bit.
+- `returns.py` holds `TrajectoryBoundaries`, the return estimators
+  (`transition_gae`, `categorical_lambda_returns`) and advantage-selection
+  helpers (`selection_mask`, `quantile`) over host NumPy `[T, E]` rows.
+
+  ```python
+  import numpy as np
+  from manabot.policy.returns import TrajectoryBoundaries, transition_gae
+
+  # One packed column: a two-row win followed by a one-row horizon cut.
+  boundaries = TrajectoryBoundaries(
+      terminals=np.array([[False], [True], [False]]),
+      bootstrap_indexes=np.array([[-1], [-1], [0]]),
+  )
+  rewards = np.array([[0.0], [1.0], [0.0]], np.float32)
+  values = np.array([[0.125], [0.5], [0.25]], np.float32)
+  next_value = np.array([0.5], np.float32)
+
+  advantages, returns = transition_gae(
+      rewards, values, boundaries, next_value, gamma=1.0, lam=0.5
+  )
+  # advantages: [[0.625], [0.5], [0.25]], returns: [[0.75], [1.0], [0.5]]
+  # boundaries.terminal_distances(): [[1], [0], [-1]]
+  # boundaries.bootstrapped_tail_fraction: 0.5
+  ```
+
+  Each trajectory ends at a terminal reward or at a cut. At a cut,
+  `bootstrap_indexes` identifies the frozen observation of the same viewer.
+  It is `-1` elsewhere. For column-wise rollouts, `of_columns(terminals)`
+  assigns each open column its own bootstrap index. Both estimators accept a
+  `counter` from `credit_clock.clock_counter` to decay the trace on another clock.
+
+  For a collected rollout, `trajectory_boundaries(batch)` in
+  `manabot.training.rollout.collection` resolves endpoints in decision order.
+  The learner shares `BatchTargets.boundaries` across estimators, snapshot
+  sibling credit and diagnostics. Each categorical endpoint holds its one-hot
+  outcome or exact frozen distribution. A batch containing only completed
+  trajectories skips the bootstrap critic forward pass.
 - `protocol.py` defines host policy inference, checkpoint readers and loaders,
   and backend contracts (`Backend`, `BackendPolicy`, `PolicyLoader`,
   `CheckpointReader`, `SimulationBackend`, `SeededPolicyLoader`). Values are `[B]`.

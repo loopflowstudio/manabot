@@ -1,3 +1,41 @@
+# MTG-731 decisions and assumptions
+
+Headless choices, marked for ship-review in `.lf/scratch/plan.md`:
+
+1. **Boundaries on `BatchTargets`, not `AdmittedRows`.** Reads the direction's "resolve once at learner admission" as "once, before learning, in original row order". Alternative: `AdmittedRows.boundaries` (recomputed per admission, hidden field on a published class).
+2. **Sibling credit keeps the split** (spans for snapshot ID/seat, boundaries for endpoint/cut) because the Task direction names sibling credit as a consumer. The concept review recommends leaving it wholly on spans; ship-review should decide whether to drop that clause of the direction.
+3. **Exact `p` at every categorical cut.** The packed fixture stayed bit-identical. The rectangular fixture changed by up to one ULP at cuts and two ULPs earlier in the same trajectory. Review that propagation with the choice of exact cut targets.
+4. **No live-column compaction of `next_obs`**; skip the bootstrap forward only when no cuts exist.
+5. **Torch is the sole training backend** (MTG-733, `8dff6fcdab`); MLX untouched.
+
+The compress pass keeps decision 2. Grouping validates snapshot and seat on
+the spans and passes root row indexes to scoring. Categorical sibling credit
+reads the estimator's endpoint distributions, including for one-row siblings.
+
+Pass 3 uses bounded CPU fixtures and holds the native engine constant for the
+paired Python revisions. The layout test aligns decisions explicitly and allows
+`1e-7` absolute difference for bootstrap forwards with different batch widths.
+
+## Publication sync
+
+Keep MTG-731's plan, QA and reading order on their active Graph paths. The
+incoming MTG-746 versions remain available in main at `0bd39f924b`.
+Carry main's decision history forward below.
+
+The model admission test keeps its complete-game fixture and compares total
+admitted rows with the critic row count. The retained reset observation is
+unused, and the three-epoch PPO check still expects the same admissions.
+
+## Headless ship-review
+
+Kept the built defaults (post-compress sibling credit reading `boundaries`,
+exact `p` at categorical cuts) so delivery proceeds without reopening the
+design; both choices remain open on `.lf/scratch/ship-review.page.html` as
+questions 1 and 2. Filed follow-up Task `cee9b5` in Wave `self-play` (pending
+Linear sync via `lf task sync cee9b5`) to publish one layout-agnostic
+batch-boundary reader and deprecate `RolloutBatch.bootstrap_indexes()` and
+`RolloutBatch.segment_ends()` for `0.4.0`.
+
 # MTG-736 open questions
 
 - **Runtime vocabulary derived from witnesses (concept review 1a, reversible, for ship-review).** Taken: `register_runtime_tokens` serializes per-type `Pattern => value` witnesses; typed lists stay only for names with no live type. Alternative 1b: typed lists plus macro test witnesses.
