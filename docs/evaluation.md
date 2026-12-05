@@ -11,17 +11,18 @@ Training-time monitoring that calls this machinery is in
 
 - [One deal](#one-deal)
 - [What counts](#what-counts)
-- [Comparing measurements across revisions](#comparing-measurements-across-revisions)
 - [Anchors and ratings](#anchors-and-ratings)
 - [Beyond win rate](#beyond-win-rate)
 - [What we know](#what-we-know)
 - [Quick local evaluation](#quick-local-evaluation)
+- [Comparing measurements across revisions](#comparing-measurements-across-revisions)
 - [Etude evaluation](#etude-evaluation)
 - [Continuing an evaluation](#continuing-an-evaluation)
-- [Performance evidence and calibration](#performance-evidence-and-calibration)
+- [Performance evidence](#performance-evidence)
 - [Card data](#card-data)
 - [Checkpoint scenarios](#checkpoint-scenarios)
 - [Frozen-policy attacks](#frozen-policy-attacks)
+- [LLM players](#llm-players)
 - [Open direction](#open-direction)
 - [Ownership](#ownership)
 
@@ -34,61 +35,56 @@ for eight legs.
 
 ![A seeded deal is played four times between two players, swapping decks and seats, and only finished, replay-verified games are scored, with uncertainty from resampling whole deals.](images/evaluation-deal.svg)
 
-The seed of every game is derived from the arena, the pair, the deal and the
-player, so the same deal can be replayed or continued exactly.
-
-From `derive_seed` in [`manabot/eval/match.py`](../manabot/eval/match.py):
+The seed of every game is derived from the arena name, content suite, deal and
+participant role (`candidate` or `opponent`) via `derive_player_seed` in
+[`manabot/eval/pairing.py`](../manabot/eval/pairing.py) (derivation id
+`pairing-deal-role-v1`):
 
 ```python
 identity = canonical_sha256(
     {
-        "arena_key": seed_key,
-        "pair": sorted(aliases.get(member, member) for member in pair),
-        "deal_seed": deal_seed,
-        "player_id": aliases.get(player_id, player_id),
+        "derivation": "pairing-deal-role-v1",
+        "arena": spec.arena,
+        "content_suite": spec.matchup.content_suite,
+        "deal": deal,
+        "participant": participant,
     }
 )
 return int(identity[:16], 16)
 ```
 
+Because the seed reads neither player's bytes, precision nor registration, an
+opponent plays the same random stream against every candidate on a deal (for
+paired initial-versus-final comparisons) and `bf16` / `tf32` share `float32`
+seeds. Each leg's game id is `f"{spec.arena}:{match.key}:{deal}:{leg}"`.
+Historical records retain `arena-pair-deal-player-v1`; trajectories of stored
+games are always reproduced by replaying their `GameRecord`, never by
+re-deriving seeds.
+
 - Legs of one deal are not independent samples. Uncertainty is a paired-deal
-  bootstrap over whole deals, and a single deal has none.
+  bootstrap over whole deals (`bootstrap_mean_interval` in
+  [`manabot/eval/results.py`](../manabot/eval/results.py)), and a single deal
+  has none.
 - Repeating a deal seed is not a new sample.
-- Monitoring plays reserved development deals that scientific cohorts exclude,
-  and held-out deals never reach training. A run's selection
-  rule is `last-complete-raw`, never the best evaluation, so no result is
-  picked by looking at the test.
+- Held-out deals never reach training. A run's selection rule is
+  `last-complete-raw`, never the best evaluation, so no result is picked by
+  looking at the test.
 
 ## What counts
 
 Only terminal, replay-verified games score, and a terminal draw scores one
-half. Crashes, timeouts and failed replays are retained by outcome and never
-earn credit, and a cohort with an unscored game is rejected rather than quietly
-trimmed.
+half. Crashes, timeouts, truncations, command caps and failed replays keep
+`valid=False` and `score=None` in `plays` (`eligible=False`, `win=None` in
+`card_plays`), retain their failing `GameRecord` under `failures/` when an
+output directory is set, and never earn credit. A cohort with an unscored game
+is rejected rather than quietly trimmed, while card evaluation admits each leg
+individually so sibling valid legs still count.
 
-From `fit_population` in [`manabot/eval/rating.py`](../manabot/eval/rating.py):
+Uncertainty resamples whole deal blocks rather than individual games.
 
-```python
-retained = [dict(row) for row in rows]
-if any(row.get("score_a") is None or row.get("truncated") for row in retained):
-    raise ValueError("unscored failures reject the cohort; do not drop attempts")
-```
-
-Uncertainty resamples deals, not games. From `bootstrap_population` in the
-same module:
-
-```python
-for _ in range(replicates):
-    selected = rng.choice(blocks, size=len(blocks), replace=True)
-    counts = {block: int(np.count_nonzero(selected == block)) for block in blocks}
-    weights = np.asarray(
-        [counts[int(block)] for block in row_blocks], dtype=np.float64
-    )
-```
-
-- A replay that doesn't finish within the deadline is unavailable, not a
-  mismatch. Replay verifies Commands, not that two devices compute the same
-  policy.
+- A replay verifies recorded actions in a fresh scalar engine
+  (`managym.replay.walk`) and matches pre/post state digests and winner. Replay
+  verifies exact execution, not that two devices compute the same policy.
 - An infrastructure failure requests an Etude retry. It is never a player's
   forfeit; invalid native games keep null scores and their failure evidence.
 - Game-level intervals describe one checkpoint's evaluation noise. A claim
@@ -98,57 +94,52 @@ for _ in range(replicates):
 ## Anchors and ratings
 
 Working anchors are the rule-based `heuristic` player and frozen checkpoints.
-Select `--opponent heuristic` for local evaluation or
-`MonitorProtocol(opponent="heuristic")` for checkpoint monitoring. The scalar
-adapter and batched opponent share the
-[native heuristic rules](engine.md#built-in-heuristic).
-New arena registrations use `version="native-v4"` (compute class
+Select `--opponent heuristic` for local head-to-head evaluation or
+`Code(name="heuristic", config={"version": "native-v4", "max_actions": 64})` in
+an Etude benchmark. Vector evaluation seats the built-in heuristic natively
+through the [native heuristic rules](engine.md#built-in-heuristic) with one
+heuristic instance per game so step-local declaration plans match training's
+native opponent. New heuristic seats use `version="native-v4"` (compute class
 `heuristic-cpu-v4`) and bind the native rule sources under
 `managym/src/agent/heuristic/`, native policy driver (`player_policy.rs`),
 Python bindings (`heuristic_bindings.rs`), and adapter as their source
-identity. Both scalar and vector evaluation runners keep one heuristic instance
-per game so step-local declaration plans match training's native opponent. The
-`managym` wheel includes engine sources at their original package paths, so
-installed registration and validation hash the same paths and bytes as a
-checkout.
+identity. The `managym` wheel includes engine sources at their original package
+paths, so installed validation hashes the same paths and bytes as a checkout.
 Results recorded against earlier heuristic versions (`native-v3`, `native-v2`
 and the Python heuristic) retain their original identity.
 A changed anchor identity needs a new version, never a relabeling of old games.
 Etude keys a `Code` player by name and config. Set `config={"version":
 "native-v4", "max_actions": 64}` for a new built-in heuristic tournament with
-a 64-action cap. The builder and paired-deal admission reject a missing or
-different version (including `native-v3`) with an error directing you to use a
-new tournament. The throughput probe declares this version and size. Run
-the current heuristic under new tournament and seating identities. Use the
-revision that wrote an existing tournament to resume it.
-The code anchors `scripted_greedy` and `random`
-(`manabot.sim.anchors`, frozen v1 sources) remain admissible for compatibility
-and diagnostics, not as working anchors; `fit_population` still places
-`random-v1` at the origin by default. Head-to-head
+a 64-action cap. Paired-deal admission rejects a missing or different version
+(including `native-v3`) with an error directing you to use a new tournament.
+The throughput probe declares this version and size. Run the current heuristic
+under new tournament and seating identities. Use the revision that wrote an
+existing tournament to resume it.
+The code anchors `scripted_greedy` (`Code(name="scripted_greedy")`) and
+`random` (`Code(name="random")`, `manabot.sim.anchors`, frozen v1 sources)
+remain admissible for diagnostics and baseline learning regression, not as
+working strength anchors. Head-to-head
 [tournaments](../experiments/reports/head-to-head.md) play chosen checkpoints
 against each other on shared deals.
 
-Ratings are a seat-aware Bradley-Terry fit expressed on the Elo scale
-(`eval.rating`). A rating belongs to one tuple of content suite,
-information boundary, compute class and arena version, and never crosses those
-boundaries; one anchor fixes the origin, so differences carry meaning and the
-absolute number doesn't. The full contract, including why the payoff matrix
-stays visible and why search players sit in their own compute class, is the
+Any rating belongs to one tuple of content suite, information boundary, compute
+class and arena version, and never crosses those boundaries; one anchor fixes
+the origin, so differences carry meaning and the absolute number doesn't. The
+full contract, including why the payoff matrix stays visible and why search
+players sit in their own compute class, is the
 [skill rating contract](../manabot/RESEARCH.md#skill-rating-contract).
 
 ## Beyond win rate
 
-A win rate can rise while a specific skill is missing, so two bounded probes
-sit beside it:
+A win rate can rise while a specific skill is missing. Two bounded probes were
+used beside win rate in earlier studies:
 
-- **[Checkpoint scenarios](#checkpoint-scenarios)** score retained tactical
-  positions S1–S5, such as holding a counterspell for the bomb or waiting a
-  turn to wipe more creatures. They are local behaviors against a scripted
-  continuation, not strength, and must not be pooled with it.
-- **[Frozen-policy attacks](#frozen-policy-attacks)** train an attacker against
-  a frozen checkpoint under a declared budget and prediction. A failed attack
-  never certifies equilibrium; the result is a lower bound on exploitability
-  from the attacks we can afford.
+- **[Checkpoint scenarios](#checkpoint-scenarios)** scored retained tactical
+  positions S1–S5 against a scripted continuation (retired from `main`).
+- **[Frozen-policy attacks](#frozen-policy-attacks)** trained an attacker
+  against a frozen checkpoint under a declared budget and prediction (retired
+  from `main`). A failed attack never certifies equilibrium; the result is a
+  lower bound on exploitability from the attacks we can afford.
 
 ## What we know
 
@@ -171,55 +162,79 @@ sit beside it:
 ## Quick local evaluation
 
 Train the two-update local recipe, then score its final EMA policy against the
-heuristic on the selected Allies/Lessons setup. With the default Etude home:
+native heuristic on the selected Allies/Lessons setup using
+`manabot.eval.head_to_head` (requires `--extra evaluation` for Etude
+`evaluating` and DuckDB `statsdb`):
 
 ```sh
 uv run etude train manabot/recipes/local.py
-uv run python -m manabot.eval.local \
-  --checkpoint ~/.etude/track/local/out/policies/00000002-ema.safetensors --opponent heuristic \
-  --deal-seed 101 --out .runs/local-check --seconds 300
+uv run --extra evaluation python -m manabot.eval.head_to_head \
+  --candidate ~/.etude/track/local/out/policies/00000002-ema.safetensors \
+  --opponent heuristic \
+  --deal-seed 101 --out .runs/local-check
+```
+
+```text
+00000002-ema: 1/1 deals (4/4 valid games), score 0.500 (1 deal; uncertainty unavailable from a single deal)
+evidence: .runs/local-check
 ```
 
 The local recipe writes under `$ETUDE_HOME/track/local` when `ETUDE_HOME` is
 set. If `local` already exists, use `--experiment NAME` to train another run
 and replace `local` in the checkpoint path with that name.
 
-- `--opponent` also accepts another local policy file, `scripted_greedy` or
-  `random`. Policy files are `.safetensors`, or `.pt` from an earlier revision.
-- Repeat `--deal-seed` for more blocks; `--include-mirrors` plays all eight legs;
-  `--matchup` takes an `AuthoredMatchup` JSON for another admitted roster, or a
-  `DeckMatchup` JSON of two deck lists. A checkpoint that recorded exact decks
-  must already admit that setup; nothing is converted. A checkpoint that
-  recorded none, such as a TLA frontier run, plays only a `DeckMatchup`.
-- `--game-seconds` and `--max-commands` bound each game. `--seconds` bounds
-  checkpoint preparation, scalar play and replay, including child startup.
-- `--request request.json --out NEW` repeats a saved request in full. Repeated
-  seeds are not new samples.
+- `--candidate` and `--opponent` accept any local policy file (`.safetensors`,
+  or `.pt` from an earlier revision) or code anchor (`heuristic`,
+  `scripted_greedy`, `random`; `--opponent` defaults to `heuristic`). Repeat
+  `--candidate` to compare multiple checkpoints against the same opponent on
+  shared deals (for example initial vs. endpoint).
+- Repeat `--deal-seed` for more paired deals; `--include-mirrors` plays all
+  eight legs; `--matchup` takes an `AuthoredMatchup` JSON for another admitted
+  roster, or a `DeckMatchup` JSON of two deck lists. A checkpoint that recorded
+  exact decks must already admit that setup; nothing is converted. A checkpoint
+  that recorded none, such as a TLA frontier run, plays only a `DeckMatchup`.
+- `--device` (`cuda`, `mlx`, `mps`, `cpu`) defaults to automatic selection via
+  `select_device()`; `--precision` defaults to `auto` (`recommended_eval_precision`),
+  or pass `float32` / `bf16` explicitly. `--workers` sets standalone worker
+  processes (`eval_workers`, default `1`); `--slots` sets vector game slots per
+  worker (default `64`).
+- `--game-seconds` and `--max-commands` bound each game. Pass `--keep-game-logs`
+  to write every leg's `GameRecord` JSONL under `<out>/failures/`; otherwise only
+  failed legs write there (every played leg is still stored inside its Etude
+  evidence blob).
+- Re-running the same command against the same `--out` directory resumes via
+  Etude `evaluating(..., resume=True)`, skipping already-delivered deals and
+  retrying missing or failed ones.
 
-It needs no training records, credentials or the `evaluation` extra, runs on
-Torch CPU (with one Torch thread per process), and never rents hardware, enters an Etude
-queue or starts a callback endpoint. Exit 0 means a complete replayed cohort;
-1 means an incomplete attempt. An admission timeout retains
-`admission-failure.json`. Results are labelled `local-check-not-admission`:
-a quick check, not promotion or held-out evidence.
+Local head-to-head runs the same vectorized `manabot.eval.vector.play_pairings`
+engine, in-memory `managym.replay.walk` verification, and Etude `Result` tables
+(`plays`, `behaviour`, `card_plays`, `card_counts`, `cards` + blobs) as
+launched benchmarks, without renting hardware or touching the network. Exit 0
+means every requested deal completed with valid replayed games; 1 means an
+incomplete or failed deal.
 
-Typed callers pass a `Backend` to
-`manabot.eval.local.checkpoint_request(..., backend=backend)` and use
-`manabot.eval.evaluation.evaluate_local(request, deadline=..., out_dir=...)`.
-An unknown training seed stays `None`, never inferred from deals.
+Python callers invoke `head_to_head` directly (which is also how
+`manabot.recipes.baseline` and `manabot.verify.learning_regression` score
+initial and endpoint checkpoints against `Code(name="random")`):
 
-`evaluate(request, out_dir=..., agents=...)` is the single execution entry
-point shared by the local CLI, training monitoring and Etude benchmark/Duel
-callbacks. Both public evaluators reject an existing output directory, empty or
-not, before writing anything. `evaluation.json` retains the request, retained
-execution when present, rows, status, elapsed time and paired-deal intervals; incomplete
-cohorts emit no interval. Journals, Commands, replay and performance records
-use arena formats under `<out>/panel`. Lower down, `eval.match.play_cell` plays
-explicit leg subsets.
+```python
+from pathlib import Path
 
-Etude entry points are `manabot.eval.benchmark` (one Etude match is one deal
-with all eight legs; Etude owns match records, resume and uncertainty) and
-`manabot.eval.duel`.
+from etude.eval.records import Code, checkpoint_player
+
+from manabot.eval.head_to_head import head_to_head
+
+scores = head_to_head(
+    Path(".runs/local-check"),
+    candidates=[checkpoint_player(initial_ref), checkpoint_player(final_ref)],
+    opponent=Code(name="random"),
+    deals=(101, 102, 103, 104),
+)
+# [DealScore(candidate='...', deal=101, legs=(0.0, 1.0, 0.0, 1.0)), ...]
+```
+
+Each returned `DealScore(candidate, deal, legs)` is read back from Etude's
+`plays` table through `statsdb`.
 
 ## Comparing measurements across revisions
 
@@ -235,183 +250,17 @@ See [training corpus](observation-and-model.md#what-a-checkpoint-is-bound-to).
 Check the revisions between the measurements for a declared change that
 affects the metric. Pinned-pilot recordings give the reason for a change in
 what a stored policy computes. Engine Budget records the reason its reference
-moved, and the heuristic registration records its source hash. When a relevant
+moved, and the heuristic source hash binds the native rules. When a relevant
 change intervenes, measure both participants on the same revision.
 
-Local evaluation requests and Etude match records carry the checkpoint
-registration. `writer_revision` gives the writing revision when known.
-`stored_programs` counts trained card definitions whose saved program the
-policy reads, including programs identical to the current catalog. Earlier
-registrations can omit both fields.
+Etude keys a `CheckpointPlayer` by its checkpoint bytes and flat seat options
+(`Player.config`), never mutable producer metadata such as `writer_revision` or
+`stored_programs`, so resumed tournaments keep stable participant keys across
+code revisions. Provenance fields (`writer_revision`, `stored_programs`) remain
+in the checkpoint container metadata and in historical receipts.
 
 Score early learning on the raw learner. An averaged export can still be
 close to initialization while the raw policy is improving.
-
-### Querying the training corpus
-
-Use the `evaluation` extra for DuckDB. Start from the policy checkpoint file
-and the storage root holding its run: the file records the experiment, run and
-update that wrote it, and the corpus is that run through that update.
-
-```python
-from pathlib import Path
-
-from manabot.eval.training_corpus import training_corpus
-
-# Etude keeps its records under ~/.etude/track (moved by ETUDE_HOME). A run of
-# `etude train manabot/recipes/local.py` keeps its policies in local/out there.
-track = Path.home() / ".etude/track"
-policy = track / "local/out/policies/00000002-raw.safetensors"
-# A DuckDB connection holding the corpus, runs, game_settings and deck_cards relations.
-corpus = training_corpus(policy, source=track)
-```
-
-A file that records no run or update raises `UnknownCoverage`, naming what is
-missing, as does a storage root that does not hold the file's run. Files written before checkpoints recorded their experiment take it as
-`experiment="local"`. The file is a policy container (`.safetensors`); convert
-a PyTorch `.pt` checkpoint with `manabot.backends.convert` first.
-
-The query also accepts a published Etude checkpoint record as
-`training_corpus(checkpoint, source=storage)`, using its recorded update, or
-an opened run and an update. For frontier Small, which predates the file
-records, open the run from a local copy of `r2://manabot/jobs` containing the
-run declaration, writer record and sealed metrics block covering update 1:
-
-```python
-from etude.train.read import read
-
-storage = Path("runs")
-run = read(storage, "tla_frontier", "59718fe34945")
-corpus = training_corpus(run, through=1)
-print("Deck entries and distinct card keys:", corpus.sql(
-    "select count(distinct entry), count(distinct card) from deck_cards").fetchall())
-
-print("Completed games:", corpus.sql("select coalesce(sum(games), 0) from corpus").fetchall())
-print("Observed decks:", corpus.sql("""
-    select count(distinct deck) from (select unnest([play, draw]) as deck from corpus)
-""").fetchall())
-
-# Matchup membership and counts. Filter either seat by Deck.identity to
-# inspect a particular matchup. Swapping play and draw gives the reverse leg.
-print(corpus.sql("""
-    select play, draw, sum(games) as played from corpus
-    group by play, draw order by played desc, play, draw
-""").fetchall())
-
-# Which definition keys in a proposed deck are new to this corpus?
-print(corpus.sql("""
-    select unnest(['lea.island', 'lea.lightning_bolt'])
-    except select unnest(play_cards || draw_cards) from corpus
-""").fetchall())
-
-# Games with Island in either list, counting a mirror once.
-print(corpus.sql("""
-    select coalesce(sum(games), 0) from corpus
-    where list_contains(play_cards || draw_cards, 'lea.island')
-""").fetchall())
-
-# Deck mix at each update. A mirror contributes two seats.
-print(corpus.sql("""
-    select experiment, run, update_number, deck, sum(games) as seats from
-        (select experiment, run, update_number, unnest([play, draw]) as deck, games from corpus)
-    group by all order by experiment, run, update_number, seats desc, deck
-""").fetchall())
-```
-
-One spelling says which seat a row is about: `seat`, the native seat, where 0
-is on the play. `game_settings`, `card_statistics` and the stored outcome rows
-all carry it. A `corpus` row is about a game, so it names both seats: `play`
-and `play_cards` are the deck in seat 0, `draw` and `draw_cards` the deck in
-seat 1. Runs that stored their outcomes under the labels `play` and `draw`
-read into the same columns.
-
-Each run keeps its own update numbers. If a learner started from a published
-checkpoint, the corpus includes the parent through that checkpoint’s update.
-The reader matches its recorded run, update and SHA-256 in the same storage.
-An unresolved parent raises `UnknownCoverage`.
-
-How a learner was trained is split by one rule: could the value differ between
-two games of the same run? What cannot is a column of `runs`, one row per
-contributing run. What can is counted in `game_settings`: for each update, the
-values a setting took and the number of that update's games played under each.
-`policy_input` holds the name for Scene runs. Versioned inputs record
-`policy_input_version`.
-
-```python
-print(corpus.sql("""
-    select experiment, run, max_actions, action_overflow, policy_input,
-           policy_input_version,
-           behavior, opponent_mode, learning_seats, matchup_curriculum,
-           parent_run, parent_update
-    from runs order by experiment, run
-""").fetchall())
-print(corpus.sql("select run, entry, deck, board, card, copies from deck_cards order by all").fetchall())
-
-# Which settings held one value in every game?
-print(corpus.sql("""
-    select setting, seat, min(value) from game_settings
-    group by setting, seat having count(distinct value) = 1 order by all
-""").fetchall())
-
-# In what share of games did each value hold?
-print(corpus.sql("""
-    select setting, seat, value, sum(games) as games,
-           sum(games) / sum(sum(games)) over (partition by setting, seat) as share
-    from game_settings group by setting, seat, value order by all
-""").fetchall())
-
-# Over which updates of each run did each value hold? A value that stops at
-# one update, or at the checkpoint a child run started from, changed there.
-print(corpus.sql("""
-    select experiment, run, setting, seat, value,
-           min(update_number) as first_update, max(update_number) as last_update,
-           sum(games) as games
-    from game_settings group by all order by setting, seat, experiment, run, first_update
-""").fetchall())
-```
-
-`game_settings` records `decklists` (`open` or `closed`) and `skip_trivial`
-(`true` or `false`). `seat` is NULL for a setting of the whole game; a
-per-seat setting carries the native seat, where 0 is on the play. Values are
-text. A setting's counts always sum to the update's completed games; a run
-whose counts do not raises `UnknownCoverage`. A setting with no rows was not
-recorded, which is different from false. Runs that predate the table have
-`decklists` rows only when they declared one disclosure for every game, and
-no `skip_trivial` rows.
-
-Self-play and the minimal loop write `runs` and `deck_cards` at update zero
-and the setting counts with each update's outcomes. A run's
-`deck_cards` can hold several entries with the same deck identity. Older runs use their declared observation
-settings and values shared by every declared stage. They have NULL for
-unrecorded or varying columns of `runs`.
-Card membership includes main decks and sideboards.
-For historical scalar outcomes, the `deck_cards` entries come from the declared deck source
-and card keys come from the writer's catalog. An explicitly logged empty
-outcome table records zero completed games. An update missing its outcomes
-raises `UnknownCoverage`, as do missing deck entries. With Etude SDK 0.4.1 the
-table reader loads all selected table artifacts in the supplied history, even
-when the requested update is early.
-
-For a run recorded with `statistics: true`, pass its local statistics directory
-to query card draws and choices alongside list membership. Statistics count
-terminal games by update, native seat and definition key. Games and wins count
-main-deck inclusion. Choice counts also include generated cards. A missing
-directory, empty capture or update with fewer terminal games than the corpus
-raises `UnknownCoverage`. A resumed run keeps rows from superseded attempts,
-so its statistics can exceed the selected corpus. A single capture directory
-cannot establish card statistics for a corpus that follows a parent checkpoint.
-That request raises `UnknownCoverage`. Aggregate each table before
-joining because several matchups and seats can contribute to the same update.
-
-```python
-corpus = training_corpus(policy, source=track, statistics=policy.parents[1] / "statistics")
-print(corpus.sql("""
-    select (select sum(games) from corpus
-            where list_contains(play_cards || draw_cards, 'lea.island')) as list_games,
-           sum(drawn_copies) as draws, sum(selections) as choices
-    from card_statistics where card = 'lea.island'
-""").fetchall())
-```
 
 ## Etude evaluation
 
@@ -456,34 +305,24 @@ def play_batch(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
 ```
 
 A caller can supply its own cache to run the entire wave on a chosen device.
-A scalar callback can use the same pairing spec as a vector callback.
-`play_pairing` admits both seats and loads their policies at the precision
-declared by the spec. Both seats share the worker's cache.
-
-```python
-from etude.eval.records import Match
-from etude.eval.result import Result
-
-from experiments.tla_trophies import Deal, pairing_spec
-from manabot.eval.pairing import play_pairing
-
-
-def play(match: Match[Deal]) -> Result:
-    return play_pairing(match, pairing_spec(match))
-```
-
-Custom scalar arenas can seat their own players with `scalar_players(match)`.
-Code-only matches build their players without initializing a device.
+Every maintained evaluation callback runs through `play_deals` (which delegates
+to `manabot.eval.vector.play_pairings` over one `RecordedVectorEnv` per worker).
+`admit_pairing` admits any pair of `(CheckpointPlayer | Code, CheckpointPlayer | Code)`
+— checkpoints (including `local_update` search and `blank_decision_memory` flat
+in `Player.config`) and code anchors (`heuristic` with `version="native-v4"`,
+`scripted_greedy`, `random`), with no `PlayerRegistration` blob in
+`Player.config`. Code-only matches build their seats without initializing a
+device.
 
 Each worker runs one vector at a time with a configurable slot ceiling
 (default 64). It sizes each vector from the remaining legs and backfills
 finished slots as deals complete. When a seat is the built-in
-`heuristic` (an Etude `Code` player with no custom `registration`), the vector
-runner seats it natively with its declared `max_actions` cap (for example
-`("agent", "heuristic:64")` or `("heuristic:64", "agent")`). Every active slot
-against the heuristic therefore surfaces only checkpoint decisions and
-contributes a row to each round's forward batch. Custom or registered `Code`
-players remain Python seats (`("agent", "agent")`), and both runners keep one
+`heuristic` (`Code(name="heuristic", config={"version": "native-v4", ...})`),
+the vector runner seats it natively with its declared `max_actions` cap (for
+example `("agent", "heuristic:64")` or `("heuristic:64", "agent")`). Every
+active slot against the heuristic therefore surfaces only checkpoint decisions
+and contributes a row to each round's forward batch. Python code seats
+(`scripted_greedy`, `random`) run as `("agent", "agent")`, keeping one
 code-player instance per game so per-game state persists across decisions.
 
 The vector runner groups v11 observations by `(checkpoint_digest, precision)`,
@@ -499,10 +338,17 @@ limit across its seated checkpoints. For example, a 512-fact control plays a
 layout, action overflow and decision-memory capture settings match. Each seat
 keeps its own mana settings. [Checkpoint compatibility](observation-and-model.md#observation-limits-and-compatibility)
 
-Finished deals verify on background replay threads
+When a leg finishes, the slot writes one `LegContext`
+(`manabot.sim.card_evidence.LegContext`) to `record.context["evaluation"]` and
+submits the in-memory `GameRecord` to background replay threads
 (`concurrent.futures`, waited with `FIRST_COMPLETED`, while `managym.Env`
 releases the GIL during `reset`, `step`, and `state_digest`) while the main
-loop continues stepping active slots. The runner yields each `(match, Result)`
+loop continues stepping active slots. `settle_leg` runs a single
+`managym.replay.walk(record, capture_cards=True)` pass with
+`manabot.eval.behaviour.Play()`, encodes the gzipped `GameEvidence` blob in
+memory, and `pairing_result` assembles the Etude `Result` (`plays`, `behaviour`,
+`card_plays`, `card_counts`, `cards`, and blobs) with zero `/dev/shm` scratch
+files or per-deal disk round-trips. The runner yields each `(match, Result)`
 as its replay completes and pauses new leg seating while settled games waiting
 in replay reach the vector's slot count. If all live legs finish at that limit,
 the runner keeps the idle vector open until a replay completes. A checkpoint
@@ -510,10 +356,10 @@ forward failure drops only the matches using that `(checkpoint, precision)`
 and backfills. The runner emits a `ForwardError` for ordinary failures and
 preserves `RetryRequested` for Etude to reschedule those matches.
 
-For a local Etude run, pass the callback to `active.play(play)` or
-`active.play_batch(play_batch)`. To evaluate throughput on the held-out trophy
-deals through Etude's worker pool, fetch the corpus and a trained checkpoint,
-then run the probe with a fresh output directory. See the
+For a local Etude run, pass the callback to `active.play_batch(play_batch)`.
+To evaluate throughput on the held-out trophy deals through Etude's worker
+pool, fetch the corpus and a trained checkpoint, then run the probe with a
+fresh output directory. See the
 [artifact commands](../experiments/reports/eval_throughput.md#reproduce).
 
 ```bash
@@ -536,23 +382,22 @@ default) to run the same deals through Manabot's standalone worker pool, or
 `--runner vector --workers 1` to compare a single worker on the same deals in a
 fresh output directory.
 
-All three runners use the `eval-throughput` arena and derive the same game
-seeds for each deal. For a scalar reference, use `--device cpu --runner scalar`.
-For trace comparisons, use `--precision float32` and keep the runner and worker
-count fixed.
+Both runners use the `eval-throughput` arena and derive the same game seeds for
+each deal (`pairing-deal-role-v1`). For trace comparisons, use
+`--precision float32` and keep the runner and worker count fixed.
 
 | Option | Default and meaning |
 | --- | --- |
-| `--runner` | `vector` (default, standalone Manabot workers), `managed` (Etude persistent worker pool via `active.play_batch`), or `scalar` (single-process scalar reference). |
-| `--device` | With `--runner managed`, Etude picks the lane. The worker default ignores ambient `MANABOT_EVAL_DEVICE` and selects MLX on Metal when it can score the checkpoint, then MPS or CPU. Explicit choices must belong to Etude's lane (`mlx` or `mps` on Metal, `cuda` on CUDA, `cpu` on CPU). With the scalar or vector throughput runner, device selection reads `MANABOT_EVAL_DEVICE`, then `ETUDE_EVAL_DEVICE`, then picks the first available compatible device in the order CUDA, MLX, MPS, CPU. |
+| `--runner` | `vector` (default, standalone Manabot workers) or `managed` (Etude persistent worker pool via `active.play_batch`). |
+| `--device` | With `--runner managed`, Etude picks the lane. The worker default ignores ambient `MANABOT_EVAL_DEVICE` and selects MLX on Metal when it can score the checkpoint, then MPS or CPU. Explicit choices must belong to Etude's lane (`mlx` or `mps` on Metal, `cuda` on CUDA, `cpu` on CPU). With `--runner vector`, device selection reads `MANABOT_EVAL_DEVICE`, then `ETUDE_EVAL_DEVICE`, then picks the first available compatible device in the order CUDA, MLX, MPS, CPU. |
 | `--workers` | Vector only. Maximum standalone Manabot workers. Defaults by device are below. On `--runner managed`, Etude sizes its pool from the host's hardware (overridable with `ETUDE_EVAL_WORKERS`). |
-| `--deals` | 128 for `vector` and `managed`, 32 for `scalar`. Each deal uses two distinct held-out pools. The corpus supports 436 deals from 873 playable pools. |
+| `--deals` | `128` by default. Each deal uses two distinct held-out pools. The corpus supports 436 deals from 873 playable pools. |
 | `--checkpoint` | Use a local v11 policy. Omitting it generates the seeded `w384l8` checkpoint. `--random-width 160` selects `w160l8`. |
 | `--precision` | `auto` uses the checkpoint shape and available hardware. Pass `float32` or `bf16` to select either explicitly. |
 | `--layout padded` | Vector only. Use full observation capacities for a reference comparison. Omit it to select the device layout automatically. |
 | `--profile-inference` | Vector only. Write per-worker forward phases and counters to `performance.json`. CUDA diagnostics synchronize each forward. |
-| `--slots` | Vector and managed only. Up to 64 game slots per vector worker by default. |
-| `--replay-workers` | Vector and managed only. Two replay threads per vector worker by default. |
+| `--slots` | Up to 64 game slots per vector worker by default. |
+| `--replay-workers` | Two replay threads per vector worker by default. |
 
 When `--workers` is omitted on `--runner vector`, `recommended_workers` picks
 the worker count from the resolved target:
@@ -583,7 +428,7 @@ aggregate per-worker `BatchReport` metrics into the same summary schema:
 per-worker `process_peak_rss_bytes` (process-lifetime high-water RSS in bytes,
 normalized across macOS and Linux), and `policy_load_seconds` (the slowest
 worker's time verifying cold checkpoint inputs and loading weights).
-Single-worker runs and scalar runs report `stage_seconds` and `largest_stage`
+Single-worker runs report `stage_seconds` and `largest_stage`
 (for one vector worker, `other_arena` includes any wait for replay).
 Multi-worker runs report `worker_forward_seconds` (the sum of overlapping
 worker forward durations) and omit `stage_seconds` and `other_arena`. In vector
@@ -593,7 +438,7 @@ divides its elapsed time among the active slots. A game's budget and recorded
 execution time use its share. The Etude run deadline covers admission, replay
 and result delivery too.
 
-Scalar and vector evaluation, pooled search, and Academy open fixed weights
+Vector evaluation, pooled search, and Academy open fixed weights
 through `PolicyEvaluator`. Its v11 layout defaults to the fastest measured
 layout for the device. CUDA buckets observation shapes and packs live
 attention tokens. CPU and MLX trim unused columns, and MPS buckets attention
@@ -646,10 +491,11 @@ with eval_workers(2, device=select_device(), output_dir=Path(".runs/eval-batch")
 
 The parent rejects duplicate match keys, resolves each spec once and balances
 the deals in contiguous shards ordered by checkpoint set and precision. A bad
-spec goes directly to `emit`. Workers write their deals under
-`<output_dir>/arena/<match.key>/`. If a worker exits, its unfinished deals
-emit errors with the exit code, the other workers finish, and the next batch
-can start a replacement. One worker runs directly in the caller's process.
+spec goes directly to `emit`. Workers write failing `GameRecord` logs under
+`<output_dir>/failures/*.jsonl` (or all games when `keep_game_logs=True`). If a
+worker exits, its unfinished deals emit errors with the exit code, the other
+workers finish, and the next batch can start a replacement. One worker runs
+directly in the caller's process.
 
 Each completed shard or wave returns a `BatchReport` with its match count,
 elapsed seconds, load and play durations, forward seconds and row counts for
@@ -716,9 +562,8 @@ observation-only inputs. The optional prior floor defaults to zero. If it leaves
 one offer, search commits that offer without drawing worlds. You can specify
 `worlds` rollouts per searched offer or a `rollouts` target per decision. Search
 divides the target by the number of offers that survive pruning and rounds the
-world count up. The arena records the search
-settings in the player registration and keeps the committed action and its
-state digest in the game record.
+world count up. The search settings live in `Player.config["local_update"]` and
+the game record keeps the committed action and its state digest.
 
 `resident_policies()` keeps one process-local `PolicyCache` keyed by the
 resolved `EvalTarget`, so switching `MANABOT_EVAL_DEVICE` in a test gets a
@@ -734,16 +579,15 @@ Vector games record compact decision annotations carrying only runner-owned
 facts: actor, revision, `player_id`, `player_seed`, `player_decision_ordinal`,
 `policy_rng_seed`, and `latency_seconds`. They omit per-decision
 `frame_sha256`, `chosen_offer`, and `action_space_kind` (the recorded state
-digest binds the action space and the recorded action index binds the choice;
-scalar records retain live viewer frames and their hash). For a native-heuristic
-leg, the game record holds only surfaced checkpoint actions, digests, and
-annotations: replay recomputes heuristic turns between surfaced checkpoint
-decisions and binds them with the next surfaced digest and final digest.
-`decisions`, per-player latency, and `max_commands` count surfaced checkpoint
-decisions. Readers check `frame_sha256`, `chosen_offer`, and
-`action_space_kind` when present and accept compact records without them.
-Academy Replay shows the checkpoint's recorded decisions and the heuristic's
-reconstructed choices, each from the seat that made it.
+digest binds the action space and the recorded action index binds the choice).
+For a native-heuristic leg, the game record holds only surfaced checkpoint
+actions, digests, and annotations: replay recomputes heuristic turns between
+surfaced checkpoint decisions and binds them with the next surfaced digest and
+final digest. `decisions`, per-player latency, and `max_commands` count
+surfaced checkpoint decisions. Readers check `frame_sha256`, `chosen_offer`,
+and `action_space_kind` when present in historical records and accept compact
+records without them. Academy Replay shows the checkpoint's recorded decisions
+and the heuristic's reconstructed choices, each from the seat that made it.
 
 `manabot.eval.agent_loader.load_with_precision(checkpoint, precision, device=...)`
 returns a `PolicyEvaluator` at the declared precision. Calling it on a host
@@ -791,14 +635,16 @@ observation. A seat whose player config holds `blank_decision_memory: True`
 plays the same bytes with the log zeroed at every decision, registered as a
 distinct player. [Reliance comparison](observation-and-model.md#whole-game-decision-memory).
 
-`play_pairing(match, spec)` returns an Etude `Result` carrying outcome rows,
-heuristic behaviour counts and [card data](#card-data).
+`pairing_result(match, spec, settled)` returns the shared Etude `Result`
+carrying `plays`, heuristic `behaviour` counts, and [card data](#card-data)
+tables and blobs. Every maintained evaluation entry point returns this one
+`Result`.
 
-Managed checkpoint registrations carry the declared precision's compute class
-and `numpy-pcg64-v1`. Float32 keeps `etude-policy-f32-auto-v1` as the
-trace-parity reference. Bfloat16 uses `etude-policy-bf16-auto-v1`. Compare
-bfloat16 across devices by score and count matching traces separately. The
-paired arena uses the same player seeds across precision settings.
+Checkpoint compute classes follow the declared precision and `numpy-pcg64-v1`:
+float32 uses `etude-policy-f32-auto-v1` as the trace-parity reference, and
+bfloat16 uses `etude-policy-bf16-auto-v1`. Compare bfloat16 across devices by
+score and count matching traces separately. The paired runner uses the same
+player seeds (`pairing-deal-role-v1`) across precision settings.
 Historical trophy declarations use
 `tla-trophies-held-out-32` and their original heuristic. Resume those
 tournaments from the revision that wrote their games. For a fresh tournament,
@@ -826,29 +672,33 @@ def report():
 The example suits CUDA models with 48-wide attention heads. It selects
 `play_batch` with per-deal `"bf16"` precision, tournament name
 `tla-trophies-held-out-32-native-v4-bf16`, and per-deal
-`etude-policy-bf16-auto-v1` registrations. The environment and heuristic seat
+`etude-policy-bf16-auto-v1` compute-class labels. The environment and heuristic seat
 both record `native-v4`. On CUDA, the recommendation for `w160l8` (20-wide
 heads) and `w64` is `"float32"`, which would give this declaration the name
 `tla-trophies-held-out-32-native-v4`. Any other precision requires a heuristic
-version. `manabot.sim.execution` reads the retained `shared-eval-v1` and
-`shared-eval-v2` records. Standalone local evaluation and training monitoring
-retain scalar checkpoint play through bounded local children.
+version.
 
 **Failure.** The game loop checks `game_seconds` between decisions and enforces
-`max_commands`. Scalar play fsyncs the pending Command before native execution.
-The vector runner holds live records in memory and retains settled diagnostics
-when a deal completes. Native `AgentError` and PyO3 `PanicException` during
+`max_commands`. The vector runner holds live `GameRecord`s in memory, writes
+`LegContext` to `record.context["evaluation"]` when a leg closes, and writes
+`<output_dir>/failures/*.jsonl` for any failed leg (or all games when
+`keep_game_logs=True`). Native `AgentError` and PyO3 `PanicException` during
 construction, opening settlement or stepping isolate to the failing leg and
 poison only that slot. The invalid score-null row names the acting seat when
-the native receipt supplies one (`game_error_seat`). If a registered code
-player hits a native error while choosing an action, the runner records a crash
-for that player and ends the game at the last committed action. The failure
-details live in evaluation metadata. In both cases, other games continue.
-Replay checks the recorded Commands against the reconstructed game. Invalid rows never become forfeits.
-A match whose spec, admission, load, forward or finalization fails is emitted
-as its exception once while other deals continue. Elemental also fails a match
-with no valid replayed games, preserving its evidence, so an all-invalid smoke
-cannot report success.
+the native receipt supplies one (`game_error_seat`). If a Python code seat hits
+a native error while choosing an action, the runner records a crash for that
+player and ends the game at the last committed action. The failure details live
+in `LegContext.failure`. In both cases, other games continue.
+`settle_leg` re-executes the `GameRecord` in a fresh scalar engine via
+`managym.replay.walk`: a divergence or outcome mismatch marks
+`replay_passed=False` / `outcome="replay_failed"` and `valid=False`
+(`eligible=False` in `card_plays`). Invalid rows never become forfeits.
+A match whose spec, admission, load, forward or finalization fails (or that
+lacks a leg) raises or is emitted as its exception once while other deals
+continue, so Etude records the match as failed and retries it on resume without
+replaying already-delivered deals. Elemental also fails a match with no valid
+replayed games, preserving its evidence, so an all-invalid smoke cannot report
+success.
 
 Cooperative clock checks cannot interrupt a stuck native call. Worker crashes
 and retries belong to Etude's evaluation pool; callbacks do not create nested
@@ -856,83 +706,93 @@ game processes to replace that upstream behavior.
 
 ## Continuing an evaluation
 
+Every maintained evaluator resumes through Etude `evaluating(..., resume=True)`:
+
 ```sh
-uv run python -m manabot.eval.local --status .runs/local-check/panel
-uv run python -m manabot.eval.local --continue .runs/local-check/panel --seconds 300
+# Local head-to-head: re-run against the same --out directory to finish missing or failed deals
+uv run --extra evaluation python -m manabot.eval.head_to_head \
+  --candidate ~/.etude/track/local/out/policies/00000002-ema.safetensors \
+  --opponent heuristic --deal-seed 101 --deal-seed 102 --out .runs/local-check
+
+# Launched experiment benchmarks: play only new or retryable matches
+uv run etude eval experiments/elemental.py --source r2://manabot/jobs
 ```
 
-Continuation plays missing deals, rerunning any partial deal whole. Each
-local attempt selects its deadline on Torch CPU. Typed callers use
-`evaluation_status(directory)` and `continue_evaluation(directory,
-deadline=...)`. A changed request needs a fresh evaluation.
-Retained served attempts name the original revision to run them from. Relocated
-checkpoints may be passed explicitly and are rechecked by digest and size.
-
-The first `evaluation.json` freezes identity and request; later attempts write
-under `attempts/<sequence>/` without replacing earlier traces, and completed
-blocks are immutable. Filesystem claims admit one writer (not distributed
-leases), so move an evaluation with its whole directory. Re-entering an Etude
-benchmark or Duel continues a failed match; a cached success adds no sample.
+Already-delivered deals are skipped without replay, and a cached success adds
+no sample. Because `CheckpointPlayer.key` hashes checkpoint bytes plus flat
+`Player.config` (and excludes `writer_revision` and `stored_programs`),
+resuming an evaluation across code revisions keeps stable participant keys.
+Baseline learning verification (`manabot.recipes.baseline` /
+`manabot.verify.learning_regression`) also calls `head_to_head` on
+`<run>/out/evaluation`, so retrying a baseline run skips completed deals.
 
 ## Performance evidence
 
-Cells write `performance.json`, `rows.json`, journals and traces. Etude records
-managed execution performance. Old allocation and serving receipts remain
-readable by the report viewer; they are historical evidence, not live settings.
-Elapsed intervals are kept separate and carry no bill; Etude cache reuse adds
-no measurement.
-
-Elemental keeps each match invocation in its own `arena/<match-key>/attempt-*`
-directory under `ETUDE_OUTPUT_DIR`, or `.runs/elemental` for local evaluation
-and smoke runs. Retrying a match preserves earlier failure journals and traces.
-
-```sh
-uv run python -m experiments.report_prototype.build \
-  --eval-receipt .runs/eval/panel --out .runs/eval/report
-```
-
-The report viewer never sums overlapping clocks.
-`./scripts/verify-eval-performance-report` is its headless proof (needs locked
-`academy/ui` dependencies and Playwright Chromium).
+`batch_play.play_deals` and `eval_workers` return per-worker `BatchReport`
+records (`matches`, `seconds`, `play_seconds`, `load_seconds`,
+`forward_seconds`, `forward_rows`, `process_peak_rss_bytes`, and optional
+`inference` phase timings), and `experiments/eval_throughput.py` writes
+`summary.json` (plus `performance.json` under `--profile-inference`). Etude
+records managed execution performance and per-seat inference metadata on
+`Result.execution`. Elapsed intervals are kept separate and carry no bill;
+Etude cache reuse adds no measurement.
 
 ## Card data
 
 17Lands-style card statistics from evaluation games. All eval runs of an
 **experiment** pool in one kept Etude database (`ETUDE_HOME/statsdb`). The
-native recorder runs during Command replay, outside observations, rule hashes,
-RNG and search clones.
+native recorder runs during `managym.replay.walk`, outside observations, rule
+hashes, RNG and search clones.
 
-A benchmark that returns `play_pairing(...)` keeps card data automatically.
-Each declared leg must have an outcome and an evidence blob before Etude can
-store the match. An invalid leg keeps its null score, and a failed match keeps
-its arena diagnostics. For a working benchmark callback, see
+Every benchmark or local run using `play_deals(...)` / `pairing_result(...)`
+keeps card data automatically from the single in-memory replay pass. Each
+declared leg must have an outcome and a gzipped `GameEvidence` blob before
+Etude stores the match. An invalid leg keeps its null score (`eligible=False`,
+`win=None`) and retains its failure record under `failures/` when an output
+directory is set. For a working benchmark callback, see
 [the opponent-memory pilot](../experiments/opponent_memory.py).
 
-Read the card table, render a self-contained HTML page, or audit the blobs by
-replaying the games.
+Verify the end-to-end pipeline locally on eight scripted games, then inspect
+the card table, render a self-contained HTML page, or audit the blobs by
+replaying the games:
 
 ```sh
-uv run --extra evaluation python -m manabot.eval.cards data --experiment EXP --source .runs/eval
+uv run --extra evaluation python -m manabot.eval.cards verify --games 8 --out /tmp/cards-demo
+```
+
+```json
+{
+  "games": 8,
+  "elapsed_seconds": 1.4,
+  "audited_games": 8,
+  "peak_parent_memory_bytes": 180000000,
+  "peak_child_memory_bytes": 0,
+  "run": "verify-8"
+}
+```
+
+```sh
+uv run --extra evaluation python -m manabot.eval.cards data --experiment EXP --source .runs/eval --seat play
 uv run --extra evaluation python -m manabot.eval.cards data --experiment EXP --source .runs/eval --html page.html
 uv run --extra evaluation python -m manabot.eval.cards audit --experiment EXP --source .runs/eval --replay
 ```
 
 `data` prints tab-separated rows by default and writes JSON with `--json`.
 Filter with `--subject` or `--opponent` (name, Etude identity or 8+ characters
-of checkpoint digest), `--position`, `--deck`, `--opponent-deck`, `--run` or
-`--commit`. Use `--rebuild` to reread all blocks.
+of checkpoint digest), `--seat` (`play` or `draw`, matching `game_seat`),
+`--deck`, `--opponent-deck`, `--run` or `--commit`. The HTML page exposes the
+same `Seat` filter (`On the play`, `On the draw`, `Play and draw`; URL hash key
+`seat`). Use `--rebuild` to reread all blocks.
 
-For a standalone eight-leg evaluation, supply a `CardEvaluationSpec` with the
-experiment, run, registrations, checkpoint paths, unique deal seeds, limits
-and optional authored matchup (default Lessons/Allies). Resuming requires the
-same players and conditions.
+For a standalone eight-leg card evaluation, supply a `CardEvaluationSpec` with
+the experiment, run, players, checkpoint paths, unique deal seeds, limits and
+optional authored matchup (default Lessons/Allies). It runs vectorized through
+`eval/vector.py::play_pairings`, seats checkpoints by bytes
+(`checkpoint_player(ref)`), and resumes cleanly across revisions:
 
 ```sh
 uv run --extra evaluation python -m manabot.eval.cards evaluate --spec evaluation.json --out .runs/eval
 ```
-
-Evaluations that call `play_cell` directly can pass `card_evidence_dir` and
-merge the tables and blobs from `trace_card_tables` into their Etude `Result`.
 
 **Columns.** GP (games with the card in deck), OH (opening-hand copies), GD
 (copies drawn later), GIH = OH + GD with GIH WR = winning qualifying copies /
@@ -949,7 +809,10 @@ one draw of deal weights per filter selection.
 pool across source commits, which are also available as a filter. A crashed
 or unreplayed game with evidence is ineligible. Its deal's other games still
 count. Read the private evidence blobs with Etude's `read_blobs`. Use
-`etude convert-eval` to read older per-file runs.
+`etude convert-eval` to read older per-file runs. `audit --replay` re-executes
+every retained blob (`verify_record` for `GameRecord` blobs, `replay_trace` for
+historical pre-`GameRecord` Command traces) and fails closed on any corrupt
+blob, mismatched digest, unsupported scenario trace, or replay divergence.
 
 `card_db` computes `card_deals` and `game_deals` once in the local database
 for blocks stored without those rollups. A new benchmark can precompute them
@@ -976,30 +839,10 @@ Details: [card-evaluation.md at a74f31828](https://github.com/loopflowstudio/man
 
 ## Checkpoint scenarios
 
-Score retained tactical positions S1–S5 with the ordinary checkpoint player,
-without training:
-
-```sh
-uv run python -m manabot.verify.checkpoint_scenarios --checkpoints checkpoints.json --out .runs/tactics-001
-uv run python -m manabot.verify.checkpoint_scenarios --out .runs/tactics-001 --report-only
-```
-
-`checkpoints.json` maps scenario names (`s1_counter_the_bomb`,
-`s2_hold_the_wipe`, `s3_bolt_the_threat`, `s4_race_vs_block`,
-`s5_hold_up_quench`) to checkpoint paths; omitted scenarios are unsupported.
-Each checkpoint must bind that scenario's exact deck pair from
-`manabot.verify.scenarios.SCENARIOS`, so an Allies/Lessons checkpoint cannot
-score them; a mismatch is a failed admission, not a tactical loss. Belief
-checkpoints are unsupported because injected roots lack prior history. The
-runner uses CPU, one thread, deterministic actions, `--seed 2` and
-`--max-steps 1000` by default, and updates no weights.
-
-Each premise is revalidated first (failure: unsupported). A score requires the
-reference behavior and its resolved effect; technical failures record no
-score. These are local behaviors against a scripted continuation, not
-strength, and must not be pooled. `results.json` and `traces.jsonl.gz` retain premises, attempts, digests
-and Commands; `--report-only` regenerates the report by replay without
-weights. Tests: `tests/verify/test_checkpoint_scenarios.py`.
+The S1–S5 tactical scenario runner (`manabot/verify/checkpoint_scenarios.py`
+and `manabot/verify/scenarios.py`) is retired from `main`. Those scenarios
+required checkpoints bound to custom constructed deck pairs rather than the
+current matchups; historical scenario receipts remain in git history.
 
 ## Frozen-policy attacks
 
@@ -1054,8 +897,7 @@ opponent, which is how Haiku 5.5 played MTG-183's final checkpoint to 51–49
 over 100 games at $0.37 a game
 ([Haiku versus MTG-183](../experiments/reports/haiku-mtg183.md)). Qwen3.5-9B on an L4
 won one functional game in 308 decisions with every selection valid first time
-(2026-10-25). `manabot/reports/inference.py` reads receipts offline without the
-model runtime. Full operating detail, including vLLM serving and the campaign
+(2026-10-25). Full operating detail, including vLLM serving and the campaign
 drivers, is in [llm.md at 055dddab1](https://github.com/loopflowstudio/manabot/blob/055dddab1/docs/llm.md).
 
 ## Open direction
@@ -1073,74 +915,59 @@ remain unselected designs; see
 
 ## Ownership
 
-Simulation (`manabot.sim`) owns native games, Commands and bounded local replay.
-Evaluation (`manabot.eval`) owns admission (`eval.admission`), requests and
-results (`eval.evaluation`, `eval.results`), paired cells (`eval.match`),
-ratings (`eval.rating`, seat-aware Bradley-Terry with paired-block bootstrap),
-in-process batched evaluation (`eval.batch_play` for vector waves and
-`play_deals`, `eval.workers` for the standalone pool), and Etude worker
-loading/caching (`eval.agent_loader`, `eval.agents`). Training monitoring (`manabot.eval.monitor`) holds
-the request and result of one measured checkpoint; local execution does not
-import the managed player loader. `manabot.eval.models` holds only the identities
-`EvaluationKey` (the arena a game was played in) and `MatchRow` (one played
-leg); wire field names keep their recorded meanings because frozen evidence
-carries them. Tests load the INT-6 fixture's key and anchors through
-`tests/eval/arena_fixture.py`.
+Evaluation collapses onto one vectorized runner, one game record, one replay
+verifier, and one Etude store:
 
-Ordinary evaluation games are retained as canonical managym records in
-`games/<cell-id>.jsonl`, with finalized per-deal shards in `games/deals/`. Evaluation
-setup, participant and runtime identities stay in private record context;
-the worker fingerprints its engine and catalog once per process and binds
-each game's matchup and observation ABI separately. Scalar journals freeze
-that context at setup and refresh it when the game closes.
+- **Pairing and settlement (`manabot.eval.pairing`):** `PairingSpec`, `Leg`,
+  `pairing_legs`, `admit_pairing`, `derive_player_seed`
+  (`pairing-deal-role-v1`), `SettledLeg`, `settle_leg` (single in-memory
+  `managym.replay.walk` pass with `Play()` and `capture_cards=True`), and
+  `pairing_result` (producing the shared Etude `Result`).
+- **Execution (`manabot.eval.vector`, `manabot.eval.batch_play`,
+  `manabot.eval.workers`):** `play_pairings` drives `RecordedVectorEnv` and
+  background replay threads; `play_deals` / `play_batch` add device grouping,
+  `PolicyCache`, and `emit`; `eval_workers` adds independent worker processes.
+- **Standalone and baseline entry points (`manabot.eval.head_to_head`):**
+  `head_to_head` + CLI for arbitrary local two-player matchups through Etude
+  `evaluating(..., resume=True)` + `statsdb`, also called by
+  `manabot.recipes.baseline` and `manabot.verify.learning_regression`.
+- **Agents, admission, and statistics (`manabot.eval.agents`,
+  `manabot.eval.agent_loader`, `manabot.eval.admission`,
+  `manabot.eval.results`, `manabot.eval.behaviour`):** `PolicyCache`,
+  `Sampler`, `NativeHeuristic`, `code_seat`, device/precision selection,
+  `EvaluationError` / source digest validation, `bootstrap_mean_interval`, and
+  the `Play` reducer.
+- **Card evaluation (`manabot.eval.card_evaluation`, `card_schedule`,
+  `card_metrics`, `card_query`, `card_page`, `cards`):** vectorized card
+  tournaments, DuckDB rollups, replay audit, HTML report, and Arena-log export.
+- **Evidence and replay (`manabot.sim.card_evidence`, `manabot.sim.replay`):**
+  `LegContext` (wire format for `record.context["evaluation"]`), `GameEvidence`,
+  in-memory `capture_record_evidence` and `encode_evidence`, `ReplayReceipt`,
+  `verify_record` over `managym.replay.walk`, and `replay_trace` for historical
+  pre-`GameRecord` Command traces.
 
-Player ordinals, policy seeds, latencies, inference ids and local-update
-receipts stay in decision annotations (scalar records also retain viewer-frame
-hashes, chosen offers and action-space kinds, while vector records write compact
-annotations without per-decision viewer frames). Scalar records with
-`viewer_frame_version: native-decision-context-v2` bind the acting viewer's
-native decision context, including the exact references of ordered copy
-recipients, the spell, ability, or pending copy whose targets are changing,
-the targets already selected, and the current slot's inherited target when
-Keep is offered. Choosing a stack target binds the offer to that stack entry.
-Keep binds to the inherited target and identifies it as unavailable if its
-appearance has left. Stack references use the IDs in that frame's stack entries.
-Replay uses the recorded projection.
-Version `native-decision-context-v1` retains the earlier context, and an
-omitted version selects the original projection. Card eligibility and Etude
-admission still require the separate successful replay audit. Its `trace_sha256`
-identifies the canonical record, including that metadata. Existing rollup names
-and `gih-copies-v1` counting rules are unchanged.
+Each evaluation game stays in memory as a canonical `managym.recording.GameRecord`,
+embedded in its gzipped `GameEvidence` blob for Etude, and written to
+`<output_dir>/failures/*.jsonl` only on failed legs (or all games when
+`keep_game_logs=True`). `LegContext` captures evaluation setup, seat players
+and decks, player seeds, runtime identities, execution limits, duration, and
+failure reason in `record.context["evaluation"]` before the record is digested;
+reading ignores extra keys so blobs written with older, wider contexts still
+validate. Existing rollup names and `gih-copies-v1` counting rules are
+unchanged.
 
-### Custom statistics for every evaluation game
+### Play behaviour and custom statistics
 
-Pass named managym reducers to `play_cell`:
+During replay verification, `settle_leg` runs `manabot.eval.behaviour.Play`
+alongside `capture_cards=True` in one `managym.replay.walk` pass — there is no
+second replay or policy inference for play counts or card statistics. To run
+additional custom reducers over retained games, pass their `GameRecord`s (from
+Etude `read_blobs` or `failures/*.jsonl`) to `managym.statistics.reduce`
+([record analysis](engine-python.md#ask-questions-of-recorded-games)).
 
-```python
-from managym.statistics import Behaviour, CardPerformance
-
-rows, trace, replay = play_cell(
-    # Supply the usual key, player_a, player_b, deal_seeds and out_dir.
-    **cell_arguments,
-    reducers={"cards": CardPerformance(), "behaviour": Behaviour()},
-)
-print(trace["statistics_path"])
-```
-
-The private `statistics.json` contains `tables` under those names, the number
-of games, `complete_verified_games`, and replay status/errors. Custom reducers
-use the same interface as [record analysis](engine-python.md#ask-questions-of-recorded-games).
-They receive decisions and card facts from the existing verification replay;
-there is no additional replay or policy inference for statistics. When
-`card_evidence_dir` is also set, its audited card evidence comes from that
-same traversal. Each reducer's `finish` runs once across all deal blocks, not
-once per worker. The card table uses native seats; participant mapping,
-eligibility and bootstrap intervals remain evaluation responsibilities.
-
-For per-game play counts, pass `reducers={"play": Play()}` with `Play`
-from `manabot.eval.behaviour`. The `play` table in `statistics.json` has one
-row per native seat per completed game. Pool each pair of columns by summing
-both columns before dividing. A zero denominator leaves the rate undefined.
+`Play` produces one row per native seat per completed, replay-verified game.
+Pool each pair of columns by summing both columns before dividing. A zero
+denominator leaves the rate undefined.
 
 | Numerator / denominator | What one opportunity means |
 | --- | --- |
@@ -1158,12 +985,11 @@ Combat loss rates count every committed attacker or blocker. A forced block
 counts even when the engine skips its decision. A lone assignment cleared by
 menace contributes only to the recorded choice counts.
 
-Checkpoint evaluations against the heuristic publish a `behaviour` table in
-Etude. Each row describes the checkpoint (`seat=0`) and records its native
-`game_seat`, deck and opposing deck (plus `matchup` and `on_play` in benchmark
-and paired deals). Benchmark and paired matches use the
-accepted whole deal from its original or continued attempt. Elemental full and
-subset grids label rows with `unit` and `deal` and include each valid game.
+Checkpoint evaluations against a code opponent publish a `behaviour` table in
+Etude through `pairing_result`. Each row describes the candidate (`seat=0`) and
+records its native `game_seat`, deck and opposing deck (plus `matchup` and
+`on_play` in paired deals). Elemental full and subset grids label rows with
+`unit` and `deal` and include each valid game.
 For example, `compare(db, table="behaviour", value="lands_played", per="land_turns")`
 pools the checkpoint's land plays over its opportunities in both seats.
 The Etude columns `chump_attacks` and `chump_blocks` carry the loss counts
@@ -1202,36 +1028,11 @@ can first gain a legal target after attackers are declared. Blocker count and
 attacker power alone also cannot establish lethal damage. At 2 life, a 2/2
 lifelink blocker can keep its controller alive against two attacking 2/2s.
 
-Only complete, successfully audited games contribute reducer rows. Rejected
-games remain in the evaluation's original records and outcome diagnostics.
-A catchable reducer exception stops custom analysis and publishes no custom
-tables. Its separate `analysis_error` does not invalidate successfully completed
-verification, audited card evidence or game scores. Callback, aggregation and
-question/result transport failures are analysis failures. An experiment that
-requires the table must check this status and can reject the evaluation without
-relabeling verified games. It never retries or rewrites the played game.
-A worker death or deadline still leaves unfinished verification unavailable;
-a hung callback shares that supervised deadline. Tables are mode 0600 and are not attached to Academy viewer records.
-Ordinary canonical game records support these hooks; legacy traces and
-constructed scenario roots retain their existing verification reader.
-
-Per-game callbacks run in the bounded replay child, so expensive Python analysis
-counts toward its replay deadline. Final `finish` aggregation runs once in the
-coordinator. Script-local reducer classes and dataclass rows
-are supported. Imported reducer modules must be available to that child, just
-as they are to the evaluation runner. Keeping all questions in this one call
-shares the replay; calling `reduce()` later is a deliberate new analysis.
-
-A failed game's `failures/*.jsonl` file is a settled capture snapshot. A pending
-call is retained as unknown and is never attempted while viewing it. Diagnose
+A failed game's `failures/*.jsonl` file is a settled capture snapshot. Diagnose
 it with `uv run --no-project python -m managym.replay <file>` on the recorded
-runtime (or explicitly allow a changed runtime for diagnostic replay). Old
-Command traces and event journals remain readable; constructed scenario roots
-continue to use Command traces.
-
-An audit-view dictionary has the retained Command-trace shape and carries its
-canonical `record`; it is a derived view for reports, not another stored
-trajectory. Completion and winner come from the record ending. Runner failures
-stay in private evaluation context; only a captured native exception marks the
-record as failed. Interrupted endings carry a reason token such as `command_cap`,
-`truncated` or `crash`, without exposing exception text in Academy.
+runtime (or explicitly allow a changed runtime for diagnostic replay), or with
+`uv run python -m manabot.sim.replay <file>`. Completion and winner come from
+the `GameRecord` ending; runner failures stay in `LegContext.failure`, and only
+a captured native exception marks the record as failed. Interrupted endings
+carry a reason token such as `command_cap`, `truncated` or `crash`, without
+exposing exception text in Academy.

@@ -217,3 +217,20 @@ Rules that follow:
     2. Deprecation & shim hygiene check failing on any `DeprecationWarning`, `@deprecated`, or listed compatibility shim under `manabot/` and `managym/` lacking a `# compatibility: remove in X.Y.Z (<graph name>)` marker within its declaration window.
   - Update `tests/test_package_boundaries.py`, `tests/infra/test_release.py`, `.github/workflows/manabot-integration.yml` (remove deleted test file names from ignore/run lists), `docs/training.md`, `docs/evaluation.md`, and `manabot/eval/AGENTS.md` / `manabot/AGENTS.md` references to deleted modules.
   - Run the full validation suite: `scripts/public_api.py check`, `ruff check`, `tests/infra/`, `tests/test_package_boundaries.py`, `tests/test_public_api_contract.py`, `tests/eval/`, `tests/sim/`, `tests/verify/`, `tests/semantic/`, `tests/model/`, `tests/training/`, `tests/academy/test_configured_launch.py`, `tests/academy/test_watch.py`, and `python -m manabot.eval.cards verify --games 8`.
+
+## User-facing docs (written ahead of implementation)
+
+- **Edited paths:**
+  - `docs/evaluation.md`
+  - `docs/training.md`
+  - `docs/experiments.md`
+  - `docs/experiment-metrics.md`
+  - `docs/engine-python.md`
+  - `docs/academy.md`
+  - `docs/workflows.md`
+  - `manabot/README.md`
+  - `README.md`
+- **Design questions exposed while writing docs (defaults adopted in docs, reversible in Passes 1–2):**
+  1. **`manabot.eval.head_to_head` CLI seat flag (`--candidate` vs. `--checkpoint`):** Should the repeatable candidate flag be `--candidate` (matching `head_to_head(..., candidates=...)` and allowing code-vs-code as well as checkpoint-vs-checkpoint) or `--checkpoint` (familiar from retired `manabot.eval.local`)? Docs currently use `--candidate`.
+  2. **`manabot.eval.head_to_head` CLI `--precision` default (`auto` vs. `float32`):** Should `--precision` default to `auto` (via `recommended_eval_precision`, matching `eval_throughput.py` and stacking measured Apple Silicon / CUDA `bf16` wins by default) or `float32` (matching `PairingSpec.precision`'s Python default)? Docs currently specify `--precision auto`.
+  3. **Directory for `keep_game_logs=True` (`<output_dir>/games/*.jsonl` vs. `<output_dir>/failures/*.jsonl`):** Documenting `--keep-game-logs` made it awkward to tell users that non-failing game logs land in `<output_dir>/failures/*.jsonl`. Should Pass 1 write failed legs to `<output_dir>/failures/*.jsonl` and `keep_game_logs=True` legs to `<output_dir>/games/*.jsonl` (and update `docs/evaluation.md` accordingly), or keep both in `failures/`? Docs currently follow the plan's `failures/*.jsonl` wording pending Pass 1.
