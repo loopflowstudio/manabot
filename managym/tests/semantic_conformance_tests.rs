@@ -190,3 +190,173 @@ fn compiled_elemental_tapes_preserve_seeded_replay_and_exact_clone_isolation() {
         verify_properties(&spec).expect("compiled Elemental replay and clone contracts");
     }
 }
+
+#[test]
+fn coverage_cli_resolves_programs_with_battlefield_graveyard_and_stack_targets() {
+    use std::{fs, process::Command};
+
+    let expected = [
+        ("jou.banishing_light", "triggered"),
+        ("lea.counterspell", "spell"),
+        ("lea.lightning_bolt", "spell"),
+        ("ody.recoup", "spell"),
+        ("ody.zombify", "spell"),
+    ];
+    let keys = expected.map(|(definition, _)| definition).join(",");
+    let root = std::env::temp_dir().join(format!("semantic-coverage-{}", std::process::id()));
+    fs::create_dir_all(&root).unwrap();
+    let path = root.join("coverage.json");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_semantic_conformance"));
+    command.args([
+        "coverage",
+        "--cards",
+        &keys,
+        "--seed",
+        "24305",
+        "--max-commands",
+        "128",
+        "--report",
+    ]);
+    command
+        .arg(&path)
+        .arg("--failure-dir")
+        .arg(root.join("failures"));
+    let first = coverage_report(&mut command, &path);
+    fs::remove_dir_all(&root).unwrap();
+    assert_eq!(first["cases"], expected.len());
+    let cards = first["cards"].as_array().unwrap();
+    assert_eq!(cards.len(), expected.len());
+    for (definition, kind) in expected {
+        let card = cards
+            .iter()
+            .find(|card| card["definition"] == definition)
+            .unwrap();
+        let ability = card["abilities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|ability| ability["kind"] == kind)
+            .unwrap();
+        assert_eq!(ability["status"], "resolved", "{definition}: {ability}");
+        if definition == "lea.lightning_bolt" {
+            assert_eq!(ability["counts"]["stacked"], 1);
+            assert_eq!(ability["counts"]["resolved"], 1);
+        }
+    }
+}
+
+fn coverage_report(
+    command: &mut std::process::Command,
+    path: &std::path::Path,
+) -> serde_json::Value {
+    let output = command.output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let mut report: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    report.as_object_mut().unwrap().remove("elapsed_ms");
+    assert_eq!(report["schema_version"], 2);
+    for ranking in ["never_reached", "stacked_never_resolved"] {
+        assert!(report.get(ranking).is_none());
+        assert!(report[format!("{ranking}_by_kind")].is_array());
+    }
+    let resolved: u64 = report["totals"]
+        .as_object()
+        .unwrap()
+        .values()
+        .filter_map(|row| row["resolved"].as_u64())
+        .sum();
+    let rated: u64 = report["totals"]
+        .as_object()
+        .unwrap()
+        .values()
+        .flat_map(|row| {
+            ["resolved", "stacked_never_resolved", "never_reached"]
+                .into_iter()
+                .filter_map(|status| row[status].as_u64())
+        })
+        .sum();
+    assert!(String::from_utf8_lossy(&output.stdout)
+        .contains(&format!("resolved {resolved}/{rated} rated")));
+    report
+}
+
+#[test]
+fn coverage_cli_repeats_a_set_and_preserves_the_card_row_across_scopes() {
+    use std::{fs, process::Command};
+
+    let root = std::env::temp_dir().join(format!("semantic-coverage-scope-{}", std::process::id()));
+    let path = root.join("coverage.json");
+    let run = |scope, selection| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_semantic_conformance"));
+        command
+            .args([
+                "coverage",
+                scope,
+                selection,
+                "--seed",
+                "24301",
+                "--max-commands",
+                "128",
+                "--report",
+            ])
+            .arg(&path)
+            .arg("--failure-dir")
+            .arg(root.join("failures"));
+        coverage_report(&mut command, &path)
+    };
+    let set = run("--sets", "jou");
+    assert_eq!(set["not_run"], serde_json::json!([]));
+    assert_eq!(set, run("--sets", "jou"));
+    let key = "jou.dictate_of_kruphix";
+    let row = set["cards"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["definition"] == key)
+        .unwrap();
+    assert_eq!(row["abilities"][0]["status"], "resolved");
+    let single = run("--cards", key);
+    assert_eq!(*row, single["cards"][0]);
+
+    // Garruk enters with loyalty from the rules and resolves a printed
+    // activation. Only the activation has a printed coverage coordinate.
+    let garruk = run("--cards", "fra.garruk_curse_breaker");
+    let abilities = garruk["cards"][0]["abilities"].as_array().unwrap();
+    assert!(abilities
+        .iter()
+        .any(|ability| { ability["kind"] == "activated" && ability["status"] == "resolved" }));
+    assert!(abilities
+        .iter()
+        .all(|ability| ability["kind"] != "replacement"));
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn coverage_cli_rejects_an_unknown_set_before_writing_a_report() {
+    use std::process::Command;
+
+    let path = std::env::temp_dir().join(format!("unknown-set-{}.json", std::process::id()));
+    let output = Command::new(env!("CARGO_BIN_EXE_semantic_conformance"))
+        .args([
+            "coverage",
+            "--sets",
+            "lea,unknown",
+            "--seed",
+            "24301",
+            "--max-commands",
+            "1",
+            "--report",
+        ])
+        .arg(&path)
+        .arg("--failure-dir")
+        .arg(path.with_extension("failures"))
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("unknown set"));
+    assert!(!path.exists());
+}

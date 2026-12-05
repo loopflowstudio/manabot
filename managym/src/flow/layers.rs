@@ -451,6 +451,38 @@ impl<'a> EvaluatedBoard<'a> {
     }
 }
 
+impl Game {
+    /// Look up the printed source of an effective replacement or prevention
+    /// ability. Only coverage needs to retain the layer node's attribution.
+    pub(super) fn coverage_static_source(
+        &self,
+        object: ObjectId,
+        index: usize,
+    ) -> Option<(ObjectId, usize)> {
+        let Some(permanent) = self.state.permanent_of(object) else {
+            return Some((object, index));
+        };
+        evaluate_board(self, None, |board| {
+            let row = board.objects.get(permanent.0)?.as_ref()?;
+            let seed = board.seeds.get(permanent.0)?.as_deref()?;
+            let entry = row
+                .statics_override
+                .as_deref()
+                .unwrap_or(&seed.statics)
+                .get(index)?;
+            match *entry.key.as_slice() {
+                [usize::MAX, slot, ..] => match entry.origin {
+                    AbilityOrigin::Object(source) => Some((source, slot)),
+                    _ => None,
+                },
+                [_, usize::MAX, ..] => None,
+                [source, slot, ..] => Some((self.permanent_object(PermanentId(source))?, slot)),
+                _ => None,
+            }
+        })
+    }
+}
+
 /// The proposed appearance and its permanent row. Neither belongs to a zone
 /// or to the game's permanent slots until the simultaneous batch commits.
 pub(super) struct EnteringPermanent {

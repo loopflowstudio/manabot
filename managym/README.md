@@ -685,6 +685,92 @@ missing ledger rows: 0
 stale ledger rows: 0
 ```
 
+### Ability coverage fuzzing
+
+`semantic_conformance coverage` sweeps catalog cards in bounded seeded play,
+reports which printed abilities ever resolved (and which never did), and writes
+replayable receipts for every panic, timeout, invariant break or `AgentError` it
+hits. Run it in debug (without `--release`) so engine `debug_assert!`
+invariants stay live:
+
+```bash
+cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
+  coverage --sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000 \
+  --report target/semantic-conformance/ability-coverage.json \
+  --failure-dir target/semantic-conformance/coverage-failures
+```
+
+Scope selection takes either `--sets all|<csv>` (for example `--sets tla,fdn`)
+or `--cards <csv>` using comma-separated catalog keys (for example
+`--cards tla.water_tribe_rallier,lea.lightning_bolt`), never both. Unknown set
+codes or card keys fail before any game starts. Each selected front-face card
+gets a game seeded from its catalog key and the run seed. Both seats keep
+their opening hands. The harness moves a copy of the selected card to its
+owner's hand and puts two basic lands of each color onto that player's
+battlefield. The opponent starts with a Forest and two creatures on the
+battlefield and Giant Growth in hand. Each graveyard
+starts with a creature, an instant and a sorcery. Every moved card comes from
+its owner's deck. Each card and its back face are measured in that card's
+game, so their rows agree across scope selections at the same seed and
+command cap. Meld results can gain coverage in any game.
+
+The JSON report at `--report` is deterministic apart from `elapsed_ms`. It
+lists every non-fixture `Card`, `BackFace` and `MeldResult` row in scope, with
+each printed ability keyed by `(definition, face, kind, printed_index)`.
+The definition uses the catalog key when assigned and the registered name
+for a keyless meld result in the full sweep. Each ability has a status:
+
+- **`resolved`** — `resolved > 0` (declining a "may" still resolves under CR
+  608.2d; mana abilities increment `stacked` and `resolved` together).
+- **`stacked_never_resolved`** — `stacked > 0` and `resolved == 0` (countered,
+  fizzled or failed intervening "if" triggers). An ability that ends the game
+  before its resolution frame completes can also land here, as with Felidar
+  Sovereign.
+- **`never_reached`** — `stacked == 0` and `resolved == 0` (start-state or
+  generator gaps).
+- **`applied` / `never_applied`** — replacement and prevention effects, which
+  never use the stack.
+
+Keywords and ordinary statics are listed. Ward and vanishing's generated
+triggers count toward their printed keyword static slot. A static replacement can be
+`applied` or `never_applied`. A static that grants a tracked ability receives
+that ability's counts. Unused grants read `never_reached` for resolution or
+`never_applied` for prevention and replacement. The report includes `totals`
+by kind and status. `never_reached_by_kind` and `stacked_never_resolved_by_kind`
+rank ability kinds by how many rows have that status, with sample cards; row
+counts live in `totals`. The CLI prints `resolved N/M rated` for the resolution-rated rows.
+An in-scope count without a rated printed row fails the run and names the key.
+
+Every distinct failure writes one `FailureReceipt` JSON under `--failure-dir`
+(deduplicated by error string, keeping the shortest action tape). Coverage
+receipt filenames include the card key. Each receipt records the decks and
+`GameStateEdit`s in `start`, along with the seeds, action tape up to the failing
+step, last checkpoint and error string. An empty `start.edits` identifies an
+ordinary turn-one start.
+
+The watchdog bounds each step and the initial setup by `--case-timeout-ms`
+(default `30000`). On Unix it measures process CPU time. Other platforms use
+wall time. A timed-out step writes a receipt with the pending action on the
+tape and exits non-zero. Coverage also writes a partial report for the
+completed cases and prints its `coverage:` summary line. Its `stopped_at`
+names the card that timed out, and `not_run` lists the remaining front-face
+keys. Pass those keys back as
+`--cards "$(jq -r '.not_run | join(",")' report.json)"` when the list is nonempty.
+A completed sweep also exits non-zero if any failure was recorded. The
+`fuzz` watchdog uses the same 30-second default.
+
+Replay any failure receipt from `coverage` or `fuzz` with:
+
+```bash
+cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
+  replay target/semantic-conformance/coverage-failures/<receipt>.json
+```
+
+Timeout replay follows the recorded actions up to the end of the tape.
+It reports `reproduced` with the timed-out step and its measured time, or
+`no longer times out` with the slowest recorded step. Other failure receipts
+compare the original step, action tape, last matching checkpoint and error.
+
 ### Native allocator
 
 Native builds use `mimalloc` by default (`default = ["mimalloc"]`). Pass
