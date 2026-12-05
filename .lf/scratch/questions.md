@@ -1628,3 +1628,15 @@ Keep the MTG-758 plan and concept review at their active Graph paths. The
 MTG-734 versions remain in main at `60c5947856`, and both Tasks' decision
 notes are retained here. The combined ledger keeps main's grouped-declaration
 witness for Forge's `testMustAttackRequirement` and all 71 new MTG-758 rows.
+
+## MTG-758 Empower, Omen and FRA choices
+
+- Use the printed entry replacement from Oath of Gideon and the printed
+  once-per-turn play permission from Kess in local scenarios. Use The
+  Theorist and Ajani Resolute for the nontoken Jace and non-Jace loyalty
+  comparisons. Preserve the counters, ability offers, and zone outcomes
+  while using their own printed loyalty abilities.
+- Crafty Cutpurse needs token-creation redirection to another controller.
+  Keep the four-player fixtures for Garruk, Jiang and Master of Barbs out
+  of scope under the planned multiplayer boundary. The generated Master
+  of Barbs text check is an upstream engine assertion.

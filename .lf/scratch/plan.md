@@ -125,18 +125,20 @@ Each pass: read the pinned upstream files in `.cache/external/`, check existing 
 
 `4975db82c4` (started at `472211616f9222db7c3c2d1b2b435ad7eff9897d`) reconciled all 45 methods in the pinned Prepare and Disturb suites. The ledger records 34 passing scenarios, two failing SOS witnesses linked to MTG-763 (phasing keeps the old exile copy) and MTG-764 (the copied spell loses prepare identity), eight needs, and one XMage payment-dialog cancellation outside scope. The census reports 298 missing whole-file rows, down from 343. The diff verifier passed 733 Rust tests in 31.357s, including both ledger guards and 339 active SOS/VOW tests. The two ignored witnesses reproduced their respective assertions in a separate debug run. Card crate check and formatting passed.
 
-### Pass 1 continued — Recent-set XMage card & mechanic suites (106 planned scenarios remaining)
+### Empower, Omen and FRA slice
 
-Exercises managym's newest sets and mechanics first (`Waterbend`, `Earthbend`, `Prepare`, `Disturb`, `Omen`, `Empower`, `Daybound/Nightbound`, `Adventures`, firebending, transforming Auras):
+`72d55a7ede` (started at `1c25004475f0a175923bf892525655ff05d3dd0c`) reconciled all nine Empower and Omen methods and all 28 dedicated FRA methods. The ledger records 26 passing, one needing token-creation redirection, nine multiplayer methods and one XMage generated-text check. The census dropped from 298 to 261 missing whole-file rows. The diff verifier passed 639 Rust tests in 23.698s, including both ledger guards and 268 FRA/TDM tests. Card crate check and formatting passed. Full-suite verification remains for final acceptance.
 
-- **21 dedicated XMage files (80 `@Test` remaining):**
+### Pass 1 continued — Recent-set XMage card and topic tests (69 planned scenarios remaining)
+
+Start with the 38 dedicated HOB methods and the HOB topic scenarios. Read the pinned HOB sources under `.cache/external/xmage/Mage.Tests/src/test/java/org/mage/test/cards/`, update `managym/cards/tests/cards/hob.rs` and `managym/tests/fixtures/external_scenarios.jsonl`, and verify the affected tests and ledger guards. Continue with the VOW methods and remaining recent-set topics.
+
+- **14 dedicated XMage files (52 `@Test` remaining):**
   - `hob` (9 files, 38): `AzogMoriasRuinTest` (8), `BolgOfTheNorthTest` (6), `BolgsCompanyTest` (2), `ElrondMoonReaderTest` (9), `GandalfGoblinsBaneTest` (2), `StingBilbosSwordTest` (2), `TheEaglesAreComingTest` (1), `WizardsStaffTest` (6), `WoodlandWeavemasterTest` (2)
-  - `fra` (7 files, 28): `GarrukVeiledButcherTest` (1), `IdentityEchoTest` (1), `JacesMachinationsTest` (5), `JiangYangguAloneTest` (2), `MasterOfBarbsTest` (7), `SanctumLurkerTest` (6), `UldarosTheorixTest` (6)
   - `vow` (5 files, 14): `VolatileArsonistTest` (2), `BrineComberTest` (4), `CemeteryIlluminatorTest` (3), `SaviorOfOllenbockTest` (4), `VoltaicVisionaryTest` (1)
-- **2 recent-set mechanic suites (9 `@Test` remaining):** `EmpowerJaceEffectTest` (5) and `OmenCardsTest` (4). Take these next with the 28 dedicated FRA methods. Check the existing `fra.rs` and `tdm.rs` witnesses and record each disposition in `managym/tests/fixtures/external_scenarios.jsonl`.
 - **17 recent-set card-subject topic methods (0 existing):** `Magma Pummeler` (4), `The Mechanist, Aerial Artisan` (2), `Radiant Grace` (2), `Serpentine Ambush` (2), `Eagle's Rescue` (1), `Tetsuko Umezawa, Pursuer` (1), `Geistlight Snare` (1), `Wolfkin Outcast` (1), `Esper Origins` (1), `Elrond, Moon-Reader` (1), plus `Scavenger Regent` / `Deathcap Glade` / `Howlpack Piper` catalog-card cases.
-- Run `uv run --no-project python scripts/external_census.py` to find the remaining whole-file methods. The measured dedicated XMage hit rate is 71 of 1,838 cards (3.9%), including one multiplayer-only subject. Recompute the overall catalog hit rate from the accepted subjects in the selected mechanic, topic and Forge scenarios at final verification.
-- Verify with the First-slice demo commands above.
+- Run `uv run --no-project python scripts/external_census.py` to find the remaining whole-file methods. XMage has dedicated files for 71 of 1,838 cards (3.9%). Four subjects so far have only out-of-scope rows. Recompute the overall catalog hit rate from the accepted subjects in the selected mechanic, topic and Forge scenarios at final verification.
+- Verify each slice with `scripts/verify_plan.py run` against its starting commit.
 
 ### Pass 2 — High-complexity older dedicated XMage card files (84 new scenarios across 13 files)
 
