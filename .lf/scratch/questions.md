@@ -1323,3 +1323,7 @@ The Iroh card oracle stays in the card suite, with the same scenario through
 both layouts in the Rust Scene suite. Apply the MTG-744 precision candidate
 on this branch using the existing cuDNN TF32 switch and qualify the combined
 revision with the study's four-arm Blackwell fixture.
+
+Use a study-local `ETUDE_HOME` for the locked 0.5.1 CPU scorer. Read launch
+status and spend with the installed Etude 0.5.3 client. Scoring discovers
+the checkpoints directly in R2 with credentials from `manabot/prd`.

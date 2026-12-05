@@ -277,6 +277,14 @@ Then run the corrected cohort to u300 and do Pass 4 scoring.
 **Pass 5 complete** in `4a110290c2`. The cast repair and depth-8 Blackwell gate passed, and launch `f7dfdce6a9a8` placed all eight `cast-pricing` jobs on one Blackwell with 18,000 seconds per worker. The report records the replay limits, smoke receipts, and placement.
 
 ### Pass 6: Local CPU / `mini-r2` scoring, report, ledger, default decision
+- The December 5 07:28 UTC check found all eight corrected runs at updates
+  20–29 and USD 18.18 committed. R2 had only update 0 for each run, so no
+  scoring panels were eligible. Both corpus digests and both 64-deal panels
+  passed preflight with the corrected catalog in 7.59 seconds. Etude's
+  scoped R2 scoring discovery completed in 23.85 seconds. This check began
+  at `fde2e17ab2` and changed only prose. The diff verifier's native build
+  and broad integration selection are deferred to CI. The report has the
+  scorer command and credentials source.
 - Wait for launch `f7dfdce6a9a8` to deliver updates 200 and 300 for both seeds
   in all four arms. Verify the final health and settled Etude spend. Use the
   engine and catalog from `4a110290c2` for the `cast-pricing` checkpoints.

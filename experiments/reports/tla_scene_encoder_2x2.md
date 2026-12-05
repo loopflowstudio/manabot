@@ -421,8 +421,34 @@ Launch `f7dfdce6a9a8` admitted both seeds of all four arms from `4a110290c2`
 on `rp-pro6000-s8-2d0e0fe71f86`. The launcher allocated 18,000 seconds per
 worker at 07:17:23 UTC on December 5. The worker deadlines fall between
 12:17:32 and 12:17:41 UTC, five hours after each worker started.
-All eight workers reported updates 1–3 at the 07:24 UTC check.
-The endpoint, held-out scores, and settled bill are pending.
+At 07:28 UTC all eight workers were still running and had reported updates
+20–29. Etude estimated USD 18.18 committed against the USD 20 limit. R2 had
+delivered update 0 for every arm and seed, and Etude's scoring discovery
+found zero eligible panels and zero eval runs. Updates 200 and 300 and the
+settled bill are pending.
+
+For these checkpoints, score with the engine and catalog from `4a110290c2`.
+The preflight used card digest
+`cabcaa824d239809b672dc89a264a8cbca038598be0c3f1d9fcf560c8d7e75ae`.
+Both corpus files matched the artifact manifest. The runtime admitted 64
+held-out deals in each format, and 257 of 262 FDN main-deck card names were
+absent from the TLA training mains. The number of embedding keys rebound to
+zero is measured when the scoring checkpoints open.
+
+Once the checkpoints arrive, use the locked Etude SDK for the zero-cost CPU
+scorer. Give it its own Etude home so it can read the R2 deliveries without
+opening the shared launcher's newer database.
+
+```sh
+study_dir="$PWD/.runs/tla-scene-encoder-2x2"
+doppler run --project manabot --config prd -- env \
+  ETUDE_HOME="$study_dir/etude-home" \
+  ETUDE_TRACK_DIR="$study_dir/track" \
+  ETUDE_OUTPUT_DIR="$study_dir/out" \
+  MANABOT_EVAL_DEVICE=cpu \
+  uv run --no-sync etude eval experiments/tla_scene_encoder_2x2.py \
+    --source r2://manabot/jobs
+```
 
 Local verification started at `4552a25ca8` and included the synced `0.3.2`
 engine. The dev extension rebuilt in 248 seconds. Seven native Scene tests
