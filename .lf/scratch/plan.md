@@ -51,25 +51,7 @@ All active earthbend incarnation regressions pass in debug with zero ignored tes
 
 ## Passes
 
-### Pass 1 (single end-to-end pass): Replace the ignored audit with active CR 400.7e / 603.6 / 603.7c earthbend incarnation regressions
-
-1. Remove `audit_earthbend_return_does_not_follow_a_second_zone_change` from `managym/tests/rules/cr_608_resolution.rs`.
-2. Add four focused tests in `managym/tests/rules/cr_400_identity.rs`:
-   - `cr_400_7e_earthbend_return_does_not_follow_graveyard_exile`: Real-card play sequence — cast **Badgermole Cub** to earthbend a Forest, kill it with **Lightning Bolt** so the return trigger stacks, activate **Scavenging Ooze** in response to exile the Forest from the graveyard. Assert the Forest stays in Exile after the earthbend return trigger resolves, with the original battlefield and graveyard `ObjectId`s stale.
-   - `cr_400_7e_earthbend_exile_return_respects_linked_exile_order_and_new_incarnation`: Real-card two-branch test using **Badgermole Cub**, **Banisher Priest**, and **Lightning Bolt**:
-     - Branch A (Banisher Priest killed before earthbend resolves): `ExileLink` returns the land untapped as a new incarnation; resolving the stacked earthbend trigger afterwards leaves that untapped incarnation untouched.
-     - Branch B (earthbend resolves first, then Banisher Priest dies): earthbend returns the land tapped as a fresh incarnation (`new_obj != old_obj`, `new_perm != old_perm`, `new_pub != old_pub`, same `CardId`, old battlefield and exile `ObjectId`s `ObjectLookupError::Stale`, not animated, 0 counters, delayed trigger empty); Banisher Priest dying later does not re-move it; a subsequent death of the returned land stays in the graveyard.
-   - `cr_400_7e_earthbend_return_ignores_reentered_and_redied_graveyard_incarnation`: Earthbend a land, kill it so the return trigger stacks, move it Graveyard → Battlefield → Graveyard before the trigger resolves. Even though the same physical card is back in the expected zone (Graveyard), its generation is `G + 3 != G + 1`, so the resolving trigger fails to find it and leaves it in the graveyard.
-   - `cr_603_7c_earthbend_survives_characteristic_loss_but_drops_on_hand_bounce`: Real-card two-branch test:
-     - Branch A (**Honest Work** strips abilities/counters and rewrites characteristics on the earthbent land, then **Lightning Bolt** kills it): earthbend's delayed trigger still fires and returns it tapped as a fresh plain-land incarnation.
-     - Branch B (**Unsummon** bounces the earthbent land to hand): `state.delayed_triggers` is empty as soon as the land reaches the hand. Replay the land, then put the new incarnation into the graveyard with a direct move (a replayed Forest is not a creature, so no burn spell can kill it, and earthbending it again would create a fresh trigger and prove nothing): nothing goes on the stack and it stays in the graveyard.
-   - Place this test in `managym/tests/rules/cr_603_triggers.rs`; the three `cr_400_7e_…` tests go in `cr_400_identity.rs`.
-   - Turn structure for the **Banisher Priest** test: Priest targets a creature an opponent controls at sorcery speed, so seat 0 earthbends on its own turn and seat 1 casts Priest on the following turn.
-3. Verify:
-   - Each new test fails when its rule breaks: temporarily make `ZoneManager::successor` return the slot's current appearance and confirm the three `cr_400_7e_…` tests fail, then revert.
-   - Run the demo nextest filter and the full `rules_tests` binary (confirming zero ignored tests in `rules_tests`).
-   - Run `cargo fmt --manifest-path managym/Cargo.toml --all -- --check` and `git diff --check`.
-
+- **Pass 1 complete (`20f3130580`, base `aa761e02bb`).** Replaced the ignored audit with four active witnesses across `cr_400_identity.rs` and `cr_603_triggers.rs`. Following the current physical card broke the Ooze and same-graveyard cases. Removing arrival lookup broke the Priest and Honest Work return cases. Both mutations were reverted. See `questions.md` for the turn-order correction.
 
 ### Pass 2: A watched permanent that is not a creature does not die (CR 700.4)
 
