@@ -5651,6 +5651,35 @@ fn threshold_graveyards_pump_councillors_and_master_of_laketown_mills_and_draws(
     assert_eq!(hand(&s, 0).len(), before + 2);
 }
 
+/// Paying life is losing life (CR 119.4): Desolation Prowler's 2-life cost
+/// makes its controller mill 2 to The Master of Lake-town.
+#[test]
+fn paying_life_for_desolation_prowler_mills_to_the_master_of_laketown() {
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Desolation Prowler", "The Master of Lake-town"]);
+    let prowler = s.force_permanent_on_battlefield(0, "Desolation Prowler");
+    s.force_permanent_on_battlefield(1, "The Master of Lake-town");
+    let graveyard = |s: &crate::support::game::Scenario, player: usize| {
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Graveyard, PlayerId(player))
+            .len()
+    };
+    let life = s.game().state.players[0].life;
+    let before = (graveyard(&s, 0), graveyard(&s, 1));
+    activate(&mut s, prowler, 0);
+    settle(&mut s);
+    s.assert_life(0, life - 2);
+    assert_eq!(s.game().characteristics(prowler).pt(), (4, 4));
+    assert_eq!(
+        (graveyard(&s, 0), graveyard(&s, 1)),
+        (before.0 + 2, before.1),
+        "the player who paid mills that many"
+    );
+}
+
 #[test]
 fn gleaming_splendor_draws_for_both_targets_and_pays_off_the_second_draw() {
     use crate::support::{inspect::hand, play::activate};

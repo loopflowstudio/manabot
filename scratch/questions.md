@@ -135,3 +135,12 @@
   `ship-review` decides whether to file it.
 - `.lf/scratch/plan.md` is MTG-706's plan from `main`; this Task's plan stays
   in `scratch/plan.md`.
+
+## Pass 8
+
+- `trigger_descriptions_fill_one_template_per_event` expected "a Goblin or
+  Orc you control" but the shared predicate renderer has always written a
+  subtype alternation as "(Goblin or Orc) permanent" for the 12 cards that
+  use it. The test now matches the renderer; dropping the parentheses and
+  the "permanent" noun would move those cards' LLM text and is left for a
+  text-polish pass.

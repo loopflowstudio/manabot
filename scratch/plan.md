@@ -240,14 +240,9 @@ Findings:
 - `tests/model/test_input_scales.py` pinned the player and turn-state widths; Slices 1, 4 and 5b widened them to 104 and 39.
 - Still open: the `tests/env/test_observation_batch_archive.py` "pre-storied" parameter needs main's schema hash from a main-built extension (Slice 1 finding); the HOB `bench_states` recipes for the six stress shapes are `card-perf`'s.
 
-### Pass 8 — concept-review fixes (next)
+### Pass 8 — done (see commit "Say each target player for multi-player clauses")
 
-Concept review 1 (`.lf/scratch/concept-review.page.html`, at `ce8fa8bc08`) found the concepts aligned except two items. This pass, one short sitting:
-
-1. **Finding 2 — "each target player".** `PlayerSelector::TargetClause(n)` selects every legal player target of clause `n` in APNAP order (Slice 6), but `managym/state/src/ability.rs:1348` documents one player and `managym/src/agent/ability_description.rs:1498` renders "target player", so Gleaming Splendor's LLM text reads "target player draws 1 card" for a 2–2 player clause. Say "each target player" when the clause's max exceeds one (keep "target player" for one-player clauses so existing card text does not move) and fix the doc comment. Text only: no policy token or wire field moves. Add a directed `ability_description` test for `hob.gleaming_splendor`.
-2. **Promised synergy 6 untested — life payment triggers The Master of Lake-town.** Slice 6 left it open for lack of a life-payment helper. Add a directed test in `managym/cards/tests/cards/hob.rs` activating Desolation Prowler (`PaymentCost::Life(2)`) with The Master of Lake-town in play and checking the mill trigger.
-
-Checks: `cargo test -p managym-cards --test hob`, the `ability_description` lib tests, `pytest tests/semantic/test_text_observation.py -k "label or every_observed_field"` after a release extension rebuild only if text fixtures move.
+`TriggerText.multi_player_clauses` marks clauses whose player spec may take more than one target; `PlayerSelector::TargetClause(n)` then reads "each target player" (Gleaming Splendor), one-player clauses unchanged; doc comment fixed. Directed tests: `player_clauses_with_several_targets_read_each_target_player` (engine lib) and `hob::paying_life_for_desolation_prowler_mills_to_the_master_of_laketown`. No text fixture moved. Also aligned `trigger_descriptions_fill_one_template_per_event` (failing since Slice 5a, outside the handoff's lib selection) with the renderer's "(Goblin or Orc) permanent" wording. Checks: `cargo test --lib` (718), `-p managym-cards --test hob` (127), `verify_plan.py run --base HEAD` passed in 265 s.
 
 ## Review targets
 

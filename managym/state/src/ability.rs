@@ -1345,7 +1345,8 @@ pub enum PlayerSelector {
     TriggeringController,
     /// A chosen target player (boxed: a spec is far larger than the rest).
     Target(Box<TargetSpec>),
-    /// The legal player target of a separately declared (zero-based) clause.
+    /// Every still-legal player target of a separately declared (zero-based)
+    /// clause, in APNAP order ("two target players each draw a card").
     TargetClause(usize),
     /// The controller of the frame's primary target permanent or spell, as
     /// it is or last existed ("its controller").
