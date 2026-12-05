@@ -305,6 +305,102 @@ cargo run -j2 --release --locked --features benchmark --example bench_states \
   burglars-plot staff-prowess thorin-equipment thranduil-elves
 ```
 
+### MTG-707 engine-measure
+
+At `06fdbf6ae9` the engine and curated examples have identical source to the
+card-perf candidate `c596edada9`. The uninstrumented release readings above
+therefore apply against `8dff6fcdab`. Process wall times (base → candidate)
+were 3.26 → 2.85 s for steps and 42.50 → 41.14 s for search. Host load
+averaged 66.67 over one minute at profiling time. Use the retired-instruction
+deltas (+0.63% and +0.38%) for this comparison. The full six-board rerun
+matched all 357 deterministic rows and the digest above.
+
+On the M4 Max, `/usr/bin/sample` at 1 ms captured 681 of 1,813 step samples
+in observation construction and 2,233 of 2,257 search samples in random
+playout (a three-second window). Priority offer generation accounted for
+612 search samples and layer-board reads for 486, inclusive and overlapping.
+These shared paths and the ordinary Equipment scan measured on the base
+belong with `engine-performance`.
+
+For the four routed boards, a temporary copy of the release harness marked
+each search call with its checkpoint name for the sampler. It used the
+stock three replies per cell, four worlds, one rollout per offer, horizon
+four, and the default fixture sizes. The table divides the card-perf
+instructions by simulations so the cost of each rollout is visible beside
+the increase in legal offers. Sample counts pool the three sizes. Small
+counts identify paths to test and have too little precision to rank them.
+
+| Search checkpoint | Thousands of instructions per rollout, small / medium / large | Samples | Where the samples landed |
+|---|---:|---:|---|
+| Inside Information, grants | 213 / 261 / 340 | 6 | Four in player-action generation, two of those in permission resolution |
+| Staff, order | 218 / 202 / 329 | 5 | Two in the rollout's game clone, one of those deep-copying a pending trigger's source snapshot and granted effect |
+| Thorin, first Equipment | 350 / 359 / 518 | 7 | Two in trigger placement, two in action folding |
+| Thorin, next target | 415 / 362 / 423 | 7 | Two in trigger placement, one in action folding |
+| Thranduil, priority | 863 / 1,430 / 2,143 | 23 | Five in activation finalization, including one from a source snapshot |
+| Thranduil, after exile | 1,050 / 1,733 / 2,750 | 34 | Eleven in activation finalization, including five from source snapshots |
+
+**Two independent probes.** Each changed one mechanism against the same
+unmodified engine and used the card-perf per-operation instruction reader.
+These are medians of three complete search replies in millions of instructions.
+Both probes reproduced the control's 30 search rows, including simulation
+and cap counts, payment witnesses and the score digest
+`82edb7282c6f4264d320a4ff9c35ff4c00b2cdaf8b6aa6b626a0b990250ea69b`.
+The probes were removed after measurement.
+
+| Probe and checkpoint | Small, control → probe | Medium, control → probe | Large, control → probe |
+|---|---:|---:|---:|
+| Layer view for source snapshots, Thranduil priority | 17.27 → 16.54 | 40.06 → 38.34 | 92.63 → 88.05 |
+| Same probe, after exile | 25.20 → 24.34 | 55.43 → 53.28 | 132.17 → 126.09 |
+| Share pending source snapshots, Staff order | 3.49 → 3.52 | 6.48 → 6.57 | 21.04 → 19.04 |
+
+**Performance slice 1 — read the layer view for last known information.**
+`Game::snapshot_current_permanent` records characteristics, granted triggers
+and the presence of abilities. None of its fields uses an activation's
+final price or mana output. Read the existing `layer_view` there to delete
+the forced finalization and copy of Thranduil's donor abilities on snapshot
+reads. The probe saved 3.4–4.9% across all six Thranduil replies. Check
+`thranduil_graveyard_elf_abilities_owner_zone_and_lost_regained_links`,
+`trigger_source_snapshot_keeps_v16_bytes_after_departure`, and the layer
+and payment debug oracles. Compare priority and after-exile search at
+4/8/16 donors, including ordered activations and each retained grant identity.
+
+**Performance slice 2 — share a waiting trigger's immutable source snapshot
+across search forks.** The Staff creates four separately orderable triggers
+per equipped Guttersnipe. Each world clone currently copies the captured
+source and its granted trigger programs for every waiting occurrence.
+Keep each occurrence's ID, chosen targets and placement state independent.
+Delete the deep copy of its source snapshot on fork. The probe used
+`Option<Arc<ObjectLki>>` on `PendingTrigger` and `Arc::unwrap_or_clone`
+at stack placement. It saved 9.5% at 16 triggers, cost 0.7% / 1.4% at
+4 / 8 triggers, and cost 0.5–3.8% at the three preceding priority checkpoints.
+Check the ownership cost at capture and placement before keeping this slice.
+Measure both Staff checkpoints at all three sizes, including allocation
+traffic, and check the curated runs. Drop the slice if its larger-board
+benefit does not justify the cost on ordinary positions. Run
+`wizards_staff_doubles_equipped_prowess_and_dies_triggers_and_equip_routes`,
+`trigger_order_target_resume_and_nested_fork_preserve_round` and the
+source-snapshot serialization witness in debug.
+
+Inside Information's six samples and Thorin's fourteen show permission,
+target and offer work spread across the existing authorities. They do not
+isolate a duplicate operation specific to these cards. Plan no slice for
+either. Recheck all six boards after each retained change. Preserve the full
+ordered offers, scores, observation capacities, native skipping, fork
+isolation and debug cache checks. Independently compare the uninstrumented
+curated steps and search with the branch base at the end.
+
+The focused search run from the repository root is below. For the
+instruction comparisons, read `proc_pid_rusage(RUSAGE_INFO_V4).ri_instructions`
+immediately around the layer operation in `bench_states::run`, excluding
+fixture construction, the harness fork and digesting. Use the median of its
+three samples. Expected local fixture RSS is about 42 MiB.
+
+```sh
+cargo run -j2 --release --locked --features benchmark --example bench_states \
+  --manifest-path managym/Cargo.toml -- inside-information staff-prowess \
+  thorin-equipment thranduil-elves --layers search
+```
+
 ---
 
 ## Build slices
