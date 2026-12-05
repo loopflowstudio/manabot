@@ -144,7 +144,6 @@ V11_U50_ANCHOR = CheckpointPlayer(
 # The executed w64 run's saved record. Only its `deck_source`, the 134-deck
 # corpus, is read (`corpus`); every other setting is stated in this file.
 CORPUS = ROOT / "experiments/regimes/tla-frontier-c5fba4-w64.json"
-GAMES_PER_PAIR = 4
 # Etude divides the rental's CPUs between game processes. At cpu32's
 # USD0.96/hour, these hours and Etude's 15-minute setup allowance fit the pass ceiling.
 EVALUATION_HOURS = 1.75

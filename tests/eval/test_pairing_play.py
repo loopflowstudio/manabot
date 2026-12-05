@@ -23,7 +23,7 @@ from etude.records import ArtifactRef
 import pytest
 import torch
 
-from experiments import tla_frontier
+from experiments import mana_taps, tla_frontier
 from manabot.backends.torch.checkpoint import save_checkpoint, save_scene_policy
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.scene_policy import ScenePolicy
@@ -156,6 +156,44 @@ def test_frontier_plays_scene_against_v11_checkpoints(
     plays = result.tables["plays"]
     assert len(plays) == 8
     assert all(row["valid"] for row in plays), [row["failure"] for row in plays]
+
+
+def test_mana_taps_spot_checks_the_first_pair_from_retained_records(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cpu_threads: None
+) -> None:
+    monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(tmp_path / "out"))
+    checkpoint = fixture_checkpoint(
+        tmp_path, 21, ObservationSpace(tla_frontier.OBSERVATION)
+    )
+    match = Match(
+        players=(
+            checkpoint_player(checkpoint),
+            tla_frontier.trophy_heuristic(HEURISTIC_VERSION),
+        ),
+        config=tla_frontier.PROTOCOL.pairs[0],
+        games=1,
+        index=0,
+    )
+    spec = replace(tla_frontier.pairing_spec(match), keep_game_logs=True)
+    monkeypatch.setattr(mana_taps, "pairing_spec", lambda _: spec)
+    results: list[object] = []
+    play_deals(
+        [match],
+        lambda _, result: results.append(result),
+        mana_taps.pairing_spec,
+        policies=agents.resident_policies("cpu"),
+    )
+    [result] = results
+    assert isinstance(result, Result)
+    checked = mana_taps.with_spot_checks(match, result)
+    spots = checked.tables["mana_spot_checks"]
+    assert sorted((row["game"], row["game_seat"]) for row in spots) == [
+        (leg, seat) for leg in range(4) for seat in (0, 1)
+    ]
+    assert len(checked.blobs) == len(result.blobs) + 4
+    assert {row["replay_sha256"] for row in spots} == {
+        hashlib.sha256(blob).hexdigest() for blob in checked.blobs[-4:]
+    }
 
 
 def play_deal(match: Match, spec: pairing.PairingSpec) -> Result:
