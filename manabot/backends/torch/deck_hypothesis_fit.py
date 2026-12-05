@@ -25,6 +25,7 @@ from torch.nn import functional as F
 
 from manabot.backends.torch import arrays
 from manabot.backends.torch.deck_hypothesis import (
+    CardTables,
     OpponentDeckHypothesizer,
     load_deck_hypothesizer,
     save_deck_hypothesizer,
@@ -43,12 +44,43 @@ from manabot.belief.deck_hypothesis import (
     BELIEF_WEIGHTS_FILE,
     DeckBeliefTraining,
     DeckHypothesisBuffer,
+    MemberFormat,
     load_buffer_npz,
     sample_random_prefixes,
     save_buffer_npz,
 )
 from manabot.infra.files import atomic_output
 from manabot.policy.checkpoint import decode_safetensors, encode_safetensors
+
+
+def ordered_loss_sum(
+    model: OpponentDeckHypothesizer,
+    revealed: Tensor,
+    sampled: Tensor,
+    unseen: Tensor,
+    capacities: Tensor,
+    r_weight: Tensor,
+    *,
+    gameplay: Sequence[DeckGameplayContext | None] | None,
+    tables: CardTables,
+    member: int | None,
+) -> Tensor:
+    ctx_vec = model.encode_gameplay(gameplay, len(revealed), tables, member=member)
+    rem = unseen.sum(dim=-1).clamp_min(1.0)
+    logits = model.forward_logits(
+        revealed,
+        sampled,
+        rem,
+        capacities,
+        gameplay_vec=ctx_vec,
+        tables=tables,
+        member=member,
+    )
+    log_probs = F.log_softmax(logits, dim=-1)
+    safe_lp = torch.where(unseen > 0, log_probs, 0.0)
+    target = unseen / rem[:, None]
+    per_row = -(target * safe_lp).sum(dim=-1)
+    return (per_row * r_weight).sum()
 
 
 def rao_blackwell_loss(
@@ -60,29 +92,65 @@ def rao_blackwell_loss(
     r_weight: Tensor,
     *,
     gameplay: Sequence[DeckGameplayContext | None] | None = None,
+    member: int | np.ndarray | None = None,
     freq_weight: float = 0.05,
 ) -> tuple[Tensor, Tensor, Tensor]:
-    """Compute exact Rao-Blackwellized multi-card loss + semantic frequency loss.
+    """Return total, ordered deck and semantic frequency losses.
 
-    Returns `(total_loss, deck_loss, freq_loss)`.
+    Partition a mixed replay batch by member, sharing lookup tables, dropout
+    draws and the original draw-weighted denominator across its partitions.
     """
     tables = model.card_tables()
-    ctx_vec = model.encode_gameplay(gameplay, len(revealed), tables[0])
-    rem = unseen.sum(dim=-1).clamp_min(1.0)
-    logits = model.forward_logits(
-        revealed, sampled, rem, capacities, gameplay_vec=ctx_vec, tables=tables
-    )
-    log_probs = F.log_softmax(logits, dim=-1)
-    safe_lp = torch.where(unseen > 0, log_probs, 0.0)
-    target = unseen / rem[:, None]
-    per_row = -(target * safe_lp).sum(dim=-1)
-    deck_loss = (per_row * r_weight).sum() / r_weight.sum().clamp_min(1.0)
+    if isinstance(member, np.ndarray):
+        if member.shape != (len(revealed),) or not np.issubdtype(
+            member.dtype, np.integer
+        ):
+            raise ValueError("expected one integer member per replay row")
+        sums = []
+        for idx in np.unique(member):
+            rows = np.flatnonzero(member == idx)
+            row_idx = torch.as_tensor(rows, device=revealed.device)
+            sums.append(
+                ordered_loss_sum(
+                    model,
+                    revealed[row_idx],
+                    sampled[row_idx],
+                    unseen[row_idx],
+                    capacities[row_idx],
+                    r_weight[row_idx],
+                    gameplay=None if gameplay is None else [gameplay[i] for i in rows],
+                    tables=tables,
+                    member=int(idx),
+                )
+            )
+        deck_sum = torch.stack(sums).sum()
+    else:
+        deck_sum = ordered_loss_sum(
+            model,
+            revealed,
+            sampled,
+            unseen,
+            capacities,
+            r_weight,
+            gameplay=gameplay,
+            tables=tables,
+            member=member,
+        )
+    deck_loss = deck_sum / r_weight.sum().clamp_min(1.0)
 
-    sem_freq_logp = tables[4]
+    sem_freq_logp = tables.sem_freq_logp
     emp = model.empirical_distribution().to(
         device=sem_freq_logp.device, dtype=sem_freq_logp.dtype
     )
-    freq_loss = -(emp * sem_freq_logp).sum()
+    if model.member_mask is None:
+        freq_loss = -(emp * sem_freq_logp).sum()
+    else:
+        # Dropout hides counts from the deck prediction, not supervision
+        # for the shared semantic prior. Never fit that prior to empty members.
+        safe_logp = torch.where(model.member_mask, sem_freq_logp, 0.0)
+        per_member = -(emp * safe_logp).sum(dim=-1)
+        seen = model.seen_total_copies > 0
+        freq_loss = torch.where(seen, per_member, 0.0).sum() / seen.sum().clamp_min(1)
     return deck_loss + freq_weight * freq_loss, deck_loss, freq_loss
 
 
@@ -111,6 +179,7 @@ def create_deck_hypothesis_trainer(
     seed: int,
     device: str = "cpu",
     fmt: Format | None = None,
+    members: Sequence[MemberFormat] = (),
 ) -> DeckHypothesisTrainer:
     """Construct a fresh trainer with its own private RNG and optimizer."""
     resolved_fmt = config.build_format() if fmt is None else fmt
@@ -125,6 +194,7 @@ def create_deck_hypothesis_trainer(
         torch.manual_seed(private_seed)
         model = OpponentDeckHypothesizer(
             resolved_fmt,
+            members=members,
             sem_dim=config.sem_dim,
             card_dim=config.card_dim,
             hidden_dim=config.hidden_dim,
@@ -145,7 +215,10 @@ def create_deck_hypothesis_trainer(
         cards=cards,
         model=model,
         optimizer=optimizer,
-        buffer=DeckHypothesisBuffer(max_games=config.max_games_buffer),
+        buffer=DeckHypothesisBuffer(
+            max_games=config.max_games_buffer,
+            member_names=tuple(member.name for member in members),
+        ),
         cursor=JournalCursor(),
         rng=rng,
         seed=private_seed,
@@ -158,16 +231,15 @@ def ingest_trajectories(
     trajectories: Sequence[GameTrajectory],
 ) -> int:
     """Update online `CardFrequency` and replay buffer from extracted game trajectories."""
-    decks_to_record: list[np.ndarray] = []
-    added = 0
+    decks_by_member: dict[int, list[np.ndarray]] = {}
+    for traj in trajectories:
+        decks_by_member.setdefault(traj.member, []).extend(traj.seat_decks)
+    for member, decks in decks_by_member.items():
+        trainer.model.record_decks(np.stack(decks), member=member)
     for traj in trajectories:
         trainer.buffer.append(traj)
-        decks_to_record.append(traj.seat_decks[0])
-        decks_to_record.append(traj.seat_decks[1])
-        added += 1
-    if decks_to_record:
-        trainer.model.record_decks(np.stack(decks_to_record))
-        trainer.games_ingested += added
+    added = len(trajectories)
+    trainer.games_ingested += added
     return added
 
 
@@ -246,6 +318,7 @@ def train_steps(
                 cap_t,
                 r_weight,
                 gameplay=ctx_expanded,
+                member=batch.members[row_idx] if trainer.model.members else None,
             )
             trainer.optimizer.zero_grad(set_to_none=True)
             total_loss.backward()
@@ -364,6 +437,8 @@ def restore_trainer_state(trainer: DeckHypothesisTrainer, folder: Path) -> None:
     restored_model = load_deck_hypothesizer(
         weights_path, trainer.fmt, device=str(trainer.device)
     )
+    if restored_model.members != trainer.model.members:
+        raise ValueError("deck belief continuation members differ from the trainer")
     trainer.model.load_state_dict(restored_model.state_dict(), strict=True)
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
     trainer.steps = int(meta["steps"])

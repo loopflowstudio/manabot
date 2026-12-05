@@ -274,10 +274,14 @@ color/macro $R^2$ by reveal count `K`).
    Multi-member models keep per-member empirical buffers (`[F, C]`), mask
    `sem_freq_logp` strictly to `member_mask[f]`, and form `format_vec[f]` as the
    mean of semantic-only embeddings `sem_to_in(sem)` over `member_mask[f]` (no
-   `id_in` residual, so unseen sets use only semantic features). An unseen
-   member (`seen_total_copies[f] == 0`) reduces cleanly to its masked semantic
-   prior. Inside `forward_logits`, legality intersects `capacities > 0` with
-   `member_mask[member]` so callers pass union-axis capacities unchanged.
+   `id_in` residual). An unseen member (`seen_total_copies[f] == 0`) uses
+   only semantic features and its masked semantic prior. Training drops a
+   member's empirical prior and all its card ID residuals together with
+   probability 0.2, including the residuals for shared basics. Dropout never
+   changes the stored counts or activates during inference. With multiple
+   members, scoring, sampling and recording require an explicit `member`
+   index in the checkpoint's member order. Callers pass union-axis capacities
+   unchanged. The model intersects them with the selected member's card file.
 3. **Archetype readout with feedback (`ArchetypeSettings`):** Reads trunk state
    `h` after `block1` and adds a zero-initialized residual back before `block2`.
    Because `h` still passes through the trunk unchanged, this is an auxiliary

@@ -45,7 +45,9 @@ card axis (`1,180` unique cards, `0` missing catalog programs) and train on the
 three non-target sets with matched hyperparameters (`2` seeds `0, 1`,
 `steps=4000`, `batch_size=128`, `prefixes_per_row=2`, `trajectory_fraction=0.0`,
 `balance_members=True`, `CosineAnnealingLR(lr=1e-3 → 1e-4)`,
-`card_dropout=0.15`):
+`card_dropout=0.15`). All format-conditioned arms also use
+`member_dropout=0.2` at train time to practice the same semantic-only
+prediction path used on unseen sets.
 
 | Arm | Display name | Role | Configuration |
 |---|---|---|---|

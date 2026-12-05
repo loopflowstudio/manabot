@@ -120,6 +120,44 @@ class DeckHypothesisModel(Protocol):
         ...
 
 
+class MemberFormat(StrictModel):
+    """Named member card file on a hypothesizer's union card axis."""
+
+    name: str = Field(min_length=1)
+    format_identity: str
+    keys: tuple[str, ...] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_keys(self) -> Self:
+        if len(self.keys) != len(set(self.keys)):
+            raise ValueError("duplicate card keys in deck hypothesis member")
+        return self
+
+
+def member_format(name: str, fmt: Format) -> MemberFormat:
+    cards = format_cards(fmt)
+    return MemberFormat(
+        name=name, format_identity=cards.format_identity, keys=cards.keys
+    )
+
+
+def member_card_masks(
+    keys: Sequence[str], members: Sequence[MemberFormat]
+) -> np.ndarray:
+    """Bind named member files to boolean rows on the union card axis."""
+    if len({m.name for m in members}) != len(members):
+        raise ValueError("duplicate deck hypothesis member names")
+    index = {key: i for i, key in enumerate(keys)}
+    masks = np.zeros((len(members), len(keys)), dtype=bool)
+    for mask, member in zip(masks, members, strict=True):
+        if missing := set(member.keys).difference(index):
+            raise ValueError(
+                f"member {member.name!r} has keys outside the union: {sorted(missing)}"
+            )
+        mask[[index[key] for key in member.keys]] = True
+    return masks
+
+
 class OpponentDeckHypothesizerMetadata(StrictModel):
     """Header metadata binding a saved hypothesizer to definition keys and format."""
 
@@ -135,6 +173,7 @@ class OpponentDeckHypothesizerMetadata(StrictModel):
     seed: int = 0
     fit_metrics: dict[str, float] = Field(default_factory=dict)
     definition_keys: tuple[str, ...]
+    members: tuple[MemberFormat, ...] = Field(default=(), exclude_if=lambda v: not v)
 
     @model_validator(mode="after")
     def validate_axes(self) -> Self:
@@ -146,6 +185,7 @@ class OpponentDeckHypothesizerMetadata(StrictModel):
             or not set(self.keys).issubset(self.definition_keys)
         ):
             raise ValueError("invalid opponent deck hypothesizer axes or dimensions")
+        member_card_masks(self.keys, self.members)
         return self
 
 
@@ -378,15 +418,18 @@ def rebind_keyed_array(
     saved: np.ndarray,
     saved_keys: Sequence[str],
     target_keys: Sequence[str],
+    *,
+    axis: int = 0,
 ) -> np.ndarray:
-    """Project a saved `[C_saved, ...]` tensor into `target_keys` order; new keys zero."""
-    out = np.zeros((len(target_keys), *saved.shape[1:]), dtype=saved.dtype)
+    """Project a keyed axis into `target_keys` order; new keys are zero."""
+    rows = np.moveaxis(saved, axis, 0)
+    out = np.zeros((len(target_keys), *rows.shape[1:]), dtype=saved.dtype)
     index = {key: i for i, key in enumerate(saved_keys)}
     for dest, key in enumerate(target_keys):
         src = index.get(key)
         if src is not None:
-            out[dest] = saved[src]
-    return out
+            out[dest] = rows[src]
+    return np.moveaxis(out, 0, axis)
 
 
 def sample_random_prefixes(
