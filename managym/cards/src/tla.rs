@@ -9506,7 +9506,7 @@ fn the_mechanist_aerial_artisan() -> CardDefinition {
                             card_type: Some(CardType::Artifact),
                             ..Default::default()
                         })),
-                        Modification::AddSubtypes(vec!["Construct".into()]),
+                        Modification::SetCreatureTypes(vec!["Construct".into()]),
                     ),
                     Effect::until_end_of_turn(
                         ObjectSelector::Target(TargetSpec::permanent_you_control(CardPredicate {

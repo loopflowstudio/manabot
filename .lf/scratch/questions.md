@@ -19,3 +19,7 @@ Headless kickoff choices (reversible, recorded for ship-review):
 Concept review (plan pass):
 
 5. **`vow.sanguine_statuette` moves with The Mechanist.** Its text ("become a 3/3 Vampire artifact creature") is the same CR 205.1b wording and it used the same `AddSubtypes`. Folding it in costs one line and one test and shares the receipt refresh; leaving it would need a second full refresh later. Because two cards now move, the receipt set is named `artifact-creature-types` for the rule instead of `mechanist-creature-types`. Reversible: drop the vow edit and test to return to the single-card plan.
+
+Implementation used the verifier's optimized dev extension for regeneration,
+within the implement step's build scope. The native Rust recorder and the
+rebuilt Python extension agreed on the new catalog digest.
