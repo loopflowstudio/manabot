@@ -43,7 +43,7 @@ Plus a 1-update local CPU smoke of `scene-w384l8-p6-m4` via `uv run etude train`
   - Rollout & checkpoints: `streams=256`, `transitions=64` (`1` on CPU smoke), `updates=800`, `checkpoint_every=100`, `checkpoint_weights="raw"`, `seed=40902`, `workers=1`, `threads=1`, `OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1`, `batch_closure="complete-games"`, `precision="bf16"` on CUDA (`"float32"` on CPU).
   - Row limits: `rows=256` for Scene (`collection_rows=256, bootstrap_rows=256, learner_rows=256`); `rows=512` for v11 (`bootstrap_rows=512, learner_rows=512, collection_rows=None`, delegating directly to `manabot.recipes.tla_trophy.settings`).
   - Error guards: `GameErrorPolicy(threshold=0.25, window=100, warmup=100, max_game_actions=40_000, recover_capacity=True, unreadable_threshold=0.01 if scene else 0)`.
-  - Budget & rental: use one stored USD 20 ceiling for training **and** scoring on the shared G4. Keep 15h as the upper bound per training job and one attempt. Obtain a current quote including startup and reserve evaluation capacity before committing the seven training caps. See the rental procedure below.
+  - Budget & rental: one stored USD 20 ceiling for training **and** scoring; per-job caps and lease-derived `max_hours` (≤ 15) under *Cost and placement* below; one attempt.
 - **7 arms** (all Scene arms use `encoder="transformer"`, `card_frames=False`, and `validate_training_model` head-width alignment):
   1. `scene-w160l8-p2`: width=160, heads=5 (d=32), depth=8, program_depth=2, mlp_mult=None (FFN 800)
   2. `scene-w160l8-p6`: width=160, heads=5 (d=32), depth=8, program_depth=6, mlp_mult=None (FFN 800)
@@ -70,7 +70,7 @@ Plus a 1-update local CPU smoke of `scene-w384l8-p6-m4` via `uv run etude train`
 - **Development host memory**: local checks run only unit tests and a 2-stream, 16-row, 1-transition CPU smoke (expected peak RSS < 1.5 GiB). Full 256-stream runs execute solely on rented Colab G4 Blackwell.
 - **Remote GPU memory & lease**: Colab G4 Blackwell (`colab-g4-s8-1fbbb017ce74`, 95 GiB VRAM, lease until `2026-12-06 13:43 UTC`). Projected total VRAM across all 6 Scene arms (~3–11 GiB each) + `v11-w384l8-control` (~7.3 GiB) + 1 existing G4 slot (~7.3 GiB) is ~44–57 GiB / 95 GiB (planning estimate). To fit a full 15h window on the named lease, startup and training must begin in time. Queue submission does not start the training clock.
 - **Rental procedure**: use the installed Etude 0.5.3 launcher with the project dependencies (e.g. `uv run --extra artifacts --extra evaluation --with etude-sdk==0.5.3 etude` for these commands). First run `limit set tla_scene_allocation --max-usd 20`, then `launch experiments/tla_scene_allocation.py --rent colab-g4-s8 --quote`. Use `queue experiments/tla_scene_allocation.py --rent colab-g4-s8` for the window. The stored limit uses the experiment label across training, evaluation, and later launches. Inspect `limits` for current commitments.
-- **Cost and placement**: $2.85 × 7 reserves $19.95 for training, leaving $0.05 while those commitments stand. Each 28-pairing primary panel schedules 1,792 deals / 7,168 games before reuse. Price training and evaluation separately, including startup, scoring throughput and actual lease time left. The pretraining declaration has no checkpoint seats yet, so also price the expected evaluation schedule using representative receipts. Record the supported hours and explicit caps for both. If the quote cannot fit all seven arms and the primary readout, record the shortfall before paid launch. Preserve the requested ceiling and distinguish incomplete stages in the report.
+- **Cost and placement (decided, reversible)**: split the USD 20 ceiling as **training ≤ USD 16 (7 × USD 2.28 per job) + scoring ≥ USD 4**. The earlier 7 × USD 2.85 left USD 0.05 for the 7,168-game primary panel, so the readout could never run. Derive `max_hours` per job at queue time from the named lease: `max_hours = min(15, hours_until_lease_end − 0.5 h startup − scoring reserve)`, where the scoring reserve is the primary equal-time panel (1,792 four-leg deals) at measured or quoted scoring throughput — if no throughput measurement exists, reserve 3.5 h (≈ 512 deals/h). A queue at 13:00 PST (21:00 UTC) with 16.7 h of lease gives ≈ 12.7 h training. Arms that stop before u800 are handled by equal-time selection; `updates=800` stays the ceiling. Record the quote, both caps and the resulting hours in the report's design section. If the quote prices a slot above USD 2.28 for those hours, shorten `max_hours` rather than raise the ceiling. Stages after `equal-time` may need a second rental; price that before launching it.
 - The shared template can serve two G4s. Verify the machine ID and actual co-tenancy before treating results as same-host timing. Queue placement is a scheduler decision. Preserve the original exact-machine constraint and surface any split with the affected timings; do not move other runs. Compare warm windows at matched occupancy where available and distinguish wall time from collection + learning seconds.
 - **Security**: internal model/experiment code only; no auth, secrets, outbound services, or untrusted input changes (`lf security-review` not required).
 
@@ -78,6 +78,26 @@ Plus a 1-update local CPU smoke of `scene-w384l8-p6-m4` via `uv run etude train`
 
 - Nothing deleted.
 - Exclusions: no `managym/` Rust changes, no published API changes, no bespoke Etude on-demand template, no separate pre-smoke GPU rental before queueing onto `colab-g4-s8`, no rigid frozen switch bars.
+
+## Status (2026-12-05 12:05 PST)
+
+Kickoff and concept review are committed (`7e8d3279f5`, `4ac21d9d22`); no code exists yet. The 1:00 PM PST queue target is tight for Pass 1. Missing it costs training hours only through the lease-derived `max_hours` formula, not correctness. Do not skip a review target to make the time.
+
+## Review targets (Pass 1)
+
+Each target must be observable before the paid queue:
+1. `ScenePolicy()` at defaults has the same `state_dict` keys, shapes and seeded initial values as before the change (test compares against a pre-change seeded construction).
+2. `training_input` digest for the default w160l8 architecture is unchanged (`5d1a621f43f6…` prefix in this checkout); a non-default `program_depth` or `mlp_mult` changes it.
+3. `read_scene_checkpoint` reopens a legacy GRU and a legacy rotary Transformer checkpoint with neither key present, rejects one-sided presence of each key (even at the default value) and rejects disagreement; the old stock-Transformer refusal still fires first.
+4. A reduced custom-shape Scene run (`program_depth=6, mlp_mult=4`) saves at u1 and resumes to u2 with saved learner and collector; a pre-change-shape continuation admits; a changed depth/FFN continuation is rejected.
+5. `experiments.tla_scene_allocation` returns seven job configs with `combat_probe_every == 0`, Scene `checkpoint_learner is False`, the `tla-v3` learning object, and per-job `max_usd`/`max_hours` from the budget split; a test asserts these resolved values.
+6. `verify_cuda_parity` runs on CPU for one d=32 and one d=64 arm through the same assertion as `tests/model/test_scene_multiplicity.py`, and on the v11 control's collector/learner pair.
+7. TLA and FDN batch callbacks resolve CUDA, BF16, 300 s per leg and two replay workers in the pairing the worker actually calls (test reads the resolved pairing, not the deal config), and the FDN finalist selection lives outside the hashed TLA scoring source.
+8. `etude check` passes, `scripts/public_api.py check` passes, and `limits` shows the USD 20 stored limit before `queue`.
+
+## Deferred findings
+
+None. Every concept-review finding is scheduled in Pass 1 or Pass 2.
 
 ## Passes
 
