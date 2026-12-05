@@ -70,3 +70,25 @@
 - `cards/tests/cards/definitions.rs` needed `x: None` on a
   `CounterUnlessPays` literal from main (a semantic conflict with the
   `bc31efaaa8` sync). Without it the catalog root did not compile.
+
+## MTG-712 Slice 9
+
+- Clash of the Eikons: two modes that each wrote `Target(saga)` with the
+  same spec collapsed into one target, so "remove then add on one Saga"
+  chose a single Saga. Each lore mode is now its own `TargetClause` reading
+  `Targets(spec)` (CR 115.3). Other catalog cards with several implicit
+  targets sharing one spec across modes may have the same collapse; no
+  audit was done here.
+- Gilgamesh's reflexive attach selects one of the remembered arrivals
+  (untargeted) and then a `Chosen` Samurai. The test covers Gilgamesh as
+  the only Samurai; a second Samurai choice is untested.
+- Eden's "you may sacrifice this land. When you do" follows
+  `vow.stensia_uprising`: `choose_one([sacrifice_this, if_you_do(WhenYouDo)], [])`.
+  Sandworm's "Its controller may search" follows `tla.price_of_freedom`
+  (zero-cost `OptionalPayment` under `ForPlayer(TargetController)`).
+- Call the Mountain Chocobo's test fetches a basic Mountain; no catalog
+  nonbasic Mountain was used. Random Encounter's test uses a creature-only
+  library because the shuffle randomizes the mill; flashback is covered by
+  Call the Mountain Chocobo and Resentful Revelation.
+- The Sazh + Hardened Scales synergy (plan synergy 7) has no test here; the
+  doubling test checks other counter kinds stay untouched.

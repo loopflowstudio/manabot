@@ -64,6 +64,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         knight_3_3_w(),
         knight_2_2_w(),
         wizard_0_1_b(),
+        bird_2_2_g_landfall(),
         dragon_4_4_r_flying(),
         dragon_5_5_r_flying(),
         dragon_6_6_r_flying(),
@@ -874,6 +875,25 @@ fn wizard_0_1_b() -> TokenDefinition {
                 }],
             }],
             ..creature(base, 0, 1, [Color::Black])
+        },
+    )
+}
+
+fn bird_2_2_g_landfall() -> TokenDefinition {
+    let text_box = "Whenever a land you control enters, this token gets +1/+0 until end of turn.";
+    let base = face([CardType::Creature], &["Bird"], text_box);
+    token(
+        "token.bird_2_2_g_landfall",
+        "1fbc471d-5948-47fc-b7cc-81cc13a4cd15",
+        PrintedCharacteristics {
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate::card_type(CardType::Land)),
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::pump(1, 0),
+                )],
+            )],
+            ..creature(base, 2, 2, [Color::Green])
         },
     )
 }

@@ -4120,3 +4120,705 @@ fn locke_cole_loots_after_combat_damage_to_a_player() {
     assert_eq!(s.life(0), life + 2, "lifelink");
     assert_eq!(library(&s, 0).len(), library_before - 1, "drew");
 }
+
+fn attached_to(s: &Scenario, attachment: PermanentId, host: PermanentId) -> bool {
+    permanent(s, attachment).attached_to
+        == Some(managym::state::game_object::AttachmentTarget::Permanent(
+            card_of(s, host),
+        ))
+}
+
+/// Finish a multi-card selection once the wanted cards are chosen.
+fn finish_selection(s: &mut Scenario) {
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        command(s, |a| matches!(a, Action::Decline { .. }));
+    }
+}
+
+#[test]
+fn call_the_mountain_chocobo_fetches_a_mountain_and_makes_a_landfall_bird() {
+    use crate::support::{
+        cards::assert_creature_tokens,
+        play::{play_land, select_card},
+    };
+
+    let mut s = five_color_setup(&["Call the Mountain Chocobo"]);
+    let spell = cast(&mut s, "Call the Mountain Chocobo");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let offered = offered_cards(&s);
+    assert!(!offered.is_empty());
+    assert!(offered
+        .iter()
+        .all(|&card| s.game().state[card].name == "Mountain"));
+    select_card(&mut s, offered[0]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, offered[0]), Some(ZoneType::Hand));
+    assert_creature_tokens(&s, "Bird", 1, (2, 2), &[Color::Green], &[]);
+    let bird = s.battlefield_permanents_named(0, "Bird Token")[0];
+    play_land(&mut s, "Mountain");
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(bird).pt(), (3, 2), "landfall");
+
+    // Flashback {5}{R}, then exile.
+    let spell = now(&s, spell);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    s.set_player_mana_pool(0, "20R");
+    assert!(can_cast(&s, spell));
+    cast_card(&mut s, spell);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, spell)), Some(ZoneType::Exile));
+    assert_eq!(s.battlefield_permanents_named(0, "Bird Token").len(), 2);
+}
+
+#[test]
+fn gilgamesh_puts_equipment_from_the_top_six_and_may_attach_one_to_a_samurai() {
+    use crate::support::play::select_card;
+
+    let mut s = five_color_setup(&["Gilgamesh, Master-at-Arms", "Fireshrieker", "Genji Glove"]);
+    let top = pin_top(
+        &mut s,
+        &[
+            "Fireshrieker",
+            "Forest",
+            "Genji Glove",
+            "Plains",
+            "Island",
+            "Swamp",
+        ],
+    );
+    let gilgamesh = cast(&mut s, "Gilgamesh, Master-at-Arms");
+    spend_colorless(&mut s);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert_eq!(offered_cards(&s), vec![top[0], top[2]], "only Equipment");
+    select_card(&mut s, top[0]);
+    select_card(&mut s, top[2]);
+    finish_selection(&mut s);
+    let shrieker = permanent_of(&s, now(&s, top[0])).expect("entered");
+    let glove = permanent_of(&s, now(&s, top[2])).expect("entered");
+    let bottom = library(&s, 0);
+    for &card in &[top[1], top[3], top[4], top[5]] {
+        assert!(
+            bottom[..4].contains(&now(&s, card)),
+            "the rest go to the bottom"
+        );
+    }
+    // The reflexive trigger chooses one of the arrivals and a Samurai.
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 2);
+    let glove_card = card_of(&s, glove);
+    select_card(&mut s, glove_card);
+    settle(&mut s);
+    let gilgamesh = permanent_of(&s, gilgamesh).unwrap();
+    assert!(attached_to(&s, glove, gilgamesh));
+    assert_eq!(permanent(&s, shrieker).attached_to, None);
+
+    // No Equipment taken: no reflexive trigger; all six go to the bottom.
+    let mut s = five_color_setup(&["Gilgamesh, Master-at-Arms", "Fireshrieker"]);
+    let top = pin_top(
+        &mut s,
+        &[
+            "Fireshrieker",
+            "Forest",
+            "Plains",
+            "Island",
+            "Swamp",
+            "Mountain",
+        ],
+    );
+    let gilgamesh = s.force_permanent_on_battlefield(0, "Gilgamesh, Master-at-Arms");
+    clear_summoning_sickness(&mut s, gilgamesh);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, gilgamesh);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    command(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert!(
+        s.game().state.stack_objects.is_empty(),
+        "no reflexive trigger"
+    );
+    let bottom = library(&s, 0);
+    for &card in &top {
+        assert!(bottom[..6].contains(&now(&s, card)));
+    }
+}
+
+#[test]
+fn random_encounter_mills_four_and_lends_the_creatures_until_the_end_step() {
+    let mut s = five_color_setup(&["Random Encounter", "Gray Ogre", "Serra Angel"]);
+    // The shuffle randomizes the mill, so leave a creature-only library.
+    s.force_card_in_hand(0, "Random Encounter");
+    let spell = crate::support::inspect::find_owned_card(&s, 0, "Random Encounter");
+    for card in library(&s, 0) {
+        if !["Gray Ogre", "Serra Angel"].contains(&s.game().state[card].name.as_str()) {
+            move_card(&mut s, card, ZoneType::Exile);
+        }
+    }
+    cast_card(&mut s, spell);
+    spend_colorless(&mut s);
+    let library_before = library(&s, 0).len();
+    settle(&mut s);
+    assert_eq!(library(&s, 0).len(), library_before - 4);
+    let milled: Vec<PermanentId> = ["Gray Ogre", "Serra Angel"]
+        .iter()
+        .flat_map(|name| s.battlefield_permanents_named(0, name))
+        .collect();
+    assert_eq!(milled.len(), 4);
+    for &creature in &milled {
+        assert!(keywords(&s, creature).has(Keyword::Haste));
+    }
+    let cards: Vec<ObjectId> = milled.iter().map(|&p| card_of(&s, p)).collect();
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    for card in cards {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+    }
+    let spell = now(&s, spell);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+}
+
+/// The destroyed land's controller may decline (no search, no shuffle) or
+/// fetch a tapped basic; an indestructible land still offers the search.
+#[test]
+fn sandworm_destroys_a_land_and_its_controller_may_fetch_a_tapped_basic() {
+    use crate::support::play::select_card;
+
+    for search in [true, false] {
+        let mut s = five_color_setup(&["Sandworm"]);
+        let mountain = s.force_permanent_on_battlefield(1, "Mountain");
+        let plains = s.battlefield_permanents_named(1, "Plains").len();
+        let their_library = library(&s, 1);
+        let sandworm = cast(&mut s, "Sandworm");
+        spend_colorless(&mut s);
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(mountain)));
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        if search {
+            assert!(s.take_action_by_type(ActionType::PayCost));
+            assert_eq!(s.action_space().player, Some(PlayerId(1)), "their library");
+            let basic = offered_cards(&s)
+                .into_iter()
+                .find(|&object| s.game().state[object].name == "Plains")
+                .unwrap();
+            select_card(&mut s, basic);
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Mountain").is_empty());
+        let now_plains = s.battlefield_permanents_named(1, "Plains");
+        assert_eq!(now_plains.len(), plains + usize::from(search));
+        if search {
+            assert!(now_plains.iter().any(|&id| permanent(&s, id).tapped));
+        } else {
+            assert_eq!(library(&s, 1), their_library, "no search, no shuffle");
+        }
+        let sandworm = permanent_of(&s, sandworm).unwrap();
+        assert!(keywords(&s, sandworm).has(Keyword::Haste));
+    }
+}
+
+#[test]
+fn suplex_exiles_a_creature_that_would_die_this_turn_or_an_artifact() {
+    let mut s = five_color_setup(&["Suplex", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    cast_mode(&mut s, "Suplex", 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+
+    let mut s = five_color_setup(&["Suplex", "Fireshrieker"]);
+    let shrieker = s.force_permanent_on_battlefield(1, "Fireshrieker");
+    let shrieker_card = card_of(&s, shrieker);
+    cast_mode(&mut s, "Suplex", 1);
+    assert!(s.choose_target(Target::Permanent(shrieker)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, shrieker_card), Some(ZoneType::Exile));
+}
+
+/// Forge `clash_of_the_eikons`: removing lore never triggers a chapter,
+/// adding lore does, and removing then adding on one Saga re-triggers it.
+#[test]
+fn clash_of_the_eikons_fights_and_moves_lore_in_any_combination() {
+    let foods = |s: &Scenario| s.battlefield_permanents_named(0, "Food Token").len();
+    let cast_modes = |s: &mut Scenario, modes: &[usize]| {
+        cast(s, "Clash of the Eikons");
+        for &mode in modes {
+            choose_mode(s, mode);
+        }
+        if s.action_space().kind == ActionSpaceKind::Modal {
+            command(s, |a| matches!(a, Action::Decline { .. }));
+        }
+    };
+
+    // Fight alone.
+    let mut s = five_color_setup(&["Clash of the Eikons", "Craw Wurm", "Gray Ogre"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast_modes(&mut s, &[0]);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert!(s.game().state.permanents[wurm].is_some());
+
+    // Remove only: no chapter trigger, no sacrifice at zero.
+    let mut s = five_color_setup(&["Clash of the Eikons", "Leaves from the Vine"]);
+    let saga = s.force_permanent_on_battlefield(0, "Leaves from the Vine");
+    set_counters(&mut s, saga, CounterKind::Lore, 1);
+    cast_modes(&mut s, &[1]);
+    assert!(s.choose_target(Target::Permanent(saga)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, saga, CounterKind::Lore), 0);
+    assert_eq!(foods(&s), 0);
+    assert!(s.game().state.permanents[saga].is_some());
+
+    // Remove then add on the same Saga: chapter I triggers again.
+    let mut s = five_color_setup(&["Clash of the Eikons", "Leaves from the Vine"]);
+    let saga = s.force_permanent_on_battlefield(0, "Leaves from the Vine");
+    set_counters(&mut s, saga, CounterKind::Lore, 1);
+    cast_modes(&mut s, &[1, 2]);
+    assert!(s.choose_target(Target::Permanent(saga)));
+    assert!(s.choose_target(Target::Permanent(saga)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, saga, CounterKind::Lore), 1);
+    assert_eq!(foods(&s), 1, "chapter I again");
+}
+
+#[test]
+fn coliseum_behemoth_destroys_an_artifact_or_enchantment_or_draws() {
+    let mut s = five_color_setup(&["Coliseum Behemoth", "Fireshrieker"]);
+    let shrieker = s.force_permanent_on_battlefield(1, "Fireshrieker");
+    let behemoth = cast(&mut s, "Coliseum Behemoth");
+    spend_colorless(&mut s);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(Target::Permanent(shrieker)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[shrieker].is_none());
+    let behemoth = permanent_of(&s, behemoth).unwrap();
+    assert!(keywords(&s, behemoth).has(Keyword::Trample));
+
+    let mut s = five_color_setup(&["Coliseum Behemoth"]);
+    let hand_before = hand(&s, 0).len();
+    cast(&mut s, "Coliseum Behemoth");
+    spend_colorless(&mut s);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), hand_before + 1);
+}
+
+#[test]
+fn commune_with_beavers_takes_one_permanent_type_and_orders_the_rest_on_the_bottom() {
+    use crate::support::play::select_card;
+
+    let mut s = five_color_setup(&["Commune with Beavers", "Gray Ogre", "Lightning Bolt"]);
+    let top = pin_top(&mut s, &["Lightning Bolt", "Gray Ogre", "Forest"]);
+    cast(&mut s, "Commune with Beavers");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(offered_cards(&s), vec![top[1], top[2]], "not the instant");
+    select_card(&mut s, top[1]);
+    // The rest go to the bottom in an order the caster chooses.
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Hand));
+    let bottom = library(&s, 0);
+    assert!(bottom[..2].contains(&now(&s, top[0])));
+    assert!(bottom[..2].contains(&now(&s, top[2])));
+}
+
+/// The reflexive counter triggers after any search, found or not.
+#[test]
+fn prishes_wanderings_fetches_a_basic_or_town_and_counters_even_on_a_miss() {
+    use crate::support::play::select_card;
+
+    let mut s = five_color_setup(&["Prishe's Wanderings", "Gray Ogre", "Gohn, Town of Ruin"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Prishe's Wanderings");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let offered = offered_cards(&s);
+    let town = *offered
+        .iter()
+        .find(|&&card| s.game().state[card].name == "Gohn, Town of Ruin")
+        .expect("a Town is offered");
+    assert!(offered.iter().all(|&card| {
+        let name = s.game().state[card].name.as_str();
+        name == "Gohn, Town of Ruin"
+            || ["Plains", "Island", "Swamp", "Mountain", "Forest"].contains(&name)
+    }));
+    select_card(&mut s, town);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let town = permanent_of(&s, now(&s, town)).expect("entered");
+    assert!(permanent(&s, town).tapped);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+
+    // Failing to find still triggers it.
+    let mut s = five_color_setup(&["Prishe's Wanderings", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Prishe's Wanderings");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    command(&mut s, |a| matches!(a, Action::Decline { .. }));
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+}
+
+#[test]
+fn reach_the_horizon_fetches_two_differently_named_basics_or_towns_tapped() {
+    use crate::support::play::select_card;
+
+    let mut s = five_color_setup(&["Reach the Horizon", "Gohn, Town of Ruin"]);
+    cast(&mut s, "Reach the Horizon");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let named = |s: &Scenario, name: &str| {
+        offered_cards(s)
+            .into_iter()
+            .find(|&card| s.game().state[card].name == name)
+    };
+    let forest = named(&s, "Forest").unwrap();
+    select_card(&mut s, forest);
+    assert!(named(&s, "Forest").is_none(), "different names");
+    let town = named(&s, "Gohn, Town of Ruin").unwrap();
+    select_card(&mut s, town);
+    settle(&mut s);
+    for card in [forest, town] {
+        let land = permanent_of(&s, now(&s, card)).expect("entered");
+        assert!(permanent(&s, land).tapped);
+    }
+}
+
+#[test]
+fn rydias_return_pumps_your_team_or_returns_two_permanent_cards() {
+    use crate::support::inspect::offered_targets;
+
+    let mut s = five_color_setup(&["Rydia's Return", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast_mode(&mut s, "Rydia's Return", 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(mine).pt(), (5, 5));
+    assert_eq!(s.game().characteristics(theirs).pt(), (2, 2));
+
+    let mut s = five_color_setup(&[
+        "Rydia's Return",
+        "Gray Ogre",
+        "Fireshrieker",
+        "Lightning Bolt",
+    ]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let shrieker = plant_in_graveyard(&mut s, 0, "Fireshrieker");
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    cast_mode(&mut s, "Rydia's Return", 1);
+    assert!(!offered_targets(&s).contains(&Target::GraveyardCard(bolt)));
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    assert!(s.choose_target(Target::GraveyardCard(shrieker)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, shrieker), Some(ZoneType::Hand));
+}
+
+/// The doubling reads only +1/+1 counters after the first one lands.
+#[test]
+fn sazh_katzroy_may_fetch_a_bird_or_basic_and_doubles_plus_one_counters() {
+    use crate::support::play::select_card;
+
+    let mut s = five_color_setup(&["Sazh Katzroy", "Ambrosia Whiteheart"]);
+    cast(&mut s, "Sazh Katzroy");
+    spend_colorless(&mut s);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    let offered = offered_cards(&s);
+    let bird = *offered
+        .iter()
+        .find(|&&card| s.game().state[card].name == "Ambrosia Whiteheart")
+        .expect("a Bird is offered");
+    assert!(offered.iter().all(|&card| {
+        let name = s.game().state[card].name.as_str();
+        name == "Ambrosia Whiteheart"
+            || ["Plains", "Island", "Swamp", "Mountain", "Forest"].contains(&name)
+    }));
+    select_card(&mut s, bird);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bird), Some(ZoneType::Hand));
+
+    let mut s = five_color_setup(&["Sazh Katzroy", "Gray Ogre"]);
+    let sazh = s.force_permanent_on_battlefield(0, "Sazh Katzroy");
+    clear_summoning_sickness(&mut s, sazh);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    set_counters(&mut s, ogre, CounterKind::Stun, 1);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, sazh);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(
+        counters_of(&s, ogre, CounterKind::PlusOnePlusOne),
+        4,
+        "(1 + 1) × 2"
+    );
+    assert_eq!(
+        counters_of(&s, ogre, CounterKind::Stun),
+        1,
+        "other kinds untouched"
+    );
+}
+
+#[test]
+fn town_greeter_mills_four_takes_a_land_and_gains_life_only_for_a_town() {
+    use crate::support::play::select_card;
+
+    for (name, life_gain) in [("Gohn, Town of Ruin", 2), ("Forest", 0)] {
+        let mut s = five_color_setup(&["Town Greeter", "Gohn, Town of Ruin", "Gray Ogre"]);
+        let top = pin_top(&mut s, &["Gray Ogre", name, "Plains", "Gray Ogre"]);
+        let life = s.life(0);
+        cast(&mut s, "Town Greeter");
+        spend_colorless(&mut s);
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        assert_eq!(
+            offered_cards(&s),
+            vec![now(&s, top[1]), now(&s, top[2])],
+            "lands"
+        );
+        select_card(&mut s, top[1]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Graveyard));
+        assert_eq!(s.life(0), life + life_gain, "{name}");
+    }
+}
+
+#[test]
+fn gladiolus_fetches_any_land_tapped_and_landfall_pumps_another_creature() {
+    use crate::support::{inspect::offered_targets, play::select_card};
+
+    let mut s = five_color_setup(&["Gladiolus Amicitia", "Gray Ogre", "Gohn, Town of Ruin"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let gladiolus = cast(&mut s, "Gladiolus Amicitia");
+    spend_colorless(&mut s);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let town = offered_cards(&s)
+        .into_iter()
+        .find(|&card| s.game().state[card].name == "Gohn, Town of Ruin")
+        .expect("any land, nonbasic included");
+    select_card(&mut s, town);
+    // The fetched land's landfall trigger targets another creature you control.
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let gladiolus = permanent_of(&s, gladiolus).unwrap();
+    let targets = offered_targets(&s);
+    assert!(!targets.contains(&Target::Permanent(gladiolus)), "another");
+    assert!(!targets.contains(&Target::Permanent(theirs)), "you control");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let town = permanent_of(&s, now(&s, town)).unwrap();
+    assert!(permanent(&s, town).tapped);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+    assert!(keywords(&s, ogre).has(Keyword::Trample));
+}
+
+#[test]
+fn ignis_puts_a_land_from_the_top_six_and_cooks_creature_cards_into_food() {
+    use crate::support::play::select_card;
+
+    let mut s = five_color_setup(&["Ignis Scientia", "Gray Ogre", "Lightning Bolt"]);
+    let top = pin_top(
+        &mut s,
+        &[
+            "Gray Ogre",
+            "Forest",
+            "Lightning Bolt",
+            "Plains",
+            "Gray Ogre",
+            "Island",
+        ],
+    );
+    let ignis = cast(&mut s, "Ignis Scientia");
+    spend_colorless(&mut s);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert_eq!(offered_cards(&s), vec![top[1], top[3], top[5]], "lands");
+    select_card(&mut s, top[3]);
+    settle(&mut s);
+    let plains = permanent_of(&s, now(&s, top[3])).expect("entered");
+    assert!(permanent(&s, plains).tapped);
+    let bottom = library(&s, 0);
+    for &card in &[top[0], top[1], top[2], top[4], top[5]] {
+        assert!(bottom[..5].contains(&now(&s, card)));
+    }
+
+    let ignis = permanent_of(&s, ignis).unwrap();
+    let foods = |s: &Scenario| s.battlefield_permanents_named(0, "Food Token").len();
+    let bolt = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+    let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    for (card, food) in [(bolt, 0), (ogre, 1)] {
+        clear_summoning_sickness(&mut s, ignis);
+        s.game_mut().state.permanents[ignis]
+            .as_mut()
+            .unwrap()
+            .tapped = false;
+        activate(&mut s, ignis, 0);
+        assert!(s.choose_target(Target::GraveyardCard(card)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        assert_eq!(foods(&s), food);
+    }
+}
+
+#[test]
+fn lunatic_pandora_surveils_or_sacrifices_to_destroy_a_nonland_permanent() {
+    use crate::support::inspect::offered_targets;
+
+    let mut s = five_color_setup(&["Lunatic Pandora", "Gray Ogre"]);
+    let pandora = s.force_permanent_on_battlefield(0, "Lunatic Pandora");
+    let top = pin_top(&mut s, &["Forest"]);
+    activate(&mut s, pandora, 0);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(offered_cards(&s), top);
+    crate::support::play::select_card(&mut s, top[0]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Graveyard));
+
+    let mut s = five_color_setup(&["Lunatic Pandora", "Gray Ogre"]);
+    let pandora = s.force_permanent_on_battlefield(0, "Lunatic Pandora");
+    let pandora_card = card_of(&s, pandora);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let forest = s.force_permanent_on_battlefield(1, "Forest");
+    activate(&mut s, pandora, 1);
+    assert!(
+        !offered_targets(&s).contains(&Target::Permanent(forest)),
+        "nonland"
+    );
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert_eq!(zone_of(&s, pandora_card), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn the_regalia_crews_and_reveals_until_a_land_entering_tapped() {
+    let mut s = five_color_setup(&["The Regalia", "Gray Ogre", "Lightning Bolt"]);
+    let regalia = s.force_permanent_on_battlefield(0, "The Regalia");
+    clear_summoning_sickness(&mut s, regalia);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let top = pin_top(&mut s, &["Gray Ogre", "Lightning Bolt", "Forest"]);
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    crew_with(&mut s, regalia, &[ogre]);
+    settle(&mut s);
+    assert!(keywords(&s, regalia).has(Keyword::Haste));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, regalia);
+    settle(&mut s);
+    let forest = permanent_of(&s, now(&s, top[2])).expect("the land enters");
+    assert!(permanent(&s, forest).tapped);
+    let bottom = library(&s, 0);
+    assert!(bottom[..2].contains(&now(&s, top[0])));
+    assert!(bottom[..2].contains(&now(&s, top[1])));
+
+    // A landless library reveals everything and puts nothing onto the
+    // battlefield.
+    let mut s = five_color_setup(&["The Regalia", "Gray Ogre"]);
+    for card in library(&s, 0) {
+        if s.game().state[card].name != "Gray Ogre" {
+            move_card(&mut s, card, ZoneType::Exile);
+        }
+    }
+    let regalia = s.force_permanent_on_battlefield(0, "The Regalia");
+    clear_summoning_sickness(&mut s, regalia);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let size = library(&s, 0).len();
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    crew_with(&mut s, regalia, &[ogre]);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, regalia);
+    settle(&mut s);
+    assert_eq!(library(&s, 0).len(), size);
+}
+
+#[test]
+fn world_map_sacrifices_to_fetch_a_basic_or_any_land_to_hand() {
+    use crate::support::play::select_card;
+
+    for (ability, nonbasic) in [(0, false), (1, true)] {
+        let mut s = five_color_setup(&["World Map", "Gohn, Town of Ruin"]);
+        let map = s.force_permanent_on_battlefield(0, "World Map");
+        let map_card = card_of(&s, map);
+        activate(&mut s, map, ability);
+        spend_colorless(&mut s);
+        assert_eq!(zone_of(&s, map_card), Some(ZoneType::Graveyard), "cost");
+        resolve_top(&mut s);
+        let offered = offered_cards(&s);
+        let town = offered
+            .iter()
+            .find(|&&card| s.game().state[card].name == "Gohn, Town of Ruin");
+        assert_eq!(town.is_some(), nonbasic);
+        let pick = town.copied().unwrap_or(offered[0]);
+        select_card(&mut s, pick);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, pick), Some(ZoneType::Hand));
+    }
+}
+
+/// Eden's reflexive trigger sees the cards just milled but never Eden
+/// itself; declining the sacrifice skips it.
+#[test]
+fn eden_mills_two_and_may_sacrifice_to_return_another_permanent_card() {
+    use crate::support::inspect::offered_targets;
+
+    let mut s = five_color_setup(&["Eden, Seat of the Sanctum", "Gray Ogre", "Lightning Bolt"]);
+    let eden = s.force_permanent_on_battlefield(0, "Eden, Seat of the Sanctum");
+    let eden_card = card_of(&s, eden);
+    let top = pin_top(&mut s, &["Gray Ogre", "Lightning Bolt"]);
+    activate(&mut s, eden, 0);
+    spend_colorless(&mut s);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let eden_card = now(&s, eden_card);
+    assert_eq!(zone_of(&s, eden_card), Some(ZoneType::Graveyard));
+    let targets = offered_targets(&s);
+    assert!(
+        !targets.contains(&Target::GraveyardCard(eden_card)),
+        "another"
+    );
+    assert!(
+        !targets.contains(&Target::GraveyardCard(now(&s, top[1]))),
+        "permanent"
+    );
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, top[0]))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
+
+    let mut s = five_color_setup(&["Eden, Seat of the Sanctum", "Gray Ogre"]);
+    let eden = s.force_permanent_on_battlefield(0, "Eden, Seat of the Sanctum");
+    pin_top(&mut s, &["Gray Ogre", "Forest"]);
+    activate(&mut s, eden, 0);
+    spend_colorless(&mut s);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert!(s.game().state.permanents[eden].is_some());
+    assert!(permanent(&s, eden).tapped);
+}

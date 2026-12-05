@@ -27215,5 +27215,253 @@
     "power": "2",
     "toughness": "3",
     "type_line": "Legendary Creature — Human Rogue"
+  },
+  "Call the Mountain Chocobo": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Flashback"
+    ],
+    "mana_cost": "{3}{R}",
+    "name": "Call the Mountain Chocobo",
+    "oracle_text": "Search your library for a Mountain card, reveal it, put it into your hand, then shuffle. Create a 2/2 green Bird creature token with \"Whenever a land you control enters, this token gets +1/+0 until end of turn.\"\nFlashback {5}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Gilgamesh, Master-at-Arms": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{R}{R}",
+    "name": "Gilgamesh, Master-at-Arms",
+    "oracle_text": "Whenever Gilgamesh enters or attacks, look at the top six cards of your library. You may put any number of Equipment cards from among them onto the battlefield. Put the rest on the bottom of your library in a random order. When you put one or more Equipment onto the battlefield this way, you may attach one of them to a Samurai you control.",
+    "power": "6",
+    "toughness": "6",
+    "type_line": "Legendary Creature — Human Samurai"
+  },
+  "Random Encounter": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Flashback",
+      "Mill"
+    ],
+    "mana_cost": "{4}{R}{R}",
+    "name": "Random Encounter",
+    "oracle_text": "Shuffle your library, then mill four cards. Put each creature card milled this way onto the battlefield. They gain haste. At the beginning of the next end step, return those creatures to their owner's hand.\nFlashback {6}{R}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Sandworm": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Haste"
+    ],
+    "mana_cost": "{4}{R}",
+    "name": "Sandworm",
+    "oracle_text": "Haste\nWhen this creature enters, destroy target land. Its controller may search their library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+    "power": "5",
+    "toughness": "4",
+    "type_line": "Creature — Worm"
+  },
+  "Suplex": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Suplex",
+    "oracle_text": "Choose one —\n• Suplex deals 3 damage to target creature. If that creature would die this turn, exile it instead.\n• Exile target artifact.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Clash of the Eikons": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Fight"
+    ],
+    "mana_cost": "{G}",
+    "name": "Clash of the Eikons",
+    "oracle_text": "Choose one or more —\n• Target creature you control fights target creature an opponent controls.\n• Remove a lore counter from target Saga you control. (Removing lore counters doesn't cause chapter abilities to trigger.)\n• Put a lore counter on target Saga you control.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Coliseum Behemoth": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Trample"
+    ],
+    "mana_cost": "{5}{G}{G}",
+    "name": "Coliseum Behemoth",
+    "oracle_text": "Trample\nWhen this creature enters, choose one —\n• Destroy target artifact or enchantment.\n• Draw a card.",
+    "power": "7",
+    "toughness": "7",
+    "type_line": "Creature — Beast"
+  },
+  "Commune with Beavers": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{G}",
+    "name": "Commune with Beavers",
+    "oracle_text": "Look at the top three cards of your library. You may reveal an artifact, creature, or land card from among them and put it into your hand. Put the rest on the bottom of your library in any order.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Prishe's Wanderings": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G}",
+    "name": "Prishe's Wanderings",
+    "oracle_text": "Search your library for a basic land card or Town card, put it onto the battlefield tapped, then shuffle. When you search your library this way, put a +1/+1 counter on target creature you control.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Reach the Horizon": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{G}",
+    "name": "Reach the Horizon",
+    "oracle_text": "Search your library for up to two basic land cards and/or Town cards with different names, put them onto the battlefield tapped, then shuffle.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Rydia's Return": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{G}{G}",
+    "name": "Rydia's Return",
+    "oracle_text": "Choose one —\n• Creatures you control get +3/+3 until end of turn.\n• Return up to two target permanent cards from your graveyard to your hand.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Sazh Katzroy": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Double"
+    ],
+    "mana_cost": "{3}{G}",
+    "name": "Sazh Katzroy",
+    "oracle_text": "When Sazh Katzroy enters, you may search your library for a Bird or basic land card, reveal it, put it into your hand, then shuffle.\nWhenever Sazh Katzroy attacks, put a +1/+1 counter on target creature, then double the number of +1/+1 counters on that creature.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Human Pilot"
+  },
+  "Town Greeter": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Mill"
+    ],
+    "mana_cost": "{1}{G}",
+    "name": "Town Greeter",
+    "oracle_text": "When this creature enters, mill four cards. You may put a land card from among them into your hand. If you put a Town card into your hand this way, you gain 2 life. (To mill four cards, a player puts the top four cards of their library into their graveyard.)",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Human Citizen"
+  },
+  "Gladiolus Amicitia": {
+    "colors": [
+      "G",
+      "R"
+    ],
+    "keywords": [
+      "Landfall"
+    ],
+    "mana_cost": "{4}{R}{G}",
+    "name": "Gladiolus Amicitia",
+    "oracle_text": "When Gladiolus Amicitia enters, search your library for a land card, put it onto the battlefield tapped, then shuffle.\nLandfall — Whenever a land you control enters, another target creature you control gets +2/+2 and gains trample until end of turn.",
+    "power": "6",
+    "toughness": "6",
+    "type_line": "Legendary Creature — Human Warrior"
+  },
+  "Ignis Scientia": {
+    "colors": [
+      "G",
+      "U"
+    ],
+    "keywords": [
+      "Food"
+    ],
+    "mana_cost": "{1}{G}{U}",
+    "name": "Ignis Scientia",
+    "oracle_text": "When Ignis Scientia enters, look at the top six cards of your library. You may put a land card from among them onto the battlefield tapped. Put the rest on the bottom of your library in a random order.\nI've Come Up with a New Recipe! — {1}{G}{U}, {T}: Exile target card from a graveyard. If a creature card was exiled this way, create a Food token.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Advisor"
+  },
+  "Lunatic Pandora": {
+    "colors": [],
+    "keywords": [
+      "Surveil"
+    ],
+    "mana_cost": "{1}",
+    "name": "Lunatic Pandora",
+    "oracle_text": "{2}, {T}: Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\n{6}, {T}, Sacrifice Lunatic Pandora: Destroy target nonland permanent.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Legendary Artifact"
+  },
+  "The Regalia": {
+    "colors": [],
+    "keywords": [
+      "Haste",
+      "Crew"
+    ],
+    "mana_cost": "{4}",
+    "name": "The Regalia",
+    "oracle_text": "Haste\nWhenever The Regalia attacks, reveal cards from the top of your library until you reveal a land card. Put that card onto the battlefield tapped and the rest on the bottom of your library in a random order.\nCrew 1",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Legendary Artifact — Vehicle"
+  },
+  "World Map": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{1}",
+    "name": "World Map",
+    "oracle_text": "{1}, {T}, Sacrifice this artifact: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.\n{3}, {T}, Sacrifice this artifact: Search your library for a land card, reveal it, put it into your hand, then shuffle.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
+  },
+  "Eden, Seat of the Sanctum": {
+    "colors": [],
+    "keywords": [
+      "Mill"
+    ],
+    "mana_cost": "",
+    "name": "Eden, Seat of the Sanctum",
+    "oracle_text": "{T}: Add {C}.\n{5}, {T}: Mill two cards. Then you may sacrifice this land. When you do, return another target permanent card from your graveyard to your hand.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Town"
   }
 }

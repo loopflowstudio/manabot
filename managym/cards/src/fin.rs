@@ -105,6 +105,25 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         resentful_revelation(),
         giott_king_of_the_dwarves(),
         locke_cole(),
+        call_the_mountain_chocobo(),
+        gilgamesh_master_at_arms(),
+        random_encounter(),
+        sandworm(),
+        suplex(),
+        clash_of_the_eikons(),
+        coliseum_behemoth(),
+        commune_with_beavers(),
+        prishes_wanderings(),
+        reach_the_horizon(),
+        rydias_return(),
+        sazh_katzroy(),
+        town_greeter(),
+        gladiolus_amicitia(),
+        ignis_scientia(),
+        lunatic_pandora(),
+        the_regalia(),
+        world_map(),
+        eden_seat_of_the_sanctum(),
     ]
 }
 
@@ -2661,5 +2680,719 @@ fn locke_cole() -> CardDefinition {
             text_box: text_box.into(),
             ..Default::default()
         }),
+    )
+}
+
+fn basic_land_or_town() -> CardPredicate {
+    CardPredicate {
+        any_of: vec![CardPredicate::basic_land(), CardPredicate::subtype("Town")],
+        ..Default::default()
+    }
+}
+
+fn attack_trigger(effects: Vec<Effect>) -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+        intervening_if: None,
+        effects,
+    }
+}
+
+fn call_the_mountain_chocobo() -> CardDefinition {
+    let text_box = "Search your library for a Mountain card, reveal it, put it into your hand, then shuffle. Create a 2/2 green Bird creature token with \"Whenever a land you control enters, this token gets +1/+0 until end of turn.\"\nFlashback {5}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)";
+    typed_card(
+        "fin.call_the_mountain_chocobo",
+        "b2e1986c-2852-4843-bdc4-eddb727ba3d4",
+        [CardType::Sorcery],
+        PrintedCharacteristics {
+            name: "Call the Mountain Chocobo".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}")),
+            spell_effects: vec![
+                Effect::search_library(
+                    CardPredicate::subtype("Mountain"),
+                    1.into(),
+                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                ),
+                Effect::create_tokens("token.bird_2_2_g_landfall", 1),
+            ],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{5}{R}"),
+                extra: Vec::new(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn gilgamesh_master_at_arms() -> CardDefinition {
+    let text_box = "Whenever Gilgamesh enters or attacks, look at the top six cards of your library. You may put any number of Equipment cards from among them onto the battlefield. Put the rest on the bottom of your library in a random order. When you put one or more Equipment onto the battlefield this way, you may attach one of them to a Samurai you control.";
+    let equipment = CardPredicate::subtype("Equipment");
+    let rest = Effect::put_in_library(ObjectSelector::Unselected, LibraryEnd::BottomRandom);
+    let armory = || {
+        vec![Effect::select_cards(
+            ObjectSelector::LibraryTop(Box::new(6.into())),
+            equipment.clone(),
+            0,
+            6.into(),
+            vec![
+                Effect::put_onto_battlefield(ObjectSelector::Selected, false),
+                // CR 603.12: one reflexive trigger, only when an Equipment
+                // actually arrived; "one of them" is chosen as it resolves.
+                Effect::If {
+                    condition: Condition::at_least(ObjectSelector::Moved.count(), 1),
+                    then: vec![
+                        Effect::Remember {
+                            what: ObjectSelector::Moved,
+                        },
+                        Effect::WhenYouDo {
+                            x: None,
+                            effects: vec![Effect::select_cards(
+                                ObjectSelector::Remembered,
+                                equipment.clone(),
+                                0,
+                                1.into(),
+                                vec![Effect::Attach {
+                                    attachment: ObjectSelector::Selected,
+                                    what: ObjectSelector::chosen(CardPredicate::subtype("Samurai")),
+                                    optional: false,
+                                }],
+                                vec![],
+                            )],
+                        },
+                    ],
+                    otherwise: vec![],
+                },
+                rest.clone(),
+            ],
+            vec![rest.clone()],
+        )]
+    };
+    typed_card(
+        "fin.gilgamesh_master_at_arms",
+        "1eb81329-fb7a-4347-b96c-9960a5c48e87",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Gilgamesh, Master-at-Arms".into(),
+            mana_cost: Some(ManaCost::parse("{4}{R}{R}")),
+            subtypes: subtypes(&["Human", "Samurai"]),
+            power: Some(6),
+            toughness: Some(6),
+            abilities: vec![Ability::enters(armory()), attack_trigger(armory())],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn random_encounter() -> CardDefinition {
+    let text_box = "Shuffle your library, then mill four cards. Put each creature card milled this way onto the battlefield. They gain haste. At the beginning of the next end step, return those creatures to their owner's hand.\nFlashback {6}{R}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)";
+    typed_card(
+        "fin.random_encounter",
+        "3618e283-2df9-4eb9-97b0-96b55ee31cc0",
+        [CardType::Sorcery],
+        PrintedCharacteristics {
+            name: "Random Encounter".into(),
+            mana_cost: Some(ManaCost::parse("{4}{R}{R}")),
+            spell_effects: vec![
+                Effect::ShuffleLibrary,
+                Effect::MillCards {
+                    count: 4.into(),
+                    target: None,
+                    player: None,
+                },
+                Effect::put_onto_battlefield(
+                    ObjectSelector::CardsThisWay.matching(CardPredicate::creature()),
+                    false,
+                ),
+                Effect::indefinitely(
+                    ObjectSelector::Moved,
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+                ),
+                Effect::at_next_end_step(
+                    ObjectSelector::Moved,
+                    vec![Effect::return_to_hand(ObjectSelector::Remembered)],
+                ),
+            ],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{6}{R}{R}"),
+                extra: Vec::new(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn sandworm() -> CardDefinition {
+    let text_box = "Haste\nWhen this creature enters, destroy target land. Its controller may search their library for a basic land card, put it onto the battlefield tapped, then shuffle.";
+    typed_card(
+        "fin.sandworm",
+        "a6e021da-2397-4ad3-a07b-65c701df531a",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Sandworm".into(),
+            mana_cost: Some(ManaCost::parse("{4}{R}")),
+            subtypes: subtypes(&["Worm"]),
+            power: Some(5),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Haste]),
+            abilities: vec![Ability::enters(vec![
+                Effect::destroy(ObjectSelector::Target(TargetSpec::permanent(
+                    CardPredicate::card_type(CardType::Land),
+                ))),
+                // Declining skips the search and its shuffle entirely.
+                Effect::ForPlayer {
+                    player: PlayerSelector::TargetController,
+                    effects: vec![Effect::OptionalPayment {
+                        cost: PaymentCost::Mana(ManaCost::default()),
+                        if_paid: vec![Effect::search_library(
+                            CardPredicate::basic_land(),
+                            1.into(),
+                            vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+                        )],
+                        if_declined: vec![],
+                    }],
+                },
+            ])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn suplex() -> CardDefinition {
+    let text_box = "Choose one —\n• Suplex deals 3 damage to target creature. If that creature would die this turn, exile it instead.\n• Exile target artifact.";
+    let creature = || ObjectSelector::Target(TargetSpec::creature());
+    typed_card(
+        "fin.suplex",
+        "f61693a2-7042-44e0-85ba-9bf12ab94e7e",
+        [CardType::Sorcery],
+        PrintedCharacteristics {
+            name: "Suplex".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![
+                    Effect::deal_damage(3, creature()),
+                    Effect::until_end_of_turn(creature(), Modification::ExileIfWouldDie),
+                ],
+                vec![Effect::exile(ObjectSelector::Target(
+                    TargetSpec::permanent(CardPredicate::card_type(CardType::Artifact)),
+                ))],
+            ])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn clash_of_the_eikons() -> CardDefinition {
+    let text_box = "Choose one or more —\n• Target creature you control fights target creature an opponent controls.\n• Remove a lore counter from target Saga you control. (Removing lore counters doesn't cause chapter abilities to trigger.)\n• Put a lore counter on target Saga you control.";
+    let saga = || TargetSpec::permanent_you_control(CardPredicate::subtype("Saga"));
+    typed_card(
+        "fin.clash_of_the_eikons",
+        "75c18134-f517-4a68-8640-0426b3cd4f6c",
+        [CardType::Sorcery],
+        PrintedCharacteristics {
+            name: "Clash of the Eikons".into(),
+            mana_cost: Some(ManaCost::parse("{G}")),
+            spell_effects: vec![Effect::Modal(Modes {
+                modes: vec![
+                    vec![
+                        Effect::TargetClause {
+                            requirement: TargetRequirement::one(TargetSpec::creature_you_control()),
+                            effects: vec![],
+                        },
+                        Effect::TargetClause {
+                            requirement: TargetRequirement::one(
+                                TargetSpec::creature_opponent_controls(),
+                            ),
+                            effects: vec![Effect::fight_last_target()],
+                        },
+                    ],
+                    // Each mode is its own "target", so both may name one
+                    // Saga (CR 115.3).
+                    vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(saga()),
+                        effects: vec![Effect::remove_counter(
+                            ObjectSelector::Targets(saga()),
+                            CounterKind::Lore,
+                        )],
+                    }],
+                    vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(saga()),
+                        effects: vec![Effect::put_counters(
+                            ObjectSelector::Targets(saga()),
+                            CounterKind::Lore,
+                            1,
+                        )],
+                    }],
+                ],
+                min: 1,
+                up_to: Some(3.into()),
+                unchosen: false,
+            })],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn coliseum_behemoth() -> CardDefinition {
+    let text_box = "Trample\nWhen this creature enters, choose one —\n• Destroy target artifact or enchantment.\n• Draw a card.";
+    typed_card(
+        "fin.coliseum_behemoth",
+        "900206f1-7dd6-4db9-a430-73e560fd196b",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Coliseum Behemoth".into(),
+            mana_cost: Some(ManaCost::parse("{5}{G}{G}")),
+            subtypes: subtypes(&["Beast"]),
+            power: Some(7),
+            toughness: Some(7),
+            keywords: Keywords::of(&[Keyword::Trample]),
+            abilities: vec![Ability::enters(vec![Effect::TriggerModes(Modes {
+                modes: vec![
+                    vec![Effect::destroy(ObjectSelector::Target(
+                        TargetSpec::permanent(CardPredicate {
+                            card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+                            ..Default::default()
+                        }),
+                    ))],
+                    vec![Effect::draw_cards(1.into())],
+                ],
+                min: 1,
+                up_to: Some(1.into()),
+                unchosen: false,
+            })])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn commune_with_beavers() -> CardDefinition {
+    let text_box = "Look at the top three cards of your library. You may reveal an artifact, creature, or land card from among them and put it into your hand. Put the rest on the bottom of your library in any order.";
+    typed_card(
+        "fin.commune_with_beavers",
+        "784287c2-43c5-4210-93ae-cdd33b9acb1b",
+        [CardType::Sorcery],
+        PrintedCharacteristics {
+            name: "Commune with Beavers".into(),
+            mana_cost: Some(ManaCost::parse("{G}")),
+            spell_effects: vec![Effect::look_at_top(
+                3,
+                CardPredicate {
+                    card_types_any: vec![CardType::Artifact, CardType::Creature, CardType::Land],
+                    ..Default::default()
+                },
+                0,
+                1,
+                Effect::return_to_hand(ObjectSelector::Selected),
+                LibraryEnd::Bottom,
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn prishes_wanderings() -> CardDefinition {
+    let text_box = "Search your library for a basic land card or Town card, put it onto the battlefield tapped, then shuffle. When you search your library this way, put a +1/+1 counter on target creature you control.";
+    typed_card(
+        "fin.prishes_wanderings",
+        "d6e1dee0-e2cd-4899-a3ea-7d0df717c9ab",
+        [CardType::Instant],
+        PrintedCharacteristics {
+            name: "Prishe's Wanderings".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            spell_effects: vec![
+                Effect::search_library(
+                    basic_land_or_town(),
+                    1.into(),
+                    vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+                ),
+                // The search itself happened, found or not (CR 701.23a).
+                Effect::WhenYouDo {
+                    x: None,
+                    effects: vec![Effect::put_counters(
+                        ObjectSelector::Target(TargetSpec::creature_you_control()),
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )],
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn reach_the_horizon() -> CardDefinition {
+    let text_box = "Search your library for up to two basic land cards and/or Town cards with different names, put them onto the battlefield tapped, then shuffle.";
+    typed_card(
+        "fin.reach_the_horizon",
+        "c25960e0-5779-4e20-89f3-03950ad9d91c",
+        [CardType::Sorcery],
+        PrintedCharacteristics {
+            name: "Reach the Horizon".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}")),
+            spell_effects: vec![Effect::search_distinct_names(
+                basic_land_or_town(),
+                2.into(),
+                vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn rydias_return() -> CardDefinition {
+    let text_box = "Choose one —\n• Creatures you control get +3/+3 until end of turn.\n• Return up to two target permanent cards from your graveyard to your hand.";
+    let card = TargetSpec::graveyard_card_you_own(CardPredicate::permanent());
+    typed_card(
+        "fin.rydias_return",
+        "40a06165-2835-4610-86a1-7f684992fcf2",
+        [CardType::Sorcery],
+        PrintedCharacteristics {
+            name: "Rydia's Return".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}{G}")),
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::each_you_control(CardPredicate::creature()),
+                    Modification::pump(3, 3),
+                )],
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(2, card.clone()),
+                    effects: vec![Effect::return_to_hand(ObjectSelector::Targets(card))],
+                }],
+            ])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn sazh_katzroy() -> CardDefinition {
+    let text_box = "When Sazh Katzroy enters, you may search your library for a Bird or basic land card, reveal it, put it into your hand, then shuffle.\nWhenever Sazh Katzroy attacks, put a +1/+1 counter on target creature, then double the number of +1/+1 counters on that creature.";
+    let target = || ObjectSelector::Target(TargetSpec::creature());
+    typed_card(
+        "fin.sazh_katzroy",
+        "1e2a3566-1390-457e-8077-d776a8671319",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Sazh Katzroy".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}")),
+            subtypes: subtypes(&["Human", "Pilot"]),
+            power: Some(3),
+            toughness: Some(3),
+            abilities: vec![
+                Ability::enters(vec![Effect::choose_one(vec![
+                    vec![Effect::search_library(
+                        CardPredicate {
+                            any_of: vec![
+                                CardPredicate::subtype("Bird"),
+                                CardPredicate::basic_land(),
+                            ],
+                            ..Default::default()
+                        },
+                        1.into(),
+                        vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                    )],
+                    vec![],
+                ])]),
+                attack_trigger(vec![
+                    Effect::put_counters(target(), CounterKind::PlusOnePlusOne, 1),
+                    // Doubling puts as many +1/+1 counters as it has now
+                    // (CR 122.8), each placement replaced independently.
+                    Effect::put_counters(
+                        target(),
+                        CounterKind::PlusOnePlusOne,
+                        target().property(
+                            ObjectProperty::Counters(CounterKind::PlusOnePlusOne),
+                            Aggregate::Sum,
+                        ),
+                    ),
+                ]),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn town_greeter() -> CardDefinition {
+    let text_box = "When this creature enters, mill four cards. You may put a land card from among them into your hand. If you put a Town card into your hand this way, you gain 2 life. (To mill four cards, a player puts the top four cards of their library into their graveyard.)";
+    typed_card(
+        "fin.town_greeter",
+        "49cd4efa-4df4-4257-9a42-60330f7781e2",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Town Greeter".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            subtypes: subtypes(&["Human", "Citizen"]),
+            power: Some(1),
+            toughness: Some(1),
+            abilities: vec![Ability::enters(vec![
+                Effect::MillCards {
+                    count: 4.into(),
+                    target: None,
+                    player: None,
+                },
+                Effect::select_cards(
+                    ObjectSelector::CardsThisWay,
+                    CardPredicate::card_type(CardType::Land),
+                    0,
+                    1.into(),
+                    vec![
+                        Effect::return_to_hand(ObjectSelector::Selected),
+                        Effect::If {
+                            condition: Condition::at_least(
+                                EffectValue::Objects {
+                                    of: Box::new(
+                                        ObjectSelector::Moved
+                                            .matching(CardPredicate::subtype("Town")),
+                                    ),
+                                    in_zone: Some(ZoneType::Hand),
+                                },
+                                1,
+                            ),
+                            then: vec![Effect::gain_life(2)],
+                            otherwise: vec![],
+                        },
+                    ],
+                    vec![],
+                ),
+            ])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn gladiolus_amicitia() -> CardDefinition {
+    let text_box = "When Gladiolus Amicitia enters, search your library for a land card, put it onto the battlefield tapped, then shuffle.\nLandfall — Whenever a land you control enters, another target creature you control gets +2/+2 and gains trample until end of turn.";
+    typed_card(
+        "fin.gladiolus_amicitia",
+        "442957fc-045d-4db6-b82a-445f172d23e4",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Gladiolus Amicitia".into(),
+            mana_cost: Some(ManaCost::parse("{4}{R}{G}")),
+            subtypes: subtypes(&["Human", "Warrior"]),
+            power: Some(6),
+            toughness: Some(6),
+            abilities: vec![
+                Ability::enters(vec![Effect::search_library(
+                    CardPredicate::card_type(CardType::Land),
+                    1.into(),
+                    vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+                )]),
+                Ability::when_enters(
+                    TriggerSubject::you_control(CardPredicate::card_type(CardType::Land)),
+                    vec![Effect::another_target(
+                        TargetSpec::creature_you_control(),
+                        |spec| {
+                            Effect::pump_and_grant_until_end_of_turn(
+                                ObjectSelector::Target(spec),
+                                2,
+                                2,
+                                Keyword::Trample,
+                            )
+                        },
+                    )],
+                ),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn ignis_scientia() -> CardDefinition {
+    let text_box = "When Ignis Scientia enters, look at the top six cards of your library. You may put a land card from among them onto the battlefield tapped. Put the rest on the bottom of your library in a random order.\nI've Come Up with a New Recipe! — {1}{G}{U}, {T}: Exile target card from a graveyard. If a creature card was exiled this way, create a Food token.";
+    typed_card(
+        "fin.ignis_scientia",
+        "ab4f9721-5b2c-4371-98a5-3f6714265e57",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Ignis Scientia".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}{U}")),
+            subtypes: subtypes(&["Human", "Advisor"]),
+            power: Some(2),
+            toughness: Some(2),
+            abilities: vec![Ability::enters(vec![Effect::look_at_top(
+                6,
+                CardPredicate::card_type(CardType::Land),
+                0,
+                1,
+                Effect::put_onto_battlefield(ObjectSelector::Selected, true),
+                LibraryEnd::BottomRandom,
+            )])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}{G}{U}"),
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![
+                    Effect::exile(ObjectSelector::Target(TargetSpec::graveyard_card(
+                        CardPredicate::default(),
+                    ))),
+                    Effect::If {
+                        condition: Condition::TargetCardExiled(CardPredicate::creature()),
+                        then: vec![Effect::create_tokens("token.food", 1)],
+                        otherwise: vec![],
+                    },
+                ],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn lunatic_pandora() -> CardDefinition {
+    let text_box = "{2}, {T}: Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\n{6}, {T}, Sacrifice Lunatic Pandora: Destroy target nonland permanent.";
+    typed_card(
+        "fin.lunatic_pandora",
+        "d6e1e3e7-20d4-42cb-ad22-60356b9e8fdc",
+        [CardType::Artifact],
+        legendary(PrintedCharacteristics {
+            name: "Lunatic Pandora".into(),
+            mana_cost: Some(ManaCost::parse("{1}")),
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{2}"),
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    effects: vec![Effect::Surveil { count: 1 }],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{6}"),
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::source(How::Sacrificed),
+                    ],
+                    effects: vec![Effect::destroy(ObjectSelector::Target(
+                        TargetSpec::permanent(CardPredicate::nonland()),
+                    ))],
+                    ..Default::default()
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn the_regalia() -> CardDefinition {
+    let text_box = "Haste\nWhenever The Regalia attacks, reveal cards from the top of your library until you reveal a land card. Put that card onto the battlefield tapped and the rest on the bottom of your library in a random order.\nCrew 1";
+    typed_card(
+        "fin.the_regalia",
+        "dc420e79-c483-474f-97cd-e9c6a636c306",
+        [CardType::Artifact],
+        legendary(PrintedCharacteristics {
+            name: "The Regalia".into(),
+            mana_cost: Some(ManaCost::parse("{4}")),
+            subtypes: subtypes(&["Vehicle"]),
+            power: Some(4),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Haste]),
+            abilities: vec![attack_trigger(vec![Effect::RevealUntil {
+                predicate: CardPredicate::card_type(CardType::Land),
+                effects: vec![
+                    Effect::put_onto_battlefield(ObjectSelector::Selected, true),
+                    Effect::put_in_library(ObjectSelector::Unselected, LibraryEnd::BottomRandom),
+                ],
+            }])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::crew(1)],
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::BecomeCreature,
+                )],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn world_map() -> CardDefinition {
+    let text_box = "{1}, {T}, Sacrifice this artifact: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.\n{3}, {T}, Sacrifice this artifact: Search your library for a land card, reveal it, put it into your hand, then shuffle.";
+    let search = |mana: &str, predicate: CardPredicate| ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse(mana),
+        costs: vec![
+            PaymentCost::source(How::Tapped),
+            PaymentCost::source(How::Sacrificed),
+        ],
+        effects: vec![Effect::search_library(
+            predicate,
+            1.into(),
+            vec![Effect::return_to_hand(ObjectSelector::Selected)],
+        )],
+        ..Default::default()
+    };
+    typed_card(
+        "fin.world_map",
+        "70d9ab99-ec8a-402e-ba1d-ffa6c4c84a3f",
+        [CardType::Artifact],
+        PrintedCharacteristics {
+            name: "World Map".into(),
+            mana_cost: Some(ManaCost::parse("{1}")),
+            activated_abilities: vec![
+                search("{1}", CardPredicate::basic_land()),
+                search("{3}", CardPredicate::card_type(CardType::Land)),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn eden_seat_of_the_sanctum() -> CardDefinition {
+    let text_box = "{T}: Add {C}.\n{5}, {T}: Mill two cards. Then you may sacrifice this land. When you do, return another target permanent card from your graveyard to your hand.";
+    let card = TargetSpec::graveyard_card_you_own(CardPredicate::permanent());
+    typed_card(
+        "fin.eden_seat_of_the_sanctum",
+        "e28eac1e-adc7-4f8d-b206-bef09ba07d38",
+        [CardType::Land],
+        PrintedCharacteristics {
+            name: "Eden, Seat of the Sanctum".into(),
+            subtypes: subtypes(&["Town"]),
+            mana_abilities: vec![ManaAbility {
+                mana: Mana::parse("C"),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{5}"),
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![
+                    Effect::MillCards {
+                        count: 2.into(),
+                        target: None,
+                        player: None,
+                    },
+                    Effect::choose_one(vec![
+                        vec![
+                            Effect::sacrifice_this(),
+                            Effect::if_you_do(vec![Effect::WhenYouDo {
+                                x: None,
+                                effects: vec![Effect::TargetClause {
+                                    requirement: TargetRequirement::another(card.clone()),
+                                    effects: vec![Effect::return_to_hand(ObjectSelector::Targets(
+                                        card,
+                                    ))],
+                                }],
+                            }]),
+                        ],
+                        vec![],
+                    ]),
+                ],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
     )
 }

@@ -235,44 +235,11 @@ Built: `CardPredicate.dealt_damage_this_turn` (live from `damage_history.taken_t
 
 ### Slice 8 — done in `43a815bed5` (17 W/U/B + RW/UB cards, `token.knight_2_2_w`, `token.wizard_0_1_b`); fin+observability+catalog roots 228 passed. Also fixed the sync's `CounterUnlessPays { x }` literal in `definitions.rs`.
 
-### Slice 9 — Composable R/G/RG/GU/Artifact/Land cards + `token.bird_2_2_g_landfall` + Metadata + Handoff checks (19 cards)
+### Slice 9 — built in `SLICE9` (19 R/G/RG/GU/Artifact/Land cards, `token.bird_2_2_g_landfall`); fin+catalog+observability roots 247 passed, `conformance_tests` 3 passed. Clash's lore modes became separate `TargetClause`s (identical implicit specs merged into one target).
 
-- **Token added (`managym/cards/src/tokens.rs`):** `token.bird_2_2_g_landfall` (`tfin.16`).
-- **Cards authored (`managym/cards/src/fin.rs`, 19):**
-  - Red (5): `Call the Mountain Chocobo`, `Gilgamesh, Master-at-Arms`, `Random Encounter`, `Sandworm`, `Suplex`
-  - Green (8): `Clash of the Eikons`, `Coliseum Behemoth`, `Commune with Beavers`, `Prishe's Wanderings`, `Reach the Horizon`, `Rydia's Return`, `Sazh Katzroy`, `Town Greeter`
-  - Multicolor (2): `Gladiolus Amicitia`, `Ignis Scientia`
-  - Artifacts (3): `Lunatic Pandora`, `The Regalia`, `World Map`
-  - Lands (1): `Eden, Seat of the Sanctum`
-- **Obsolete symbols deleted:** None.
-- **Directed Rust tests & edge-case checks (`managym/cards/tests/cards/fin.rs`):**
-  - `Call the Mountain Chocobo`: Mountain search (nonbasic Mountain works) + 2/2 Bird token with landfall `+1/+0` + Flashback `{5}{R}`.
-  - `Gilgamesh, Master-at-Arms` (Forge `gilgamesh_master_at_arms.txt`): ETB and attack triggers; puts arbitrary subset of Equipment from top 6 onto battlefield; reflexive trigger fires iff >= 1 Equipment entered battlefield, optionally attaches one of *those* Equipment to an untargeted Samurai you control (even with shroud), skips when no Samurai or 0 Equipment entered.
-  - `Random Encounter`: shuffles then mills 4; puts milled creatures onto battlefield with indefinite haste (survives across turns if return trigger countered/absent); delayed next-end-step trigger returns only still-live milled creatures to owners' hands; Flashback `{6}{R}{R}`.
-  - `Sandworm`: destroys target land; target's last controller may decline (no shuffle / no `LibrarySearched`) or search basic tapped; still offers search if land was indestructible.
-  - `Suplex`: mode 1 deals 3 + `ExileIfWouldDie` until EOT; mode 2 exiles artifact.
-  - `Clash of the Eikons` (Forge `clash_of_the_eikons.txt`): `Choose one or more` (1, 2, or all 3 modes); removing lore does not trigger chapter; adding lore triggers chapter; removing then adding lore on the same Saga re-triggers that chapter!
-  - `Coliseum Behemoth`, `Commune with Beavers` (ordered bottom via `Decision::OrderLibrary`), `Prishe's Wanderings` (reflexive counter trigger fires even on fail-to-find or empty library; targets creature only after search completes), `Reach the Horizon` (up to 2 basic/Town with *different names* entering tapped together), `Rydia's Return`, `Sazh Katzroy` (optional Bird/basic search; attack adds 1 `+1/+1` counter then doubles `+1/+1` counters only — leaving other counters untouched and interacting faithfully with Hardened Scales), `Town Greeter` (mill 4, optional land to hand, gains 2 life iff returned card is a Town), `Gladiolus Amicitia` (any land tapped + landfall targets *another* creature you control), `Ignis Scientia` (top-6 land tapped + graveyard exile creates Food iff creature card actually exiled), `Lunatic Pandora`, `The Regalia` (Crew 1 full choices, attack reveal-until-land tapped + random bottom, handles landless library), `World Map`, `Eden, Seat of the Sanctum` (mill 2 -> optional self-sacrifice -> reflexive trigger returns *another* permanent card from graveyard, excluding Eden itself while allowing the cards just milled or another copy of Eden!).
-- **Metadata & fixture updates:**
-  - Append all 48 FIN cards + 3 new tokens to `managym/tests/fixtures/scryfall_cards.json` (append text, never load/re-dump).
-  - Record upstream XMage/Forge scenarios in `managym/tests/fixtures/external_scenarios.jsonl` and verify `external_scenarios_ledger`.
-  - Remove the 48 admitted cards' planning rows from `.lf/wave/coverage/review.jsonl`.
-  - Add the 4 FIN 2 stress recipes to `managym/examples/bench_states/fin.rs`.
-  - Rebuild and atomically install the CPython 3.13 native extension (`managym/_managym.cpython-313-darwin.so`), then run `uv run --extra dev python scripts/refresh_academy_fixtures.py` and `uv run --no-project python scripts/card_tests.py`.
-- **Card-batch handoff checks (`docs/development.md#card-batch-handoff-checks`):**
-  - From `managym/`:
-    - `cargo fmt --all -- --check`
-    - `cargo clippy --all-targets --all-features -- -D warnings`
-    - `CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 -p managym-cards --test fin --test catalog --test observability`
-    - `cargo test --test conformance_tests`
-    - `cargo test -p managym-cards --test catalog scryfall::`
-    - `cargo test -p managym-engine --lib state_edit`
-    - `CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 -p managym-engine -p managym-cards --lib --test observability -E 'test(record_vocabulary) | test(effect_execution) | test(observability::every_effect_variant_reaches_the_learning_tokens)'`
-  - From repository root (after atomic extension rebuild):
-    - `uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q`
-    - `uv run --extra dev pytest tests/model/test_input_scales.py -q`
-    - `uv run --extra dev pytest tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py tests/model/test_record_coverage.py -q`
-    - `uv run python scripts/cards/coverage.py report --set fin` (verify 0 problems for FIN 2 cards).
+### Handoff checks — next pass
+
+Run [card-batch handoff checks](../docs/development.md#card-batch-handoff-checks) on the Slice 9 commit: `cargo fmt --check`, clippy, the fin/catalog/observability nextest roots, `conformance_tests`, `state_edit`, the record_vocabulary/effect_execution filter; rebuild and atomically install the cp313 extension; Python `test_text_observation`/`test_input_scales`/model vocabulary+admission+pinned-pilot+record-coverage; `scripts/public_api.py check`; `scripts/cards/coverage.py report --set fin`; `scripts/verify_plan.py run --base 7282483cfb`; engine-budget digest (incl. Slice 7 history-revision cost and Slice 4 walk-bound shape); `sample_world` privacy; stress shapes 2–4 in `managym/examples/bench_states/fin.rs`; `scripts/refresh_academy_fixtures.py`; CoinFlipped presentation question. Record results and tested commit here.
 
 ---
 
