@@ -1821,3 +1821,26 @@ Tamanoa/Spirit Link damage batches with Ajani's Pridemate and Arc Trail, expend
 mentor with Gnarlid Colony, Unsettled Mariner with Felidar Cub). XMage AI
 variants of Etali share the manual scenario's witness. Reversible: add rows
 later if review wants the filler methods recorded as needs.
+
+## MTG-758 ship-review (headless)
+
+- Fixed one small doc drift inline in `b3c244ba77`: updated `.lf/qa/external-scenarios.md`
+  from "six lines" to "seven lines" (and added the stale-row check under `Break it`)
+  to match `scripts/external_census.py` and `managym/README.md` after `9ceaa00641`.
+- Updated PR #778's body with the full hit-rate and divergence breakdown requested by
+  concept-review finding `b2` and the Task brief: 71 / 1,838 (3.9%) dedicated XMage
+  files (4 subjects with only `out-of-scope` rows), 135 / 1,838 (7.3%) kickoff
+  estimate including topic methods, why the per-card rate is low, 0 divergences fixed
+  here, all 5 filed `coverage` Tasks (`MTG-763`, `MTG-764`, `MTG-766`, `MTG-767`,
+  `MTG-768`), and the 2 CR-over-XMage rulings (*Altered Ego*, *Muldrotha*).
+- Verified zero edits under `managym/src/`, `managym/state/`, or `managym/cards/src/`.
+  CI `Detect Changes` skipped `Engine Budget` (run `47509720902`, job `145642055178`),
+  confirming zero hot-path, allocation, or digest impact. Remaining PR #778 CI checks
+  were still running at ship-review; merge remains gated on green CI.
+- Filed zero new Tasks: all 5 divergences already have `coverage` Tasks with
+  reproducing ignored witnesses, stale-row detection shipped in `9ceaa00641`, and
+  the neighbouring `needs` slug pairs / manual topic selection stay dropped.
+- Built `.lf/scratch/ship-review.html`, refreshed `.lf/scratch/tour.yaml` at
+  `b3c244ba77`, and advanced to delivery; questions 1–2 remain open on
+  `.lf/scratch/ship-review.page.html` (1: landing as one 48-file PR vs splitting
+  XMage/Forge; 2: keeping the 2 CR-over-XMage rulings and generic dummy substitutions).

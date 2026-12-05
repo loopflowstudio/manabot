@@ -1,4 +1,4 @@
-at: 9ceaa00641e4d467cb1ff5b92ed00d545e080115
+at: b3c244ba77a088b400b78eaa5b3fadcfbe40671a
 first:
   - path: managym/README.md
     why: Ledger, census and how to run them
@@ -22,3 +22,5 @@ hide:
     why: Compiled copy of the QA page
   - path: .lf/scratch/concept-review.html
     why: Compiled copy of the concept review page
+  - path: .lf/scratch/ship-review.html
+    why: Compiled copy of the ship review page
