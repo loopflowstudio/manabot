@@ -1922,18 +1922,13 @@ impl Observation {
                     _ => None,
                 }
             }),
-            blocking: (!permanent.attacking)
-                .then(|| game.state.combat.as_ref())
-                .flatten()
-                .filter(|combat| !combat.attacker_to_blockers.is_empty())
-                .and_then(|combat| {
-                    combat
-                        .attacker_to_blockers
-                        .iter()
-                        .find(|(_, blockers)| blockers.contains(&perm_id))
-                        .and_then(|(attacker, _)| game.state.permanents[*attacker].as_ref())
-                        .map(|attacker| attacker.id.0 as i32)
-                }),
+            blocking: if permanent.attacking {
+                None
+            } else {
+                game.attacker_blocked_by(perm_id)
+                    .and_then(|attacker| game.state.permanents[attacker].as_ref())
+                    .map(|attacker| attacker.id.0 as i32)
+            },
             hexproof_from: characteristics
                 .static_abilities
                 .iter()
@@ -2553,7 +2548,7 @@ impl Observation {
             | GameEvent::Proliferated { .. }
             | GameEvent::Surveilled { .. }
             | GameEvent::AttackersDeclared { .. }
-            | GameEvent::BlocksAssigned { .. }
+            | GameEvent::BlocksAssigned(_)
             | GameEvent::CardCycled { .. }
             | GameEvent::Crews { .. }
             | GameEvent::StepStarted { .. } => Vec::new(),

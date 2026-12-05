@@ -510,6 +510,7 @@ impl<'a> ReferenceCensus<'a> {
             regular_damage_step: _,
             attack_targets,
             attacker_removed: _,
+            orphaned_blockers,
             attacker_to_blockers,
             already_attacking,
             blocked,
@@ -535,7 +536,7 @@ impl<'a> ReferenceCensus<'a> {
         for &(_, target) in attack_targets {
             self.mark_opt_attack_target(target);
         }
-        for &id in blocked {
+        for &id in blocked.iter().chain(orphaned_blockers) {
             self.mark_permanent(id);
         }
         for (&attacker, blockers) in attacker_to_blockers {
@@ -907,10 +908,10 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_permanent(*vehicle);
             }
             GameEvent::PermanentTransformed { permanent } => self.mark_permanent(*permanent),
-            GameEvent::BlocksAssigned { assignments } => {
-                for (attacker, blockers) in assignments {
-                    self.mark_permanent(*attacker);
-                    for &blocker in blockers {
+            GameEvent::BlocksAssigned(assignments) => {
+                for assignment in assignments {
+                    self.mark_permanent(assignment.attacker);
+                    if let Some((blocker, _)) = assignment.blocker {
                         self.mark_permanent(blocker);
                     }
                 }
@@ -1575,6 +1576,7 @@ impl<'a> ReferenceCensus<'a> {
             entry_copy: _,
             attached_to,
             attack_target,
+            blocked_attacker,
             library_top_departure: _,
             inspected_library_departure: _,
         } = entry;
@@ -1606,6 +1608,7 @@ impl<'a> ReferenceCensus<'a> {
         }
         self.mark_opt_object(attached_to.and_then(AttachmentTarget::object));
         self.mark_opt_attack_target(*attack_target);
+        self.mark_opt_object(*blocked_attacker);
     }
 
     fn walk_decision(&mut self, decision: &Decision, is_current: bool) {

@@ -105,6 +105,12 @@ pub(crate) struct ZoneEntry {
     /// Battlefield: enters attacking this defender (CR 508.4).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attack_target: Option<super::combat::AttackTarget>,
+    /// Battlefield: enters blocking this exact attacker (CR 400.7, 509.3d).
+    #[serde(
+        serialize_with = "crate::state::game_object::exact",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub blocked_attacker: Option<ObjectId>,
     /// Battlefield or exile: enters with these counters ("exile it with a
     /// stash counter on it").
     pub counters: Counters,
@@ -797,7 +803,7 @@ impl PendingEvent {
             || self.selected_copy.is_some()
             || self.second_card_first.is_some()
             || matches!(&self.event, ProposedEvent::ZoneMove { entry, .. }
-                if entry.chosen.is_some() || entry.attack_target.is_some() || entry.attached_to.is_some())
+                if entry.chosen.is_some() || entry.attack_target.is_some() || entry.blocked_attacker.is_some() || entry.attached_to.is_some())
     }
 }
 
@@ -1523,6 +1529,7 @@ impl Game {
         let shuffle_moved = matches!(batch.binding, EventBinding::Moved { shuffle: true, .. });
         let mut hits = Vec::new();
         let mut totals: Vec<(ObjectId, u32)> = Vec::new();
+        let mut entering_blocks = Vec::new();
         // Each trigger's controller is the prevented permanent's controller
         // as its counters come off, read before this batch's deaths.
         let mut removed_this_way: Vec<(&PreventedCounterRemoval, PlayerId, i32)> = Vec::new();
@@ -1713,6 +1720,14 @@ impl Game {
                 self.order_meld_arrivals(&mut result, second_first, &batch.binding);
             }
             if result.committed {
+                if let ProposedEvent::ZoneMove {
+                    to: ZoneType::Battlefield,
+                    entry,
+                    ..
+                } = event
+                {
+                    entering_blocks.extend(entry.blocked_attacker.zip(result.moved[0]));
+                }
                 // "When you do" fires only if the replaced move happened.
                 if let Some(trigger) = pending.reflexive.as_deref().filter(|_| {
                     result
@@ -1827,6 +1842,11 @@ impl Game {
         // Derive control once all simultaneous moves are visible. An Aura
         // departing with its host cannot transfer the departing host back.
         self.refresh_control();
+        // All entrants and departures are visible before deciding which creatures
+        // entered blocking, and before any entry or block triggers are matched.
+        if !entering_blocks.is_empty() {
+            self.record_entering_blockers(entering_blocks);
+        }
 
         if let EventBinding::Moved {
             linked: Some((linked_source, returns)),
@@ -3523,6 +3543,105 @@ mod tests {
             .scenario_force_battlefield(PlayerId(0), "Gray Ogre", true)
             .expect("scenario ogre");
         (game, permanent)
+    }
+
+    #[test]
+    fn simultaneous_token_and_card_entries_block_once_per_attacker_and_per_entrant() {
+        use super::TokenSource;
+        use crate::{
+            flow::{
+                combat::{AttackTarget, CombatState},
+                turn::PhaseKind,
+            },
+            state::{
+                ability::{Ability, Effect, TriggerCondition, TriggerSubject},
+                game_object::Target,
+                predicate::CardPredicate,
+            },
+        };
+
+        let (mut game, attacker) = game_with_ogre();
+        let owner = PlayerId(0);
+        let defender = PlayerId(1);
+        let card = game
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, owner)
+            .iter()
+            .copied()
+            .find(|&object| game.state[object].name == "Gray Ogre")
+            .unwrap();
+        let object = game.permanent_object(attacker).unwrap();
+        game.state[object].abilities = [None, Some(CardPredicate::creature())]
+            .into_iter()
+            .map(|by| Ability::Triggered {
+                condition: TriggerCondition::BecomesBlocked {
+                    subject: TriggerSubject::This,
+                    by,
+                },
+                intervening_if: None,
+                effects: vec![Effect::gain_life(1)],
+            })
+            .collect();
+        game.state.turn.current_phase = PhaseKind::Combat as usize;
+        game.state.turn.current_step = 2;
+        game.state.turn.turn_based_actions_complete = true;
+        game.state.permanents[attacker].as_mut().unwrap().attacking = true;
+        game.state.combat = Some(Box::new(CombatState {
+            attack_targets: vec![(attacker, Some(AttackTarget::Player(defender)))],
+            ..Default::default()
+        }));
+
+        let entry = ZoneEntry {
+            blocked_attacker: Some(object),
+            controller: Some(defender),
+            ..Default::default()
+        };
+        let miss = game.zone_move_proposal(object, ZoneType::Graveyard, ZoneEntry::default());
+        let card_move = game.zone_move_proposal(card, ZoneType::Battlefield, entry.clone());
+        let create = ProposedEvent::CreateTokens {
+            definition: Box::new(TokenSource::Registered {
+                key: "token.soldier".into(),
+                base_pt: None,
+            }),
+            controller: defender,
+            count: 2,
+            entry,
+        };
+
+        for events in [[miss.clone(), card_move.clone()], [card_move.clone(), miss]] {
+            let mut branch = game.clone();
+            let batch = branch.event_batch(EventBinding::None, events);
+            branch.complete_immediate_batch(batch);
+            assert!(branch.state.pending_triggers.is_empty());
+            assert!(branch
+                .state
+                .combat
+                .as_ref()
+                .unwrap()
+                .orphaned_blockers
+                .is_empty());
+        }
+
+        let batch = game.event_batch(EventBinding::None, [create, card_move]);
+        let results = game.complete_immediate_batch(batch);
+        let entrants: Vec<_> = results
+            .iter()
+            .flat_map(|result| result.arrivals())
+            .map(|object| game.lookup_current_permanent(object).unwrap())
+            .collect();
+        assert_eq!(entrants.len(), 3);
+        let combat = game.state.combat.as_ref().unwrap();
+        assert_eq!(combat.attacker_to_blockers[&attacker], entrants);
+        let triggers: Vec<_> = game
+            .state
+            .pending_triggers
+            .iter()
+            .map(|trigger| (trigger.ability_index, trigger.context.unwrap()))
+            .collect();
+        let mut expected = vec![(0, Target::Permanent(attacker))];
+        expected.extend(entrants.into_iter().map(|id| (1, Target::Permanent(id))));
+        assert_eq!(triggers, expected);
     }
 
     #[test]
