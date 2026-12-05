@@ -1923,3 +1923,30 @@ later if review wants the filler methods recorded as needs.
   enters as a Mountain" needs no test until Prismatic Omen exists (CR 611.2c
   keeps Energybending from reaching it). Both reversible in the test file.
 - No irreversible question. Nothing blocks implementation.
+
+## MTG-768 ship review (headless, pass 1)
+
+- PR #782 (`85bc791c2c`, CI run `47523218864`) passed 25 checks including
+  `Engine Budget` (job `145683962186`, PASS, all 4 deterministic digests
+  identical; −3.04% steps / +4.94% search total / +4.07% worst reply vs
+  `142f2748d` on Intel Xeon 6975P-C, matching merge-base `main` `6819b1f63e`
+  at −3.31% / +4.05% / +2.72% on the same runner class; residual +0.27 pp steps /
+  +0.89 pp search total sits inside 0.69% ABBA sample spread, with zero edits
+  to `managym/src/` or `managym/state/`).
+- Diagnosed the 1 failing CI test in `Integration (ubuntu-latest, model)` (job
+  `145683962161`): `tests/model/test_decision_memory.py::test_decision_memory_distinguishes_previously_colliding_bindings[numeric_binding]`.
+  Confirmed unrelated to Valakut (`catalog_tables` vocabulary is `sorted(set(pairs))`
+  and bit-for-bit identical to `main` `6819b1f63e` at 6,738 embedding rows;
+  `numeric_binding` has a `2.384e-7` float32 residual on macOS ARM64 against
+  `atol=1e-7` after `6819b1f63e` shifted `torch.manual_seed(221)`'s draw, and
+  Linux x86_64 rounding on `westus2` dipped below `1e-7`). Filed `infra` Task
+  `198217` (`task_198217d5c76043589322a515f4b482c5`) for a durable fix; PR #782's
+  CI check is left to rerun / `ci-fix` in delivery.
+- Dropped the other five outside findings (`f2` manual receipt chain already
+  tracked by `MTG-753`; `f3` `TriggerSubject::you_control` tracked by ledger row
+  `withPrismaticOmen`; `f4` mana-tap unfolding matches `fra.roiling_canopy`;
+  `f5` response-target unfolding covered by QA; `f6` Academy browser table
+  untouched).
+- Refreshed `.lf/scratch/tour.yaml` at `85bc791c2c`, compiled
+  `.lf/scratch/ship-review.html`, and advanced to delivery; Question 1
+  (confirming `TriggerSubject::you_control`) remains open on the page.

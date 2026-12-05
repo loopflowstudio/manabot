@@ -1,271 +1,243 @@
-<h1>MTG-651 ship review: Preserve reveal and shuffle boundaries within library instructions</h1>
+<h1>MTG-768 ship review: Count Valakut's five other Mountains after the entering Mountain leaves</h1>
 
-<p><strong>Status (headless ship-review).</strong> Built in three passes (<code>00fc8a2b74</code>, <code>9dbd1c25c5</code>,
-<code>d110f221fa</code>), concept-reviewed at <code>fb7ad9d5fe</code> (all five review targets met), compressed in
-<code>f985bc82cc</code> (closing concept-review findings 1&ndash;3 inline), QA-verified across 600 release and 200
-debug random games plus live/cold-replay Melek+tutor probes in <code>fca6a2a4ce</code>, synced with <code>main</code>
-at <code>6dacc9ef70</code>, and published in <a href="https://github.com/loopflowstudio/manabot/pull/781">PR #781</a>.
-In CI (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47518449526">run 47518449526</a>), all 27 checks
-passed &mdash; including <strong>Engine Budget</strong> (all four deterministic digests identical and ~0.16&ndash;0.34 pp
-noise against <code>main</code>), Rust Tests, Semantic Kernel Conformance, Protocol v1 Conformance, Academy UI,
-Integration suites, and Release packaging. No code edits or follow-up Tasks were needed here; two settled defaults remain
-below as Questions 1&ndash;2 for confirmation before merge.</p>
+<p><strong>Status (headless ship-review).</strong> Built in two passes (<code>bf84ec7de5</code>, <code>2a5beba843</code>,
+<code>f1091f5962</code>), concept-reviewed on the plan (<code>bb4f33074c</code>), compressed (<code>71b4c0e74d</code>),
+QA-verified through real <code>managym.Env</code> play and 1,000 random games (<code>1ec6406929</code>), synced with
+<code>main</code> at <code>6819b1f63e</code> (<code>5279b49e37</code>), and published in
+<a href="https://github.com/loopflowstudio/manabot/pull/782">PR #782</a>. In CI
+(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47523218864">run 47523218864</a>),
+<strong>Engine Budget</strong> passed with all four deterministic digests identical (zero trajectory shift;
++0.27 pp steps / +0.89 pp search total vs merge-base <code>main</code> &mdash; pure runner jitter), alongside 25
+passing checks (Rust Tests, Semantic Kernel Conformance, Protocol v1 Conformance, Academy UI/Integration, Python Unit
+Tests, Clean-machine Play, Release packaging). One unrelated test failed in
+<code>Integration (ubuntu-latest, model)</code>
+(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47523218864/job/145683962161">job 145683962161</a>):
+<code>test_decision_memory_distinguishes_previously_colliding_bindings[numeric_binding]</code> hit a pre-existing
+<code>float32</code> rounding cliff at <code>atol=1e-7</code> (filed as <code>infra</code> Task <code>198217</code>;
+see Outside findings <code>f1</code>; left to CI rerun / <code>ci-fix</code> during delivery). No MTG-768 code edits
+were needed; one small confirmation question remains below.</p>
 
 <h2>1. What changes</h2>
 
-<p>Two rules boundaries inside resolving library instructions now match the Comprehensive Rules:</p>
+<p><em>Valakut, the Molten Pinnacle</em>'s triggered ability has an <strong>intervening &ldquo;if&rdquo; clause</strong>
+(CR 603.4 &mdash; checked once when the trigger would go on the stack, and checked again when it resolves):
+<em>&ldquo;Whenever a Mountain you control enters, if you control at least five other Mountains, you may have this land
+deal 3 damage to any target.&rdquo;</em></p>
 
 <ul>
-  <li><strong>Instruction-scoped library reveals (CR 701.20a, 701.20d).</strong> Previously, only standing static
-  library-top reveals (CR 401.6, such as <em>Melek, Izzet Paragon</em>) retired a library card's exact appearance
-  (<code>ObjectId</code> &mdash; a card's unique identity in one zone &mdash; and its viewer-facing <code>PublicId</code>)
-  on a reorder or shuffle. A card revealed mid-resolution by <em>Spinner of Souls</em>, <code>Reveal</code>,
-  <code>RevealLibraryTop</code>, <code>RevealUntil</code>, face-up pile splits, opponent-chosen reveals, or
-  <code>MillUntil</code> kept its stale <code>ObjectId</code> after moving to the bottom or shuffling. Now those reveals
-  stay live in game state until the resolving spell or ability completes: moving a revealed card to a different rank,
-  placing 2+ cards in a random order (<code>BottomRandom</code>), or shuffling retires its <code>ObjectId</code> while
-  preserving its physical <code>CardId</code> (the card across the whole game) and its remembered position/printing in
-  <code>known_library</code> (each viewer's map of known library cards). A private look, a declined trigger, a placed
-  revealed card whose rank from its destination end did not change across the whole operation, and an unplaced revealed
-  card merely shifted by another placement all keep their <code>ObjectId</code>.</li>
-  <li><strong>Excluded-card shuffle-and-place (CR 701.24b).</strong> Previously, <em>Cruel Tutor</em>,
-  <em>Campus Guide</em>, <em>Loyal Tutor</em>, and <em>Old Thrush</em> queued <code>Effect::ShuffleLibrary</code>
-  followed by <code>Effect::Move</code> to top. Because the frame loop refreshed visible cards between queued effects,
-  <em>Melek, Izzet Paragon</em> could observe and emit <code>CardRevealed</code> for an intermediate random card beneath
-  the placed card, and the selected card itself entered the shuffle RNG. All four cards now use one compound
-  <code>Effect::ShuffleAndPlace</code>: only the non-selected library cards shuffle, revealed cards in that remainder
-  retire, and the selected card is placed on top before visibility refreshes. Selecting a card already on top keeps its
-  <code>ObjectId</code> live with zero spurious Melek re-reveal; placing a buried revealed card (e.g. <em>Campus Guide</em>'s
-  basic land) renews its <code>ObjectId</code> once on rank change before Melek reveals the new top.</li>
+  <li><strong>Counts five other Mountains, not six total.</strong> Previously,
+  <a href="managym/cards/src/zen.rs">managym/cards/src/zen.rs</a> encoded the condition as at least 6 controlled
+  Mountains. If a sixth Mountain entered and left the battlefield before the trigger resolved, only 5 Mountains remained
+  and the trigger fizzled. It now uses <code>Except::Triggering</code> (an existing selector exclusion that skips only
+  the exact entering permanent) with threshold <code>&gt;= 5</code>. Because a departed permanent's
+  <code>PermanentId</code> is no longer on the battlefield (and any re-entered copy is a new object under CR 400.7),
+  five remaining Mountains still satisfy the condition and Valakut deals 3 damage; if one of the <em>other</em> five
+  leaves instead, four others remain and the trigger does nothing.</li>
+  <li><strong>Trigger subject widened to Oracle wording.</strong> The trigger subject moves from
+  <code>TriggerSubject::another_you_control</code> to <code>TriggerSubject::you_control</code>, matching Oracle text,
+  <em>Roiling Canopy</em> (<a href="managym/cards/src/fra.rs">managym/cards/src/fra.rs</a>), XMage, and Forge. This has
+  no reachable difference in today's catalog (see Outside findings).</li>
+  <li><strong>Response-target unfolding.</strong> Because the trigger's <code>context</code> (the entering permanent's
+  identity carried on the pending/stacked trigger) is now read by the condition, the engine's
+  <strong>interchangeability</strong> folder (<a href="managym/src/flow/interchangeable.rs">interchangeable.rs</a>, which
+  collapses identical game objects into one choice) keeps the entering Mountain distinct from the other five Mountains
+  while the trigger is on the stack, so a player can specifically remove or bounce the entering Mountain vs another one.</li>
+  <li><strong>Catalog digest &amp; receipts.</strong> Editing <code>zen.rs</code> moves
+  <code>default_content_pack().content_digest()</code> (the catalog fingerprint included in match-state hash v42), so
+  five Academy opening fixtures and the active conformance receipt trio were updated to
+  <code>valakut-other-mountains</code> while prior receipts stay frozen.</li>
 </ul>
 
-<p><strong>Try it</strong> (runs all 9 directed engine rules tests and all 9 card/observability acceptance tests in &lt;0.1 s after debug build):</p>
-<pre><code data-no-check>cd managym &amp;&amp; CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib -- instruction_reveal a_privately_seen_card a_revealed_card_shifted a_replacement_shuffle bottom_placement_retires cr_701_24b &amp;&amp; CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test fdn --test n_r --test s_z --test fra --test hob --test observability -- foundations_5f_spinner_of_souls cruel_tutor campus_guide loyal_tutor old_thrush cr_701_24b every_effect_variant_reaches_the_learning_tokens</code></pre>
+<p><strong>Try it</strong> (runs all 6 Valakut card tests including the formerly ignored repro, inverse departure,
+simultaneous-entry partial departure, and <em>Energybending</em> witnesses):</p>
+<pre><code data-no-check>CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
+  --manifest-path managym/Cargo.toml -p managym-cards --test s_z -E 'test(zen::valakut_)'</code></pre>
 
-<p><strong>Real QA probe output</strong> (seat 0 casts each tutor with <em>Melek, Izzet Paragon</em> on the battlefield;
-opponent's observed <code>revealed</code> facts for every legal <code>select_card</code> offer, identical across live
-clones and cold <code>from_replay_json</code>):</p>
-<pre><code data-no-check>Cruel Tutor   Select Cruel Tutor  &times;16 &rarr; [Cruel Tutor]   &times;1 (already on top) &rarr; []
-              Select Forest &times;4 &rarr; [Forest]   Island &times;3 &rarr; [Island]   Swamp &times;5 &rarr; [Swamp]
-Campus Guide  Select Swamp  &times;4 &rarr; [Swamp] [Swamp]      &times;1 (on top) &rarr; [Swamp]
-              Select Island &times;4 &rarr; [Island] [Island]
-Old Thrush    Select Swamp  &times;5 &rarr; [Swamp] [Swamp]      &times;1 (on top) &rarr; [Swamp]
-              Select Island &times;2 &rarr; [Island] [Island]
-Loyal Tutor   Select Vivien Reid &times;3 &rarr; [Vivien Reid] [Vivien Reid]</code></pre>
+<p><strong>Real QA output</strong> (from <a href=".lf/scratch/qa.page.html">QA</a>: hero controls Valakut + N other
+Mountains, plays a Mountain, targets opponent, and optionally activates <em>Goblin Firebomb</em> while the trigger is on
+the stack):</p>
 
-<p>Random play QA (<code>fca6a2a4ce</code>) also ran 600 release games (73,612 decisions, 10,265 cold-replay /
-<code>restore()</code> / <code>clone_env()</code> digest checks) and 200 debug games (27,783 decisions, 3,891 checks,
-with the priority <code>debug_assert!</code> active) across all reveal/shuffle cards with 0 errors.</p>
+<table>
+  <thead>
+    <tr><th>Board</th><th>Firebomb destroys</th><th>Base: opp life</th><th>Branch: opp life</th><th>Effect</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>5 others</td><td><strong>the entering Mountain</strong></td><td>20 (fizzled)</td><td><strong>17</strong></td><td><strong>Fixed:</strong> five others remain; Firebomb target list now unfolds <code>[Valakut, Mountain, Firebomb, entering Mountain]</code></td></tr>
+    <tr><td>5 others</td><td>another Mountain</td><td>20</td><td>20 (no &ldquo;you may&rdquo; prompt)</td><td>Four others remain; intervening-if fails on resolution</td></tr>
+    <tr><td>6 others</td><td>either Mountain</td><td>17</td><td>17</td><td>Unchanged</td></tr>
+  </tbody>
+</table>
+
+<p>Updated player-facing stack text (QA):</p>
+<pre><code data-no-check>Valakut, the Molten Pinnacle — When a Mountain permanent you control enters the battlefield,
+if the number of other Mountain permanents you control is at least 5: Choose 1–1 target any target
+for this clause: You may pay {0}. If paid: Deal 3 damage to target any target. Otherwise: Do nothing
+— event: Mountain (object 89)</code></pre>
 
 <h3>Engine Budget &amp; hot-path performance diagnosis</h3>
 
 <p>Because the diff touches <code>managym/</code>, CI ran paired release <strong>Engine Budget</strong> benchmarks
-(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47518449526/job/145669212189">PR #781 run 47518449526</a>,
-candidate <code>3b51607082</code> vs reference <code>142f2748d</code>, ABBA 2-sample median, tolerance 10%):
+(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47523218864/job/145683962186">PR #782 run 47523218864</a>,
+candidate <code>85bc791c2c</code> vs reference <code>142f2748d</code>, ABBA 2-sample median, tolerance 10%):
 <strong>PASS</strong>, with all four deterministic digests identical (<strong>zero trajectory shift</strong>). Comparing
-against our exact merge-base on <code>main</code> (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47515180689/job/145659056087">run 47515180689</a>,
-<code>6dacc9ef70</code> &mdash; identical runner class: GitHub-hosted <code>ubuntu-24.04</code>, Intel Xeon 6975P-C 4 vCPU)
-isolates MTG-651's own cost from intervening <code>main</code> drift:</p>
+against our exact merge-base on <code>main</code>
+(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47521577125/job/145678943126">run 47521577125</a>,
+<code>6819b1f63e</code> &mdash; identical runner class: GitHub-hosted <code>ubuntu-24.04</code>, Intel Xeon 6975P-C 4 vCPU)
+separates MTG-768 from inherited <code>main</code> drift:</p>
 
 <table>
   <thead>
-    <tr><th>Metric</th><th>Ref <code>142f2748d</code> &rarr; <code>main</code> <code>6dacc9ef70</code></th><th>Ref <code>142f2748d</code> &rarr; PR #781 <code>3b51607082</code></th><th>Implied MTG-651 vs <code>main</code></th><th>Digest</th></tr>
+    <tr><th>Metric</th><th>Ref <code>142f2748d</code> &rarr; <code>main</code> <code>6819b1f63e</code></th><th>Ref <code>142f2748d</code> &rarr; PR #782 <code>85bc791c2c</code></th><th>Implied MTG-768 vs <code>main</code></th><th>Digest</th></tr>
   </thead>
   <tbody>
-    <tr><td><code>bench_steps</code> throughput (512 games, 115,897 steps)</td><td>30,059.8 &rarr; 29,304.4/s (&minus;2.51%)</td><td>30,194.7 &rarr; 29,389.4/s (&minus;2.67%)</td><td><strong>&minus;0.16 pp</strong> (noise)</td><td><code data-no-check>3012881727928954212</code> (match)</td></tr>
-    <tr><td><code>bench_search</code> total (seeds 1&ndash;3)</td><td>72.150 &rarr; 75.027 s (+3.99%)</td><td>71.710 &rarr; 74.710 s (+4.18%)</td><td><strong>+0.19 pp</strong> (noise)</td><td>All 3 match</td></tr>
-    <tr><td><code>bench_search</code> worst reply</td><td>1.709 &rarr; 1.752 s (+2.55%)</td><td>1.699 &rarr; 1.748 s (+2.89%)</td><td><strong>+0.34 pp</strong> (noise)</td><td>All 3 match</td></tr>
-    <tr><td>Per-seed breakdown (PR #781 artifact)</td><td colspan="3">Seed 1: 31.231 &rarr; 32.495 s (+4.05%, worst 1.699 &rarr; 1.748 s, +2.89%) &middot; Seed 2: 18.721 &rarr; 19.501 s (+4.17%, worst 1.014 &rarr; 1.044 s, +3.03%) &middot; Seed 3: 21.757 &rarr; 22.714 s (+4.40%, worst 1.186 &rarr; 1.253 s, +5.61%)</td><td><code data-no-check>16887867...</code>, <code data-no-check>47620827...</code>, <code data-no-check>50160264...</code></td></tr>
+    <tr><td><code>bench_steps</code> throughput (512 games, 115,897 steps)</td><td>29,926.8 &rarr; 28,937.2/s (&minus;3.31%)</td><td>30,159.1 &rarr; 29,243.3/s (&minus;3.04%)</td><td><strong>+0.27 pp</strong> (noise)</td><td><code data-no-check>3012881727928954212</code> (match)</td></tr>
+    <tr><td><code>bench_search</code> total (seeds 1&ndash;3)</td><td>72.729 &rarr; 75.673 s (+4.05%)</td><td>72.320 &rarr; 75.895 s (+4.94%)</td><td><strong>+0.89 pp</strong> (noise)</td><td>All 3 match</td></tr>
+    <tr><td><code>bench_search</code> worst reply</td><td>1.723 &rarr; 1.770 s (+2.72%)</td><td>1.713 &rarr; 1.783 s (+4.07%)</td><td><strong>+1.35 pp</strong> (noise)</td><td>All 3 match</td></tr>
+    <tr><td>Per-seed breakdown (PR #782 artifact)</td><td colspan="3">Seed 1: 31.476 &rarr; 32.972 s (+4.75%, worst 1.713 &rarr; 1.783 s, +4.07%) &middot; Seed 2: 18.908 &rarr; 19.856 s (+5.01%, worst 1.022 &rarr; 1.064 s, +4.09%) &middot; Seed 3: 21.936 &rarr; 23.068 s (+5.16%, worst 1.194 &rarr; 1.269 s, +6.30%)</td><td><code data-no-check>16887867...</code>, <code data-no-check>47620827...</code>, <code data-no-check>50160264...</code></td></tr>
   </tbody>
 </table>
 
 <ul>
-  <li><strong>Attribution:</strong> Virtually all of the &minus;2.67% / +4.18% delta vs reference <code>142f2748d</code> was
-  already present on <code>main</code> at <code>6dacc9ef70</code> (&minus;2.51% / +3.99%). MTG-651's implied delta
-  (&minus;0.16 pp steps, +0.19 pp search total, +0.34 pp worst reply) sits inside ABBA sample-to-sample variance on the
-  same runner (PR #781 candidate <code>bench_steps</code> samples differed by 1.35%: 3.977 s vs 3.924 s; reference
-  <code>bench_search</code> samples differed by 0.33%: 71.884 s vs 71.651 s). None of the four migrated tutor cards appear
-  in the benchmark decks.</li>
-  <li><strong>Hot-path &amp; allocation impact:</strong> Zero inline bytes added to <code>GameState</code>,
-  <code>TrackedState</code>, <code>Game</code>, <code>EffectFrame</code>, or <code>Effect</code> &mdash;
-  <code>instruction: BTreeSet&lt;ObjectId&gt;</code> lives inside the existing boxed
-  <code>Option&lt;Box&lt;[LibraryExposure; 2]&gt;&gt;</code>. On the common path
-  (<code>library_top_exposure == None</code>), <code>was_revealed_in_library</code>,
-  <code>end_instruction_reveals</code>, interchangeability's <code>ReferenceCensus</code>, and
-  <code>shuffle_library_excluding</code> check a single <code>Option::is_none()</code> with zero heap allocation.
-  Compress commit <code>f985bc82cc</code> restored in-place <code>Vec::shuffle</code> when
-  <code>excluded.is_empty()</code>, so ordinary shuffles allocate zero vectors. Only live instruction reveals box the
-  exposure pair (collapsed back to <code>None</code> when the root frame ends), and
-  <code>put_on_bottom_of_library_in_order</code> allocates two small vectors only during scry/bottom-reorder calls.</li>
+  <li><strong>Attribution:</strong> Virtually all of the &minus;3.04% / +4.94% delta vs reference <code>142f2748d</code>
+  is already present on <code>main</code> at <code>6819b1f63e</code> (&minus;3.31% / +4.05%). The residual +0.89 pp
+  search-total difference sits inside within-runner ABBA sample variance (PR #782's two candidate search samples were
+  76.157 s vs 75.633 s, a 0.69% spread; <code>main</code>'s were 75.407 s vs 75.939 s, a 0.70% spread).</li>
+  <li><strong>Hot-path &amp; allocation impact:</strong> Zero edits to <code>managym/src/</code> or
+  <code>managym/state/</code>. No struct sizes, hot loops, or allocations changed. <em>Valakut, the Molten Pinnacle</em>
+  is not in the curated UR Lessons vs GW Allies benchmark decks, and catalog card count and definition ordering are
+  unchanged.</li>
 </ul>
 
 <h2>2. How it works</h2>
 
-<p><strong>One owner, one predicate, one recording verb, one expiry.</strong> Rather than threading a reveal set down
-and back up <code>EffectFrame</code> (the engine's resolving-effect stack frame), instruction reveals live beside
-standing CR 401.6 reveals on <code>LibraryExposure</code> in
-<a href="managym/src/state/knowledge.rs">state/knowledge.rs</a>. Every reorder and shuffle site &mdash; including
-frame-less callers such as replacement shuffles in <a href="managym/src/flow/proposed_event.rs">proposed_event.rs</a>
-&mdash; already reads <code>was_revealed_in_library</code> in
-<a href="managym/src/flow/knowledge.rs">flow/knowledge.rs</a>.</p>
+<p>No engine or <code>managym-state</code> change was required: <code>Except::Triggering</code> already existed and was
+already wired through trigger collection, trigger-time and resolution-time intervening-if evaluation, interchangeability,
+ability descriptions, and learning catalog tokens for <em>Roiling Canopy</em>
+(<a href="managym/cards/src/fra.rs">fra.rs</a>). Valakut adopts the same selector and subject in
+<a href="managym/cards/src/zen.rs">managym/cards/src/zen.rs</a>:</p>
 
-<lf-diff path="managym/src/state/knowledge.rs" lines="11-37">
-  <lf-note line="22"><code>skip_serializing_if = "BTreeSet::is_empty"</code> keeps canonical hashes unchanged when no instruction reveal is active, so <code>MATCH_STATE_HASH_VERSION</code> stays 42.</lf-note>
+<lf-diff path="managym/cards/src/zen.rs" lines="202-230">
+  <lf-note line="208">Reuses existing <code>Except::Triggering</code>. At trigger time (<code>frame.is_none()</code>), <code>GameValueEnv::visit_selector</code> excludes the entering permanent; on resolution, <code>excluded_objects</code> resolves <code>frame.context</code> through <code>permanent_object</code>, which returns <code>None</code> once that permanent has left the battlefield.</lf-note>
+  <lf-note line="225">Widened from <code>another_you_control</code> to <code>you_control</code> to match Oracle text, <em>Roiling Canopy</em>, XMage, and Forge.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/src/flow/knowledge.rs" lines="61-104">
-  <lf-note line="68">One predicate covers both continuous CR 401.6 reveals and CR 701.20a instruction reveals; <code>update_revealed_top</code> still reads only <code>revealed</code>.</lf-note>
-  <lf-note line="94">Collapsing back to <code>None</code> keeps the common hot path allocation-free after resolution.</lf-note>
+<p>The existing engine path this card relies on (unchanged):</p>
+<lf-file path="managym/src/flow/resolution.rs" lines="4722-4728"></lf-file>
+<lf-file path="managym/cards/src/fra.rs" lines="6364-6392"></lf-file>
+
+<p><strong>Directed witnesses</strong> in <a href="managym/cards/tests/cards/zen.rs">managym/cards/tests/cards/zen.rs</a>
+un-ignore the upstream XMage repro (<code>ValakutTheMoltenPinnacleTest::enteringMountainLeavesBeforeResolution</code>,
+already mapped in <a href="managym/tests/fixtures/external_scenarios.jsonl">external_scenarios.jsonl</a> line 204) and
+add three guards: the inverse departure (one of the other five leaves &rarr; no damage), simultaneous entry with partial
+departure (<em>Splendid Reclamation</em> returns 6 Mountains, 1 returns to hand &rarr; only the departed Mountain's trigger
+still sees 5 others and deals 3), and Valakut counting itself as a Mountain via <em>Energybending</em>:</p>
+
+<lf-diff path="managym/cards/tests/cards/zen.rs" lines="247-334">
+  <lf-note line="250">Formerly <code>#[ignore = "MTG-768: ..."]</code>; satisfies ledger row <code>enteringMountainLeavesBeforeResolution</code>.</lf-note>
+  <lf-note line="276">Verifies each of the six simultaneous triggers binds its own <code>PermanentId</code> context: removing one Mountain leaves 5 others for that trigger alone and 4 for the remaining five.</lf-note>
+  <lf-note line="317">Uses real TLA card <em>Energybending</em> instead of a synthetic modification (concept-review finding <code>f1</code>).</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/src/flow/knowledge.rs" lines="212-223">
-  <lf-note line="222">Folded into <code>reveal_cards</code> during compress (<code>f985bc82cc</code>) so callers cannot emit a reveal and forget to record library membership.</lf-note>
-</lf-diff>
-
-<p><strong>Root-frame expiry &amp; whole-operation bottom reorder.</strong>
-<a href="managym/src/flow/decision.rs">decision.rs</a> clears <code>instruction</code> at the single point where a
-root frame finishes (<code>FrameCompletion::ends_instruction</code>), while nested payment/decision/event continuations
-leave it live so a shuffle during a nested payment still retires the outer instruction's revealed cards.
-<a href="managym/src/flow/tick.rs">tick.rs</a> asserts at every priority window in debug builds that no instruction
-reveal leaked. Bottom placements and scry share <code>put_on_bottom_of_library_in_order</code>, comparing each placed
-card's rank before and after the whole operation (or retiring unconditionally for multi-card <code>BottomRandom</code>)
-so shifted bystanders stay live and pushed-up placements retire accurately.</p>
-
-<lf-diff path="managym/src/flow/decision.rs" lines="190-215">
-  <lf-note line="192">Root completions clear instruction reveals; nested continuations (payments, selections, events, decisions) keep them live until the outer instruction finishes.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/decision.rs" lines="4833-4876">
-  <lf-note line="4853">Snapshots pre-operation indices across the whole batch before repositioning, fixing the old per-step check that over-retired two-card unchanged reorders and missed cards pushed up by a subsequent placement.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/tick.rs" lines="145-153">
-  <lf-note line="148">Exercised across 200 debug QA games (27,783 decisions) with 0 trips.</lf-note>
-</lf-diff>
-
-<p><strong>Compound CR 701.24b instruction &amp; interchangeability.</strong>
-<a href="managym/state/src/ability.rs">state/src/ability.rs</a> adds <code>Effect::ShuffleAndPlace { what, end }</code>
-(bringing <code>EFFECT_VARIANTS</code> from 105 to 106). <a href="managym/state/src/zone.rs">state/src/zone.rs</a>
-shuffles only the non-excluded library entries while leaving excluded cards at their ranks, so
-<a href="managym/src/flow/resolution.rs">resolution.rs</a> can hand them straight to
-<code>reorder_library_cards</code>, whose before/after rank check naturally retires a moved revealed selection without
-touching an already-on-top selection. <a href="managym/src/flow/interchangeable.rs">interchangeable.rs</a> marks
-<code>seat.instruction</code> objects so revealed library cards never fold with unrevealed copies.</p>
-
-<lf-diff path="managym/state/src/zone.rs" lines="584-607">
-  <lf-note line="595">Fast path added in <code>f985bc82cc</code>: ordinary full shuffles stay in-place with zero extra allocations.</lf-note>
-  <lf-note line="599">Excluded cards stay at their original ranks during the shuffle so the subsequent placement sees whether their rank actually changed.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/zones.rs" lines="265-302">
-  <lf-note line="280">Retires both standing and instruction reveals in the shuffled remainder while keeping excluded cards live for placement.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/resolution.rs" lines="3284-3298">
-  <lf-note line="3295">Runs both halves before <code>run_payment_frame</code> calls <code>refresh_visible_cards()</code>, closing the Melek intermediate-top leak.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/interchangeable.rs" lines="278-287"></lf-diff>
-
-<h3>Contracts, schemas &amp; migrated surfaces</h3>
+<h3>Affected surfaces &amp; contracts</h3>
 
 <table>
   <thead>
     <tr><th>Surface</th><th>Change</th><th>Notes</th></tr>
   </thead>
   <tbody>
-    <tr><td>Migrated tutor cards</td><td><code>por.cruel_tutor</code>, <code>stx.campus_guide</code>, <code>fra.loyal_tutor</code>, <code>hob.old_thrush</code></td><td><code>[ShuffleLibrary, put_in_library(Selected, Top)]</code> &rarr; <code>[Effect::shuffle_and_place(Selected, Top)]</code>; <code>Effect::ShuffleLibrary</code> stays live (no <code>token_renames.rs</code> entry).</td></tr>
-    <tr><td><code>MATCH_STATE_HASH_VERSION</code></td><td>Unchanged (<code>42</code>)</td><td><code>LibraryExposure.instruction</code> uses <code>skip_serializing_if = "BTreeSet::is_empty"</code>; serialized key stays <code>library_top_exposure</code>.</td></tr>
-    <tr><td>Learning tokens &amp; public API</td><td><code>EFFECT_VARIANTS</code>: 105 &rarr; 106; Python API unchanged</td><td><code>Effect::ShuffleAndPlace</code> added to <code>observability.rs</code> witness and <code>ability_description.rs</code>; <code>scripts/public_api.py check</code> passes.</td></tr>
-    <tr><td>Conformance receipts</td><td>New <code>library-reveal-shuffle-boundaries</code> trio</td><td>14 semantic cases (2,810 commands, outcomes unchanged), authored match (174 commands, offers/observations/winner unchanged), parity (1,050 comparisons agree). Earlier receipts stay frozen.</td></tr>
-    <tr><td>Academy opening fixtures</td><td>5 opening fixtures refreshed</td><td>Digests and match IDs updated for the 4 card-definition changes; offer labels unchanged.</td></tr>
-    <tr><td>Docs</td><td><a href="docs/engine.md">docs/engine.md#zones</a>, <a href="managym/README.md">managym/README.md</a>, <a href="managym/cards/AGENTS.md">managym/cards/AGENTS.md</a>, <a href=".lf/qa/engine.md">.lf/qa/engine.md</a></td><td>Documents CR 701.20a/701.20d/701.24b rules, <code>Effect::shuffle_and_place</code>, and reusable QA sweep recipe.</td></tr>
+    <tr><td>Card &amp; tests</td><td><a href="managym/cards/src/zen.rs">managym/cards/src/zen.rs</a>, <a href="managym/cards/tests/cards/zen.rs">managym/cards/tests/cards/zen.rs</a></td><td>1 card definition updated; 1 test un-ignored + 3 witnesses added; shared setup helper extracted in compress (<code>71b4c0e74d</code>).</td></tr>
+    <tr><td>Public API &amp; learning tokens</td><td>Unchanged</td><td><code>scripts/public_api.py check</code> passes; <code>Except::Triggering</code> was already in <code>catalog_tokens()</code> via <code>fra.roiling_canopy</code> (no vocabulary or checkpoint change).</td></tr>
+    <tr><td>Academy opening fixtures</td><td>5 JSON fixtures under <code>managym/academy/fixtures/</code></td><td>Digests and match IDs updated for the moved <code>content_digest</code>; offers and decision revisions unchanged.</td></tr>
+    <tr><td>Conformance receipts</td><td>New <code>valakut-other-mountains</code> trio; wired in <a href="managym/tests/semantic_conformance_tests.rs">semantic_conformance_tests.rs</a>, <a href="conformance/authored_match_receipt.py">authored_match_receipt.py</a>, <a href="conformance/authored_match_parity.py">authored_match_parity.py</a>, <a href="conformance/README.md">conformance/README.md</a></td><td>14 semantic cases (2,810 commands, same outcomes); authored match authority <code data-no-check>31f5962b...</code> / terminal <code data-no-check>6625994f...</code> (174 commands, 1,050 viewer comparisons agree). Prior <code>library-reveal-shuffle-boundaries</code> receipts stay frozen.</td></tr>
+    <tr><td>QA guide</td><td><a href=".lf/qa/engine.md">.lf/qa/engine.md</a></td><td>Records the <em>Goblin Firebomb</em> recipe for driving <code>Except::Triggering</code> intervening-if departures through real play.</td></tr>
   </tbody>
 </table>
 
 <h2>3. Trade-offs &amp; security</h2>
 
 <ul>
-  <li><strong>Settled &mdash; state-owned reveal set vs <code>EffectFrame</code> ownership.</strong> Kickoff originally
-  proposed storing <code>revealed_in_library</code> on <code>EffectFrame</code> and propagating it down/up child frames.
-  Concept review 1 moved it onto <code>LibraryExposure</code> in <code>GameState</code> so frame-less callers
-  (<code>proposed_event.rs</code> replacement shuffles, <code>shuffle_library</code>) share one predicate with zero
-  <code>EffectFrame</code> size growth.</li>
-  <li><strong>Settled &mdash; explicit <code>Effect::ShuffleAndPlace</code> variant vs queue lookahead.</strong>
-  Authoring an explicit variant follows <code>managym/cards/AGENTS.md</code> and removes fragile queue peeking inside
-  <code>ShuffleLibrary</code>, at the one-time cost of shifting <code>content_digest</code> on four cards (recorded in
-  the new conformance receipt trio and Academy fixtures).</li>
-  <li><strong>Settled (open to confirm as Question 1) &mdash; placed cards only vs shifted bystanders under CR 701.20d.</strong>
-  <code>put_on_bottom_of_library_in_order</code> and <code>put_on_top_of_library</code> retire only revealed cards that
-  the operation itself places whose rank changes; an unplaced revealed card merely shifted by another placement stays
-  live, matching what already happens when a card arrives on top from another zone. Practical cost to widen later: ~10
-  lines in those two helpers if CR 701.20d is read as retiring any revealed card whose index shifts.</li>
-  <li><strong>Settled (open to confirm as Question 2) &mdash; keep field/serialized key name <code>library_top_exposure</code> at hash version 42.</strong>
-  The Rust struct was renamed to <code>LibraryExposure</code>, while the <code>GameState</code> field, accessors, and
-  serialized key kept <code>library_top_exposure</code> to avoid bumping <code>MATCH_STATE_HASH_VERSION</code> from 42
-  to 43 for a pure rename. Practical cost: minor naming lag until the next hash-version bump.</li>
-  <li><strong>Security &amp; privacy.</strong> No authentication, secrets, network I/O, or untrusted external inputs.
-  The change tightens viewer privacy by closing the intermediate-top leak on <em>Melek, Izzet Paragon</em> + top-of-library
-  tutors and adds zero constraints to hidden-world sampling. <code>lf security-review</code> is not needed.</li>
+  <li><strong>Settled &mdash; reuse <code>Except::Triggering</code> struct literal vs adding a state helper.</strong>
+  Catalog cards write <code>except: Some(Except::&hellip;)</code> literals across 12 sites / 6 variants, and the sole
+  named &ldquo;other&rdquo; helper (<code>each_other_you_control</code>) means <code>Except::This</code>. Keeping the
+  explicit literal matches <em>Roiling Canopy</em> and avoids putting two meanings behind one word.</li>
+  <li><strong>Settled &mdash; one selector checked twice vs Forge's split encoding.</strong> XMage uses one
+  <code>OtherThanEnteringPredicate</code> (&ge; 5) at both trigger and resolution; Forge uses <code>GE6</code> at
+  trigger time and <code>!TriggeredCard GE5</code> on resolution. Both yield identical rules outcomes; managym follows
+  XMage with one selector checked twice.</li>
+  <li><strong>Settled (open to confirm as Question 1) &mdash; widen trigger subject to <code>TriggerSubject::you_control</code>.</strong>
+  Matches Oracle text, <em>Roiling Canopy</em>, XMage, and Forge, but is unreachable until a static land-type granter
+  (e.g. <em>Prismatic Omen</em>) enters the catalog. Practical effect: zero behavior change today; reverting would be
+  one line in <code>zen.rs</code> plus another receipt refresh.</li>
+  <li><strong>Intentional behavior change &mdash; response unfolding on mana taps.</strong> Reading
+  <code>trigger.context</code> causes <code>interchangeable.rs</code> to keep the entering Mountain unfolded while
+  Valakut's trigger is on the stack. This is required for removal/bounce targeting; as a side effect of the generic
+  <code>ReferenceCensus</code> walk, it also splits mana-tap choices while the trigger is pending (36 of 300 paired
+  random games in QA; 3 auto-paid costs became explicit decisions), matching <em>Roiling Canopy</em>.</li>
+  <li><strong>Security.</strong> No auth, secrets, network I/O, or untrusted input paths touched.
+  <code>lf security-review</code> is not needed.</li>
 </ul>
 
 <h2>4. Outside findings &amp; open questions</h2>
 
-<p>Concept review 2's three inline items (folding <code>reveal_in_library</code> into <code>reveal_cards</code>,
-replacing <code>[1..]</code> slicing in <code>ability_description.rs</code> with <code>replacen</code>, and adding the
-empty-exclusion fast path in <code>ZoneManager::shuffle_library_excluding</code>) were already fixed in compress commit
-<code>f985bc82cc</code>. None of the remaining five notes below clears the bar to file a standalone Task:</p>
+<p>One unrelated CI precision flake cleared the bar for a standalone <code>infra</code> Task (filed as
+<code>198217</code>); the remaining five items stay dropped:</p>
 
-<lf-component name="decision" id="f1" title="1. Rename library_top_exposure field, accessors, and serialized key on next hash bump" recommendation="Drop">
-  <p><code>LibraryTopExposure</code> was renamed to <code>LibraryExposure</code>, but the <code>GameState</code> field,
-  <code>TrackedState</code> accessors, and <code>CanonicalMatchState</code> serialized key keep
-  <code>library_top_exposure</code> so <code>MATCH_STATE_HASH_VERSION</code> stays 42. Piggyback this mechanical rename
-  on the next change that bumps the hash version rather than bumping the version for a rename alone.</p>
-  <button data-lf='{"kind":"task.create","title":"Rename library_top_exposure to library_exposure on next hash version bump","wave":"engine"}'>File Task in engine</button>
+<lf-component name="decision" id="f1" title="1. Unrelated CI failure: decision_memory numeric_binding float32 precision cliff" recommendation="File Task">
+  <p><strong>Filed as <code>infra</code> Task <code>198217</code>.</strong>
+  <a href="https://github.com/loopflowstudio/manabot/actions/runs/47523218864/job/145683962161">Integration (ubuntu-latest, model)</a>
+  failed 1 of 1,557 tests:
+  <a href="tests/model/test_decision_memory.py">tests/model/test_decision_memory.py</a>::<code>test_decision_memory_distinguishes_previously_colliding_bindings[numeric_binding]</code>.
+  Confirmed unrelated to Valakut: <code>catalog_tables</code> builds its token vocabulary from
+  <code>sorted(set(pairs))</code>, which is bit-for-bit identical between <code>main</code> (<code>6819b1f63e</code>)
+  and PR #782 (6,738 embedding rows; Valakut added no new token pairs). On <code>6819b1f63e</code>,
+  <code>numeric_binding</code> swaps two identical-field tokens at positions <code>0/128</code> and <code>1/128</code>,
+  yielding a <code>2.384e-7</code> output delta on macOS ARM64 (vs <code>6.90e-5</code> to <code>9.79e-2</code> on the
+  other three cases), just 2 ULP above <code>atol=1e-7</code>; on the Linux <code>westus2</code> runner, float32
+  rounding dipped below <code>1e-7</code>. Handled by CI rerun / <code>ci-fix</code> for PR #782 and tracked in
+  Task <code>198217</code> for a durable fix.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. FrameCompletion::Continue treated as a root completion" recommendation="Drop">
-  <p><em>Speculative note.</em> <code>FrameCompletion::ends_instruction</code> clears instruction reveals on
-  <code>Continue</code>. Every <code>Continue</code> frame in the engine today runs outside a resolving spell or ability
-  (turn-based draws, saga counters, extra-turn setup, countered spells, forked previews). No card reaches a nested
-  <code>Continue</code>; if future work ever nests one, it would retire an outer instruction reveal early rather than
-  crash.</p>
+<lf-component name="decision" id="f2" title="2. Manual conformance receipt chain grows by hand on every catalog digest move" recommendation="Drop">
+  <p>Each catalog <code>content_digest</code> edit adds three named receipt files alongside ~40 predecessors and
+  repoints three constants by hand. Already tracked by existing Task <strong>MTG-753</strong> (<em>Retire broken
+  public-commitment verifier and keep one current receipt per conformance corpus</em>), so no duplicate Task is filed.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Effect::ShuffleAndPlace carries an end field only exercised with LibraryEnd::Top" recommendation="Drop">
-  <p>All four migrated cards place on <code>LibraryEnd::Top</code>. The <code>end</code> field passes straight through
-  to <code>reorder_library_cards</code> with zero extra branches or runtime cost, so keeping it general costs nothing.</p>
+<lf-component name="decision" id="f3" title="3. TriggerSubject::you_control is unreachable and untested in today's catalog" recommendation="Drop">
+  <p>Valakut triggering on its own entry requires a static land-type granter that makes it a Mountain <em>as it enters</em>
+  (<em>Energybending</em> only modifies lands already on the battlefield per CR 611.2c). Already tracked on external
+  ledger row <code>ValakutTheMoltenPinnacleTest::withPrismaticOmen</code>
+  (<a href="managym/tests/fixtures/external_scenarios.jsonl">external_scenarios.jsonl</a> line 284,
+  <code>needs: ["prismatic-omen"]</code>), which brings the test when that card lands.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Ability text phrasing repeats the selector" recommendation="Drop">
-  <p><code>ability_description.rs</code> formats <code>ShuffleAndPlace</code> as <em>&ldquo;Shuffle your library except
-  the selected cards, then put the selected cards on top of its owner's library&rdquo;</em> (inheriting <em>&ldquo;its
-  owner's library&rdquo;</em> from the existing shared <code>library_placement</code> helper). QA verified the wording
-  reads accurately in both decision context and opponent observations.</p>
+<lf-component name="decision" id="f4" title="4. Generic ReferenceCensus unfolds mana-tap choices while Valakut's trigger is on the stack" recommendation="Drop">
+  <p>Worth knowing, not broken (from <a href=".lf/scratch/qa.page.html">QA</a>). Because <code>interchangeable.rs</code>
+  marks every permanent referenced by a pending/stacked trigger's <code>context</code>, tapping the entering Mountain
+  versus tapping another Mountain is offered separately while Valakut's trigger waits, even though tapped Mountains
+  still count. Matches <em>Roiling Canopy</em>; teaching <code>ReferenceCensus</code> tap-insensitivity per predicate is
+  speculative complexity not justified by this change.</p>
 </lf-component>
 
-<lf-component name="decision" id="f5" title="5. Reference engine Phase was not consulted" recommendation="Drop">
-  <p>Concept review 2 checked XMage (<code>SearchLibraryPutOnLibraryEffect</code>) and Forge
-  (<code>ChangeZone</code> with <code>LibraryPosition$ 0</code>): both model the tutor as one effect without tracking
-  exact revealed library object identities. managym's shuffle exclusion follows directly from its own CR 701.20d
-  identity contract, so consulting Phase would not change the design.</p>
+<lf-component name="decision" id="f5" title="5. Rust card tests move Mountains directly instead of witnessing response-target unfolding" recommendation="Drop">
+  <p>The four departure tests in <a href="managym/cards/tests/cards/zen.rs">zen.rs</a> call <code>move_card</code>
+  directly. QA verified live target unfolding through <em>Goblin Firebomb</em> in <code>managym.Env</code>, and
+  <code>interchangeable.rs</code> was untouched by this diff.</p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="6. Academy browser table not exercised manually" recommendation="Drop">
+  <p>Valakut appears in no Academy demo deck and no Academy code changed; all five refreshed opening fixtures pass
+  <code>test_choice_navigation.py</code>, <code>test_learn_setup.py</code>, and CI's Academy UI and Integration
+  checks.</p>
 </lf-component>
 
 <h3>Open questions (for confirmation before merge)</h3>
 
-<div data-choice="q1" data-label="Q1: CR 701.20d retirement scope">
-  <p><strong>1. Should CR 701.20d retire only the revealed cards an operation places, or also shifted bystanders?</strong>
-  Practical effect: keeping <code>1a</code> matches how cards arriving on top from another zone already behave;
-  choosing <code>1b</code> widens <code>put_on_bottom_of_library_in_order</code> and <code>put_on_top_of_library</code>
-  to compare every revealed library card's index from top before and after placement.</p>
-  <button data-value="1a">1a — Keep placed-cards-only retirement (shipped default)</button>
-  <button data-value="1b">1b — Widen to retire any revealed library card whose index shifts</button>
-</div>
-
-<div data-choice="q2" data-label="Q2: library_top_exposure field name &amp; hash version">
-  <p><strong>2. Keep <code>library_top_exposure</code> at <code>MATCH_STATE_HASH_VERSION = 42</code>, or rename it now?</strong>
-  Practical effect: <code>2a</code> avoids a hash-version migration across replays for a field rename; <code>2b</code>
-  aligns the field/serialized key with <code>LibraryExposure</code> at the cost of bumping the hash version to 43.</p>
-  <button data-value="2a">2a — Keep library_top_exposure and hash version 42 until next hash bump (shipped default)</button>
-  <button data-value="2b">2b — Rename field/key to library_exposure and bump hash version to 43</button>
+<div data-choice="q1" data-label="Q1: Keep TriggerSubject::you_control now">
+  <p><strong>1. Keep <code>TriggerSubject::you_control</code> on Valakut now, even though no catalog card can make Valakut enter as a Mountain yet?</strong>
+  Practical effect: <code>1a</code> matches Oracle text, <em>Roiling Canopy</em>, XMage, and Forge immediately with no
+  behavioral change in today's catalog; <code>1b</code> reverts one line in <code>zen.rs</code> and requires refreshing
+  the five fixtures and three receipts again.</p>
+  <button data-value="1a">1a — Keep TriggerSubject::you_control (shipped default)</button>
+  <button data-value="1b">1b — Revert to another_you_control until a static land-type granter lands</button>
 </div>
