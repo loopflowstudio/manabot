@@ -721,4 +721,3 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   `--traces-dir` and open `/?game=<id>`: a changed rule shows "This game no
   longer plays as recorded at step N" with "Open its Replay", whose last
   position reads "Stopped · saved recording only".
-
