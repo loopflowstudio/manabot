@@ -344,6 +344,7 @@ impl Game {
                 self.run_frame(frame);
             }
         }
+        self.state.turn.record_occurrence(step);
         // Emitted (not just logged) so step-based triggers such as
         // "at the beginning of your upkeep" can see it.
         self.emit(GameEvent::StepStarted { step });

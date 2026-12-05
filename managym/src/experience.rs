@@ -712,6 +712,9 @@ pub struct LegacyPlayerView {
     /// Additional combat phases still to come this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub additional_combats: u32,
+    /// Additional end steps still to come this turn.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub additional_end_steps: u32,
     /// Continuous effects on this player, in timestamp order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<ContinuousEffectView>,
@@ -967,6 +970,9 @@ pub struct ScheduleView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub current_combat: Option<CombatView>,
     pub additional_combats: Vec<CombatView>,
+    /// Additional end steps to follow the current one (CR 500.8).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub additional_end_steps: u32,
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]

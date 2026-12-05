@@ -116,6 +116,8 @@ struct CanonicalTurn<'a> {
     resume_with: Option<PlayerId>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     additional_combats: Vec<crate::flow::turn::AdditionalCombat>,
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    additional_end_steps: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     combat_attackers: Option<crate::state::predicate::CardPredicate>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -157,6 +159,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             beginning: turn.beginning.as_deref(),
             resume_with: turn.resume_with,
             additional_combats: turn.additional_combats.clone(),
+            additional_end_steps: turn.additional_end_steps,
             combat_attackers: turn.combat_attackers.as_deref().cloned(),
             day_night: turn.day_night,
             current_phase: turn.current_phase,

@@ -3,7 +3,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use crate::state::{
     ability::{
         Actor, DayNight, Effect, GrantClock, HistoryTurn, KeywordAction, PlayerControlDuration,
-        TurnCount,
+        TurnCount, TurnOccurrence,
     },
     game_object::{AbilitySource, ObjectId, PlayerId},
     predicate::CardPredicate,
@@ -247,6 +247,13 @@ pub struct PlayerTurnHistory {
     /// attackers in one declaration this turn (CR 508.1a).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub max_attack_batch_power: u32,
+    /// Combat phases begun during this player's turn (CR 500.8, 500.11):
+    /// a skipped phase never begins.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub combat_phases: u32,
+    /// End steps begun during this player's turn (CR 500.8, 513.1).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub end_steps: u32,
 }
 
 impl PlayerTurnHistory {
@@ -525,6 +532,9 @@ pub struct TurnState {
     /// 500.8), the most recently created last; each may limit its attackers.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub additional_combats: Vec<AdditionalCombat>,
+    /// Additional end steps to follow the current end step (CR 500.8).
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub additional_end_steps: u32,
     /// During an additional combat phase that limits its attackers: which
     /// creatures can attack ("only land creatures can attack"). Boxed: it is
     /// rarely set and would otherwise hold a whole predicate inline in every
@@ -660,6 +670,7 @@ impl TurnState {
             beginning: None,
             resume_with: None,
             additional_combats: Vec::new(),
+            additional_end_steps: 0,
             combat_attackers: None,
             day_night: None,
             current_phase: 0,
@@ -702,6 +713,30 @@ impl TurnState {
         PHASE_STEPS[self.current_phase][self.current_step]
     }
 
+    /// The occurrence is under way and is the first of its kind this turn.
+    pub fn first_of_turn(&self, occurrence: TurnOccurrence) -> bool {
+        let history = &self.history[self.active_player.0];
+        match occurrence {
+            TurnOccurrence::CombatPhase => {
+                self.current_phase_kind() == PhaseKind::Combat && history.combat_phases == 1
+            }
+            TurnOccurrence::EndStep => {
+                self.current_step_kind() == StepKind::End && history.end_steps == 1
+            }
+        }
+    }
+
+    /// Record that a combat phase or end step has begun (CR 500.11: skipped
+    /// ones never do).
+    pub(super) fn record_occurrence(&mut self, step: StepKind) {
+        let history = &mut self.history[self.active_player.0];
+        match step {
+            StepKind::BeginningOfCombat => history.combat_phases += 1,
+            StepKind::End => history.end_steps += 1,
+            _ => {}
+        }
+    }
+
     /// Public schedule projection: no object references, hidden zones or
     /// unresolved effects. Current combat includes ordinary combat so an
     /// unrestricted extra combat needs no new scheduling state to display.
@@ -729,6 +764,7 @@ impl TurnState {
                 .rev()
                 .map(|pending| combat(pending.attackers.as_ref()))
                 .collect(),
+            additional_end_steps: self.additional_end_steps,
         }
     }
 
@@ -768,6 +804,7 @@ impl TurnState {
             self.phase_segments_completed[self.active_player.0] += 1;
         }
         self.additional_combats.clear();
+        self.additional_end_steps = 0;
         self.combat_attackers = None;
         self.current_phase = PhaseKind::Ending as usize;
         self.current_step = PHASE_STEPS[self.current_phase].len() - 1;
@@ -798,10 +835,14 @@ impl TurnState {
     }
 
     pub(super) fn next_step_position(&self) -> (usize, usize) {
-        if self.current_step + 1 == PHASE_STEPS[self.current_phase].len()
-            && self.current_phase_kind() == PhaseKind::Combat
-            && !self.additional_combats.is_empty()
-        {
+        let repeats = match self.current_step_kind() {
+            StepKind::EndOfCombat => !self.additional_combats.is_empty(),
+            StepKind::End => self.additional_end_steps > 0,
+            _ => false,
+        };
+        // Both repeat from the start of their phase: the end step is the
+        // ending phase's first step.
+        if repeats {
             (self.current_phase, 0)
         } else {
             position_after(self.current_phase, self.current_step)
@@ -811,15 +852,17 @@ impl TurnState {
     fn advance_step_position(&mut self) {
         self.reset_step();
 
-        let ended_combat = self.current_step_kind() == StepKind::EndOfCombat;
+        let ended = self.current_step_kind();
         (self.current_phase, self.current_step) = self.next_step_position();
-        if ended_combat {
+        let started = self.current_step_kind();
+        if ended == StepKind::EndOfCombat {
             self.combat_attackers = self
                 .additional_combats
                 .pop()
                 .and_then(|combat| combat.attackers.map(Box::new));
+        } else if ended == StepKind::End && started == StepKind::End {
+            self.additional_end_steps -= 1;
         }
-        let started = self.current_step_kind();
         if matches!(
             started,
             StepKind::BeginningOfCombat | StepKind::PostcombatMain
@@ -1002,6 +1045,32 @@ mod schedule_tests {
         turn.current_step = 4;
         turn.advance_step();
         assert!(turn.public_schedule().current_combat.is_none());
+    }
+
+    #[test]
+    fn additional_end_steps_repeat_the_end_step_and_cleanup_discards_them() {
+        let mut turn = TurnState::new(PlayerId(0));
+        while turn.current_step_kind() != StepKind::End {
+            turn.advance_step();
+        }
+        turn.additional_end_steps = 2;
+        for left in [1, 0] {
+            turn.advance_step();
+            assert_eq!(turn.current_step_kind(), StepKind::End);
+            assert_eq!(turn.additional_end_steps, left);
+        }
+        turn.advance_step();
+        assert_eq!(turn.current_step_kind(), StepKind::Cleanup);
+
+        let mut turn = TurnState::new(PlayerId(0));
+        while turn.current_step_kind() != StepKind::End {
+            turn.advance_step();
+        }
+        turn.additional_end_steps = 1;
+        turn.start_cleanup();
+        assert_eq!(turn.additional_end_steps, 0);
+        turn.advance_step();
+        assert_eq!(turn.current_step_kind(), StepKind::Untap);
     }
 
     fn finish_turn(turn: &mut TurnState) {

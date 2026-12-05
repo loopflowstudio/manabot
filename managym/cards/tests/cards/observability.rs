@@ -81,8 +81,8 @@ use managym::{
             DelayedFrequency, Effect, EffectValue, Except, KeywordAction, LinkedChooser,
             LinkedExile, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity,
             PlayerSelector, Scope, SpellTargetFilter, SpellTargetQuantifier, TargetRelation,
-            TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
-            Whose,
+            TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount,
+            TurnOccurrence, TurnStep, Whose,
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, AdditionalTriggers,
@@ -727,7 +727,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 14] {
 }
 
 /// Turn-scoped state. Per-player turn history reaches each player's row.
-fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 51] {
+fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 54] {
     let TurnState {
         player_controls: _,
         active_player: _,
@@ -747,6 +747,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 51] {
         beginning: _,
         resume_with: _,
         additional_combats: _,
+        additional_end_steps: _,
         combat_attackers: _,
         day_night: _,
         current_phase: _,
@@ -793,6 +794,8 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 51] {
         combat_damage_taken: _,
         equip_abilities_activated: _,
         max_attack_batch_power: _,
+        combat_phases: _,
+        end_steps: _,
         life_lost: _,
     } = history[0];
     [
@@ -819,6 +822,8 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 51] {
         ("history.exhaust_abilities_activated", Seen::Via("player turn state")),
         ("history.equip_abilities_activated", Seen::Via("player turn state")),
         ("history.max_attack_batch_power", Seen::Via("player turn state")),
+        ("history.combat_phases", Seen::Via("player turn state")),
+        ("history.end_steps", Seen::Via("player turn state")),
         ("casts.previous.casts", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.active_player", Seen::Via("TurnData.last_turn_player_id")),
         (
@@ -838,6 +843,13 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 51] {
             Seen::Player(
                 player::ADDITIONAL_COMBATS,
                 player::ADDITIONAL_COMBATS + 1,
+            ),
+        ),
+        (
+            "additional_end_steps",
+            Seen::Player(
+                player::ADDITIONAL_END_STEPS,
+                player::ADDITIONAL_END_STEPS + 1,
             ),
         ),
         (
@@ -964,6 +976,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::LoseGame => "Effect::LoseGame",
         Effect::EndTheTurn => "Effect::EndTheTurn",
         Effect::AdditionalCombatPhase { .. } => "Effect::AdditionalCombatPhase",
+        Effect::AdditionalEndStep => "Effect::AdditionalEndStep",
         Effect::EachPlayerChooses { .. } => "Effect::EachPlayerChooses",
         Effect::NameAndExileFromTargetPlayer { .. } => "Effect::NameAndExileFromTargetPlayer",
         Effect::ExileNamed { .. } => "Effect::ExileNamed",
@@ -1067,7 +1080,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 106;
+const EFFECT_VARIANTS: usize = 107;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1452,6 +1465,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::AdditionalCombatPhase {
             attackers: Some(CardPredicate::creature()),
         },
+        Effect::AdditionalEndStep,
         Effect::NameAndExileFromTargetPlayer {
             count: Some(4),
             artifact_only: false,
@@ -1841,6 +1855,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::HasEnduringStory => "Condition::HasEnduringStory",
         Condition::DayNight(_) => "Condition::DayNight",
         Condition::DuringCombat => "Condition::DuringCombat",
+        Condition::FirstOfTurn(_) => "Condition::FirstOfTurn",
         Condition::Always => "Condition::Always",
         Condition::AnyGraveyardAtLeast { .. } => "Condition::AnyGraveyardAtLeast",
         Condition::ControlsDistinctNamesAtLeast { .. } => "Condition::ControlsDistinctNamesAtLeast",
@@ -1889,6 +1904,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::HasEnduringStory,
         Condition::DayNight(DayNight::Day),
         Condition::DuringCombat,
+        Condition::FirstOfTurn(TurnOccurrence::EndStep),
         Condition::Always,
         Condition::AnyGraveyardAtLeast { count: 20 },
         Condition::ControlsDistinctNamesAtLeast {
@@ -3468,6 +3484,7 @@ fn turn_history_moves_each_players_named_column() {
             "additional_combats" => turn
                 .additional_combats
                 .push(managym::flow::turn::AdditionalCombat { attackers: None }),
+            "additional_end_steps" => turn.additional_end_steps = 1,
             other => panic!("no directed mutation for {other}"),
         }
         let (_, after) = observe(&game, 0);
@@ -4140,6 +4157,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         spells_cast_last_turn => [column(PlayerTurnState, turn_state::SPELLS_CAST_LAST_TURN)],
         extra_turns => [column(Player, player::EXTRA_TURNS)],
         additional_combats => [column(Player, player::ADDITIONAL_COMBATS)],
+        additional_end_steps => [column(Player, player::ADDITIONAL_END_STEPS)],
     }));
     fields.extend(encoding!(PlayerTurnHistory {
         attacked => [column(Player, player::ATTACKED)],
@@ -4167,6 +4185,8 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         combat_damage_taken => [column(PlayerTurnState, turn_state::COMBAT_DAMAGE_TAKEN)],
         equip_abilities_activated => [column(PlayerTurnState, turn_state::EQUIP_ABILITIES_ACTIVATED)],
         max_attack_batch_power => [column(PlayerTurnState, turn_state::MAX_ATTACK_BATCH_POWER)],
+        combat_phases => [column(PlayerTurnState, turn_state::COMBAT_PHASES)],
+        end_steps => [column(PlayerTurnState, turn_state::END_STEPS)],
 
         life_lost => [column(PlayerTurnState, turn_state::LIFE_LOST)],
     }));

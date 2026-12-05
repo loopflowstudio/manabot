@@ -649,6 +649,10 @@ pub enum Condition {
     },
     YourTurn,
     DuringCombat,
+    /// "If it's the first combat phase / end step of the turn": the
+    /// occurrence is under way and none like it began earlier this turn.
+    /// Skipped phases and steps never began (CR 500.11).
+    FirstOfTurn(TurnOccurrence),
     Always,
     /// "if a graveyard has `count` or more cards in it": any player's
     /// graveyard (Visions of Beyond).
@@ -1048,6 +1052,7 @@ impl Condition {
             | Self::Always
             | Self::DayNight(_)
             | Self::DuringCombat
+            | Self::FirstOfTurn(_)
             | Self::AnyGraveyardAtLeast { .. }
             | Self::UnspentManaAtLeast { .. }
             | Self::DealtNoncombatDamage { .. }
@@ -1211,6 +1216,13 @@ pub enum TurnCount {
     /// dealt while their life total can't change counts (CR 119.7);
     /// prevented damage and life loss without damage do not.
     DamageTaken,
+}
+
+/// A phase or step that can occur more than once in a turn (CR 500.8).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum TurnOccurrence {
+    CombatPhase,
+    EndStep,
 }
 
 /// The turn whose completed events a condition reads.
@@ -2769,6 +2781,8 @@ pub enum Effect {
         #[serde(skip_serializing_if = "Option::is_none")]
         attackers: Option<CardPredicate>,
     },
+    /// "There is an additional end step after this step" (CR 500.8, 513.1).
+    AdditionalEndStep,
     /// Ask all players in APNAP order, then run the program for those accepting.
     EachPlayerMay {
         effects: Vec<Effect>,
@@ -4507,6 +4521,7 @@ impl Effect {
             | Effect::EndTheTurn
             | Effect::ControlPlayer { .. }
             | Effect::AdditionalCombatPhase { .. }
+            | Effect::AdditionalEndStep
             | Effect::MayExileTriggeringWithSource
             | Effect::ChooseExiledWithSource { .. }
             | Effect::HaveAbilitiesOf { .. }

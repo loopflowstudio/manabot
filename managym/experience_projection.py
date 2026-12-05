@@ -270,6 +270,8 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "combat_damage_taken": history.combat_damage_taken,
         "equip_abilities_activated": history.equip_abilities_activated,
         "max_attack_batch_power": history.max_attack_batch_power,
+        "combat_phases": history.combat_phases,
+        "end_steps": history.end_steps,
         "life_lost": history.life_lost,
     }
     return {key: value for key, value in values.items() if value}
@@ -456,6 +458,11 @@ def _serialize_player(
         **(
             {"additional_combats": player.additional_combats}
             if player.additional_combats
+            else {}
+        ),
+        **(
+            {"additional_end_steps": player.additional_end_steps}
+            if player.additional_end_steps
             else {}
         ),
         **(

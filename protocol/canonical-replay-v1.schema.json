@@ -1759,6 +1759,12 @@
           "format": "uint32",
           "minimum": 0
         },
+        "additional_end_steps": {
+          "description": "Additional end steps still to come this turn.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "battlefield": {
           "type": "array",
           "items": {
@@ -2309,7 +2315,19 @@
           "format": "uint32",
           "minimum": 0
         },
+        "combat_phases": {
+          "description": "Combat phases begun during this player's turn (CR 500.8, 500.11):\na skipped phase never begins.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "creatures_died": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "end_steps": {
+          "description": "End steps begun during this player's turn (CR 500.8, 513.1).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
@@ -3632,6 +3650,12 @@
           "items": {
             "$ref": "#/$defs/CombatView"
           }
+        },
+        "additional_end_steps": {
+          "description": "Additional end steps to follow the current one (CR 500.8).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
         },
         "current_combat": {
           "anyOf": [

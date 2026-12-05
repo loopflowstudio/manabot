@@ -5,7 +5,7 @@ use managym_state::{
     ability::{
         Ability, Actor, Condition, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
         EffectValue, Except, ObjectSelector, PaymentCost, Per, PlayerSelector, Scope,
-        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnOccurrence, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
@@ -29,7 +29,75 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         vanille(),
         sazh_s_chocobo(),
         vivi_ornitier(),
+        yshtola_rhul(),
+        genji_glove(),
     ]
+}
+
+fn yshtola_rhul() -> CardDefinition {
+    let text_box = "At the beginning of your end step, exile target creature you control, then return it to the battlefield under its owner's control. Then if it's the first end step of the turn, there is an additional end step after this step.";
+    CardDefinition {
+        key: "fin.yshtola_rhul",
+        scryfall_id: "aef218fa-13a4-4653-95d6-6b3ef1b33a92",
+        printed: PrintedCharacteristics {
+            name: "Y'shtola Rhul".into(),
+            mana_cost: Some(ManaCost::parse("{4}{U}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Cat".into(), "Druid".into()],
+            power: Some(3),
+            toughness: Some(5),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                intervening_if: None,
+                effects: vec![
+                    Effect::exile(ObjectSelector::Target(TargetSpec::creature_you_control())),
+                    Effect::return_to_owner(ObjectSelector::Moved, false, None),
+                    Effect::If {
+                        condition: Condition::FirstOfTurn(TurnOccurrence::EndStep),
+                        then: vec![Effect::AdditionalEndStep],
+                        otherwise: Vec::new(),
+                    },
+                ],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn genji_glove() -> CardDefinition {
+    let text_box = "Equipped creature has double strike.\nWhenever equipped creature attacks, if it's the first combat phase of the turn, untap it. After this phase, there is an additional combat phase.\nEquip {3}";
+    CardDefinition {
+        key: "fin.genji_glove",
+        scryfall_id: "f724dde1-84b0-4e3b-a9b8-44cd22bb9f79",
+        printed: PrintedCharacteristics {
+            name: "Genji Glove".into(),
+            mana_cost: Some(ManaCost::parse("{5}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Equipment".into()],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![Modification::AddKeywords(Keywords::of(&[
+                    Keyword::DoubleStrike,
+                ]))],
+            )],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::Attached, Per::Object),
+                intervening_if: Some(Condition::FirstOfTurn(TurnOccurrence::CombatPhase)),
+                effects: vec![
+                    Effect::untap(ObjectSelector::Triggering),
+                    Effect::AdditionalCombatPhase { attackers: None },
+                ],
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{3}"))],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn vivi_ornitier() -> CardDefinition {

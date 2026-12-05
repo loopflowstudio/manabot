@@ -976,6 +976,8 @@ pub struct PyPlayer {
     #[pyo3(get, set)]
     pub additional_combats: u32,
     #[pyo3(get, set)]
+    pub additional_end_steps: u32,
+    #[pyo3(get, set)]
     pub no_maximum_hand_size: bool,
     #[pyo3(get, set)]
     pub enduring_story: bool,
@@ -1239,6 +1241,7 @@ impl From<PlayerData> for PyPlayer {
             spells_cast_last_turn: value.spells_cast_last_turn,
             extra_turns: value.extra_turns,
             additional_combats: value.additional_combats,
+            additional_end_steps: value.additional_end_steps,
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
             enduring_story: value.enduring_story,
@@ -1287,6 +1290,7 @@ impl From<PyPlayer> for PlayerData {
             spells_cast_last_turn: value.spells_cast_last_turn,
             extra_turns: value.extra_turns,
             additional_combats: value.additional_combats,
+            additional_end_steps: value.additional_end_steps,
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
             enduring_story: value.enduring_story,

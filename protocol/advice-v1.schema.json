@@ -3305,6 +3305,13 @@
           "title": "Additional Combats",
           "type": "integer"
         },
+        "additional_end_steps": {
+          "default": 0,
+          "maximum": 4294967295,
+          "minimum": 0,
+          "title": "Additional End Steps",
+          "type": "integer"
+        },
         "battlefield": {
           "items": {
             "$ref": "#/$defs/LegacyPermanentView"
@@ -4335,11 +4342,25 @@
           "title": "Combat Damage Taken",
           "type": "integer"
         },
+        "combat_phases": {
+          "default": 0,
+          "maximum": 4294967295,
+          "minimum": 0,
+          "title": "Combat Phases",
+          "type": "integer"
+        },
         "creatures_died": {
           "default": 0,
           "maximum": 4294967295,
           "minimum": 0,
           "title": "Creatures Died",
+          "type": "integer"
+        },
+        "end_steps": {
+          "default": 0,
+          "maximum": 4294967295,
+          "minimum": 0,
+          "title": "End Steps",
           "type": "integer"
         },
         "equip_abilities_activated": {
@@ -4789,6 +4810,13 @@
           },
           "title": "Additional Combats",
           "type": "array"
+        },
+        "additional_end_steps": {
+          "default": 0,
+          "maximum": 4294967295,
+          "minimum": 0,
+          "title": "Additional End Steps",
+          "type": "integer"
         },
         "current_combat": {
           "anyOf": [

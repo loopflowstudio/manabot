@@ -5972,6 +5972,18 @@
     "oracle_text": "Reveal the top X cards of your library. You may put any number of permanent cards with mana value X or less from among them onto the battlefield. Then put all cards revealed this way that weren't put onto the battlefield into your graveyard.",
     "type_line": "Sorcery"
   },
+  "Genji Glove": {
+    "colors": [],
+    "keywords": [
+      "Equip"
+    ],
+    "mana_cost": "{5}",
+    "name": "Genji Glove",
+    "oracle_text": "Equipped creature has double strike.\nWhenever equipped creature attacks, if it's the first combat phase of the turn, untap it. After this phase, there is an additional combat phase.\nEquip {3}",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
+  },
   "Geyser Leaper": {
     "colors": [
       "U"
@@ -15831,6 +15843,18 @@
     "power": null,
     "toughness": null,
     "type_line": "Instant"
+  },
+  "Y'shtola Rhul": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{U}{U}",
+    "name": "Y'shtola Rhul",
+    "oracle_text": "At the beginning of your end step, exile target creature you control, then return it to the battlefield under its owner's control. Then if it's the first end step of the turn, there is an additional end step after this step.",
+    "power": "3",
+    "toughness": "5",
+    "type_line": "Legendary Creature — Cat Druid"
   },
   "Yip Yip!": {
     "colors": [

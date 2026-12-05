@@ -5,8 +5,8 @@ use crate::support::{
         move_to_hand, pin_top, plant_in_graveyard, set_counters, Scenario,
     },
     inspect::{
-        can_cast, counters_of, library, library_top, mode_labels, now, offered_cards, permanent,
-        permanent_of, top_spell, zone_of,
+        can_cast, card_of, counters_of, keywords, library, library_top, mode_labels, now,
+        offered_cards, permanent, permanent_of, top_spell, zone_of,
     },
     play::{
         activate, attack_with, attack_with_group, cast, cast_card, choose_mode, command,
@@ -25,7 +25,7 @@ use managym::{
     flow::{event::GameEvent, turn::StepKind},
     state::{
         card::Keyword,
-        game_object::{CardId, ObjectId, PermanentId, PlayerId},
+        game_object::{CardId, ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, Mana},
         permanent::CounterKind,
         player::ManaFloats,
@@ -219,7 +219,6 @@ fn esper_origins_reveals_a_sorcery_and_stays_exiled_on_an_ordinary_return() {
 
 #[test]
 fn cecil_transforms_in_place_under_a_pending_bolt_and_protects_other_attackers() {
-    use managym::state::game_object::Target;
     let mut s = five_color_setup(&[
         "Cecil, Dark Knight",
         "Trusty Boomerang",
@@ -1171,4 +1170,112 @@ fn vivi_ornitier_mana_ability_is_unavailable_on_the_opponents_turn() {
     s.pass_priority();
     assert_eq!(s.action_space().player, Some(PlayerId(0)));
     assert!(!offers_ability(&mut s, vivi, 0));
+}
+
+fn end_steps(s: &Scenario) -> (u32, u32) {
+    let turn = &s.game().state.turn;
+    (
+        turn.history[turn.active_player.0].end_steps,
+        turn.additional_end_steps,
+    )
+}
+
+/// Y'shtola blinks on the first end step and adds exactly one more; the
+/// second end step blinks again without adding a third.
+#[test]
+fn yshtola_rhul_blinks_and_adds_one_additional_end_step() {
+    let mut s = five_color_setup(&["Y'shtola Rhul", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Y'shtola Rhul");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let first = now(&s, card);
+    assert_ne!(first, card, "the Ogre returned as a new object");
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Battlefield));
+    assert_eq!(end_steps(&s), (1, 1));
+    assert_eq!(
+        s.game().state.turn.public_schedule().additional_end_steps,
+        1
+    );
+    let obs = Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(obs.agent.additional_end_steps, 1);
+    assert_eq!(obs.agent.turn_history.end_steps, 1);
+
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.current_step(), StepKind::End);
+    assert_eq!(s.active_player(), 0);
+    assert_eq!(end_steps(&s), (2, 0));
+    assert!(s.choose_target(Target::Permanent(permanent_of(&s, card).unwrap())));
+    settle(&mut s);
+    assert_ne!(now(&s, card), first, "blinked again");
+    assert_eq!(end_steps(&s), (2, 0), "only the first end step adds one");
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.current_step(), StepKind::Upkeep);
+    assert_eq!(s.active_player(), 1);
+}
+
+/// With its only target gone, the trigger does nothing at all: no blink and
+/// no additional end step (CR 608.2b).
+#[test]
+fn yshtola_rhul_adds_no_end_step_when_its_target_is_gone() {
+    let mut s = five_color_setup(&["Y'shtola Rhul", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Y'shtola Rhul");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    s.advance_to_active_step(0, StepKind::End);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
+    assert_eq!(end_steps(&s), (1, 0));
+}
+
+/// Genji Glove gives double strike; attacking in the first combat untaps the
+/// creature and adds a combat phase, and the second combat adds none.
+#[test]
+fn genji_glove_untaps_and_adds_one_combat_only_in_the_first_combat() {
+    let mut s = five_color_setup(&["Genji Glove", "Gray Ogre"]);
+    let glove = s.force_permanent_on_battlefield(0, "Genji Glove");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    activate(&mut s, glove, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(keywords(&s, ogre).has(Keyword::DoubleStrike));
+
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    settle(&mut s);
+    assert!(
+        !permanent(&s, ogre).tapped,
+        "the attack trigger untapped it"
+    );
+    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    assert_eq!(s.life(1), 16, "first-strike and regular damage");
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(
+        s.current_step(),
+        StepKind::BeginningOfCombat,
+        "the additional combat follows directly, with no main phase"
+    );
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let turn = &s.game().state.turn;
+    assert_eq!(turn.history[0].combat_phases, 2);
+    attack_with(&mut s, ogre);
+    settle(&mut s);
+    assert!(
+        permanent(&s, ogre).tapped,
+        "no trigger in the second combat"
+    );
+    assert!(s.game().state.turn.additional_combats.is_empty());
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.life(1), 12);
 }

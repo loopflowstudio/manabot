@@ -243,6 +243,8 @@ export interface PlayerTurnHistory {
   combat_damage_taken?: number;
   equip_abilities_activated?: number;
   max_attack_batch_power?: number;
+  combat_phases?: number;
+  end_steps?: number;
 }
 
 export type ManaExpiry = 'step' | 'end_of_combat' | 'end_of_turn';
@@ -293,6 +295,8 @@ export interface PlayerState {
   extra_turns?: number;
   /** Additional combat phases still to come this turn. */
   additional_combats?: number;
+  /** Additional end steps still to come this turn. */
+  additional_end_steps?: number;
   /** Continuous effects on this player, in timestamp order. */
   effects?: ContinuousEffect[];
   hand: CardState[];
@@ -407,6 +411,7 @@ export interface ScheduleView {
   resume_with?: number;
   current_combat?: CombatView;
   additional_combats: CombatView[];
+  additional_end_steps?: number;
 }
 
 export interface Observation {

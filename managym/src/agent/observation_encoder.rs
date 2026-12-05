@@ -616,6 +616,8 @@ fn turn_state_row(player: &PlayerData, turn: &TurnData) -> [Cell; TURN_STATE_DIM
     row[turn_state::EQUIP_ABILITIES_ACTIVATED] =
         Integer(i64::from(history.equip_abilities_activated));
     row[turn_state::MAX_ATTACK_BATCH_POWER] = Integer(i64::from(history.max_attack_batch_power));
+    row[turn_state::COMBAT_PHASES] = Integer(i64::from(history.combat_phases));
+    row[turn_state::END_STEPS] = Integer(i64::from(history.end_steps));
     row[turn_state::NONCOMBAT_DAMAGE_TAKEN_LAST_TURN] =
         Integer(i64::from(player.noncombat_damage_taken_last_turn));
     row[turn_state::LIFE_LOST] = Scalar(player.turn_history.life_lost as f32 / 20.0);
@@ -754,6 +756,7 @@ fn encode_player_features(player: &PlayerData, turn: &TurnData, out: &mut [Cell]
     }
     out[player::EXTRA_TURNS] = Integer(player.extra_turns as i64);
     out[player::ADDITIONAL_COMBATS] = Integer(player.additional_combats as i64);
+    out[player::ADDITIONAL_END_STEPS] = Integer(i64::from(player.additional_end_steps));
 }
 
 /// Facts every card row of one observation reads.
@@ -1786,6 +1789,7 @@ mod tests {
                 spells_cast_last_turn: 0,
                 extra_turns: 0,
                 additional_combats: 0,
+                additional_end_steps: 0,
                 combat_mana: 0,
                 mana: [0; 6],
                 lesson_mana: [0; 6],
@@ -1830,6 +1834,7 @@ mod tests {
                 spells_cast_last_turn: 0,
                 extra_turns: 0,
                 additional_combats: 0,
+                additional_end_steps: 0,
                 combat_mana: 0,
                 mana: [0; 6],
                 lesson_mana: [0; 6],

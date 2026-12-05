@@ -399,6 +399,10 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(f"activated {count} equip abilit{'y' if count == 1 else 'ies'}")
     if power := history.max_attack_batch_power:
         parts.append(f"attacked with up to {power} total power at once")
+    if count := history.combat_phases:
+        parts.append(f"began {count} combat phase{'' if count == 1 else 's'}")
+    if count := history.end_steps:
+        parts.append(f"began {count} end step{'' if count == 1 else 's'}")
     if count := history.loyalty_abilities_activated:
         parts.append(f"activated {count} loyalty abilit{'y' if count == 1 else 'ies'}")
     if count := history.cards_discarded:
@@ -1076,6 +1080,11 @@ class _Renderer:
             if player.additional_combats:
                 lines.append(
                     f"Has {player.additional_combats} additional combat phase(s) "
+                    "still to come this turn."
+                )
+            if player.additional_end_steps:
+                lines.append(
+                    f"Has {player.additional_end_steps} additional end step(s) "
                     "still to come this turn."
                 )
             if state.shared_effects is None:

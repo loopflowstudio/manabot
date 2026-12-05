@@ -1123,6 +1123,8 @@ class Player:
     extra_turns: int
     # Additional combat phases still to come this turn (active player only).
     additional_combats: int
+    # Additional end steps still to come this turn (active player only).
+    additional_end_steps: int
     combat_mana: int
     mana: tuple[int, int, int, int, int, int]
     lesson_mana: tuple[int, int, int, int, int, int]
@@ -1163,6 +1165,8 @@ class PlayerTurnHistory:
     combat_damage_taken: int
     equip_abilities_activated: int
     max_attack_batch_power: int
+    combat_phases: int
+    end_steps: int
     life_lost: int
 
 class RestrictedMana:

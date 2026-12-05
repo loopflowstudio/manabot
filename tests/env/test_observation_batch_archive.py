@@ -45,7 +45,7 @@ def test_archive_roundtrip_preserves_live_rows_and_layout(
     batch: managym.ObservationBatch,
 ) -> None:
     fields = batch.layout.csr_fields["player_turn_state"]
-    assert fields[-1][:2] == ("max_attack_batch_power", "int32")
+    assert fields[-1][:2] == ("end_steps", "int32")
     dtype = np.dtype([(name, kind) for name, kind, _ in fields])
     values = batch.tables()["player_turn_state"][2]
     rows = np.frombuffer(values, dtype).reshape(-1, 2)
@@ -100,6 +100,13 @@ def test_format_one_archive_without_new_limits() -> None:
 
 # Each writer stored a prefix of today's packed row. Keep the suffixes in
 # wire order so the fixture also detects a reordered or renamed column.
+# Every writer below predates the turn occurrence columns, which follow
+# each listed suffix.
+OCCURRENCES = {
+    "agent_player": ("additional_end_steps",),
+    "opponent_player": ("additional_end_steps",),
+    "player_turn_state": ("combat_phases", "end_steps"),
+}
 TURN_BEFORE_EQUIP = ("equip_abilities_activated", "max_attack_batch_power")
 TURN_BEFORE_COMBAT_DAMAGE = ("combat_damage_taken", *TURN_BEFORE_EQUIP)
 TURN_BEFORE_COUNTERS = ("plus_one_counters_put_on_creatures", *TURN_BEFORE_COMBAT_DAMAGE)
@@ -136,6 +143,11 @@ FRA_TABLE_SUFFIXES = {
 @pytest.mark.parametrize(
     ("schema", "added_fields"),
     [
+        pytest.param(
+            "881f44c61f973f89aa400d3c4c2db8dfdfa15b742ddf53bb9f6caa7b2eccfee2",
+            {},
+            id="pre-turn-occurrences",
+        ),
         pytest.param(
             "f50b325cae172c6168bd78836b4bf17acbf407b2f4dd6104282ea459d48bf2e7",
             {
@@ -222,6 +234,10 @@ def test_archive_reads_historical_v11_rows(
     schema: str,
     added_fields: dict[str, tuple[str, ...]],
 ) -> None:
+    added_fields = {
+        key: (*added_fields.get(key, ()), *OCCURRENCES.get(key, ()))
+        for key in added_fields.keys() | OCCURRENCES.keys()
+    }
     header = json.loads(batch.to_bytes().split(b"\n", 1)[0])
     # Use the historical shape identity independently of the current encoder.
     header["schema"] = schema

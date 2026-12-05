@@ -264,6 +264,7 @@ columns! { player {
     76: IS_DAY => ("is_day", ValueLayout::FLAG),
     77: IS_NIGHT => ("is_night", ValueLayout::FLAG),
     78: ENDURING_STORY => ("enduring_story", ValueLayout::FLAG),
+    79: ADDITIONAL_END_STEPS => ("additional_end_steps", ValueLayout::COUNT),
 } }
 
 // One turn-state row per seat, viewer first.
@@ -299,6 +300,8 @@ columns! { turn_state {
     28: COMBAT_DAMAGE_TAKEN => ("combat_damage_taken", ValueLayout::COUNT),
     29: EQUIP_ABILITIES_ACTIVATED => ("equip_abilities_activated", ValueLayout::COUNT),
     30: MAX_ATTACK_BATCH_POWER => ("max_attack_batch_power", ValueLayout::COUNT),
+    31: COMBAT_PHASES => ("combat_phases", ValueLayout::COUNT),
+    32: END_STEPS => ("end_steps", ValueLayout::COUNT),
 } }
 
 columns! { card {
