@@ -1,220 +1,201 @@
-<h1>MTG-706 concept review: HOB 2 as built</h1>
+<h1>MTG-746 concept review: the plan, before it is built</h1>
 
-<p><strong>Area taken.</strong> The whole branch against its base <code>cae2b0cf2</code>: the 41 Hobbit cards and
-the seven shared mechanisms under them (<code>M1</code>–<code>M7</code>), followed from the card author's
-definitions through <code>managym/state</code> rules types, the engine's event pipeline, triggers, layers,
-and the policy, LLM text and Academy surfaces. The use: a card author composes HOB-style cards from
-existing verbs, and self-play and Academy players play them, including with Bard, King of Dale doubling
-draws and tokens. <code>origin/main</code> is one commit ahead (<code>8936514ea</code>, a coverage-audit
-script), so nothing in this area has diverged.</p>
+<p><strong>Area taken.</strong> How the engine describes "what this object looks like to something copying
+it" (<code>ContentPack::object_row</code>, <code>CopiableValues</code>) and how that description reaches a
+policy as tokens (v11 <code>effect_execution::copiable_values</code>, Scene, the canonical state hash). The
+use: self-play on VOW and ZNR decks, where a double-faced card that is itself a copy (Mirrorhall Mimic,
+Glasspool Mimic) leaves the battlefield or is copied, and the next observation must encode without crashing
+a training run. The branch holds only the plan (<code>2071ec29c9</code>), so this reviews the plan and the
+code it will change.</p>
 
-<p><strong>Pass 8, at <code>cb46c17b5</code>.</strong> The work since pass 7 applied that pass's three
-fixes (<code>3d7f07f47</code>): one rules field removed, one effect-execution label added, one cap moved onto its owner.
-No new rules type, decision shape, Command or token kind arrived, so this pass checks the review targets and the
-one outward surface that moved (the <code>amassed</code> execution text).</p>
+<p><strong>Verdict.</strong> The plan's one-expression fix is the right one and makes the system smaller.
+The plan's test list is about four times larger than the defect needs, and one of its tests guards a
+property unrelated to the defect. No <code>## Review targets</code> section exists in the plan.</p>
 
-<p><strong>Verdict.</strong> The concepts line up. Every mechanic people know in this area (draw, amass,
-"when you do", "prevent all damage it would deal for as long as…", attach, equipped, a delayed trigger's count,
-a graveyard-departure trigger, a triggered divide) has one owner and one name in the code. The three review targets hold. Nothing
-is left for this Task. One older split stays a separate outcome: spells divide through two vocabularies (finding 4).</p>
+<h2>Do the concepts line up?</h2>
 
-<h2>Review targets</h2>
 <table>
-<thead><tr><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
+<thead><tr><th>What a player or card author knows</th><th>What the code has</th><th>Match</th><th>What is wrong</th></tr></thead>
 <tbody>
-<tr><td>No <code>BattlefieldFacts.equipped</code>; no snapshot attachment scan; <code>hob::dain_*</code> passes; the in-layer path is gone or its reason recorded</td>
+<tr>
+<td>A permanent's copiable values (CR 707.2)</td>
+<td><code>CopiableValues { definition_id, definition, faces, copy_overrides_faces, copy }</code></td>
 <td>yes</td>
-<td><code>grep -rn equipped managym/state/src managym/src/flow/identity.rs</code> finds only the predicate
-(<code>predicate.rs</code> 200, 420) and doc comments. <code>DerivedStatus::Departed</code> answers <code>false</code>.
-The plan (line 264) records why the in-layer view stays: the MTG-671 guard checks zone references for payment rather than layer read
-sets, so it would not catch a static that under-reads <code>equipped</code>. <code>--test hob</code>: 90 ok.</td></tr>
-<tr><td>The effect-execution view lists the Army under <code>amassed</code>, with a directed test, and the vocabulary/text tables cover it</td>
+<td></td>
+</tr>
+<tr>
+<td>A double-faced permanent's two physical faces and which is up (CR 712.8)</td>
+<td><code>TransformingFaces { front, back, back_up }</code>, each face a <code>(CardDefId, printed)</code></td>
 <td>yes</td>
-<td><code>effect_execution.rs</code> 1871 projects <code>amassed</code>, and <code>EXECUTION_TEXT</code> 135 adds the label.
-<code>hob::amass_shows_the_chosen_army_while_a_counter_replacement_is_pending</code> (Doubling Season + Caradora) passes.
-On a freshly rebuilt release extension, <code>test_pinned_pilot.py</code>, <code>test_record_coverage.py</code> and
-<code>test_effect_vocabulary.py</code> pass (39 ok). These were the checks the plan deferred to CI.</td></tr>
-<tr><td><code>trigger_requirements</code> takes its cap from <code>Game::effective_clause_max</code>; no second copy of the "each target gets at least one" rule</td>
+<td></td>
+</tr>
+<tr>
+<td>A copy effect on a double-faced card covers both faces: it looks like the copied thing whichever face is up</td>
+<td><code>Object::copy_overrides_faces()</code>, carried as <code>CopiableValues.copy_overrides_faces</code></td>
 <td>yes</td>
-<td><code>triggers.rs</code> 513 calls <code>effective_clause_max</code>. <code>trigger_division_total</code> remains,
-but only to supply the total to <code>begin_division</code> (line 564). The cap rule now has one owner. Note:
-the total itself is computed twice (inside <code>effective_clause_max</code> and in <code>trigger_division_total</code>)
-over the same <code>announcement_division_total</code>. Both are thin wrappers, so this is not a finding.</td></tr>
+<td></td>
+</tr>
+<tr>
+<td>"This front face has a back face" on a printed card</td>
+<td><code>ObjectDefinition.back_face: Option&lt;String&gt;</code> on a catalog row: "the next row is my back"</td>
+<td>yes</td>
+<td></td>
+</tr>
+<tr>
+<td>Nothing a player sees</td>
+<td>The same <code>back_face</code> string on a <em>runtime</em> row built by <code>object_row</code></td>
+<td><strong>no</strong></td>
+<td>One name, two ideas. On a runtime row it is derived from <code>faces</code> and
+<code>copy_overrides_faces</code>, which sit beside it. Since <code>c3205c05c9</code> it also means "my own
+copied name" when the copy covers both faces, which no reader understands: the token writer looks the
+string up as a card and either emits an unregistered reference or fails.</td>
+</tr>
+<tr>
+<td>"Is this copy just card X with these exceptions?"</td>
+<td><code>catalog_copiable_row</code> compares the runtime row to a catalog row, <code>back_face</code> string included</td>
+<td>yes, once fixed</td>
+<td>Today the overloaded string makes a Mimic copying any single-faced card fail the match and fall to a full inline dump.</td>
+</tr>
 </tbody>
 </table>
 
-<h2>Domain concepts and code concepts</h2>
+<h2>The biggest mismatch</h2>
 
-<table>
-<thead><tr><th>What a person knows</th><th>Code concept</th><th>Lines up</th><th>Where it doesn't</th></tr></thead>
-<tbody>
-<tr><td>Drawing cards, one at a time; a draw can be replaced (CR 121.2, 614)</td>
-<td><code>ProposedEvent::Draw</code> through the same <code>EventBatch</code> as every other event;
-<code>EventBinding::Draw { owed, start }</code> chains the rest; <code>PendingEvent.instead</code> holds the
-replacement's instructions</td><td>yes</td>
-<td>The separate draw path and its first-match shortcut are deleted. Bard and Eruth now get a real CR 616.1 order.</td></tr>
-<tr><td>"Except the first card you draw in each of your draw steps"</td>
-<td><code>DrawInstead.except_first_in_draw_step</code> + <code>TurnState.active_drew_this_step</code></td><td>yes</td>
-<td>Note: <code>ProposedEvent::Draw.draw_step</code> means "the turn-based draw" (presentation only), while
-the Bard check reads the step kind. They are two different facts with similar names. That is correct but easy to misread.</td></tr>
-<tr><td>Draws a replacement makes can't be replaced by it again (CR 614.5)</td>
-<td><code>EffectFrame.draw_applied</code>, inherited by child frames</td><td>yes</td><td></td></tr>
-<tr><td>Amass [subtype] N; "the Army you amassed"</td>
-<td><code>Effect::Amass</code>, <code>ObjectSelector::Amassed</code>, <code>EffectFrame.amassed</code>,
-<code>EventBinding::Amass</code>; the Army is an ordinary <code>ChooseObject</code></td>
-<td>yes</td>
-<td>The policy's effect-execution view names the Army under <code>amassed</code>. Fixed in pass 7 (finding 2).</td></tr>
-<tr><td>Recruit</td><td><code>recruit()</code> catalog helper over draw, discard, <code>CardsThisWayMatch</code></td><td>yes</td>
-<td>No card refers to recruiting as an event, so no keyword action is needed.</td></tr>
-<tr><td>"Exile it instead. When you do, …" (Head of the Hunt)</td>
-<td><code>ExileIfWouldDie.then</code> → <code>PendingEvent.reflexive</code> → the same
-<code>enqueue_inline_trigger</code> as <code>Effect::WhenYouDo</code></td><td>yes</td>
-<td>One reflexive execution path for both the resolution and replacement forms.</td></tr>
-<tr><td>"Prevent all damage it would deal for as long as this Saga remains"</td>
-<td><code>Modification::PreventDamageDealtBy</code> raised as a <code>ModifyDamage { PreventAll }</code> candidate;
-<code>EffectDuration::WhileSourceOnBattlefield</code></td><td>yes</td>
-<td>Reuses the damage-replacement pipeline, so CR 615.12 and ordering come for free.</td></tr>
-<tr><td>Attach A to B</td><td><code>Effect::Attach { attachment, what }</code>, one <code>attach_permanent_to</code></td><td>yes</td>
-<td>One verb for Equipment, Auras, Dáin's Axe and Goblin Plate Mail.</td></tr>
-<tr><td>"Equipped creature"</td>
-<td><code>CardPredicate.equipped</code> with three paths: live, in-layer
-(<code>CharacteristicView.equipped</code>) and departed (<code>BattlefieldFacts.equipped</code>)</td>
-<td>yes</td>
-<td>Two paths are left: live (Dáin) and in-layer, which is kept as a guard for a future static. The departed fact and its
-per-snapshot scan are gone (finding 1).</td></tr>
-<tr><td>A delayed trigger's count fixed now (the Eagles' Birds)</td>
-<td><code>CreateDelayedTrigger.x</code> → <code>DelayedTrigger.x</code> → <code>PendingTrigger.x</code></td><td>yes</td>
-<td>Same shape as <code>WhenYouDo.x</code>.</td></tr>
-<tr><td>"Gandalf's owner"</td><td><code>PlayerSelector::SourceOwner</code>, sharing <code>object_owner</code> with library placement</td><td>yes</td><td></td></tr>
-<tr><td>"Whenever a creature card leaves your graveyard"</td>
-<td><code>TriggerCondition::LeavesGraveyard { whose, predicate, per }</code></td><td>yes</td>
-<td>It replaced a single-card condition and has the same shape as <code>Attacks</code>/<code>EntersTheBattlefield</code>.</td></tr>
-<tr><td>Dividing damage among targets as a trigger goes on the stack (CR 603.3d)</td>
-<td><code>TargetRequirement.division</code> → <code>DivisionParent::Trigger</code> →
-<code>TriggeredAbilityOnStack.target_divisions</code></td><td><strong>partly</strong></td>
-<td>Triggers now cap through <code>effective_clause_max</code> (finding 3, fixed). Spells still keep a second, older
-dividing vocabulary (finding 4, separate outcome).</td></tr>
-</tbody>
-</table>
+<p>A catalog link is being used as a runtime fact. <code>back_face</code> was written for catalog rows, where
+the string always names the next row. <code>object_row</code> reuses the row type for live objects and fills
+the field from the object's physical faces:</p>
 
-<h2>Biggest mismatch (pass 7, now resolved): "equipped" was modelled for cards that don't exist</h2>
+<lf-file path="managym/src/cards/content_pack.rs" lines="647-669"></lf-file>
 
-<p>Kept for the record. The departed field and its scan were cut. The in-layer path stays for the reason given under the review targets. The excerpts below show the code as it stands now.</p>
+<p>The reader that matters treats the field as a card name and nothing else:</p>
 
-<p><code>CardPredicate.equipped</code> has one reader, Dáin Ironfoot's attack trigger:
-"each equipped attacking creature gains double strike until end of turn". The trigger selects creatures
-on the battlefield as it resolves, so only the live path runs. The branch also added an in-layer path
-for a static ability that reads "equipped" (none exists) and a last-known-information
-fact for a departed object that reads it (none exists). The departed fact is not free. It is computed in
-<code>snapshot_current_permanent</code>, which runs on every zone move out of the battlefield, every trigger
-snapshot, search-state capture and observation projection. <code>attachments(host)</code> scans every permanent
-slot, then reads a layered view of each attachment.</p>
+<lf-file path="managym/src/cards/tokens.rs" lines="299-302"></lf-file>
 
-<lf-diff path="managym/src/flow/layers.rs" lines="4079-4085">
-  <lf-note line="4083">As built now: entering and departed objects answer <code>false</code>, and no snapshot scans attachments.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/layers.rs" lines="3176-3190">
-  <lf-note line="3180">Kept: the in-layer path runs only when a predicate reads <code>equipped</code>, and no catalog guard would catch its absence.</lf-note>
-</lf-diff>
+<p>So the branch at line 662 hands the writer the copied creature's name. A registered single-faced card
+gives a reference outside the policy vocabulary (v11 <code>prepare</code> raises, debug builds panic). A
+token, a face-down manifest (<code>""</code>) or a renamed creature gives no row at all and panics in
+release.</p>
 
 <lf-component name="before-after">
-  <div slot="before">
-    <p><strong>At pass 7:</strong> three representations of one fact.</p>
-    <ul>
-      <li>live: <code>Game::permanent_equipped</code> (used by Dáin)</li>
-      <li>in-layer: <code>CharacteristicView.equipped</code> + <code>ReadSet</code> <code>SUBTYPES</code> bit</li>
-      <li>departed: <code>BattlefieldFacts.equipped</code>, set on every snapshot</li>
-    </ul>
-  </div>
-  <div slot="after">
-    <p><strong>As built after pass 7:</strong> two representations, each with a reason.</p>
-    <ul>
-      <li>live: <code>Game::permanent_equipped</code>, matched through <code>DerivedStatus::Live</code> (Dáin)</li>
-      <li>in-layer: <code>CharacteristicView.equipped</code>, kept because no guard would catch a static that reads <code>equipped</code> without it</li>
-      <li><code>DerivedStatus::Departed</code> answers <code>false</code>, and <code>BattlefieldFacts.equipped</code> is gone</li>
-    </ul>
-  </div>
+<slot name="before">
+<p><strong>Today.</strong> Mirrorhall Mimic enters as a copy of Stitched Assistant, front face up.</p>
+<pre>object_row.back_face  = Some("Stitched Assistant")
+catalog_copiable_row  = None        (None != Some(..))
+tokens                = full inline definition
+                        + DefinitionRef(Stitched Assistant)   &lt;- not in vocabulary
+copy overrides faces  = true</pre>
+</slot>
+<slot name="after">
+<p><strong>Proposed (the plan's fix).</strong> A copy that covers both faces has no other face to name.</p>
+<pre>object_row.back_face  = None
+catalog_copiable_row  = Some(Stitched Assistant)
+tokens                = "copy definition" -> Stitched Assistant
+                        + "copy overrides faces": true
+                        + "copy exceptions": [Spirit]</pre>
+<pre>back_face: (!card.copy_overrides_faces())
+    .then(|| self.transforming_faces(card))
+    .flatten()
+    .filter(|faces| !faces.back_up)
+    .map(|faces| faces.back.1.name.clone()),</pre>
+</slot>
 </lf-component>
 
-<p>What was passed over: keeping the in-layer path as a guard. It is cheap, since it runs only when a
-predicate reads <code>equipped</code>. But it has no test that a static depends on it, and the
-<code>ReadSet</code> bit only matters for a static that doesn't exist. Before cutting it, check
-whether the static-classification catalog guard from MTG-671 would refuse a future
-<code>equipped</code> static whose read set is incomplete. If it would, cutting is safe. If not, keep the in-layer path and cut
-only the departed field. The departed field is the part with a real cost.</p>
+<p>I walked the fix through the cases the plan lists against the code as it stands:</p>
+
+<ul>
+<li><strong>Mimic copies a single-faced card or a token.</strong> The row matches the copied thing's catalog
+row; the policy gets a reference, the flag and the exceptions. Less output than today.</li>
+<li><strong>Mimic copies a back face</strong> (Cecil, Redeemed Paladin). <code>values.faces</code> is the
+Mimic's own, so the "single-faced copy of a back face" guard does not reject it and the back-face row
+matches. Correct.</li>
+<li><strong>Mimic copies a front face</strong> (Cecil, Dark Knight). The catalog row has a back and the copy
+does not, so no match and an inline dump with no <code>back_face</code>. This is what a plain Clone of Cecil
+already gets.</li>
+<li><strong>Back face up, or face down.</strong> Already <code>None</code> today; unchanged.</li>
+<li><strong>A transforming card or token that is not an overriding copy.</strong> Unchanged; the name is
+always <code>faces.back.1.name</code>, a catalog back-face row.</li>
+<li><strong>State hash.</strong> Only non-card objects hash this row. A token whose copy covers two faces is
+still told apart from a plain token copy by <code>backing_definition_id</code>.</li>
+</ul>
+
+<p>What was passed over, and why. Registering every card as a definition reference still fails for tokens,
+manifests and renamed creatures, and breaks existing checkpoints. Making the writer tolerate unknown names
+hides the next producer bug. Removing <code>back_face</code> from runtime rows altogether (serialize from
+<code>faces.back.0</code>, the id already in hand) is the cleaner end state, since the field would stop
+round-tripping id → name → id, but it changes the serialized row and the token stream for every transforming
+token and so the engine-budget digests. That is a separate outcome with no present failure behind it.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Cut the unread equipped paths (BattlefieldFacts.equipped, departed and in-layer views)" recommendation="Done: departed field cut, in-layer kept">
-  <p><strong>This work.</strong> <code>managym/state/src/game_object.rs</code> <code>BattlefieldFacts.equipped</code>,
-  <code>managym/src/flow/identity.rs</code> line 214, <code>managym/src/flow/layers.rs</code>
-  <code>CharacteristicView.equipped</code> / <code>DerivedStatus::equipped</code> departed arm / the
-  <code>ReadSet</code> <code>SUBTYPES</code> addition. Narrow reproduction: <code>grep -rn "equipped: true" managym/cards/src</code>
-  returns only Dáin's trigger, which resolves against live permanents. Keep
-  <code>hob::dain_*</code> as the evidence. It must still pass, including the Aura-only attacker that stays without double strike.
-  <code>BattlefieldFacts.equipped</code> is <code>skip_serializing_if</code> false, so no recorded LKI carries it.</p>
+<lf-component name="decision" id="f1" title="1. Build the plan's fix as written" recommendation="Fix here">
+<p>Delete the <code>card.name.clone()</code> branch. After it, the runtime <code>back_face</code> can only
+be a catalog back-face name, by construction of <code>catalog_faces</code>. Update the doc comment on
+<code>object_row</code> to say "on a transforming object's front face, unless a copy covers both faces".
+This work.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Show the amassed Army in the policy's frame view" recommendation="Done">
-  <p><strong>This work.</strong> <code>managym/src/agent/effect_execution.rs</code> near line 1869 lists
-  <code>this way</code>, <code>damaged</code> and <code>created</code>, but not <code>EffectFrame.amassed</code>
-  (<code>managym/src/flow/decision.rs</code> line 349). Scenario: Goblin Plate Mail enters with a counter
-  replacement on the board. Amass binds the Army, then a <code>ChooseReplacement</code> for its counters
-  shows the remaining <code>Attach(This, Amassed)</code> but not which Army it names. The fix is one
-  <code>out.objects("amassed", …)</code> plus an <code>EXECUTION_TEXT</code> entry. This is the same kind of append Slice 6 made for
-  <code>"draw"</code>. The Policy input must show every mechanic, so the frame that names an Army should show which one.</p>
+<lf-component name="decision" id="f2" title="2. Drop the Token / Emblem / MeldResult catalog invariant test" recommendation="Drop">
+<p>The plan adds a test that every <code>BackFace</code>, <code>Token</code>, <code>Emblem</code> and
+<code>MeldResult</code> row appears as a <code>DefinitionRef</code> in <code>catalog_tokens()</code>. It
+would not have failed on this defect: the bad reference was to an ordinary card row. The back-face part is
+true by construction (every back face is referenced by its front's row). The token and emblem parts
+constrain something else: a token no card creates is legitimately unreferenced and no runtime writer can
+emit it. The test would fail the first time someone registers a token ahead of its card. The plan's own
+audit found zero rows absent. The guard that does cover this class already exists: the debug vocabulary
+assertion in <code>TokenWriter::into_rules_tokens</code>.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Triggers cap divided targets through effective_clause_max" recommendation="Done">
-  <p><strong>This work, small.</strong> <code>managym/src/flow/triggers.rs</code> <code>trigger_requirements</code>
-  computes <code>requirement.max.min(total)</code> through a new <code>trigger_division_total</code>.
-  <code>Game::effective_clause_max</code> (<code>managym/src/flow/play.rs</code> line 1826) is already the owner of
-  "each target of a divided clause gets at least one". Call it with the trigger's controller, source, X and
-  kicked, and keep <code>trigger_division_total</code> only for the total passed to <code>begin_division</code>.
-  This leaves one rule with one owner across spells, activations and triggers.</p>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="4. Retire the spell-only division vocabulary (PrintedCharacteristics.division / target_shares)" recommendation="File Task">
-  <p><strong>Separate outcome.</strong> The diff doesn't change this mechanism. Spells divide through
-  <code>PrintedCharacteristics.division: u8</code> → <code>PendingChoice::DivideAmongTargets</code> →
-  <code>SpellOnStack.target_shares</code> → <code>EffectValue::TargetShare</code>, and also through
-  <code>TargetRequirement.division</code> → <code>DivideAmount</code> → <code>target_divisions</code> →
-  <code>EffectValue::TargetDivision</code>. Only Biogenic Upgrade (<code>managym/cards/src/rna.rs</code>
-  line 166) uses the first. This branch made the second cover spells, activations and triggers, so the first is now
-  redundant. The work would move Biogenic Upgrade to <code>TargetRequirement.division</code>, rename
-  <code>EffectValue::TargetShare</code> → <code>TargetDivision</code> in <code>token_renames.rs</code> (a
-  compatible rename) and delete <code>DivideAmongTargets</code>, <code>target_shares</code> and their
-  observation, Scene, continuation and payment arms. The removed decision changes the action space for one card, so it needs
-  a pinned-pilot check and fresh Academy fixtures.</p>
-  <button data-lf='{"kind":"task.create","title":"Divide spells through one vocabulary: retire PrintedCharacteristics.division and target_shares"}'>File the Task</button>
-</lf-component>
-
-<h3>Notes (not findings)</h3>
+<lf-component name="decision" id="f3" title="3. Cut the test matrix to what funnels through object_row" recommendation="Fix here">
+<p>The plan asks for twelve copy cases across six surfaces. Every surface reads the one value
+<code>object_row</code> produces, so the cases belong on that function and each downstream writer needs one
+run:</p>
 <ul>
-  <li><strong>Draw hot path.</strong> Every draw now builds an <code>EffectFrame</code> and an
-  <code>EventBatch</code> and runs a frame, including the turn-based draw. The plan's <code>StaticKinds</code> fast
-  path was not built. Release Engine Budget is deferred to CI. If <code>bench_steps</code> regresses,
-  the fix is a direct commit when no draw replacement functions, not a new concept.</li>
-  <li><strong><code>EventBinding::Amass</code></strong> exists only to drop the requeued, locked Amass when the
-  Army token was replaced away. Otherwise the requeued instruction would create another token. That is correct and
-  small. A marker on the locked instruction would be no simpler.</li>
-  <li><strong>Head of the Hunt's "when you do"</strong> fires if any arrival of the event is in exile at
-  commit. A later replacement redirecting the exiled creature again is not reachable with today's cards.</li>
-  <li><strong>Dáin under Bard</strong> attaches both Axes with one reflexive trigger (CR 603.12, plan M5).
-  Forge queues two. The plan reads this from the rules. No Oracle ruling was checked in this pass.</li>
+<li>One table test on <code>object_row</code> and <code>catalog_copiable_row</code>: host (Mirrorhall Mimic,
+Glasspool Mimic, Delver under a duration copy) × target (single-faced card, token, face-down manifest,
+front face, back face), plus the two unchanged controls (Cecil, and a token copy of Cecil).</li>
+<li>One v11 writer run in debug for a departed Mimic that copied a card and one that copied a token, since
+those are the two failure shapes (unregistered reference; no row).</li>
+<li>One Scene projection for the token target.</li>
+<li>One Python test: Mimic copies Stitched Assistant, exploits itself, reaches the scry, and
+<code>policy.prepare(batch)</code> succeeds. This is the test a person running <code>fra-vow</code> would
+notice. The companion Python token test repeats the Rust one across the binding and can go.</li>
+</ul>
+<p>The forward pass in the Python test adds model time and no coverage; <code>prepare</code> is where
+admission happens.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. Runtime rows should not carry a catalog link at all" recommendation="File Task">
+<p>Separate outcome, not this work. <code>CopiableValues.definition.back_face</code> is derived from
+<code>faces</code> and <code>copy_overrides_faces</code> in the same struct, and the writer turns the name
+back into the id <code>faces.back.0</code> already holds. Serializing the back face from the id would remove
+the name lookup on runtime rows. It moves the token stream and state digests for transforming tokens, so it
+needs an engine-budget recording and a check against the pinned pilot. Worth doing only when another change
+is already moving those digests.</p>
+</lf-component>
+
+<h2>Notes (speculative, no fix asked)</h2>
+
+<ul>
+<li><code>definition_id(name)</code> resolves by printed name. If two back faces ever share a name the
+runtime reference could name the wrong row. No such pair exists in the pack today. Finding 4 would remove
+the question.</li>
+<li>A token copy of a Mimic-that-is-a-copy is built by <code>from_copiable_values</code> with the Mimic's
+physical faces as backing, so the token is a two-faced object under a copy. Whether a token copy of a
+permanent whose copy effect covers both faces should inherit those faces is a rules question this plan
+neither adds nor edits; see question 2.</li>
 </ul>
 
-<h2>Cross-consumer checks</h2>
-<p>Pass 8: the release extension was rebuilt from <code>cb46c17b5</code> and installed atomically. On it, <code>test_pinned_pilot.py</code>, <code>test_record_coverage.py</code> and <code>test_effect_vocabulary.py</code> pass (39 ok), and <code>cargo test -p managym-cards --test hob</code> passes (90 ok). Earlier (pass 7): The handoff check log in the plan was recorded at <code>bcce0e30f</code>. Every commit since then touches only
-scratch notes, so no check is stale and none were rerun. The outward contracts were already appended:
-the v11 duration category grows 6→7 as a sized reading (<code>test_pinned_pilot.py</code> passed in the log),
-and the token renames <code>AttachSourceTo</code>→<code>Attach</code> and
-<code>CardsLeaveYourGraveyard</code>→<code>LeavesGraveyard</code> are in <code>token_renames.rs</code>. Not verified in
-this pass: the new <code>WhileSourceOnBattlefield</code> badge on a rendered Academy board.</p>
-
 <h2>Questions</h2>
-<ol>
-  <li>Finding 4: file the division unification as its own Task now (recommended), or leave it until a second
-  card needs the spell-only shape? <code>ship-review</code> decides.</li>
-</ol>
+
+<div data-question="q1" data-label="1. Catalog invariant test">
+<p>1. Drop the Token / Emblem / MeldResult invariant test (finding 2), or keep it as a guard for future card
+batches?</p>
+<textarea></textarea>
+</div>
+
+<div data-question="q2" data-label="2. Token copy of an overriding copy">
+<p>2. Should a token copy of Mirrorhall Mimic-as-Stitched-Assistant be a plain token Stitched Assistant with
+no faces behind it? If yes that is its own Task; this plan's pending <code>TokenSource::Copy</code> test
+would then assert the current shape only as "does not crash".</p>
+<textarea></textarea>
+</div>
