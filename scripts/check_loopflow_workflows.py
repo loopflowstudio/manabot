@@ -114,27 +114,18 @@ def _phase(
     review: str,
     *,
     worker: str = "implement",
-    decider: str | None = None,
 ) -> int:
-    """Check one sliced build/review phase; return the index after it.
+    """Check one sliced build/review phase and return the index after it.
 
-    The plan step cuts the work into slices. Sync runs before the worker so
-    the worker decides the slice loop directly, and the outer decider (review,
-    or a following step such as realign) decides whether to return to
-    implementation or advance.
+    The worker decides the slice loop. The review decides whether to return to
+    implementation or advance. Both loops return to sync.
     """
-    final = decider or review
-    expected = (
-        [plan, "sync", worker, review, decider]
-        if decider
-        else [plan, "sync", worker, review]
-    )
-    end = [step.label for step in steps].index(final, start)
+    end = [step.label for step in steps].index(review, start)
     phase = steps[start : end + 1]
-    assert [step.label for step in phase] == expected, phase
-    sync, build, outer = phase[1], phase[2], phase[-1]
+    assert [step.label for step in phase] == [plan, "sync", worker, review], phase
+    _, sync, build, gate = phase
     assert build.returns_to == sync.key, f"{worker} decides the slice loop"
-    assert outer.returns_to == sync.key, f"{final} decides the phase"
+    assert gate.returns_to == sync.key, f"{review} decides the phase"
     assert not any(step.interactive for step in phase), f"{plan} phase is headless"
     return end + 1
 
@@ -147,7 +138,6 @@ def _coverage(coverage: list[Step]) -> None:
         "card-batch",
         "card-review",
         worker="card-implement",
-        decider="realign",
     )
     perf = coverage[position]
     assert perf.label == "card-perf" and perf.kind == "xor", perf
@@ -203,19 +193,18 @@ def _performance(
 def _academy(academy: list[Step]) -> None:
     """Check the Academy feature fork: interactive explore, plan, academy-implement loop, qa, deliver."""
     assert academy[0].label == "explore" and academy[0].interactive
-    assert [step.label for step in academy[1:5]] == [
+    assert [step.label for step in academy[1:4]] == [
         "kickoff",
         "concept-review",
-        "realign",
         "write-docs",
     ]
+    assert academy[2].returns_to is None, "Plan review does not loop"
     position = _phase(
         academy,
-        4,
+        3,
         "write-docs",
         "concept-review",
         worker="academy-implement",
-        decider="realign",
     )
     assert [step.label for step in academy[position : position + 4]] == [
         "compress",
@@ -223,31 +212,30 @@ def _academy(academy: list[Step]) -> None:
         "review-and-publish",
         "ship-review",
     ]
-    _delivery(academy, academy[5].key, review="ship-review")
+    _delivery(academy, academy[4].key, review="ship-review")
 
 
 def _ml_research(ml_research: list[Step]) -> None:
     """Check the ML research code fork: kickoff/ml-review plan, ml-implement loop, deliver."""
-    assert [step.label for step in ml_research[:4]] == [
+    assert [step.label for step in ml_research[:3]] == [
         "kickoff",
         "ml-review",
-        "realign",
         "write-docs",
     ]
+    assert ml_research[1].returns_to is None, "Plan review does not loop"
     position = _phase(
         ml_research,
-        3,
+        2,
         "write-docs",
         "ml-review",
         worker="ml-implement",
-        decider="realign",
     )
     assert [step.label for step in ml_research[position : position + 3]] == [
         "compress",
         "review-and-publish",
         "ship-review",
     ]
-    _delivery(ml_research, ml_research[4].key, review="ship-review")
+    _delivery(ml_research, ml_research[3].key, review="ship-review")
 
 
 def main() -> None:
@@ -271,7 +259,7 @@ def main() -> None:
     )
     _experiment(graphs["experiment"])
     print(
-        "Coverage/performance loops, single delivery and the experiment review boundary: valid"
+        "Build and performance loops, single delivery and the experiment review boundary: valid"
     )
 
 

@@ -1,5 +1,5 @@
 # Narrow code fork for card coverage: cohort-sliced build, unified concept/card
-# review + realign, targeted new-card performance gate, final compress, then
+# review, targeted new-card performance gate, final compress, then
 # ship-review and deliver.
 - loop:
     - card-batch
@@ -7,8 +7,7 @@
         - loop:
             - cmd: sync
             - card-implement           # one cohort slice; updates scratch/plan.md and decides: next slice or review
-        - card-review                  # read-only review (extends concept-review); writes scratch/concept-review.html
-        - realign                      # reconciles findings into scratch/plan.md and decides: fix pass or advance
+        - card-review                  # writes the review page, updates scratch/plan.md and decides: fix pass or advance
     - xor:
         router: card-perf              # fast check: new-card bench_states scaling + base no-regression check
         paths:
