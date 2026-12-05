@@ -13,7 +13,6 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-
 BUILD_DELIVERY = ["compress", "review-and-publish", "ship-review"]
 
 
@@ -37,7 +36,7 @@ class Compiled(BaseModel):
 
 
 class Graph(BaseModel):
-    compiled: Compiled
+    compiled: Compiled | None
     unavailable: str | None = None
 
 
@@ -70,9 +69,7 @@ def _delivery(
     *,
     review: str = "ship-review",
 ) -> None:
-    boundary = [
-        _one(steps, label) for label in ("review-and-publish", review, "land")
-    ]
+    boundary = [_one(steps, label) for label in ("review-and-publish", review, "land")]
     positions = [steps.index(step) for step in boundary]
     assert positions == sorted(positions), "Delivery boundaries changed order"
     gate_review = boundary[1]
@@ -96,7 +93,7 @@ def _compile_graphs(root: Path) -> dict[str, list[Step]]:
     for path in sorted((root / ".lf/graphs").glob("*.yaml")):
         assert path.stem in discovered, f"Undiscovered graph: {path.stem}"
         graph = Graph.model_validate_json(_lf("graph", "show", path.stem))
-        assert graph.unavailable is None, graph.unavailable
+        assert graph.compiled is not None, graph.unavailable
         steps = _flatten(graph.compiled.steps)
         keys = {step.key for step in steps}
         assert len(keys) == len(steps), f"Duplicate node keys in {path.stem}"
@@ -110,9 +107,7 @@ def _compile_graphs(root: Path) -> dict[str, list[Step]]:
     return graphs
 
 
-def _phase(
-    steps: list[Step], plan: str, worker: str, review: str
-) -> list[Step]:
+def _phase(steps: list[Step], plan: str, worker: str, review: str) -> list[Step]:
     """Check the sliced build and review loops and return the remaining steps."""
     expected = [plan, "sync", worker, review]
     phase = steps[: len(expected)]
@@ -126,9 +121,7 @@ def _phase(
 
 def _coverage(coverage: list[Step]) -> None:
     """Check the two-pass coverage graph: sliced build/review, then card-perf xor."""
-    perf, *delivery = _phase(
-        coverage, "card-batch", "card-implement", "card-review"
-    )
+    perf, *delivery = _phase(coverage, "card-batch", "card-implement", "card-review")
     assert perf.label == "card-perf" and perf.kind == "xor", perf
     routes = {path.name: path.steps for path in perf.paths}
     assert set(routes) == {"clean", "optimize"}, routes.keys()
@@ -157,9 +150,7 @@ def _experiment(experiment: list[Step]) -> None:
     _delivery(experiment, experiment[1].key, review="experiment-review")
 
 
-def _performance(
-    steps: list[Step], measure: str, worker: str, review: str
-) -> None:
+def _performance(steps: list[Step], measure: str, worker: str, review: str) -> None:
     """Check the optimization loop, final compress, and ship-review delivery."""
     delivery = _phase(steps, measure, worker, review)
     assert [step.label for step in delivery[:3]] == BUILD_DELIVERY
