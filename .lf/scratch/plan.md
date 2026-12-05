@@ -1,4 +1,4 @@
-MTG-705 — `1a659e8388` finished the [Bolg upfront payment pass](../../scratch/plan.md#bolg-upfront-payment). Source visits after the last sacrifice fell to zero, saving another 12.73% of instructions on the three Bolg boards and preserving all 28 outcomes and witnesses.
+MTG-705 — `8f1a282a0f` finished the [Bolg funding pass](../../scratch/plan.md#bolg-funding-fork). The 28 final sacrifice choices now need zero game clones before funding, with 5.52% fewer instructions across the three boards and identical outcomes and witnesses.
 
 # MTG-731: Use one trajectory boundary representation for learner credit
 

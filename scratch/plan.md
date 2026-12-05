@@ -284,6 +284,7 @@ rollout samples.
 - **Ward and mana provenance** — `75884cd375` groups Forests while Teach by Example waits and distinguishes the paying Forest through Smaug’s resolution.
 - **Bolg sacrifice candidates** — `4c3a0186b9` reused the layer board for the ordered scan, saving 1.81% across sizes 4 / 8 / 16 with all 28 outcomes and payment witnesses preserved.
 - **Bolg upfront payment** — `1a659e8388` defers the source scan until a fork needs sources, saving a further 12.73% across the three sizes.
+- **Bolg funding fork** — `8f1a282a0f` removes the clone between each final sacrifice and funding, saving another 5.52% across the three sizes.
 
 Expected peak RSS for these local release benchmarks is under 64 MiB per process.
 After each slice, run the directed rules checks in debug with cache
@@ -782,6 +783,40 @@ measured interval loses all 28 extra game clones, release instructions
 fall, and every outcome and witness matches. Repeat the nonzero and nested
 debug cases, six HOB recipes and default release examples. This pass
 measured the copies. Their removal has no measured speedup yet.
+
+### Bolg funding fork
+
+Pass 5 began at `ca216b7c48`, which matches the measured control
+`1a659e8388` in engine, examples and content. In `8f1a282a0f`, funding
+takes the search's game and suspended activation when the fee is zero or
+the fixed-tap budget is exhausted. With a nonzero fee and other sources
+available, the search keeps its original game to try a different payment.
+
+| Offered Goblins | Game clones before → after | Release instructions before → after | Reduction |
+|---:|---:|---:|---:|
+| 4 | 4 → 0 | 660,766,716 → 627,250,024 | 5.07% |
+| 8 | 8 → 0 | 1,023,261,062 → 961,983,275 | 5.99% |
+| 16 | 16 → 0 | 2,219,331,547 → 2,119,090,964 | 4.52% |
+
+LLDB counted calls to `Game::clone` from the final sacrifice selection
+to entry into funding. Both endpoints fired once per offer. The combined
+locked release Bolg run retired 3,380,229,684 instructions, down from
+3,577,666,673. All 28 ordered choices, successor states and payment
+witnesses matched. All 402 work rows and 51 checkpoint captures across
+the six HOB recipes matched, including the combined recipe digest
+`a261cb34d04acaad853df3248e37ebdef96ab753ef99c72cc99c49a158279537`.
+
+All 15 directed debug tests passed (48.04 s build, 0.37 s tests).
+The new nonzero-fee case activates a mana ability with green already
+in the pool. The Mountain pays the generic fee, preserving the green
+for the enclosing black-green payment.
+
+The debug HOB checkpoint test passed in 0.46 s after a 37.23 s build.
+Both uninstrumented release examples matched all four curated digests,
+117,147 game steps, 120 ordered search action counts, three score digests,
+simulation totals and zero cap hits. Games retired 37,205,621,964
+instructions (−0.003% from the control), and search retired 671,764,489,997
+(−0.002%). The scoped performance passes are complete.
 
 ---
 

@@ -1,4 +1,4 @@
-at: 1a659e8388e46e3511f348fb87bc04e968765086
+at: 8f1a282a0f2e7126d1f4ef7b6159abd7a90c4ec3
 first:
   - path: scratch/plan.md
     why: The 48-card cohort, six shared mechanisms and verification
@@ -21,7 +21,9 @@ first:
   - path: managym/src/flow/mana.rs
     why: One board scan for ordered mana sacrifice choices
   - path: managym/src/flow/mana/coupled.rs
-    why: Pay upfront fees before scanning additional sources
+    why: Reuse the game when only upfront funding remains
+  - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
+    why: Preserve green for the enclosing payment
   - path: managym/src/flow/mana/tests/manual_payment.rs
     why: Final sacrifice skips scans and respects reservations
   - path: managym/src/flow/payment.rs

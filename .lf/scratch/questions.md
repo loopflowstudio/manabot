@@ -963,3 +963,8 @@ the same build features, recipes and offer-index driver.
 Keep the HOB 3 concept review and the Bolg handoff at their shared paths.
 The MTG-731 plan follows the handoff, and its concept review remains in
 main commit `ab834416e6`. The HOB 3 plan lives in `scratch/plan.md`.
+
+For the Bolg funding comparison, use the saved `1a659e8388` release
+receipts. The pass-start commit `ca216b7c48` has identical engine,
+benchmark and content trees. Use the same offer-index driver and build
+features for the candidate.
