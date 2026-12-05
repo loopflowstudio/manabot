@@ -265,3 +265,15 @@ work. Use a dev extension for the required Python handoff checks.
 Keep the FIN plan, decisions, review pages and tour in the shared scratch
 slots. Main's MTG-228 versions remain at `0ceae02f9d`; retain its code and
 shared QA changes, along with the incoming prepare-spell identity fix.
+
+### MTG-711 ship-review pass 2 (headless)
+
+Standing in for Jack Heart: advance to delivery. All four pass-1 CI failures
+are fixed (Slice 10 + pass 1), Slices 12–16 cut Blitzball size-16 payment
+search instructions by 45% with byte-identical ordered traces and witness
+digests, both follow-ups clearing the Task bar are filed (`MTG-776`,
+`MTG-783`), and the compiled ship-review page is at
+`.lf/scratch/ship-review.html`. Questions 1 (MTR 7.3 `format::basics()`) and 2
+(`refresh_card_fixture.py` User-Agent) remain open on the page. In-progress CI
+run `47559758961` and Release packages run `47559758873` on `937a2a9e48` are
+left to CI / `land`.
