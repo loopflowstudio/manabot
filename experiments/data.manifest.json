@@ -71418,6 +71418,14 @@
    "sha256": "9c9aa1aafb21664e3a40b81f16233df521ae8f0f5ae323ad02ca975867d68922",
    "bytes": 374312
   },
+  "experiments/data/search_tree_architecture/w64-confirmation.json": {
+   "sha256": "5424d32921935786a5814306f0183de2fc4c13d720ac1fcd5a28b45ee4b8b610",
+   "bytes": 16047
+  },
+  "experiments/data/search_tree_architecture/w64-confirmation.zip": {
+   "sha256": "9885adcfb19379c309638f8462b2df7c3d4fea2068ee65af6f93b4d312db0b23",
+   "bytes": 28733686
+  },
   "experiments/data/seat-comparison-v1/curves.svg": {
    "sha256": "964876ffe00c14e7817d5763ed659c1370993c653383155ed4520e968af25b11",
    "bytes": 57340
