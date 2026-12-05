@@ -582,7 +582,7 @@ pub(crate) struct ReplacementId {
     /// An entrant can acquire a different own copy replacement at the same
     /// index (CR 616.1f). Other sources keep their battlefield identity.
     #[serde(skip_serializing_if = "Option::is_none")]
-    copy_definition: Option<CardDefId>,
+    pub(crate) copy_definition: Option<CardDefId>,
 }
 
 /// One replacement the affected player may apply. A printed replacement's
@@ -3175,37 +3175,10 @@ impl Game {
     /// Automatic and player-chosen replacements consume their identity together
     /// with the transformation, so neither path can offer it a second time.
     fn apply_replacement(&mut self, pending: &mut PendingEvent, candidate: &ReplacementCandidate) {
-        use super::ability_coverage::{AbilityKey, AbilityKind};
         let identity = candidate.identity;
-        if self.ability_coverage.is_some() && candidate.printed {
-            let attribution = if identity.static_ability {
-                self.coverage_static_source(identity.source, identity.definition_index)
-                    .and_then(|(source, slot)| {
-                        let face = self.coverage_face(source)?;
-                        let printed = crate::cards::content_pack::default_content_pack()
-                            .definition(face)?
-                            .statics
-                            .get(slot)?;
-                        (printed.coverage_rating()
-                            == crate::state::card::AbilityRating::Application)
-                            .then_some(AbilityKey(face, AbilityKind::Static, slot))
-                    })
-            } else {
-                identity
-                    .copy_definition
-                    .or_else(|| self.coverage_face(identity.source))
-                    .map(|face| {
-                        AbilityKey(face, AbilityKind::Replacement, identity.definition_index)
-                    })
-            };
-            if let Some(key) = attribution {
-                self.ability_coverage
-                    .as_mut()
-                    .unwrap()
-                    .counts
-                    .entry(key)
-                    .or_default()
-                    .applied += 1;
+        if candidate.printed && self.ability_coverage.is_some() {
+            if let Some(key) = self.coverage_replacement(identity) {
+                self.coverage_sink().count(key).applied += 1;
             }
         }
         pending.applied.push(identity);

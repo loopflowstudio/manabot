@@ -14,6 +14,7 @@ mod interchangeable;
 mod preview;
 mod profile;
 use super::ability_coverage::{AbilityKey, AbilityKind};
+use crate::cards::content_pack::default_content_pack;
 pub(crate) use autotapper::{choose_fixed_taps, PaymentProbe, Reluctance, FOLLOWUPS};
 use coupled::{CoupledPayment, HelpedCost, PaymentCandidate};
 pub use preview::PaymentPreview;
@@ -5485,9 +5486,7 @@ impl Game {
                 )
             });
             if let Some(key) = key {
-                self.ability_coverage
-                    .as_mut()
-                    .unwrap()
+                self.coverage_sink()
                     .mana_activations
                     .insert((permanent, ability_index), key);
             }
@@ -5896,13 +5895,11 @@ impl Game {
                     .get(index)
                     .and_then(|ability| self.coverage_activation(source, index, ability));
                 if let Some(key) = key {
-                    self.ability_coverage.as_mut().unwrap().mana(key);
+                    self.coverage_sink().mana(key);
                 }
             } else if let Some(face) = self.coverage_face(source) {
-                let printed = crate::cards::content_pack::default_content_pack()
-                    .definition(face)
-                    .unwrap();
-                let sink = self.ability_coverage.as_mut().unwrap();
+                let printed = default_content_pack().definition(face).unwrap();
+                let sink = self.coverage_sink();
                 for (index, ability) in printed.mana_abilities.iter().enumerate() {
                     if view.mana_abilities.contains(ability) {
                         sink.mana(AbilityKey(face, AbilityKind::Mana, index));
@@ -6104,7 +6101,7 @@ impl Game {
             let coverage = self.ability_coverage.as_ref().and_then(|_| {
                 let face = self.coverage_face(bonus.source)?;
                 let index = bonus.printed_index?;
-                let row = crate::cards::content_pack::default_content_pack().definition(face)?;
+                let row = default_content_pack().definition(face)?;
                 row.triggered_mana_abilities
                     .get(index)
                     .filter(|ability| ability.output == bonus.output)?;

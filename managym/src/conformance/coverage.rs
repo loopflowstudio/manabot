@@ -191,6 +191,15 @@ struct CardRow<'a> {
     abilities: Vec<AbilityRow>,
 }
 
+fn definition_counts(
+    counts: &BTreeMap<AbilityKey, AbilityCounts>,
+    id: CardDefId,
+) -> impl Iterator<Item = (&AbilityKey, &AbilityCounts)> {
+    counts.range(
+        AbilityKey(id, AbilityKind::Spell, 0)..=AbilityKey(id, AbilityKind::Keyword, usize::MAX),
+    )
+}
+
 fn card_row<'a>(
     definition: &'a Definition,
     counts: &BTreeMap<AbilityKey, AbilityCounts>,
@@ -256,12 +265,8 @@ fn card_row<'a>(
     add(AbilityKind::Keyword, card.keywords.iter().count(), &|_| {
         AbilityRating::Listed
     });
-    if let Some((AbilityKey(_, kind, index), _)) = counts
-        .range(
-            AbilityKey(definition.id, AbilityKind::Spell, 0)
-                ..=AbilityKey(definition.id, AbilityKind::Keyword, usize::MAX),
-        )
-        .find(|(AbilityKey(_, kind, index), _)| {
+    if let Some((AbilityKey(_, kind, index), _)) =
+        definition_counts(counts, definition.id).find(|(AbilityKey(_, kind, index), _)| {
             !abilities
                 .iter()
                 .any(|row| row.kind == *kind && row.printed_index == *index && row.counts.is_some())
@@ -419,12 +424,7 @@ impl Sweep<'_> {
                 stopped.is_none()
                     || self.completed.contains(&definition.front)
                     || (definition.face == Face::Meld
-                        && self
-                            .counts
-                            .range(
-                                AbilityKey(definition.id, AbilityKind::Spell, 0)
-                                    ..=AbilityKey(definition.id, AbilityKind::Keyword, usize::MAX),
-                            )
+                        && definition_counts(&self.counts, definition.id)
                             .next()
                             .is_some())
             })

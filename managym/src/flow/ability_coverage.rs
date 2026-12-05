@@ -8,12 +8,16 @@ use serde::Serialize;
 use super::{
     decision::{EffectFrame, FrameCompletion},
     game::Game,
+    proposed_event::ReplacementId,
 };
 use crate::{
     cards::content_pack::default_content_pack,
     state::{
         ability::GrantKey,
-        card::{CardDefId, PrintedCharacteristics, SpellProfile},
+        card::{
+            AbilityRating, ActivatedAbilityDefinition, CardDefId, PrintedCharacteristics,
+            SpellProfile,
+        },
         game_object::{ObjectId, PermanentId, PublicId},
         stack_object::StackObject,
     },
@@ -91,8 +95,12 @@ pub(crate) struct AbilityCoverageSink {
 }
 
 impl AbilityCoverageSink {
+    pub(crate) fn count(&mut self, key: AbilityKey) -> &mut AbilityCounts {
+        self.counts.entry(key).or_default()
+    }
+
     pub(crate) fn mana(&mut self, key: AbilityKey) {
-        let counts = self.counts.entry(key).or_default();
+        let counts = self.count(key);
         counts.stacked += 1;
         counts.resolved += 1;
     }
@@ -110,12 +118,19 @@ impl AbilityCoverageSink {
             }
         };
         if let Some(key) = key {
-            self.counts.entry(key).or_default().resolved += 1;
+            self.count(key).resolved += 1;
         }
     }
 }
 
 impl Game {
+    /// The sink of a game that has coverage on; callers check first.
+    pub(super) fn coverage_sink(&mut self) -> &mut AbilityCoverageSink {
+        self.ability_coverage
+            .as_deref_mut()
+            .expect("ability coverage is on")
+    }
+
     pub(super) fn coverage_face(&self, object: ObjectId) -> Option<CardDefId> {
         let face = match self.state.object(object) {
             Ok(object_row) => {
@@ -158,7 +173,7 @@ impl Game {
         &self,
         source: ObjectId,
         index: usize,
-        ability: &crate::state::card::ActivatedAbilityDefinition,
+        ability: &ActivatedAbilityDefinition,
     ) -> Option<AbilityKey> {
         if let Some(grant) = ability.acquired {
             return self.coverage_grant(grant);
@@ -167,7 +182,7 @@ impl Game {
         let printed = default_content_pack().definition(face)?;
         // The viewed index is primary when it identifies the printed program.
         // Dynamic prices are irrelevant to the catalog program.
-        let same_program = |entry: &crate::state::card::ActivatedAbilityDefinition| {
+        let same_program = |entry: &ActivatedAbilityDefinition| {
             entry.effects == ability.effects && entry.costs == ability.costs
         };
         let index = if printed
@@ -182,10 +197,47 @@ impl Game {
         Some(AbilityKey(face, AbilityKind::Activated, index))
     }
 
-    pub(super) fn coverage_stack(&mut self, stack: &StackObject) {
+    /// Remember which printed ability a new activation on the stack came from.
+    pub(super) fn coverage_activated(
+        &mut self,
+        id: PublicId,
+        source: ObjectId,
+        index: usize,
+        ability: &ActivatedAbilityDefinition,
+    ) {
         if self.ability_coverage.is_none() {
             return;
         }
+        if let Some(key) = self.coverage_activation(source, index, ability) {
+            self.coverage_sink().abilities.insert(id, key);
+        }
+    }
+
+    /// The printed ability a printed replacement or prevention counts against.
+    pub(super) fn coverage_replacement(&self, identity: ReplacementId) -> Option<AbilityKey> {
+        if !identity.static_ability {
+            let face = identity
+                .copy_definition
+                .or_else(|| self.coverage_face(identity.source))?;
+            return Some(AbilityKey(
+                face,
+                AbilityKind::Replacement,
+                identity.definition_index,
+            ));
+        }
+        let (source, slot) =
+            self.coverage_static_source(identity.source, identity.definition_index)?;
+        let face = self.coverage_face(source)?;
+        let printed = default_content_pack().definition(face)?.statics.get(slot)?;
+        (printed.coverage_rating() == AbilityRating::Application).then_some(AbilityKey(
+            face,
+            AbilityKind::Static,
+            slot,
+        ))
+    }
+
+    /// Count a spell or ability put on the stack; the caller checks coverage is on.
+    pub(super) fn coverage_stack(&mut self, stack: &StackObject) {
         let key = match stack {
             StackObject::Spell(spell) => {
                 let kind = match spell.profile {
@@ -203,9 +255,9 @@ impl Game {
                     return;
                 }
                 let key = AbilityKey(definition, kind, 0);
-                let sink = self.ability_coverage.as_mut().unwrap();
+                let sink = self.coverage_sink();
                 sink.spells.insert(spell.object, key);
-                sink.counts.entry(key).or_default().stacked += 1;
+                sink.count(key).stacked += 1;
                 return;
             }
             StackObject::TriggeredAbility(ability) => match ability.acquired {
@@ -216,18 +268,14 @@ impl Game {
                 )),
                 None => None,
             },
-            StackObject::ActivatedAbility(ability) => self
-                .ability_coverage
-                .as_ref()
-                .unwrap()
-                .abilities
-                .get(&ability.id)
-                .copied(),
+            StackObject::ActivatedAbility(ability) => {
+                self.coverage_sink().abilities.get(&ability.id).copied()
+            }
         };
         if let Some(key) = key {
-            let sink = self.ability_coverage.as_mut().unwrap();
+            let sink = self.coverage_sink();
             sink.abilities.insert(stack.id(), key);
-            sink.counts.entry(key).or_default().stacked += 1;
+            sink.count(key).stacked += 1;
         }
     }
 }

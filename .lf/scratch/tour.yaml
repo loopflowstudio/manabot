@@ -11,11 +11,11 @@ first:
   - path: managym/state/src/card.rs
     why: Static ratings by printed ability variant
   - path: managym/src/flow/ability_coverage.rs
-    why: Printed ability provenance and keyword trigger attribution
+    why: The sink and every attribution rule, replacements and activations included
   - path: managym/src/flow/layers.rs
     why: Recover the printed grantor from layer node provenance
   - path: managym/src/flow/proposed_event.rs
-    why: Count entry replacements and damage prevention
+    why: Mark rules-supplied replacements and hook the applied count
   - path: managym/src/flow/mana.rs
     why: Count mana production with its printing
   - path: managym/src/flow/state_edit.rs
