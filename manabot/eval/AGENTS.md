@@ -57,13 +57,14 @@ to populate the same `job_name` field as the launcher.
 
 Each worker owns checkpoint loading and residency through
 `manabot.eval.agents.PolicyCache`. Automatic `manabot.eval.batch_play.play_deals`
-groups matches by device after checking their seated checkpoint families.
+groups matches by device after checking whether MLX can score their seated
+checkpoints.
 Scalar callbacks that both register and play a match use `policies_for_match`
 once and pass the same cache to both operations.
 `eval.agent_loader.select_device()` chooses the framework
 and device (`--device`, `MANABOT_EVAL_DEVICE`, `ETUDE_EVAL_DEVICE`, then first
-available); `load_with_precision` returns a synchronous `Logits` forward
-(`Prepared[np.ndarray] -> np.ndarray`). Keep the NumPy arrays inside `Prepared`
+available); `load_with_precision` returns an evaluator with a bound host
+projection and synchronous forward. Keep the NumPy arrays inside `Prepared`
 C-contiguous at host preparation. Seating configs containing records with
 omitted fields must pass their JSON model dump so a retained tournament compares
 alike on resume. Persistence fixtures that inject local outcomes use

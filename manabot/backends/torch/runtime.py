@@ -11,7 +11,6 @@ from contextlib import contextmanager
 
 import torch
 
-from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.precision import apply_matmul_precision
 from manabot.backends.torch.scene_policy import ScenePolicy
@@ -24,9 +23,9 @@ from manabot.training.learning import Precision
 from manabot.training.mps import mps_torch_error
 
 
-def admit_execution(device: str, *, live_tokens: bool) -> None:
-    if live_tokens and device != "cuda":
-        raise ValueError("live tokens require CUDA on the torch backend")
+def admit_execution(device: str) -> None:
+    """Refuse an unavailable device before a run opens."""
+    require_device(device)
 
 
 def require_device(device: str) -> None:
@@ -52,18 +51,13 @@ def create_policy(
     space: ObservationSpace,
     config: ModelConfig,
     *,
-    bucketed_shapes: bool = False,
-    live_tokens: bool = False,
     pretrained: ActorCritic | None = None,
-    precision: Precision | None = None,
 ) -> ActorCritic:
     """Construct float32 master weights. Collection and learning scope autocast."""
     model = ActorCritic(
         space,
         config,
         readings=pretrained.readings if pretrained is not None else None,
-        bucketed_shapes=bucketed_shapes,
-        live_tokens=live_tokens,
         fact_kinds=(
             FACT_KINDS
             if pretrained is None
@@ -81,9 +75,6 @@ def create_policy(
             )
         load_pretrained(model, weights, pretrained.config)
     return model
-
-
-create_learner = Learner
 
 
 def create_scene_policy(space: SceneSpace, config: SceneConfig) -> ScenePolicy:

@@ -14,8 +14,15 @@ from etude.eval.records import Match
 from etude.eval.result import Emit, Result
 from pydantic import BaseModel, JsonValue
 
-from manabot.eval.agent_loader import EvalTarget, checkpoint_uses_scene, select_device
-from manabot.eval.agents import PolicyCache, match_uses_scene, resident_policies
+from manabot.eval.agent_loader import (
+    EvalTarget,
+    select_device,
+)
+from manabot.eval.agents import (
+    PolicyCache,
+    match_checkpoints,
+    resident_policies,
+)
 from manabot.eval.pairing import PairingSpec
 from manabot.eval.vector import (
     REPLAY_WORKERS,
@@ -23,6 +30,7 @@ from manabot.eval.vector import (
     ForwardTiming,
     play_pairings,
 )
+from manabot.infra.profiler import ForwardMetrics
 from manabot.infra.provenance import process_fingerprints
 
 type MatchConfig = BaseModel | Mapping[str, JsonValue]
@@ -55,6 +63,12 @@ def resolve_pairings[C: MatchConfig](
 
 
 @dataclass(frozen=True)
+class InferenceTiming:
+    phases: dict[str, float]
+    counters: ForwardMetrics
+
+
+@dataclass(frozen=True)
 class BatchReport:
     matches: int
     seconds: float
@@ -63,6 +77,7 @@ class BatchReport:
     forward_seconds: float
     forward_rows: tuple[int, ...]
     process_peak_rss_bytes: int
+    inference: tuple[InferenceTiming, ...] = ()
 
 
 def peak_rss_bytes() -> int:
@@ -84,6 +99,7 @@ def combine_reports(reports: Sequence[BatchReport]) -> BatchReport:
             if reports
             else peak_rss_bytes()
         ),
+        inference=tuple(sample for report in reports for sample in report.inference),
     )
 
 
@@ -121,6 +137,10 @@ def play_resolved[C: MatchConfig](
     """Play a resolved wave whose match keys have been checked."""
     started = perf_counter()
     load_start = policies.load_seconds
+    if policies.profiler is not None:
+        policies.profiler.reset()
+    if policies.metrics is not None:
+        policies.metrics.reset()
 
     timing = ForwardTiming()
     with closing(
@@ -140,6 +160,13 @@ def play_resolved[C: MatchConfig](
 
     seconds = perf_counter() - started
     load_seconds = policies.load_seconds - load_start
+    inference = ()
+    if policies.profiler is not None and policies.metrics is not None:
+        inference = (
+            InferenceTiming(
+                policies.profiler.flame_seconds(), replace(policies.metrics)
+            ),
+        )
     return BatchReport(
         matches=len(batch),
         seconds=seconds,
@@ -148,6 +175,7 @@ def play_resolved[C: MatchConfig](
         forward_seconds=timing.seconds,
         forward_rows=tuple(timing.rows),
         process_peak_rss_bytes=peak_rss_bytes(),
+        inference=inference,
     )
 
 
@@ -169,12 +197,11 @@ def play_deals[C: MatchConfig](
             batch, emit, policies=policies, slots=slots, replay_workers=replay_workers
         )
 
-    uses_scene = cache(checkpoint_uses_scene)
     target_for = cache(select_device)
     groups: dict[EvalTarget, Batch[C]] = defaultdict(list)
     for match, spec in batch:
         try:
-            target = target_for(device, scene=match_uses_scene(match, uses_scene))
+            target = target_for(device, checkpoints=match_checkpoints(match))
         except Exception as error:
             emit(match, error)
         else:

@@ -97,7 +97,8 @@ source-byte identities. Keep wheel exclusions narrow: `**/cards/**` and
 
 - Etude evaluation source identity reads `git ls-files`. Mark a new source file
   with `git add -N <path>` before running an evaluation fixture that fingerprints
-  it; untracked files fail admission with `identity_path_without_files`.
+  it; untracked files fail admission with `identity_path_without_files`. Stage
+  source deletions before running those fixtures so enumeration omits them.
 - Package style guides live in `manabot/README.md` and `managym/README.md`.
   Avoid transient comments that denote changes.
 - Loopflow discovers repository graphs in `.lf/graphs/`, not legacy `.lf/flows/`.

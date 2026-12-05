@@ -181,9 +181,12 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   to the panel misses discard and other list-only prompts) and the panel's
   `primary-action` button (`prompt-action` buttons appear only while Choices
   is folded); other buttons open the deck
-  picker or start a game. Triggered abilities
-  appear under "Stack · top first" as `Card — <trigger>: <effects> ·
-  triggered ability · Seat N`; read that text while the stack is non-empty.
+  picker or start a game. The stack sits at the foot of the History rail
+  under "On the stack · N", top first: read
+  `getByTestId('stack-entry').allInnerTexts()` (a triggered ability reads
+  `“Card — <trigger>: <effects>” You · resolves next`, an activated one its
+  effects, e.g. `“Scry 1”`). Activations are offer rows labelled
+  `Activate ability: <card>`, with ` (#n)` when several copies can activate.
   The configured-launch table (`managym academy play`) has no Rematch in its
   header, so detect the end by the right panel's "Game over — no next
   decision." text (or one Rematch button), not by counting two Rematch
@@ -601,7 +604,10 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   ~85). On `/?setup=1` the opponent picker's values are `policy` (the
   registered checkpoint), `random` and `passive`; there is no heuristic. After
   "Import decklist files" and the "Use imported decks" checkbox, `fill` the
-  "Your deck source" / "Opponent deck source" textareas with counted lines; the
+  two textareas in order (`locator('textarea').nth(0|1)`) with counted lines.
+  Clicking the summary from a script can leave the checkbox unclickable
+  ("not stable", then "not visible"); open the `<details>` with
+  `evaluate(d => { d.open = true; })` before checking it. The
   Play page has no Seed field, so deals vary. Combat is drafted on the board:
   the per-creature offers are hidden, so click every `.board
   [data-testid=board-card][data-draft=can]` and then `primary-action`, and
@@ -672,3 +678,24 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   rewrites fresh random `match_id`s (and so `frame_hash`es) into
   `choice-navigation-opening-v1.json` on every run; when only those lines
   change, the digests held, so restore the file.
+- Academy on a debug engine without touching `managym/`: build with
+  `uv run --project .. --extra play maturin build -i ../.venv/bin/python -m
+  Cargo.toml -o ../.runs/<dir>/wheels` from `managym/` (about 25 min at load
+  ~170), unzip the wheel into `.runs/<dir>/site`, create a play venv with
+  `UV_PROJECT_ENVIRONMENT=$PWD/.runs/<dir>/play-venv uv sync --python 3.13
+  --locked --only-group play-runtime`, then start the API from inside `site`
+  with `PYTHONPATH=$PWD ../play-venv/bin/python -m uvicorn
+  managym.academy.server:app` (plus `ACADEMY_TRACES_DIR`, `ACADEMY_CARD_ART_DIR`
+  under `.runs/`). Print `managym.__file__` first: from the checkout root the
+  stale `managym/*.so` loads instead. Start Vite from `academy/ui` as usual.
+- Opening a live game's `/?game=<id>` in a second tab takes it over: the first
+  tab shows "This game is now open in another tab. Reload this tab to play it
+  here." and its offers stop accepting clicks, so a driver checking a second
+  tab must reload the first before playing on.
+- Abilities that pause mid-resolution: import `20 Mazemind Tome / 10 Veteran
+  Motorist / 15 Mountain / 15 Plains` against `60 Forest`, Passive, automatic
+  payment. Veteran Motorist's enter trigger opens the Scry 2 arrange panel by
+  turn 3–4; Mazemind Tome's `{T}` Scry 1 is a raw "Keep X on top" choice.
+  Several Tomes activated in response stack up to five abilities, and each
+  scry removes one. Saved games' `Replay` links (`/replay?trace=<id>`) step
+  with the "Next decision" button.

@@ -1,347 +1,191 @@
-<h1>MTG-706 ship review: HOB 2 — 41 Hobbit cards, amass, draw replacements, and scoped results</h1>
+<h1>MTG-731 ship review: one trajectory boundary representation for learner credit</h1>
 
-<p><strong>Headless review note.</strong> No one was available at <code>ship-review</code>, so this page is the
-post-hoc record and the branch (<a href="https://github.com/loopflowstudio/manabot/pull/757">PR #757</a>) is
-advancing to delivery as built. Every promised mechanism and all 41 HOB cards are in place, concept review passed
-after Pass 7's three fixes, the draw-path rebuild regression was isolated and fixed before publication, and the
-missing Academy duration label for <em>Old Fat Spider Can't See Me</em> was fixed in <code>4ef4045e33</code>. One
-untracked follow-up Task was filed locally in the <code>engine</code> wave (<code>733c11</code>, pending Linear
-sync via <code>lf task sync 733c11</code>) to retire the older spell-only division vocabulary. Questions 1–3 below
-remain yours to confirm or reverse.</p>
+<p><strong>Status.</strong> Built and published in PR #765 against <code>0bd39f924b</code>. Headless ship-review kept the built defaults, filed follow-up Task <code>cee9b5</code> (pending Linear sync via <code>lf task sync cee9b5</code>) for the 0.4.0 public batch-boundary reader, and advanced to delivery. Questions 1 and 2 remain yours to revisit if you want either reversible choice changed.</p>
 
 <h2>1. What was built</h2>
 
-<p>This branch adds 41 cards from <em>The Hobbit</em> (HOB) and 6 tokens (<code>token.goblin_army</code>,
-<code>token.axe</code>, <code>token.bird_soldier_4_4_w_flying</code>, <code>token.dwarf_2_2_r</code>,
-<code>token.dragon_6_6_r_flying</code>, <code>token.stone_boulder</code>), bringing HOB from 67 to 108 admitted
-identities (102 verified) in <code>scripts/cards/coverage.py</code>. Twenty-two cards compose directly from
-existing rules types (including <code>recruit()</code> as a shared catalog helper in
-<code>managym/cards/src/hob.rs</code>); nineteen cards sit on seven shared engine mechanisms (<code>M1</code>–<code>M7</code>):</p>
+<p>Learner credit now resolves same-viewer trajectory endpoints once per rollout into a single internal <code>TrajectoryBoundaries</code> record on <code>BatchTargets</code>, in original <code>[T, E]</code> decision row order. Adding a credit clock, return estimator or trajectory diagnostic no longer requires branching on rectangular column layouts vs packed <code>TrajectorySpan</code> layouts or carrying a second calling convention.</p>
 
 <ul>
-  <li><strong>Resumable draw replacements (<code>M1</code>):</strong> Every card draw—including turn-based draws—now
-  resolves as a one-card <code>ProposedEvent::Draw</code> through the shared replacement pipeline
-  (CR 121.2 / 614.5 / 616.1). Players now get a real ordering choice between <em>Bard, King of Dale</em> and
-  <em>Eruth, Tormented Prophet</em>, nested draws inherit applied replacements so two Bards draw 4 without looping,
-  and parent frames count all draws made through replacements.</li>
-  <li><strong>Amass [subtype] N &amp; <code>ObjectSelector::Amassed</code> (<code>M2</code>):</strong> One
-  resumable <code>Effect::Amass</code> creates a 0/0 Army token if you control none, offers an ordinary
-  <code>ChooseObject</code> when multiple Armies exist (e.g. under Bard's token doubling or Changelings; skipped
-  trivially with one Army), places counters through <code>EventBatch</code>, adds the subtype in Layer 4, and binds
-  <code>EffectFrame.amassed</code> so follow-up effects (<em>Goblin Plate Mail</em>, <em>Bolg of the North</em>)
-  and the policy's effect-execution view name the chosen Army.</li>
-  <li><strong>Replacement-triggered reflexive abilities (<code>M3</code>):</strong>
-  <code>ReplacementEffect::ExileIfWouldDie</code> accepts a <code>then</code> clause queued through
-  <code>enqueue_inline_trigger</code> only when that replacement actually puts the dying creature in exile
-  (CR 603.12, <em>Head of the Hunt</em>).</li>
-  <li><strong>Source-bound damage prevention (<code>M4</code>):</strong>
-  <code>EffectDuration::WhileSourceOnBattlefield</code> (persisting across control changes until the source leaves
-  play, CR 611.2b) paired with <code>Modification::PreventDamageDealtBy</code>, raised in the damage-replacement
-  pipeline so ability loss cannot strip it and "damage can't be prevented" still overrides it
-  (<em>Old Fat Spider Can't See Me</em>). Rendered in both Academy board badges/inspect and LLM text observations.</li>
-  <li><strong>Unified attachment &amp; <code>equipped</code> predicate (<code>M5</code>):</strong>
-  <code>Effect::AttachSourceTo</code> is unified into <code>Effect::Attach { attachment, what }</code> (defaulting
-  <code>attachment</code> to <code>This</code>), and <code>CardPredicate.equipped</code> checks whether a permanent
-  has a non-phased-out Equipment attached (<em>Dáin Ironfoot</em>, <em>Dwarven Shortsword</em>).</li>
-  <li><strong>Delayed-trigger count capture, <code>SourceOwner</code>, and triggered target division
-  (<code>M6</code>):</strong> <code>CreateDelayedTrigger</code> snapshots an <code>x</code> value at creation
-  (<em>The Eagles Are Coming!</em>), <code>PlayerSelector::SourceOwner</code> resolves the owner even after zone
-  exit (<em>Gandalf, Wandering Wizard</em>), and triggered abilities share <code>DivisionParent::Trigger</code> and
-  <code>effective_clause_max</code> to divide damage across targets on the stack (<em>Gandalf, Spark Starter</em>).</li>
-  <li><strong>Unified graveyard-departure trigger (<code>M7</code>):</strong>
-  <code>TriggerCondition::CardsLeaveYourGraveyard</code> is replaced by
-  <code>TriggerCondition::LeavesGraveyard { whose, predicate, per }</code>, covering both per-card
-  (<em>Along the Crooked Way</em>) and per-batch (<em>Fang, Fearless l'Cie</em>) departures.</li>
+  <li><strong>One boundary record across every learner consumer:</strong> scalar GAE (<code>transition_gae</code>), categorical loss/draw/win returns (<code>categorical_lambda_returns</code>), terminal-distance diagnostics (<code>selection_diagnostics</code>), <code>bootstrapped_tail_fraction</code>, snapshot sibling scoring (<code>replace_root_targets</code>), and the offline credit probe (<code>CreditRows</code>) all read <code>TrajectoryBoundaries</code>.</li>
+  <li><strong>No critic forward on complete games:</strong> when <code>boundaries.cuts</code> has no cuts, <code>compute_batch_targets</code> skips <code>bootstrap_predictions</code> (even if <code>next_obs</code> retains an unread reset row) and supplies an empty tensor sized by the learning rule.</li>
+  <li><strong>Smaller production code, unchanged public surface:</strong> 9 Python files under <code>manabot/</code> changed with <code>+239 / -241</code> lines (−2 net). <code>tests/public_api.json</code> is unchanged, <code>RolloutBatch</code> / <code>AdmittedRollout</code> keep their <code>0.3.x</code> contracts, and standalone loops still call <code>rl.transition_gae(rewards, values, ends, next_value, gamma, lam)</code> and <code>rl.categorical_lambda_returns(...)</code> by <code>ends</code>.</li>
+  <li><strong>No engine or security surface touched:</strong> <code>managym/</code> has no diff (no Engine Budget impact), and no auth, credentials, telemetry, untrusted-input or deployment paths changed.</li>
 </ul>
 
-<p><strong>How to try it:</strong> <code>cargo test -p managym-cards --test hob</code></p>
+<p><strong>How to try it:</strong> <code>uv run --no-sync python scripts/public_api.py check &amp;&amp; uv run --no-sync python -m pytest tests/training/test_returns.py tests/training/test_trajectory_boundaries.py tests/training/test_snapshot_rollouts.py tests/eval/test_credit_assignment_probe.py -q</code></p>
 
-<p>Real coverage output on this branch (<code>uv run --no-sync python scripts/cards/coverage.py report --set hob</code>):</p>
+<h3>Real output</h3>
 
-<pre>## hob — The Hobbit
+<p>Worked example from <code>manabot/policy/README.md</code> (one packed column: a two-row win followed by a one-row cut):</p>
+<pre>advantages: [[0.625], [0.5], [0.25]]
+returns: [[0.75], [1.0], [0.5]]
+terminal_distances: [[1], [0], [-1]]
+bootstrapped_tail_fraction: 0.5
+public API matches tests/public_api.json</pre>
 
-| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
-|---|---|---|---|---|---|---|---|---|
-| Standard | hob | 188 | requires --bulk | requires --bulk | 108 | 108 | 102 | 80 |
-| Limited (main) | hob | 188 (booster_flags_unpopulated) | — | — | 108 | — | 102 | 80 |</pre>
+<p>Paired CPU <code>etude train</code> comparison from QA across all six collection layouts (this branch vs detached merge base <code>879aee0a37</code>, identical native engine, comparing every saved <code>out/policies/*.safetensors</code> tensor and every numeric metric except wall time, RSS and <code>host_load</code>):</p>
+<pre>complete-scalar: 12 policies, 12 identical, max |Δw|=0;       differing metrics: host_load only
+complete-wdl:    12 policies, 12 identical, max |Δw|=0;       differing metrics: host_load only
+quota-one-wdl:   12 policies,  3 identical, max |Δw|=1.19e-07; differing=159 (all float32 rounding)
+quota-both-ppo:   8 policies,  8 identical, max |Δw|=0;       differing metrics: host_load only
+snapshot-wdl:    12 policies, 12 identical, max |Δw|=0;       differing metrics: host_load only
+snapshot-ppo:     8 policies,  8 identical, max |Δw|=0;       differing metrics: host_load only</pre>
 
-<h3>Engine performance and Engine Budget</h3>
-
-<p>Because this diff touches <code>managym/</code> (routing all draws through <code>EventBatch</code>), the branch
-was benchmarked locally in release mode on an M4 Max against its synchronized native base (<code>8936514ea0</code>,
-native sources identical to merged <code>4c92fda1b4</code>) before publication. CI <code>Engine Budget</code> on
-<a href="https://github.com/loopflowstudio/manabot/pull/757">PR #757</a> is still running at the time of this
-headless review and remains gated by <code>deliver</code>.</p>
-
-<ul>
-  <li><strong>Initial regression found and fixed:</strong> Routing draws through <code>EventBatch</code> initially
-  raised retired instructions by <strong>+1.34%</strong> on <code>bench_steps</code> and <strong>+2.23%</strong>
-  on <code>bench_search</code>. Profiling isolated 87% of extra <code>Env::step</code> instructions to draw steps:
-  each turn-based draw invalidated the layer board and trigger index (+15,727 extra rebuilds of each across 512
-  games). Commit <code>1c85601c51</code> moved draw recording into <code>TrackedState::record_draw</code> so a
-  completed draw advances only the turn-history revision.</li>
-  <li><strong>Measured impact after the fix (same M4 Max, unsampled release builds, zero digest changes):</strong></li>
-</ul>
-
-<table>
-  <thead>
-    <tr>
-      <th>Curated workload</th>
-      <th>Base <code>8936514ea0</code> instructions</th>
-      <th>Before fix (<code>6333548590</code>)</th>
-      <th>After fix (<code>1c85601c51</code>)</th>
-      <th>Review repeat (<code>7dceb44439</code>)</th>
-      <th>Digest &amp; trajectories</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><code>bench_steps</code> (512 games, 117,146 steps)</td>
-      <td>36,885,428,824</td>
-      <td>37,378,899,093 (+1.34%)</td>
-      <td>37,014,632,685 (+0.35%)</td>
-      <td>37,390,758,270 (+1.37%)</td>
-      <td>Exact match (<code data-no-check>14376018159429316568</code>); layer boards back to 238,566 and trigger indexes back to 191,146 (−15,727 each)</td>
-    </tr>
-    <tr>
-      <td><code>bench_search</code> (3 seeds, 40 decisions/seed)</td>
-      <td>653,010,120,580</td>
-      <td>667,598,853,323 (+2.23%)</td>
-      <td>655,718,650,284 (+0.41%)</td>
-      <td>657,068,868,575 (+0.62%)</td>
-      <td>All 3 seed BLAKE3 score digests, simulation counts (8,640 / 7,360 / 6,784), and 0 cap hits match</td>
-    </tr>
-  </tbody>
-</table>
-
-<p>In a 75 s search profile after <code>1c85601c51</code>, 2,108 of 61,172 samples in <code>flat_mc_scores</code>
-fell inside the turn-based draw; outside <code>move_object_with_entry</code>, only 9 reached
-<code>trigger_index</code> and 0 reached <code>evaluate_board</code> (down from 525 and 414 of 1,019). The
-remaining +0.41%–+0.62% search instruction delta is per-draw batch dispatch and replacement lookup (232 + 121
-samples; only 4 in frame construction), with no remaining redundant board/index rebuild or allocation hotspot. Host
-contention on the laptop made wall times noisy, so final wall-time / worst-reply / throughput numbers wait on the
-CI <code>Engine Budget</code> job.</p>
-
-<p><strong>HOB stress boards (<code>managym/examples/bench_states/hob.rs</code>, sizes 4 / 8 / 16):</strong> All 315
-rows kept zero payment calls and matched stock digests after the fix, while total layer boards fell (1,800 → 1,738
-at N = 4; 5,734 → 5,595 at N = 8, 16; peak RSS ≤ 43 MiB). Superlinear search growth at
-<code>amass-army-choice/army</code> (4.67 → 28.67M insns, 16 → 64 sims),
-<code>gandalf-spark-division/targets</code> (8.49 → 40.07M, 28 → 76 sims),
-<code>head-of-hunt-wrath/wolves</code> (3.04 → 8.07M at N = 8 → 16), and
-<code>along-crooked-way-mass-exile/triggers</code> (2.51 → 5.56M at N = 8 → 16) profiles to shared rollout,
-<code>layer_board</code>, <code>Game::clone</code>, and trigger-queue work already tracked in <code>MTG-490</code>
-and <code>MTG-664</code>.</p>
+<p>Offline credit probe on the real <code>tla_fdn_champion/w384l8@65501</code> u400 parent (both <code>filter-replay</code> and <code>branch-probe</code> summaries matched the merge base identically), and the QA-repaired shape diagnostics on the documented Torch wrappers:</p>
+<pre>gae 1-D ends         -&gt; ValueError ends must be nonempty [T,E] rows; got (6,)
+gae T=0              -&gt; ValueError ends must be nonempty [T,E] rows; got (0, 3)
+gae wrong next_value -&gt; ValueError transition_gae requires one next value per column of ends [T,E]; got (6, 3) and (4,)
+wdl wrong bootstrap  -&gt; ValueError categorical_lambda_returns requires ends [T,E] and bootstrap [E,3]; got (6, 3) and (2, 3)</pre>
 
 <h2>2. How it works</h2>
 
-<h3>Resumable draw pipeline and history-only cache invalidation</h3>
+<h3>One boundary record and backward wave walk</h3>
 
-<p>Each draw instruction builds a FIFO queue of owed seats (<code>EventBinding::Draw { owed, start }</code>) and
-proposes one <code>ProposedEvent::Draw</code> at a time. When a draw replacement such as Bard or Eruth applies,
-its instructions run in a child frame carrying <code>draw_applied</code> (CR 614.5), and the parent batch then
-continues the remaining owed draws while recounting <code>cards_drawn</code> from <code>start</code>:</p>
+<p><code>TrajectoryBoundaries</code> validates invariants at construction, freezes its five arrays read-only, and drives both estimators and diagnostics without sorting rows by distance.</p>
 
-<lf-diff path="managym/src/flow/decision.rs" lines="2170-2192">
-  <lf-note line="2175">Counts every card actually drawn across seats, including draws created by Bard's replacement instructions.</lf-note>
-  <lf-note line="2185">Hands remaining draws forward on the parent frame and pushes the replacement frame on top so CR 614.6 order holds.</lf-note>
+<lf-diff path="manabot/policy/returns.py" lines="21-96">
+  <lf-note line="45">Rejects any row that is both terminal and cut, and requires every column's last row to finish at a terminal or cut.</lf-note>
+  <lf-note line="48">Reverse running minimum gives every row's trajectory endpoint in one vectorized pass; reused by terminal_distances and snapshot sibling scoring.</lf-note>
+  <lf-note line="74">Compress pass replaced np.argsort with a direct backward step from np.nonzero(self.last), keeping only active trajectories in each wave.</lf-note>
 </lf-diff>
 
-<p>When a draw commits, <code>TrackedState::record_draw</code> updates the draw-step flag and turn history without
-invalidating the layer board or trigger index (the fix that removed all 15,727 excess rebuilds):</p>
+<h3>Single-path host return estimators</h3>
 
-<lf-diff path="managym/src/flow/game.rs" lines="1075-1088">
-  <lf-note line="1080">Writes <code>active_drew_this_step</code> alongside <code>turn_history_mut</code> so only history-dependent caches refresh.</lf-note>
+<p>Both host estimators drop their <code>bootstrap_indexes is None</code> branches and <code>bootstrap_cuts</code> helper. Every cut row indexes frozen viewer predictions via <code>_cut_predictions</code>, and categorical cut rows receive the frozen distribution directly.</p>
+
+<lf-diff path="manabot/policy/returns.py" lines="111-219">
+  <lf-note line="138">Scalar GAE overwrites the following value at cut rows from next_value[bootstrap_indexes[cuts]], regardless of rectangular or packed layout.</lf-note>
+  <lf-note line="199">Unified cut rule (Question 2): rectangular open columns now receive exact p instead of (1 - trace_lambda) * p + trace_lambda * p.</lf-note>
 </lf-diff>
 
-<h3>Resumable Amass with complete Army offers</h3>
+<h3>Rollout boundary resolution</h3>
 
-<p><code>Effect::Amass</code> locks <code>N</code> up front (CR 608.2h). If the controller has no Army, it creates
-one through <code>EventBinding::Amass</code> (which drops the requeued instruction if token creation was replaced
-away by a non-Army); once at least one Army exists, it offers <code>Decision::ChooseObject</code>, binds
-<code>frame.amassed</code>, places counters through <code>EventBatch</code>, and adds the subtype in Layer 4:</p>
+<p><code>trajectory_boundaries(batch)</code> maps both explicit-span packed batches and rectangular column batches into <code>TrajectoryBoundaries</code>. Existing published methods delegate to it with unchanged contracts.</p>
 
-<lf-diff path="managym/src/flow/resolution.rs" lines="3449-3518">
-  <lf-note line="3463">Skips trivially under <code>skip_trivial</code> for one Army; offers a complete choice when Bard doubles tokens or Changelings are present.</lf-note>
-  <lf-note line="3490">Queues Layer-4 <code>AddSubtypes</code> ahead of remaining effects while counters go through <code>EventBatch</code> first (CR 701.47a).</lf-note>
+<lf-diff path="manabot/training/rollout/collection.py" lines="560-590"></lf-diff>
+<lf-diff path="manabot/training/rollout/collection.py" lines="630-637">
+  <lf-note line="631">Module-level internal function outside __all__. Publishing a batch-level reader is tracked in follow-up Task cee9b5.</lf-note>
 </lf-diff>
 
-<h3>Replacement-triggered reflexive abilities and source-bound damage prevention</h3>
+<p>Unchanged context: published <code>RolloutBatch.bootstrap_indexes()</code> still returns <code>None</code> for rectangular batches (the reason for <code>cee9b5</code>):</p>
 
-<p><code>ExileIfWouldDie</code> records a <code>ReflexiveTrigger</code> on <code>PendingEvent</code> only when it
-applies and enqueues it via <code>enqueue_inline_trigger</code> after the exile commits.
-<code>Modification::PreventDamageDealtBy</code> feeds directly into <code>damage_replacement_candidates</code> as a
-<code>ModifyDamage { PreventAll }</code> candidate, keeping it off the creature's ability list and letting
-CR 615.12 ("damage can't be prevented") work automatically:</p>
+<lf-file path="manabot/training/rollout/collection.py" lines="550-559"></lf-file>
 
-<lf-diff path="managym/src/flow/proposed_event.rs" lines="2768-2791">
-  <lf-note line="2773">Reads continuous effect records on the damage dealer so <code>LoseAllAbilities</code> cannot strip prevention (CR 615.1a).</lf-note>
+<h3>Learner target computation and snapshot sibling scoring</h3>
+
+<p><code>compute_batch_targets</code> resolves <code>boundaries</code> once, skips <code>bootstrap_predictions</code> when no cuts exist, runs host estimators directly on NumPy rollout arrays (removing the previous host→device→host round-trip), and stores <code>boundaries</code> on <code>BatchTargets</code>. In the compress pass (<code>fcab572a5a</code>), <code>grouped_roots</code> was narrowed to validate <code>(snapshot_id, seat)</code> and return root row indexes, so <code>replace_root_targets</code> reads endpoints solely through <code>boundaries</code>.</p>
+
+<lf-diff path="manabot/training/updates/targets.py" lines="83-144">
+  <lf-note line="111">grouped_roots keeps span identity validation (snapshot_id, seat) and hands only root decision row indexes to scoring.</lf-note>
+  <lf-note line="127">WDL siblings read their already-frozen endpoint targets directly via boundaries.last_step, with no span or bootstrap argument.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/src/flow/proposed_event.rs" lines="3108-3124">
-  <lf-note line="3117">Captures <code>source</code> and <code>controller</code> as the replacement applies; queued at commit only if the creature reaches exile.</lf-note>
+<lf-diff path="manabot/training/updates/targets.py" lines="218-298">
+  <lf-note line="227">Complete-game batches with no cuts skip the bootstrap critic forward pass and allocate an empty tensor sized by the learning rule.</lf-note>
+  <lf-note line="238">Host estimators run directly on batch.rewards and batch.values; results move to device once after sibling replacement.</lf-note>
 </lf-diff>
 
-<h3>Triggered-ability target division</h3>
+<h3>Standalone Torch wrappers</h3>
 
-<p>Triggered abilities now reuse both <code>Game::effective_clause_max</code> (enforcing "each target gets at least
-one") and the existing <code>begin_division</code> state machine via <code>DivisionParent::Trigger</code>:</p>
+<p><code>manabot.backends.torch.rl</code> keeps the documented <code>ends</code> calling convention for custom loops and <code>minimal.py</code>, drops the unused <code>bootstrap_indexes=</code> and <code>counter=</code> keywords, and validates <code>ends</code> and bootstrap widths before delegating.</p>
 
-<lf-diff path="managym/src/flow/triggers.rs" lines="508-581">
-  <lf-note line="513">Shares the cap rule with spells and activated abilities (concept-review pass 7 fix).</lf-note>
-  <lf-note line="573">Stores chosen targets and shares while the trigger stays in <code>TriggerPlacement::placing</code>.</lf-note>
+<lf-diff path="manabot/backends/torch/rl.py" lines="243-327">
+  <lf-note line="243">Added during QA (a7038a8393) so malformed ends or mismatched bootstrap shapes report the caller's argument names and dimensions.</lf-note>
 </lf-diff>
-
-<h3>Checkpoint compatibility and Academy badge duration</h3>
-
-<p>Unifying <code>AttachSourceTo → Attach</code> and <code>CardsLeaveYourGraveyard → LeavesGraveyard</code> preserves
-learned policy embeddings through <code>token_renames.rs</code>, and <code>4ef4045e33</code> wired
-<code>WhileSourceOnBattlefield</code> into Academy's duration formatter alongside a regression test:</p>
-
-<lf-diff path="managym/src/cards/token_renames.rs" lines="90-128"></lf-diff>
-
-<lf-diff path="academy/ui/src/lib/board/inspect.ts" lines="22-28"></lf-diff>
-
-<lf-diff path="academy/ui/src/lib/board/badges.test.ts" lines="50-61"></lf-diff>
 
 <h2>3. Key data structures and APIs</h2>
 
 <table>
   <thead>
-    <tr>
-      <th>Layer</th>
-      <th>Added or changed types / fields</th>
-      <th>Contract notes</th>
-    </tr>
+    <tr><th>Type / Entry point</th><th>Module &amp; visibility</th><th>Contract</th></tr>
   </thead>
   <tbody>
     <tr>
-      <td><strong>Rules IR</strong> (<code>managym/state/src/</code>)</td>
-      <td><code>Effect::Amass { subtype, token, count }</code>, <code>Effect::Attach { attachment, what }</code> (replaces <code>AttachSourceTo</code>), <code>ObjectSelector::Amassed</code>, <code>PlayerSelector::SourceOwner</code>, <code>Effect::CreateDelayedTrigger.x</code>, <code>TriggerCondition::LeavesGraveyard { whose, predicate, per }</code> (replaces <code>CardsLeaveYourGraveyard</code>), <code>ReplacementEffect::DrawInstead.except_first_in_draw_step</code>, <code>ReplacementEffect::ExileIfWouldDie.then</code>, <code>EffectDuration::WhileSourceOnBattlefield</code>, <code>Modification::PreventDamageDealtBy</code>, <code>CardPredicate.equipped</code>, <code>TriggeredAbilityOnStack.target_divisions</code></td>
-      <td>All new fields use <code>skip_serializing_if</code> so existing card definitions and replays keep identical tokens. <code>token_renames.rs</code> maps the two retired variant names for historical checkpoints.</td>
+      <td><code>TrajectoryBoundaries</code></td>
+      <td><code>manabot.policy.returns</code> (internal, pure NumPy)</td>
+      <td>Frozen dataclass holding read-only <code>[T, E]</code> arrays: <code>terminals</code> (bool), <code>bootstrap_indexes</code> (intp, <code>&gt;= 0</code> at cuts, <code>-1</code> elsewhere), and derived <code>cuts</code>, <code>last</code> (<code>terminals | cuts</code>), <code>last_step</code> (int64 row of each trajectory's endpoint). Provides <code>of_columns(terminals)</code>, <code>terminal_distances()</code>, <code>reverse_waves()</code>, and <code>bootstrapped_tail_fraction</code>.</td>
     </tr>
     <tr>
-      <td><strong>Engine flow</strong> (<code>managym/src/flow/</code>)</td>
-      <td><code>ProposedEvent::Draw { player, draw_step }</code>, <code>PendingEvent.{instead, reflexive}</code>, <code>EventBinding::{Draw { owed, start }, Amass}</code>, <code>EffectFrame.{draw_applied, amassed}</code>, <code>DivisionParent::Trigger</code>, <code>DelayedTrigger.x</code>, <code>PendingTrigger.target_divisions</code>, <code>TurnState.active_drew_this_step</code></td>
-      <td>Zero new <code>Decision</code> variants. Draw steps advance only turn history via <code>TrackedState::record_draw</code>. <code>Game::draw</code> and <code>Game::draw_replacement</code> are deleted.</td>
+      <td><code>trajectory_boundaries(batch)</code></td>
+      <td><code>manabot.training.rollout.collection</code> (internal, outside <code>__all__</code>)</td>
+      <td>Resolves any <code>RolloutBatch</code> (rectangular or packed with explicit <code>TrajectorySpan</code>s) into a <code>TrajectoryBoundaries</code> indexed into the original <code>batch.next_obs</code>.</td>
     </tr>
     <tr>
-      <td><strong>Observation, Policy &amp; UI</strong></td>
-      <td><code>observation_layout.rs</code> <code>DURATION</code> category grows <code>6 → 7</code> (sized reading, <code>7 = WhileSourceOnBattlefield</code>); <code>effect_execution.rs</code> adds <code>"amassed"</code> and <code>"draw"</code>; <code>record_vocabulary.rs</code> appends <code>EventBinding::{Amass, Draw}</code> and fields <code>owed</code>, <code>start</code>; <code>academy/ui/src/lib/board/{badges,inspect}.ts</code> and <code>manabot/semantic/text_observation.py</code> render <code>PreventDamageDealtBy</code> and <code>WhileSourceOnBattlefield</code></td>
-      <td>Append-only v11 observation update (pinned-pilot and record-coverage tests pass). No <code>manabot</code> published Python API changes.</td>
+      <td><code>BatchTargets.boundaries</code></td>
+      <td><code>manabot.training.updates.targets</code> (internal)</td>
+      <td>The single resolved <code>TrajectoryBoundaries</code> for <code>BatchTargets.batch</code>, consumed by <code>ppo.py</code> and <code>damped_policy.py</code> for <code>selection_diagnostics</code> and <code>bootstrapped_tail_fraction</code>.</td>
     </tr>
     <tr>
-      <td><strong>Conformance &amp; fixtures</strong></td>
-      <td>New active catalog receipt suffix <code>hob-2-scoped-results</code> across <code>conformance/authored-match-w17-v2/</code>, <code>conformance/authored-match-parity-w17-v2/</code>, and <code>conformance/semantic-kernel-w17-v6/</code>; five Academy openings refreshed; 41 Scryfall rows snapshotted</td>
-      <td>Previous catalog receipts retained as frozen evidence.</td>
+      <td><code>selection_diagnostics(..., boundaries, action_types)</code></td>
+      <td><code>manabot.training.updates.selection</code> (internal)</td>
+      <td>Replaces <code>(ends, segment_ends=None)</code> with one <code>TrajectoryBoundaries</code>, fixing a quiet footgun where passing <code>batch.dones</code> alone measured distances across cuts.</td>
+    </tr>
+    <tr>
+      <td><code>CreditRows.boundaries</code></td>
+      <td><code>manabot.eval.credit_assignment_probe</code> (internal)</td>
+      <td>Replaces <code>dones</code> + optional <code>bootstrap_indexes</code> on offline credit probe rows; <code>scripts/credit_assignment_probe.py</code> builds it with <code>trajectory_boundaries(batch)</code>.</td>
+    </tr>
+    <tr>
+      <td><code>rl.transition_gae</code>, <code>rl.categorical_lambda_returns</code></td>
+      <td><code>manabot.backends.torch.rl</code> (documented, unpublished)</td>
+      <td>Retain their documented <code>ends</code> signatures for standalone loops and <code>minimal.py</code> via <code>TrajectoryBoundaries.of_columns</code>; removed unused <code>bootstrap_indexes=</code> and <code>counter=</code> kwargs.</td>
+    </tr>
+    <tr>
+      <td><code>RolloutBatch</code>, <code>AdmittedRollout</code></td>
+      <td>Published API (<code>tests/public_api.json</code>)</td>
+      <td>Unchanged on <code>0.3.x</code>. <code>segment_ends()</code> and <code>bootstrapped_tail_fraction()</code> delegate to <code>trajectory_boundaries(self)</code> with identical return values.</td>
     </tr>
   </tbody>
 </table>
 
 <h2>4. Trade-offs and invariants going forward</h2>
 
+<h3>Settled defaults</h3>
 <ul>
-  <li><strong>No <code>StaticKinds</code> draw fast path (settled default):</strong> Every draw runs through
-  <code>EventBatch</code>, keeping one draw execution path without a parallel shortcut. Once
-  <code>1c85601c51</code> eliminated the 15,727 redundant board/trigger rebuilds, remaining search overhead dropped
-  to +0.41%–+0.62% retired instructions. Only add a fast path if CI <code>Engine Budget</code> shows a wall-time
-  or worst-reply regression.</li>
-  <li><strong><code>recruit()</code> stays a catalog helper (settled default):</strong> Composed in
-  <code>managym/cards/src/hob.rs</code> from draw, discard, and <code>CardsThisWayMatch</code>. Promote to an
-  engine variant only if a future card triggers on or replaces "recruit" as a keyword action.</li>
-  <li><strong>In-layer <code>CardPredicate.equipped</code> kept, departed LKI cut (open choice — Q1):</strong>
-  <code>BattlefieldFacts.equipped</code> and its per-snapshot attachment scan were deleted in Pass 7
-  (<code>DerivedStatus::Departed</code> returns <code>false</code>). The in-layer
-  <code>CharacteristicView.equipped</code> path was kept because it only runs when a predicate sets
-  <code>equipped: true</code> and no catalog guard would catch a future static that under-reads it.</li>
-  <li><strong><em>Dáin Ironfoot</em> under <em>Bard, King of Dale</em> (open choice — Q2):</strong> Modeled as
-  <code>Remember(CreatedThisWay)</code> + one <code>WhenYouDo</code> attaching both Axe tokens with a single
-  reflexive trigger per CR 603.12 (contrasting with Forge, which queues two triggers via
-  <code>RememberEach$ True</code>).</li>
-  <li><strong><em>Dwarven Shortsword</em> under token doubling (settled default):</strong> Follows
-  <code>CreateToken("token.dwarf_2_2_r", 1)</code> with <code>SelectCards(CreatedThisWay, 1..=1)</code> →
-  <code>Attach(This, Selected)</code>—auto-skipped under <code>skip_trivial</code> for one Dwarf and a complete
-  choice when Bard creates two.</li>
-  <li><strong><code>token.bird_soldier_4_4_w_flying</code> color (settled default):</strong> Explicitly set to White
-  per Oracle text on <em>The Eagles Are Coming!</em>, overriding Scryfall's THOB token JSON which currently lists
-  <code>colors: []</code>.</li>
-  <li><strong>Naming invariant on <code>ProposedEvent::Draw.draw_step</code>:</strong>
-  <code>ProposedEvent::Draw.draw_step</code> marks the active player's turn-based draw (presentation only); Bard's
-  "except the first card you draw in each of your draw steps" checks
-  <code>StepKind::Draw &amp;&amp; !TurnState.active_drew_this_step</code>.</li>
-  <li><strong>Security surface:</strong> No auth, credentials, telemetry, outbound network, untrusted input parsing,
-  or deployment code was touched; <code>lf security-review</code> is not needed.</li>
+  <li><strong>Boundaries live on <code>BatchTargets</code>, not <code>AdmittedRollout</code>.</strong> <code>AdmittedRollout</code> is policy × batch (built 2–3 times per snapshot update) and is a published opaque handle; <code>BatchTargets</code> is already the once-per-rollout credit record checked against its batch.</li>
+  <li><strong>No live-column compaction of <code>next_obs</code>.</strong> Keeping one <code>next_obs</code> coordinate space preserves chunked <code>bootstrap_predictions</code> and <code>test_memory_execution_rows.py</code>; complete-game updates skip the critic forward entirely whenever <code>not boundaries.cuts.any()</code>.</li>
+  <li><strong>Torch is the sole training backend.</strong> Per MTG-733 (<code>8dff6fcdab</code>), MLX is inference-only and untouched.</li>
+  <li><strong>Passed over / dropped:</strong> removing the unread reset row from complete-game <code>next_obs</code> (transport layout change with no compute left to save), compacting dead fixed-horizon bootstrap columns (unused layout), and caching <code>reverse_waves</code> (the compress pass removed sorting altogether).</li>
+</ul>
+
+<h3>Invariants that must hold</h3>
+<ul>
+  <li><strong>Boundary validity:</strong> every <code>TrajectoryBoundaries</code> is nonempty 2D, all five arrays are read-only, no row is both terminal and cut, and every column's last row is terminal or cut. Cut indexes are bounds-checked against frozen predictions in <code>_cut_predictions</code>.</li>
+  <li><strong>Bootstrap ownership:</strong> <code>bootstrap_predictions</code> is the chunk loop only and expects at least one cut; <code>compute_batch_targets</code> decides whether cuts exist and owns the empty tensor width from the learning rule.</li>
+  <li><strong>Package boundaries:</strong> <code>manabot/policy/returns.py</code> stays pure NumPy (framework-free); <code>tests/public_api.json</code> stays unchanged until a minor release.</li>
 </ul>
 
 <h2>5. Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Retire the spell-only division vocabulary (PrintedCharacteristics.division and target_shares)" recommendation="Filed as Task 733c11 (engine wave)">
-  <p><strong>Filed (headless).</strong> Spells still divide through two parallel vocabularies:
-  <code>PrintedCharacteristics.division</code> → <code>PendingChoice::DivideAmongTargets</code> →
-  <code>SpellOnStack.target_shares</code> → <code>EffectValue::TargetShare</code> (used only by
-  <em>Biogenic Upgrade</em> in <code>managym/cards/src/rna.rs:166</code>), alongside
-  <code>TargetRequirement.division</code> → <code>DivideAmount</code> → <code>target_divisions</code> →
-  <code>EffectValue::TargetDivision</code>, which this branch extended to triggers. Retiring the older path changes
-  one card's action space and requires a pinned-pilot check and fresh Academy fixtures, so it belongs outside
-  MTG-706. Filed locally in the <code>engine</code> wave as Task <code>733c11</code>
-  (<code>task_733c11bb70094bb0a28e1c5104824783</code>; run <code>lf task sync 733c11</code> when Linear credentials
-  are available).</p>
+<lf-component name="decision" id="f1" title="1. Published RolloutBatch.bootstrap_indexes() and segment_ends() still return None on rectangular batches" recommendation="File Task">
+<p><strong>Filed as Task <code>cee9b5</code></strong> (Wave <code>self-play</code>; saved locally, pending Linear sync via <code>lf task sync cee9b5</code>). After this branch, <code>segment_ends()</code> has zero in-repo callers and <code>bootstrap_indexes()</code> has only <code>trajectory_boundaries</code>, while external callers still have to branch on <code>None</code> for rectangular batches. Deferred to <code>0.4.0</code> so <code>TrajectoryBoundaries</code> settles internally first and <code>0.3.x</code> stays patch-clean without an unapproved public API recording. When <code>cee9b5</code> lands, update the <code>selection_diagnostics</code> row in <code>docs/training-loop.md</code> to point to the published reader.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Five HOB 2 composing cards have no directed tests in hob.rs yet" recommendation="Drop (tracked by review.jsonl and MTG-727)">
-  <p><strong>Dropped as a new Task (already tracked).</strong> Five straightforward composing cards in this batch
-  have no literal test mention in <code>managym/cards/tests/cards/hob.rs</code> yet:
-  <em>Down, Down to Goblin-town</em>, <em>Great Gilded Boat</em>, <em>Iron Hills Blacksmith</em>,
-  <em>Long Lake Nuisance</em>, and <em>The Mountain-king's Return</em>. Their planning rows remain in
-  <code>.lf/wave/coverage/review.jsonl</code> so <code>coverage.py report --set hob</code> keeps surfacing them as
-  <code>admitted_untested</code> and <code>admitted_review</code>, and <code>MTG-727</code>
-  (<em>File admitted card tests in their definition sets and test untested cards</em>, <code>coverage</code> wave)
-  already owns closing all <code>admitted_untested</code> entries.</p>
+<lf-component name="decision" id="f2" title="2. Snapshot sibling credit: keep post-compress boundary scoring or restore span reads" recommendation="Drop">
+<p><strong>Kept as built (open as Question 1).</strong> At <code>ecb1b3e6cc</code>, concept review flagged that <code>replace_root_targets</code> took both spans and boundaries. The subsequent compress pass (<code>fcab572a5a</code>) resolved the in-loop overlap: <code>grouped_roots</code> validates <code>(snapshot_id, seat)</code> on spans and returns <code>list[list[int]]</code> root rows, and <code>replace_root_targets</code> consumes only <code>roots</code> and <code>boundaries</code> (reading frozen WDL endpoint targets directly in four lines). Restoring pre-branch span reads (<code>span.stop</code>, <code>span.bootstrap_index</code>) would remove sibling credit from the boundary consumers and narrow the Task direction; both forms produce bit-identical targets and the choice is internal and reversible.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Shared search scaling on wide HOB boards (layers, cloning, trigger queues)" recommendation="Drop (tracked by MTG-490 and MTG-664)">
-  <p><strong>Dropped as a new Task (already tracked).</strong> Wide HOB search checkpoints
-  (<code>amass-army-choice/army</code>, <code>gandalf-spark-division/targets</code>,
-  <code>head-of-hunt-wrath/wolves</code>, <code>along-crooked-way-mass-exile/triggers</code>) scale superlinearly
-  with legal action count and board size. CPU sampling attributed that cost to shared rollout,
-  <code>layer_board</code>, <code>Game::clone</code>, and trigger-queue handling rather than HOB-specific code;
-  <code>MTG-490</code> and <code>MTG-664</code> already track those shared costs in the <code>engine</code> wave.</p>
+<lf-component name="decision" id="f3" title="3. Exact frozen distribution p at rectangular categorical cuts" recommendation="Drop">
+<p><strong>Kept as built (open as Question 2).</strong> Rectangular batches previously interpolated <code>(1 - trace_lambda) * p + trace_lambda * p</code> at open column ends, while packed batches took <code>p</code> directly. Writing <code>p</code> directly for every layout removes the last layout branch in <code>categorical_lambda_returns</code>. Paired CPU training confirmed bit-identity across all five other layouts and float32 rounding drift of at most <code>2.98e-8</code> on targets and <code>1.19e-7</code> on weights in rectangular one-seat exact-quota WDL (identical discrete counts).</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Visual check of Old Fat Spider's WhileSourceOnBattlefield badge on a live Academy board" recommendation="Drop">
-  <p><strong>Dropped.</strong> Commit <code>4ef4045e33</code> wired <code>WhileSourceOnBattlefield</code> into
-  <code>academy/ui/src/lib/board/inspect.ts</code> and added a unit regression in
-  <code>academy/ui/src/lib/board/badges.test.ts</code> (all 13 badge tests and Svelte type check passed; CI
-  <code>Academy UI</code> runs browser checks). Not worth a separate Task.</p>
+<lf-component name="decision" id="f4" title="4. Transport layout changes and reverse_waves caching" recommendation="Drop">
+<p><strong>Dropped.</strong> Removing complete-game reset observations from <code>next_obs</code> alters rollout transport for zero remaining forward cost; compacting dead fixed-horizon columns adds a second <code>next_obs</code> coordinate space for an unused layout; caching <code>reverse_waves</code> is unnecessary now that <code>fcab572a5a</code> walks endpoints backward without sorting.</p>
 </lf-component>
 
 <h2>6. Questions</h2>
 
-<p>Headless review took the defaults marked <em>(taken)</em> and advanced to delivery. Reply with short codes
-(e.g. <code>1b</code>, <code>3b</code>) if you want any of these reversed:</p>
+<p><em>Headless ship-review kept the built defaults (<strong>1a</strong>, <strong>2a</strong>) and filed <code>cee9b5</code> so delivery can proceed. Both choices are internal and cheap to reverse if you prefer the alternative.</em></p>
 
-<ol>
-  <li>
-    <div data-choice="q1" data-label="In-layer CardPredicate.equipped path">
-      <p>Keep the in-layer <code>CharacteristicView.equipped</code> evaluation path (currently unused by any static,
-      kept only because no catalog guard would flag its omission on a future static)?</p>
-      <button data-value="1a">1a — Keep the in-layer path as a cheap guard (taken)</button>
-      <button data-value="1b">1b — Delete it now; re-add when the first static reads <code>equipped</code></button>
-    </div>
-  </li>
-  <li>
-    <div data-choice="q2" data-label="Dáin Ironfoot under Bard reflexive trigger count">
-      <p><em>Dáin Ironfoot</em> + <em>Bard, King of Dale</em> attaches both Axe tokens with one reflexive trigger
-      (CR 603.12), whereas Forge queues two triggers:</p>
-      <button data-value="2a">2a — Keep one reflexive trigger per CR 603.12 (taken)</button>
-      <button data-value="2b">2b — Flag for Wizards HOB release-note check under <code>MTG-590</code> once published</button>
-    </div>
-  </li>
-  <li>
-    <div data-choice="q3" data-label="Five untested HOB 2 composing cards">
-      <p>Where should directed tests for <em>Down, Down to Goblin-town</em>, <em>Great Gilded Boat</em>,
-      <em>Iron Hills Blacksmith</em>, <em>Long Lake Nuisance</em>, and <em>The Mountain-king's Return</em> live?</p>
-      <button data-value="3a">3a — Leave tracked in <code>review.jsonl</code> for <code>MTG-727</code> (taken)</button>
-      <button data-value="3b">3b — Add their five directed tests in an earlier HOB cleanup pass</button>
-    </div>
-  </li>
-</ol>
+<div data-choice="q1" data-label="1. Snapshot sibling credit">
+  <p><strong>1. Snapshot sibling credit (<code>f2</code>):</strong> keep the built post-compress split (<code>grouped_roots</code> validates spans and emits root row indexes; <code>replace_root_targets</code> reads endpoints from <code>boundaries</code>) or restore pre-branch span reads?</p>
+  <button data-value="1a">1a. Keep the built split (default taken; honors Task direction, WDL reads frozen endpoints directly)</button>
+  <button data-value="1b">1b. Restore span.stop / span.bootstrap_index reads in replace_root_targets and drop sibling credit from the docs</button>
+</div>
+
+<div data-choice="q2" data-label="2. Rectangular categorical cut rounding">
+  <p><strong>2. Categorical cuts (<code>f3</code>):</strong> keep exact frozen distribution <code>p</code> at every cut (up to <code>2.98e-8</code> target / <code>1.19e-7</code> weight float32 rounding drift on rectangular one-seat exact-quota WDL; all packed arms bit-identical) or restore the interpolated form for rectangular batches?</p>
+  <button data-value="2a">2a. Keep exact p at every cut (default taken; single estimator rule)</button>
+  <button data-value="2b">2b. Restore (1 - lam) * p + lam * p on rectangular cuts to preserve bit-identical pre-branch rounding</button>
+</div>

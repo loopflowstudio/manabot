@@ -1,12 +1,12 @@
 """Train matched Scene policies and replay their TLA and FDN comparisons."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
+from dataclasses import replace
 from decimal import Decimal
 from functools import cache, partial
 from pathlib import Path
-from typing import Any
 
-from etude.checkpoints import CheckpointRecord
+from etude.checkpoints import CheckpointRecord, CheckpointRef
 from etude.eval.records import (
     Benchmark,
     CheckpointPlayer,
@@ -19,7 +19,6 @@ from etude.eval.records import (
 from etude.eval.result import Emit
 from etude.jobs import EvalJob, ExperimentState, TrainingJob
 from etude.report import Curve, Matches, Report, Score
-import numpy as np
 
 from experiments import tla_frontier as frontier
 from experiments.tla_scene_parity import CONTROLS
@@ -29,6 +28,7 @@ from manabot.eval.agent_loader import (
     load_with_precision,
 )
 from manabot.eval.agents import (
+    CheckpointInputs,
     PolicyCache,
     UnadmittedPolicyRows,
     read_checkpoint_inputs,
@@ -46,7 +46,7 @@ from manabot.eval.tla_trophy_deals import (
 from manabot.experiment.setup import machine_setup
 from manabot.infra.config import validate_training_model
 from manabot.infra.provenance import source_bundle_sha256
-from manabot.policy.prepare import Prepared
+from manabot.policy.inference import PolicyRows
 from manabot.pools import Pool
 from manabot.recipes.tla_trophy_pools import (
     corpus_input,
@@ -55,9 +55,7 @@ from manabot.recipes.tla_trophy_pools import (
     read_playable_pools,
     read_pools,
 )
-from manabot.scene.checkpoint import SceneCheckpoint
-from manabot.scene.evaluation import SceneSpec, read_scene_input
-from manabot.scene.rows import SceneRows
+from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.training.panels import ML, PERF
 import managym
 
@@ -326,29 +324,23 @@ def report() -> Report:
     )
 
 
-class WriterSceneSpec(SceneSpec):
-    def prepare(self, rows: SceneRows) -> Prepared[np.ndarray]:
-        failed = tuple(
-            index
-            for index, scene in enumerate(rows.scenes)
-            if scene.writer_graph_changed
+def check_writer_scene(rows: PolicyRows) -> None:
+    assert isinstance(rows, SceneRows)
+    failed = tuple(
+        index for index, scene in enumerate(rows.scenes) if scene.writer_graph_changed
+    )
+    if failed:
+        raise UnadmittedPolicyRows(
+            failed,
+            "Scene v1 scoring requires the writer's node membership and joins",
         )
-        if failed:
-            raise UnadmittedPolicyRows(
-                failed,
-                "Scene v1 scoring requires the writer's node membership and joins",
-            )
-        return super().prepare(rows)
 
 
-def read_scoring_scene(
-    path: Path,
-    record: Mapping[str, Any],
-) -> tuple[SceneCheckpoint, SceneSpec]:
-    checkpoint, spec = read_scene_input(path, record)
-    if (record.get("source") or {}).get("commit") == V1_REVISION:
-        spec = WriterSceneSpec(spec.model, spec.space)
-    return checkpoint, spec
+def read_scoring_checkpoint(ref: CheckpointRef) -> CheckpointInputs:
+    inputs = read_checkpoint_inputs(ref)
+    if isinstance(inputs.space, SceneSpace) and inputs.writer_revision == V1_REVISION:
+        return replace(inputs, check_rows=check_writer_scene)
+    return inputs
 
 
 @cache
@@ -356,7 +348,7 @@ def scoring_policies(device: EvalTarget) -> PolicyCache:
     return PolicyCache(
         partial(load_with_precision, device=device),
         on_evict=partial(clear_backend_cache, device),
-        read=partial(read_checkpoint_inputs, read_scene=read_scoring_scene),
+        read=read_scoring_checkpoint,
     )
 
 

@@ -158,6 +158,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "cascade exiled",
     "spell mana value limit",
     "cast choices",
+    "cycling",
     "quota type",
     "cast from exile",
     "cast from hand",
@@ -186,6 +187,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "counter recipient",
     "counters remaining",
     "creatures chosen to tap",
+    "permanent chosen for counter removal",
     "create tokens",
     "created",
     "current characteristics",
@@ -224,6 +226,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "excluded",
     "execution holder",
     "exiled with",
+    "finish ability",
     "finish spell",
     "finish state-based actions",
     "grant index",
@@ -738,8 +741,7 @@ impl<'a> Projection<'a> {
 
     fn completion(&mut self, completion: &FrameCompletion) {
         // Caller frames themselves appear once in the borrowed root-first walk.
-        // Restarting priority is the default return of a root ability and
-        // retains nothing; every other destination is a fact.
+        // A standalone root frame returning to priority retains nothing.
         match completion {
             FrameCompletion::Priority => {}
             FrameCompletion::TurnFaceUp(object) => self.object_id("turn face up", *object),
@@ -794,6 +796,10 @@ impl<'a> Projection<'a> {
                     }
                     _ => unreachable!("only operation completion events are retained"),
                 }
+            }
+            FrameCompletion::Ability(id) => {
+                self.field("return", &"finish ability");
+                self.target("ability", Target::StackAbility(*id));
             }
             FrameCompletion::Spell {
                 object: object_id,
@@ -1479,14 +1485,14 @@ impl<'a> Projection<'a> {
 /// amounts by color and what the units' spend riders did. Which object
 /// produced each unit is text only and adds no policy tokens.
 #[derive(Debug, Serialize)]
-struct ManaSpent {
-    amounts: [u8; 6],
+pub(crate) struct ManaSpent {
+    pub(crate) amounts: [u8; 6],
     #[serde(skip_serializing_if = "crate::state::is_zero")]
-    entry_counters: u8,
+    pub(crate) entry_counters: u8,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    gains: Vec<crate::state::card::Keyword>,
+    pub(crate) gains: Vec<crate::state::card::Keyword>,
     #[serde(skip_serializing_if = "crate::state::is_zero")]
-    copies: u8,
+    pub(crate) copies: u8,
 }
 
 impl ManaSpent {
@@ -1660,17 +1666,7 @@ impl Game {
     ) {
         let mut stack = self.state.stack_objects.iter().rev();
         let mut triggers = self.viewer_pending_triggers(viewer);
-        let mut parts = Vec::new();
-        for suspended in self
-            .state
-            .cast_caller
-            .as_deref()
-            .into_iter()
-            .chain(self.state.suspended_decision.as_ref())
-        {
-            suspended.append_continuation(&mut parts);
-        }
-        let mut parts = parts.into_iter();
+        let mut parts = self.resolution_continuation().into_iter();
         let visible = self.visible_objects(viewer);
         for frame in frames {
             let mut out = Projection::new(&visible, text);
@@ -2131,7 +2127,39 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
             out.object_ids("remaining copy recipients", &recipients[*next..]);
         }
         Decision::Payment(progress) | Decision::Behold(progress) => {
-            out.field("remaining payment", &progress.owed);
+            // Only the front component can retain selections made so far.
+            // Keep those objects in the visible reference table.
+            let mut owed = std::borrow::Cow::Borrowed(progress.owed.as_slice());
+            match progress.current() {
+                Some(CostComponent::TapPower {
+                    power,
+                    toward,
+                    selected,
+                }) if !selected.is_empty() => {
+                    out.object_ids("creatures chosen to tap", selected);
+                    owed.to_mut()[0] = CostComponent::TapPower {
+                        power: *power,
+                        toward: *toward,
+                        selected: Vec::new(),
+                    };
+                }
+                Some(CostComponent::RemoveCounters {
+                    from,
+                    kind,
+                    remaining,
+                    choosing_from: Some(object),
+                }) => {
+                    out.object_id("permanent chosen for counter removal", *object);
+                    owed.to_mut()[0] = CostComponent::RemoveCounters {
+                        from: from.clone(),
+                        kind: *kind,
+                        remaining: *remaining,
+                        choosing_from: None,
+                    };
+                }
+                _ => {}
+            }
+            out.field("remaining payment", &owed);
             out.receipt(&progress.receipt, None, || false);
             out.decision_instructions(decision);
             out.once_each_turn(progress.spends);
@@ -2429,13 +2457,15 @@ mod tests {
 
     use super::*;
     use crate::{
+        agent::record_vocabulary::missing_program_tokens,
         cards::{
             content_pack::DefinitionKind,
             tokens::{name_value, TokenKind},
         },
-        flow::decision::SuspendedResolution,
+        flow::{decision::SuspendedResolution, zones::TransformCause},
         state::{
             ability::{Ability, Aggregate, ObjectProperty, ObjectSelector},
+            effect::EffectDuration,
             game_object::PublicId,
             permanent::CounterKind,
             player::PlayerConfig,
@@ -2503,6 +2533,108 @@ mod tests {
         (TokenKind::Text as u16, name_value(name))
     }
 
+    #[test]
+    fn cycling_completion_has_catalog_tokens() {
+        use crate::state::stack_object::ActivatedAbilityOnStack;
+
+        let game = mountain_game(7);
+        let player = PlayerId(0);
+        let source_object = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        let frame = projected_frame(&game, |out| {
+            out.completion(&FrameCompletion::Activated {
+                ability: ActivatedAbilityOnStack {
+                    effects: Vec::new(),
+                    copiable_ability: None,
+                    program: false,
+                    source_transforms: 0,
+                    inherited_from: None,
+                    id: PublicId(0),
+                    controller: player,
+                    source_definition_id: game.state[source_object].definition_id,
+                    source_object,
+                    ability_index: 0,
+                    targets: Vec::new(),
+                    target_req_indices: Vec::new(),
+                    target_divisions: Vec::new(),
+                    attached: None,
+                    x: 0,
+                    loyalty_change: None,
+                    granted_by: None,
+                    acquired: None,
+                    paid: PaymentReceipt::default(),
+                },
+                source_after_cost: None,
+                cycling: true,
+            });
+        });
+        assert!(frame.effect_execution.contains(&label("cycling")));
+    }
+
+    #[test]
+    fn resolution_payment_projects_selected_objects_as_joins() {
+        use crate::flow::payment::PaymentProgress;
+
+        let mut game = mountain_game(7);
+        let player = PlayerId(0);
+        let object = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        let object = game.move_object(object, ZoneType::Battlefield);
+        let cases = [
+            (
+                "creatures chosen to tap",
+                CostComponent::TapPower {
+                    power: 4,
+                    toward: Toward::Crew,
+                    selected: vec![object],
+                },
+                CostComponent::TapPower {
+                    power: 4,
+                    toward: Toward::Crew,
+                    selected: Vec::new(),
+                },
+            ),
+            (
+                "permanent chosen for counter removal",
+                CostComponent::RemoveCounters {
+                    from: ObjectSelector::This,
+                    kind: None,
+                    remaining: 2,
+                    choosing_from: Some(object),
+                },
+                CostComponent::RemoveCounters {
+                    from: ObjectSelector::This,
+                    kind: None,
+                    remaining: 2,
+                    choosing_from: None,
+                },
+            ),
+        ];
+        for (reference, selected, public) in cases {
+            let decision = Decision::Payment(PaymentProgress::new(
+                player,
+                vec![selected],
+                Vec::new(),
+                Vec::new(),
+            ));
+            let frame = projected_frame(&game, |out| project_decision(out, &decision));
+            let tokens = &frame.effect_execution;
+            let index = tokens
+                .iter()
+                .position(|&token| token == label("remaining payment"))
+                .unwrap();
+            let expected =
+                crate::cards::tokens::rules_tokens(&[public], default_content_pack()).unwrap();
+            assert_eq!(&tokens[index + 1..][..expected.len()], expected.as_slice());
+            let index = tokens
+                .iter()
+                .rposition(|&token| token == label(reference))
+                .unwrap();
+            let slot = tokens[index + 1].1 as usize;
+            let visible = game.visible_objects(player).object_reference(object);
+            assert!(visible.object.is_some());
+            assert_eq!(frame.effect_execution_references[slot - 1], visible);
+        }
+    }
+
     fn referenced_definition(frame: &ContinuationFrame, name: &str) -> Option<u32> {
         let tokens = &frame.effect_execution;
         let offset = tokens.iter().position(|&token| token == label(name))?;
@@ -2532,6 +2664,101 @@ mod tests {
         let lki = game.object_lki(object).expect("departed permanent");
         assert!(lki.copiable.is_some());
         projected_frame(game, |out| out.lki(lki, None))
+    }
+
+    #[test]
+    fn double_faced_copy_rows_only_name_an_exposed_back_face() {
+        let pack = default_content_pack();
+        let player = PlayerId(0);
+        let cards = [
+            "Mirrorhall Mimic",
+            "Glasspool Mimic",
+            "Delver of Secrets",
+            "Stitched Assistant",
+            "Cecil, Dark Knight",
+        ];
+        let [mirrorhall, glasspool, delver, assistant, cecil] = cards;
+        let mut game = mountain_game_with(554, &cards);
+        game.keep_opening_hands();
+        let assistant = game
+            .scenario_force_battlefield(player, assistant, true)
+            .unwrap();
+        let zombie = game.create_token("token.zombie", player).unwrap();
+        let front = game
+            .scenario_force_battlefield(player, cecil, true)
+            .unwrap();
+        let back = game
+            .scenario_force_battlefield(player, cecil, true)
+            .unwrap();
+        game.transform_permanent(back, TransformCause::Instruction);
+        let [assistant, zombie, front, back] =
+            [assistant, zombie, front, back].map(|id| game.permanent_object(id).unwrap());
+        let top = game.state.zones.top(ZoneType::Library, player).unwrap();
+        let manifest = game.manifest(top, player);
+
+        let cecil = &game.state[front];
+        let token = crate::state::game_object::Object::token_with_copiable_values(
+            PublicId(0),
+            player,
+            &pack.copiable_values(cecil),
+            &[],
+        );
+        for control in [cecil, &token] {
+            assert_eq!(
+                pack.object_row(control).back_face.as_deref(),
+                Some("Cecil, Redeemed Paladin")
+            );
+        }
+
+        for (target, catalog) in [
+            (assistant, Some(game.state[assistant].definition_id)),
+            (zombie, Some(game.state[zombie].definition_id)),
+            (manifest, None),
+            (front, None),
+            (back, Some(game.state[back].definition_id)),
+        ] {
+            for (host, duration) in [
+                (mirrorhall, None),
+                (glasspool, None),
+                (delver, Some(EffectDuration::EndOfTurn)),
+            ] {
+                let mut game = game.clone();
+                let permanent = game.scenario_force_battlefield(player, host, true).unwrap();
+                let object = game.permanent_object(permanent).unwrap();
+                let mut frame = EffectFrame::new(
+                    player,
+                    vec![Effect::BecomeCopy {
+                        what: ObjectSelector::This,
+                        of: ObjectSelector::Selected,
+                        exceptions: vec![],
+                        retain_ability: false,
+                        duration,
+                    }],
+                );
+                frame.bind_source(Some(object), Some(object));
+                frame.selected.push(target);
+                game.run_frame(frame);
+
+                let case = format!("{host} copying {:?}", game.state[target].name);
+                let values = if duration.is_some() {
+                    game.state.effects.copy_on(object).unwrap().0
+                } else {
+                    &pack.copiable_values(&game.state[object])
+                };
+                assert!(values.copy_overrides_faces, "{case}");
+                assert_eq!(values.definition.back_face, None, "{case}");
+                assert_eq!(pack.catalog_copiable_row(values), catalog, "{case}");
+
+                let batch = token_copy_batch(&game, &game.copiable_object(object), vec![]);
+                let pending = projected_frame(&game, |out| out.batch(&batch));
+                let departed = departing_copy_frame(&mut game, object);
+                for frame in [pending, departed] {
+                    let tokens = &frame.effect_execution;
+                    assert!(tokens.contains(&label("copy overrides faces")), "{case}");
+                    assert_eq!(missing_program_tokens(tokens), Default::default(), "{case}");
+                }
+            }
+        }
     }
 
     #[test]

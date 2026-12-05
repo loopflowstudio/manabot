@@ -192,6 +192,34 @@ fn necrodominance_pays_any_amount_of_life_to_draw_that_many() {
     assert!(s.game().is_game_over(), "paying all 20 life loses");
 }
 
+#[test]
+fn necrodominance_projects_paid_life_during_draw_replacement() {
+    use crate::support::inspect::assert_execution_tokens;
+    use managym::cards::tokens::TokenKind::{Structure, Variant};
+
+    let cards = ["Bard, King of Dale", "Eruth, Tormented Prophet"];
+    let mut s = necrodominance_setup(&cards);
+    for card in cards {
+        s.force_permanent_on_battlefield(0, card);
+    }
+    to_life_payment(&mut s);
+    assert_execution_tokens(&s, &[(Variant, "EntryChoiceKind::LifeToPay")]);
+    pay_life(&mut s, 1);
+    assert_eq!(s.life(0), 19);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    let replacements = offer_labels(&s);
+    assert_eq!(replacements.len(), 2);
+    assert!(replacements.iter().any(|label| label.contains("Bard")));
+    assert!(replacements.iter().any(|label| label.contains("Eruth")));
+    assert_execution_tokens(
+        &s,
+        &[
+            (Variant, "EntryChoice::Number"),
+            (Structure, "/EntryChoice::Number"),
+        ],
+    );
+}
+
 /// Choose "Pay `amount` life" from the offered amounts, descending into the
 /// group of at most 64 that holds it when the amounts are grouped.
 fn pay_life(s: &mut Scenario, amount: u32) {

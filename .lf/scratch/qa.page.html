@@ -1,54 +1,71 @@
-<h1>MTG-726 QA: play-from-another-zone permissions</h1>
-<p>QA used the debug extension of <code>ca55b1fdfe</code> to play seeded permission-heavy games through the <code>managym</code> API, play an imported Academy matchup through turn 11 in the browser, cast Quilled Greatwurm in a constructed position, and replay the Academy fixtures.</p>
+<h1>MTG-731 QA: one trajectory boundary record for learner credit</h1>
 
-<h2>1. Permission-heavy games through Python (debug build)</h2>
-<p>200 seeded games: one copy of each of the 26 permission cards from the parity driver plus seven of each basic, against Gray Ogre/Mountain. A basic of each color was put onto the battlefield at first main, and a permission offer was chosen 70% of the time.</p>
-<pre>23,958 decisions, 30 s, 0 exceptions, 0 debug_assert panics
-offers by play_route: 1:109 2:157 3:141 4:137 5:176 6:923 7:132 8:512 10:57 11:61 12:404</pre>
-<p>Sample labels a player sees:</p>
-<pre>2  Cast Quilled Greatwurm from hand without paying its mana cost      (Omniscience)
-3  Cast Hama, the Bloodbender from library                           (Vizier)
-4  Cast Think Twice with printed flashback
-5  Cast Firebending Lesson with granted flashback                    (Iroh)
-6  Cast Dwarven Reinforcements using foretell for {1}{R}
-6  Cast Gandalf, Goblins' Bane from exile on an adventure for {2}{R}
-7  Cast Azula, Cunning Usurper using Muldrotha, the Gravetide (object 37, Creature for this turn)
-8  Cast Gray Ogre from exile with a stash counter                    (Tinybones)
-10 Cast Brinebound Gift with disturb for {W}{U}
-11 Cast Muldrotha, the Gravetide from library                        (Cemetery Illuminator)
-12 Play Island from among the cards exiled with Hauken's Insight</pre>
-
-<h2>2. Route 9: Quilled Greatwurm from the graveyard</h2>
-<p>Random games never reached it, so I built the board: eight Greatwurms in hand, a Gray Ogre with six +1/+1 counters and seven Forests. Cleanup discarded one Greatwurm to hand size, and on the next turn:</p>
-<pre>OFFER turn 3 ['Cast Quilled Greatwurm from graveyard by removing 6 counters']
-after: ['Gray Ogre', 'Quilled Greatwurm'] [('Gray Ogre', {})]</pre>
-<p>The discard to maximum hand size and the counter-removal cost both work.</p>
-
-<h2>3. Academy in the browser</h2>
-<p>Ran <code>./scripts/play</code> with the debug module loaded (<code>ACADEMY_PLAY_READY</code> named the checkout's <code>.so</code>). Imported a Think Twice / Recoup / Dwarven Reinforcements / Gandalf / Brine Comber deck against Gray Ogres, then picked Passive and auto mana payment. A Playwright script clicked offer rows, preferring permission offers, for 6 minutes (turn 11). It saw no page errors and no console errors.</p>
-<p>Offers picked, in order: Foretell Dwarven Reinforcements → Gandalf from exile on an adventure for {2}{R} → Dwarven Reinforcements using foretell for {1}{R} → Think Twice → Think Twice with printed flashback → Recoup → Recoup with printed flashback.</p>
-<p>The same Think Twice in the graveyard shows two separate casts: printed flashback, and Gandalf's grant for {1}{U}. Both appear in the tray.</p>
-<img src="qa/offer-4.png" alt="Decision panel offering Think Twice with printed flashback and using Gandalf" width="900">
-<p>After the cast, the stack shows Think Twice with its <em>flashback</em> badge, and the graveyard count drops from 2 to 1:</p>
-<img src="qa/after-4.png" alt="Think Twice on the stack with a flashback badge" width="900">
-<p>Earlier offers (adventure, foretell):</p>
-<img src="qa/offer-1.png" alt="Adventure offer" width="440"> <img src="qa/offer-2.png" alt="Foretell offer" width="440">
-
-<h2>4. Academy fixture replay</h2>
-<p><code>uv run --extra dev python scripts/refresh_academy_fixtures.py</code> replayed every recorded Command to its expected decision. All digests held. The only diff was fresh random <code>match_id</code>/<code>frame_hash</code> values in <code>choice-navigation-opening-v1.json</code>, which the script writes on every run. I restored the file.</p>
+<p>I used the change the way its users do. Recipe authors train with <code>etude train</code>
+across every collection layout. Loop authors call the guide's <code>rl</code>
+estimators directly. Probe users run <code>scripts/credit_assignment_probe.py</code>.
+Every scenario ran on CPU twice, once on this branch and once on a detached worktree of the merge base
+<code>879aee0a37</code>, which has the same engine and no Rust changes. I then compared the outputs.</p>
 
 <h2>What works now</h2>
-<p>Every play route code (1–12) offers and resolves without debug assertions. Labels read as before. Academy's tray, stack badge and history follow the casts.</p>
-
-<h2>Not reached</h2>
 <ul>
-<li>Disturb, Omniscience, Muldrotha and Hauken's Insight in the Academy browser itself. They were covered through Python on the same engine path.</li>
-<li>Release benches and the 500-seed native parity run. Earlier passes did those (see <code>.lf/scratch/mtg-726-parity/README.md</code>), and the host load average was above 110.</li>
+  <li>Training is bit-identical to the merge base for complete games (scalar and WDL), packed two-seat exact quota (PPO), and snapshot self-play with horizon-8 cuts and sibling roots (WDL damped and scalar PPO). Every saved policy tensor and every logged numeric metric matches.</li>
+  <li>Rectangular one-seat exact-quota WDL, the expected case (plan decision 3), drifts only at float32 rounding. Weights move by at most 1.19e-7, metrics by at most 2e-7 absolute, and every discrete metric (games, rows, terminals, cuts) is identical.</li>
+  <li>The credit-assignment probe's <code>filter-replay</code> and <code>branch-probe</code> summaries are identical to the base on the real <code>tla_fdn_champion/w384l8@65501</code> u400 parent.</li>
+  <li>Well-formed calls to the documented <code>rl.transition_gae(rewards, values, ends, next_value, gamma, lam)</code> and <code>rl.categorical_lambda_returns</code> return the same values as before. An open column's final WDL row now equals its bootstrap exactly; before, it was off by about 3e-8.</li>
 </ul>
 
-<h2>Still wrong, worst first (all pre-existing; the parity runs match the base's labels)</h2>
-<ol>
-<li><strong>"Cast Gray Ogre using permission 1 for {3}"</strong>: a grant with no <code>origin</code> (the linked-exile grants from Hama and Azula) falls back to <code>permission {key+1}</code> in <code>managym/src/flow/action.rs</code>. A player can't tell where it came from. This Task keeps labels unchanged, so I didn't fix it here.</li>
-<li>Labels expose object ids: "using Muldrotha, the Gravetide (object 37, Creature for this turn)" and "Cast Peer Review from Prudent Fateseer (object 48)".</li>
-<li><code>refresh_academy_fixtures.py</code> churns <code>choice-navigation-opening-v1.json</code> with random match ids on every run.</li>
-</ol>
+<h2>Scenario 1: six training layouts, branch vs merge base</h2>
+<p>One <code>.runs/</code> recipe over <code>baseline.settings</code> (4 streams, 16 transitions, 1 worker, 3 updates; snapshot arms 5). It has switches for layout, value kind and learning rule. All six arms ran through <code>etude train</code> per revision, about 5.5 minutes each. The comparison covers every <code>out/policies/*.safetensors</code> tensor and every numeric metric except time, RSS and host load:</p>
+<pre>complete-scalar: 12 policies, 12 identical, max |Δw|=0;   differing metrics: host_load only
+complete-wdl:    12 policies, 12 identical, max |Δw|=0;   differing metrics: host_load only
+quota-one-wdl:   12 policies,  3 identical, max |Δw|=1.19e-07; differing=159 (all float rounding)
+quota-both-ppo:   8 policies,  8 identical, max |Δw|=0;   differing metrics: host_load only
+snapshot-wdl:    12 policies, 12 identical, max |Δw|=0;   differing metrics: host_load only
+snapshot-ppo:     8 policies,  8 identical, max |Δw|=0;   differing metrics: host_load only</pre>
+<p>Largest relative drift in the rectangular WDL arm:</p>
+<pre>1.97e-03 abs=4.75e-08 selection_groups/5/censored/advantage_quantiles/2
+2.53e-04 abs=1.84e-07 selection_groups/10/censored/advantage_quantiles/0
+integer-valued metrics differing: ['coordinates/rss_bytes']</pre>
+
+<h2>Scenario 2: a loop author calling the <code>rl</code> estimators</h2>
+<p>A driver called both estimators the way <code>docs/training-loop.md</code> and <code>minimal.py</code> do, then with the usual mistakes. On the base and on the branch as I found it:</p>
+<lf-component name="before-after">
+<div slot="before"><pre>merge base
+gae 1-D ends -> ValueError transition_gae requires rewards, values and ends [T,E]
+                and next_value [E]; got (6,), (6,), (6,) and (1,)
+gae T=0      -> ValueError ... got (0, 3), (0, 3), (0, 3) and (3,)
+gae wrong next_value -> ValueError ... got (6, 3), (6, 3), (6, 3) and (4,)</pre></div>
+<div slot="after"><pre>branch before QA
+gae 1-D ends -> ValueError terminals must be nonempty boolean [T,E] rows
+gae T=0      -> ValueError terminals must be nonempty boolean [T,E] rows
+gae wrong next_value -> ValueError transition_gae requires ends [T,E]
+                        and one next value per column</pre></div>
+</lf-component>
+<p>The branch named an internal record the caller never passed and dropped the shapes. <strong>Fixed:</strong> both wrappers now check <code>ends</code> first through <code>column_boundaries</code> and report shapes:</p>
+<pre>gae 1-D ends -> ValueError ends must be nonempty [T,E] rows; got (6,)
+gae T=0      -> ValueError ends must be nonempty [T,E] rows; got (0, 3)
+gae wrong next_value -> ValueError transition_gae requires one next value per column of ends [T,E]; got (6, 3) and (4,)
+wdl wrong bootstrap  -> ValueError categorical_lambda_returns requires ends [T,E] and bootstrap [E,3]; got (6, 3) and (2, 3)
+open final rows equal bootstrap: True max diff 0.0</pre>
+<lf-diff path="manabot/backends/torch/rl.py"></lf-diff>
+<p>A new parametrized test in <code>tests/training/test_returns.py</code> fails on the old message.</p>
+<p>The removed <code>bootstrap_indexes=</code> and <code>counter=</code> keywords now raise <code>TypeError</code>. <code>manabot.backends.torch.rl</code> is not a published module, and <code>scripts/public_api.py check</code> passes, so this is as planned.</p>
+
+<h2>Scenario 3: the guide's <code>minimal.py</code></h2>
+<p><code>uv run etude train manabot/training/loops/minimal.py</code> trains and writes <code>state/current.json</code> and <code>checkpoints/updates-00000003/policy.pt</code> as the guide says. Its weights differ from the base by up to 6e-8. Three runs of the branch also differ from each other by the same amount, so the loop is not bit-reproducible. That predates this change, and it is why Scenario 1 uses <code>self_play</code>.</p>
+
+<h2>Scenario 4: credit-assignment probe on the real parent</h2>
+<pre>filter-replay --streams 4 --transitions 16   base 6.4 s / 2.9 GB   branch 8.5 s / 2.9 GB   summary identical
+branch-probe  --roots 6 --rollouts 3         base 62 s  / 2.3 GB   branch 45 s  / 2.3 GB   summary identical</pre>
+<p>Timings ran on a host with load average around 100, so they don't measure speed.</p>
+
+<h2>What I couldn't reach</h2>
+<ul>
+  <li>CUDA and MPS were not exercised. This change touches only host-side NumPy estimators and learner bookkeeping, and the plan excludes GPU runs.</li>
+  <li>Multi-worker collection was not exercised, because the change doesn't touch collection.</li>
+</ul>
+
+<h2>Still wrong</h2>
+<ul>
+  <li>None found in scope. The open ship-review decisions (sibling credit's span reads, exact <code>p</code> at cuts) are unchanged; this run confirms decision 3's drift stays at float rounding through real training.</li>
+</ul>

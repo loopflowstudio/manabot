@@ -564,6 +564,21 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   12 s per mode on release. Main's Dec 3 release extension hit steps longer than 76 s
   and timed out. Log every step over 0.25 s with its seed, deck pair and step,
   then `sample <pid> 1` the replayed step to name the solver.
+- Runtime program tokens reached live (MTG-736): inject at first main with
+  `reset_to_first_main` plus `scenario_force_*`, then encode every decision and
+  run `prepare`/`evaluate` on a tiny catalog `ActorCritic`. By Invitation Only's
+  number is a 14-offer `Modal` whose `mode_index` is the number; the sacrifice
+  `LookAndSelect` that follows carries `EntryChoice::Number`. Resolving
+  payments (`Decision::Payment`, which serializes `progress.owed`) come from
+  "unless" triggers: Painful Quandary or Perforating Artist on the hero's
+  battlefield while the villain casts Gray Ogres. Manual-payment `PayOrNot`
+  for casts and activations is announced and never writes `owed`. The
+  `"cycling"` label needs a decision inside a cycling cost batch (a discard
+  replacement). To check which tokens a game emitted, read the fact rows via
+  `batch_layout` and select `FACT_CONTINUATION_PROGRAM`. Compare action types
+  with `== managym.ActionEnum.PRIORITY_CAST_SPELL`. Use the
+  [diff verifier's dev build](../../docs/development.md#verify-a-diff-locally)
+  to exercise the debug vocabulary check from Python.
 - Play-from-another-zone permissions (`flow/cast_permission.rs`, `play.rs`):
   play random seeded games of one copy each of the permission cards named in
   `.lf/scratch/mtg-726-parity/play_permission_parity.rs` (plus seven of each
@@ -576,3 +591,41 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   cast it next turn. `GameStateEdit.set_counters` takes the permanent `id`
   from `obs.agent_permanents` (not `scenario_force_battlefield`'s return) and
   snake_case counter names (`plus_one_plus_one`).
+- Stack residency during resolution (CR 608.2): play Mazemind Tome / Veteran
+  Motorist decks against Gray Ogres with a label-preferring policy over
+  `semantic_decision_frame_json()["offers"]` (seat 0 prefers `Activate
+  Mazemind Tome`, `Cast …`, `Play …`; semantic labels at a scry are
+  `ScryKeep` / `ScryBottom`). At each non-`Priority` decision with an ability
+  in `obs.stack_objects`, compare both viewers' stack rows, `snapshot().
+  metadata().stack_len`, `snapshot().restore()` digests before and after the
+  same choice, and which stack ids are gone at the next `Priority`. A
+  `PayOrNot` with abilities on the stack is usually a new activation's
+  payment, not a resolution; check `continuation` sources before calling
+  it one. Eight games give about 270 such decisions in 7 s on a debug wheel.
+  Encode every decision with `managym.encode_observation_batch(views,
+  ObservationSpace().layout)` on the debug wheel to exercise the token guards.
+- Copy effects and runtime program tokens (copy rows, LKI, pending token
+  copies): build debug wheels of the branch and of its merge base
+  (`uv run --no-sync maturin build -i .venv/bin/python -m <tree>/managym/Cargo.toml
+  -o .runs/<dir>/wheels-<side>`). Give the base its own `CARGO_TARGET_DIR`.
+  Builds took about 3 min each. Unzip each to `.runs/<dir>/<side>-site` and run
+  scripts from `.runs/<dir>` with
+  `PYTHONPATH=$PWD/<side>-site uv run --project ../.. --no-sync`.
+  For a forced board, `reset_to_first_main`, `scenario_force_card_in_hand(actor, host)`,
+  six Islands and the target via `scenario_force_battlefield`; read the new
+  permanent from `env.observation_for_player(actor)` (`agent_permanents`
+  follows whoever decides) and send it away with
+  `GameStateEdit.move_permanent(id, "graveyard")`. Call
+  `ActorCritic(ObservationSpace(), ModelConfig(hidden_dim=16,
+  record_vocabulary="catalog")).prepare(encode_observation_batch([obs], layout))`
+  and `SceneSpace().decision_rows(env, obs)` after every step. Mirrorhall Mimic
+  copying Stitched Assistant (which then exploits itself) panics on 31a2adc5c3.
+  For a sweep, both seats play 9 Island, 8 Swamp, 4 Mirrorhall Mimic, 4 Glasspool
+  Mimic, 3 Skull Skaab, 4 Stitched Assistant, 4 Delver of Secrets, 2 Cecil, Dark
+  Knight and 2 Gray Ogre with uniform-random actions. On the MTG-746 base, 101 of
+  450 games panicked; 150 debug games take about a minute.
+  For the training path, copy `manabot/recipes/local.py` into
+  `.runs/<dir>/recipes/` with `"match": MatchConfig(hero_deck=DECK,
+  villain_deck=DECK)` in the `model_copy` update, and run
+  `etude train recipes/<file>.py --experiment <name> --config '{"updates": 6}'`
+  with `ETUDE_HOME=$PWD/etude-home` and `OMP_NUM_THREADS=2` (about 1 min on CPU).

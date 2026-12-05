@@ -27,7 +27,7 @@ import json
 import logging
 from pathlib import Path
 import struct
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 import numpy as np
 
@@ -242,16 +242,6 @@ def torch_name(canonical: str) -> str:
     return canonical
 
 
-def canonical_parameters(
-    torch_named: Mapping[str, np.ndarray],
-) -> dict[str, np.ndarray]:
-    """PyTorch parameters (or gradients, or deltas) under canonical names.
-    Only names change, so the map is linear."""
-    return {
-        canonical_name(name): np.asarray(value) for name, value in torch_named.items()
-    }
-
-
 @dataclass(frozen=True)
 class PolicyCheckpoint:
     """A policy's configuration, canonical float32 parameters and lookup
@@ -396,7 +386,11 @@ def checkpoint_metadata(
     return metadata
 
 
-def restore_value_semantic(policy: "BackendPolicy", semantic: object) -> None:
+class _PolicyWithCritic(Protocol):
+    value_semantic: Literal["signed_outcome", "win_logit"] | None
+
+
+def restore_value_semantic(policy: _PolicyWithCritic, semantic: object) -> None:
     """Apply the saved critic units in place. Older files can omit the declaration."""
     if semantic is None:
         return
