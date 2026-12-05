@@ -3708,12 +3708,13 @@ def test_retarget_keep_binds_same_name_stack_entries(tmp_path: Path) -> None:
         branch = branch.snapshot().restore()
         observation = branch.observation_for_player(0)
         retarget = decision_surface_view(branch, 0)["decision_context"]["retarget"]
-        counter = next(
-            item
-            for item in observation.stack_objects
-            if item.characteristics is not None
-            and item.characteristics.name == "Counterspell"
-        )
+        trigger, counter, *stacked_bolts = observation.stack_objects
+        assert trigger.kind == managym.StackObjectKindEnum.TRIGGERED_ABILITY
+        assert counter.characteristics is not None
+        assert counter.characteristics.name == "Counterspell"
+        assert [entry.stack_object_id for entry in stacked_bolts] == [
+            entry.stack_object_id for entry in bolts
+        ]
         assert retarget["subject"] == {
             "kind": "copy",
             "label": "Counterspell",
@@ -3727,7 +3728,7 @@ def test_retarget_keep_binds_same_name_stack_entries(tmp_path: Path) -> None:
 
         text = capture_text_decision(branch)
         assert "Choose target 1 for a copy of Counterspell" in text.text
-        keep_text = f"Keep S{keep_at + 2} (Lightning Bolt)"
+        keep_text = f"Keep S{keep_at + 3} (Lightning Bolt)"
         assert keep_text in text.text
 
         academy = GameSession(trace_dir=tmp_path)
