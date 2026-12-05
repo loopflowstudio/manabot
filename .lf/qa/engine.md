@@ -771,14 +771,14 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   `mana_payment=("auto", "auto")`, choosing a random non-pass offer 85% of the
   time through `capture_text_decision`. At every decision check that both
   viewers report the same `characteristics.keywords.flying` per permanent id,
-  that `serialize_observation` keywords agree, and that a creature flies when
-  every Hammer on it carries a Rune and no Emerald Charm was cast that turn.
+  that `serialize_observation` keywords agree, and that a Hammer-equipped
+  creature flies when every Hammer on it carries a Rune and no Emerald Charm
+  was cast that turn.
   A newer Rune-less Hammer on the same creature correctly removes flying, and
   a Rune on its Goldvein Pick correctly restores it. Re-equips
   (`Permanent.timestamp` not `None`) occur in most games. Pair digests of
-  `capture_json` against the merge-base wheel: natural play never puts a
-  grantor in an earlier slot than its host, so equal digests are expected.
-  100 debug games took 10–13 minutes at load 40.
+  `capture_json` against the merge-base wheel. The directed Rust fixtures
+  separately cover reversed slot order and temporary copies.
   To show it in Academy, save `env.snapshot().to_replay_json()` at a re-equipped
   Hammer+Rune position and open it with `managym academy replay`; the creature
   shows a "Flying" badge.

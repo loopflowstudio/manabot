@@ -329,8 +329,10 @@ changes invalidate that source. Intermediate layer objects detach on writes.
 Conservative characteristic read/write summaries skip impossible dependency
 probes; plausible pairs still compare instructions and generating-ability
 existence. Debug rebuilds source plans independently and checks skipped pairs.
-Static abilities of one source share a timestamp and apply in definition order,
-so a definition lists an ability loss before the grant it keeps (Honest Work).
+Definition-derived statics on one source share a timestamp and apply in
+definition order, so a definition lists an ability loss before the grant it
+keeps (Honest Work). Granted statics keep their acquisition order when an
+attachment renews its timestamp ([Layer 6](../docs/engine.md#layer-6-keyword-timestamps)).
 A change that lasts until end of turn, or for any other duration, is an
 `Effect::ApplyContinuous` record (`state/effect.rs`; expiry in
 `flow/effects.rs`), never a new `Permanent` or `Player` field.

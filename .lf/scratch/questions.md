@@ -82,3 +82,26 @@ Keep the four conflicting scratch files scoped to MTG-240. The MTG-228 versions 
   `test(cr_613_7) | test(scene_shows_intervening_flying_grant) | test(cr_613_keyword_predicate_dependency)`.
   The three affected Python projection tests passed on the rebuilt dev
   extension in 1.51 s.
+
+## Publication review
+
+- `lf sync --manual` found no conflicts. The branch and `origin/main` share
+  base `0ceae02f9dfd257fbf1172bfbbb8853ce7c01e18`. Review edits only narrow
+  the QA claims and clarify the engine guide.
+- `uv run --no-sync python scripts/verify_plan.py run --base origin/main`
+  passed in 250.369 s. It ran 370 rules, 2,562 card, 3 catalog conformance,
+  62 observation, 40 vector, and 289 Python tests on a rebuilt dev extension.
+- The focused frozen replay and Scene filter passed 18 tests. The full
+  `uv run --no-sync python scripts/verify_plan.py rust-suite` run passed
+  3,913 tests with one skipped. The 54 additional Python world binding,
+  pinned pilot, Elemental, Academy choice, and authored-match parity tests
+  passed. The public API snapshot, Ruff, Rust format, and whitespace checks
+  passed.
+- The recorded captures for the 200 paired QA games match byte-for-byte.
+  That is evidence for the sampled decks. Directed Rust fixtures still
+  witness the reversed slots, live copies and implicit entry counter.
+- Release `bench_states --sizes 4,8,16 --layers characteristics attachments
+  diverse-statics mixed venom-team` matched the base on the closing digest and
+  all 54 work rows. The largest measured peak RSS was 44 MiB. The comparison
+  excludes wall time because the host was busy. Engine Budget remains a CI
+  check and the committed baseline is unchanged.

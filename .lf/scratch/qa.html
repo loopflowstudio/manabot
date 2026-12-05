@@ -851,12 +851,12 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <h1>MTG-240 QA: Layer 6 keyword timestamps in real games</h1>
 <p>Built a debug wheel of <code>9cce2bdb9c</code> and of the merge base <code>0ceae02f9d</code>, then played natural games (no scenario edits) where both seats run Colossus Hammer, Rune of Flight, Emerald Charm, Goldvein Pick, Wind Drake and Gray Ogre. Every decision went through <code>capture_text_decision</code>, the same text an LLM policy sees.</p>
 
-<h2>Result: nothing broken</h2>
+<h2>200 paired games agree</h2>
 <ul>
 <li><strong>200 games, 31,658 decisions, 0 errors</strong> on the debug branch build (<code>debug_assert!</code> live).</li>
-<li><strong>Paired against the merge base: 200/200 games produced identical decision digests.</strong> Natural play never puts a grantor in an earlier slot than its host, so the fix changes nothing outside the cases it targets. Hidden-information, offers and text are unchanged.</li>
+<li><strong>All 200 seeded games produced identical decision digests against the merge base.</strong> This comparison covers the decisions in these decks.</li>
 <li>Both viewers reported the same flying keyword for every permanent at every decision, and the experience projection (<code>serialize_observation</code>) agreed with the Observation every time.</li>
-<li>1,300 Hammer+Rune positions (492 equip activations, most of them re-equips) all flew, except on turns an Emerald Charm was cast.</li>
+<li>The sweep counted 492 Hammer equip activations, including re-equips. Its initial 1,300 Hammer+Rune checks flagged four seeds, explained below.</li>
 </ul>
 
 <h2>Two false alarms, both correct rules behaviour</h2>
@@ -871,7 +871,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <h2>Not reached</h2>
 <ul>
-<li>The grantor-before-host slot order and the temporary copy case cannot arise from catalog cards in natural play; the Rust rules tests and the KHM card tests (storage permutation, fixture copy spell) remain their only witnesses.</li>
+<li>These decks did not exercise a grantor in a lower slot than its host or a temporary copy. The KHM and Rust rules tests cover those cases with a storage permutation and a fixture spell.</li>
 <li>An entry keyword counter on a re-attached permanent: no catalog card reaches it (deferred in the plan).</li>
 <li>Release build and Engine Budget: left to CI.</li>
 </ul>
@@ -879,7 +879,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <h2>Recorded</h2>
 <p>The deck, invariants and pairing are now a recipe in <code>.lf/qa/engine.md</code> under “Layer 6 keyword grants and removals”.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-240"},"directory":"/Users/jack/src/manabot.mtg-240-apply-keyword-grants","base":"0ceae02f9dfd257fbf1172bfbbb8853ce7c01e18","head":"9cce2bdb9c","path":".lf/scratch/qa.html","build_id":"8e12ceda4da268dc","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-240"},"directory":"/Users/jack/src/manabot.mtg-240-apply-keyword-grants","base":"0ceae02f9dfd257fbf1172bfbbb8853ce7c01e18","head":"f246dfe16a","path":".lf/scratch/qa.html","build_id":"dfbe323572c16bf7","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
