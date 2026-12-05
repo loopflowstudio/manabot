@@ -1390,3 +1390,21 @@ checkout. The earlier HOB 3 plans and reviews remain at `467329fd19`.
 Cite CR 611.3a for the Phase scenario where a static type penalty reaches
 later entrants. Its upstream and managym tests both check the entrants'
 eventual stats. The existing CR 611.3c test separately checks entry-trigger timing.
+
+## MTG-754 ship-review (headless)
+
+- Fixed one stale `needs` slug in `719712559e`: replaced `attack-costs` with
+  `player-must-attack` on Forge's two `PlayerMustAttackTest` rows in
+  `managym/tests/fixtures/external_scenarios.jsonl` and the matching example in
+  `managym/README.md`, because `StaticAbility::AttackTax` (CR 508.1d/h/i)
+  landed in `467329fd19` (HOB 3) after pass 1; only the player-level
+  must-attack requirement (*Trove of Temptation*) remains unmodeled.
+- Confirmed zero edits under `managym/src/`, `managym/state/`, or
+  `managym/cards/` (CI `Detect Changes` skipped `Engine Budget`; zero hot-path,
+  allocation, or digest impact).
+- Filed zero new Tasks: `cr_608_resolution.rs` audits are already tracked by
+  `MTG-227` (failing deathtouch) and `MTG-228` (passing earthbend), and the
+  remaining deferred items (`cr_examples.jsonl` `draw-replacement` slug and
+  optional guard/ledger extras) are drops.
+- Built `.lf/scratch/ship-review.html` and advanced to delivery; questions 1–2
+  remain open on the page for confirmation or reversal.

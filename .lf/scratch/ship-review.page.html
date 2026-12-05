@@ -1,182 +1,159 @@
-<h1>MTG-705 ship review: HOB 3, event history and payment provenance</h1>
+<h1>MTG-754 ship review: XMage, Forge and Phase rules scenario ledger</h1>
 
-<p><strong>Status.</strong> Built and published in PR #769 against <code>ab834416e6</code>. Headless ship-review fixed two small CI omissions in <code>fbccf1956f</code> (<code>enduring_story</code> on Academy's <code>PlayerState</code> and in <code>test_native_observation_contract.py</code>), verified paired CI <strong>Engine Budget</strong> passed within budget with zero digest drift, kept all settled defaults, filed follow-up Task <code>4f6f08</code> (in the <code>engine</code> wave, pending Linear sync via <code>lf task sync 4f6f08</code>) to fold <code>AddOneColorManaValue.creature_purposes</code> into <code>ManaRestriction</code>, and advanced to delivery. Questions 1–2 remain open for your confirmation or reversal.</p>
+<p><strong>Status.</strong> Built and published in PR #771 against <code>7bd946a171</code>. Headless ship-review replaced one stale <code>needs</code> slug in <code>719712559e</code> (<code>attack-costs</code> &rarr; <code>player-must-attack</code> on Forge's two <code>PlayerMustAttackTest</code> rows and the README example, because <code>StaticAbility::AttackTax</code> landed in <code>467329fd19</code> after pass 1), confirmed zero engine/state/card changes (so <strong>Engine Budget</strong> is unaffected), kept all settled defaults, filed zero new Tasks (all left-outside items are either drops or already tracked by <code>MTG-227</code> and <code>MTG-228</code>), and advanced to delivery. Questions 1&ndash;2 remain open for your confirmation or reversal.</p>
 
 <h2>1. What was built</h2>
 
-<p>This PR makes 48 more <em>The Hobbit</em> (<code>HOB</code>) cards playable (bringing the HOB catalog to 161 cards, plus the 2/2 green Bear token <code>token.bear_2_2_g</code>) by adding six shared Comprehensive Rules mechanisms rather than card-specific branches:</p>
+<p>You can now track rules scenarios mined from three pinned external engines &mdash; <a href="https://github.com/magefree/mage/tree/2fa03deedc0950efa2a41563ea01c86823962524">XMage</a> (<code data-no-check>2fa03deedc09</code>), <a href="https://github.com/Card-Forge/forge/tree/068513f95dba4820cd02d9c7c96581559f364fda">Forge</a> (<code data-no-check>068513f95dba</code>), and <a href="https://github.com/phase-rs/phase/tree/9afbeabdbb819761a01ea3b4b3267247befe4f8d">Phase</a> (<code data-no-check>9afbeabdbb81</code>) &mdash; beside the Comprehensive Rules examples ledger, check every witness offline with one shared guard, and query waiting scenarios across both ledgers when authoring a new mechanic.</p>
 
-<ul>
-  <li><strong>Storied and the enduring story designation (CR 702.195):</strong> 7 storied Dwarves (<em>Ori</em>, <em>Bombur</em>, <em>Óin</em>, <em>Fíli</em>, <em>Thorin</em>, <em>Balin</em>, <em>Bifur</em>) latch <code>Player.enduring_story</code> as soon as their controller controls three or more artifacts, legendaries and/or Sagas — reconciled before state-based actions (legend rule) and before entry triggers (so <em>Bifur, Melodic Rider</em> doubles its own entry trigger). Projected to v11 (<code>player::ENDURING_STORY</code>, column 78), protocol schemas, Academy <code>PlayerState</code>, and LLM text.</li>
-  <li><strong>Attack taxes and joint combat payment (CR 508.1d/h/i):</strong> <em>Dáin, Lord of the Iron Hills</em> imposes a conditional attack tax against the defending player (never against planeswalkers). Attack declaration offers keep the cumulative tax payable across non-vigilant attackers and verify on a lookahead fork that required future attackers or <code>CantAttackAlone</code> partners remain legal; once declared, the player pays the total tax through the standard <code>Decision::Payment</code> path.</li>
-  <li><strong>Mana provenance and chosen-sacrifice mana abilities (CR 106.6, 601.2h, 605.1a):</strong> <code>SpellLki.spent</code> now carries a full <code>PaymentReceipt</code> so triggers like <em>Smaug, Wicked Worm</em> read actual Treasure-produced mana even after the spell leaves the stack (and without conflating sacrifice history). <em>Woodland Weavemaster</em> uses fixed <code>ManaRestriction</code> on dynamic one-color mana. <em>Bolg's Company</em> activates as a CR 605.1a mana ability whose chosen Goblin sacrifice shares tap/sacrifice planning in <code>PaymentModel</code> and <code>CoupledSearch</code> (the coupled-board mana solver that forks when paying one cost can alter another).</li>
-  <li><strong>Equip identity and turn history (CR 702.6a, 118.9):</strong> <code>ActivatedAbilityDefinition.equip</code> identifies equip abilities for <em>Dwarven Mauler</em> (target-dependent reduction shared with <code>CostsLessIfTargets</code>) and <em>Kíli the Resourceful</em> (optional <code>{0}</code> alternative replacing the entire cost — including life — on the first equip each turn). Tracked in <code>PlayerTurnHistory.equip_abilities_activated</code> (v11 turn column 29).</li>
-  <li><strong>Event-history triggers and counter unification:</strong> Trigger-only <code>GameEvent::AbilityActivated</code> (emitted only while <code>TriggerIndex</code> — the per-event trigger lookup cache — watches it, including mana abilities for <em>Elrond, Moon-Reader</em>), trigger-only <code>GameEvent::DeathBatch</code> with <code>Dies { per: Per::Batch }</code> (<em>Great Fierce Bee</em>), unified <code>PutsCountersOn { kind: Option&lt;CounterKind&gt; }</code> deleting <code>PutsCounters</code> (<em>The Great Goblin</em>, token retirement classified with zero pinned-pilot drift), and stamped <code>AttackersDeclared.{total_power, earlier_max_power}</code> + <code>PlayerTurnHistory.max_attack_batch_power</code> (v11 turn column 30) for <em>Desert Were-Worm</em>.</li>
-  <li><strong>Entry parity, namesake discard, graveyard threshold, multi-player targets, and 26 composing cards:</strong> <code>EntryChoice::Parity</code> / <code>FactKind::ChosenParity</code> (fact kind 22, <em>Gollum, Riddle Master</em>), <code>SourceRelation::NamesakeOfLegendaryYouControl</code> (<em>Key to the Side-Door</em>), <code>EffectValue::GraveyardsAtLeast</code> (<em>Master's Councillors</em>, <em>The Master of Lake-town</em>), multi-target APNAP <code>PlayerSelector::TargetClause</code> (<em>Gleaming Splendor</em>), and 26 cards composing directly on existing rules types (including <em>Uncover the Moon-Letters</em> honoring CR 118.12 zero-draw discard and <em>Desolation of Smaug</em>'s four sequential Dragon-only color picks).</li>
-</ul>
+<p><strong>How to try it:</strong> <code>CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --test rules_tests -E 'test(external_scenarios)' --test-threads 2</code></p>
 
-<p><strong>How to try it:</strong> <code>cargo test --manifest-path managym/Cargo.toml -p managym-cards --test hob &amp;&amp; uv run --no-sync python -m pytest tests/verify/test_native_observation_contract.py tests/env/test_observation_batch_archive.py tests/semantic/test_text_observation.py -q</code></p>
-
-<h3>Real output</h3>
-
-<p>Live catalog, v11 layout tail columns, and rendered text decision with <em>Ori</em>, <em>Key to the Side-Door</em>, and <em>Bifur</em> on the battlefield:</p>
-
-<pre>HOB catalog cards: 161
-agent_player: [1, 79] tail: ('enduring_story', 'uint8', 78)
-player_turn_state: [2, 31] tail: [('equip_abilities_activated', 'int32', 29), ('max_attack_batch_power', 'int32', 30)]
-facts chosen_parity: 22
-enduring_story: True
-  Has an enduring story for the rest of the game.
-  P1 (Ori, Keeper of Songs) [D5]: ... power/toughness 4/3; ... effective keywords vigilance, storied; ...
-  P3 (Bifur, Melodic Rider) [D1]: ... power/toughness 4/5; ... effective keywords storied; ...</pre>
-
-<h3>Engine Budget and performance diagnosis</h3>
-
-<p>Paired CI <strong>Engine Budget</strong> (run <a href="https://github.com/loopflowstudio/manabot/actions/runs/47479437916">47479437916</a>, job <code>145546667527</code>, GitHub-hosted <code>ubuntu-24.04</code> Intel Xeon 6975P-C 4 vCPU, release) compared candidate <code>c96a358176</code> against reference <code>a4cecfce8</code> rebuilt on the same runner (10% budget tolerance; <code>fbccf1956f</code> touches only TypeScript and a Python test):</p>
+<p>The ledger (<a href="managym/tests/fixtures/external_scenarios.jsonl">external_scenarios.jsonl</a>) maps <strong>83 tested scenarios to 71 witnesses</strong> (43 new rules tests filed by CR section plus 28 reused rules/card tests) and records <strong>9 waiting scenarios</strong> (<code>needs</code>). XMage contributes 43 tested / 1 needs, Forge 19 / 5, and Phase 21 / 3. None of the 83 runnable scenarios diverged from the <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">2026-11-06 Comprehensive Rules</a>, so the branch adds zero engine workarounds and zero <code>MTG-</code> ignores.</p>
 
 <table>
   <thead>
-    <tr><th>Metric</th><th>Reference (<code>a4cecfce8</code>)</th><th>Candidate (<code>c96a358176</code>)</th><th>Delta</th><th>Digest / verdict</th></tr>
+    <tr><th>Mechanic family (catalog-frequency order)</th><th>Tested</th><th>Rows by rule section</th></tr>
   </thead>
   <tbody>
-    <tr><td><code>bench_steps</code> throughput (512 games, 117,147 steps)</td><td>28,705.2/s</td><td>28,723.4/s</td><td><strong>+0.06%</strong></td><td><code>1676816197134017414</code> (identical)</td></tr>
-    <tr><td><code>bench_search</code> total (3 seeds)</td><td>73.970 s</td><td>74.486 s</td><td><strong>+0.70%</strong></td><td><strong>PASS</strong> (0 digest changes)</td></tr>
-    <tr><td><code>bench_search</code> worst reply</td><td>1.784 s</td><td>1.796 s</td><td><strong>+0.67%</strong></td><td>ok</td></tr>
-    <tr><td>&nbsp;&nbsp;Seed 1 (total / worst)</td><td>33.863 s / 1.784 s</td><td>34.092 s / 1.796 s</td><td>+0.68% / +0.63%</td><td><code>5672197869059552103</code> (identical)</td></tr>
-    <tr><td>&nbsp;&nbsp;Seed 2 (total / worst)</td><td>20.763 s / 1.094 s</td><td>20.915 s / 1.099 s</td><td>+0.73% / +0.44%</td><td><code>18223045793411486107</code> (identical)</td></tr>
-    <tr><td>&nbsp;&nbsp;Seed 3 (total / worst)</td><td>19.344 s / 1.216 s</td><td>19.479 s / 1.225 s</td><td>+0.70% / +0.75%</td><td><code>9481023092729342986</code> (identical)</td></tr>
+    <tr><td>Combat and keywords</td><td>18</td><td>119 (1), 508 (5), 509 (1), 510 (2), 702 (9)</td></tr>
+    <tr><td>Triggers, last known information (LKI), state-based actions (SBA) and priority</td><td>18</td><td>117 (1), 400 (2), 603 (9), 608 (2), 704 (1), 725 (3)</td></tr>
+    <tr><td>Continuous effects, copying and attachments</td><td>16</td><td>303 (5), 611 (2), 613 (3), 702 (1), 704 (1), 707 (4)</td></tr>
+    <tr><td>Casting, costs and targeting</td><td>16</td><td>106 (1), 601 (6), 608 (1), 702 (4), 716 (4)</td></tr>
+    <tr><td>Replacements and simultaneous entry</td><td>15</td><td>122 (1), 614 (13), 615 (1)</td></tr>
   </tbody>
 </table>
 
-<p><strong>Hot-path diagnosis (per-step overhead vs trajectory shift):</strong> All four behavior digests, 117,147 step counts, and 120 ordered search action counts match reference identically — <strong>zero trajectory shift</strong>. The +0.70% search wall delta (+1.02% game / +1.45% search retired instructions on M4 Max, reduced from +1.79% / +3.30% before optimization) is pure per-step overhead on curated decks, primarily <code>sync_enduring_story</code> consulting <code>LayerBoard.storied</code> (the cached layered-characteristics table) at event and stabilization boundaries; an omission control bounded the net cost of the entire storied check to ~0.6% because later readers reuse most triggered board builds. Five profile-backed optimization passes eliminated the branch's own hot-path and allocation regressions:</p>
+<p>Real output from the README queries (documented in <a href="managym/README.md">managym/README.md</a> under <em>External-engine rules scenarios ledger</em>):</p>
 
-<ul>
-  <li><strong>Empty attack declarations (<code>0cc244f6fa</code>):</strong> short-circuit <code>declared_attack_tax()</code> on empty declarations (−9,431 board builds across 512 games; −0.43% game / −0.74% search instructions).</li>
-  <li><strong>Selected mana costs (<code>6fae952a6b</code>):</strong> execute a chosen Bolg sacrifice with one witness search instead of re-enumerating all offers (−30.35% Bolg instructions across N=4/8/16; 1,037 → 77 plans at N=16).</li>
-  <li><strong>Activation target availability (<code>71b0680ffc</code>):</strong> stop scanning targets once clause minimum is met (−46.90% Kíli / −15.48% Bifur instructions; 561 → 17 target checks at N=16).</li>
-  <li><strong>Storied reconciliation &amp; ward census (<code>09bbf83285</code>, <code>75884cd375</code>):</strong> avoid per-check player-list <code>Vec</code> allocation on non-storied boards and restrict departed-spell mana-source pinning in <code>ReferenceCensus</code> (the interchangeability walker that folds equivalent objects into one offer) to triggers whose rule actually reads mana origins (−0.25% game / −0.22% search instructions).</li>
-  <li><strong>Bolg sacrifice scan, deferred model &amp; funding fork (<code>4c3a0186b9</code>, <code>1a659e8388</code>, <code>8f1a282a0f</code>):</strong> reuse the open <code>LayerBoard</code> (−1.81%), defer source-model scans until a fork needs sources (−12.73%; 560 → 0 visits at N=16), and consume the owned game instead of cloning when only zero-fee funding remains (−5.52%; 28 → 0 extra <code>Game::clone</code> calls).</li>
-</ul>
+<pre><code>$ jq -r 'select(.needs|index("multi-blocking")?)|.rule' \
+    managym/tests/fixtures/{cr_examples,external_scenarios}.jsonl
+702.19b
+509.3a
+509.3b
 
-<p><strong>Small fixes applied in ship-review (<code>fbccf1956f</code>):</strong> CI caught two missed fields from Slice 1's <code>enduring_story</code> addition: <code>PlayerState</code> in <code>academy/ui/src/lib/types.ts</code> lacked <code>enduring_story?: boolean</code> (failing <code>Academy UI</code> and <code>Protocol v1 Conformance</code>), and <code>test_encodes_every_observed_permanent_and_card_field</code> in <code>tests/verify/test_native_observation_contract.py</code> still asserted the 19-column player tail instead of 20 (failing <code>Integration (experiment)</code>). Both are fixed and verified locally (<code>protocol-conformance.test.ts</code> 5/5, <code>svelte-check</code> 0 errors, <code>test_native_observation_contract.py</code> 24/24).</p>
+$ jq -r 'select(.status == "needs") | [.rule, .engine, (.needs|join(","))] | @tsv' \
+    managym/tests/fixtures/external_scenarios.jsonl
+502.4	forge	cast-during-library-search,panglacial-wurm
+502.4	forge	cast-during-library-search,panglacial-wurm
+508.1d	forge	player-must-attack
+508.1d	forge	player-must-attack
+509.3a	phase	multi-blocking
+509.3b	phase	multi-blocking
+509.3c	xmage	effects-that-make-attackers-blocked
+614.1a	phase	optional-draw-replacement
+614.17d	forge	counter-placement-prohibitions</code></pre>
+
+<p>QA audited all 92 upstream citations against the 48 distinct pinned files via <code>gh api</code> (<code>rows=92 missing=0 files=48</code>), exercised 13 failure modes on the offline guard (bad test path, swapped rows, duplicate source, invalid slug, unknown field, <code>out-of-scope</code>, trailing blank line, zero-padded rule, missing engine, bare/malformed <code>#[ignore]</code>, missing <code>#[test]</code>), and recorded the procedure in <a href=".lf/qa/engine.md">.lf/qa/engine.md</a>.</p>
 
 <h2>2. How it works</h2>
 
-<h3>Storied reconciliation before SBAs and triggers</h3>
-<p><code>sync_enduring_story</code> runs at event-batch, resolution-instruction, and stabilization boundaries so the third historic permanent grants the designation before legend-rule SBAs or entry triggers fire, while short-circuiting immediately when <code>board.storied == [false; 2]</code>:</p>
-<lf-diff path="managym/src/flow/enduring_story.rs" lines="1-47">
-  <lf-note line="28">Fast path on boards without Storied avoids scanning battlefield permanents or allocating a player Vec.</lf-note>
+<p><strong>External ledger guard.</strong> <a href="managym/tests/rules/external_scenarios_ledger.rs">external_scenarios_ledger.rs</a> validates each JSONL row's repository-relative path, source test name, <code>(engine, source_file, source_test)</code> uniqueness, numeric rule sort order, one-line summary, status (rejecting <code>out-of-scope</code>), and representation from all three engines:</p>
+
+<lf-diff path="managym/tests/rules/external_scenarios_ledger.rs" lines="17-91">
+  <lf-note line="56">Uniqueness and ordering both key on <code>(engine, source_file, source_test)</code> after numeric <code>rule_number</code>, so two engines testing the same CR subrule stay distinct and deterministic.</lf-note>
+  <lf-note line="78">External rows allow only <code>tested</code> or <code>needs</code>; omitted upstream tests are simply not chosen.</lf-note>
+  <lf-note line="85">Checks per-engine representation rather than a hardcoded row count so future scenarios can be added without bumping a constant.</lf-note>
 </lf-diff>
 
-<h3>Attack-tax affordability and lookahead</h3>
-<p><code>attack_affordable</code> prices the cumulative declared tax plus the candidate target (reserving a non-vigilant attacker's tap before CR 508.1h payment), and <code>leaves_payable_attack_declaration</code> forks only when a tax interacts with <code>CantAttackAlone</code> or a mandatory future attacker:</p>
-<lf-diff path="managym/src/flow/combat_actions.rs" lines="326-408">
-  <lf-note line="331">Presence gate <code>static_kinds.attack_tax</code> keeps untaxed combats zero-cost.</lf-note>
-  <lf-note line="385">Lookahead fork runs only when an active tax meets a partner or mandatory-attack obligation.</lf-note>
+<p><strong>Shared offline AST guard.</strong> <a href="managym/tests/rules/ledger_guard.rs">ledger_guard.rs</a> extracts the ~120 lines of <code>syn</code>-based witness validation formerly private to <code>cr_examples_ledger.rs</code> so both ledgers share one rule parser, one <code>Status</code> enum, one module discovery pass over <code>tests/rules/mod.rs</code> and <code>cards/tests/*.rs</code>, and one <code>#[ignore = "MTG-&lt;n&gt;: &lt;reason&gt;"]</code> rule:</p>
+
+<lf-diff path="managym/tests/rules/ledger_guard.rs" lines="12-32"></lf-diff>
+
+<lf-diff path="managym/tests/rules/ledger_guard.rs" lines="115-171">
+  <lf-note line="132">A witness may be ignored only with <code>#[ignore = "MTG-&lt;number&gt;: &lt;reason&gt;"]</code>, keeping filed bugs on the test itself rather than duplicating bug state in JSONL.</lf-note>
 </lf-diff>
 
-<h3>Departed-spell mana provenance without breaking land folding</h3>
-<p><code>SpellLki.spent</code> holds a <code>PaymentReceipt</code> (8-byte <code>Option&lt;Arc&lt;Paid&gt;&gt;</code>) rather than a bare integer, and <code>ReferenceCensus</code> pins those mana-producing objects only while a live or resolving trigger's selected rule reads <code>ContextRead::TriggeringSpellManaSources</code> — preserving <em>Smaug, Wicked Worm</em> while letting equivalent Forests fold after a countered spell with <em>Teach by Example</em> waiting:</p>
-<lf-diff path="managym/state/src/stack_object.rs" lines="86-96"></lf-diff>
-<lf-diff path="managym/src/flow/interchangeable.rs" lines="679-702">
-  <lf-note line="693">Only triggers whose intervening-if or selected modes read <code>TriggeringSpellManaSources</code> distinguish departed payers.</lf-note>
+<p>With the shared helper extracted, <a href="managym/tests/rules/cr_examples_ledger.rs">cr_examples_ledger.rs</a> drops to 51 lines covering only the 278-row CR edition check and per-rule ordinals:</p>
+
+<lf-diff path="managym/tests/rules/cr_examples_ledger.rs" lines="39-51"></lf-diff>
+
+<p><strong>Priority setups under native trivial-decision skipping.</strong> <code>skip_trivial</code> (the engine's native skipping of single-legal-action decisions) stays on in the new rules witnesses. Two shared helpers in <a href="managym/tests/support/game.rs">support/game.rs</a> keep combat and response priority windows open by placing an untapped Mountain with mana floats enabled (also documented in <a href="managym/AGENTS.md">managym/AGENTS.md</a>), and <a href="managym/tests/support/play.rs">support/play.rs</a> adds <code>flicker_permanent</code> for exile-and-return LKI scenarios:</p>
+
+<lf-diff path="managym/tests/support/game.rs" lines="268-284"></lf-diff>
+
+<p><strong>Rule-filed witnesses shared across engines.</strong> One witness can satisfy rows from multiple suites. For example, <a href="managym/tests/rules/cr_303_enchantments.rs">cr_303_enchantments.rs</a> covers both Phase's CR 303.4f sole-host entry and XMage's CR 303.4g no-legal-host graveyard retention in one test, and <a href="managym/tests/fixtures/external_scenarios.jsonl">external_scenarios.jsonl</a> lines 19&ndash;23 show the updated <code>player-must-attack</code> and shared <code>multi-blocking</code> waiting rows beside a <code>tested</code> row:</p>
+
+<lf-diff path="managym/tests/rules/cr_303_enchantments.rs" lines="17-51"></lf-diff>
+
+<lf-diff path="managym/tests/fixtures/external_scenarios.jsonl" lines="19-23">
+  <lf-note line="19">Updated in <code>719712559e</code> from stale <code>attack-costs</code>: HOB 3 (<code>467329fd19</code>) added <code>StaticAbility::AttackTax</code>, leaving only player-level must-attack requirements (<em>Trove of Temptation</em>) unmodeled.</lf-note>
 </lf-diff>
-
-<h3>Unified tap/sacrifice upfront payment and zero-clone funding</h3>
-<p>After compressing <code>Obligation::Choose</code> across tap and sacrifice choices, <code>CoupledSearch::expand</code> defers building the full source model until sources are actually needed and moves the owned <code>game</code> directly into <code>fund_upfront</code> when the activation fee is zero:</p>
-<lf-diff path="managym/src/flow/mana/coupled.rs" lines="718-755">
-  <lf-note line="736">When fee is zero or prefix taps are spent, <code>fund_upfront</code> consumes <code>game</code> directly with no extra <code>Game::clone</code>.</lf-note>
-</lf-diff>
-
-<h3>Equip pricing and early-stop target availability</h3>
-<p>Target-dependent equip discounts (<em>Dwarven Mauler</em>) share the same path as <code>CostsLessIfTargets</code>, and <code>activation_targets_available</code> stops iterating once the clause's minimum target count is found:</p>
-<lf-diff path="managym/src/flow/play.rs" lines="2028-2082"></lf-diff>
-<lf-diff path="managym/src/flow/play.rs" lines="2912-2946"></lf-diff>
-
-<h3>Append-only v11 columns and archive backward compatibility</h3>
-<p>New observation fields append at the end of existing tables, and <code>archive.rs</code> truncates/drops them when loading pre-HOB-3 archives:</p>
-<lf-diff path="managym/src/agent/observation_layout.rs" lines="262-304"></lf-diff>
-<lf-diff path="managym/src/python/observation_batch/archive.rs" lines="123-146"></lf-diff>
 
 <h2>3. Key data structures and APIs</h2>
 
-<table>
-  <thead>
-    <tr><th>Surface</th><th>Addition / change</th><th>Contract &amp; compatibility</th></tr>
-  </thead>
-  <tbody>
-    <tr><td><code>managym/state/src/card.rs</code></td><td><code>Keyword::Storied</code>; <code>StaticAbility::{AttackTax, EquipTargetingThisCostsLess, FirstEquipZeroCost}</code>; <code>StaticAbility::TriggersAdditionalTime(AdditionalTriggers { predicate, condition })</code>; <code>ActivatedAbilityDefinition.equip: bool</code>; <code>EntryChoiceKind::Parity</code></td><td>Append-only keyword; custom <code>Serialize</code> on <code>AdditionalTriggers</code> keeps existing tokens unchanged; <code>equip</code> omits when <code>false</code>.</td></tr>
-    <tr><td><code>managym/state/src/ability.rs</code></td><td><code>Condition::{HasEnduringStory, TriggeringSpellManaFrom}</code>; <code>TriggerCondition::{ActivatesAbility, Dies { per }, PutsCountersOn { kind: Option&lt;CounterKind&gt; }}</code>; <code>AttackSize::TotalPowerAtLeast(u32)</code>; <code>EffectValue::GraveyardsAtLeast { cards }</code>; <code>Effect::AddOneColorManaValue.restriction</code>; <code>ContextRead::TriggeringSpellManaSources</code></td><td><code>TriggerCondition::PutsCounters</code> deleted and classified in <code>token_renames.rs</code> (0 pinned-pilot drift); <code>Dies.per</code> omits <code>Per::Object</code>.</td></tr>
-    <tr><td><code>managym/state/src/stack_object.rs</code>, <code>permanent.rs</code>, <code>predicate.rs</code></td><td><code>SpellLki.spent: PaymentReceipt</code>; <code>Parity { Even, Odd }</code> &amp; <code>EntryChoice::Parity</code>; <code>SourceRelation::{NamesakeOfLegendaryYouControl, ChosenParity}</code></td><td><code>PaymentReceipt</code> is <code>Option&lt;Arc&lt;Paid&gt;&gt;</code> (8 bytes inline, O(1) clone).</td></tr>
-    <tr><td><code>managym/src/state/player.rs</code>, <code>flow/turn.rs</code>, <code>flow/event.rs</code></td><td><code>Player.enduring_story: bool</code>; <code>PlayerTurnHistory.{equip_abilities_activated, max_attack_batch_power}</code>; trigger-only <code>GameEvent::{AbilityActivated, DeathBatch}</code>; <code>AttackersDeclared.{total_power, earlier_max_power}</code></td><td><code>enduring_story</code> fits in existing <code>Player</code> padding; trigger-only events stay out of observation history.</td></tr>
-    <tr><td>v11 policy input &amp; <code>archive.rs</code></td><td><code>agent_player</code>/<code>opponent_player</code> width 78 → 79 (<code>ENDURING_STORY</code> = 78); <code>player_turn_state</code> width 29 → 31 (<code>EQUIP_ABILITIES_ACTIVATED</code> = 29, <code>MAX_ATTACK_BATCH_POWER</code> = 30); <code>FactKind::ChosenParity</code> = 22</td><td>Append-only; <code>earlier_archive_layout</code> strips all four for pre-HOB-3 writers. Model input widths in <code>test_input_scales.py</code> updated to 104 / 39.</td></tr>
-    <tr><td>Public Python API, protocol schemas &amp; Academy TS</td><td><code>managym/__init__.pyi</code> &amp; <code>tests/public_api.json</code> add <code>Keywords.storied</code>, <code>Player.enduring_story</code>, <code>PlayerTurnHistory.{equip_abilities_activated, max_attack_batch_power}</code>; all six <code>protocol/*.schema.json</code> and <code>academy/ui/src/lib/types.ts</code> updated</td><td>Patch-compatible additive fields (<code>scripts/public_api.py check</code> passes); conformance receipts regenerated under <code>hob-3-event-history-ability-resolution</code>.</td></tr>
-  </tbody>
-</table>
+<ul>
+  <li><strong><code>managym/tests/fixtures/external_scenarios.jsonl</code></strong> &mdash; one JSON object per line, sorted by <code>(rule_number(rule), engine, source_file, source_test)</code>:
+    <ul>
+      <li><code>engine</code>: <code>"forge" | "phase" | "xmage"</code> (lowercase)</li>
+      <li><code>source_file</code>: repository-relative path at the pinned commit (no leading slash, backslashes, or <code>..</code>)</li>
+      <li><code>source_test</code>: verbatim upstream test method/function name (non-empty, no whitespace)</li>
+      <li><code>rule</code>: canonical CR subrule (<code>section &gt;= 100</code>, <code>number &gt; 0</code>, optional single lowercase letter, no leading zeros)</li>
+      <li><code>summary</code>: one-line behavior paraphrase (describes the rule, never the external card name)</li>
+      <li><code>status</code>: tagged union &mdash; <code>{"status":"tested","test":"rules::&lt;mod&gt;::&lt;fn&gt;" | "cards::&lt;set&gt;::&lt;fn&gt;"}</code> or <code>{"status":"needs","needs":["&lt;kebab-slug&gt;", ...]}</code></li>
+    </ul>
+  </li>
+  <li><strong><code>managym/tests/rules/ledger_guard.rs</code></strong> (test-crate internal API): <code>Status::{Tested, Needs, OutOfScope}</code>, <code>rule_number(&amp;str) -&gt; Option&lt;(u16, u16, Option&lt;u8&gt;)&gt;</code>, <code>registered_modules() -&gt; HashMap&lt;String, TestModule&gt;</code>, <code>valid_summary(&amp;str) -&gt; bool</code>, and <code>Status::validate(&amp;self, &amp;HashMap&lt;String, TestModule&gt;) -&gt; Result&lt;(), String&gt;</code>.</li>
+  <li><strong><code>managym/tests/support/</code></strong> (test-support helpers): <code>game::combat_priority_setup</code>, <code>game::response_priority_setup</code>, and <code>play::flicker_permanent</code>.</li>
+  <li><strong>Unchanged surfaces:</strong> zero changes to <code>managym/src/</code>, <code>managym/state/</code>, <code>managym/cards/</code>, observation schemas, protocol files, <code>manabot/</code>, or Academy.</li>
+</ul>
 
 <h2>4. Trade-offs and invariants going forward</h2>
 
 <ul>
-  <li><strong>Settled defaults kept:</strong>
+  <li><strong>Engine performance impact (<code>Engine Budget</code>):</strong> This branch modifies only <code>managym/tests/</code>, <code>managym/README.md</code>, <code>managym/AGENTS.md</code>, and <code>.lf/</code> scratch/QA notes. Zero files under <code>managym/src/</code>, <code>managym/state/</code>, or <code>managym/cards/</code> changed, so CI <code>Detect Changes</code> skipped <code>Engine Budget</code>; there is zero hot-path, allocation, or digest impact.</li>
+  <li><strong>Security surface:</strong> No auth, credentials, telemetry, untrusted input, or deployment paths changed. The ledger guard is strictly offline (reads only checked-in test files); upstream provenance verification runs manually via <code>gh api</code>.</li>
+  <li><strong>Settled defaults taken headless (from concept review, reversible before merge):</strong>
     <ul>
-      <li><strong>Kíli's <code>{0}</code> at payment time:</strong> modeled as a leading <code>CostComponent::AnyOf([printed, {0}])</code> after targeting rather than an announcement-time branch (CR 118.9 / 601.2b). No card in the catalog can distinguish the timing because <code>{0}</code> ignores target discounts either way.</li>
-      <li><strong>Single stored max attack power:</strong> <code>AttackersDeclared</code> stamps <code>total_power</code> and <code>earlier_max_power</code> rather than keeping a per-declaration vector. Supports <code>nth: Some(1)</code> (debug-asserted); a future "second time each turn you attack with total power &ge; N" card would need a per-declaration log.</li>
-      <li><strong>Desolation of Smaug mana:</strong> uses <code>Effect::Repeat</code> of 4 sequential 5-way color picks with <code>ManaRestriction::spell(["Dragon"])</code> instead of a 70-mode modal choice — identical outcome space with 5-way branching.</li>
-      <li><strong>Uncover the Moon-Letters zero draw:</strong> accepting the optional draw commits the discard-2 even when X = 0 (CR 118.12 and the <em>Sanctum of Calm Waters</em> ruling), verified via an Omniscience free-cast test.</li>
-      <li><strong><code>AddOneColorManaValue.restriction</code> left beside <code>creature_purposes</code> for now:</strong> avoids moving learning tokens for existing chosen-type mana cards inside a card-coverage PR; follow-up Task <code>4f6f08</code> tracks unifying them.</li>
+      <li><em>Statuses <code>tested</code> / <code>needs</code> only; failures live on <code>#[ignore = "MTG-&lt;n&gt;: &lt;reason&gt;"]</code>.</em> Passed over: adding <code>fail</code>, <code>task</code>, and <code>why</code> fields to JSONL rows, which splits bug state across two files and requires editing the ledger on every future bug fix.</li>
+      <li><em>Witnesses filed by rule in <code>cr_NNN_*.rs</code> (or reused from <code>cards::*</code>).</em> Passed over: origin-named <code>external_*.rs</code> modules, which split one rule across two homes and cannot share a witness across engines.</li>
+      <li><em>No <code>mechanic</code> column or 3&times;5 family quota; sorted by rule and summarized by rule section.</em> Keeps one sort order matching <code>cr_examples.jsonl</code> without a closed taxonomy enum.</li>
+      <li><em><code>MTG-&lt;n&gt;</code> bug IDs only.</em> Sync a new Task via <code>lf task sync</code> before committing an ignore; passed over accepting six-hex Loopflow IDs.</li>
+      <li><em>Upstream pins live only as tree links in <code>managym/README.md</code>.</em> No per-row revision column; citations stay valid against the pinned commit.</li>
+      <li><em>Headless ship-review fix (<code>719712559e</code>):</em> replaced <code>attack-costs</code> with <code>player-must-attack</code> on Forge's two <code>PlayerMustAttackTest</code> rows (lines 19&ndash;20) and the README example, because <code>StaticAbility::AttackTax</code> landed in HOB 3 (<code>467329fd19</code>) after pass 1; only the player-level requirement (<em>Trove of Temptation</em>) is still missing.</li>
     </ul>
   </li>
   <li><strong>Invariants that must hold:</strong>
     <ul>
-      <li><code>LayerBoard.storied</code> and <code>static_kinds.attack_tax</code> presence gates must remain cheap and exact; debug builds recompute caches on every read.</li>
-      <li><code>ReferenceCensus::walk_trigger_mana_sources</code> must check <code>reads_for_modes(ContextRead::TriggeringSpellManaSources, ...)</code> so settled or copy-only triggers never break land interchangeability.</li>
-      <li>Any future v11 column addition must chain above <code>before_story</code> in <code>managym/src/python/observation_batch/archive.rs</code>.</li>
-      <li><code>managym/src/cards/token_renames.rs</code> keeps <code>PutsCounters</code> classified so pinned-pilot drift remains zero.</li>
+      <li><em>One rules authority:</em> the pinned Comprehensive Rules (<code>2026-11-06</code>) and Oracle rulings override an upstream test when they disagree (for example CR 510.1c free combat damage distribution over older blocker-order tests).</li>
+      <li><em>No weakened assertions:</em> fix a localized bug in <code>managym/src/flow/</code> or keep the faithful failing test behind <code>#[ignore = "MTG-&lt;n&gt;: &lt;reason&gt;"]</code>.</li>
+      <li><em>Shared <code>needs</code> vocabulary:</em> reuse slugs across <code>cr_examples.jsonl</code> and <code>external_scenarios.jsonl</code> so one <code>jq</code> query surfaces every unlocked rule.</li>
+      <li><em>Verbatim upstream citations:</em> always copy <code>source_file</code> and <code>source_test</code> from the pinned commit (the offline guard checks format, not remote existence).</li>
     </ul>
   </li>
-  <li><strong>Security surface:</strong> No auth, credentials/secrets, telemetry/outbound data, untrusted network input, or deployment code changed. No <code>lf security-review</code> needed.</li>
 </ul>
 
 <h2>5. Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Fold AddOneColorManaValue.creature_purposes into ManaRestriction" recommendation="File Task (filed as 4f6f08)">
-  <p><code>Effect::AddOneColorManaValue</code> now carries two CR 106.6 spend-restriction fields: the older <code>creature_purposes</code> (bound to chosen creature type) and the new fixed <code>restriction</code> (for <em>Woodland Weavemaster</em>). When both are set, <code>materialize_one_color_mana</code> silently drops <code>restriction</code>:</p>
-  <lf-file path="managym/state/src/card.rs" lines="869-890"></lf-file>
-  <p><strong>Disposition (headless):</strong> Filed as follow-up Task <code>4f6f08</code> in the <code>engine</code> wave (pending <code>lf task sync 4f6f08</code>) because deleting <code>CreatureManaPurpose</code> changes learning tokens for existing chosen-type mana cards, requiring pinned-pilot drift approval (<code>scripts/pinned_pilot.py record --reason</code>) and fresh Academy fixtures outside MTG-705's scope.</p>
+<p>Everything left outside PR #771. Headless ship-review fixed the stale <code>attack-costs</code> slug inline in <code>719712559e</code> and left zero new Tasks to file.</p>
+
+<lf-component name="decision" id="f1" title="1. Stale draw-replacement slug on two rows of cr_examples.jsonl" recommendation="Drop">
+  <p>CR examples 118.11 (<code>["draw-replacement", "non-mana-cumulative-upkeep"]</code>) and 616.2 (<code>["draw-replacement", "life-gain-replacement"]</code>) in <code>managym/tests/fixtures/cr_examples.jsonl</code> still list <code>draw-replacement</code> even though mandatory <code>ReplacementEffect::DrawInstead</code> landed before this branch's base. Neither row unlocks because both still wait on their other slug; whoever authors cumulative upkeep or life-gain replacement will land on them via the README query. Not worth a Task for a two-word no-op edit.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. General coupled payment search and layer/rollout cost on large boards" recommendation="Drop (already tracked)">
-  <p>Across sizes 4/8/16, <em>Bolg's Company</em> priority search still expands 755 / 1,566 / 3,802 coupled payment states at a fixed 28 simulations, and <em>Elrond</em> / <em>Key</em> replies widen with legal choice counts. Curated <code>bench_search</code> is within budget (+0.70% wall, 0 digest changes). All five branch-specific redundancies were removed; the remaining shared engine costs belong to existing Tasks <code>MTG-701</code>, <code>MTG-723</code>, and <code>MTG-490</code>. No duplicate Task filed.</p>
+<lf-component name="decision" id="f2" title="2. Pre-existing ignored audits in cr_608_resolution.rs (MTG-227 and MTG-228)" recommendation="Drop">
+  <p>Running <code>cargo nextest run --test rules_tests --run-ignored only</code> surfaces two pre-existing audits in <a href="managym/tests/rules/cr_608_resolution.rs">cr_608_resolution.rs</a> (lines 394 and 428) that are not witnesses in either ledger: <code>audit_deathtouch_does_not_reapply_after_surviving_an_sba_check</code> still fails (already tracked by <code>MTG-227</code>), while <code>audit_earthbend_return_does_not_follow_a_second_zone_change</code> now passes (already tracked by <code>MTG-228</code>). Both have open Tasks, so no new Task is needed; <code>MTG-228</code> can verify and un-ignore the earthbend audit when picked up.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Concept-review notes N1–N5 (minor structural polish)" recommendation="Drop">
-  <ul>
-    <li><strong>N1:</strong> <code>ActivatedAbilityDefinition</code> has two mutually exclusive booleans (<code>cycling</code>, <code>equip</code>); converting to an enum is not worth token churn.</li>
-    <li><strong>N2:</strong> Kíli's <code>{0}</code> is chosen at payment rather than announcement (unobservable in the current catalog).</li>
-    <li><strong>N3:</strong> Loyalty activations emit both <code>LoyaltyAbilityActivated</code> and <code>AbilityActivated</code> (avoids loyalty-trigger token drift).</li>
-    <li><strong>N4:</strong> Pre-existing naming asymmetry between observation-only <code>PermanentsDied</code> (SBA deaths) and trigger-only <code>DeathBatch</code> (all deaths).</li>
-    <li><strong>N5:</strong> <code>PutsCountersOn { kind: None }</code> fires once per counter kind per instruction (no catalog card puts two kinds on one Goblin at once).</li>
-  </ul>
+<lf-component name="decision" id="f3" title="3. Deferred ledger and guard extras" recommendation="Drop">
+  <p>Deferred during planning and concept review: (a) printing a per-engine pass/fail summary table from the Rust guard (already served by the README <code>jq</code> command), (b) optional per-row <code>rev</code> overrides (unneeded while commits stay pinned in the README), (c) audited-file records with method counts (completeness machinery nobody consumes), and (d) splitting <code>Status</code> to remove <code>OutOfScope</code> from external rows (<code>external_scenarios_ledger.rs:78</code> already panics with a clear message).</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Academy enduring-story UI badge, direct pre-storied archive hash, and minor untested card edges" recommendation="Drop">
-  <ul>
-    <li><strong>Academy UI display:</strong> <code>PlayerState.enduring_story</code> is now typed and schema-conformant, though <code>Plate.svelte</code> does not yet render a dedicated "Enduring story" badge (matching <code>no_maximum_hand_size</code>).</li>
-    <li><strong>Archive test matrix:</strong> <code>before_story</code> in <code>archive.rs</code> is exercised transitively by all 9 historical v11 schemas in <code>test_observation_batch_archive.py</code>; only the direct pre-HOB-3 <code>main</code> schema hash parameter is absent (needs a main-built extension to read).</li>
-    <li><strong>Untested card edges:</strong> two stacked attack taxes summing (Dáin is legendary), vigilant mana creature paying its own tax, <em>Gleaming Splendor</em> with one target gaining hexproof, flickered <em>Gollum</em> reset, countered <em>Queen of Dale</em> recruit under <em>Necrodominance</em>, <em>Uncover</em> under a cost reduction (free cast via <em>Omniscience</em> is covered), and the four other <code>hob_tapped_dual</code> sacrifice targets (all five share one helper).</li>
-  </ul>
+<lf-component name="decision" id="f4" title="4. QA depth on witness parity and the live MTG- ignore path" recommendation="Drop">
+  <p>QA verified all 92 upstream test names across 48 pinned files and all 20 cited <code>cards::</code> witnesses, and tested the <code>MTG-</code> ignore path via a mutation check, while re-reading 2 of the 83 witnesses line-by-line against upstream (the other 81 rely on passes 1&ndash;5 and concept reviews) and seeing zero live <code>MTG-</code> ignores because zero runnable scenarios diverged. Normal consequence of zero divergences; no follow-up needed.</p>
 </lf-component>
 
 <h2>6. Questions</h2>
 
-<div data-choice="q1" data-label="1. Follow-up Task 4f6f08 for AddOneColorManaValue unification">
-  <p><strong>1.</strong> Keep follow-up Task <code>4f6f08</code> (fold <code>creature_purposes</code> into <code>ManaRestriction</code> with a pinned-pilot token update in its own PR), or drop it and live with the two fields?</p>
-  <button data-value="a">1a. Keep Task 4f6f08 (headless default — sync via lf task sync 4f6f08)</button>
-  <button data-value="b">1b. Drop 4f6f08 and keep both fields on AddOneColorManaValue</button>
+<p>Both choices were settled headless to advance to delivery; reply with e.g. <code>1a</code> or <code>2b</code> if you want to reverse either before merge.</p>
+
+<div data-choice="q1" data-label="1. Ledger status model and rule-filed witness layout">
+  <p><strong>1.</strong> Keep <code>tested</code>/<code>needs</code> statuses only (with bugs on <code>#[ignore = "MTG-&lt;n&gt;: ..."]</code>) and file witnesses in <code>cr_NNN_*.rs</code> alongside <code>cr_examples.jsonl</code>?</p>
+  <button data-value="1a">1a &mdash; Keep as shipped (headless default; one status model and one home per rule; future bug fixes edit only the test)</button>
+  <button data-value="1b">1b &mdash; Add <code>fail</code>/<code>task</code>/<code>why</code> fields to <code>external_scenarios.jsonl</code> or move mined tests to <code>external_*.rs</code> (cost: follow-up PR and two conventions in <code>tests/rules/</code>)</button>
 </div>
 
-<div data-choice="q2" data-label="2. Academy UI badge for enduring_story">
-  <p><strong>2.</strong> Leave <code>Plate.svelte</code> without an "Enduring story" player badge for now (matching <code>no_maximum_hand_size</code>; the field is already in the wire protocol and TypeScript types), or file a small Academy UI Task to render player designations?</p>
-  <button data-value="a">2a. Leave as-is for now (headless default)</button>
-  <button data-value="b">2b. File an Academy UI Task to display player designations (enduring story, no max hand size)</button>
+<div data-choice="q2" data-label="2. Stale slug fix and disposition of f1-f4">
+  <p><strong>2.</strong> Keep the headless fix replacing <code>attack-costs</code> with <code>player-must-attack</code> (<code>719712559e</code>) and drop findings <code>f1</code>&ndash;<code>f4</code> without filing new Tasks?</p>
+  <button data-value="2a">2a &mdash; Keep as shipped (headless default; matches <code>StaticAbility::AttackTax</code> on <code>main</code>; <code>f2</code> is already covered by <code>MTG-227</code>/<code>MTG-228</code>)</button>
+  <button data-value="2b">2b &mdash; File a follow-up <code>coverage</code> Task for <code>f1</code> (<code>cr_examples.jsonl</code> <code>draw-replacement</code>) or un-ignore the passing earthbend audit under <code>MTG-228</code> now</button>
 </div>

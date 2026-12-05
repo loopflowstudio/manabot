@@ -1,5 +1,7 @@
-at: 20c3a42c637b1090c61fd292bdd77378666317f8
+at: 719712559eea12bc00db32f037f9b15035e68015
 first:
+  - path: .lf/scratch/ship-review.page.html
+    why: Ship-review summary, key hunks and open choices
   - path: managym/README.md
     why: Pinned suites, ledger format and review commands
   - path: managym/tests/fixtures/external_scenarios.jsonl
