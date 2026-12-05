@@ -99,7 +99,9 @@ CombatDeclareAttackers -> CombatEnd -> PostcombatMainStep` with neither
    - `uv run --no-sync python scripts/public_api.py check`
    - `uv run --no-sync pytest tests/model/test_scene_board.py tests/env/test_skip_forced_decisions.py tests/academy/test_stops.py tests/academy/test_choice_navigation.py tests/academy/test_learn_setup.py tests/academy/test_authored_match_authority.py tests/academy/test_authored_match_parity.py -q`
    - `uv run --no-sync python -m conformance.authored_match_parity verify`
-   - `uv run --no-sync python -m conformance.public_commitment_parity verify`
+   (`conformance.public_commitment_parity verify` is not an acceptance check:
+   it stops at its authority SHA check on the base and on this branch; see
+   Deferred findings.)
 3. Release benchmark sanity check (`bench_steps` and `bench_search` built with
    `--release --locked` matching workspace defaults; CI `Engine Budget` supplies
    the single-runner paired comparison for baseline adoption at ship review).
@@ -245,57 +247,31 @@ no priority window); note, not a fix.
 
 ## Passes
 
-Pass 1 complete in `b0c7e0d4a4`, `cada5b3173`, and `30f769402a` from `6affb96689`. Passed 28 focused Rust tests including all 14 seeded conformance cases (66.43 s with build), 8 fuzz cases with 1,006 commands (1.70 s), 7 clone-allocation and search-state checks (46.57 s with build), and the directed Lion-Turtle test (9.21 s with build). The heavy fixture now records 536 events. Check authored terminal hashes in Pass 2 even when command counts hold. The full Rust suite goes to CI.
-
-Pass 2 consumer changes are in `0ae3c72723` from `59b03b0a15`. The release
-extension passed the Scene regression, both documented combat probes, and 61
-focused Python tests in 83.32 s. The Scene regression fails before the rule
-change. The verified Academy openings reach the same decisions and offers
-after pruning 40 skipped passes across five live files. The authored replay
-passes all 174 Commands and 1,050 viewer checks across three surfaces. The
-public API check, Rust formatting and scoped Ruff check passed. The diff
-verifier passed 349 Rust and 242 Python tests in 150.627 s.
-Clippy 0.1.98 with warnings denied stops on seven lints in `managym/state`,
-whose sources match the synced base. Six flag large enum variants and one
-flags the existing `Condition::not` method.
-
-The paired release benchmark used the synced base `23f3098b02`, whose digests
-matched the committed Engine Budget reference, and candidate `0ae3c72723`.
-Across 512 games, steps fell from 117,147 to 115,897 and throughput went from
-48,857 to 50,709 steps/s. Search fell from 49.109 to 42.001 s total and from
-1.156 to 0.985 s at the slowest reply. All four workload digests changed.
-These are shared-host timings. The CI artifact supplies the new baseline at
-ship review. Raw samples are in `.cache/mtg-660/engine-budget/`.
-
-Inline sizes matched the release base and the candidate's debug and release
-builds (`Game` 4,376, `GameState` 3,560, `TrackedState` 3,600, `Object` 40 and
-`Permanent` 168 bytes). Both candidate profiles compiled with the inline size
-ceilings. The full Rust workspace and Academy browser suites go to CI.
-
-The historical public-commitment verifier stops at the authority SHA check
-before it executes the engine. Its expected SHA starts `39ec3796`, while the
-authority bytes on both the task base and candidate hash to `48f7a851`. See
-`.lf/scratch/questions.md` for this check's disposition.
+- Pass 1 (engine + directed tests + semantic re-record): `b0c7e0d4a4`,
+  `cada5b3173`, `30f769402a`. 28 focused Rust tests incl. 14 conformance cases.
+- Pass 2 (consumers): `0ae3c72723`, results `6683ac10e0`. Scene regression
+  (fails before the rule), 61 focused Python tests, five Academy openings
+  pruned of 40 passes and landing on the same decisions, authored replay 174
+  commands / 1,050 viewer checks, public API check, fmt, Ruff, diff verifier
+  349 Rust + 242 Python tests. Inline sizes unchanged in debug and release.
+  Paired release bench vs `23f3098b02` (shared host): 48,857 → 50,709 steps/s;
+  raw samples in `.cache/mtg-660/engine-budget/`.
+- Concept review 2: `841a9fc33d` — no engine change; two separate outcomes
+  deferred below.
 
 ## Review targets
 
-Concept review 2 checks these first:
+Concept review 2 (`.lf/scratch/concept-review.page.html`, commit `841a9fc33d`)
+found targets 1–3 met in the built code (one `attacker_removed` writer, one
+`skipped_without_attackers` predicate naming CR 508.8, all seven directed
+tests present) and no engine change to make. Remaining for ship:
 
-1. `CombatState` stores one CR 508.8 fact, `attacker_removed`, with exactly
-   one writer (`remove_from_combat`, attacker-row branch); no write at the
-   declaration commit or in `install_permanent`; `CanonicalCombat` carries the
-   same field name and skip rule; `MATCH_STATE_HASH_VERSION` is 42.
-2. `skipped_step` has one predicate returning `Some(step)` for both
-   `DeclareBlockers` and `CombatDamage`; its doc comment names CR 508.8.
-3. Directed tests pass and would fail if the feature broke: empty combat with
-   and without `skip_trivial` (instant in hand) never visits blockers/damage;
-   Teferi's Protection after declaring an attacker still visits both; an
-   entering-attacking row keeps both; an additional combat resets;
-   `step_after_passes` and Scene's column report `EndOfCombat` on an empty
-   combat; `PublicFactLog` has no empty `BlockersDeclared` or blockers/damage
-   pass facts.
-4. Full Rust debug suite, conformance/Academy re-records, public API check and
-   the targeted Python suites pass (Done when).
+1. CI runs the full Rust workspace suite and the Academy browser suites green
+   on the PR (not run locally; the branch has no PR yet).
+2. CI `Engine Budget` supplies the new `managym/perf/baseline.json` reference
+   (local paired run: steps 117,147 → 115,897, search 49.1 → 42.0 s).
+3. Clippy's seven denied lints in `managym/state` match the base; CI's
+   toolchain decides whether they block.
 
 ## Deferred findings
 
@@ -304,3 +280,16 @@ Concept review 2 checks these first:
   CR 508.8 would need no new state, but `still_in_combat` would change meaning
   and ~13 readers of `attack_targets`/`attackers()` (damage, blocks, layers,
   Scene, hash) would move. One bool does the job.
+- **Public-commitment verifier cannot verify** (concept review 2, finding 1;
+  *File Task*). `conformance/public_commitment_parity.py` and
+  `scripts/verify-public-commitment-parity` stop at the authority SHA check
+  (expects `39ec3796`, file hashes `48f7a851`) on base and branch; nothing runs
+  them. Review recommends deleting the verifier and script and keeping the
+  receipts as frozen evidence (1a), over re-recording with a CI job (1b). Needs
+  someone to say whether the property still matters; this diff only reworded
+  the README line.
+- **Conformance corpora accumulate superseded receipts** (concept review 2,
+  finding 2; *File Task*). `conformance/authored-match-w17-v2/` holds 38 files
+  (46 MB), code reads only the newest; this change adds ~60k receipt lines to
+  ~1k lines of real change. Overwriting one receipt per corpus (history in git)
+  changes a convention across three corpora, so it is its own Task (2a).
