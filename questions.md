@@ -146,3 +146,30 @@ Left open:
   including native rebuild. Package boundaries and offline inputs passed
   (59 tests in 28.12 s). The public API check and changed-file Ruff checks
   passed.
+
+## Implement pass 3
+
+- Pass start `b64877b28d6a1570513357e70204441cd8c253ae`. Commit `d98ed26d02`
+  fits B1, B2 and their causal controls without changing live co-training
+  settings. Both residual-only fits turn off prototype balance as well as
+  profile supervision. Feedback-off scoring is target-only and reuses the
+  fitted checkpoint, shuffles and order seed.
+- Center macro targets on equal-weight source-set train means to match balanced
+  replay. The revealed-only baseline shrinks toward the same source profile
+  with eight pseudo-reveals. The cross-set correlation compares soft-weighted
+  true profile centroids after removing the across-prototype mean per column.
+  The explicit color code is distinct from the pip prediction decoded from
+  B1 prototypes or auxiliary-only trunk features.
+- The focused checks passed (98 tests in 55.50 s), public API and Ruff passed,
+  and the historical legacy identity, probabilities and saved bytes matched.
+  `uv run --no-sync python scripts/verify_plan.py run --base
+  b64877b28d6a1570513357e70204441cd8c253ae` passed 247 tests in 21.158 s
+  including native rebuild.
+- The CPU smoke ran in 36.56 s with 962 MB peak RSS. Pass 2's `format − flat`
+  result reproduced at TLA K=0 (−1.365 nats/draw, 95% CI −1.382 to −1.347).
+  Across reveal counts on 16 synthetic target pools, `b1` was 5.381,
+  `b2` 5.380, and `format` 5.381 nats/draw. At K=8 the B2 marginal and
+  row entropies both rounded to 2.076 nats, close to uniform, and its pip
+  R² (−0.04) trailed the shrunk prefix (+0.60). These diagnose the short
+  smoke, not the quality of a 4,000-step fit. No frozen corpora were scored
+  and no remote jobs were launched.

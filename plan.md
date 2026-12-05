@@ -122,10 +122,10 @@ supersedes earlier defaults and the pre-run draft protocol where they conflict.
   ```sh
   uv run --extra artifacts python -m experiments.cross_set_deck_belief --smoke
   ```
-  Trains `flat`, `format`, `color`, `b1`, `b2`, and `tla-native` on a small
-  64-deck/set deterministic fixture (20 steps on CPU, ~0.6–1.0 GiB peak RSS,
-  `< 60s`), prints the `arm × K` IWAE nats/draw table with paired bootstrap
-  deltas vs `format` and archetype label-quality rows, and exits 0.
+  Trains the eight union arms and `tla-native`, then scores the learned arms,
+  same-checkpoint feedback-off controls and exact references on 16 synthetic
+  held-out decks per set (48 train per set, 20 steps on CPU). Prints `arm × K`
+  IWAE nats/draw, paired deltas vs `format`, and revealed-only diagnostics.
 
 ## Source of Truth & Affected Surfaces
 
@@ -134,9 +134,9 @@ supersedes earlier defaults and the pre-run draft protocol where they conflict.
 1. **`manabot/belief/deck_stats.py`** *(new, Torch-free, NumPy only, no `managym.academy` import; add to `_TORCH_FREE_IMPORTS` in `tests/test_package_boundaries.py`)*
    - `STATS_NAMES`: 13 format-invariant columns:
      `("pip_w", "pip_u", "pip_b", "pip_r", "pip_g", "land", "creature", "spell", "mv_1", "mv_2", "mv_3", "mv_4", "mv_5p")`.
-   - `COLOR_DIM = 5`, `MACRO_DIM = 8`.
-   - `MACRO_SCALES: tuple[float, ...] = (0.015, 0.06, 0.06, 0.075, 0.075, 0.075, 0.075, 0.075)`
-     (fixed format-invariant reference scales giving unit-variance macro MSE).
+   - `COLOR_DIM = 5`, `MACRO_START = 6`. The land column stays in the profile.
+   - `MACRO_SCALES = (0.06, 0.06, 0.075, 0.075, 0.075, 0.075, 0.075)`
+     (fixed reference scales for the seven supervised non-land macro columns).
    - `DeckStats(names: tuple[str, ...], table: np.ndarray)` (`float32 [C, 13]`):
      built by `deck_stats(cards: FormatCards) -> DeckStats` from
      `managym.card_definitions_json()` indexed by `cards.columns`.
@@ -168,6 +168,7 @@ supersedes earlier defaults and the pre-run draft protocol where they conflict.
      The three arms are `(False, 16)` (B1), `(True, 0)` (color only) and
      `(True, 8)` (B2), with no `kind` discriminator and no `M = 1` special value.
      Below, `K` and `M` both mean `prototypes`.
+     The `aux_only` control has neither a color code nor prototypes.
      `stats_weight: float = Field(default=0.25, ge=0.0)`,
      `balance_weight: float = Field(default=0.01, ge=0.0)`.
    - `OpponentDeckHypothesizerMetadata` gains:
@@ -200,7 +201,9 @@ supersedes earlier defaults and the pre-run draft protocol where they conflict.
      matching `experiments/deck_belief_scores.py`'s pool-level bootstrap.
 
 5. **`manabot/backends/torch/deck_hypothesis.py`**
-   - `ArchetypeLabels(color: np.ndarray | None, prototypes: np.ndarray | None)` frozen dataclass (each present exactly when its setting is on).
+   - `ArchetypeLabels` holds the predicted pip profile, optional prototype
+     weights, and optional macro predictions in original units. `color` exposes
+     the pips as a code only when they are the explicit B2 or color simplex.
    - `OpponentDeckHypothesizer.__init__(fmt, *, members: Sequence[MemberFormat] = (), archetypes: ArchetypeSettings | None = None, ...)`:
      - Validates every `member.keys` is a nonempty subset of `self.keys` and
        names are unique.
@@ -301,6 +304,10 @@ supersedes earlier defaults and the pre-run draft protocol where they conflict.
      - `color` (display "Color profile"): `format` + `ArchetypeSettings(color=True)`.
      - `b1` (display "Prototypes"): `format` + `ArchetypeSettings(prototypes=16)`.
      - `b2` (display "Color × macro"): `format` + `ArchetypeSettings(color=True, prototypes=8)`.
+     - `aux-only`: `format` + a linear profile readout, without codes or feedback.
+     - `b1-residual` and `b2-residual`: same readouts with both auxiliary
+       weights zero. `b1-feedback-off` and `b2-feedback-off` are alternate
+       scores of the learned B1 and B2 weights, not more fits.
      - References on the exact same held-out reveal shuffles: `Uniform`,
        `Full-Corpus EM (64)` (fitted on target set train split), and
        `target-native` `OpponentDeckHypothesizer` (trained on target set train
@@ -373,28 +380,21 @@ Paired `flat`, Uniform, EM and native scoring runs locally with member-balanced 
 
 Explicit member selection, per-member priors, training-only dropout, and the `format` arm are in place. Legacy identity, probabilities, and checkpoint bytes match the post-sync anchor exactly. At TLA K=0 on the same 16 synthetic pools, `format` scored 5.435 vs `flat` 6.800 (paired delta −1.365, 95% CI −1.382 to −1.347); no frozen scoring.
 
-### Pass 3 — Archetype Bottlenecks (B1 & B2) + `infer_archetype` + Label Diagnostics
-- Add `ArchetypeSettings` and its checkpoint field with their first consumers:
-  B1 (prototypes), B2 (color × macro prototypes) and color-only heads, shared
-  `forward_trunk`, `ArchetypeLabels`, and `infer_archetype`.
-- Add complete-deck `DeckStats` KL + standardized MSE + batch-usage balance
-  losses to `rao_blackwell_loss` (`LossBreakdown`).
-- Wire `color`, `b1`, `b2` arms and label-quality diagnostics (set-NMI,
-  `exp(H)`, within-set $R^2$, cross-set prototype correlation) into
-  `experiments/cross_set_deck_belief.py`.
-- **Gate (`tests/belief/test_cross_set_decks.py`):**
-  1. `infer_archetype` given 8 revealed cards of a mono-red fixture deck
-     (32 remaining) concentrates color mass on red after a short fit;
-     `ArchetypeSettings(color=True)` emits zero macro/balance loss.
-  2. B2's `macro_proj`, `macro_stats_head`, and `macro_to_trunk` receive `None`
-     gradient from `color_loss.backward()`, and `color_proj`/`color_to_trunk`
-     receive `None` gradient from `macro_loss.backward()`.
-  3. Full verification suite:
-     - `uv run --extra dev pytest tests/belief/test_deck_hypothesis.py tests/belief/test_cross_set_decks.py tests/test_package_boundaries.py tests/training/test_training_run_record.py -q`
-     - `uv run python scripts/public_api.py check`
-     - `uv run --extra artifacts python -m experiments.cross_set_deck_belief --smoke`
+### Pass 3 — Complete in `d98ed26d02`
+
+B1, B2, centered non-land macro supervision, revealed-only diagnostics, and the auxiliary/feedback/residual controls are in place. The synthetic smoke reproduced Pass 2 exactly at K=0 and showed nearly identical marginal and per-row entropy after 20 steps. This validates the comparison path, not prototype separation or cross-set efficacy.
 
 ### Pass 4 — Etude Declaration Verification, Pre-Run Report, & Docs (No Remote Launch)
+- Finish scoring in `experiments/cross_set_deck_belief.py` and
+  `manabot/backends/torch/deck_hypothesis.py`: basic/nonbasic IWAE contributions
+  plus the separate KL correction, first-draw CE using the actual remaining
+  slot count at `t=0` (not `next_card`, which reads one slot), within-guild
+  B2-minus-color, set-NMI against true-profile k-means, per-seed paired deltas,
+  and step-2000 source-validation plus fixed unused-TLA-train dev scores.
+  Keep the 873 held-out TLA pools out of intermediate reads and scoring.
+- Declare four seeds and keep `format`, `b1`, `b2`, and target-native in each
+  rotation. Do not repeat `flat` there. The standalone runner currently fits
+  the full TLA arm table for any target, so move arm selection into the fold.
 - Verify `experiments/cross_set_deck_belief.py`'s `training_jobs()` and
   `report()` declarations in unit tests (`workers=1`, `threads=1`,
   `OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1`, valid corpus `Input` specs,
