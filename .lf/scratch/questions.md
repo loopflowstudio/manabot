@@ -1140,3 +1140,15 @@ Keep the Academy retirement plan, concept review and tour at the active
 paths. Main at `df32d944ee` retains MTG-660's versions. Keep both Tasks'
 decision notes and main's CR 508.8 receipts. Document those receipts beside
 the live authority probe and the frozen public-commitment evidence.
+
+## MTG-734 built concept review (`ebc05649d2`)
+
+Open for ship-review, recommended option taken headless:
+
+- Fork gap (finding 1): **1a** ship with the gap stated and the "Play on from
+  any recorded decision" Task filed; alternative 1b holds the branch until the
+  wider fork lands.
+- Pre-SQLite JSON traces (finding 3): recommend **2a**, tag for 0.4.0 in a
+  separate Task; alternatives delete now or keep indefinitely.
+- At 0.4.0: **3a** rename `recovery` on ordinary observations with the
+  compound-choice removal, or 3b keep the released name.

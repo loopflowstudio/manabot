@@ -278,17 +278,39 @@ Expected result:
 
 ## Review targets
 
-The next review (after Pass 1) must find:
+The built review (`ebc05649d2`, against `df32d944ee`) met every target: direct
+object addresses matched the old surface before deletion and fixtures still
+pin them; `DecisionOption`/`Command` carry no `source`/`help`/`choices`/`answers`
+fields with unchanged bytes; every SQLite read goes through `load_attempt` →
+`_upgrade_trace`; the drift gate is three two-way checks with no allowlist;
+README and `GOAL.md` no longer name Study roots, Study forks or fixture advice.
 
-1. `Game::object_candidate_bindings()` agreed with the old compound surface at every decision of the 500 `bench_steps` seeds and a several-defender (planeswalker/battle) board before the old surface was deleted; the result is recorded here and a recorded-address fixture with a several-defender case remains.
-2. `DecisionOption` and `Command` hold no fields for `source`/`help`/`choices`/`answers`; their JSON bytes and `decision_fingerprint` are unchanged (`test_loyalty.py`, Snapshot v1 cold replay), and a non-empty `answers` is still refused.
-3. Plan and (later) PR text state that watched/imported games and opponent decisions lose their fork, and the follow-up Task is named.
+Remaining for delivery (ship-review / PR, not another implementation pass):
 
-Targets for later passes: one stored-trace shape after `attempts.py` load (older rows replay, analyse, play on and resume; first save rewrites once); drift gate is exactly the three two-way checks above; README and `GOAL.md` no longer name Study roots, Study forks or fixture advice.
+1. The PR message states that watched and imported games and opponent
+   decisions have no fork in this release.
+2. The "Play on from any recorded decision" Task is filed in the `academy`
+   Wave and named in the PR.
 
-## Concept review (plan stage, `bcf101e1d8`)
+## Concept review (built, `ebc05649d2`)
 
-Settled in this plan: finding 1 (fork loss stated, follow-up Task, decision 1); finding 2 (differential check in Pass 1); finding 3 (one upgrade point in `attempts.py`); finding 4 (three-check drift gate); finding 5 (hand-written `Serialize`, no `answers` field, untagged frozen keys); notes on two frame carriers and one `_observe_step` hook; `decision` beside `bot_decision` kept as a persisted key. Questions 1a/2a/3a taken headless, open for ship-review in `questions.md`.
+Verdict: nothing to rebuild. One frame per reply, one stored shape after load,
+one replay reader, one decision projection, one schema. Findings by substance:
+
+- **Fork narrowed to the hero's decisions in played games** (finding 1) —
+  decision 1, chosen headless twice; follow-up Task still unfiled. Delivery
+  target above. Question 1a/1b open for ship-review.
+- **Drift gate matches routes by path, not method** (finding 2) — a retired
+  POST beside a live GET would pass; two such paths exist today. Drop (see
+  Deferred findings).
+- **Pre-SQLite JSON traces are an untagged second shape** (finding 3) —
+  `load_legacy_trace`, `legacy-choice:{i}`, per-event `presentation`; predates
+  this branch. File Task (see Deferred findings).
+- Notes, no action: `recovery` names the ordinary board (released name, can
+  change at 0.4.0 with the compound-choice removal); a stored step holds its
+  options twice but they are <2% of the row, the per-step board is 67–87%;
+  `GOAL.md` measure 4 is still headed "Try another line" — rename when the
+  wider fork lands.
 
 ## Docs written
 
@@ -310,3 +332,5 @@ Updated in place before implementation (read these in subsequent passes to keep 
 - **Drop:** an old `ed2.` bookmark opens the latest position, not the decision it named — rare on one laptop; existing fallback suffices.
 - **File Task (at delivery):** "Play on from any recorded decision" — `played_from {trace_id, event, seat}`, both seats replayed from the record, opponent chosen at the fork. New behaviour with a seat picker; does not belong in a retirement.
 - **File Task (when `SEMANTIC_DECISION_VERSION` next moves):** address objects by their place in the frame's own offers and drop the frozen empty `source`/`help`/`choices`/`answers` keys — a snapshot/published-value break a person approves.
+- **Drop:** drift gate matches HTTP callers by path, not method (`/api/watch/setups/{handle}`, `/api/traces/{trace_id}/analyses` have GET+POST). Reading methods out of every fetch shape costs more parser than two paths are worth.
+- **File Task (at delivery):** tag pre-SQLite JSON trace reading (`load_legacy_trace`, the `*.json` listing in `trace.py`, `legacy-choice`, per-event `presentation` fallback) `# compatibility: remove in 0.4.0` beside the `canonical_replay` upgrade, so both older shapes leave in one release. Removing a reader is a person's call; the diff does not touch it.
