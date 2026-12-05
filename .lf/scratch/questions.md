@@ -1754,3 +1754,25 @@ slots. The incoming FIN versions remain in `7ecaa35f17`, with its detailed
 plan in `scratch/plan.md`. Keep main's float64 stacking oracle across both
 Scene encoders and both card-frame settings. The incoming FIN conformance
 receipts remain intact and no branch receipts are superseded.
+
+## MTG-737 pass 10 evidence handoff
+
+Pass start `0314877291`. Reuse the sync step's dev build (4m 20s, two Cargo
+jobs) and its eight passing single-process battlefield and sideboard
+stacking cases (15.45s). The merge kept main's activation spending and
+keyword-expiry test alongside the shared `CastPrice` and Iroh test.
+
+Published the original readout bytes. A fetch with the destination absent
+and a temporary empty cache downloaded 1,097,626 bytes from R2 in 1.21s and
+matched SHA-256 `fd9ae1df1ffb1767463b2f1340ef97da6663f0e88fae2e598ff2e1435673f5db`.
+The equal-update Transformer/GRU frames-off entry for seed 73701, deal
+40939 names run `ab2c84d7f832` and the amended TLA environment. Both
+GRU-frames/native-v4 seed-73702 entries for deal 40939 record invalid leg
+2 with its timeout, no score, and no failed replay. No scoring reran.
+`tests/infra/test_experiment_data_untracked.py` passed in 0.09s.
+
+`uv run --no-sync python scripts/verify_plan.py run --base 0314877291`
+selected a second dev build and four representative integration files.
+Stopped that build when the shared host's load average reached 110.
+There is no verifier receipt for this publication diff. Engine Budget
+and exact-base integration stay with CI.

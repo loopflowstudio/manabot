@@ -1,4 +1,4 @@
-at: 50433108480540d2b73dc10573b713bfed82e2f0
+at: 77c4eeecaadead5c639717d412a7a8613d563b4f
 first:
   - path: experiments/reports/tla_scene_encoder_2x2.md
     why: Five sealed panels, one timeout, and the default
@@ -26,6 +26,10 @@ first:
     why: Partial deals, interrupted work, and arena isolation
   - path: tests/eval/test_tla_scene_encoder_2x2.py
     why: One time budget across all crossed comparisons
+  - path: tests/model/test_scene_multiplicity.py
+    why: Float64 stacking parity across the full encoder grid
   - path: tests/training/test_scene_self_play.py
     why: Depth-eight cache and learner parity around Adam
+  - path: experiments/data.manifest.json
+    why: Content address of the sealed per-deal readout
 hide: []

@@ -211,31 +211,8 @@ Met and closed at 0fa603c7b2: deal accounting under the 40939 exception
 own-u50 128/128, zero failed replays; reviewer re-joined all 4,862 entries to
 Etude records and reproduced the six pooled frames-off estimates); one reading
 of strength; no winner selection in the reader; report and ledger answer the
-question. Two Fix-here findings remain, and they are the next pass (Pass 10):
-
-1. **Sealed per-deal provenance is fetchable from a fresh checkout.** The
-   report promises run and environment per score
-   (`experiments/reports/tla_scene_encoder_2x2.md:632-642`) but
-   `.runs/tla-scene-encoder-2x2/readout-300s.json` (1,097,626 bytes, sha256
-   `fd9ae1df1ffb1767463b2f1340ef97da6663f0e88fae2e598ff2e1435673f5db`, matches
-   locally) has no manifest entry. Copy it under
-   `experiments/data/tla-scene-encoder-2x2/`, publish with
-   `uv run --extra artifacts python -m manabot.data publish experiments/data/tla-scene-encoder-2x2`
-   (R2/AWS credentials from Doppler), and put the exact `fetch` command beside
-   the strength tables. Check: after a fresh fetch the digest matches, and
-   `equal-update-tf-base-vs-gru-base-73701-deal-40939` names run
-   `...ab2c84d7f832` while the GRU-frames/native-v4 seed-73702 deal-40939
-   entry shows the unavailable leg. No new scorer, chart or writer build.
-2. **Synced with current main, keeping both sides of the stacking oracle.**
-   Merge `origin/main` (7ecaa35f17 at review). In
-   `tests/model/test_scene_multiplicity.py` combine main's float64
-   dtype-controlled preparation (a catalog change can put a ReLU on its kink)
-   with this branch's `encoder × card_frames` parameterization (lines ~96,
-   ~167); run the eight battlefield/sideboard cases on the rebuilt engine
-   (`CARGO_BUILD_JOBS=2`, single worker). Keep main's activation spending and
-   Scene keyword-expiry test beside the shared `CastPrice` and Iroh test
-   (`managym/src/scene/tests.rs:164`). The frozen scoring writer keeps its own
-   identity.
+question. Pass 10 closed the remaining provenance and sync targets. See the
+verification record in `.lf/scratch/questions.md`.
 
 ## Handoff after Pass 10
 
@@ -266,3 +243,4 @@ exact-base integration are CI checks.
 - **Pass 8** (`a66880ac14`, `6085c76909`): one complete-deal readout, no automated winner, main synced through `3e8d6020e2` with both native Scene tests; equal-time complete except 40939, with a 49.61% [46.48, 52.54] frames-off duel and +3.52 pp [−0.20, +7.43] against the common opponent. Both comparisons inform the directed default and neither establishes a strength win. FDN sealed 231/1,152 deals (including its separate 40939) and stopped cleanly with 921 still pending. Equal-update and own-u50 remain at 127/1,280 and 0/128.
 - **Pass 9 FDN** (`e22cd8898c`): 1,152/1,152, zero failed Command replays. Frames-off Transformer scored 52.54% [49.02, 56.05] in the direct GRU duel and +2.34 pp [−1.56, +6.05] vs native-v4. With frames on, the common-opponent delta reversed to −5.27 pp [−9.18, −1.56].
 - **Pass 9 closeout** (`5043310848`, review `a23ac7db32`): sealed equal-update run `ab2c84d7f832` supplied 1,152 entries and own-u50 run `2d3e17d3c2f9` supplied 128. Both used the amended TLA environment. The final readout accounts for 4,862 scored and two invalid scheduled entries.
+- **Pass 10** (`0314877291`, `77c4eeecaa`): merged main through `7ecaa35f17` with all eight float64 stacking cases passing, and published the sealed per-deal readout with a verified fresh R2 fetch.
