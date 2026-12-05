@@ -769,3 +769,7 @@ working notes here. The MTG-683 review remains in main commit `879aee0a37`,
 and the HOB 3 plan stays in `scratch/plan.md`. Record combined conformance
 under `hob-3-event-history-ability-resolution` and remove the superseded
 HOB 3-only receipts. Keep main's HOB 2 evidence.
+
+For the storied comparison, use the post-sync Task head `ac00a3567d` as
+the control and its second parent `879aee0a37` for the whole-branch cost.
+The equip measurements precede the ability-resolution merge.

@@ -280,6 +280,8 @@ rollout samples.
 - **Empty attack declarations** — done in `0cc244f6fa`. Across 512 games, 9,431 fewer layer boards were built.
 - **Selected mana costs** — done in `6fae952a6b`. Bolg executes any offered sacrifice with one witness search at all three sizes.
 - **Activation target availability** — done in `71b0680ffc`. Both equipment boards check 5 / 9 / 17 targets when offering priority at sizes 4 / 8 / 16.
+- **Storied reconciliation** — `09bbf83285` cut retired instructions by 0.091% for games and 0.185% for search. All 51 HOB checkpoint captures matched.
+- **Return to review.** The synced ward/copy test contradicts the payment-receipt census assumption in Slice 3a. Reconcile this payment choice before another performance pass.
 
 Expected peak RSS for these local release benchmarks is under 64 MiB per process.
 After each slice, run the directed rules checks in debug with cache
@@ -448,14 +450,6 @@ have no storied permanent. Steps showed the same path at lower precision
 (65 of 1,363 `step_once` samples, 58 including construction). Only 43 search
 samples included the equip pass's `activation_targets_available`.
 
-In `managym/src/flow/enduring_story.rs`, use the existing two controller flags
-on the layered board to return immediately when neither controller has
-storied. Return the two qualification results directly for boards that do.
-Keep reconciliation at every current event boundary. Compare against this
-candidate with the same binaries and inputs, and retain the change only for
-a repeatable instruction saving with matching digests. Verify Bifur's own
-entry doubling, the pre-legend-rule designation, and the 51 HOB captures.
-
 All six final stock recipe digests reproduced the readings above, using the
 post-sacrifice digest for Bolg. Some search replies still grow faster than
 board size. From 4 to 16 Goblins, Bolg's priority search expanded 755 →
@@ -470,6 +464,70 @@ Elrond's choose-X and Key's namesake replies grew from 1.09 to 7.24 ms and
 0.60 to 4.39 ms respectively, with simulations growing 24 → 72 and 16 → 64.
 General coupled search, rollout and layer construction remain
 `engine-performance` follow-ups.
+
+### Storied reconciliation after the ability-resolution sync
+
+The pass started at `ac00a3567d`. The locked workspace release examples ran
+on the same M4 Max with default features. Each engine ran the full game and
+search workloads twice, in control/candidate/candidate/control order.
+The synced main parent `879aee0a37` ran each workload once.
+The table gives process-wide retired instructions from `/usr/bin/time -l`.
+
+| Workload | Control, runs 1 / 2 | Candidate, runs 1 / 2 | Change in mean | Synced main | Candidate vs main |
+|---|---:|---:|---:|---:|---:|
+| 512 games | 37,244,612,861 / 37,206,485,271 | 37,210,533,664 / 37,172,798,814 | −0.091% | 36,894,543,022 | +0.81% |
+| Three-seed search | 677,914,577,544 / 677,877,738,902 | 676,631,784,239 / 676,658,127,184 | −0.185% | 662,946,466,524 | +2.07% |
+
+The ability-resolution sync changed the curated trace since the equip pass.
+Main, control and candidate completed 117,147 steps with digest
+`1676816197134017414`. The 120 legal-action counts, three full search score
+digests and simulation totals (8,640 / 7,232 / 6,720) matched, with zero cap
+hits. The four numeric digests match the synced Engine Budget baseline.
+
+At sizes 4, 8 and 16, the six stock HOB recipes reproduced all 402 work rows
+and their combined digest `a261cb34d04acaad853df3248e37ebdef96ab753ef99c72cc99c49a158279537`.
+The 51 checkpoint captures matched byte for byte, including the equip pass's
+SHA-256 above. The Bifur recipe retained all 75 work rows and its existing
+digest. Both builds peaked below 45 MiB RSS on the six-recipe run.
+
+Bolg still expanded 755 / 1,566 / 3,802 payment states at 28 simulations
+per priority reply. Its sacrifice-candidate scan remains a performance
+follow-up once the payment-choice regression below is resolved.
+
+### Payment-choice counterexample from the sync
+
+The new two-controller test and the existing Bifur test both passed. The
+latter checks designation before the legend rule, persistence after the
+qualifying permanents leave, and separate targets for Bifur's doubled entry.
+Nine directed debug checks, including the layer and payment oracles, passed
+in 53.69 s. The HOB benchmark self-test passed in 43.06 s. The card crate
+check passed in 7.42 s. Times include compilation.
+
+`b244381421` updated the synced ward test to check the mana total on
+`SpellLki.spent`; the test passed in 3.58 s. The companion
+`stx::ward_counter_preserves_the_copy_and_groups_later_forest_payments`
+exposes a contradiction with Slice 3a. After ward counters Giant Growth,
+Teach by Example's pending copy still names that spell. Emerald Charm
+untaps the Forest that paid for it. Casting the next Growth with two
+equivalent untapped Forests presents `PayOrNot` instead of reaching
+`Priority` after the forced payment.
+
+In `managym/src/flow/interchangeable.rs`, the reference census marks the
+old mana source whenever a trigger has the departed spell as its context.
+Teach by Example needs the spell's copiable values. Smaug's
+`TriggeringSpellManaFrom` condition can actually read the original mana
+source. Review which pending, placing, stacked and resolving programs can
+read that source. Require the ward case to skip payment and Smaug's
+Treasure-source case to retain provenance before resuming performance work.
+
+The same ward case failed at the same decision on an archive of the
+pass-start commit `ac00a3567d`, with only the receipt-total assertion
+adapted so the test binary could compile. The rerun of
+`uv run --no-sync python scripts/verify_plan.py run --base ac00a3567d`
+passed 3 conformance, 304 rules and 2,378 of 2,379 card tests, including
+Smaug's Treasure-source case. The ward payment was the sole card failure.
+The verifier stopped there. Its remaining engine tests, extension build
+and Python checks await the rules repair.
 
 ---
 

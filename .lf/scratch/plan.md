@@ -258,3 +258,7 @@ What remains for `ship-review`/publish:
 - **Capture `SpellLki.copiable` only for a trigger that can copy the spell (review 2 option 1b)** — Drop (concept review 3): a copy trigger's data would still need a release; with Pass 5's release the broader capture costs one `Arc` for a ward resolution.
 - **Move `Arc<CopiableSpell>` onto `TriggeredAbilityOnStack`/`PendingTrigger`** — Added to MTG-625's brief: the trigger's lifetime becomes the data's by construction, deleting Pass 5's release, the capture stack scan and `SpellLki.copiable`; needs both readers (`retarget.rs`, `effect_execution.rs`) moved and a canonical-form change, and touches the type MTG-625 reshapes.
 - **`spell_lki` grows one entry per departed spell and is in every clone and hash** — Drop here; an `engine-performance` question if a footprint run points at it.
+
+## MTG-705 card performance
+
+`09bbf83285` skips player collection on boards without storied. Review the [ward payment counterexample](../../scratch/plan.md#payment-choice-counterexample-from-the-sync) before the next HOB performance pass.
