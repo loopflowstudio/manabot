@@ -25,3 +25,8 @@
   combat choices. When it needs targeting, save a legal opposing spell until
   the source is in play. Use printed trigger predicates to spend matching
   lands rather than add a second start or per-card overrides.
+
+- **Replay checks the next decision only within the original command cap.**
+  Recording never checked beyond that cap. Preserve schema-v3 `failing_step`
+  values, which keep the last recorded action's index for a pre-action
+  failure, so existing receipts still compare without a migration.

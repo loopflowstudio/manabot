@@ -835,11 +835,12 @@ cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance
 Replay follows the recorded `action_tape` for every `FailureReceipt` (so
 coverage receipts keep reproducing even when selector heuristics change under
 the same `content_digest`). If the engine no longer offers a recorded action,
-replay fails reporting a drifted reproduction. Timeout receipts replay up to the
-end of the tape and report `reproduced` with the timed-out step and its
-measured time, or `no longer times out` with the slowest recorded step. Other
-failure receipts compare the original step, action tape, last matching
-checkpoint and error.
+replay reports a drifted reproduction. If the tape ends before the command cap,
+replay also checks whether the next decision is stuck with a missing or empty
+action space. It does not take another action. Timeout receipts report
+`reproduced` with the timed-out step and its measured time, or
+`no longer times out` with the slowest recorded step. Other failure receipts
+compare the original step, action tape, last matching checkpoint and error.
 
 ### Native allocator
 

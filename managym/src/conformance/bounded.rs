@@ -335,10 +335,10 @@ pub(super) fn run_case(
                 progress.receipt.last_matching_checkpoint = Some(initial);
             }
             let mut rng = ChaCha8Rng::seed_from_u64(case.choice_seed);
-            for step in 0..tape.map_or(case.max_commands, <[Value]>::len) {
+            for step in 0..case.max_commands {
                 let game = execution.game();
                 if game.is_game_over() {
-                    if tape.is_some() {
+                    if tape.is_some_and(|tape| step < tape.len()) {
                         return Err(format!("game ended before recorded action at step {step}"));
                     }
                     break;
@@ -351,7 +351,10 @@ pub(super) fn run_case(
                 }
                 let (index, action) = match tape {
                     Some(tape) => {
-                        let action = &tape[step];
+                        // Check the next decision even if the failure left no action to record.
+                        let Some(action) = tape.get(step) else {
+                            break;
+                        };
                         (semantic_action_index(game, action)?, action.clone())
                     }
                     None => {
@@ -695,6 +698,46 @@ mod tests {
                 .unwrap()
                 .contains("panic: paired replay control")
         );
+    }
+
+    #[test]
+    fn stuck_game_replays_after_the_last_recorded_action() {
+        for (remove_space, expected) in [
+            (true, "game has no active action space"),
+            (false, "game reached a nonterminal empty action space"),
+        ] {
+            let mut case = probe(DEFAULT_CASE_TIMEOUT_MS);
+            case.max_commands = 2;
+            let fault = |execution: &mut Execution| {
+                let Execution::Native(game) = execution else {
+                    unreachable!()
+                };
+                if remove_space {
+                    game.clear_published_decision();
+                } else {
+                    game.action_space_mut().unwrap().actions.clear();
+                }
+            };
+            let receipt = run_case(
+                case,
+                None,
+                choose_uniform,
+                case_clock,
+                |_, _| Err("unexpected timeout".into()),
+                fault,
+            )
+            .failure
+            .unwrap();
+            assert_eq!(receipt.error, expected);
+            assert_eq!(receipt.action_tape.len(), 1);
+            let json = serde_json::to_value(&receipt).unwrap();
+            assert_eq!(json["schema_version"], 3);
+            let receipt: FailureReceipt = serde_json::from_value(json).unwrap();
+            assert_eq!(
+                replay_failure_with(Path::new("stuck.json"), &receipt, case_clock, fault).unwrap(),
+                format!("reproduced failure at step 0: {expected}")
+            );
+        }
     }
 
     #[test]
