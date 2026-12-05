@@ -10,6 +10,10 @@ damping horizon referenced to 10,000 updates. Raw weights are published every
 50 updates. The candidate endpoint is update 400. Paid smoke and training
 together have a USD 20 cap on the shared `rp-pro6000-s8` template.
 
+The completed study used update 300 and cost USD 5.31. For the scores and
+the decision to default to the Transformer with frames off, see the
+[endpoint readout](#endpoint-readout) and [interpretation](#what-the-results-support).
+
 ## Predictions
 
 - For each frame layout, the Transformer will take 1.0–1.2× the GRU's warm

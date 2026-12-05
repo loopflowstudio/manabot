@@ -11,11 +11,13 @@ from pathlib import Path
 from statistics import median
 from typing import TypedDict
 
+from duckdb import DuckDBPyConnection
 from etude.eval.query import statsdb
+from etude.eval.records import Environment
 from etude.experiment import state_of
 from etude.jobs import ExperimentState, TrainingRunSummary
 from etude.run import RunListing
-from etude.storage import storage_from_uri
+from etude.storage import Storage, storage_from_uri
 from etude.train.read import read_all
 import numpy as np
 from numpy.typing import NDArray
@@ -34,6 +36,7 @@ from score_endpoint import (
 from experiments import tla_scene_encoder_2x2 as study
 from experiments.tla_scene_throughput import read_deal_games
 from manabot.eval.results import RateInterval, bootstrap_mean_interval
+from manabot.eval.tla_control import EndpointDeal
 from manabot.eval.tla_trophy_deals import Deal
 from manabot.infra.artifacts import fetch_etude_checkpoint, verify_file
 from manabot.policy.checkpoint import read_metadata
@@ -209,6 +212,69 @@ def pooled(seeds: Sequence[DealScores], *, tail: float | None = None) -> RateInt
     )
 
 
+def unscored_deals(
+    db: DuckDBPyConnection,
+    storage: Storage,
+    deliveries: dict[str, tuple[Environment, EndpointDeal]],
+    environment: Environment,
+) -> dict[str, object]:
+    """Read failure and replay evidence once per unscored match in this arena."""
+    missing = {
+        key: (source, deal)
+        for key, (source, deal) in deliveries.items()
+        if deal.score is None
+    }
+    if not missing:
+        return {}
+    failures = terminal_failures(missing.keys(), db, environment)
+    invalid = read_deal_games(db, storage, [deal for _, deal in missing.values()])
+    valid_legs: dict[str, dict[int, list[bool]]] = {}
+    leg_failures: dict[str, dict[int, str]] = {}
+    if invalid and ("plays",) in db.execute("show tables").fetchall():
+        invalid_runs = [games.delivery.run for games in invalid.values()]
+        rows = db.execute(
+            """
+            select p.match, p.game, p.valid, p.score, to_json(p)->>'failure'
+            from plays p join (
+                select unnest(?::varchar[]) as run, unnest(?::varchar[]) as match
+            ) held using (run, match)
+            where p.seat = 0 and p.game between 0 and 3
+            """,
+            [invalid_runs, list(invalid)],
+        ).fetchall()
+        for key, leg, valid, score, failure in rows:
+            valid_legs.setdefault(key, {}).setdefault(leg, []).append(
+                bool(valid) and score in (0.0, 0.5, 1.0)
+            )
+            if failure:
+                leg_failures.setdefault(key, {})[leg] = failure
+    issues = {}
+    for key, (source, deal) in missing.items():
+        receipts = invalid[key].receipts if key in invalid else {}
+        legs = valid_legs.get(key, {})
+        issues[key] = {
+            "match": key,
+            "environment": source.identity,
+            "run": deal.run,
+            "status": (
+                "invalid" if deal.run else "failed" if key in failures else "missing"
+            ),
+            "error": failures.get(key),
+            "missing_legs": sorted(set(range(4)) - legs.keys()),
+            "invalid_legs": sorted(
+                leg for leg, valid in legs.items() if valid != [True]
+            ),
+            "leg_failures": leg_failures.get(key, {}),
+            "missing_replay_legs": sorted(set(range(4)) - receipts.keys())
+            if key in invalid
+            else [],
+            "failed_replay_legs": sorted(
+                leg for leg, game in receipts.items() if not game.replayed
+            ),
+        }
+    return issues
+
+
 def evidence_scores(
     state: ExperimentState,
     track: Path,
@@ -221,12 +287,7 @@ def evidence_scores(
     provenance: dict[str, ScoreDelivery] = {}
     storage = storage_from_uri(track)
     with statsdb(EXPERIMENT, storage) as db:
-        jobs = (
-            study.eval_jobs(state)
-            if legacy_files is None
-            else study.eval_jobs(state, scoring_files=legacy_files)
-        )
-        for job in jobs:
+        for job in study.eval_jobs(state, scoring_files=legacy_files):
             tournament = job.tournament
             stage = tournament.name.removeprefix(study.STUDY + "-")
             by_tag = scheduled(job, state)
@@ -235,34 +296,7 @@ def evidence_scores(
             matches = {match.key: match for group in by_tag.values() for match in group}
             sources = environments(tournament.environment, stage, files)
             deliveries = endpoint_deliveries(list(matches.values()), db, sources)
-            invalid = read_deal_games(
-                db,
-                storage,
-                [deal for _, deal in deliveries.values() if deal.score is None],
-            )
-            bad_legs: dict[str, dict[int, list[bool]]] = {}
-            leg_failures: dict[str, dict[int, str]] = {}
-            if invalid and any(
-                row == ("plays",) for row in db.execute("show tables").fetchall()
-            ):
-                invalid_runs = [deliveries[key][1].run for key in invalid]
-                rows = db.execute(
-                    """
-                    select p.match, p.game, p.valid, p.score, to_json(p)->>'failure'
-                    from plays p join (
-                        select unnest(?::varchar[]) as run, unnest(?::varchar[]) as match
-                    ) held using (run, match)
-                    where p.seat = 0 and p.game between 0 and 3
-                    """,
-                    [invalid_runs, list(invalid)],
-                ).fetchall()
-                for key, leg, valid, score, failure in rows:
-                    bad_legs.setdefault(key, {}).setdefault(leg, []).append(
-                        bool(valid) and score in (0.0, 0.5, 1.0)
-                    )
-                    if failure:
-                        leg_failures.setdefault(key, {})[leg] = failure
-            failures = terminal_failures(matches.keys(), db, sources[-1])
+            unscored = unscored_deals(db, storage, deliveries, sources[-1])
             for first, second in study.COMPARISONS[stage]:
                 for seed in study.SEEDS:
                     tag = study.comparison_tag(stage, first, second, seed)
@@ -282,38 +316,7 @@ def evidence_scores(
                                 "run": deal.run,
                             }
                             continue
-                        receipt = invalid.get(match.key)
-                        legs = bad_legs.get(match.key, {})
-                        issues[entry] = {
-                            "match": match.key,
-                            "environment": environment.identity,
-                            "run": deal.run,
-                            "status": (
-                                "invalid"
-                                if deal.run
-                                else "failed"
-                                if match.key in failures
-                                else "missing"
-                            ),
-                            "error": failures.get(match.key),
-                            "missing_legs": sorted(set(range(4)) - legs.keys()),
-                            "invalid_legs": sorted(
-                                leg for leg, valid in legs.items() if valid != [True]
-                            ),
-                            "leg_failures": leg_failures.get(match.key, {}),
-                            "missing_replay_legs": sorted(
-                                set(range(4)) - receipt.receipts.keys()
-                            )
-                            if receipt
-                            else [],
-                            "failed_replay_legs": sorted(
-                                leg
-                                for leg, game in receipt.receipts.items()
-                                if not game.replayed
-                            )
-                            if receipt
-                            else [],
-                        }
+                        issues[entry] = unscored[match.key]
                     if len(cell_scores) == len(by_tag[tag]):
                         scores[stage, first, second, seed] = cell_scores
     return scores, issues, provenance

@@ -1776,3 +1776,16 @@ selected a second dev build and four representative integration files.
 Stopped that build when the shared host's load average reached 110.
 There is no verifier receipt for this publication diff. Engine Budget
 and exact-base integration stay with CI.
+
+## MTG-737 compression
+
+Treat the prepared program schedule as private to its policy. The GRU and
+Transformer share checkpoint-level projection names and keep their own token
+ordering. Use the pinned writer and declaration blob above for the sealed study.
+
+Seventeen single-worker fixtures passed across program packing, checkpoint
+loading, CPU fused-Adam parity, grid admission and complete-deal accounting.
+A direct comparison with c1765c7005 matched every seeded state-dict key and
+tensor, legal logits and critic value on a fixed CPU position for all three
+encoders with both frame layouts. The recorded Blackwell gate supplies the
+GPU evidence.

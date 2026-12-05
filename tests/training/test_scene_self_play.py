@@ -34,7 +34,7 @@ from manabot.infra.profiler import Profiler
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.scene import rows as scene_rows
 from manabot.scene.config import Encoder, SceneConfig
-from manabot.scene.input import PreparedScene, ProgramTable
+from manabot.scene.input import JaggedPrograms, PreparedScene, ProgramTable
 from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.training.learning import DampedPolicyLearning, Precision
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, root_match, self_play
@@ -276,8 +276,8 @@ def _assert_collection_learner_parity(
             printed = admitted.programs.card_batch
             assert printed is not None
             for table in (admitted.programs, printed.programs):
-                assert table.jagged is not None
-                assert len(set(table.jagged.lengths)) > 1
+                assert isinstance(table.schedule, JaggedPrograms)
+                assert len(set(table.schedule.lengths)) > 1
         with learner.forward_precision():
             logits, values = model.forward_distribution(admitted)
         logs = policy_logs(logits.float(), admitted.legal, check_numerics=True)

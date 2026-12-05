@@ -1,20 +1,18 @@
 from dataclasses import replace
 from pathlib import Path
-from runpy import run_path
 
 from etude.errors import EtudeError, RetryRequested
 from etude.eval.records import Benchmark, Code, Environment, Seating
 from etude.eval.tournament import evaluating
 from etude.jobs import EvalJob, ExperimentState
 import pytest
+import read_comparison as readout
 from score_endpoint import amended_environment, amended_pairing
 
 from experiments import tla_scene_encoder_2x2 as study
 from experiments.tla_scene_object_stats import seating_name
 from manabot.eval.tla_trophy_deals import trophy_pairings
 from tests.eval.test_tla_scene_throughput import deal_result
-
-readout = run_path(str(Path(__file__).with_name("read_comparison.py")))
 
 
 def test_replayed_deals_and_missing_legs(
@@ -55,7 +53,7 @@ def test_replayed_deals_and_missing_legs(
     }
     with evaluating(
         benchmark,
-        experiment=readout["EXPERIMENT"],
+        experiment=readout.EXPERIMENT,
         directory=track,
         matches=list(matches.values()),
     ) as active:
@@ -74,9 +72,9 @@ def test_replayed_deals_and_missing_legs(
             active.fail(matches[failed.seed], ValueError("fixture error"))
 
     job = EvalJob(tournament=benchmark, play_batch=study.play_tla)
-    monkeypatch.setattr(study, "eval_jobs", lambda _: [job])
-    scores, issues, provenance = readout["evidence_scores"](
-        ExperimentState(readout["EXPERIMENT"]), track
+    monkeypatch.setattr(study, "eval_jobs", lambda _, **kwargs: [job])
+    scores, issues, provenance = readout.evidence_scores(
+        ExperimentState(readout.EXPERIMENT), track
     )
     assert scores == {(stage, first, second, seed1): {complete.seed: 0.625}}
     assert (
@@ -93,9 +91,9 @@ def test_replayed_deals_and_missing_legs(
     assert issue(missing)["missing_legs"] == [0, 1, 2, 3]
     assert issue(missing)["status"] == "missing"
     assert issue(failed)["status"] == "failed"
-    tables = readout["score_tables"](
-        readout["summaries"](scores),
-        readout["historical_comparisons"](scores),
+    tables = readout.score_tables(
+        readout.summaries(scores),
+        readout.historical_comparisons(scores),
         issues,
         provenance,
     )
@@ -113,11 +111,11 @@ def test_replayed_deals_and_missing_legs(
     environment = amended_environment(benchmark.environment, files)
     match = matches[invalid.seed]
     with evaluating(
-        environment, experiment=readout["EXPERIMENT"], directory=track, matches=[match]
+        environment, experiment=readout.EXPERIMENT, directory=track, matches=[match]
     ) as active:
         active.store(match, deal_result(match, (1, 0, 0, 1), tmp_path / "blobs"))
-    _, issues, provenance = readout["evidence_scores"](
-        ExperimentState(readout["EXPERIMENT"]), track, files=files
+    _, issues, provenance = readout.evidence_scores(
+        ExperimentState(readout.EXPERIMENT), track, files=files
     )
     assert seating_name(tags[invalid.seed], invalid) not in issues
     assert (
@@ -176,17 +174,16 @@ def test_identical_match_key_uses_its_own_environment(
     (fdn_match,) = fdn.seatings[0].matches()
     assert match.key == fdn_match.key
     with evaluating(
-        tla, experiment=readout["EXPERIMENT"], directory=track, matches=[match]
+        tla, experiment=readout.EXPERIMENT, directory=track, matches=[match]
     ) as active:
         active.store(match, deal_result(match, (1, 1, 1, 1), tmp_path / "blobs"))
 
-    monkeypatch.setattr(study, "eval_jobs", lambda _: jobs)
-    state = ExperimentState(readout["EXPERIMENT"])
+    monkeypatch.setattr(study, "eval_jobs", lambda _, **kwargs: jobs)
+    state = ExperimentState(readout.EXPERIMENT)
     files = "b" * 64
     tla_amended = amended_environment(tla.environment, files)
     fdn_amended = amended_environment(fdn.environment, files)
-    score = readout["evidence_scores"]
-    scores, issues, provenance = score(state, track, files=files)
+    scores, issues, provenance = readout.evidence_scores(state, track, files=files)
     assert scores == {("equal-update", first, second, seed): {deal.seed: 1.0}}
     assert issues[fdn.seatings[0].name]["status"] == "missing"
     assert provenance[tla.seatings[0].name]["environment"] == tla.environment.identity
@@ -194,14 +191,14 @@ def test_identical_match_key_uses_its_own_environment(
     for environment in (tla_amended, fdn_amended):
         with evaluating(
             environment,
-            experiment=readout["EXPERIMENT"],
+            experiment=readout.EXPERIMENT,
             directory=track,
             matches=[fdn_match],
         ) as active:
             active.store(
                 fdn_match, deal_result(fdn_match, (0, 0, 0, 0), tmp_path / "blobs")
             )
-    scores, issues, provenance = score(state, track, files=files)
+    scores, issues, provenance = readout.evidence_scores(state, track, files=files)
     assert not issues
     assert scores == {
         ("equal-update", first, second, seed): {deal.seed: 1.0},
@@ -218,18 +215,17 @@ def test_paired_contrast_matches_deals_by_seed() -> None:
         for seed in study.SEEDS
         for arm, games in ((base, {31: 0.0, 75: 0.5}), (tf, {75: 0.75, 31: 0.25}))
     }
-    summarize = readout["summaries"]
     delta = f"equal-time-{tf}-delta"
-    assert summarize(scores)[delta]["pooled"] == {
+    assert readout.summaries(scores)[delta]["pooled"] == {
         "mean": 0.25,
         "lower": 0.25,
         "upper": 0.25,
     }
-    interval = readout["pooled"]([{31: 0.0, 75: 1.0}, {75: 0.0, 31: 1.0}])
+    interval = readout.pooled([{31: 0.0, 75: 1.0}, {75: 0.0, 31: 1.0}])
     assert (interval.mean, interval.lower, interval.upper) == (0.5, 0.5, 0.5)
     scores["equal-time", tf, study.NATIVE, study.SEEDS[0]] = {31: 0.25, 76: 0.75}
     with pytest.raises(ValueError, match="same deal seeds"):
-        summarize(scores)
+        readout.summaries(scores)
 
 
 def test_historical_intervals_do_not_wait_for_the_other_panel() -> None:
@@ -237,8 +233,7 @@ def test_historical_intervals_do_not_wait_for_the_other_panel() -> None:
     scores = {
         ("equal-time", tf, base, seed): {31: 0.25, 75: 0.75} for seed in study.SEEDS
     }
-    historical = readout["historical_comparisons"]
-    assert historical(scores)[tf] == {
+    assert readout.historical_comparisons(scores)[tf] == {
         "equal_time_98_33": {"mean": 0.5, "lower": 0.25, "upper": 0.75},
         "fdn_delta": None,
     }

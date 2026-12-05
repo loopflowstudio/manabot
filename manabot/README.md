@@ -1373,17 +1373,14 @@ Adam and the cumulative counts) and the `game-attempts/` ledgers. Moving files c
 it does not admit an old run under new source or alter its frozen world,
 protocol or cost limits.
 
-The private Torch Scene policy encodes each visible card from its printed
-program and rules characteristics. `SceneConfig.encoder` selects the sequence
-encoder for programs longer than two tokens. The default is `"transformer"`
-(a two-layer pre-norm Transformer using packed
-variable-length attention with `heads` matching the board blocks, per-head QK
-RMSNorm, FP32 rotary position embeddings and a pre-pool `LayerNorm`, without
-padded length buckets). Set `encoder="gru"` for the contextual packed GRU.
-Shorter programs pool raw token embeddings directly.
-`width` must be positive and divisible by `heads`; `encoder="transformer"` also
-requires an even head width (`(width // heads) % 2 == 0`), and CUDA BF16
-training requires `head_width % 8 == 0`. Its default 20-column object layout
+The private Torch Scene policy encodes programs longer than two tokens with
+a two-layer packed rotary Transformer by default. Set `encoder="gru"` for
+the contextual packed GRU. Programs of one or two tokens use the sum of their
+raw embeddings. Both encoders require positive `width` and `heads`, with
+`width` divisible by `heads`. Transformer head width must be even for rotary
+positions. CUDA BF16 training requires a head width divisible by eight.
+
+The default 20-column object layout
 reads power and toughness on the battlefield. Set `card_frames=True` to read
 them across visible zones and supply mana value, counters, card types,
 legendary status, evergreen keywords and outside-game status on the same
@@ -1392,17 +1389,8 @@ attention token. Both layouts include viewer-disclosed sideboard inventory.
 
 ```python
 from manabot.backends.torch.scene_policy import ScenePolicy
-from manabot.scene.config import SceneConfig
 
-scene = SceneConfig(width=160, heads=5, depth=8)
-policy = ScenePolicy(
-    scene.width,
-    scene.heads,
-    depth=scene.depth,
-    encoder=scene.encoder,
-    card_frames=scene.card_frames,
-)
-print(policy.config)
+print(ScenePolicy().config)
 # SceneConfig(width=160, heads=5, depth=8, encoder='transformer', card_frames=False)
 ```
 

@@ -206,12 +206,38 @@ class JaggedPrograms[A](NamedTuple):
     lengths: tuple[int, ...]  # Host metadata for attention dispatch.
 
 
+class RecurrentPrograms[A](NamedTuple):
+    """Long program tokens in GRU step order and the live batch size per step."""
+
+    gather: A
+    sizes: tuple[int, ...]
+
+
+def program_schedule[A](
+    encoder: Encoder,
+    tokens: list[int],
+    lengths: list[int],
+    array: Callable[[np.ndarray], A],
+) -> JaggedPrograms[A] | RecurrentPrograms[A] | None:
+    if not lengths:
+        return None
+    gather = np.asarray(tokens, np.int64)
+    if encoder != "transformer":
+        packed = pack(lengths)
+        return RecurrentPrograms(array(gather[packed.gather]), packed.sizes)
+    offsets = np.fromiter(accumulate(lengths, initial=0), dtype=np.int64)
+    positions = np.arange(len(tokens), dtype=np.int64) - np.repeat(
+        offsets[:-1], lengths
+    )
+    return JaggedPrograms(
+        array(gather), array(offsets), array(positions), tuple(lengths)
+    )
+
+
 class ProgramTable[A](NamedTuple):
     words: A
     numbers: A
-    jagged: JaggedPrograms[A] | None
-    gru_gather: A | None
-    gru_sizes: tuple[int, ...]
+    schedule: JaggedPrograms[A] | RecurrentPrograms[A] | None
     pool_tokens: A
     pool_offsets: A
     divisor: A
@@ -308,21 +334,6 @@ class ProgramRanges:
                 lengths.append(len(text))
                 long_tokens.extend(range(start, len(words)))
 
-        jagged = None
-        schedule = None
-        if lengths and self.encoder == "transformer":
-            starts = np.fromiter(accumulate(lengths, initial=0), dtype=np.int64)
-            positions = np.arange(len(long_tokens), dtype=np.int64) - np.repeat(
-                starts[:-1], lengths
-            )
-            jagged = JaggedPrograms(
-                array(np.asarray(long_tokens, np.int64)),
-                array(starts),
-                array(positions),
-                tuple(lengths),
-            )
-        elif lengths:
-            schedule = pack(lengths)
         pool_tokens = []
         rows = 1 + len(self.ranges) + len(self.cards)
         pool_lengths = [0] * rows
@@ -337,11 +348,7 @@ class ProgramRanges:
         return ProgramTable(
             array(np.asarray(words, np.int64)),
             array(signed_log(np.asarray(numbers))),
-            jagged,
-            array(np.asarray(long_tokens, np.int64)[schedule.gather])
-            if schedule is not None
-            else None,
-            schedule.sizes if schedule is not None else (),
+            program_schedule(self.encoder, long_tokens, lengths, array),
             array(np.asarray(pool_tokens, np.int64)),
             array(np.fromiter(accumulate(pool_lengths, initial=0), np.int64, rows + 1)),
             array(np.asarray(divisor, np.float32)),

@@ -51,7 +51,7 @@ TLA and FDN scores, coverage and supplying environments.
 
 ## Source of truth
 
-- **Program token layout:** `JaggedPrograms` and `ProgramTable` in `manabot/scene/input.py`.
+- **Program token layout:** `ProgramTable.schedule` in `manabot/scene/input.py`.
 - **Program encoder & attention dispatch:** `ProgramBlock`, `apply_rope`, `attend_packed`, and `ScenePolicy` in `manabot/backends/torch/scene_policy.py` (reusing `qk_rms_norm` from `manabot/backends/torch/object_attention.py` and `attend_jagged` from `manabot/backends/torch/live_tokens.py`).
 - **Config & checkpoint contract:** `SceneConfig` (`manabot/scene/config.py`) and `scene_architecture` / `read_scene_checkpoint` (`manabot/scene/checkpoint.py`).
 - **2×2 experiment & evidence:** `experiments/tla_scene_encoder_2x2.py`, `experiments/reports/tla_scene_encoder_2x2.md`, and `experiments/ledger.tsv`.
@@ -60,22 +60,13 @@ TLA and FDN scores, coverage and supplying environments.
 
 ### 1. Jagged program preparation (`manabot/scene/input.py`)
 
-Replace `ProgramBucket` and `ProgramTable.buckets` with:
-
-```python
-class JaggedPrograms[A](NamedTuple):
-    # Packed long programs (len > 2) in program order for varlen SDPA + RoPE.
-    gather: A              # int64[N]: indices into flat token table
-    offsets: A             # int64[K + 1]: cumulative token counts [0, L_0, ..., N]
-    positions: A           # int64[N]: per-program token positions [0..L_i-1, ...]
-    lengths: tuple[int, ...]  # host metadata (L_0, ..., L_{K-1}); never on device
-```
-
-- `ProgramTable.jagged: JaggedPrograms[A] | None` is populated when `encoder == "transformer"` and at least one program has `len(text) > 2`; otherwise `None`.
-- Every long program has `len(text) >= 3 >= 1`, satisfying `attend_jagged`'s `min_seqlen=1` invariant strictly.
-- `max(lengths)` supplies `attend_jagged`'s static `max_length` from host metadata with zero CUDA scalar syncs (matching `manabot/AGENTS.md` jagged attention rule).
-- Verified `manabot/backends/torch/arrays.py` (`array_fields`, `_replace_arrays`, `_transfer_fields`): because `JaggedPrograms` is a `NamedTuple`, `gather`, `offsets`, and `positions` are automatically batched into the single pinned `int64` H2D copy, while `lengths: tuple[int, ...]` remains untouched on host.
-- `ProgramBucket` and `ProgramTable.buckets` are removed completely.
+`ProgramTable.schedule` describes programs longer than two tokens. A
+`JaggedPrograms` schedule gathers their tokens in program order, records
+cumulative offsets and restarts rotary positions at zero for each program.
+Its host lengths bound jagged attention without reading a device scalar.
+A `RecurrentPrograms` schedule gathers in GRU step order and records the
+live batch size at each step. The array transfer groups indices into the
+pinned integer copy and retains the lengths and batch sizes on the host.
 
 ### 2. Shared packed attention, RoPE, and `ProgramBlock` (`manabot/backends/torch/scene_policy.py`)
 
@@ -171,7 +162,7 @@ class JaggedPrograms[A](NamedTuple):
 
 ## Absent and error states
 
-- **No long programs (`len(text) <= 2` for all programs in batch):** `table.jagged` is `None`; `encode_program_tokens` returns raw `tokens` unchanged (matching `table.gru_gather is None`).
+- **No long programs.** When every program has at most two tokens, `table.schedule` is `None` and both encoders return the raw embeddings.
 - **Single long program (`len(jagged.lengths) == 1`):** `attend_packed` uses standard SDPA without jagged nested tensor construction; verified numerically equal to multi-program jagged batch.
 - **MPS device:** `attend_packed` uses per-program split SDPA (since nested jagged SDPA is unavailable on MPS).
 - **Odd head width with `encoder="transformer"`:** `SceneConfig.__post_init__` raises `ValueError`.
@@ -200,7 +191,7 @@ class JaggedPrograms[A](NamedTuple):
 
 - `ProgramBucket` and `ProgramTable.buckets` in `manabot/scene/input.py`, plus the power-of-2 bucketing loop in `ProgramRanges.table`.
 - Stock `nn.TransformerEncoderLayer`, additive sinusoidal `ScenePolicy.frequencies`, and the bucket loop in `manabot/backends/torch/scene_policy.py`.
-- Direct `.linear1` / `.linear2` and `table.buckets` assertions in `tests/model/test_scene_programs.py` (replaced by `ProgramBlock` MLP and `table.jagged` checks).
+- Direct `.linear1` / `.linear2` and `table.buckets` assertions in `tests/model/test_scene_programs.py` (replaced by `ProgramBlock` MLP and packed schedule checks).
 - Old MTG-671 scratch plan content replaced by this MTG-737 plan.
 - **Must survive:** all existing GRU checkpoints and tests (`card_frames=False/True`), `SceneInference` printing cache contract, `experiments/tla_scene_object_stats.py` and its tests, `experiments/scene_mode_binding.py`, and all public API snapshots (`scripts/public_api.py check`).
 
