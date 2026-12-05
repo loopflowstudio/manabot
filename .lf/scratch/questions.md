@@ -1684,3 +1684,14 @@ The final focused Python run passed all 13 checks.
 - Reject counts that have no rated row because listed rows omit their counts.
   Only spell programs receive spell counts. Ward and vanishing use their
   printed static slot, including both triggers from one vanishing slot.
+
+## Pass 6 concept review (realign, headless)
+
+- Q1: took (a) — rename top-level rankings to `never_reached_by_kind` /
+  `stacked_never_resolved_by_kind`, bump report schema, print the summary on
+  a stopped run. Alternatives (delete rankings; fix record only) are in plan
+  choice 17 for ship-review.
+- Q2: took (a) — ship with MTG-765 open; plan choice 18. Holding the branch
+  for MTG-765 is the alternative.
+- The Pass 6 baseline's 17/3 figures were array lengths; corrected to the
+  union 1,421/2,327, 903 never_reached, 3 stacked_never_resolved.

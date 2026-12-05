@@ -95,83 +95,44 @@ the remaining front-face keys in `not_run`.
 
 **Pass 5 complete** in `d268f4901a`. The key-seeded [measurement](coverage-baseline.md#pass-5-key-seeded-measurement) returned 1,842 cases and resolved 1,421 of 2,327 rated abilities. Krenko timed out at the 30-second boundary and reproduced the case-level slowdown. The clean all-catalog criterion remains open in [MTG-765](loopflow://manabot/task/MTG-765).
 
-## Pass 6 (in progress): a timeout means engine CPU, and every count lands on a row
+**Pass 6 complete** in `cb4ca534a7` and `38b64238d4`. Step budget is process CPU on unix; replay of a timeout receipt says `reproduced` or `no longer times out`; stopped reports carry `not_run`; every count must land on a printed row (caught rules-supplied replacements on first use). [Full-catalog union](coverage-baseline.md#pass-6-full-catalog-seed-24301-128-commands-30-s-cpu-step-budget): 1,842 cases, 1,421 of 2,327 rated resolved (61.07%, identical to Pass 5), 903 never_reached, 3 stacked_never_resolved; Krenko's CPU timeout (replays `reproduced timeout at step 123 (30031.39 ms CPU)`) is the only failure, restated with numbers in [MTG-765](loopflow://manabot/task/MTG-765).
 
-Built in `cb4ca534a7` and `38b64238d4` (rules-supplied replacements such as
-starting loyalty no longer count as printed rows; Garruk test covers it).
-Krenko's 128-command case confirmed a real CPU timeout (step 123, 30.03 s);
-MTG-765 restated with the number. Remaining: the `--sets all` sweep with the
-row check, resumed past Krenko via `not_run`, recorded in the baseline.
-Two attempts were stopped unfinished when their steps ended (23 s, then a few
-minutes at host load ~50; the Pass 5 sweep took 989 s wall). Next pass: start
-the sweep first, detached (`nohup ... &` writing `pass6/all.log` with an
-`exit=` line), do no other work, and wait on that line before answering.
+## Pass 7 (next): name the rankings for what they are, print counts on a stop
 
-The Pass 5 [concept review](concept-review.page.html) held targets 1–6.
-Target 7 failed on host load, not the engine: Krenko's timeout receipt
-replayed at step 115 instead of 122 ("drifted"), and the whole replay process
-used 16.2 s of CPU (`target/semantic-conformance/pass5/krenko-replay.log`).
-The sweep got about 43% of a core while other Tasks built
-(`pass5/sweep.log`: 989 s real, 422 s user). All three watchdog firings
-(Garruk at 5 s, then Krenko twice) were wall-clock misreadings, not loops.
-One 30–50 minute pass:
+The Pass 6 concept review met targets 1, 2, 3 and 5. Target 4 failed on the
+record: the baseline and plan read "17 never_reached" off the length of the
+top-level `never_reached` array, which ranks kinds; rows live in `totals`.
+The record is corrected in this realign. The tool invites the misreading and
+a stopped run prints no counts, so one short pass (Q1a, recommended):
 
-1. **CPU step budget** (review finding 1, Q1a). On unix the watchdog wakes on
-   a wall interval. It fires when the process CPU time
-   (`clock_gettime(CLOCK_PROCESS_CPUTIME_ID)`) since the chosen action exceeds
-   `--case-timeout-ms`. The engine crate takes a direct `libc` dependency
-   behind `cfg(unix)`. `libc 0.2.186` is already in `managym/Cargo.lock`.
-   Non-unix builds keep the wall clock. Replaying a timeout receipt plays the
-   recorded tape. It reports `reproduced` when any step times out and names
-   that step and its CPU time. Otherwise it reports `no longer times out`
-   with the slowest step. Panic and invariant receipts keep the exact
-   step/error comparison. Delete the `"hang: case made no progress"` special
-   case in `FailureReceipt::compare`.
-2. **`not_run`** (finding 2). A stopped coverage report lists the front-face
-   keys after `stopped_at`, so the remaining cards can be run with
-   `--cards "$(jq -r '.not_run | join(",")' report.json)"`.
-3. **Every count lands on a row** (finding 3). When the report is written,
-   each key in `counts` for an in-scope definition must match a printed row.
-   Otherwise the run fails and names the key. Run `--sets all` once. If ward
-   or vanishing triggers fire it, rate printed `Ward`/`Vanishing` statics as
-   resolution and key their triggers to the static slot, as granted ones are.
-4. **Rerun Krenko**: `coverage --cards m13.krenko_mob_boss` at seed 24301.
-   If it completes, add its row to the Pass 5 union in
-   `coverage-baseline.md` to meet target 7. Then reread MTG-765, which has
-   not started (Q2a). Close it, or restate it with a measured CPU cost per
-   step on large token boards. A full `--sets all` rerun on a quiet host also
-   restores the two keyless meld rows. That is preferred if the host allows
-   it, not required.
-
-This pass will show whether any real engine slowness remains once host load
-is excluded. It will also show whether any ward or vanishing attribution
-leaked.
+1. Rename the report's top-level `never_reached` and `stacked_never_resolved`
+   rankings to `never_reached_by_kind` and `stacked_never_resolved_by_kind`
+   (`conformance/coverage.rs`); bump the report schema version; update the
+   sentence in `managym/README.md` (`### Ability coverage fuzzing`, ~line 693)
+   and any test or CI step that reads the old keys.
+2. On the timeout path, `write_report` already returns the
+   `CoverageSummary`; the closure discards it (`.map(|_| String::new())`).
+   Print the same `coverage:` summary line from it before the failure message.
+   Cover it in the existing coverage watchdog subprocess test.
+3. Run the focused conformance tests and `coverage --sets jou` (the CI gate).
+   No new catalog sweep is needed; the Pass 6 union stands.
 
 ## Review targets
 
-For the Pass 6 review to pass:
+For the Pass 7 review to pass:
 
-1. A step that burns more than `--case-timeout-ms` of process CPU reports
-   `timeout: step exceeded`, writes its receipt and, for `coverage`, writes
-   the partial report with `stopped_at` and `not_run`. The process exits
-   non-zero. A subprocess test injects a CPU clock jump while a step waits.
-   A stationary CPU clock stays under budget across a longer wall interval.
-2. `replay` of a timeout receipt says `reproduced` (step and CPU) or `no
-   longer times out` (slowest step), never "drifted" on step number alone.
-   The `hang:` special case is gone. Panic, invariant and paired receipts
-   still replay exactly.
-3. The report fails naming any in-scope count key without a printed row. A
-   test covers the check. A `--sets all` run passes it, and ward and
-   vanishing get one rating whether printed or granted.
-4. Krenko completes at seed 24301 under the CPU budget, or its receipt
-   replays `reproduced`. `coverage-baseline.md` records the full-catalog
-   result with zero failures, or names the real engine failure. MTG-765 is
-   closed or restated with a number.
-5. Earlier targets still hold: rows stay identical across scopes, `Case`
-   and `FailureReceipt` stay separate, rating has one function, key recovery
-   is shared, `totals` and the CLI rate stay in place, the size ceiling and
-   frozen digests are unchanged, and there is still no tick cap, fault hook,
-   minimizer or cohort.
+1. The coverage report has no top-level `never_reached` or
+   `stacked_never_resolved` key; the rankings are `*_by_kind`, the report
+   schema version is bumped, and the README names the new keys.
+2. A coverage run stopped by a step timeout prints the `coverage:` summary
+   line (definitions, resolved/rated, stacked_never_resolved, never_reached,
+   failures) before the failure message; a test asserts it.
+3. `coverage-baseline.md` and this plan state the Pass 6 union as 1,421 of
+   2,327 rated, 903 never_reached, 3 stacked_never_resolved (done here).
+4. Earlier targets still hold: CPU step budget and replay verdicts, row
+   check, rows identical across scopes, `Case`/`FailureReceipt` separate, one
+   rating function, shared key recovery, `totals` and CLI rate, size ceiling
+   and frozen digests unchanged, no tick cap, fault hook, minimizer or cohort.
 
 ## Choices made headless (for ship-review)
 
@@ -219,6 +180,16 @@ Each takes the concept review's recommendation; alternative in brackets.
     statics stays deferred [file an `engine` Task; touches hot layer types
     and needs an Engine Budget run].
 
+17. (Pass 7, Q1) Rename the per-kind rankings to `*_by_kind` and print the
+    summary on a stopped run [delete both rankings, since `totals` and
+    `cards` hold the data — passed over because the stacked-only cards are
+    the engine suspects this Task surfaces; or leave the report and fix only
+    the record].
+18. (Pass 7, Q2) The branch ships with MTG-765 open: the Task asks for
+    failures with replayable seeds, Krenko is one, and CI's `--sets jou`
+    gate is unaffected [hold the branch until MTG-765 lands and one
+    `--sets all` run completes].
+
 ## Docs drafted (pre-implementation)
 
 - `managym/README.md` (`### Ability coverage fuzzing`)
@@ -259,6 +230,10 @@ copy) stay separate. Offline, no security surface.
 - **Drop** — `coverage_rating` ends in `_ => Listed`. A new static variant
   stays listed until someone rates it. The `printed_static` `debug_assert`
   covers replacements.
-
-Pass 6 sweep, first half: the `--sets all` run at seed 24301 started 01:36 and exited 1 at 01:46 PST, after 615 s of elapsed time. It stopped on `m13.krenko_mob_boss` with a step timeout (replay in pass6/all-failures/), the expected confirmed Krenko CPU timeout. It ran 928 cases and 86,535 commands, with 1 failure, 9 never_reached and 2 stacked_never_resolved. 914 cards were not run. The resume over `.not_run` started detached at 01:47 and writes pass6/rest.{json,log} and pass6/rest-failures/. Next: wait for the `exit=` line in rest.log, then record the union of all.json and rest.json in coverage-baseline.md.
-Pass 6 sweep, second half: the resume exited 0 with 914 cases and 0 failures. Union: 1,842 cases, and Krenko's timeout is the only failure. Recorded in coverage-baseline.md; review targets 3–4 are closed.
+- **Drop** — `--resume report.json` that runs `not_run` and merges one
+  report: MTG-765 removes the only known need.
+- **Drop** — tape-driven replay for every receipt (one mechanism): a failure
+  raised before an action is chosen has no tape entry; speculative.
+- **Drop** — `printed_trigger_key` recovers ward/vanishing slots by counting
+  from the end of `face.abilities`; the row check now fails loudly if it
+  drifts. Folds into the deferred printed-slot provenance Task.

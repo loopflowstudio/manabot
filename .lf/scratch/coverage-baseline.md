@@ -385,6 +385,10 @@ Debug `semantic_conformance` at Pass 6 code (`cb4ca534a7`, `38b64238d4`),
 The only failure is Krenko, Mob Boss: a step timeout measured in CPU time,
 already confirmed (replay in `pass6/all-failures/`). There are no
 phantom-row failures, so the row check passes on the rest of the catalog.
-Ability rows not resolved: 17 never_reached (9 + 8) and 3
-stacked_never_resolved (2 + 1). Per-kind totals are in each report's
-`totals`.
+Union of resolution-rated rows, summed from each report's `totals`:
+1,421 resolved of 2,327 rated (61.07%), 903 `never_reached` (440 + 463) and
+3 `stacked_never_resolved` (Fanatical Firebrand, Felidar Sovereign, Lantern
+of the Lost). This matches Pass 5 exactly, as key seeding promises. The two
+keyless meld rows are unmeasured because the second half ran with `--cards`.
+(An earlier version of this section read 17/3 off the lengths of the
+top-level per-kind ranking arrays; those count kinds, not rows.)
