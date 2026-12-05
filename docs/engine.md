@@ -1841,7 +1841,9 @@ ActivatedAbilityDefinition {
   on a `{R}` noncreature spell, `{R}` rises to `{1}{R}` and drops back to
   `{R}`; with Thalia and Aang, Master of Elements (`{W}{U}{B}{R}{G}`
   reduction), `{R}` rises to `{1}{R}` and drops to `{0}` as the unused colors
-  spill over to `{1}`.
+  spill over to `{1}`. On a creature with 14 power, the ability granted by
+  The Dominion Bracelet reduces its own `{15}` cost to `{1}`. Training
+  Grounds leaves that cost at `{1}`.
 - **Boundaries and validation.** Rules outside CR 601.2f / 602.2b / 606.5
   stay outside `CostModification`: mana-spending permissions
   (`StaticAbility::SpendAnyManaToCast` and `PlayTerms.spending`, CR 601.2h),

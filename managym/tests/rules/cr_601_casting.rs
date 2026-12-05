@@ -189,3 +189,62 @@ fn cr_601_2h_altar_s_reap_keeps_thunderscape_familiar_discount() {
     settle(&mut s);
     s.assert_zone_size(0, ZoneType::Hand, 2);
 }
+
+#[test]
+fn cr_601_2f_thalia_increases_before_geist_reduces() {
+    use crate::support::{
+        inspect::top_spell,
+        play::{cast_card, castable},
+    };
+    use managym::state::{game_object::Target, mana::Mana};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Lightning Bolt",
+        "Thalia, Guardian of Thraben",
+        "Geist of Saint Thalia",
+    ]);
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    s.set_player_mana_pool(0, "R");
+    assert!(!castable(&mut s, bolt));
+
+    s.force_permanent_on_battlefield(0, "Geist of Saint Thalia");
+    assert!(castable(&mut s, bolt));
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert_eq!(top_spell(&s).spent.amounts(), Mana::parse("R").mana);
+}
+
+#[test]
+fn cr_601_2f_thalia_increases_before_aangs_colored_reduction_spills() {
+    use crate::support::{
+        inspect::{card_of, top_spell},
+        play::{activate, cast_card, castable, settle},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Lightning Bolt",
+        "Thalia, Guardian of Thraben",
+        "Avatar Aang",
+        "Aang's Iceberg",
+    ]);
+    let aang = s.force_permanent_on_battlefield(0, "Avatar Aang");
+    let iceberg = s.force_permanent_on_battlefield(0, "Aang's Iceberg");
+    s.game_mut().state.turn.history[0].bent = 0b1110;
+    s.set_player_mana_pool(0, "3");
+    activate(&mut s, iceberg, 0);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state[card_of(&s, aang)].name,
+        "Aang, Master of Elements"
+    );
+
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    s.set_player_mana_pool(0, "");
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    assert!(castable(&mut s, bolt));
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert_eq!(top_spell(&s).spent.total(), 0);
+}
