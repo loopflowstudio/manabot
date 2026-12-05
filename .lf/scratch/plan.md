@@ -208,6 +208,23 @@ Rules that follow:
 ### Pass 4 — built (`d99624be3c`, `0cabb55b2c`)
 - `tests/infra/test_module_hygiene.py` gates test-only modules (reasoned `TEST_ONLY`: `reports.update_metrics`, `sim.guidance`, `sim.search.mirror_tree`, `training.loops.minimal`) and unmarked `DeprecationWarning`/`@deprecated`/`sys.modules` aliases; runs in python-unit, integration (model group) and both protocol drift steps. Its first run deleted `_process`, `env.opponents`, `training.coordinates`, `academy.semantic_boundary` (+tests), moved `verify/{action_cases,representation,trigger_order}` to `tests/fixtures/`, tagged `manabot.managym` for 0.4.0 (question 35). Verified: `public_api.py check` clean; ruff clean on Task files; infra+boundaries+public API+academy launch/watch 515 passed; `tests/eval` 363; sim+verify+semantic 589; model 885; training 907; `cards verify --games 8` 8/8 audited in 14s; `verify_plan.py run --base b6fe70355f` 505 passed in 233.8s. Deferred to CI: Academy Playwright `unified-replay.spec.ts`; `check_loopflow_workflows.py` still fails on the unrelated `academy` graph labels.
 
+## Review targets
+
+From the built concept review at `736f5c8559` (`.lf/scratch/concept-review.page.html`). All three are in `manabot/eval/head_to_head.py`, `manabot/eval/batch_play.py` and their tests.
+
+1. **A head-to-head deal is one indexed Etude match.** `head_to_head.deal_matches` builds `Match(players, config)` with Etude's defaults (`games=1`, `index=0`), as card evaluation and `tla_frontier` do; no `index=None`. Etude keeps `index=None` only for released multi-game keys, and `admit_pairing` already calls it legacy. `head_to_head` takes each deal's leg count from `deal_spec(match).legs`, not `match.games`. `tests/fixtures/evaluation_record.py` stops rebuilding the match. Check: `grep -n "index=None\|games=" manabot/eval/head_to_head.py tests/fixtures/evaluation_record.py` is empty; `tests/eval/test_head_to_head.py`, `tests/verify/test_learning_regression.py` and the Academy replay tests pass. If Etude's explicit-match `evaluating` refuses indexed matches, record what it said in `questions.md` and leave the shape.
+2. **A deal with an invalid leg is played again.** `head_to_head` counts a deal as delivered only when every leg has a score; a stored deal with a failed, truncated or replay-failed leg goes into `missing` and is replayed under its key (the query already reads `matches.newest = 1`). Check: a test in `tests/eval/test_head_to_head.py` stores a deal with one invalid leg, calls `head_to_head` again on the directory and gets that deal's `DealScore`. Update the docstring and `docs/evaluation.md` where they say an invalid stored deal is not returned.
+3. **`batch_play.play_batch` is deleted.** Only tests call it; `tests/eval/test_batch_play.py` and `tests/eval/test_vector_eval.py` call `play_resolved` (keeping one duplicate-key test on `play_deals` / `resolve_pairings`). Check: `grep -rn "batch_play import.*play_batch\|play_batch(" manabot tests/eval/test_batch_play.py tests/eval/test_vector_eval.py` shows only Etude callbacks.
+
+## Deferred findings
+
+For `ship-review`.
+
+- **Command-trace loop (separate outcome, needs a person; questions 13, 26).** `replay_environment` refuses a Command trace whose card digest differs from the running one, so `replay_games` verifies in practice only same-revision traces: those `record_actions` writes for `scripts/release/academy_replay_smoke.py` and tests. Dropping Academy's Command-envelope import and `verify_arena` from the `managym.bots` protocol would delete `record_actions`, `write_trace`, `read_trace`, `_replay_game`, `sim/frames.py` and `TrainingBots.verify_arena` (about 450 lines). Deferred because it changes an engine-side protocol and what `card_query.audit(replay=True)` says about historical Command-trace blobs.
+- **`settle_leg` validates a `GameRecord` five times** through `GameTrace.context` / `.sha256`. Measured on a 517-action game: replay 729 ms, bind and encode 20 ms. Under 2% of a leg; leave.
+- **Naming leftovers.** `leg_directory` ignores its `spec` argument and names `failures/` for a directory that also holds kept valid games (question 17). `card_evaluation` imports the seat-string parser `seat` from `head_to_head`'s CLI section. `sim.guidance` is test-only by allowlist (question 35).
+- **`PlayerRegistration`** still serves `sim/guidance.py`, `sim/players.py` and `scripts/release/smoke.py` (question 14).
+
 ## User-facing docs (written ahead of implementation)
 
 - **Edited paths:**

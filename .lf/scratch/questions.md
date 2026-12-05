@@ -87,3 +87,8 @@ These are written into stored data once games are played, so they are worth a lo
 34. **Dropped coverage with the projection:** the viewer-projection determinization test (`test_actual_viewer_projection_hides_determinized_private_cards…`) and artifact-header round trip tested only the deleted projection. Sideboard-program and reference tests were rewritten against catalog arrays.
 
 35. Module hygiene allowlist (Pass 4). `sim.guidance` has no production caller after this Task; only PUCT/registered-game tests use it. Kept in `TEST_ONLY` rather than rewriting those tests here; a follow-up could fold it into `tests/fixtures/` or give it a caller. The `trigger-order-w17*.json` Academy fixtures' provenance `recipe` string now names `tests.fixtures.trigger_order.configure_root`; `WORLDS.md` keeps the historical module name.
+
+## Built concept review (2026-12-05)
+
+36. **Should Academy keep importing pre-`GameRecord` Command envelopes?** As built it does (26). The card-digest check in `replay_environment` means only same-revision traces replay, so the import is exercised by its own fixture writer. Dropping it removes `verify_arena` from the `managym.bots` extension protocol and about 450 lines; not taken headless because it is an engine-side interface and changes how historical Command-trace card blobs fail audit.
+37. **Review targets assume head-to-head deals may be re-keyed now.** Moving `head_to_head` to indexed `games=1` matches changes its match keys. Nothing retained uses the module yet (it is new in this Task; baseline evaluation directories are per run), so no stored deal is orphaned.
