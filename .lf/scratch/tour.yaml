@@ -1,4 +1,4 @@
-at: cada5b31732da770c94a50cf2e7f5ccf5128f3aa
+at: 30f769402a25b7d96fa053a3d724958f356d7624
 first:
   - path: docs/engine.md
     why: Empty combat behavior and the executable example
@@ -16,6 +16,8 @@ first:
     why: What changed across all fourteen seeded games
   - path: managym/src/match_fixtures.rs
     why: Event count for the current clone fixture
+  - path: managym/cards/tests/cards/tla.rs
+    why: Lion-Turtle restrictions at the intended combat steps
 hide:
   - path: conformance/semantic-kernel-w17-v6/evidence-skip-empty-combat.json
     why: Regenerated digests summarized in the conformance README

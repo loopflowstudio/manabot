@@ -245,7 +245,7 @@ no priority window); note, not a fix.
 
 ## Passes
 
-Pass 1 complete in `b0c7e0d4a4` and `cada5b3173` from `6affb96689`. Passed 28 focused Rust tests including all 14 seeded conformance cases (66.43 s with build), 8 fuzz cases with 1,006 commands (1.70 s), and 7 clone-allocation and search-state checks (46.57 s with build) after repinning the heavy fixture at 536 events. Check authored terminal hashes in Pass 2 even when command counts hold. The full Rust suite goes to CI.
+Pass 1 complete in `b0c7e0d4a4`, `cada5b3173`, and `30f769402a` from `6affb96689`. Passed 28 focused Rust tests including all 14 seeded conformance cases (66.43 s with build), 8 fuzz cases with 1,006 commands (1.70 s), 7 clone-allocation and search-state checks (46.57 s with build), and the directed Lion-Turtle test (9.21 s with build). The heavy fixture now records 536 events. Check authored terminal hashes in Pass 2 even when command counts hold. The full Rust suite goes to CI.
 
 ### Pass 2: Extension rebuild, Scene/Academy/conformance consumers, docs, and release check
 
