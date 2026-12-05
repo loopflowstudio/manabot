@@ -64,15 +64,19 @@ The next concept review checks these first:
 ## Passes
 
 - **Passes 1 and 2 are implemented in `d9b692199c`.** The boundary type, estimators, learner updates, sibling credit, probe and transport readers share the representation.
-
-### Pass 3 — Parity and bounded update tests, docs, diff
-`tests/training/test_trajectory_boundaries.py` covers validation and layout invariance after aligning decisions. Compare targets, selected rows, `selection_groups`, tail fraction, `value_scale`, credit clocks, RNG draws, minibatch order and one bounded optimizer update to the starting revision for each layout. Cover complete games, one- and two-seat exact quota and snapshot cuts with sibling roots, using scalar PPO and damped updates and categorical WDL damped updates. Preserve the tested complete-game bootstrap skip and `bootstrap_rows=2` chunking. Verify the docs against the final signatures and examples and run the acceptance command.
+- **Pass 3 is implemented in `e6039e4ffb`.** Boundary validation, decision-aligned packing, diagnostics, bootstrap chunking and minibatch order are exercised through bounded PPO and damped updates.
 
 ### Evidence from passes 1 and 2
 
 - The verifier used `9482494c0c47c56381237a3d99f5192f3750826c` as its base and passed 347 tests in 45.150 seconds after the final fix. The first run took 122.071 seconds with the dev engine build. The API snapshot check, changed-file Ruff check and framework import checks passed.
 - Against the same base, the seeded 2,000-row packed fixture matched scalar GAE and WDL bit for bit over five lambdas, decision and elapsed counters, and two discounts for GAE. The 17-by-128 rectangular WDL fixture exposed the rounding propagation recorded above.
 - The terminal-only test covers both packed batches and batches retaining a reset row. Scalar and WDL both skip forwarding that row. The wider run caught a critic config lookup on the skipped path, so the empty width now comes from the learning rule and all 70 PPO objective and snapshot retests passed in 16.63 seconds. The combined Python diff under `manabot/` removes four net lines.
+
+### Evidence from pass 3
+
+- The verifier used `2c6a2b61a06678e70b786395fe1d3ba7be03160f` as its base. All 22 focused tests passed in 2.21 seconds, and the verifier took 52.312 seconds including the dev build. Acceptance passed with 428 tests in 143.54 seconds and two CUDA skips. The API snapshot, Ruff and the documented NumPy example passed.
+- The paired CPU comparison ran the same fixtures and native engine with the Python source from `9482494c0c` and the candidate. Weights and the collector used seed 17, the snapshot replay used seed 42, collection sampling used session seed 0, and PPO shuffling used seed 54. The five layouts were complete games, rectangular and packed one-seat exact quota, two-seat exact quota, and snapshot cuts with sibling roots. Scalar PPO, scalar damped and WDL damped produced 15 paired updates, with 180 decisions, 96 collection draws and 40 Adam steps per revision.
+- Collection actions and RNG state after each draw, clock counters, retained decision indexes, minibatch order, PPO RNG state, optimizer exposures, policy parameters and Adam state matched exactly. Rectangular WDL targets, residuals and diagnostic floats moved by at most `2.98e-8`. Targets, selection groups, tail fraction and value scale matched exactly in all other cases.
 
 ## Docs
 

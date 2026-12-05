@@ -8,6 +8,10 @@ Headless choices, marked for ship-review in `.lf/scratch/plan.md`:
 4. **No live-column compaction of `next_obs`**; skip the bootstrap forward only when no cuts exist.
 5. **Torch is the sole training backend** (MTG-733, `8dff6fcdab`); MLX untouched.
 
+Pass 3 uses bounded CPU fixtures and holds the native engine constant for the
+paired Python revisions. The layout test aligns decisions explicitly and allows
+`1e-7` absolute difference for bootstrap forwards with different batch widths.
+
 ## Sync with main
 
 Keep the MTG-731 plan, concept review and tour on the active scratch paths.

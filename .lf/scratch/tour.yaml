@@ -1,4 +1,4 @@
-at: d9b692199c552a1986736ba7048ac91c6213b6e3
+at: e6039e4ffbd20c89b0221c31f804686d9eaf7110
 first:
   - path: docs/training-loop.md
     why: Using frozen targets and diagnostics in an update
@@ -14,6 +14,8 @@ first:
     why: Column-wise entry points for standalone training loops
   - path: manabot/eval/credit_assignment_probe.py
     why: Replay offline credit using the shared endpoints
+  - path: tests/training/test_trajectory_boundaries.py
+    why: Decision-aligned credit and optimizer order across collection modes
   - path: tests/training/test_returns.py
     why: Reference recursions and clock behavior at cuts
   - path: tests/training/test_rollout_transport.py
