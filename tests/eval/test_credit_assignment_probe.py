@@ -29,6 +29,7 @@ from manabot.infra.config import MatchConfig, ModelConfig
 from manabot.infra.identity import file_sha256
 from manabot.policy.cast_timing import CAST_TIMING_BUCKETS
 from manabot.policy.prepare import Prepared
+from manabot.policy.returns import TrajectoryBoundaries
 from manabot.pools import Pool, PoolCorpus, PoolProvenance, held_out_ids
 import managym
 from managym.enums import ActionEnum
@@ -113,11 +114,10 @@ def test_filter_replay_censors_at_cuts_and_decouples_actor_selection() -> None:
     credit = CreditRows(
         rewards,
         values,
-        dones,
+        TrajectoryBoundaries(dones, np.array([[-1], [0], [-1], [-1], [-1], [-1]])),
         np.array([0.4], np.float32),
         clocks,
         actions,
-        np.array([[-1], [0], [-1], [-1], [-1], [-1]]),
     )
     replay = filter_replay(
         credit, [None, "main1", None, "main2", None, "opponent_turn"]
@@ -152,8 +152,8 @@ def test_filter_replay_scales_on_decision_trace_kept_rows() -> None:
     credit = CreditRows(
         rewards,
         values,
-        rewards != 0,
-        np.zeros(1, np.float32),
+        TrajectoryBoundaries.of_columns(rewards != 0),
+        np.empty(0, np.float32),
         np.zeros((8, 1, 3), np.int64),
         np.full((8, 1), ActionEnum.PRIORITY_PASS_PRIORITY),
     )

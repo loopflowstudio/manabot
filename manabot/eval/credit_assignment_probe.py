@@ -27,7 +27,7 @@ from manabot.policy.cast_timing import (
 )
 from manabot.policy.credit_clock import Clock, clock_counter, trace_name
 from manabot.policy.protocol import BackendPolicy
-from manabot.policy.returns import selection_mask, terminal_distances, transition_gae
+from manabot.policy.returns import TrajectoryBoundaries, selection_mask, transition_gae
 import managym
 from managym.enums import ActionEnum
 
@@ -53,26 +53,24 @@ MAX_GAME_STEPS = 10_000
 
 @dataclass(frozen=True)
 class CreditRows:
-    """Same-viewer [T,E] rows and the explicit bootstrap coordinates, if any."""
+    """Same-viewer [T,E] rows and their frozen viewer values at cuts."""
 
     rewards: np.ndarray
     values: np.ndarray
-    dones: np.ndarray
+    boundaries: TrajectoryBoundaries
     bootstrap_values: np.ndarray
     clock_readings: np.ndarray
     action_types: np.ndarray
-    bootstrap_indexes: np.ndarray | None = None
 
     def advantages(self) -> dict[str, np.ndarray]:
         return {
             trace_name(clock, lam): transition_gae(
                 self.rewards,
                 self.values,
-                self.dones,
+                self.boundaries,
                 self.bootstrap_values,
                 gamma=1.0,
                 lam=lam,
-                bootstrap_indexes=self.bootstrap_indexes,
                 counter=clock_counter(clock, self.clock_readings, self.action_types),
             )[0]
             for clock, lam in TRACE_SETTINGS
@@ -265,8 +263,8 @@ def branch_credit(
     credit = CreditRows(
         rewards,
         np.asarray(values)[:, None],
-        dones,
-        np.zeros(1),
+        TrajectoryBoundaries.of_columns(dones),
+        np.empty(0),
         np.asarray(readings, np.int64)[:, None],
         np.asarray(action_types)[:, None],
     )
@@ -476,14 +474,9 @@ def filter_replay(
     credit: CreditRows, timing: Sequence[CastTimingBucket | None] | np.ndarray
 ) -> FilterReplay:
     """Compare inclusive 75th-percentile actor filters on a packed collector batch."""
-    ends = credit.dones
-    cuts = (
-        credit.bootstrap_indexes >= 0
-        if credit.bootstrap_indexes is not None
-        else np.zeros_like(ends)
-    )
-    sizes, positions = round_positions(credit.clock_readings, ends | cuts)
-    distances = terminal_distances(ends, cuts).ravel()
+    boundaries = credit.boundaries
+    sizes, positions = round_positions(credit.clock_readings, boundaries.last)
+    distances = boundaries.terminal_distances().ravel()
     action_types = credit.action_types.ravel()
     timing_rows = np.asarray(timing, dtype=object)
     labels = np.select(
@@ -549,10 +542,10 @@ def filter_replay(
             filters=filters,
         )
     return FilterReplay(
-        rows=len(ends),
+        rows=len(boundaries.last),
         rounds=len(sizes),
         round_size_mean=float(sizes.mean()),
         round_size_row_weighted=float(np.average(sizes, weights=sizes)),
-        bootstrapped_tail_fraction=float(cuts.sum() / (ends.sum() + cuts.sum())),
+        bootstrapped_tail_fraction=boundaries.bootstrapped_tail_fraction,
         traces=readouts,
     )

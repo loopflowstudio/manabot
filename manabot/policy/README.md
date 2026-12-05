@@ -145,8 +145,8 @@ restore the full action width.
   ```
 
   `TrajectoryBoundaries(terminals, bootstrap_indexes)` is the single boundary
-  representation for scalar GAE, categorical WDL returns, terminal-distance
-  diagnostics and offline credit probes. `terminals` is nonempty 2D bool;
+  representation for scalar GAE, categorical WDL returns, snapshot sibling
+  returns, terminal-distance diagnostics and offline credit probes. `terminals` is nonempty 2D bool;
   `bootstrap_indexes` is a same-shaped signed integer array indexing frozen
   bootstrap rows (`next_value` / `bootstrap`) at cuts and `-1` elsewhere.
   Construction validates that no row is both terminal and cut and that every

@@ -14,7 +14,6 @@ from collections.abc import Mapping
 import math
 from typing import TYPE_CHECKING, Literal
 
-import numpy as np
 import torch
 from torch import Tensor
 
@@ -238,14 +237,7 @@ def check_behavior(
 # seat trajectories. Gamma and lambda advance per retained player decision;
 # opponent and skipped forced decisions do not add discount steps.
 #
-# Complete-game rollouts are one packed column of ~50,000 rows, so a recursion
-# over time is ~50,000 dependent steps. An end flag cuts the recursion, which
-# makes trajectories independent: `manabot.policy.returns.reverse_waves`
-# advances every trajectory by one row per step, on the host, in as many steps
-# as the longest trajectory has rows. Each row still takes the same float
-# operations in the same order as a row-by-row recursion, and device kernels of
-# that size are launch latency, not work. GAE is that module's NumPy function;
-# the categorical targets use the same host recursion in both backends.
+# The host estimators advance independent trajectories together.
 
 
 def transition_gae(
@@ -255,20 +247,19 @@ def transition_gae(
     next_value: torch.Tensor,
     gamma: float,
     lam: float,
-    bootstrap_indexes: np.ndarray | None = None,
-    counter: np.ndarray | None = None,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """GAE for transition-end flags [T,E], on the host
     (`manabot.policy.returns.transition_gae`), back on the rewards' device."""
+    boundaries = returns.TrajectoryBoundaries.of_columns(to_numpy(ends.bool()))
+    if next_value.numel() != boundaries.last.shape[1]:
+        raise ValueError("transition_gae requires ends [T,E] and one next value per column")
     advantages, value_targets = returns.transition_gae(
         to_numpy(rewards),
         to_numpy(values),
-        to_numpy(ends),
-        to_numpy(next_value),
+        boundaries,
+        to_numpy(next_value).reshape(-1),
         gamma,
         lam,
-        bootstrap_indexes,
-        counter,
     )
     return (
         from_numpy(advantages, rewards.device),
@@ -305,18 +296,17 @@ def categorical_lambda_returns(
     ends: Tensor,
     bootstrap: Tensor,
     trace_lambda: float,
-    bootstrap_indexes: np.ndarray | None = None,
-    counter: np.ndarray | None = None,
 ) -> Tensor:
     """Frozen loss/draw/win lambda targets on the predictions' device."""
+    boundaries = returns.TrajectoryBoundaries.of_columns(to_numpy(ends.bool()))
+    if bootstrap.shape != (boundaries.last.shape[1], 3):
+        raise ValueError("categorical_lambda_returns requires ends [T,E] and bootstrap [E,3]")
     targets = returns.categorical_lambda_returns(
         to_numpy(probabilities),
         to_numpy(rewards),
-        to_numpy(ends),
+        boundaries,
         to_numpy(bootstrap),
         trace_lambda,
-        bootstrap_indexes,
-        counter,
     )
     return from_numpy(targets, probabilities.device).to(
         torch.promote_types(probabilities.dtype, bootstrap.dtype)
