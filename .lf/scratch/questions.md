@@ -232,3 +232,25 @@ Settled design lives in the plan's "Design" section. Open for ship-review:
   ownership and document the scalar search runner alongside it. Search uses
   main's device selector and resident cache after removal of
   `policies_for_match`. Read frozen Colab deliveries at their scoring revision.
+
+- **Readback after sync (reversible).** Use the scoring commit's archived Python
+  sources and Etude's recorded catalog digest for read-only analysis. Match all
+  16 keys in each of the six stored tournaments before accepting any timing.
+  The current checkout's native extension is only imported, never run on the
+  frozen deals. From the Task checkout:
+
+  ```sh
+  task_root=$PWD
+  scoring_source="$task_root/.cache/search-ladder/source-2d3a0973f2"
+  mkdir -p "$scoring_source"
+  git archive 2d3a0973f2ecb30a7295d10b5f3960f92609cfbc | tar -xf - -C "$scoring_source"
+  ln -sf "$task_root"/managym/_managym.*.so "$scoring_source/managym/"
+  cd "$scoring_source"
+  doppler run -p manabot -c prd -- uv run --no-sync --project "$task_root" \
+    python - < "$task_root/.lf/scratch/search-ladder/read-screens.py"
+  ```
+
+- **After the failed screens.** Keep compilation and the declared compact CUDA
+  layout on both widths. Fix the input that Dynamo guarded in inference mode.
+  Treat CPU Dynamo parity as a code check and require a replay-verified L4 deal
+  before treating the repair as a working measurement path.

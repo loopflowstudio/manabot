@@ -1,4 +1,4 @@
-at: 2d3a0973f2ecb30a7295d10b5f3960f92609cfbc
+at: 7777f9dcf630d361f00f485b1c8d92ec0f885b22
 first:
   - path: experiments/reports/search_program.md
     why: Frozen question, budget, panels and leaderboard
@@ -9,9 +9,15 @@ first:
   - path: experiments/search_ladder.py
     why: Deployment pins, stage declarations and the CLI
   - path: .lf/scratch/search-ladder/
-    why: Exact CUDA screen declarations and reservation bounds
+    why: Frozen CUDA declarations and verified screen readback
+  - path: tests/eval/test_tla_trophy_deals.py
+    why: Scorer identity selects identical files from archives
   - path: tests/eval/search_benchmark_experiment.py
     why: Registered chooser resolved in a fresh Etude worker
   - path: tests/eval/test_search_benchmark.py
     why: Replay, viewer safety, calibration and missing deal coverage
+  - path: manabot/policy/prepare.py
+    why: Separate bucketed forward layout from host telemetry
+  - path: tests/model/test_torch_compile.py
+    why: Reproduce the Colab guard failure on CPU
 hide: []

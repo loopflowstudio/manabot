@@ -89,6 +89,17 @@ delivered a deal. Etude showed USD 7.50 committed against USD 20. These
 reservations do not establish final spend. Calibration and confirmation must
 use the same placement class and worker count.
 
+Both runs acquired the same Colab L4 at 16:44 UTC. All 48 deal blocks per
+deployment failed on their first leg. Torch 2.15 Dynamo could not guard
+`bucket_needs` under inference mode, even in raw-vs-raw. Neither screen
+produced a replay-verified deal, so there is no latency calibration or strength
+estimate. Etude deleted the shared rental and showed approximately USD 0.05
+committed of USD 20 after cleanup. The next screen needs a successful bounded
+CUDA replay probe at the repaired revision first. The repair in `7777f9dcf6`
+passes a scalar layout to the compiled forward and keeps `bucket_needs` on the
+host for collection telemetry. The CPU Dynamo regression now matches eager
+predictions. CUDA timing and replay after the repair remain unverified.
+
 ## Research roadmap
 
 | Question | Task |

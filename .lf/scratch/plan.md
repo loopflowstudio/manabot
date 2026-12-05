@@ -71,7 +71,7 @@ The next review passes when, on a branch that contains MTG-693's `inference.py` 
 1. **Sync and harness, offline.** Built `c2c37963d7` with the replay-checked runner, Etude declarations and calibration/summary CLI, covering review targets 1–6.
 2. **Hosted delivery reader and first placement check.** Built `8a3a624ea2` and recorded the unavailable `mini-r2` slot in `695fbf56b1`. No jobs were submitted on MLX.
 3. **Both initial Colab screens.** Built and submitted from `2d3a0973f2`: w64 `evals-5e5d7c7ea8e3`, w384l8 `evals-367e8a369d4a`. No completed deals at handoff. The first w64 acquisition received HTTP 503; Etude owns both queued requests.
-4. **Calibrate and confirm.** Read both screens at their scoring revision. Calibrate `flat_mirror` at 0.1/0.5/2.0 s and `mirror_tree` at 0.5 s. Size from measured throughput and remaining budget. Recheck MTG-739 panel exposure, then freeze budgets and confirm on `208..271` against `raw`, with the 0.5 s duel and each raw-vs-heuristic anchor. Keep the calibration placement and worker count. Confirm deletion of any new, unshared rentals and record settled spend.
+4. **Calibrate and confirm.** Archive readback fixed in `61892c1735`. The [readback script](search-ladder/read-screens.py) matches both stored environments and all 96 match keys to the scoring revision. Calibrate `flat_mirror` at 0.1/0.5/2.0 s and `mirror_tree` at 0.5 s when delivery supplies the full raw and search arms. Size from measured throughput and remaining budget. Recheck MTG-739 panel exposure, then freeze budgets and confirm on `208..271` against `raw`, with the 0.5 s duel and each raw-vs-heuristic anchor. Keep the calibration placement and worker count. Confirm deletion of any new, unshared rentals and record settled spend.
 5. **Report, publish, ledger.** `summarize` into the report with conclusions, publish `experiments/data/search_ladder/`, append `ledger.tsv`, run the demo checks.
 
 ## Pass 1 verification
@@ -98,6 +98,38 @@ The next review passes when, on a branch that contains MTG-693's `inference.py` 
   from the same source revision as the screen. A sync can change the engine
   fingerprint and cannot read old results by regenerating match keys.
   Recheck the launcher limit and actual placement before reserving follow-ups.
+
+## Frozen screen readback
+
+- Both runs acquired shared L4 `colab-l4-4x-s2-f4c5c0f5621c` at 16:44 UTC and
+  entered CUDA evaluation after setup. Etude's USD 7.50 commitment stays below
+  the USD 20 cap. A commitment is not a settled cost.
+- The launcher's stored tournament identity matches the 2d3a0973f2 source
+  bundle and the catalog digest recorded at launch. Using the local extension's
+  current digest instead makes all 96 deals look missing even after delivery.
+  See [questions](questions.md) for the archived read command.
+- `uv run --no-sync python scripts/verify_plan.py run --base 6afa9680c4fae7a79f4154b63bb58808a317433f`
+  passed in 33.826 s, including 241 tests in 24.08 s. The public API snapshot and
+  targeted Ruff checks passed. The readback command reproduced both stored
+  environments and all six tournament schedules.
+- **Counterexample to pass 4.** All 96 initial Colab deal blocks failed on the
+  first leg. Torch 2.15 Dynamo wrapped the host NumPy `bucket_needs` telemetry
+  to guard its presence, then rejected the dispatch keys in inference mode.
+  The resulting deliveries have no latency or strength observations, so no
+  budget can be calibrated or frozen. Etude removed the shared lease and
+  reports approximately USD 0.05 committed against USD 20 after cleanup.
+  Replan around a bounded, replay-verified CUDA probe of both widths on the
+  repaired source before spending on full screens. Retain the failed run IDs
+  and their original scoring revision. Do not add the failed screens to estimates.
+- `7777f9dcf6` makes the bucketed layout a scalar on prepared v11 rows, keeping
+  the NumPy counts for host collection telemetry. The new CPU Dynamo test
+  reproduced the Colab assertion before the change and matched eager logits
+  and values afterward. `scripts/verify_plan.py run --base 61892c1735` passed
+  in 247.426 s, with 267 tests in 220.27 s. The seven focused transfer,
+  concatenation and evaluator compile checks passed in 32.88 s. Package
+  boundaries passed (51 in 153.84 s), and the public API snapshot is unchanged.
+  `uv run --no-sync python -m experiments.search_ladder smoke --deals 1`
+  replay-verified all 16 fixture legs. It supplies no CUDA calibration data.
 
 ## Exclusions
 
