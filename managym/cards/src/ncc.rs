@@ -25,10 +25,10 @@ fn extravagant_replication() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                 intervening_if: None,
-                effects: vec![Effect::TargetClause {
+                program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::another(target.clone()),
                     effects: vec![Effect::create_token_copies(ObjectSelector::Target(target), 1)],
-                }],
+                }].into(),
             }],
             text_box: "At the beginning of your upkeep, create a token that's a copy of another target nonland permanent you control.".into(),
             ..Default::default()

@@ -9,6 +9,16 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};
 use crate::agent::record_vocabulary::content_names;
 
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
+    (
+        Variant,
+        "Effect::TriggerModes",
+        Some("TriggerProgram::Modes"),
+    ),
+    (
+        Structure,
+        "/Effect::TriggerModes",
+        Some("/TriggerProgram::Modes"),
+    ),
     // Cost changes share one subject, optional target and amount.
     (Variant, "StaticAbility::SpellsCostLess", None),
     (Structure, "/StaticAbility::SpellsCostLess", None),

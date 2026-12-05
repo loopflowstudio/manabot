@@ -2,6 +2,9 @@
 
 ## Rust commands and bindings
 
+- Run local Cargo and Maturin builds sequentially across the checkouts you
+  compare. Export `CARGO_BUILD_JOBS=2` and pass `--test-threads 2` to nextest
+  or to the test binary after `cargo test --`.
 - After changing Rust under `managym/` (the engine, `state/` or `cards/`), rebuild
   from `managym/` with the root uv project:
   `uv run --project .. --extra play maturin build --release -i ../.venv/bin/python -m Cargo.toml -o target/wheels`,
@@ -234,15 +237,12 @@ admission. Admission-rejection fixtures must mark the config as submitted
   The dev profile is opt-level 1 with debug assertions on; CI runs it with
   `cargo nextest run --profile ci --ignore-default-filter`, which terminates
   any test after 5 minutes.
-  Limit nextest builds with `CARGO_BUILD_JOBS=2`, and tests with
-  `--test-threads 2`; nextest `-j` aliases test threads, not build jobs.
   The diff verifier and CI keep the checked-in `ci` timeouts and use
   `--ignore-default-filter` for every Rust check. Explicit test filters still
   apply. `--tool-config-file` gives each nextest run a fresh report store.
   While editing cards, run `cargo check -p managym-cards` from `managym/`.
-  Run the affected card test roots together with
-  `CARGO_BUILD_JOBS=2`, adding directed rules tests for engine or state
-  changes. CI runs the full suite. [Card test roots](cards/tests/cards/README.md)
+  Run the affected card test roots together, adding directed rules tests for
+  engine or state changes. CI runs the full suite. [Card test roots](cards/tests/cards/README.md)
   Cargo names the active card test root. Mount behavior files there with an
   unconditional `#[path]` and the module name matching the file stem.
   `cargo test --release` alone is not enough: the engine guards its invariants

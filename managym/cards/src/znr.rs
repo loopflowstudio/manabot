@@ -1,5 +1,6 @@
 //! Zendikar Rising.
 use managym_state::ability::Modes;
+use managym_state::ability::TriggerProgram;
 use managym_state::ability::{
     Ability, Actor, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
     PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject,
@@ -61,7 +62,7 @@ fn felidar_retreat() -> CardDefinition {
                     card_type: Some(CardType::Land),
                     ..Default::default()
                 }),
-                vec![Effect::TriggerModes(Modes {
+                TriggerProgram::Modes(Modes {
                     min: 0,
                     up_to: None,
                     unchosen: false,
@@ -75,7 +76,7 @@ fn felidar_retreat() -> CardDefinition {
                             ),
                         ],
                     ],
-                })],
+                }),
             )],
             text_box: text_box.into(),
             ..Default::default()
@@ -256,12 +257,13 @@ fn nullpriest_of_oblivion() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: Some(Condition::Kicked),
-                effects: vec![Effect::put_onto_battlefield(
+                program: vec![Effect::put_onto_battlefield(
                     ObjectSelector::Target(TargetSpec::graveyard_card_you_own(
                         CardPredicate::creature(),
                     )),
                     false,
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

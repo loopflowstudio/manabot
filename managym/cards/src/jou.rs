@@ -47,10 +47,11 @@ fn dictate_of_kruphix() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Draw, Actor::AnyPlayer),
                 intervening_if: None,
-                effects: vec![Effect::DrawCards {
+                program: vec![Effect::DrawCards {
                     who: PlayerSelector::TriggeringPlayer,
                     count: 1.into(),
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

@@ -5,7 +5,9 @@ use crate::cards::tokens::TokenKind;
 use crate::{
     flow::resolution::stacked_trigger_rule,
     state::{
-        ability::Effect, card::PrintedCharacteristics, game_object::Object,
+        ability::{Effect, TriggerProgram},
+        card::PrintedCharacteristics,
+        game_object::Object,
         stack_object::StackObject,
     },
     Game,
@@ -55,22 +57,32 @@ impl<'a> Instructions<'a> {
             ),
             StackObject::ActivatedAbility(a) => Self::whole(&a.effects),
             StackObject::TriggeredAbility(t) => {
-                Self::new(stacked_trigger_rule(t).effects, &t.chosen_modes)
+                Self::trigger(stacked_trigger_rule(t).program, &t.chosen_modes)
             }
         }
     }
 
+    pub fn trigger(program: &'a TriggerProgram, chosen: &[usize]) -> Self {
+        match program {
+            TriggerProgram::Effects(effects) => Self::whole(effects),
+            TriggerProgram::Modes(rule) => Self {
+                spans: chosen
+                    .iter()
+                    .map(|&mode| rule.modes[mode].as_slice())
+                    .collect(),
+                whole: false,
+            },
+        }
+    }
+
     pub fn new(effects: &'a [Effect], chosen: &[usize]) -> Self {
-        if !effects
-            .iter()
-            .any(|e| matches!(e, Effect::Modal(_) | Effect::TriggerModes(_)))
-        {
+        if !effects.iter().any(|e| matches!(e, Effect::Modal(_))) {
             return Self::whole(effects);
         }
         let mut spans = Vec::new();
         for effect in effects {
             match effect {
-                Effect::Modal(rule) | Effect::TriggerModes(rule) => {
+                Effect::Modal(rule) => {
                     spans.extend(chosen.iter().map(|&mode| rule.modes[mode].as_slice()));
                 }
                 _ => spans.push(std::slice::from_ref(effect)),
@@ -120,7 +132,7 @@ impl<'a> Instructions<'a> {
     }
 
     /// The node's first program owns the selected effects. A trigger with an
-    /// intervening condition nests them in the outer If's then list.
+    /// intervening condition carries them alongside its condition.
     pub fn binding(
         &self,
         requirement: usize,

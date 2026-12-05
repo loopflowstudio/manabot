@@ -56,12 +56,13 @@ fn goblin_bushwhacker() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: Some(Condition::Kicked),
-                effects: Effect::pump_and_grant_until_end_of_turn(
+                program: Effect::pump_and_grant_until_end_of_turn(
                     ObjectSelector::each_you_control(CardPredicate::creature()),
                     1,
                     0,
                     Keyword::Haste,
-                ),
+                )
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -91,9 +92,10 @@ fn lotus_cobra() -> CardDefinition {
                         ..Default::default()
                     }),
                 },
-                effects: vec![Effect::mana_choice(
+                program: vec![Effect::mana_choice(
                     ["W", "U", "B", "R", "G"].map(Mana::parse),
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -117,7 +119,7 @@ fn beastmaster_ascension() -> CardDefinition {
                     TriggerSubject::you_control(CardPredicate::creature()),
                     Per::Object,
                 ),
-                effects: vec![Effect::OptionalPayment {
+                program: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::default()),
                     if_paid: vec![Effect::put_counters(
                         ObjectSelector::This,
@@ -125,7 +127,8 @@ fn beastmaster_ascension() -> CardDefinition {
                         1,
                     )],
                     if_declined: vec![],
-                }],
+                }]
+                .into(),
             }],
             statics: vec![StaticAbility::continuous(
                 StaticScope::YouControl(CardPredicate::creature()),
@@ -166,11 +169,12 @@ fn bloodchief_ascension() -> CardDefinition {
                         2,
                     )),
                     condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
-                    effects: vec![may(vec![Effect::put_counters(
+                    program: vec![may(vec![Effect::put_counters(
                         ObjectSelector::This,
                         CounterKind::Quest,
                         1,
-                    )])],
+                    )])]
+                    .into(),
                 },
                 Ability::Triggered {
                     intervening_if: Some(Condition::at_least(
@@ -183,13 +187,14 @@ fn bloodchief_ascension() -> CardDefinition {
                         predicate: CardPredicate::default(),
                         except_from: None,
                     },
-                    effects: vec![may(vec![
+                    program: vec![may(vec![
                         Effect::LoseLife {
                             player: PlayerSelector::TriggeringPlayer,
                             amount: EffectValue::Fixed(2),
                         },
                         Effect::gain_life(2),
-                    ])],
+                    ])]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -224,7 +229,7 @@ fn valakut_the_molten_pinnacle() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::you_control(mountain),
                 },
-                effects: vec![Effect::TargetClause {
+                program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(TargetSpec::any_target()),
                     effects: vec![Effect::OptionalPayment {
                         cost: PaymentCost::Mana(ManaCost::default()),
@@ -234,7 +239,8 @@ fn valakut_the_molten_pinnacle() -> CardDefinition {
                         )],
                         if_declined: vec![],
                     }],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -464,7 +470,7 @@ additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{B}"))],
 abilities: vec![Ability::Triggered {
 condition: TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::This },
 intervening_if: Some(Condition::Kicked),
-effects: vec![Effect::ForPlayer { player: PlayerSelector::Target(Box::new(TargetSpec::player())), effects: vec![Effect::sacrifice(CardPredicate::creature())] }]
+program: vec![Effect::ForPlayer { player: PlayerSelector::Target(Box::new(TargetSpec::player())), effects: vec![Effect::sacrifice(CardPredicate::creature())] }].into()
 }],
 text_box: "Kicker {B} (You may pay an additional {B} as you cast this spell.)\nWhen this creature enters, if it was kicked, target player sacrifices a creature of their choice.".into(),
 ..Default::default()
@@ -489,7 +495,7 @@ fn felidar_sovereign() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                 intervening_if: Some(Condition::at_least(EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal), 40)),
-                effects: vec![Effect::WinGame],
+                program: vec![Effect::WinGame].into(),
             }],
             text_box: "Vigilance (Attacking doesn't cause this creature to tap.)\nLifelink (Damage dealt by this creature also causes you to gain that much life.)\nAt the beginning of your upkeep, if you have 40 or more life, you win the game.".into(),
             ..Default::default()

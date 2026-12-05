@@ -116,10 +116,11 @@ fn cr_508_2a_recoloring_an_attacker_does_not_retroactively_trigger() {
                 Per::Object,
             ),
             intervening_if: None,
-            effects: vec![Effect::at_end_of_combat(
+            program: vec![Effect::at_end_of_combat(
                 ObjectSelector::Triggering,
                 vec![Effect::destroy(ObjectSelector::Remembered)],
-            )],
+            )]
+            .into(),
         },
     );
     clear_summoning_sickness(&mut s, bear);

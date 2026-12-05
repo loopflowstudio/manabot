@@ -44,9 +44,10 @@ fn savage_ventmaw() -> CardDefinition {
                     TriggerSubject::This,
                     managym_state::ability::Per::Object,
                 ),
-                effects: vec![Effect::add_mana(
+                program: vec![Effect::add_mana(
                     Mana::parse("RRRGGG").with_expiry(ManaExpiry::EndOfTurn),
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -147,10 +148,11 @@ fn surrak_the_hunt_caller() -> CardDefinition {
                     CompareOp::Ge,
                     8,
                 )),
-                effects: vec![Effect::until_end_of_turn(
+                program: vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::creature_you_control()),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

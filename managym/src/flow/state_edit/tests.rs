@@ -621,6 +621,31 @@ fn automatic_source_still_moves_the_card_with_an_empty_library() {
 }
 
 #[test]
+fn quiet_removal_keeps_a_token_copys_mana_value() {
+    let mut game = game();
+    let ogre = put_on_board(&mut game, HERO, "Gray Ogre");
+    let values = game.copiable_values(game.permanent_object(ogre).unwrap());
+    let spirit = game.create_token("token.spirit", HERO).unwrap();
+    let object = game.permanent_object(spirit).unwrap();
+    game.apply_continuous(
+        None,
+        HERO,
+        [Affected::Object(object)],
+        Modification::Copy(values.into()),
+        EffectDuration::EndOfTurn,
+    );
+    assert_eq!(game.object_mana_value(object), 3);
+    game.edit_game_state(&[MovePermanent {
+        permanent: observed_id(&game, spirit),
+        to: Exile,
+    }])
+    .unwrap();
+    assert!(game.state.object(object).is_err());
+    assert!(game.state.effects.copy_on(object).is_none());
+    assert_eq!(game.object_mana_value(object), 3);
+}
+
+#[test]
 fn quiet_token_records_its_later_sacrifice_resolution() {
     use crate::state::mana::Mana;
 
