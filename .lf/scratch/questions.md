@@ -1765,3 +1765,6 @@ decision notes.
 Keep the catalog census plan and concept review at their active scratch paths.
 Keep both sets of decision notes. The MTG-652 plan and concept review remain
 in main at `0f43790005`.
+
+- Pass 8: Linear publication failed on this machine, so the Valakut coverage Task (`c4e93d`) has no MTG number yet. The ignored witness cites `lf c4e93d`. Its ledger row is held back until the number exists, because the guard accepts only `MTG-<n>:` ignores. Census reports that one row as missing. Reversible: once synced, rename the ignore and add the row.
+- Pass 8 stand-ins: Splendid Reclamation for Scapeshift, since the scenario depends on simultaneous entry and not on sacrifice. Ravenous Giant stands in for Bloodgift Demon and Crude Bent Blade for Diabolic Edict. Mirkwood Pathmaker, a land-count CDA, stands in for Nightmare's Swamp count, and Luminous Rebuke for Terminate.
