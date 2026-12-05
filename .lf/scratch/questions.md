@@ -277,3 +277,11 @@ digests, both follow-ups clearing the Task bar are filed (`MTG-776`,
 (`refresh_card_fixture.py` User-Agent) remain open on the page. In-progress CI
 run `47559758961` and Release packages run `47559758873` on `937a2a9e48` are
 left to CI / `land`.
+
+### MTG-711 sync onto `61d16faed1`
+
+Keep the FIN plan, notes, review pages and tour in the active scratch
+slots. The MTG-240 versions remain in the incoming commit. Keep main's
+Layer 6 implementation, tests, docs and QA alongside FIN's typed activation
+spending and history reads. This sync does not change the catalog or
+replace any conformance receipts.
