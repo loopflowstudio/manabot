@@ -138,6 +138,12 @@ def test_training_grid_requires_reviewed_blackwell_smokes(
 
 
 @pytest.mark.experiment_data(POOLS)
+def test_etude_page_only_plots_training_metrics() -> None:
+    report = study.report()
+    assert not report.evals
+    assert report.ml and report.perf
+
+
 def test_held_out_panel_is_disjoint_from_trophy_training() -> None:
     deals = study.held_out_panel()
     assert len(deals) == 64
@@ -245,9 +251,6 @@ def test_evaluation_shares_one_time_budget_across_all_comparisons(
         for job in jobs
     )
     assert all(job.workers == 1 for job in jobs)
-    assert {
-        matches.seating for curve in study.report().evals for matches in curve.matches
-    } == {seating.name for benchmark in benchmarks for seating in benchmark.seatings}
     assert all(
         benchmark.environment == benchmarks[0].environment
         for benchmark in benchmarks[:-1]

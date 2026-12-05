@@ -44,10 +44,10 @@ uv run etude check experiments/tla_scene_encoder_2x2.py
 uv run etude report experiments/tla_scene_encoder_2x2.py --source r2://manabot/jobs --open
 ```
 Expected: a fresh check validates the two timing smokes. With the reviewed
-receipts pinned, Etude also declares the eight training runs. The report
-displays the 2×2 training curves (`PERF`, `ML`, Scene module norms), TLA
-held-out scores (`u200`, equal-update, equal-time), and FDN zero-shot scores,
-matching `experiments/reports/tla_scene_encoder_2x2.md`.
+receipts pinned, Etude also declares the eight training runs. The Etude page
+displays the 2×2 training curves (`PERF`, `ML`, Scene module norms).
+`experiments/reports/tla_scene_encoder_2x2.md` displays the complete-deal
+TLA and FDN scores, coverage and supplying environments.
 
 ## Source of truth
 
@@ -138,7 +138,7 @@ class JaggedPrograms[A](NamedTuple):
 - **TLA held-out panel:** 64 deck-disjoint `pools-v2` held-out deals (`tla_scene_object_stats.PANEL`, verified against `corpus_input().sha256`; the existing `held_out_panel()` certifies disjointness against `frontier.corpus()`, the wrong population here — the new experiment passes the resolved `tla_trophy.playable("train")` identities to the disjointness check and keeps the native held-out indices. Review checked pinned bytes: 7,859 distinct train identities, all 128 panel seats playable, zero overlap; 4 crossed legs/deal = 256 games/seed, 512 pooled).
   - **Early (`u200`):** 4 arms vs `native-v4` + 4 primary 2×2 H2H edges (`tf-base vs gru-base`, `tf-frames vs gru-frames`, `gru-frames vs gru-base`, `tf-frames vs tf-base`).
   - **Endpoint — equal-update:** 4 arms vs `native-v4` + all 6 pairwise H2H matchups among the 4 arms + each arm endpoint vs own `u50` (first 16 deals).
-  - **Endpoint — equal-time (primary):** per seed, one common active-time budget `T_seed = min` of the four arms' endpoint `training_seconds`; each arm contributes one checkpoint `checkpoint_at_time(checkpoints, T_seed)` to every comparison in the panel (update, seconds and unused budget recorded per arm). Score all six H2H pairs and each arm against `native-v4`. The three duels against incumbent `gru-base` determine promotion.
+  - **Endpoint — equal-time (primary):** per seed, one common active-time budget `T_seed = min` of the four arms' endpoint `training_seconds`; each arm contributes one checkpoint `checkpoint_at_time(checkpoints, T_seed)` to every comparison in the panel (update, seconds and unused budget recorded per arm). Score all six H2H pairs and each arm against `native-v4`. The three duels against incumbent `gru-base` inform the historical comparison.
 - **FDN zero-shot panel:** 64 deals from the first 128 playable held-out pools in `experiments/data/mtg540/pools-v1/corpus.json` (`FDN_CORPUS_SHA256 = e82e522f...`), 4 crossed legs/deal = 256 games/seed, 512 pooled.
   - **Endpoint:** 4 arms vs `native-v4` + 4 primary 2×2 H2H edges + diagonal `tf-frames vs gru-base`, with its own input and environment identity (existing FDN filtered-pool pairing).
   - **Vocabulary coverage, counted two ways:** `scene/input.py` builds a whole-world vocabulary and `scene/checkpoint.py` zero-fills only keys absent from the writer, so a word unseen in training *games* can still have a (barely trained) embedding. Report (a) words absent from TLA training decks (review: 257 of 262 FDN main-deck names in the first 128 held-out pools are absent from TLA training mains) and (b) keys rebound to zero at scoring. MTG-698's nine rebound keys do not carry over.

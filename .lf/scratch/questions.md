@@ -1592,6 +1592,7 @@ From the Task checkout, with `study_dir="$PWD/.runs/tla-scene-encoder-2x2"`
 and `checkout="$PWD"`, run from `"$study_dir/writer"`:
 
 ```sh
+mkdir -p "$study_dir/out-300s"
 doppler run --project manabot --config prd -- env \
   PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$PWD:$PWD/.lf/scratch/mtg-737" \
   ETUDE_SOURCE_DIR="$PWD" ETUDE_COMMIT=20f24bbd8a \
@@ -1607,6 +1608,15 @@ run to one panel. For the readout, keep the same environment and replace the
 script with `.lf/scratch/mtg-737/read_comparison.py --track "$study_dir/track"
 --output "$study_dir/readout-300s.json"`. Do not use the synced checkout's
 engine or overwrite `readout-endpoint-stop.json`.
+
+After the display-only changes in pass 8, keep the archived study declaration
+at blob `4ba8aaaf21505c16a85ec1fc8f65f3ae1f353722` from `5bf8ee4406`.
+It is part of the scoring fingerprint. The updated measurement-only reader
+can run from the Task checkout via the absolute script path
+`"$checkout/.lf/scratch/mtg-737/read_comparison.py"` while keeping the same
+working directory and environment. Pass `--tables "$study_dir/tables-300s.md"`
+for the report's Markdown. The amended fingerprint is
+`309addf1bcf4e16cced2c2e56df4a804d8ec862b202dcfc971e7b260a1d4d8fb`.
 
 The matched prefix got shorter at the longer cap. Recorded per-decision
 policy latency over the same first 527 commands totaled 5.85 s in the

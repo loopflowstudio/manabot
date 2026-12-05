@@ -1,4 +1,7 @@
-"""Train matched Scene encoders on the TLA trophy population."""
+"""Train matched Scene encoders on the TLA trophy population.
+
+See reports/tla_scene_encoder_2x2.md for complete-deal strength results.
+"""
 
 from collections.abc import Sequence
 from decimal import Decimal
@@ -12,7 +15,7 @@ from etude.checkpoints import CheckpointRecord
 from etude.eval.records import Benchmark, Environment, Match, Seating, checkpoint_player
 from etude.eval.result import Emit
 from etude.jobs import Checkpoints, EvalJob, ExperimentState, TrainingJob
-from etude.report import Curve, Matches, Report, Score, Series
+from etude.report import Report, Series
 from etude.spec import Input, Variable
 from etude.train.tracking import track
 from pydantic import Field
@@ -26,7 +29,6 @@ from experiments.tla_scene_object_stats import (
     checkpoint_at_time,
     deal_seatings,
     fdn_pools,
-    seating_name,
 )
 from manabot.data import load_manifest
 from manabot.eval.batch_play import play_deals
@@ -463,23 +465,7 @@ def eval_jobs(
 def report() -> Report:
     return Report(
         clock="updates",
-        score=Score(table="plays", value="score", reference=0.5, unit="games"),
-        evals=tuple(
-            Curve(
-                title=f"{stage} {first} vs {second} seed {seed}",
-                matches=tuple(
-                    Matches(
-                        seating=seating_name(
-                            comparison_tag(stage, first, second, seed), deal
-                        )
-                    )
-                    for deal in stage_deals(stage, TLA_DEALS)
-                ),
-            )
-            for stage, pairs in COMPARISONS.items()
-            for seed in SEEDS
-            for first, second in pairs
-        ),
+        evals=(),
         ml=(
             *ML,
             *(

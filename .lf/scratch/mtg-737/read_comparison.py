@@ -8,7 +8,7 @@ import hashlib
 import json
 from math import isfinite
 from pathlib import Path
-from statistics import fmean, median
+from statistics import median
 from typing import TypedDict
 
 from etude.eval.query import statsdb
@@ -55,15 +55,28 @@ ROWS = "coordinates/learner_transitions"
 METRICS = frozenset(
     (*GUARDS, *PERF, ROWS, "coordinates/rss_bytes", "coordinates/vram_peak_bytes")
 )
-
-
-class Health(TypedDict):
-    passed: bool
-    warm_ms_per_row: float | None
+STAGE_TITLES = {
+    "early": "TLA at update 200",
+    "equal-time": "TLA at equal training time",
+    "equal-update": "TLA at update 300",
+    "fdn": "FDN zero-shot at update 300",
+    "own-u50": "TLA at update 300 vs own update 50",
+}
 
 
 type Cell = tuple[str, str, str, int]
 type DealScores = dict[int, float]
+type Interval = dict[str, float]
+
+
+class PanelSummary(TypedDict):
+    by_seed: dict[int, Interval | None]
+    pooled: Interval | None
+
+
+class HistoricalComparison(TypedDict):
+    equal_time_98_33: Interval | None
+    fdn_delta: Interval | None
 
 
 class ScoreDelivery(TypedDict):
@@ -81,7 +94,7 @@ def read_training(source: str) -> ExperimentState:
     return state_of(runs, EXPERIMENT, retained=())
 
 
-def training_evidence(run: TrainingRunSummary) -> tuple[Health, dict[str, object]]:
+def training_evidence(run: TrainingRunSummary) -> dict[str, object]:
     assert run.stored is not None
     with run.stored._reading_blocks():
         metrics = {
@@ -132,7 +145,7 @@ def training_evidence(run: TrainingRunSummary) -> tuple[Health, dict[str, object
     settled = attempts.total() - attempts["deadline"] - attempts["abandoned"]
     unreadable = attempts["unreadable"] / settled if settled else None
     ratio = maxima.get(LOG_RATIO)
-    health: Health = {
+    return {
         "passed": (
             run.state == "finished"
             and not any(bad_guards.values())
@@ -144,9 +157,6 @@ def training_evidence(run: TrainingRunSummary) -> tuple[Health, dict[str, object
             and unreadable < 0.01
         ),
         "warm_ms_per_row": median(costs) if costs else None,
-    }
-    return health, {
-        **health,
         "state": run.state,
         "update": run.stored.reached.get("updates"),
         "guard_maxima": {key: maxima.get(key) for key in GUARDS},
@@ -186,13 +196,12 @@ def common_deals(cells: Sequence[DealScores]) -> list[int]:
     return sorted(deals)
 
 
-def pooled(seeds: Sequence[DealScores], *, promotion: bool = False) -> RateInterval:
+def pooled(seeds: Sequence[DealScores], *, tail: float | None = None) -> RateInterval:
     deals = common_deals(seeds)
     blocks = np.asarray([[cell[deal] for deal in deals] for cell in seeds]).mean(axis=0)
     indices = resamples(len(blocks))
-    if not promotion:
+    if tail is None:
         return bootstrap_mean_interval(blocks, indices)
-    tail = 0.05 / (2 * (len(study.ARM_NAMES) - 1))
     lower, upper = np.quantile(blocks[indices].mean(axis=1), [tail, 1 - tail])
     return RateInterval(
         mean=float(blocks.mean()), lower=float(lower), upper=float(upper)
@@ -319,7 +328,7 @@ def evidence_scores(
     return scores, issues, provenance
 
 
-def summarize_seeds(cells: dict[int, DealScores]) -> dict[str, object]:
+def summarize_seeds(cells: dict[int, DealScores]) -> PanelSummary:
     return {
         "by_seed": {
             seed: pooled([cells[seed]]).model_dump() if seed in cells else None
@@ -333,7 +342,7 @@ def summarize_seeds(cells: dict[int, DealScores]) -> dict[str, object]:
 
 def native_contrast(
     scores: dict[Cell, DealScores], stage: str, weights: dict[str, int]
-) -> dict[str, object]:
+) -> PanelSummary:
     contrasts = {}
     for seed in study.SEEDS:
         cells = [scores.get((stage, arm, study.NATIVE, seed)) for arm in weights]
@@ -349,7 +358,7 @@ def native_contrast(
     return summarize_seeds(contrasts)
 
 
-def summaries(scores: dict[Cell, DealScores]) -> dict[str, object]:
+def summaries(scores: dict[Cell, DealScores]) -> dict[str, PanelSummary]:
     result = {}
     for stage, pairs in study.COMPARISONS.items():
         for first, second in pairs:
@@ -366,6 +375,9 @@ def summaries(scores: dict[Cell, DealScores]) -> dict[str, object]:
             scores, "early", {frames: 1, base: -1}
         )
     for gru, tf in ((base_gru, base_tf), (frames_gru, frames_tf)):
+        result[f"equal-time-{tf}-delta"] = native_contrast(
+            scores, "equal-time", {tf: 1, gru: -1}
+        )
         result[f"fdn-{tf}-delta"] = native_contrast(scores, "fdn", {tf: 1, gru: -1})
     result["frames-interaction"] = native_contrast(
         scores, "equal-update", {base_gru: 1, frames_gru: -1, base_tf: -1, frames_tf: 1}
@@ -373,69 +385,120 @@ def summaries(scores: dict[Cell, DealScores]) -> dict[str, object]:
     return result
 
 
-def promotion(
-    scores: dict[Cell, DealScores], health: dict[tuple[str, int], Health]
-) -> dict[str, object] | None:
+def historical_comparisons(
+    scores: dict[Cell, DealScores],
+) -> dict[str, HistoricalComparison]:
+    """Report the preregistration's measurements without applying a switch rule."""
     incumbent, *challengers = study.ARM_NAMES
-    cells = [
-        ("fdn", arm, study.NATIVE, seed)
-        for arm in study.ARM_NAMES
-        for seed in study.SEEDS
-    ] + [
-        ("equal-time", arm, incumbent, seed)
-        for arm in challengers
-        for seed in study.SEEDS
-    ]
-    if any(cell not in scores for cell in cells) or any(
-        (arm, seed) not in health for arm in study.ARM_NAMES for seed in study.SEEDS
-    ):
-        return None
-    fdn = {
-        arm: fmean(
-            fmean(scores["fdn", arm, study.NATIVE, seed].values())
-            for seed in study.SEEDS
-        )
-        for arm in study.ARM_NAMES
-    }
-    eligible: dict[str, tuple[RateInterval, float]] = {}
-    decisions = {}
+    comparisons: dict[str, HistoricalComparison] = {}
+    tail = 0.05 / (2 * len(challengers))
     for arm in challengers:
-        blocks = [scores["equal-time", arm, incumbent, seed] for seed in study.SEEDS]
-        means = [fmean(block.values()) for block in blocks]
-        interval = pooled(blocks, promotion=True)
-        measured = [health[arm, seed] for seed in study.SEEDS]
-        delta = fdn[arm] - fdn[incumbent]
-        costs = [
-            cost for entry in measured if (cost := entry["warm_ms_per_row"]) is not None
+        blocks = [
+            cell
+            for seed in study.SEEDS
+            if (cell := scores.get(("equal-time", arm, incumbent, seed))) is not None
         ]
-        qualifies = (
-            min(means) > 0.5
-            and interval.lower > 0.5
-            and delta >= -0.03
-            and all(entry["passed"] for entry in measured)
-        )
-        if qualifies:
-            if len(costs) != len(study.SEEDS):
-                return None
-            eligible[arm] = interval, fmean(costs)
-        decisions[arm] = {
-            "qualified": qualifies,
-            "fdn_delta": delta,
-            "interval": interval.model_dump(),
-            "by_seed": dict(zip(study.SEEDS, means, strict=True)),
+        comparisons[arm] = {
+            "equal_time_98_33": pooled(blocks, tail=tail).model_dump()
+            if len(blocks) == len(study.SEEDS)
+            else None,
+            "fdn_delta": native_contrast(scores, "fdn", {arm: 1, incumbent: -1})[
+                "pooled"
+            ],
         }
-    chosen = incumbent
-    if eligible:
-        best, _ = max(eligible.values(), key=lambda entry: entry[0].mean)
-        overlap = [
-            arm
-            for arm, (interval, _) in eligible.items()
-            if interval.upper >= best.lower
-        ]
-        chosen = min(
-            overlap, key=lambda arm: (eligible[arm][1], -eligible[arm][0].mean, arm)
+    return comparisons
+
+
+def format_interval(interval: Interval | None, *, delta: bool = False) -> str:
+    if interval is None:
+        return "Unavailable"
+    mean, lower, upper = (100 * interval[key] for key in ("mean", "lower", "upper"))
+    sign = "+" if delta else ""
+    return f"{mean:{sign}.2f} [{lower:.2f}, {upper:.2f}]".replace("-", "−")
+
+
+def score_tables(
+    panels: dict[str, PanelSummary],
+    historical: dict[str, HistoricalComparison],
+    issues: dict[str, object],
+    provenance: dict[str, ScoreDelivery],
+) -> str:
+    rows = [
+        "| Panel | Scored / scheduled entries | Supplying environment (entry count) |",
+        "| --- | ---: | --- |",
+    ]
+    scored = Counter(entry.rsplit("-deal-", 1)[0] for entry in provenance)
+    excluded = Counter(entry.rsplit("-deal-", 1)[0] for entry in issues)
+    for stage, title in STAGE_TITLES.items():
+        sources = Counter(
+            source["environment"]
+            for entry, source in provenance.items()
+            if entry.startswith(f"{stage}-")
         )
-    return {"chosen": chosen, "challengers": decisions}
+        complete = sources.total()
+        scheduled = complete + sum(
+            count for tag, count in excluded.items() if tag.startswith(f"{stage}-")
+        )
+        source_text = "<br>".join(
+            f"`{environment}` ({count:,})"
+            for environment, count in sorted(sources.items())
+        )
+        rows.append(f"| {title} | {complete:,}/{scheduled:,} | {source_text or '—'} |")
+
+    contrasts = {
+        "equal-time": {
+            "equal-time-tf-base-delta": "Transformer − GRU vs native-v4, frames off",
+            "equal-time-tf-frames-delta": "Transformer − GRU vs native-v4, frames on",
+        },
+        "equal-update": {"frames-interaction": "Frames × Transformer vs native-v4"},
+        "fdn": {
+            "fdn-tf-base-delta": "Transformer − GRU vs native-v4, frames off",
+            "fdn-tf-frames-delta": "Transformer − GRU vs native-v4, frames on",
+        },
+    }
+    for stage, title in STAGE_TITLES.items():
+        if stage == "early":
+            continue
+        rows += [
+            "",
+            f"### {title}",
+            "",
+            "| Comparison | Seed 73701 | Seed 73702 | Pooled |",
+            "| --- | ---: | ---: | ---: |",
+        ]
+        for first, second in study.COMPARISONS[stage]:
+            panel = panels[f"{stage}-{first}-vs-{second}"]
+            label = f"`{first}` vs `{second}`" if stage != "own-u50" else f"`{first}`"
+            cells = [label]
+            for seed in study.SEEDS:
+                tag = study.comparison_tag(stage, first, second, seed)
+                shown = format_interval(panel["by_seed"][seed])
+                if excluded[tag]:
+                    shown += f" ({scored[tag]}/{scored[tag] + excluded[tag]})"
+                cells.append(shown)
+            cells.append(format_interval(panel["pooled"]))
+            rows.append("| " + " | ".join(cells) + " |")
+        for key, label in contrasts.get(stage, {}).items():
+            panel = panels[key]
+            values = [*panel["by_seed"].values(), panel["pooled"]]
+            cells = [
+                f"{label} (pp)",
+                *(format_interval(value, delta=True) for value in values),
+            ]
+            rows.append("| " + " | ".join(cells) + " |")
+
+    rows += [
+        "",
+        "### Historical comparison against GRU with frames off",
+        "",
+        "| Arm | Pooled TLA equal-time duel (98.33% interval) | FDN delta vs native-v4 (pp) |",
+        "| --- | ---: | ---: |",
+    ]
+    for arm, comparison in historical.items():
+        duel = format_interval(comparison["equal_time_98_33"])
+        delta = format_interval(comparison["fdn_delta"], delta=True)
+        rows.append(f"| `{arm}` | {duel} | {delta} |")
+    return "\n".join(rows) + "\n"
 
 
 def main() -> None:
@@ -443,19 +506,16 @@ def main() -> None:
     parser.add_argument("--training-source", default="r2://manabot/jobs")
     parser.add_argument("--track", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument(
+        "--tables", type=Path, help="Write the complete-deal Markdown tables."
+    )
     args = parser.parse_args()
     if managym.world_identity()["card_digest"] != WRITER_CARDS:
         raise SystemExit("Use the engine and catalog from training writer 4a110290c2.")
     args.track.mkdir(parents=True, exist_ok=True)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     state = read_training(args.training_source)
-    health = {}
-    training = {}
-    for run in state.runs:
-        assert run.seed is not None
-        guard, training[run.name] = training_evidence(run)
-        if run.ended:
-            health[study.COHORT_JOBS[run.launch], run.seed] = guard
+    training = {run.name: training_evidence(run) for run in state.runs}
     timed = {}
     rebound = {}
     for seed in study.SEEDS:
@@ -490,23 +550,27 @@ def main() -> None:
     scores, issues, provenance = evidence_scores(
         state, args.track, files=files, legacy_files=LEGACY_FILES
     )
+    panels = summaries(scores)
+    historical = historical_comparisons(scores)
     args.output.write_text(
         json.dumps(
             {
                 "training": training,
                 "equal_time_checkpoints": timed,
                 "fdn_rebound_words": rebound,
-                "panels": summaries(scores),
+                "panels": panels,
                 "scorer_files": files,
                 "score_deliveries": provenance,
                 "unscored_deals": issues,
-                "promotion": promotion(scores, health),
+                "historical_comparisons": historical,
             },
             indent=2,
             allow_nan=False,
         )
         + "\n"
     )
+    if args.tables is not None:
+        args.tables.write_text(score_tables(panels, historical, issues, provenance))
 
 
 if __name__ == "__main__":

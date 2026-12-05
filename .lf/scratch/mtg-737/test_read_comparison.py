@@ -1,6 +1,6 @@
+from dataclasses import replace
 from pathlib import Path
 from runpy import run_path
-from dataclasses import replace
 
 from etude.errors import EtudeError
 from etude.eval.records import Benchmark, Code, Environment, Seating
@@ -10,6 +10,7 @@ import pytest
 from score_endpoint import amended_environment, amended_pairing
 
 from experiments import tla_scene_encoder_2x2 as study
+from experiments.tla_scene_object_stats import seating_name
 from manabot.eval.tla_trophy_deals import trophy_pairings
 from tests.eval.test_tla_scene_throughput import deal_result
 
@@ -23,7 +24,10 @@ def test_replayed_deals_and_missing_legs(
     track = tmp_path / "track"
     stage, first, second = "equal-time", "tf-base", "gru-base"
     seed1, seed2 = study.SEEDS
-    complete, invalid, missing, failed = study.TLA_DEALS[:4]
+    complete, missing, failed = tuple(
+        deal for deal in study.TLA_DEALS if deal.seed != 40939
+    )[:3]
+    invalid = next(deal for deal in study.TLA_DEALS if deal.seed == 40939)
     tags = {
         deal.seed: study.comparison_tag(
             stage, first, second, seed1 if deal == complete else seed2
@@ -35,7 +39,7 @@ def test_replayed_deals_and_missing_legs(
         environment=Environment(name="fixture", files="a" * 64),
         seatings=tuple(
             Seating(
-                name=study.seating_name(tags[deal.seed], deal),
+                name=seating_name(tags[deal.seed], deal),
                 tags=(tags[deal.seed],),
                 players=(Code(name=first), Code(name=second)),
                 config=deal,
@@ -59,7 +63,7 @@ def test_replayed_deals_and_missing_legs(
         active.store(match, deal_result(match, (1, 0.5, 0, 1), tmp_path / "blobs"))
         match = matches[invalid.seed]
         result = deal_result(
-            match, (1, 0, None, 1), tmp_path / "blobs", missing_replay=2
+            match, (1, 0, None, 0), tmp_path / "blobs", missing_replay=2
         )
         result.tables["plays"][2]["failure"] = "game wall-clock budget exhausted"
         active.store(match, result)
@@ -73,18 +77,33 @@ def test_replayed_deals_and_missing_legs(
     )
     assert scores == {(stage, first, second, seed1): {complete.seed: 0.625}}
     assert (
-        provenance[study.seating_name(tags[complete.seed], complete)]["environment"]
+        provenance[seating_name(tags[complete.seed], complete)]["environment"]
         == benchmark.environment.identity
     )
 
     def issue(deal: study.Deal) -> dict[str, object]:
-        return issues[study.seating_name(tags[deal.seed], deal)]
+        return issues[seating_name(tags[deal.seed], deal)]
 
     assert issue(invalid)["invalid_legs"] == [2]
     assert issue(invalid)["leg_failures"] == {2: "game wall-clock budget exhausted"}
     assert issue(invalid)["missing_replay_legs"] == [2]
     assert issue(missing)["missing_legs"] == [0, 1, 2, 3]
     assert issue(failed)["status"] == "failed"
+    tables = readout["score_tables"](
+        readout["summaries"](scores),
+        readout["historical_comparisons"](scores),
+        issues,
+        provenance,
+    )
+    assert (
+        f"| TLA at equal training time | 1/4 | `{benchmark.environment.identity}` (1) |"
+        in tables
+    )
+    assert (
+        "| `tf-base` vs `gru-base` | 62.50 [62.50, 62.50] | Unavailable (0/3) | Unavailable |"
+        in tables
+    )
+    assert "33.33" not in tables
 
     files = "b" * 64
     environment = amended_environment(benchmark.environment, files)
@@ -96,9 +115,9 @@ def test_replayed_deals_and_missing_legs(
     _, issues, provenance = readout["evidence_scores"](
         ExperimentState(readout["EXPERIMENT"]), track, files=files
     )
-    assert study.seating_name(tags[invalid.seed], invalid) not in issues
+    assert seating_name(tags[invalid.seed], invalid) not in issues
     assert (
-        provenance[study.seating_name(tags[invalid.seed], invalid)]["environment"]
+        provenance[seating_name(tags[invalid.seed], invalid)]["environment"]
         == environment.identity
     )
 
@@ -134,7 +153,7 @@ def test_identical_match_key_uses_its_own_environment(
     for stage in stages:
         tag = study.comparison_tag(stage, first, second, seed)
         seating = Seating(
-            name=study.seating_name(tag, deal),
+            name=seating_name(tag, deal),
             tags=(tag,),
             players=(Code(name=first), Code(name=second)),
             config=deal,
@@ -188,48 +207,15 @@ def test_identical_match_key_uses_its_own_environment(
     assert provenance[fdn.seatings[0].name]["environment"] == fdn_amended.identity
 
 
-def test_paired_promotion_requires_both_seeds_and_fdn() -> None:
-    incumbent, *challengers = study.ARM_NAMES
-    scores = {
-        ("fdn", arm, study.NATIVE, seed): dict.fromkeys(range(64), 0.5)
-        for arm in study.ARM_NAMES
-        for seed in study.SEEDS
-    }
-    scores.update(
-        {
-            ("equal-time", arm, incumbent, seed): dict.fromkeys(range(64), 0.75)
-            for arm in challengers
-            for seed in study.SEEDS
-        }
-    )
-    health = {
-        (arm, seed): {"passed": True, "warm_ms_per_row": float(index + 1)}
-        for index, arm in enumerate(study.ARM_NAMES)
-        for seed in study.SEEDS
-    }
-    promotion = readout["promotion"]
-    assert promotion(scores, health)["chosen"] == "gru-frames"
-    scores["equal-time", "gru-frames", incumbent, study.SEEDS[0]] = dict.fromkeys(
-        range(64), 0.5
-    )
-    assert promotion(scores, health)["chosen"] == "tf-base"
-    scores["fdn", "tf-base", study.NATIVE, study.SEEDS[0]] = dict.fromkeys(
-        range(64), 0.25
-    )
-    assert promotion(scores, health)["chosen"] == "tf-frames"
-    del scores["fdn", "tf-base", study.NATIVE, study.SEEDS[0]]
-    assert promotion(scores, health) is None
-
-
 def test_paired_contrast_matches_deals_by_seed() -> None:
-    base, frames, _, _ = study.ARM_NAMES
+    base, _, tf, _ = study.ARM_NAMES
     scores = {
-        ("early", arm, study.NATIVE, seed): games
+        ("equal-time", arm, study.NATIVE, seed): games
         for seed in study.SEEDS
-        for arm, games in ((base, {31: 0.0, 75: 0.5}), (frames, {75: 0.75, 31: 0.25}))
+        for arm, games in ((base, {31: 0.0, 75: 0.5}), (tf, {75: 0.75, 31: 0.25}))
     }
     summarize = readout["summaries"]
-    delta = f"early-{frames}-delta"
+    delta = f"equal-time-{tf}-delta"
     assert summarize(scores)[delta]["pooled"] == {
         "mean": 0.25,
         "lower": 0.25,
@@ -237,6 +223,18 @@ def test_paired_contrast_matches_deals_by_seed() -> None:
     }
     interval = readout["pooled"]([{31: 0.0, 75: 1.0}, {75: 0.0, 31: 1.0}])
     assert (interval.mean, interval.lower, interval.upper) == (0.5, 0.5, 0.5)
-    scores["early", frames, study.NATIVE, study.SEEDS[0]] = {31: 0.25, 76: 0.75}
+    scores["equal-time", tf, study.NATIVE, study.SEEDS[0]] = {31: 0.25, 76: 0.75}
     with pytest.raises(ValueError, match="same deal seeds"):
         summarize(scores)
+
+
+def test_historical_intervals_do_not_wait_for_the_other_panel() -> None:
+    base, _, tf, _ = study.ARM_NAMES
+    scores = {
+        ("equal-time", tf, base, seed): {31: 0.25, 75: 0.75} for seed in study.SEEDS
+    }
+    historical = readout["historical_comparisons"]
+    assert historical(scores)[tf] == {
+        "equal_time_98_33": {"mean": 0.5, "lower": 0.25, "upper": 0.75},
+        "fdn_delta": None,
+    }
