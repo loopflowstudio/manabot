@@ -1,11 +1,11 @@
-at: 3c701bb8c4b4d0db56f0fee9019e0e9453725abd
+at: 2aaaee403124d5ca8462eed7d427180f7819c225
 first:
   - path: scratch/plan.md
-    why: FIN outcomes, reservation costs and ordered witness comparisons
+    why: FIN outcomes, source visits and ordered witness comparisons
   - path: managym/src/flow/mana.rs
-    why: Payment search capacity and remaining mana bounds
+    why: Whole-payment bounds and exact priority mana capture
   - path: managym/src/flow/mana/tests.rs
-    why: Usable totals, required colors and first payment witness
+    why: Separate sources supply usable mana and net gain
   - path: managym/cards/src/fin.rs
     why: The FIN cohort, grouped by what the cards do
   - path: managym/cards/src/ogw.rs

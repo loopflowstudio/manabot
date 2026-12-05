@@ -238,3 +238,11 @@ incoming task reviews remain in main history. Both sides pin the same
 Academy opening choices, so replay the incoming fixtures on the combined
 engine and keep the choices unchanged. Preserve main's frozen conformance
 receipts and replace the three FIN-only receipts with one combined set.
+
+### MTG-711 whole-payment scan
+
+The sync at `d1535f1436` changed engine and catalog code since slice 15.
+Use both its unmodified build and the retained `3c701bb8c4` binary as
+controls. Count from the end as the per-cost scan does, while the witness
+continues to try the first legal source in its usual order. Run the existing
+M4 Max fixtures sequentially, with expected benchmark peak RSS below 64 MiB.

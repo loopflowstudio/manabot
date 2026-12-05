@@ -868,6 +868,58 @@ from this probe is unmeasured.
 The review's steps pair, fresh FIN rows, CPU samples and matching witness
 disassembly are in `.cache/mtg711-perf/review-57750b8f23/`.
 
+### Slice 16 — stop counting sources once both payment bounds cover the debt
+
+Slice commit `2aaaee4031`. The witness totals outstanding costs, pooled mana and saved outputs before
+visiting sources. It counts from the end until both the gross usable supply
+and the net new supply cover what is still owed. A filter can supply usable
+mana while a different, restricted source supplies the net gain. The test
+pays for the filter with that source in either order. Priority mana capture
+continues to the end to record the full available supply.
+
+On the M4 Max, each measurement ran the full locked release Blitzball recipe
+at one size. The two triples used opposite launch orders. The pass started
+at `d1535f1436`, after a sync that changed the card catalog. The slice 15
+column uses the retained `3c701bb8c4` binary. The other baseline was
+built from the unmodified pass start.
+
+| Size | Slice 15 → candidate instructions, second triple | Change vs slice 15, first / second | Change vs synced start, first / second | Standard postcombat source visits, full → bounded | Towns and Ramens first, full → bounded |
+|---:|---:|---:|---:|---:|---:|
+| 4 | 483,923,249 → 458,908,163 | −10.24% / −5.17% | +3.49% / −5.16% | 39,885 → 4,404 | 38,433 → 4,380 |
+| 8 | 852,673,047 → 773,499,086 | −9.27% / −9.29% | −9.28% / −9.32% | 117,413 → 5,047 | 115,876 → 5,337 |
+| 16 | 2,040,842,181 → 1,693,984,255 | −17.01% / −17.00% | −17.01% / −16.99% | 540,258 → 21,796 | 531,498 → 17,564 |
+
+Two more size-4 pairs against the synced start measured −4.52% and −5.22%.
+Source visits count entries examined by the whole-payment bound in a
+separate checkpoint trace. At size 16 the standard layout made 15,873 bound
+calls and expanded 15,620 states for 28 simulations on both paths.
+
+All 279 FIN work rows and all six Blitzball search witness digests match
+both baselines. All recipe digests and 420 ordered transitions per layout
+match the synced start byte for byte. Against slice 15, the sync had
+already changed the aggregate recipe digests and the state hash in the
+ordered traces. Every other trace field matched, including ordered
+actions, pending choices and skipped decisions. The other FIN recipes
+changed −0.17% (Vivi), +0.07% (Balthier and Fran), +0.01% (Y'shtola) and
+−0.54% (Cargo Ship and Freya) against the synced start.
+
+The locked, uninstrumented release builds showed little change on the
+curated workloads. Steps retired 35,767,020,734 → 35,761,234,176
+instructions (−0.02%) over 512 games and 115,897 steps. Search retired
+657,438,889,079 → 657,624,058,415 (+0.03%). The step digest, all 120
+action counts, three score digests and simulation totals match the synced
+start and slice 15, with zero cap hits. Peak benchmark RSS was 47.2 MiB.
+
+The 124 directed debug tests passed in 2.296 s, including payment witnesses,
+the layer binding oracle and exact turn mana capture. The FIN fixture reached
+its choices at every size in 0.204 s.
+
+To reproduce the table, run the default workspace release build of
+`bench_states` with `--locked --features benchmark` against
+`blitzball-legendary-combat-and-realm-reborn --sizes N`, under
+`/usr/bin/time -l` for N = 4, 8 and 16. Raw results, the two layout traces
+and the scan counter are in `.cache/mtg711-perf/slice16/`.
+
 ## Review targets
 
 Concept review 2 (`b634fec473`) met all Slice 8 targets and aligned all five shared mechanisms; Slice 9 fixed the step-start cost (CI `Engine Budget` passed, digests identical). Ship-review 1 (`6808b78c77`) iterated only for three CI regressions, now repaired in Slice 10 (`4f39a9b073`):
