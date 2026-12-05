@@ -22,24 +22,23 @@ These are **two deployment curves**, not a width effect: checkpoint, seed, updat
 ## Demo
 
 ```bash
-uv run --extra dev --extra artifacts pytest tests/eval/test_search_benchmark.py \
+uv run --extra dev --extra artifacts --extra evaluation python -m pytest tests/eval/test_search_benchmark.py \
   tests/eval/test_experiment_files.py tests/test_package_boundaries.py \
-  tests/infra/test_experiment_data_untracked.py -q          # < 15 s, offline
+  tests/infra/test_experiment_data_untracked.py -q
 uv run python scripts/public_api.py check                   # zero diff
 uv run --extra artifacts python -m experiments.search_ladder smoke --deals 1
-uv run --extra artifacts python -m experiments.search_ladder summarize --input <stats-dir>
+uv run --extra evaluation python -m experiments.search_ladder summarize --input <stats-dir>
 ```
 
 `smoke` plays `raw`, `flat_mirror`, `mirror_tree` and the test chooser on one open-deck deal, four verified legs, printing latency/skip/depth/calibration diagnostics. `summarize` renders leaderboard tables with whole-deal CIs, absolute-target compliance (`[0.90, 1.10]` mean, `≤ 1.25` p95) and the in-duel candidate/incumbent time ratio.
 
-## Base and sync hazard (requires realignment before Pass 1)
+## Starting point
 
-- Merge `794543dc8b` has parents `55f928c8b8` (MTG-693 / PR #736 head) and `4c92fda1b4` (main), but its tree **equals main's** (`git diff 4c92fda1b4 794543dc8b` is empty; vs `55f928c8b8` it drops 601 files including `manabot/policy/inference.py` and batched `managym/search.py`). Git therefore treats MTG-693 as already merged: `lf sync MTG-693` / merging PR #736's branch would be a no-op and leave the files missing.
-- The preceding sync (`771d497c8f`) brought in MTG-740's merged mirror tree. The checkout still lacks `manabot/policy/inference.py`, `physical_search_worlds` and `rollout_values`. No earlier harness implementation or smoke receipt was found. PR #723 (MTG-677, `6e7c069133`) and its dependent PR #736 (MTG-693, `55f928c8b8`) were both open and reported conflicts on December 4.
-- The prior tree restore is invalid on the current base. Taking `55f928c8b8` wholesale would remove the merged mirror tree and credit-clock code. Recreating the merge against the pre-stack common ancestor (`46012558b3`) touches 186 paths and conflicts in evaluator loading, learner collection, native vector bindings, and the public API snapshot. Even the smaller MTG-677 merge against `4c92fda1b4` conflicts with the newly merged clock methods in both vector binding files. These conflicts belong to the dependency PRs.
-- Resume from a reconciled stack that retains MTG-740's mirror tree and exposes the MTG-693 evaluator and MTG-677 native rollout primitives. After the upstream merges, verify the **symbols** as well as the paths because `managym/search.py` already exists. Then build and verify the offline harness and incumbent parity before scheduling scored play.
-- Pass started at `771d497c8f`. `git diff --check` passed. The scoped verifier stopped after 2.32 s because this checkout's virtual environment has no Maturin. Its report-only Integration checks are deferred to CI. Harness and replay checks remain pending the reconciled stack.
-- Decision pass 1 (`e76cfa1d25`, December 4): remote `main` still points to `712cb51d8b`; PRs #723 and #736 still conflict at the same heads. MTG-720's PR #745 also conflicts; its current `8f8eb62af0` contains `experiments/search_filtering.py` and imports both missing rollout functions. Use the pinned incumbent `2e0f7d828a` for extraction and parity once the evaluator and native search stack is available. `experiments/search_sweep.py` (MTG-677) also arrives with that stack.
+Pass 1 started at `cfc32e3eef`. PRs #723 and #736 are merged, and the
+checkout has the shared evaluator, batched physical worlds and rollouts,
+and mirror tree. Earlier attempts ended during the dependency sync and
+left no harness receipts or deployment scores. The old sync hazard is
+recorded in `e76cfa1d25`.
 
 ## Design (settled by concept review, 2026-12-04)
 
@@ -69,10 +68,18 @@ The next review passes when, on a branch that contains MTG-693's `inference.py` 
 
 ## Passes
 
-1. **Sync and harness, offline.** Pending stack realignment (see hazard). Build `search_benchmark.py`, `search_ladder.py`, `tests/eval/test_search_benchmark.py`, and register in `tests/eval/test_experiment_files.py`. Delivers review targets 1–6.
+1. **Sync and harness, offline.** Built `c2c37963d7` with the replay-checked runner, Etude declarations and calibration/summary CLI, covering review targets 1–6.
 2. **w64 ladder on `mini-r2`.** The [report skeleton](../../experiments/reports/search_program.md) is committed ahead of play. Screen `192..207` → calibrate `flat_mirror` at 0.1/0.5/2.0 s and `mirror_tree` at 0.5 s → confirm `208..271` vs `raw`, the 0.5 s duel, and the `raw`-vs-heuristic anchor. Teaches whether 16-deal calibration holds the band on real hardware.
 3. **w384l8 on shared RunPod template.** Throughput/memory probe first, then calibration and confirmation in one execution configuration, sized from launcher spend. Terminate rentals; record spend once.
 4. **Report, publish, ledger.** `summarize` into the report with conclusions, publish `experiments/data/search_ladder/`, append `ledger.tsv`, run the demo checks.
+
+## Pass 1 verification
+
+- `uv run --no-sync python scripts/verify_plan.py run --base cfc32e3eefa88a46d0d2959c40760f2461425664` passed in 385.924 s, including the dev extension build and 298 Python checks in 136.11 s.
+- The focused harness, declaration discovery, package boundary and untracked-data checks passed (58 in 146.46 s). `scripts/public_api.py check` matches the snapshot.
+- The offline CLI replayed 16/16 legs across `raw`, `flat_mirror`, `mirror_tree` and the registered fixture chooser. An empty stats store reported all 48 initial matches as missing. The worker test retained four Command blobs and excluded a deal with a failed leg from its bootstrap. DuckDB plans filtered scheduled match keys before replay and timing aggregation.
+- On the verified w64 checkpoint, CPU fp32 compared the pinned `2e0f7d828a` `flat_choice` with the extracted chooser on the first eight raw-policy decisions of each of deals 192 and 193. At budget 4 and depth 2, all 16 seeded raw actions, incumbent actions, depths, branch counts and simulated Commands matched (13 searches and 3 floor skips). Raw priors and signed values agreed to relative tolerance `2e-6`, absolute tolerance `2e-7`. The fixture uses the declared deck setup and the seed `deal.seed + decision_index`. The MLX model config admitted, and all 80 scheduled deals resolved from the verified pool corpus.
+- MTG-739 has started calibration on screen deals 200–203 and declared a conditional confirmation subset of 240–271. Its report showed zero completed confirmation blocks when checked. Keep the fixed indices and record current exposure again before scoring. Both MTG-738 deployment scores are still pending.
 
 ## Exclusions
 

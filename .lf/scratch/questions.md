@@ -196,3 +196,16 @@ Settled design lives in the plan's "Design" section. Open for ship-review:
   scaling and 55% direct-duel predictions are hypotheses for this panel, based
   on the earlier mirror study and MTG-720's registered duel threshold. The
   report leaves promotion decisions for the scored evidence.
+
+- **Pass 1 stage selection (reversible).** Use a JSON stage file selected by
+  `MANABOT_SEARCH_STAGE` for seed panels, worker count and measured or frozen
+  integer budgets. Keep the stage file and scoring revision together so the
+  offline reader reuses the exact environment and match keys. The initial
+  w64 screen uses MLX fp32 and one worker on mini-r2 with the MLX extra.
+- **Offline fixture (reversible).** Use a tiny seeded CPU checkpoint and two
+  bounded land decks for the CLI and custom-worker smoke. Incumbent parity
+  uses real w64 weights and the first two scheduled TLA screen deals.
+- **Panel exposure.** Keep the declared indices. MTG-739 uses 200–203 for
+  calibration and has declared a conditional confirmation subset of 240–271.
+  Recheck completed exposure before MTG-738 confirmation and annotate it in
+  the report.
