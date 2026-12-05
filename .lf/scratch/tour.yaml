@@ -1,37 +1,12 @@
-at: 3418811b0d01a8df1b0205db2042dbd59248b20b
+at: 7d1dc3c96364d39a1ccfc5c8e7fbbc5e16a1ac5d
 first:
-  - path: manabot/policy/README.md
-    why: Worked example with a win and a cut
-  - path: docs/training-loop.md
-    why: Use frozen targets in a training loop
-  - path: manabot/model/training.md
-    why: Learner credit ownership and trajectory boundaries
-  - path: manabot/policy/returns.py
-    why: TrajectoryBoundaries type and backward-wave estimators
-  - path: manabot/training/rollout/collection.py
-    why: Map both layouts into decision order
-  - path: manabot/training/updates/targets.py
-    why: Freeze targets, skip empty bootstrap, score siblings
-  - path: manabot/training/updates/bootstrap.py
-    why: Predict cut values in bounded chunks
-  - path: manabot/training/updates/selection.py
-    why: Group decisions by distance to terminal
-  - path: manabot/training/updates/damped_policy.py
-    why: Pass shared boundaries to diagnostics and metrics
-  - path: manabot/training/updates/ppo.py
-  - path: manabot/backends/torch/rl.py
-    why: Column-wise estimators for standalone loops
-  - path: manabot/eval/credit_assignment_probe.py
-    why: Reuse boundaries for offline credit analysis
-  - path: scripts/credit_assignment_probe.py
-  - path: tests/training/test_returns.py
-    why: Compare each return with the row-by-row recursion
-  - path: tests/training/test_snapshot_rollouts.py
-    why: Check sibling outcomes and skipped bootstrap forwards
-  - path: tests/training/test_trajectory_boundaries.py
-    why: Check credit and optimizer order across collection modes
-  - path: tests/training/test_rollout_transport.py
-    why: Preserve credit through packing and worker concatenation
-  - path: tests/eval/test_credit_assignment_probe.py
-    why: Exercise CreditRows with TrajectoryBoundaries
-hide: []
+  - path: protocol/README.md
+    why: Experience v1 wire compatibility through the patch line
+  - path: managym/src/decision.rs
+    why: Frozen Command JSON and recorded object addresses
+  - path: managym/src/agent/decision_surface.rs
+    why: Direct bindings for casts, attackers, and defenders
+  - path: managym/tests/rules/attack_targets.rs
+    why: Recorded planeswalker addresses and grouped attack execution
+  - path: managym/tests/interchangeable.rs
+    why: Folded target addresses and grouped combat previews
