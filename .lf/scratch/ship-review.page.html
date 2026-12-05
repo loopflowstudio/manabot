@@ -1,307 +1,292 @@
-<h1>MTG-736 ship review: Register <code>EntryChoice::Number</code> and enforce exhaustive runtime program vocabulary checks</h1>
+<h1>MTG-746 ship review: omit hidden back faces from double-faced copy records</h1>
 
 <p><strong>Headless review note.</strong> No one was available at <code>ship-review</code>, so this page is the
-post-hoc record and <a href="https://github.com/loopflowstudio/manabot/pull/763">PR #763</a> is advancing to delivery as
-built at <code>72df4be79c</code> (base <code>8dff6fcdab</code>; 10 non-scratch files changed, 718 insertions / 365
-deletions outside <code>.lf/scratch/</code>). Every promised behavior holds across concept review 3
-(<code>3afb729638</code>), compression (<code>61bf2c1d3c</code>), QA (<code>e5d358f769</code>), and the final
-publication sync (<code>72df4be79c</code>). No follow-up Tasks were filed: all five deferred findings below stay
-dropped. Questions 1–4 remain yours to confirm or reverse.</p>
+post-hoc record and <a href="https://github.com/loopflowstudio/manabot/pull/764">PR #764</a> is advancing to delivery.
+Standing in for you, this pass verified the paired Engine Budget CI run
+<a href="https://github.com/loopflowstudio/manabot/actions/runs/47467305810/job/145507231618">47467305810</a>
+(<code>12e1790ebf</code>: zero digest changes, +1.10% step throughput, −0.30% search total, −0.14% worst reply; no
+baseline update needed), kept the settled defaults (fix the producer in <code>object_row</code> rather than widening
+the vocabulary, and keep the catalog-invariant test dropped), and filed two untracked follow-up Tasks locally in the
+<code>engine</code> wave: <code data-no-check>abfe44</code> (serialize runtime <code>back_face</code> from
+<code>faces.back.0</code> instead of by name) and <code data-no-check>6a28f7</code> (CR 707.8a vs 707.2 rules check
+for token copies of an overriding double-faced copy). Both Tasks await Linear sync
+(<code>lf task sync abfe44</code>, <code>lf task sync 6a28f7</code>). Questions 1–3 below remain yours to confirm or
+reverse.</p>
 
 <h2>1. What was built</h2>
 
-<p>Training runs using v11 catalog policies (<code>SemanticCardEncoder</code> + <code>ActorCritic</code>) no longer
-crash with <code>ValueError: policy received a program token outside the vocabulary</code> when a spell or ability
-suspends mid-resolution after storing a chosen number, cycling, or entering a resolving payment. Adding a variant or
-field to any covered runtime-serialized rules type now fails <code>cargo test</code> / <code>cargo check</code> at
-compile time until it is witnessed or explicitly omitted:</p>
+<p>Self-play training runs (<code>fra-vow</code>, <code>curriculum-s2-vow</code>, and any matchup using double-faced
+clones), v11 <code>policy.prepare(batch)</code>, debug Rust builds (<code>TokenWriter::into_rules_tokens</code>),
+and <em>Scene</em> projections (the graph-based policy observation encoder in <code>managym/src/scene/</code>) no
+longer crash or panic when a transforming or modal double-faced card—such as <strong>Mirrorhall Mimic</strong>,
+<strong>Glasspool Mimic</strong>, or <strong>Delver of Secrets</strong>—copies a single-faced creature, another
+double-faced card, a token, a face-down manifest, or a renamed creature and then leaves the battlefield to
+<em>LKI</em> (last known information, CR 608.2h—the snapshot of an object's characteristics as it last existed),
+enters a pending token-copy batch, or carries a temporary <code>Modification::Copy</code>.</p>
 
+<p>Previously, when a copy effect covered both physical faces of a double-faced permanent
+(<em><code>copy_overrides_faces</code></em>), <code>ContentPack::object_row</code> populated
+<code>ObjectDefinition.back_face</code> with the copied target's name (<code>card.name.clone()</code>). That broke
+the catalog fast path (<code>catalog_copiable_row</code>) and forced <code>TokenWriter::serialize_str</code> to
+resolve <code>back_face</code> as a <em><code>DefinitionRef</code></em> (a policy program token pointing to a catalog
+card, back face, token, or emblem row by <code>CardDefId</code>). Because the <em>v11 catalog vocabulary</em> only
+admits the 179 <code>DefinitionRef</code>s that appear in printed card programs, copying any of the ~1,756 other
+single-faced creatures emitted an unregistered token and stopped training; copying a token, manifest, or renamed
+creature failed the name lookup and panicked even in release builds.</p>
+
+<p><strong>What you will see differently:</strong></p>
 <ul>
-  <li><strong>Production crash fixed (<code>EntryChoice::Number</code>):</strong> When <em>By Invitation Only</em> or
-  <em>Necrodominance</em> suspends after a player chooses a number, the suspended-resolution serializer writes
-  <code>EntryChoice::Number</code> (variant key <code data-no-check>(3, 0x08c00736)</code>) and its closing delimiter
-  <code>/EntryChoice::Number</code> (structure key <code data-no-check>(1, 0x6317e6a4)</code>) into the continuation
-  program. Both now ship in <code>managym.runtime_tokens()</code> (the engine's list of runtime-only program symbols
-  unioned with printed <code>catalog_tokens()</code> to form <code>PROGRAM_VOCABULARY</code>).</li>
-  <li><strong>Two adjacent runtime gaps closed in the same audit:</strong> Added the missing <code>"cycling"</code>
-  label (<code data-no-check>(6, 0x7e695746)</code>) to <code>EXECUTION_TEXT</code> (the checked table of text labels
-  written by <code>Projection</code>), and registered all seven resolving <code>CostComponent</code> variants previously
-  absent from <code>runtime_tokens()</code> (<code>Forage</code> plus <code>Field("exiled")</code>,
-  <code>ExileFromGraveyard</code>, <code>Reveal</code>, <code>Tap</code>, <code>TapPower</code>,
-  <code>AddCounters</code>, <code>Source</code>).</li>
-  <li><strong>Witness-derived, compile-time exhaustive registration:</strong> Instead of maintaining hand-typed string
-  lists beside runtime serializers, <code>managym/src/agent/record_vocabulary.rs</code> defines a
-  <code>witnesses!</code> macro that turns each variant constructor into both a type-qualified exhaustive
-  <code>match</code> arm (with <code>#[deny(unreachable_patterns)]</code>) and a value passed through the real Serde
-  serializer (<code>TokenWriter</code> via <code>rules_token_names</code>). Covered structs use complete literals with
-  no <code>..Default::default()</code>. Adding a variant, adding a struct field, duplicating an entry, or leaving a stale
-  name under <code>omit</code> fails to compile.</li>
-  <li><strong>Viewer-safe payment joins:</strong> In <code>Decision::Payment</code> / <code>Decision::Behold</code>
-  (resolving payments such as ward or "unless you pay", where <code>progress.owed</code> is serialized), objects already
-  chosen for <code>CostComponent::TapPower.selected</code> or <code>CostComponent::RemoveCounters.choosing_from</code>
-  are now projected through viewer-visible object references (<em>viewer joins</em> in
-  <code>effect_execution_references</code>, using <code>"creatures chosen to tap"</code> and
-  <code>"permanent chosen for counter removal"</code>) and cleared before serializing <code>progress.owed</code>,
-  keeping raw storage <code>ObjectId</code>s out of policy tokens.</li>
-  <li><strong>End-to-end regressions and contributor docs:</strong> Directed debug Rust tests cover <em>By Invitation
-  Only</em> (before and after choosing a number), <em>Necrodominance</em> (life payment and a live Bard vs. Eruth draw
-  replacement choice while retaining paid life), cycling completion, and payment joins; Python tests prepare a live
-  suspended <em>By Invitation Only</em> sacrifice through a v11 <code>ActorCritic</code>.</li>
+  <li><strong>Training and self-play:</strong> Existing v11 checkpoints (including <code>fra-vow@40903</code>,
+  <code>curriculum-s2-vow@40902</code>, and the pinned pilot) resume directly on the fixed engine with zero vocabulary
+  changes, zero embedding changes, and zero checkpoint rebinding.</li>
+  <li><strong>Policy encoding:</strong> When a double-faced clone copies a single-faced card, registered token, or
+  back face, v11 now hits <code>catalog_copiable_row</code> and emits one compact <code>copy definition</code>
+  reference plus <code>copy overrides faces: true</code> instead of dumping an inline full <code>CardDefinition</code>.
+  Scene admits temporary token copies on double-faced permanents without raising <code>SceneReadError</code>.</li>
 </ul>
 
-<p><strong>How to try it:</strong>
-<code>uv run --no-sync python -m pytest tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py -q</code></p>
+<p><strong>How to try it:</strong> <code>uv run python -m pytest tests/model/test_copy_override_vocabulary.py</code></p>
 
-<p>Real output from the rebuilt debug extension at <code>72df4be79c</code> and live QA games (<code>e5d358f769</code>,
-debug guard in <code>TokenWriter::into_rules_tokens</code> active, native forced-decision skipping
-<code>skip_trivial</code> enabled):</p>
+<p><strong>Real QA output</strong> (debug builds of branch <code>dfc860fd68</code> vs. original base
+<code>31a2adc5c3</code>, where <code>TokenWriter::into_rules_tokens</code> panics natively on any token outside the
+v11 catalog vocabulary):</p>
 
-<pre># Live runtime_tokens() inspection at 72df4be79c:
-runtime_tokens count: 3283 (2665 runtime-only beyond 1827 unique catalog tokens)
-  EntryChoice::Number: key=(3, 0x08c00736) -&gt; 'EntryChoice::Number'
-  /EntryChoice::Number: key=(1, 0x6317e6a4) -&gt; '/EntryChoice::Number'
-  cycling: key=(6, 0x7e695746) -&gt; 'cycling'
-  permanent chosen for counter removal: key=(6, 0x60765782) -&gt; 'permanent chosen for counter removal'
-  CostComponent::Forage: key=(3, 0x12432253) -&gt; 'CostComponent::Forage'
-  Field(exiled): key=(2, 0x38cd2621) -&gt; 'exiled'
+<pre>== Forced reproducer: Mirrorhall Mimic copies Stitched Assistant and exploits itself
+base:   FAIL  'Stitched Assistant': PanicException: runtime program tokens outside the policy vocabulary: (7, 0x0000060e)
+branch: OK    'Stitched Assistant': steps=['PriorityCastSpell', 'ChooseTarget', 'SelectCard'] now=Scry
+              mimic_card=[('Mirrorhall Mimic', 'Graveyard')]
 
-# QA live v11 prepare/evaluate games (debug build):
-by_invitation_only auto   7000 60 decisions  EntryChoice::Number in 2  number [2]     no error
-by_invitation_only auto   7001 60 decisions  EntryChoice::Number in 3  number [3, 3]  no error
-by_invitation_only auto   7002 60 decisions  EntryChoice::Number in 1  number [1, 1]  no error
-by_invitation_only manual 7000 60 decisions  EntryChoice::Number in 2  number [2]     no error
-by_invitation_only manual 7001 60 decisions  EntryChoice::Number in 3  number [3, 3]  no error
-by_invitation_only manual 7002 60 decisions  EntryChoice::Number in 1  number [1, 1]  no error
+== Seeded random games (copy-heavy decks: Mirrorhall Mimic, Glasspool Mimic, Skull Skaab, Stitched Assistant, Delver, Cecil, Gray Ogre)
+300 games (seeds 1000–1299), v11 prepare:          base 68 panics (64× 0x0000060e, 4× 0x0000018a)  -&gt;  branch 0 failures (67,689 decisions; 96 copy-override frames)
+150 games (seeds 2000–2149), v11 prepare + Scene:  base 33 panics                                  -&gt;  branch 0 failures (34,546 decisions; 43 copy-override frames)
 
-# Resolving payments (Painful Quandary + Perforating Artist triggers):
-auto   7000 37 decisions  CostComponent::Discard in 1  no error
-manual 7000 39 decisions  CostComponent::Discard in 1  no error
-
-# 20-game world sweep (debug wheel):
-uv run --no-sync python -m manabot.verify.record_coverage --games 20 --seed 501
-20 games, 3907 decisions (55560 fact rows, 3043 effect rows; 0 games ended at a capacity limit),
-480/1717 eligible cards dealt: every id has a catalog row          44.5 s</pre>
-
-<h3>Engine performance and <code>managym/</code> impact</h3>
-
-<p>Four production Rust files under <code>managym/src/</code> changed: <code>agent/record_vocabulary.rs</code>,
-<code>cards/tokens.rs</code>, <code>agent/effect_execution.rs</code>, and <code>agent/play_grant.rs</code>. None of
-these changes touch stepping, legality, layers, or flat-MC search hot paths:</p>
-
-<ul>
-  <li><strong><code>record_vocabulary.rs</code>:</strong> <code>register_runtime_tokens</code> runs once per process
-  inside <code>LazyLock&lt;Vocabulary&gt;</code>; release builds never run <code>missing_program_tokens</code> (the guard
-  in <code>TokenWriter::into_rules_tokens</code> is a <code>debug_assert!</code>).</li>
-  <li><strong><code>cards/tokens.rs</code>:</strong> <code>TokenWriter&lt;'p, N = ()&gt;</code> defaults its
-  <code>TokenNames</code> sink to zero-sized <code>()</code> whose <code>#[inline] fn record</code> is a no-op, so
-  ordinary observation/catalog serialization adds zero allocations and zero instructions. Only
-  <code>rules_token_names</code> (called inside one-time <code>LazyLock</code> init) instantiates
-  <code>Vec&lt;(TokenKind, String)&gt;</code>.</li>
-  <li><strong><code>effect_execution.rs</code>:</strong> <code>project_decision</code> for
-  <code>Decision::Payment</code> / <code>Decision::Behold</code> wraps <code>progress.owed</code> in
-  <code>Cow::Borrowed</code>; the common case allocates nothing, cloning the small <code>owed</code> vector only when
-  mid-selection on <code>TapPower.selected</code> or <code>RemoveCounters.choosing_from</code>. It runs only during
-  observation projection (the 120 top-level replies in <code>bench_search</code>, never inside the 22,784
-  <code>flat_mc_scores</code> playouts or <code>bench_steps</code>).</li>
-  <li><strong><code>play_grant.rs</code>:</strong> Visibility-only change (<code>pub(crate)</code> on
-  <code>PlayGrantExtension</code> and its fields); zero runtime effect.</li>
-</ul>
-
-<p><strong>CI <code>Engine Budget</code> status:</strong> Still running at the time of this headless review on
-<a href="https://github.com/loopflowstudio/manabot/actions/runs/47465095750/job/145499854658">CI run 47465095750 /
-Engine Budget</a> (building release benchmarks against baseline <code>7b6a7834c4</code>:
-<code>bench_steps</code> 35,910 steps/s, <code>bench_search</code> total 59.151 s / worst reply 1.484 s, 10% tolerance,
-exact digests). Because no stepping, search, or digest-affecting code changed, digests are expected unchanged and
-per-step/search cost unaffected; <code>land</code>/delivery remains gated on the completed CI result.</p>
+== Local self-play via etude train (6 CPU updates, 4 streams, 64 transitions)
+base:   exit=1  PanicException: runtime program tokens outside the policy vocabulary: (7, 0x0000060e)
+branch: outcome {"state":"finished"}; policies 00000000/3/6 written; 24 games</pre>
 
 <h2>2. How it works</h2>
 
-<p><strong>One constructor drives both exhaustiveness and token registration.</strong> Each <code>witnesses!</code>
-invocation generates a type-qualified exhaustive <code>match</code> (so missing variants, stale omitted names, and
-duplicate entries fail to compile) and passes the same constructor values to <code>register_rules</code>:</p>
+<p><strong>1. Omit <code>back_face</code> when a copy covers both faces, and resolve physical faces once.</strong>
+<code>ContentPack::object_row_with_faces</code> now sets <code>back_face</code> only when
+<code>!faces.back_up &amp;&amp; !object.copy_overrides_faces()</code>. <code>ContentPack::copiable_values</code>
+computes <code>transforming_faces(object)</code> once and reuses it for both <code>definition</code> and
+<code>faces</code>, and <code>catalog_faces</code> borrows <code>&amp;Arc&lt;PrintedCharacteristics&gt;</code> instead
+of cloning up front.</p>
 
-<lf-diff path="managym/src/agent/record_vocabulary.rs" lines="223-239">
-  <lf-note line="230">Type-qualified <code>$ty::$omitted { .. }</code> rejects stale omit names as unresolved variants, while <code>#[deny(unreachable_patterns)]</code> rejects duplicates.</lf-note>
+<lf-diff path="managym/src/cards/content_pack.rs">
+  <lf-note line="627">Borrows <code>copiable_face()</code> so single-faced cards avoid an <code>Arc</code> clone when <code>back_face_row</code> returns <code>None</code>.</lf-note>
+  <lf-note line="664">The core fix: a copy covering both physical faces hides the back face instead of emitting <code>card.name.clone()</code>.</lf-note>
+  <lf-note line="670">Resolves physical faces once per copy snapshot and shares them with <code>object_row_with_faces</code>.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/src/agent/record_vocabulary.rs" lines="321-336">
-  <lf-note line="326">This single constructor registers both <code>(3, "EntryChoice::Number", 0x08c00736)</code> and <code>(1, "/EntryChoice::Number", 0x6317e6a4)</code>.</lf-note>
+<lf-component name="before-after">
+<slot name="before">
+<p><strong>Before (Mirrorhall Mimic copying Stitched Assistant, front face up):</strong></p>
+<pre>object_row.back_face  = Some("Stitched Assistant")
+catalog_copiable_row  = None                          // None != Some("Stitched Assistant")
+effect_execution      = inline CardDefinition dump
+                        + DefinitionRef(Stitched Assistant)  // unregistered -&gt; crash
+copy overrides faces  = true</pre>
+<p>With a token (<code>token.zombie</code>), face-down manifest (<code>""</code>), or renamed creature,
+<code>pack.definition_id(name)</code> returned <code>None</code> and panicked in release builds.</p>
+</slot>
+<slot name="after">
+<p><strong>After:</strong></p>
+<pre>object_row.back_face  = None
+catalog_copiable_row  = Some(Stitched Assistant)
+effect_execution      = "copy definition" -&gt; Stitched Assistant
+                        + "copy overrides faces": true
+                        + "copy exceptions": [...]</pre>
+<p>Registered tokens match by catalog id. Manifests and front-face-up DFC targets serialize inline with no
+<code>back_face</code> field and zero unregistered <code>DefinitionRef</code> tokens.</p>
+</slot>
+</lf-component>
+
+<p><strong>2. Unchanged runtime consumers immediately take the clean path.</strong> Both
+<code>effect_execution::copiable_values</code> and <code>TokenWriter::serialize_str</code> remain untouched; with
+<code>values.definition.back_face == None</code> on overriding copies, <code>catalog_copiable_row</code> succeeds for
+single-faced cards, tokens, and back faces, and inline fallbacks never feed a copied target name through
+<code>CARD_NAME_FIELDS</code>.</p>
+
+<lf-file path="managym/src/agent/effect_execution.rs" lines="1137-1173"></lf-file>
+
+<lf-file path="managym/src/cards/tokens.rs" lines="511-535"></lf-file>
+
+<p><strong>3. Regression coverage across all three consumers (v11 Rust, Scene Rust, v11 Python).</strong>
+The Rust table exercises 3 hosts (Mirrorhall Mimic, Glasspool Mimic, Delver of Secrets under an end-of-turn copy) ×
+5 targets (Stitched Assistant, <code>token.zombie</code>, face-down manifest, Cecil front, Cecil back) through both
+pending token-copy batches and departed LKI frames, alongside two positive controls (uncopied Cecil and a transforming
+token copy of Cecil keeping <code>Some("Cecil, Redeemed Paladin")</code>). Separate tests cover Scene projecting
+Delver under a temporary Zombie copy and Python <code>ActorCritic.prepare</code> at the Scry decision after
+Mirrorhall Mimic exploits itself.</p>
+
+<lf-diff path="managym/src/agent/effect_execution.rs" lines="2533-2626">
+  <lf-note line="2570">Positive controls: uncopied Cecil and a CR 707.8a transforming token copy still keep <code>Some("Cecil, Redeemed Paladin")</code>.</lf-note>
+  <lf-note line="2612">Asserts <code>back_face == None</code>, exact <code>catalog_copiable_row</code> hit/miss, and zero missing program tokens on both pending and departed frames.</lf-note>
 </lf-diff>
 
-<p><strong>Zero-cost name collection through the live Serde serializer.</strong> <code>TokenWriter</code> records names
-into a generic <code>TokenNames</code> sink—<code>()</code> on the hot path, <code>Vec&lt;(TokenKind, String)&gt;</code>
-during <code>rules_token_names</code>:</p>
+<lf-diff path="managym/src/scene/tests.rs" lines="37-85"></lf-diff>
 
-<lf-diff path="managym/src/cards/tokens.rs" lines="311-360">
-  <lf-note line="337">Ordinary callers use <code>TokenWriter::new(pack)</code> with <code>N = ()</code>; closures passed to <code>record</code> optimize away completely.</lf-note>
-</lf-diff>
-
-<p><strong>Viewer-safe payment projection.</strong> Before serializing <code>progress.owed</code>,
-<code>project_decision</code> inspects the active front component, projects any already-selected objects as viewer
-references, and clears those <code>ObjectId</code> fields on a copy-on-write slice:</p>
-
-<lf-diff path="managym/src/agent/effect_execution.rs" lines="2135-2170">
-  <lf-note line="2138"><code>Cow::Borrowed</code> avoids any allocation when neither <code>TapPower.selected</code> nor <code>RemoveCounters.choosing_from</code> is populated.</lf-note>
-</lf-diff>
-
-<p><strong>How vocabulary admission connects (unchanged context).</strong> <code>VOCABULARY</code> sorts and deduplicates
-<code>runtime_tokens()</code> once, and <code>PROGRAM_VOCABULARY</code> unions them with printed
-<code>catalog_tokens()</code> for debug <code>missing_program_tokens</code> checks and Python v11 admission:</p>
-
-<lf-file path="managym/src/agent/record_vocabulary.rs" lines="186-221"></lf-file>
-
-<p><strong>Live Python v11 policy preparation regression.</strong> Drives <em>By Invitation Only</em> from cast through
-choosing 2 to the suspended sacrifice, asserts the incident keys appear in <code>FACT_CONTINUATION_PROGRAM</code>, and
-runs <code>ActorCritic.prepare(batch)</code>:</p>
-
-<lf-diff path="tests/model/test_effect_vocabulary.py" lines="95-143">
-  <lf-note line="97">Uses three distinct creatures so native <code>skip_trivial</code> cannot fold interchangeable sacrifice offers into a forced decision.</lf-note>
-</lf-diff>
+<lf-diff path="tests/model/test_copy_override_vocabulary.py"></lf-diff>
 
 <h2>3. Key data structures and APIs</h2>
 
+<p>No published Python API, wire schema, observation buffer layout, <code>content_digest</code>,
+<code>record_token_keys</code>, or <code>token_embedding</code> shape changed. The internal Rust types governing
+runtime copy serialization are:</p>
+
+<lf-file path="managym/state/src/game_object.rs" lines="302-315"></lf-file>
+
+<lf-file path="managym/state/src/game_object.rs" lines="1065-1068"></lf-file>
+
+<table>
+  <thead>
+    <tr><th>Type / Method</th><th>Location</th><th>Contract</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>ContentPack::object_row</code> / <code>object_row_with_faces</code></td>
+      <td><code>managym/src/cards/content_pack.rs:649-667</code></td>
+      <td>Produces a runtime <code>ObjectDefinition</code>. Emits <code>back_face: Some(faces.back.1.name)</code> only when <code>!faces.back_up &amp;&amp; !object.copy_overrides_faces()</code>; otherwise <code>None</code>.</td>
+    </tr>
+    <tr>
+      <td><code>ContentPack::copiable_values</code></td>
+      <td><code>managym/src/cards/content_pack.rs:669-678</code></td>
+      <td>Snapshots an object's <code>CopiableValues</code> using one <code>transforming_faces</code> lookup shared between <code>definition</code> and <code>faces</code>.</td>
+    </tr>
+    <tr>
+      <td><code>ContentPack::catalog_copiable_row</code></td>
+      <td><code>managym/src/cards/content_pack.rs:682-707</code></td>
+      <td>Matches <code>CopiableValues</code> to a catalog <code>CardDefId</code> when <code>back_face</code> and exception-applied printed characteristics match (compact fast path for v11).</td>
+    </tr>
+    <tr>
+      <td><code>TokenWriter::serialize_str</code></td>
+      <td><code>managym/src/cards/tokens.rs:511-535</code></td>
+      <td>Maps <code>CARD_NAME_FIELDS</code> (including <code>back_face</code>) to <code>TokenKind::DefinitionRef</code> via <code>pack.definition_id</code> and fails fast with <code>ContentError</code> if absent.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>4. Trade-offs, engine performance, and invariants going forward</h2>
+
+<h3>Engine Budget diagnosis</h3>
+
+<p>Paired CI run <a href="https://github.com/loopflowstudio/manabot/actions/runs/47467305810/job/145507231618">47467305810</a>
+compared candidate <code>12e1790ebf</code> against reference <code>a4cecfce85</code> rebuilt on the same runner
+(<code>GitHub-hosted ubuntu-24.04, AMD EPYC 9V74 80-Core Processor (4 vCPU), release</code>, 10% tolerance):</p>
+
+<table>
+  <thead>
+    <tr><th>Metric</th><th>Reference (<code>a4cecfce85</code>)</th><th>Candidate (<code>12e1790ebf</code>)</th><th>Delta</th><th>Result</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Steps throughput (512 games, 117,147 steps)</td><td>23,284.1 /s</td><td>23,540.9 /s</td><td>+1.10% (faster)</td><td>ok</td></tr>
+    <tr><td>Search total (3 seeds)</td><td>90.557 s</td><td>90.288 s</td><td>−0.30% (faster)</td><td>ok</td></tr>
+    <tr><td>Search worst reply</td><td>2.197 s</td><td>2.194 s</td><td>−0.14% (faster)</td><td>ok</td></tr>
+    <tr><td><code>bench_steps</code> digest</td><td><code>1676816197134017414</code></td><td><code>1676816197134017414</code></td><td>unchanged</td><td>ok</td></tr>
+    <tr><td><code>bench_search</code> seeds 1 / 2 / 3 digests</td><td>567219… / 182230… / 948102…</td><td>567219… / 182230… / 948102…</td><td>0 of 3 changed</td><td>ok</td></tr>
+  </tbody>
+</table>
+
+<p><strong>Hot-path and allocation impact:</strong> Strictly less work on every path touched.
+<code>ContentPack::copiable_values</code> eliminates a duplicate <code>transforming_faces</code> lookup and
+<code>TransformingFaces</code> clone; <code>catalog_faces</code> borrows <code>&amp;Arc&lt;PrintedCharacteristics&gt;</code>
+instead of cloning before checking <code>back_face_row</code>; and overriding DFC copies skip both
+<code>card.name.clone()</code> and the fallback inline <code>CardDefinition</code> serialization for single-faced,
+token, and back-face targets. Because the curated benchmark decks (UR Lessons vs. GW Allies) contain no double-faced
+copy hosts, all benchmark digests are byte-identical and <code>managym/perf/baseline.json</code> stays unchanged.</p>
+
+<h3>Exhaustive runtime <code>DefinitionRef</code> audit</h3>
+
+<p>Probing <code>catalog_tokens(default_content_pack())</code> showed 1,935 catalog rows and 179 printed
+<code>DefinitionRef</code>s, with zero <code>BackFace</code>, <code>Token</code>, <code>Emblem</code>, or
+<code>MeldResult</code> rows absent from <code>catalog_tokens()</code> (the brief's note about 4 FRA land back faces
+was stale on base; <code>managym/cards/src/fra.rs</code> defines no <code>back_face</code> rows). All seven
+<code>DefinitionRef</code>-emitting fields in <code>TokenWriter::serialize_str</code> (<code>back_face</code>,
+<code>token_name</code>, <code>emblem_key</code>, <code>partner</code>, <code>fronts</code>, <code>result</code>,
+<code>named</code>) and every runtime token writer were audited; <code>object_row</code>'s <code>back_face</code>
+branch was the sole defect.</p>
+
+<h3>Settled defaults and alternatives passed over</h3>
+
 <ul>
-  <li><strong><code>managym.runtime_tokens() -&gt; list[tuple[int, str, int]]</code></strong> (Python) /
-  <strong><code>record_vocabulary::runtime_tokens() -&gt; Vec&lt;RuntimeToken&gt;</code></strong> (Rust): unchanged
-  published signature; now returns 3,283 sorted, deduplicated <code>(kind, name, value)</code> triples on the synced
-  catalog. Every pre-existing explicit key from the synced base (471 entries) keeps its exact hash; stored checkpoints
-  bind by saved <code>(kind, value)</code> key and remain compatible (<code>test_pinned_pilot.py</code> unchanged).</li>
-  <li><strong><code>TokenWriter&lt;'p, N = ()&gt;</code>, <code>TokenNames</code>, <code>rules_token_names</code></strong>
-  (<code>pub(crate)</code> in <code>managym/src/cards/tokens.rs</code>): internal serializer extension that extracts
-  <code>(TokenKind, String)</code> pairs without duplicating Serde formatting logic.</li>
-  <li><strong><code>witnesses!</code></strong> (internal macro in <code>managym/src/agent/record_vocabulary.rs</code>):
-  enforces exhaustive enum variant registration or explicit <code>; omit ...</code> exclusion for 26 audited engine enums,
-  paired with 8 complete struct-literal witnesses and 9 closed-subset <code>register_rules</code> calls (4
-  <code>GameEvent</code> operation completions, 1 <code>ObjectSelector</code>, 4 <code>TriggerCondition</code>s).</li>
-  <li><strong><code>EXECUTION_TEXT</code></strong> (<code>pub(crate) const</code> in
-  <code>managym/src/agent/effect_execution.rs</code>): adds <code>"cycling"</code> and
-  <code>"permanent chosen for counter removal"</code>; debug <code>Projection::field_name</code> asserts every emitted
-  label is listed here.</li>
-  <li><strong><code>ManaSpent</code></strong> (<code>effect_execution.rs</code>) and
-  <strong><code>PlayGrantExtension</code></strong> (<code>play_grant.rs</code>): widened from private to
-  <code>pub(crate)</code> (fields included) solely so <code>record_vocabulary.rs</code> can construct complete struct
-  literals.</li>
-  <li><strong><code>inspect::assert_execution_tokens(&amp;Scenario, &amp;[(TokenKind, &amp;str)])</code></strong>
-  (<code>managym/tests/support/inspect.rs</code>): test helper checking debug <code>Observation::new</code>,
-  <code>InputRows::read</code>, expected token presence in a suspended frame, and empty
-  <code>missing_program_tokens</code>.</li>
-  <li><strong>Published library API:</strong> Zero changes to <code>PUBLIC_MODULES</code> or
-  <code>managym/__init__.pyi</code>; <code>scripts/public_api.py check</code> passes against
-  <code>tests/public_api.json</code>.</li>
+  <li><strong>Fix the producer rather than widening <code>record_vocabulary.rs</code>:</strong> Registering all 1,935
+  <code>CardDefId</code>s would add ~1,756 unused embedding rows, break existing checkpoints
+  (<code>fra-vow@40903</code>, <code>curriculum-s2-vow@40902</code>, pinned pilot), still panic on token/manifest/renamed
+  targets absent from <code>cards_by_name</code>, and collide with MTG-736 (PR #763).</li>
+  <li><strong>Emit <code>back_face: None</code> rather than <code>faces.back.1.name</code>:</strong> Under an overriding
+  copy the card's printed back face (e.g., <em>Ghastly Mimicry</em>) is covered, not exposed, and emitting it would
+  still defeat <code>catalog_copiable_row</code> on every single-faced target.</li>
+  <li><strong>Keep <code>TokenWriter::serialize_str</code> fail-fast:</strong> Coercing unknown card names to
+  <code>Text</code> or <code>Null</code> would hide real catalog errors instead of fixing broken producers.</li>
+  <li><strong>Keep the catalog-invariant test dropped:</strong> Concept review and headless realign dropped the
+  plan's extra <code>Token</code>/<code>Emblem</code>/<code>MeldResult</code>/<code>BackFace</code> subset test because
+  it would not have caught this runtime defect, fails whenever a token is registered before its creator card, and
+  MTG-736 (#763) already owns exhaustive runtime program vocabulary enforcement.</li>
 </ul>
 
-<h2>4. Trade-offs and invariants going forward</h2>
+<h3>Behavior changed on purpose &amp; invariants going forward</h3>
 
 <ul>
-  <li><strong>Incidental witness tokens in fresh models:</strong> Serializing real witness values adds a few incidental
-  predicate/subtype names to <code>runtime_tokens()</code>. Python skips any key already in <code>catalog_tokens()</code>;
-  freshly initialized models gain a handful of embedding rows; stored checkpoints and the pinned pilot keep every
-  existing key and hash unchanged.</li>
-  <li><strong>Unknown tokens stay fatal in release:</strong> Kept as an intentional fail-fast invariant rather than
-  silently mapping unknown keys to an unknown embedding row, because compile-time witnesses and debug card tests now
-  catch drift before training runs start.</li>
-  <li><strong>Two subset spellings by ownership:</strong> Types serialized whole across many variants
-  (<code>EventBinding</code>, <code>CostComponent</code>, <code>Modification</code>) use <code>witnesses! ... ; omit</code>
-  so new variants require an explicit decision; types whose projected subset is owned by a small closed match in
-  <code>effect_execution.rs</code> (<code>GameEvent</code>'s 4 operation completions, <code>ObjectSelector</code>,
-  <code>TriggerCondition</code>) use plain <code>register_rules</code> calls so unrelated new events do not create noisy
-  omit lists.</li>
-  <li><strong>Historical keys retained in <code>register_retained_tokens</code>:</strong> Keeps
-  <code>EventBinding::SacrificedBy</code>, <code>Field("mode")</code>, <code>/Modification::ModeChosen</code>, and ~60
-  closing keys for unit variants so older checkpoints remain readable without a retirement migration.</li>
-  <li><strong>Invariants to preserve:</strong>
-    <ul>
-      <li>Populate optional or <code>#[serde(skip_serializing_if = ...)]</code> fields in witnesses with non-skipped
-      values whenever a runtime projection can emit them (a skipped default satisfies the compiler without registering
-      the field).</li>
-      <li>Never serialize raw storage <code>ObjectId</code>s into runtime program tokens; project them via
-      <code>out.object_id</code> / <code>out.object_ids</code> and clear them before writing the struct, as
-      <code>Decision::Payment</code> and <code>EventBinding::{Countered, ExileLinked}</code> now do.</li>
-      <li>Do not remove keys from <code>register_retained_tokens</code> or <code>EXECUTION_TEXT</code> without
-      classifying checkpoint retirements in <code>managym/src/cards/token_renames.rs</code>.</li>
-    </ul>
-  </li>
-  <li><strong>Security &amp; privacy:</strong> No auth, credentials, secrets, telemetry, outbound network, or deployment
-  paths changed. Viewer privacy improves on <code>Decision::Payment</code> by keeping raw storage IDs out of policy
-  tokens. <code>lf security-review</code> is not needed.</li>
+  <li><strong>Intentional change:</strong> The v11 token stream and non-card canonical state hash change only for a
+  double-faced permanent under an overriding copy effect. Uncopied transforming permanents and CR 707.8a transforming
+  token copies keep <code>back_face: Some(faces.back.1.name)</code> on their front face.</li>
+  <li><strong>Coordination boundary:</strong> <code>managym/src/agent/record_vocabulary.rs</code> and
+  <code>tests/model/test_effect_vocabulary.py</code> were deliberately left untouched so PR #764 merges cleanly beside
+  MTG-736 (#763).</li>
+  <li><strong>Security and privacy:</strong> No auth, credentials, telemetry, untrusted input, or viewer-privacy changes
+  (<code>transforming_faces</code> already returns <code>None</code> for face-down objects). <code>lf security-review</code>
+  is not needed.</li>
 </ul>
 
-<h2>5. Findings</h2>
+<h2>5. Findings left outside this PR</h2>
 
-<p>Everything left outside this PR was reviewed across concept reviews 1–3 and QA. None clears the bar for filing a
-follow-up Task; all five are dropped below.</p>
-
-<lf-component name="decision" id="f1" title="1. Five runtime-only Effect names stay as typed strings in register_runtime_tokens" recommendation="Drop">
-<p><code>RestoreController</code>, <code>SelectTargetRequirement</code>, <code>HaveAbilitiesOf</code>,
-<code>ExileNamed</code>, and <code>GrantPlay</code> (plus fields <code>"definition"</code>, <code>"index"</code>,
-<code>"name"</code>) are still typed strings in <code>managym/src/agent/record_vocabulary.rs</code> instead of five
-<code>register_rules(out, &amp;Effect::…)</code> values.</p>
-<p><strong>Why Drop:</strong> The cards crate's <code>every_effect_variant_reaches_the_learning_tokens</code> already
-guards every <code>Effect</code> variant exhaustively and reports missing keys with their serialization path.
-Constructing five <code>Effect</code> values in the engine crate would duplicate the cards crate's examples
-(<code>GrantPlay</code> alone has seven fields). Revisit only if the list grows substantially or <code>Effect</code>
-witnesses move into the engine crate.</p>
+<lf-component name="decision" id="f1" title="1. Serialize runtime back_face from faces.back.0 instead of by name (filed locally as abfe44)" recommendation="File Task">
+<p><code>CopiableValues.definition.back_face</code> is derived from <code>faces</code> and
+<code>copy_overrides_faces</code> already present in <code>CopiableValues</code>, and <code>TokenWriter</code> immediately
+looks that name string back up via <code>pack.definition_id(name)</code> to recover the <code>CardDefId</code> that
+<code>faces.back.0</code> already holds. Serializing from <code>faces.back.0</code> removes the name round-trip,
+eliminates the latent hazard if two back faces ever share a printed name, and lets <code>catalog_copiable_row</code>
+match a Mimic copying another front-face-up DFC (such as Cecil, Dark Knight) instead of dumping an inline definition.</p>
+<p><strong>Why outside PR #764:</strong> It moves the token stream and non-card state digests for transforming tokens,
+requiring an Engine Budget baseline adoption and pinned-pilot verification. Filed locally in the <code>engine</code>
+wave as <code data-no-check>abfe44</code> (pending <code>lf task sync abfe44</code>); fold into or coordinate with a
+change that already moves those digests if convenient.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. No marker trait forcing new Projection::field types into record_vocabulary.rs" recommendation="Drop">
-<p><code>witnesses!</code> catches new variants/fields on types already registered, but discovering that a brand-new
-Rust type began being passed to <code>Projection::field</code> remains an audit backed by debug
-<code>TokenWriter::into_rules_tokens</code> panics and card tests rather than a compile-time marker trait.</p>
-<p><strong>Why Drop:</strong> A marker trait would touch every serialized rules type and nested field type for little
-benefit over the debug <code>into_rules_tokens</code> backstop, which fires immediately in any debug card or QA test
-that reaches the new projection.</p>
+<lf-component name="decision" id="f2" title="2. Token copy of an overriding double-faced copy (CR 707.8a vs 707.2) (filed locally as 6a28f7)" recommendation="File Task">
+<p>In <code>managym/state/src/game_object.rs</code> (<code>Object::from_copiable_values</code>, lines 823–847),
+creating a token copy of Mirrorhall Mimic while it is copying Stitched Assistant retains the Mimic's physical
+<code>faces</code> and sets <code>backing = Some(faces.front)</code> alongside <code>copy_overrides_faces</code>.
+Whether CR 707.8a and CR 707.2 instead require a plain single-faced Stitched Assistant token (with no Mimic/Ghastly
+Mimicry faces behind it) is a separate rules outcome; PR #764 only asserts that the current shape encodes without
+crashing.</p>
+<p><strong>Why outside PR #764:</strong> Rules behavior change outside this serialization hotfix. Filed locally in the
+<code>engine</code> wave as <code data-no-check>6a28f7</code> (pending <code>lf task sync 6a28f7</code>).</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Unknown program tokens remain fatal in release instead of mapping to an unknown row" recommendation="Drop">
-<p>In release training runs, an unregistered token still raises <code>ValueError</code> at policy admission instead of
-falling back to a reserved unknown embedding row and counting the miss.</p>
-<p><strong>Why Drop:</strong> Silent fallback masks rules/vocabulary drift during expensive runs. With compile-time
-witnesses plus debug admission checks in place, failing fast stays the safer contract.</p>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="4. Historical unused keys in register_retained_tokens (~60 closing keys and retired names)" recommendation="Drop">
-<p><code>register_retained_tokens</code> preserves <code>EventBinding::SacrificedBy</code>, <code>Field("mode")</code>,
-<code>/Modification::ModeChosen</code>, and ~60 unit-variant closing keys that nothing emits anymore.</p>
-<p><strong>Why Drop:</strong> Explicitly out of scope for MTG-736; removing them requires
-<code>token_renames.rs</code> retirement entries and checkpoint compatibility review, with negligible memory cost
-today.</p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="5. Skipped-value witness fields and hex-only missing-token diagnostics" recommendation="Drop">
-<p>A struct/enum witness can still satisfy the compiler using a <code>skip_serializing_if</code> default (registering
-nothing for that field), and <code>missing_program_tokens</code> reports missing keys as hex pairs without reversing
-them to names.</p>
-<p><strong>Why Drop:</strong> All current witnesses populate non-skipped values where the engine can emit them, and
-debug <code>into_rules_tokens</code> catches any omission before shipping. Reversing hex keys is unnecessary now that
-compile-time checks arrive first.</p>
+<lf-component name="decision" id="f3" title="3. Catalog-invariant test (BackFace/Token/Emblem/MeldResult subset of printed DefinitionRefs)" recommendation="Drop">
+<p>Dropped during plan-stage concept review and headless realign. It was not in the brief, would not have caught
+MTG-746 (which emitted a front-face <code>DefinitionKind::Card</code> name), breaks when a token is registered before
+the card that creates it, and overlaps with MTG-736 (#763)'s exhaustive vocabulary checks. Kept dropped.</p>
 </lf-component>
 
 <h2>6. Questions</h2>
 
-<div data-choice="q1" data-label="1. Witness-derived runtime registration vs. typed string lists">
-<p>1. Keep witness-derived registration (<code>witnesses!</code> serializing real constructors through
-<code>rules_token_names</code>)?</p>
-<button data-value="1a">1a. Keep witness-derived registration as built (recommended) — one source of truth; fresh models add a handful of incidental rows while stored checkpoints bind unchanged</button>
-<button data-value="1b">1b. Switch back to typed string lists plus a <code>#[cfg(test)]</code> exhaustive match — keeps <code>runtime_tokens()</code> minimal at the cost of maintaining names twice</button>
+<div data-choice="q1" data-label="1. Back face serialized by id (Task abfe44)">
+  <p><strong>1. Back face serialized by <code>faces.back.0</code> instead of name:</strong></p>
+  <button data-value="1a">1a — Keep Task abfe44 and sync to Linear (removes name lookup and lets DFC-copying-DFC hit catalog_copiable_row; costs one future digest/baseline update)</button>
+  <button data-value="1b">1b — Drop Task abfe44 (keep name-based lookup; zero future digest churn unless two back faces ever share a name)</button>
 </div>
 
-<div data-choice="q2" data-label="2. Viewer-safe payment joins for TapPower.selected and RemoveCounters.choosing_from">
-<p>2. Keep projecting mid-payment object selections as viewer joins and clearing those fields in
-<code>progress.owed</code>?</p>
-<button data-value="2a">2a. Keep viewer joins and cleared fields as built (recommended) — keeps raw storage <code>ObjectId</code>s out of policy tokens, matching announced payment projection</button>
-<button data-value="2b">2b. Serialize <code>progress.owed</code> verbatim and witness empty fields — simpler projection, but exposes raw storage IDs when <code>choosing_from</code> or <code>selected</code> is populated</button>
+<div data-choice="q2" data-label="2. Token copy of an overriding double-faced copy (Task 6a28f7)">
+  <p><strong>2. Token copy of Mirrorhall Mimic-as-Stitched-Assistant (CR 707.8a vs 707.2):</strong></p>
+  <button data-value="2a">2a — Keep Task 6a28f7 and sync to Linear (audit CR 707.8a/707.2 so token copies of overriding DFC copies drop the Mimic's uncopied physical faces if rules require)</button>
+  <button data-value="2b">2b — Close Task 6a28f7 (accept retaining the Mimic's faces behind copy_overrides_faces on such tokens)</button>
 </div>
 
-<div data-choice="q3" data-label="3. Five runtime-only Effect names as typed strings">
-<p>3. Leave the five runtime-only <code>Effect</code> variants and three fields as typed strings in
-<code>register_runtime_tokens</code>?</p>
-<button data-value="3a">3a. Leave them as strings (recommended) — cards crate's exhaustive <code>Effect</code> observability test already guards them with serialization paths</button>
-<button data-value="3b">3b. Replace them with five <code>register_rules(out, &amp;Effect::…)</code> values in the engine crate</button>
-</div>
-
-<div data-choice="q4" data-label="4. Register all seven resolving CostComponent variants now">
-<p>4. Keep all seven newly added resolving <code>CostComponent</code> variants plus <code>Field("exiled")</code>
-registered upfront?</p>
-<button data-value="4a">4a. Keep all seven registered (recommended) — covers everything <code>CostComponent::resolving</code> can emit before future cards use them in <code>MayPay</code>/<code>Ward</code>/<code>EntryUnless::Pay</code></button>
-<button data-value="4b">4b. Register only variants currently reachable on printed cards and add the rest to <code>omit</code></button>
+<div data-choice="q3" data-label="3. Catalog-invariant test for BackFace/Token/Emblem/MeldResult">
+  <p><strong>3. Catalog-invariant test dropped in plan review:</strong></p>
+  <button data-value="3a">3a — Keep dropped (current default; relies on debug TokenWriter guards and MTG-736, avoids breaking token-first card authoring)</button>
+  <button data-value="3b">3b — Restore in a follow-up PR (adds an upfront test failure if a card batch registers an unreferenced token/emblem/back face)</button>
 </div>
