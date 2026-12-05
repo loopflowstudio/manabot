@@ -2396,7 +2396,6 @@ impl Game {
     /// changing in the same event neither adds nor removes one (CR 603.2d,
     /// 603.10a).
     fn snapshot_lookback_sources(&self, kinds: EventKinds) -> Vec<TriggerSourceSnapshot> {
-        let _scan = self.board_scan();
         let mut sources = self.indexed_sources(kinds);
         for source in &mut sources {
             source.additional_triggers = Some(self.additional_trigger_times(source));
