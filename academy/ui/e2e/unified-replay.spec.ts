@@ -36,9 +36,9 @@ test('verified evaluation import reads the same timeline without producing a pol
   test.setTimeout(180_000);
   // Terminal playback needs a completed recording, not a randomly sized
   // native game produced through hundreds of browser requests. The fixture
-  // plays and replay-verifies one evaluation game in three child processes:
-  // about 2 s on an idle laptop, but process starts stretch under suite load,
-  // so the request waits for that work rather than the 20 s action timeout.
+  // plays and replay-verifies one evaluation game through the vector runner:
+  // a few seconds on an idle laptop, but it stretches under suite load, so
+  // the request waits for that work rather than the 20 s action timeout.
   const sourceResponse = await page.request.get('/api/__fixtures/recorded-evaluation', {timeout: 60_000});
   expect(sourceResponse.ok()).toBe(true);
   const source = await sourceResponse.text();

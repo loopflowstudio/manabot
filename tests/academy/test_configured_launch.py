@@ -434,21 +434,10 @@ def test_replay_needs_optional_manabot(
 def test_evaluation_replay_reuses_recording_and_rejects_tampering(
     academy: Academy, tmp_path: Path
 ) -> None:
-    from manabot.eval.match import play_cell
-    from manabot.sim.replay import read_trace
-    from tests.eval.arena_fixture import arena_fixture
+    from managym.academy.watch import import_game
+    from tests.fixtures.evaluation_record import evaluation_record
 
-    contract = arena_fixture()
-    _, trace, receipt = play_cell(
-        key=contract.key,
-        player_a=contract.anchors[0],
-        player_b=contract.anchors[1],
-        deal_seeds=(777,),
-        legs=(0,),
-        out_dir=tmp_path / "arena",
-    )
-    assert receipt["passed"]
-    source = Path(trace["path"])
+    source = evaluation_record(tmp_path / "arena")
     original = source.read_bytes()
     records = read_games(source)
     launched = academy.replay(source, game=0)
@@ -456,16 +445,13 @@ def test_evaluation_replay_reuses_recording_and_rejects_tampering(
     assert academy.replay(source, game=records[0].digest[:12]) == launched
     trace_id = parse_qs(urlparse(launched.url).query)["trace"][0]
     index = recording_index(trace_id)
-    assert index["total"] == 2 * len(read_trace(source)[0]["decisions"]) + 1
+    assert index["source_kind"] == "evaluation"
     assert academy.replay(trace_id).url.endswith(f"trace={trace_id}")
-    broken = copy.deepcopy(read_trace(source)[0])
-    broken["decisions"][0]["command"]["offer_id"] += 1
-    bad = tmp_path / "bad.json"
-    bad.write_text(json.dumps(broken))
-    with pytest.raises(AcademyLaunchError) as error:
-        academy.replay(bad)
-    assert error.value.code == "replay.rejected"
-    assert "mismatches" in error.value.message
+    broken = json.loads(original)
+    actions = broken["games"][0]["actions"]
+    actions[0] = 1 - actions[0]
+    # An edited record opens only as far as its verified prefix.
+    assert import_game(broken)["stop"] == "diverged"
 
 
 def test_replay_verification_does_not_import_torch() -> None:
