@@ -1,215 +1,75 @@
-# MTG-605: Measure which card abilities resolve in bounded rules fuzzing
+# Keep trigger doublers active for simultaneous battlefield departures (MTG-766)
 
-Task sentence: "reports, per card in the catalog, which abilities ever resolve
-(and which never do), plus every engine panic, hang or invariant break it hits,
-each with a replayable seed." File non-trivial bugs the full-catalog sweep
-surfaces as Tasks in `engine`; fix cheap localized ones here.
+- **Base revision:** `5feea24c6922e0bf08f42810657687bc0fe1b7c0` (#778 / MTG-758)
+- **Wave:** `coverage` (Verification slot — witnessed divergence from #778)
+- **Rules authority:** CR 603.2d (additional trigger occurrences), CR 603.6c (leaves-the-battlefield triggers), CR 603.10a (look-back in time for leaves-the-battlefield and leaves-a-graveyard triggers)
 
-The catalog sweeps and verification are recorded in [the baseline](coverage-baseline.md).
-The concept review (`.lf/scratch/concept-review.page.html`) found the first
-plan built about twice what the Task asks: a second fuzzer and receipt, a
-seven-way outcome taxonomy, a minimizer, two hang detectors, two position
-tiers, two policy modes and a hand-picked cohort. This plan is the smaller one
-it recommends.
+## Outcome & demo
 
-## User-visible outcome
+When a permanent with `StaticAbility::TriggersAdditionalTime` (*Wizard's Staff*, *Katara, the Fearless*, *Bifur, Melodic Rider*, or any future trigger doubler) leaves the battlefield in the same simultaneous event batch as a permanent whose leaves-the-battlefield, death, sacrifice, or graveyard-departure trigger fires, the doubler still applies as it existed immediately before the event (CR 603.10a, 603.2d). Symmetrically, a doubler entering in the same batch does not double a departure trigger, and a doubler whose abilities were lost or whose condition failed immediately before the batch does not double it either.
 
-```sh
-cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
-  coverage --sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000 \
-  --report target/semantic-conformance/ability-coverage.json \
-  --failure-dir target/semantic-conformance/coverage-failures
+**Acceptance check (headless demo):**
+
+```bash
+CARGO_BUILD_JOBS=2 cargo test --manifest-path managym/Cargo.toml --package managym-cards --test hob wizards_staff_doubles_dies_damage
 ```
 
-Debug build, so engine `debug_assert!`s are live. Prints a short summary and
-writes a deterministic JSON report (`elapsed_ms` aside):
+Both `hob::wizards_staff_doubles_dies_damage_after_a_sacrifice` (existing control) and `hob::wizards_staff_doubles_dies_damage_when_destroyed_with_its_wearer` (currently `#[ignore = "MTG-766: ..."]`, failing with `[4]` vs `[4, 4]`) pass with `#[ignore]` removed.
 
-- Every non-fixture catalog card in scope (`--sets all|<csv>` or
-  `--cards <csv>`), with each printed ability keyed
-  `(definition, face, kind, printed_index)` and its counts. The report derives
-  a status: `resolved` (resolved > 0), `stacked_never_resolved`
-  (stacked > 0), `never_reached`. Replacement and prevention effects read
-  `applied` or `never_applied`. Ordinary statics and keywords are listed.
-  Each card and its back face use that card’s key-seeded case, regardless of
-  scope. The report includes totals by kind and status.
-- A ranking of `never_reached` and `stacked_never_resolved` by ability kind,
-  with sample cards, so generator work and engine suspects are separated.
-- Every distinct failure (panic, timeout, invariant break, `AgentError`), one
-  receipt per distinct error string (shortest tape kept), replayable with
-  `semantic_conformance replay <receipt.json>`.
+## Root cause (verified)
 
-Unknown set or card fails before any game. Exits non-zero if any failure was
-recorded, after writing the report and receipts. On timeout, coverage saves
-a partial report with the completed cases, the card key in `stopped_at` and
-the remaining front-face keys in `not_run`.
+1. `Game::commit_event_batch` (`managym/src/flow/proposed_event.rs:1490-1521`) captures pre-batch look-back trigger sources via `snapshot_trigger_sources()` (for battlefield departures) and `graveyard_departure_sources()` (for graveyard departures) before committing any move in the batch.
+2. After all moves commit, `process_event_batch(&sources, &graveyard_sources)` -> `drain_pending_events` (`managym/src/flow/triggers.rs:909-973`) matches `CardMoved { from: Some(ZoneType::Battlefield), .. }`, `PermanentSacrificed`, `DeathBatch`, and `CardsLeftGraveyard` against those pre-batch `TriggerSourceSnapshot` slices.
+3. Inside `firing_triggers` (`triggers.rs:1160-1161`), `self.additional_trigger_times(source)` (`triggers.rs:1808-1849`) iterates `self.for_each_functioning_static(None, ...)` against the **post-batch** `LayerBoard` and `self.state.permanents`. Any doubler that departed in the batch is already gone, any `AdditionalTriggers.condition` is evaluated post-batch, any pre-batch ability loss on a surviving doubler may have ended, and any doubler that entered in the same batch is already live.
+4. All gameplay battlefield departures (effects, SBAs including simultaneous lethal combat damage and legend rule, and payment sacrifices/exiles) commit through `commit_event_batch`.
 
-## Shared mechanisms
+## Source of truth & affected surfaces
 
-- **Coverage sink.** `Option<Box<AbilityCoverageSink>>` on `Game`, outside
-  `GameState`, `None` by default and on clone, never hashed — mirrors
-  statistics/presentation sinks. Keeps `MATCH_STATE_HASH` and the 14 frozen
-  `conformance/semantic-kernel-w17-v6/` cases untouched. `size_of::<Game>()`
-  ceiling 5248 must hold.
-- **Two counts per ability key**: `stacked` where an object goes on the stack,
-  `resolved` beside the four existing `capture_resolution` calls
-  (`flow/decision.rs:2040,2045,2047`, `flow/resolution.rs:2729`). Mana
-  abilities count both at once (`flow/mana.rs`). Replacement/prevention gets
-  one `applied` count at `apply_replacement` (`flow/proposed_event.rs`). No
-  fizzle, CR 603.4, counter or decline hooks: a declined "may" has resolved
-  (CR 608.2d); countered/fizzled/intervening-if all read as stacked, not
-  resolved.
-- **Granted abilities** count against the grantor's static ability that
-  printed the grant (via `granted_by`); printed-in-place abilities count
-  against their own `(definition, face, kind, index)`.
-- **One case loop, one receipt.** `fuzz` and `coverage` share one case
-  function: build a start, play seeded legal actions, run harness invariants
-  after each step, catch panics, write a receipt. `fuzz` adds the reference
-  executor (unchanged flags and behaviour); `coverage` turns the sink on and
-  aggregates. `FailureReceipt` gains `start: Start { decks, edits:
-  Vec<GameStateEdit> }` in place of `orientation` (schema bump; `Orientation`
-  becomes a named start with no edits). `ReplayCase` (frozen) is untouched.
-- **Starts** use only the player's own legal deck plus `GameStateEdit`s.
-  `GameStateEdit` (`flow/state_edit.rs:69`) gains hand and graveyard
-  destinations; nothing else gets a private placement vocabulary. Receipts say
-  whether their start had edits, so triage can tell reachable positions from
-  injected ones.
-- **Timeouts**: keep each chosen action before stepping. A watchdog at
-  `--case-timeout-ms` (default 30000, process CPU on Unix, wall elsewhere)
-  writes the receipt and exits non-zero.
-  Coverage also writes its partial report. No `Game::tick()` iteration cap.
-- **Invariants** (`conformance/invariants.rs`): only checks the engine lacks —
-  zone/stack bijections and `Observation::for_player` for both seats. A check
-  that proves generally useful moves into the engine as a `debug_assert!`.
-- **Positive controls** wrap the step function in the harness; no fault hook
-  in the engine.
+**Canonical authority:** `Game::additional_trigger_times(&self, source: &TriggerSourceSnapshot) -> usize` in `managym/src/flow/triggers.rs`, backed by `StaticKinds::trigger_doubler` on `LayerBoard` (`managym/src/flow/statics.rs`) and a crate-private precomputed count `#[serde(skip)] additional_triggers: Option<usize>` on `TriggerSourceSnapshot`.
+
+**Design:**
+- **`managym/src/flow/statics.rs` (`StaticKinds`):** Add `pub(super) trigger_doubler: bool` and set it in `StaticKinds::note` when matching `StaticAbility::TriggersAdditionalTime(_)`. `StaticKinds::note` already runs for both functioning battlefield statics and functioning command-zone statics during `LayerBoard` evaluation, matching `for_each_functioning_static` exactly.
+- **`managym/src/flow/triggers.rs` (`TriggerSourceSnapshot`, `snapshot_lookback_sources`, `additional_trigger_times`):**
+  - Add `#[serde(skip)] additional_triggers: Option<usize>` to `TriggerSourceSnapshot` (preserving exact v16 JSON bytes checked by `trigger_source_snapshot_keeps_v16_bytes_after_departure`).
+  - Extract `snapshot_lookback_sources(&self, kinds: EventKinds) -> Vec<TriggerSourceSnapshot>` used by both `snapshot_trigger_sources()` and `graveyard_departure_sources()`. Hold one `self.board_scan()`, read `has_doubler = self.layer_board().static_kinds.trigger_doubler`, and set `snapshot.additional_triggers = Some(if has_doubler { self.additional_trigger_times(&snapshot) } else { 0 })` while the pre-batch board (permanents, attachments, combat state, layered views, `Asker::Source`, and `condition_holds` inputs) is intact.
+  - Keep `indexed_sources`, `trigger_ability_sources`, and `From<ObjectLki>` initializing `additional_triggers: None`, so post-batch events (ETB, damage, counters, spells, `sync_enduring_story()` grants for ETB triggers, and live-source unit tests) continue evaluating against the live board. Fixtures that move a permanent with `move_object` outside a batch get no doubling for the departed source; a fixture that needs it takes its sources from `snapshot_trigger_sources()` first.
+  - In `additional_trigger_times`:
+    1. If `let Some(extra) = source.additional_triggers`, return `extra` directly.
+    2. If `!self.layer_board().static_kinds.trigger_doubler`, return `0` in O(1) without walking `static_sources`.
+    3. Otherwise run the existing `for_each_functioning_static` loop unchanged.
+- **Absent / error states:** `additional_triggers: None` means "this snapshot was taken from the current board, so the board answers"; say so in the field's doc comment, and rewrite the `additional_trigger_times` doc comment, which still describes the Equipment reconstruction. `additional_triggers: Some(0)` means "evaluated pre-batch; zero doublers applied" (never falls back to post-batch statics). Command-zone emblem sources have no `PermanentId` and evaluate to `0` under both paths. `OnceEachTurn` caps `copies` at `Some(1)` before `additional_trigger_times` is queried.
+- **Unaffected surfaces (verified):**
+  - No `GameState`, `ObjectLki`, `CardDefinition`, `ContentPack`, `Observation`, v11/Scene policy input, `protocol/*.schema.json`, or public Python API changes.
+  - No `bench_steps` or `bench_search` decks use *Wizard's Staff*, *Katara, the Fearless*, or *Bifur, Melodic Rider*, so Engine Budget digests are unchanged.
+
+## Boundaries & security
+
+- **Performance / Engine Budget:** `StaticKinds` grows from 6 to 7 `bool`s (zero growth to `GameState`, `Permanent`, `Object`, `Game`, or `DerivedCache` `size_of` assertions). On boards with no trigger doubler (the common case in `bench_steps` and `bench_search`), `snapshot_lookback_sources` does zero doubler scans and `additional_trigger_times` returns `0` in O(1), avoiding the existing `for_each_functioning_static` scan on every trigger. On boards with a doubler, `snapshot_lookback_sources` holds one `BoardScan` so debug builds validate `LayerBoard` once per batch instead of once per source.
+- **Security:** Pure deterministic rules logic inside `managym/src/flow/`. No auth, secrets, network, or untrusted input boundary changes; `lf security-review` is not needed.
+
+## What goes
+
+- Remove `#[ignore = "MTG-766: Trigger doubling misses equipment destroyed with its wearer"]` from `managym/cards/tests/cards/hob.rs:8683`.
+- Delete `attached_permanent_or_departed` (`managym/src/flow/statics.rs`); `StaticScope::Attached` in `matches_static_scope` reads `attached_permanent`. It reconstructed the pre-event attachment from the post-event board for the one case where the Equipment survives its host; the frozen count answers that case and the simultaneous one, and no gameplay departure reaches the live path (root cause 4).
+- Delete the `.or_else(|| source.lki.as_ref().map(|lki| lki.permanent))` fallback in `additional_trigger_times`: a source with `additional_triggers: None` that is not a current permanent returns `0`. Re-source `retained_departure_predicate_uses_departing_copy_after_reentry` (`managym/src/flow/target_authority_tests.rs`) from `snapshot_trigger_sources()` taken before the move, asserting the frozen count survives the departure and the re-entry as another copy.
+- **Exclusions:** Do not introduce event-filtered trigger doublers (e.g., *Teysa Karlov* / *Gandalf the White*) or alter `AdditionalTriggers` schema, delayed-trigger doubling, or card definitions.
 
 ## Passes
 
-**Pass 1 complete** in `f97a2a7309` and `bbf0302259`. The first sweep found 1,109 unreached rows and six stacked-only rows. Triggered, activated and spell programs account for 1,049 of the unreached rows. See [the baseline](coverage-baseline.md) for scope, limits and checks.
+### Pass 1: built (`03804bf7f5`, `bfd7662683`, condition test in the following commit)
 
-**Pass 2 complete** in `ec1172c34c`. Seeded creature, graveyard and spell targets and doubled the starting basics. [Four-set coverage](coverage-baseline.md#four-set-comparison) rose from 92 to 121 resolved rows.
-
-**Pass 3 complete** in `2e01418034`. Shared layer reads clear the Krenko timeout. The [full sweep](coverage-baseline.md#completed-full-catalog-sweep) completed 1,843 cases with zero failures and 1,444 of 2,305 resolution-rated abilities resolved.
-
-**Pass 4 complete** in `1b6ab3923a` and `937b673cc9`. CI runs `coverage --sets jou`, logs its resolution rate and uploads the report and receipts. [Regression checks and release digests](coverage-baseline.md#pass-4-ci-gate-and-regression-checks) passed.
-
-**Pass 5 complete** in `d268f4901a`. The key-seeded [measurement](coverage-baseline.md#pass-5-key-seeded-measurement) returned 1,842 cases and resolved 1,421 of 2,327 rated abilities. Krenko timed out at the 30-second boundary and reproduced the case-level slowdown. The clean all-catalog criterion remains open in [MTG-765](loopflow://manabot/task/MTG-765).
-
-**Pass 6 complete** in `cb4ca534a7` and `38b64238d4`. Step budget is process CPU on unix; replay of a timeout receipt says `reproduced` or `no longer times out`; stopped reports carry `not_run`; every count must land on a printed row (caught rules-supplied replacements on first use). [Full-catalog union](coverage-baseline.md#pass-6-full-catalog-seed-24301-128-commands-30-s-cpu-step-budget): 1,842 cases, 1,421 of 2,327 rated resolved (61.07%, identical to Pass 5), 903 never_reached, 3 stacked_never_resolved; Krenko's CPU timeout (replays `reproduced timeout at step 123 (30031.39 ms CPU)`) is the only failure, restated with numbers in [MTG-765](loopflow://manabot/task/MTG-765).
-
-**Pass 7 complete** in `3804400871`. Report schema 2 names the per-kind rankings `never_reached_by_kind` and `stacked_never_resolved_by_kind`; a stopped coverage run prints the `coverage:` line (`CoverageSummary` implements `Display`, shared with the CLI) before the failure. Watchdog subprocess test asserts the line; the integration helper asserts the new keys. `coverage --sets jou`: 4/6 rated resolved, 0 failures. `verify_plan.py run --base HEAD` passed in 596 s.
+Engine snapshot, witness un-ignored, `attached_permanent_or_departed` and the LKI fallback deleted. Directed tests use injected doublers rather than Katara/Bifur: departing doubler, two departing doublers + `OnceEachTurn`, suppressor leaving with a surviving doubler, doubler condition read pre-batch, doubler returning from the graveyard (doubles entries, not graveyard departures). Each new rules test fails on the pre-fix engine. The re-sourced re-entry test now expects 2: the departing copy is itself a doubler and counts (CR 603.10a). Verifier `--base 6db5d769ec` passed in 206.9 s. Not separately tested: simultaneous lethal combat damage (same `commit_event_batch` path as the wipe) and a graveyard departure sharing a batch with a battlefield-departing doubler (no single-event fixture at hand).
 
 ## Review targets
 
-Pass 7 met every target (checked in realign against `3804400871`):
-the report has no top-level `never_reached`/`stacked_never_resolved`, schema
-version is 2 and the README names `*_by_kind`; a stopped run prints the
-`coverage:` line and `coverage_timeout` asserts it; the Pass 6 union reads
-1,421/2,327, 903, 3 here and in the baseline; `verify_plan.py run --base HEAD`
-passed, so earlier targets hold. No consumer in CI or docs reads the old keys.
-Remaining work is ship-review: settle choices 1–18 below and the deferred
-findings; MTG-765 (Krenko CPU timeout) stays open per choice 18.
+None open. The built review at `d7c985e3c0` found both plan-stage targets met: `attached_permanent_or_departed` is gone with both `hob::wizards_staff_doubles_dies_damage_*` witnesses passing, and `additional_trigger_times` has no last-known-information fallback.
 
-## Choices made headless (for ship-review)
+## Shared mechanisms
 
-Each takes the concept review's recommendation; alternative in brackets.
-
-1. Two counts plus `applied` [full seven-outcome taxonomy — drives most of the
-   generator's size and no report reader acts on the split].
-2. Replacements counted at `apply_replacement` [list as not measured].
-3. Grants count against the grantor's printing static [count only
-   printed-in-place abilities].
-4. One reshaped `FailureReceipt`; older receipt files in CI artifacts stop
-   parsing [keep the old type, add a second]. Receipts are not frozen evidence.
-5. No minimizer; dedupe by error string, keep the shortest tape [delta
-   minimization — separate outcome if receipts prove hard to triage].
-6. Subcommand named `coverage` [`ability-fuzz`]. Settle before CI and docs
-   cite it.
-7. Timeout ends the run, after `coverage` writes its partial report
-   [continue the sweep — Rust cannot stop the stuck thread; child process per
-   case — isolation this use has not asked for].
-8. CI gate on failures only, no 75% floor or timing budgets set before
-   measuring.
-9. `--cards <csv>` takes comma-separated catalog keys (`<set>.<slug>`, e.g.
-   `tla.water_tribe_rallier,lea.lightning_bolt`) [repeatable `--card <name>`
-   accepting printed card names — needed if printed names are wanted because
-   many card names contain commas, e.g. `Minsc, Beloved Ranger`].
-
-10. (Pass 5, concept-review Q1) Reseed coverage by card key and rerun the
-    sweep now, before the 62.65% figure is cited [keep index seeding and
-    document scope dependence].
-11. (Q2) `GameStateEdit::MoveCard` stays native-only; no `__init__.pyi`
-    change [publish `GameStateEdit.move_card`; or fold battlefield into one
-    `MoveCard` verb, which changes the edit journal wire format].
-12. (Q3) Granting statics are rated, lowering the headline rate once
-    [keep grants out of the rate].
-13. (Q4) `fuzz` keeps the watchdog at the shared 30 s default [no watchdog
-    in `fuzz`, as before this branch].
-14. (Pass 6, Q1) Step budget is process CPU time on unix, with a direct
-    `libc` dependency [keep the wall clock, relax only replay, document
-    "quiet host" — leaves target 7 and MTG-765 hostage to machine load].
-    Accepted gap: a thread blocked without CPU never fires. The engine step
-    has no locks or I/O, and CI's job timeout backstops it.
-15. (Q2) MTG-765 waits on the Krenko rerun and closes if the case completes
-    [profile large boards regardless].
-16. (Q3) Printed-slot provenance on effective activated abilities and
-    statics stays deferred [file an `engine` Task; touches hot layer types
-    and needs an Engine Budget run].
-
-17. (Pass 7, Q1) Rename the per-kind rankings to `*_by_kind` and print the
-    summary on a stopped run [delete both rankings, since `totals` and
-    `cards` hold the data — passed over because the stacked-only cards are
-    the engine suspects this Task surfaces; or leave the report and fix only
-    the record].
-18. (Pass 7, Q2) The branch ships with MTG-765 open: the Task asks for
-    failures with replayable seeds, Krenko is one, and CI's `--sets jou`
-    gate is unaffected [hold the branch until MTG-765 lands and one
-    `--sets all` run completes].
-
-## Docs drafted (pre-implementation)
-
-- `managym/README.md` (`### Ability coverage fuzzing`)
-- `conformance/README.md`
-- `docs/development.md` (CI table and conformance paragraph)
-
-## Exclusions
-
-No second rules oracle; no Python, `managym/__init__.pyi` or Academy UI
-changes (the additive `GameStateEdit` variants are the one shared surface —
-check Academy's edit schema accepts them); no change to frozen conformance
-digests or `MATCH_STATE_HASH_VERSION`; no long-running fuzz daemon. Training
-statistics (`capture_resolution` → `Statistics::resolution`, per physical
-copy) stay separate. Offline, no security surface.
+**Look-back trigger doubling (CR 603.2d with 603.10a).** The extra-occurrence count of a leaves-the-battlefield, dies, sacrifice or leaves-a-graveyard trigger is taken from the pre-batch board when its source is snapshotted, never from the board after the batch. Ruling (*Drivnod, Carnage Dominus*, 2023-02-04): a creature dying at the same time as the doubler, the doubler itself included, still triggers an additional time. XMage asserts it in `WizardsStaffTest.testSimultateousDeathTrigger` (ledger row 224, the witness). Forge's `StaticAbilityPanharmonicon.countPanharmonicon` scans `LastStateBattlefield` when the trigger `looksBackInTime()` (read on `master`, not the census pin); it keeps the pre-event board and evaluates late, where managym evaluates early and keeps the number. Phase latches the doublers with the look-back watchers (`doublers: Arc<Vec<LatchedTriggerDoubler>>` on the event payload in `crates/engine/src/types/events.rs`, "immediately before the instruction") and counts at firing, like Forge. Directed test: `hob::wizards_staff_doubles_dies_damage_when_destroyed_with_its_wearer`.
 
 ## Deferred findings
 
-- **Drop** — Tier 2 set-pool turn-1 starts: `Orientation` already is that.
-- **Drop** — `SeekDeclineAndCounter` policy and counterspell choreography:
-  existed only to hit taxonomy outcomes.
-- **File Task if wanted** — tracked per-set never-resolved list for the
-  card-coverage operator (report lands in `target/` here).
-- **File Task if wanted** — in-tool `--seeds` union so `never_reached` is not
-  one 128-command game's verdict (a shell loop works once Pass 5 lands).
-- **Drop** — carry a printed index on every ability in `Characteristics`
-  (true fix for key recovery; touches hot layer types for a diagnostic).
-- **Drop** — `Start::build` opening-hand detection by `ChooseMode{0}`/`Decline`
-  fails loudly on a new opening decision; fine today.
-- **File Task if wanted** — tape-driven replay plus delta minimization, if
-  receipts prove hard to triage.
-- **File Task if wanted** — (Pass 5 review Q3) carry the printed slot on
-  effective activated abilities and statics. This would delete the five sink
-  side tables, the `coverage_static_source` layer-key decoder in `layers.rs`
-  and the three carried `printed_index` fields. It needs an Engine Budget
-  run.
-- **Drop** — `CoverageSummary` repeats six numbers from `totals`. This is
-  cosmetic.
-- **Drop** — `coverage_rating` ends in `_ => Listed`. A new static variant
-  stays listed until someone rates it. The `printed_static` `debug_assert`
-  covers replacements.
-- **Drop** — `--resume report.json` that runs `not_run` and merges one
-  report: MTG-765 removes the only known need.
-- **Drop** — tape-driven replay for every receipt (one mechanism): a failure
-  raised before an action is chosen has no tape entry; speculative.
-- **Drop** — `printed_trigger_key` recovers ward/vanishing slots by counting
-  from the end of `face.abilities`; the row check now fails loudly if it
-  drifts. Folds into the deferred printed-slot provenance Task.
+- The frozen value is one count per source. Event-filtered doublers (*Teysa Karlov*, *Drivnod*, *Gandalf the White*) need the matching doublers kept with their event filters and counted at firing. No catalog card needs it.
+- On a board with a doubler, every departure batch counts each look-back source against every functioning static whether or not a trigger fires. Engine Budget decks hold no doubler. Check only if a recipe deck plays *Katara, the Fearless*.
+- Simultaneous lethal combat damage, and a graveyard departure sharing a batch with a battlefield-departing doubler, have no test of their own; both share the tested `commit_event_batch` path.

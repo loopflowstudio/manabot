@@ -193,6 +193,16 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   base wheel unzipped to `.runs/base-site` with `PYTHONPATH` as the control:
   in MTG-486, 100 games took about 2 s per engine, with 625 self-exiles on base
   and 0 after the fix.
+- Trigger doublers and look-back triggers (CR 603.2d, 603.10a): with automatic
+  payment, reach the hero's main-phase priority, then use `scenario_force_battlefield` to put
+  Katara, the Fearless and Pretending Poxbearers on the battlefield (plus four
+  Plains), force Day of Judgment into hand, cast it and pass until the stack
+  is empty at the hero's priority. Count the hero's `is_token` permanents. Read the board
+  by `obs.agent.player_index`, because the viewer alternates. Expect 2 tokens, or 4
+  with two Poxbearers. Controls: Poxbearers alone (1), and Bolt on Poxbearers
+  while Katara survives (2), choosing the target whose `Action.focus` holds
+  the permanent's `id`. Semantic offer labels are a bare `ChooseTarget`. In MTG-766, debug
+  wheels took about 2 s per seeded random game.
 - To exercise inherited triggers, give the hero 14 `Swamp`, 10 of the
   inherited card's land, 12 Koh and 12 of the inherited card. Give the
   opponent 24 `Mountain` and 16 `Gray Ogre`. In MTG-614, 20,000 uniform-random
