@@ -84,11 +84,26 @@ Concept review 2 fixes: `make_creature_block` refuses a blocker already blocking
 
 Release verification passed on `0085664a28fd0b41dac6fcc0b685601eb9f2ce7c`. Keep `MATCH_STATE_HASH_VERSION = 42` for ship-review (review 2 choice 2a). Empty orphan lists keep their canonical bytes. The directed orphan test confirms that populated lists affect the state hash.
 
-### Pass 4: share the blocker's live attacker (concept review 3, finding 1, Fix here)
+### Pass 4: implemented in `04f0822768`
 
-Review 3 (`b22245cdc0`) found all five review-2 targets met and the concepts aligned. One fact is derived twice: "the attacker this creature blocks, if still there". `make_creature_block` (`managym/src/flow/combat_actions.rs:621-629`) scans `combat.attackers()` with `still_in_combat`; `Observation`'s `blocking` (`managym/src/agent/observation.rs:1899-1904`) scans `attacker_to_blockers` with `permanents[a].is_some()`. They agree only because phasing out deletes the row. Add `Game::attacker_blocked_by(blocker) -> Option<PermanentId>` beside `still_in_combat` and use it in both places. Behavior-identical: no hash, digest or trace change expected. Rerun the pass-1/2 nextest filter (`cr_509_blockers`, `simultaneous_token_and_card_entries_block`, `scene_shows_blockerless_attacker`, `decision_memory_records_blocking_after_the_attacker_leaves_combat`, `frozen_ur_vs_gw_5eed`), the Observation tests that read `blocking`, `cargo fmt --check` and the `test(frozen_)` conformance filter. Engine Budget digests are a PR CI check.
+`make_creature_block` and `Observation` share `Game::attacker_blocked_by`; the lookup uses `still_in_combat` to skip retained rows for departed attackers. This closes the remaining finding from review 3 (`b22245cdc0`).
 
 ## Verification
+
+Pass 4 started at `e4a70ca6ea41a895f674dab77478353c6054020a`.
+
+- Nextest passed all 33 focused checks in 17.077 s (246.74 s with the build),
+  including the CR 509 blocker tests, simultaneous entries, Scene, decision
+  memory, public fact blocker bindings, and the inventory plus all 14 frozen
+  traces. Frozen checkpoint hashes and trace digests matched at hash version 42.
+- `uv run --no-sync python scripts/verify_plan.py run --base e4a70ca6ea41a895f674dab77478353c6054020a`
+  passed 2,832 Rust tests and 275 Python tests in 1,025.573 s. That includes
+  `blocking_one_attacker_differs_from_blocking_another`, which checks the
+  encoded Observation's blocker link. The receipt is `.cache/verify-plan.json`.
+- With the verifier-built extension, `uv run --no-sync python -m pytest -o addopts= -q tests/academy/test_play_modes.py::test_projection_states_combat_assignments_only_while_they_hold`
+  passed in 7.45 s. `cargo fmt --manifest-path managym/Cargo.toml --all --check`
+  and `git diff --check origin/main...HEAD` passed. Engine Budget digest and
+  timing checks remain with PR CI for this revision.
 
 Pass 3 started at `0085664a28fd0b41dac6fcc0b685601eb9f2ce7c`.
 The candidate reproduced the committed `bench_search` digest for each of
@@ -101,7 +116,7 @@ Paired timing remains a PR CI check.
   matched `tests/public_api.json` in 3.69 s.
 - `uv run --no-sync python scripts/verify_plan.py run --base 439d62472b4596f9e91f4026c5054bf27be279dd`
   passed 2,848 selected Rust tests and 275 Python tests in 1,839.281 s.
-  The receipt is `.cache/verify-plan.json`.
+  The receipt is `.cache/verify-plan-mtg-652-pass-3.json`.
 - The `test(frozen_)` filter on `semantic_conformance_tests` passed the inventory
   check and all 14 frozen replay traces in 17.04 s, preserving the checkpoint
   hashes and trace digests. `git diff --check origin/main...HEAD` also passed.

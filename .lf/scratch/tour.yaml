@@ -1,4 +1,4 @@
-at: 0085664a28fd0b41dac6fcc0b685601eb9f2ce7c
+at: 04f0822768389caa89c08d9fd952168351efc118
 first:
   - path: docs/engine.md
     why: Four trigger forms and the routes that fire them
@@ -7,7 +7,7 @@ first:
   - path: managym/src/flow/combat.rs
     why: Retain blocking status when an attacker detaches
   - path: managym/src/flow/combat_actions.rs
-    why: Effect verbs enforce one live attacker per blocker
+    why: Effect verbs share the live attacker lookup with Observation
   - path: managym/src/flow/tick.rs
     why: Completed declarations emit the shared block event
   - path: managym/src/flow/proposed_event.rs
@@ -17,7 +17,7 @@ first:
   - path: managym/src/state/hash.rs
     why: Serialize the orphan list only when populated
   - path: managym/src/agent/observation.rs
-    why: Show each blocker’s surviving attacker
+    why: Project the surviving attacker as a public ID
   - path: managym/src/agent/decision_memory.rs
     why: Preserve blocking status after the attacker leaves combat
   - path: managym/tests/rules/cr_509_blockers.rs
