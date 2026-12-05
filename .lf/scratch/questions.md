@@ -1844,3 +1844,21 @@ later if review wants the filler methods recorded as needs.
   `b3c244ba77`, and advanced to delivery; questions 1–2 remain open on
   `.lf/scratch/ship-review.page.html` (1: landing as one 48-file PR vs splitting
   XMage/Forge; 2: keeping the 2 CR-over-XMage rulings and generic dummy substitutions).
+
+## MTG-766 kickoff (headless)
+
+- Chose to precompute `#[serde(skip)] additional_triggers: Option<usize>` on
+  `TriggerSourceSnapshot` during `snapshot_trigger_sources` and
+  `graveyard_departure_sources` (gated by `StaticKinds::trigger_doubler` inside
+  a single `BoardScan`), reusing the sole `Game::additional_trigger_times`
+  evaluator while the pre-batch board is intact.
+- Passed over snapshotting active `AdditionalTriggers` grantors into a parallel
+  `TriggerDoublerSnapshot` list evaluated post-batch: that would duplicate
+  `StaticScope` matching (`Attached`, `AttackingYou`,
+  `AttackingEnchantedPlayer`, `Asker::Source` predicates) and still require
+  pre-batch evaluation of `AdditionalTriggers.condition`. Reversible inside
+  crate-private `managym/src/flow/triggers.rs` if future event-filtered doublers
+  (e.g., *Teysa Karlov*, *Gandalf the White*) need event-dependent matching.
+- Kept `attached_permanent_or_departed` in `managym/src/flow/statics.rs` so
+  direct non-batch `move_object` + `process_game_events` callers and existing
+  unit tests retain their live fallback when `additional_triggers` is `None`.
