@@ -154,6 +154,26 @@ There are no `MTG-` ignores in the rules suite. The ignored-only run
 reproduced the pre-existing deathtouch audit failure and passed the
 pre-existing earthbend audit. Neither is a witness in the external ledger.
 
+### Compress handoff
+
+Source `09a86edfe8` replaces synthetic card programs with printed abilities
+where they cover the same rule. All eight new replacement and prevention
+tests use native trivial-decision skipping. The ledger still has 83 tested
+rows and nine needs. Both README examples match their rows.
+
+| Check | Result |
+|---|---:|
+| Rules, including both ledger guards | 351 passed, two pre-existing ignores skipped |
+| Conformance | 3 passed |
+| Catalog `scryfall::` | 12 passed |
+| Engine library `state_edit` | 23 passed |
+| Text observation labels and every observed field | 14 passed |
+| Model input scales | 14 passed |
+| Context docs | 5 passed |
+
+The Python checks used the atomically installed CPython 3.13 dev wheel
+from this checkout. Formatting passed for every changed Rust file.
+
 ## Exclusions
 
 - No new cards, definition-ID shifts, Academy fixture churn, `managym-state`
@@ -218,9 +238,9 @@ findings for this work. Nothing remains for another pass.
 
 ## Docs
 
-- `managym/README.md` (`### External-engine rules scenarios ledger`, lines 583–671):
+- `managym/README.md` (`### External-engine rules scenarios ledger`):
   written before implementation with the pinned tree links, row schema, guard
-  invocation and output, coverage/ignored-witness commands, and contributor
+  invocation, coverage/ignored-witness commands, and contributor
   rules. Settled while writing:
   - `(rule, engine, source_file, source_test)` sorts numerically on `rule` and
     lexically on `engine` (`forge`, `phase`, `xmage`), `source_file`, and

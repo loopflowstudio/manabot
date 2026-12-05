@@ -1,31 +1,29 @@
-at: 48a820b67f6eb52795cf15efc9f77a9b3621354c
+at: 09a86edfe823d6ad2009d603d20242f5ddacab63
 first:
   - path: managym/README.md
-    why: Pinned suites and a shared missing-mechanic query
+    why: Pinned suites, row schema and coverage queries
   - path: managym/tests/fixtures/external_scenarios.jsonl
-    why: Pinned test mappings and missing mechanics
+    why: Upstream tests, local witnesses and missing mechanics
+  - path: managym/tests/rules/cr_303_enchantments.rs
+    why: One Aura witness covers two upstream suites
   - path: managym/tests/rules/external_scenarios_ledger.rs
-    why: Scenario ordering, uniqueness, and engine coverage
+    why: Source uniqueness, ordering and engine representation
   - path: managym/tests/rules/ledger_guard.rs
-    why: Shared status and test reference validation
+    why: Test registration and status checks for both ledgers
   - path: managym/tests/rules/cr_examples_ledger.rs
-    why: Existing example ledger uses shared validation
+    why: CR examples reuse the shared checks
   - path: managym/tests/support/game.rs
-    why: Shared combat and response priority setups
+    why: Priority windows with native trivial-decision skipping
   - path: managym/tests/support/play.rs
-    why: Directed exile and immediate return
+    why: Exile and immediate return during resolution
   - path: managym/tests/rules/cr_510_combat_damage.rs
-    why: First damage step and blocked status
-  - path: managym/tests/rules/cr_702_keywords.rs
-    why: Strike timing and protection against attachments
+    why: Damage steps and blocked status
   - path: managym/tests/rules/cr_603_trigger_examples.rs
-    why: Simultaneous entry, delayed returns, and sacrifice triggers
+    why: Simultaneous entry and delayed triggers
   - path: managym/tests/rules/cr_613_continuous_effects.rs
-    why: Base stats, additive subtypes, and chosen-type effects
-  - path: managym/tests/rules/cr_707_copying.rs
-    why: Copiable values and linked cast permissions
+    why: Catalog cards isolate layer interactions
   - path: managym/tests/rules/cr_601_casting.rs
-    why: Cost taxes, announced X and casting permissions
+    why: Costs and permissions during announcement
   - path: managym/tests/rules/cr_614_replacement.rs
-    why: Entry timing, finality, damage and counters
+    why: Replacement timing, damage and counters
 hide: []

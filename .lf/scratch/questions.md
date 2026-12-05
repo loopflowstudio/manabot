@@ -1211,3 +1211,11 @@ built in 8.23 seconds and ran in 0.104 seconds.
   missing. Renamed only `blocking-additional-creatures` → `multi-blocking`.
 - Took review option 2a: move the three scenario helpers from `rules/mod.rs`
   into `tests/support/` in this PR.
+
+## MTG-754 compression
+
+Use a catalog card when its printed ability exercises the rule named by the
+ledger row. Maro supplies the hand-size characteristic and Shivan Dragon
+supplies the self-pump. For effects absent from the catalog, change only
+the relevant ability. Fund both copies of An Unexpected Party with eight
+white mana so either payment can cover the second spell's white requirement.
