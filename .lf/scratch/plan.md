@@ -76,26 +76,17 @@ native board projections. Academy's `decision_surface_view` reads the same
 native fields. See the review checkpoint for the remaining damage and
 state-hash decisions.
 
-### Review checkpoint (concept review 2, against `98dfbfa870`)
-
-Five of six review-1 targets met; the triggers and the payload hold. The
-damage counterexample (Gray Ogre made to block two live attackers deals 4
-against a CR 510.1d budget of 2) comes from the verb admitting a many-to-many
-block, which nothing else in the engine models. Review findings, all fixed in
-pass 2:
-1. `make_creature_block` (`combat_actions.rs:615`) accepts a blocker already blocking a different live attacker. Refuse it.
-2. `agent/decision_memory.rs:386` scans `attacker_to_blockers` instead of `combat.is_blocking(id)`, so an orphan reads blocking in Scene and not in decision memory (review-1 target 2).
-3. `zones.rs:1625` `retire_permanent` retains `orphaned_blockers` on battlefield departure, a second writer the map beside it does not have (dead ids are never reused; readers filter liveness). Remove it.
-
-Considered and passed over by review: retaining the row on `remove_from_combat` instead of the orphan list (breaks "every map key is still attacking"). Notes only: `first_strikers` chains the map and skips an orphan with first strike (only the step's existence differs; orphans deal no damage).
-
 ### Pass 2: implemented in `32db495a82`
 
-Effect-made blockers reject a second live attacker, decision memory reads `is_blocking`, and combat state owns orphan cleanup. The focused tests passed with reassignment after an attacker dies or leaves combat.
+Concept review 2 fixes: `make_creature_block` refuses a blocker already blocking a different live attacker (CR 510.1d damage assumes one), decision memory reads `is_blocking`, and only `CombatState::remove_from_combat` writes `orphaned_blockers`.
 
-### Pass 3
+### Pass 3: verified in `5f511bcf5f`
 
 Release verification passed on `0085664a28fd0b41dac6fcc0b685601eb9f2ce7c`. Keep `MATCH_STATE_HASH_VERSION = 42` for ship-review (review 2 choice 2a). Empty orphan lists keep their canonical bytes. The directed orphan test confirms that populated lists affect the state hash.
+
+### Pass 4: share the blocker's live attacker (concept review 3, finding 1, Fix here)
+
+Review 3 (`b22245cdc0`) found all five review-2 targets met and the concepts aligned. One fact is derived twice: "the attacker this creature blocks, if still there". `make_creature_block` (`managym/src/flow/combat_actions.rs:621-629`) scans `combat.attackers()` with `still_in_combat`; `Observation`'s `blocking` (`managym/src/agent/observation.rs:1899-1904`) scans `attacker_to_blockers` with `permanents[a].is_some()`. They agree only because phasing out deletes the row. Add `Game::attacker_blocked_by(blocker) -> Option<PermanentId>` beside `still_in_combat` and use it in both places. Behavior-identical: no hash, digest or trace change expected. Rerun the pass-1/2 nextest filter (`cr_509_blockers`, `simultaneous_token_and_card_entries_block`, `scene_shows_blockerless_attacker`, `decision_memory_records_blocking_after_the_attacker_leaves_combat`, `frozen_ur_vs_gw_5eed`), the Observation tests that read `blocking`, `cargo fmt --check` and the `test(frozen_)` conformance filter. Engine Budget digests are a PR CI check.
 
 ## Verification
 
@@ -141,12 +132,11 @@ script required `pydantic`. Pass 3 completed those checks.
 
 ## Review targets
 
-From concept review 2. The next review checks:
-- `make_creature_block` returns `false` and emits nothing for a blocker already blocking a different attacker still in combat, pinned by a test; a blocker whose attacker died or left combat can still be made to block, with `newly_blocking: []`.
-- Blocking status reads go through `CombatState::is_blocking`. Scene and decision memory flag an orphaned blocker, while Observation links it only to a surviving attacker.
-- `orphaned_blockers` has writers only in `CombatState` (`remove_from_combat` and the clear on a blocker leaving combat).
-- `docs/engine.md` states the one-attacker-per-blocker precondition.
-- Directed tests and frozen trace pass; Engine Budget digests identical (hash version stays 42).
+Review 3 met every review-2 target. The next review checks:
+- One `Game::attacker_blocked_by` answers "the live attacker this blocker blocks"; `make_creature_block`'s precondition and `Observation`'s `PermanentData.blocking` both call it, and no other site rescans `attacker_to_blockers` for that question (rows keyed by attacker for damage, Scene edges, `declared_blocks` and menace remain direct).
+- Retained-row and orphan tests still pass unchanged; frozen traces and Engine Budget digests are identical (hash version stays 42).
+
+Open for ship-review (headless choices, all recommended "keep"): one live attacker per blocker (review question 1), `MATCH_STATE_HASH_VERSION = 42` (question 2), no pre-declaration blocks (question 3).
 
 ## Deferred findings
 
@@ -155,6 +145,9 @@ From concept review 2. The next review checks:
 - Multi-block (a creature blocking several attackers): CR 510.1d split decision, wider `PermanentData.blocking`, declaration support. File Task when a card needs it.
 - `first_strikers` reads the map directly and skips a first-strike orphan; only whether a first-strike damage step occurs differs. Drop.
 - `BlockAssignment` allows `entered_blocking` with non-empty `newly_blocking`; debug assert guards it, a two-variant payload costs the flat matcher. Drop.
+- Shared-mechanism precedent is Forge only; XMage and Phase unread. Drop (review 3 finding 2): no card on these routes, and managym's stricter 509.3a and one-attacker readings follow the rule text.
+- `make_creature_block(blocker, attacker)` argument order is the reverse of `add_blocker` and the `(attacker, blocker)` pairs; a swapped call returns `false`. Drop (review 3 note).
+- The verbs call `process_game_events` themselves; whether that is the right capture point inside a multi-step card effect waits for that card. Drop (review 3 note).
 
 ## Docs
 
