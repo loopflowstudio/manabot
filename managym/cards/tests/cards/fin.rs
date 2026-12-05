@@ -2743,6 +2743,50 @@ fn choco_counts_attacking_birds_separates_hand_and_lands_and_preserves_privacy()
 }
 
 #[test]
+fn choco_private_look_survives_only_the_choosers_sampled_worlds() {
+    let mut s = five_color_setup(&["Choco, Seeker of Paradise", "Sazh's Chocobo", "Gray Ogre"]);
+    let birds = [
+        s.force_permanent_on_battlefield(0, "Choco, Seeker of Paradise"),
+        s.force_permanent_on_battlefield(0, "Sazh's Chocobo"),
+        s.force_permanent_on_battlefield(0, "Sazh's Chocobo"),
+    ];
+    for bird in birds {
+        clear_summoning_sickness(&mut s, bird);
+    }
+    pin_top(&mut s, &["Forest", "Gray Ogre", "Island", "Swamp"]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &birds);
+    while offered_cards(&s).is_empty() {
+        s.pass_priority();
+    }
+    let names = |game: &managym::flow::game::Game| -> Vec<String> {
+        let library = game
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(0))
+            .to_vec();
+        library[library.len() - 3..]
+            .iter()
+            .map(|object| game.state[*object].name.clone())
+            .collect()
+    };
+    let looked = names(s.game());
+    let mut resampled = false;
+    for seed in 0..16 {
+        // The chooser keeps the three cards it is looking at.
+        let mut mine = s.game().clone();
+        mine.determinize(PlayerId(0), seed).unwrap();
+        assert_eq!(names(&mine), looked);
+        // The opponent never saw them, so its worlds redeal that library.
+        let mut theirs = s.game().clone();
+        if theirs.determinize(PlayerId(1), seed).is_ok() {
+            resampled |= names(&theirs) != looked;
+        }
+    }
+    assert!(resampled, "the opponent's worlds pinned a private look");
+}
+
+#[test]
 fn delivery_moogle_separates_graveyard_only_from_library_and_graveyard_search() {
     let mut s = five_color_setup(&["Delivery Moogle", "Cargo Ship", "Blitzball"]);
     let in_graveyard = plant_in_graveyard(&mut s, 0, "Cargo Ship");
