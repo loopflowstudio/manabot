@@ -4,7 +4,7 @@ Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
   traces must match the per-case `trace_sha256` in
-  `evidence-hob-3-4-skip-empty-combat.json`.
+  `evidence-unified-cost-modifications.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
@@ -20,7 +20,17 @@ Current-world (w17) corpora with executable consumers:
 - `public-commitment-parity-w17-v2/` — retained Academy public-commitment
   evidence (`scripts/verify-public-commitment-parity` at its recording revision).
 
-The active `hob-3-4-skip-empty-combat` receipts cover both Hobbit batches and
+The active `unified-cost-modifications` receipts bind the catalog after spell
+and activation costs moved to `CostModification`. Match-state hash version 42
+includes the catalog digest, so the catalog change moves the recorded state
+and trace hashes. The 14 semantic cases retain their 2,810 commands and
+outcomes. The authored Academy match retains all 174 Commands, offers,
+viewer presentation events and its winner. Viewer 0's live observation
+digests change from revision 111 onward, where decision memory captures the
+new cost program on Allies at Last. The parity receipt covers 1,050 viewer
+comparisons across live, headless and persisted replay.
+
+The `hob-3-4-skip-empty-combat` receipts cover both Hobbit batches and
 CR 508.8. All 14 semantic cases retain their command counts (2,810 total)
 and outcomes from `hob-4-adventures-skip-empty-combat`. The authored Academy
 match retains its 174 Commands, offers, viewer presentation events and winner.
