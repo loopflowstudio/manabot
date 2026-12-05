@@ -108,3 +108,22 @@
 - `TargetClause(n)` now yields every legal player slot of the clause in
   APNAP order instead of the first one. Every earlier caller used a
   one-player clause, so their behavior is unchanged.
+
+## Slice 7 (26 composing cards, ledger)
+
+- Uncover the Moon-Letters is a two-mode choice at resolution (draw X and
+  discard two, or nothing). The discard keys on `CardsDrawnThisWay >= 1`,
+  so choosing to draw with X = 0 discards nothing. Review should confirm
+  that reading of "If you do" for a zero-card draw.
+- Desolation of Smaug adds its four mana as four sequential one-color
+  choices (`Effect::Repeat` of `Effect::one_mana_of_any_color`), not one
+  70-mode choice. The TLA helper moved to that state constructor.
+- `token.bear_2_2_g` uses the C15 Bear token printing the plan named; it is
+  not verified as the earliest 2/2 green Bear token printing.
+- The hob ledger records implementation for this Task's 48 cards only. The
+  41 HOB 2 cards merged from main still have no `implementation` rows; that
+  belongs to MTG-706's ledger pass.
+- Untested edges: a countered Queen of Dale recruit under Necrodominance,
+  Uncover's mana-spent reading under a cost reduction or free cast, and the
+  Goblin-town/Iron Hills/Lake-town/Elvenking's Halls sacrifice targets (only
+  Mirkwood's is directed; all five share `hob_tapped_dual`).

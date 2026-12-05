@@ -3,7 +3,7 @@
 Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
-  traces must match the per-case `trace_sha256` in `evidence-hob-2-play-permissions.json`.
+  traces must match the per-case `trace_sha256` in `evidence-hob-3-event-history.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
@@ -19,9 +19,14 @@ Current-world (w17) corpora with executable consumers:
 - `public-commitment-parity-w17-v2/` — Academy public-commitment parity
   (`scripts/verify-public-commitment-parity`).
 
-The active `hob-2-play-permissions` receipts cover the second Hobbit batch
-(amass, recruit, draw replacements and replacement-triggered reflexive
-abilities) and the shared play permission and hand size programs.
+The active `hob-3-event-history` receipts cover the third Hobbit batch
+(storied, attack taxes, mana provenance, equip pricing, activation and
+counter triggers, parity choices) on top of the second batch's catalog. Their
+commands match the `hob-2-play-permissions` receipts; only the catalog
+digest and state hashes moved. The `hob-2-play-permissions` receipts cover
+amass, recruit, draw replacements and replacement-triggered reflexive
+abilities and the shared play permission and hand size programs, and retain
+their original catalog evidence.
 Match-state hash version 42 encodes the shared terms, exact permission
 routes and announced stack departure. The `play-permissions` and
 `fra-special-guests-hob-batch-1-vow-commons` receipts retain their original
