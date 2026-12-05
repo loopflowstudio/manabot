@@ -690,8 +690,9 @@ stale ledger rows: 0
 `semantic_conformance coverage` sweeps catalog cards in bounded seeded play,
 reports which printed abilities ever resolved (and which never did), and writes
 replayable receipts for every panic, timeout, invariant break or `AgentError` it
-hits. Run it in debug (without `--release`) so engine `debug_assert!`
-invariants stay live:
+hits. The runner checks engine invariants after setup and after every command,
+with native trivial-decision skipping enabled. Run it in debug (without
+`--release`) so engine `debug_assert!` invariants stay live:
 
 ```bash
 cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
@@ -719,24 +720,25 @@ starts.
 
 Each selected front-face card runs a first game seeded from its catalog key and
 `--seed` for up to `--max-commands` steps. Both seats keep their opening hands,
-and every moved card comes from its owner's 60-card deck. The first start puts
-the card under test in its owner's hand alongside support spells (a generic
-Changeling artifact creature, a lifegain/search sorcery and a discard/draw
-instant), four of each basic land and two ready Changeling creatures on the
-owner's battlefield, and creatures, an artifact creature, a sorcery and an
-instant in the owner's graveyard. The opponent starts with one of each basic
-land, a nonbasic land, creatures across all five colors (including a flyer,
-tokens and a high-toughness blocker), an artifact and an enchantment on the
-battlefield, plus targeted instants and creatures in hand.
+and every card moved during setup comes from its owner's 60-card deck. The
+first start puts the card under test in its owner's hand alongside support
+spells (a generic Changeling artifact creature, a lifegain/search sorcery and
+a discard/draw instant), four of each basic land and two ready Changeling
+creatures on the owner's battlefield, and creatures, an artifact creature, a
+sorcery and an instant in the owner's graveyard. The opponent starts with one
+of each basic land, a nonbasic land, creatures across all five colors
+(including a flyer, tokens and a high-toughness blocker), an artifact and an
+enchantment on the battlefield, plus targeted instants and creatures in hand.
 
 Choices in coverage games are guided by the card's **wanted abilities** — the
 rated abilities across its front, back and meld faces that the sweep has not yet
 resolved — with the seeded RNG breaking ties inside each tier. The selector
 prefers offers that cast or play the card under test, tap or activate a wanted
 ability, cast support spells after the card lands, pay optional costs, attack or
-pass to trigger wanted combat or day/night abilities, and avoid self-targets
-that fizzle a sacrifice cost; opponent spells prefer targeting the card under
-test.
+pass to trigger wanted combat or day/night abilities, and avoid targeting an
+object the same action would sacrifice. When a wanted program is already on
+the stack, the selector favors passing over adding another activation. In the
+first game, opposing spells prefer to target the card under test.
 
 If rated abilities of the card remain unresolved after the first game (and
 `--max-commands` is at least 2), the sweep plays at most one follow-up game per
@@ -745,16 +747,19 @@ salt, capped at `max_commands / 2` steps, and stopping as soon as its wanted set
 is empty:
 
 - **Battlefield** — starts the card ready under its owner's control with setup
-  derived from its wanted abilities (starting counters such as loyalty or lore,
-  sacrifice and lifegain fodder, raised life total, tapped blockers for combat
-  damage, or its meld partner). It favors land plays that satisfy an entry
-  trigger and passes through unrelated priority and combat choices to reach
-  more turn steps. Opponent spells prefer other legal targets unless a
+  derived from its wanted abilities (starting counters, sacrifice and lifegain
+  fodder, raised life total, tapped blockers for combat damage, or its meld
+  partner). A staged Saga with wanted chapters starts one lore counter below
+  its earliest wanted chapter. The selector favors land plays that satisfy an
+  entry trigger and passes through unrelated priority and combat choices to
+  reach more turn steps. Opposing spells favor other legal targets unless a
   wanted trigger needs the tested card targeted, damaged or removed. For a
-  targeting trigger granted by an attachment, they can target the host instead.
+  targeting trigger granted by an attachment, the spell can target the host
+  instead.
 - **Graveyard** — starts the card in its owner's graveyard for graveyard
   activations, graveyard triggers, Disturb/Flashback and graveyard-return
-  abilities.
+  abilities. If a back face needs a graveyard cast to enter transformed, the
+  game starts with the front face in the graveyard and takes that route.
 - **Hand (active opponent)** — gives the opponent extra lands and cheap spells
   across colors and types for counterspells, spell copies, flash, Ward,
   targeting triggers, blocking/damage triggers and alternate faces or inset

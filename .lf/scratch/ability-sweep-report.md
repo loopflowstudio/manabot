@@ -1,5 +1,63 @@
 # Ability coverage sweep report
 
+## MTG-780 Pass 4 — final verification
+
+At `2b60e5427d` (Pass 4 start), the full debug sweep at seed 24301 with a
+128-command cap and a 30,000 ms step/setup watchdog completed **1,843 cases
+and 245,005 commands with zero failures**, no `stopped_at` and empty `not_run`.
+The M4 Max run reported **80.98 s** for the sweep and **51.7 MiB** peak RSS.
+The timed Cargo invocation took 119.74 s wall including 38.07 s of build time.
+The entire JSON matches Pass 3 except for `elapsed_ms`. All five `--sets jou`
+rows and all four `--cards` regression canary rows match the full report,
+including their exact stack and resolution counts.
+
+| Scope | Definitions | #785 resolved/rated | Final resolved/rated | Stacked only | Never reached | Applied |
+|---|---:|---:|---:|---:|---:|---:|
+| all | 1,911 | 1,568/2,330 (67.3%) | 2,134/2,330 (91.6%) | 2 | 194 | 151/218 |
+| vow | 321 | 239/382 (62.6%) | 331/382 (86.6%) | 0 | 51 | 13/31 |
+| fra | 285 | 259/386 (67.1%) | 354/386 (91.7%) | 1 | 31 | 34/42 |
+| hob | 193 | 186/265 (70.2%) | 248/265 (93.6%) | 0 | 17 | 8/11 |
+| tla | 294 | 304/431 (70.5%) | 396/431 (91.9%) | 0 | 35 | 13/21 |
+| fdn | 517 | 371/551 (67.3%) | 521/551 (94.6%) | 1 | 29 | 50/65 |
+| vow,fra,hob,tla,fdn | 1,581 | 1,330/1,986 (67.0%) | 1,821/1,986 (91.7%) | 2 | 163 | 118/170 |
+
+The five-set Standard row is a deduplicated union including reprints, not a
+sum of the individual sets. The sweep clears the 90% bar in both aggregate
+scopes. VOW alone remains below 90%. Raw reports and logs are under
+`managym/target/semantic-conformance/mtg-780-pass4/`, with the #785 baseline
+in `managym/target/semantic-conformance/baseline.json`.
+
+### Remaining gaps
+
+| `never_reached` | Rows | What still needs to happen in play |
+|---|---:|---|
+| Triggered | 131 | Ordinary turns and generic fixtures do not guarantee another Shrine entering (Crescent Island Temple), several permanents changing control before end step (Agent of Treachery), a prepared spell cast (Codie), or a host dying with an Aura attached (Angelic Destiny). The largest trigger families are entry, beginning of step, cast and death. |
+| Activated | 41 | Includes 35 battlefield, five graveyard and one hand activation. Some need resources the starts do not stage, such as ten untapped Elves for Lathril or a legendary card to discard that shares a name with a controlled legendary permanent for Key to the Side Door. Others compete for a loyalty activation or a back-face window. |
+| Static | 9 | The grant itself can exist without the recipient using it. Examples include Kiora's granted loyalty activation, Catlike Curiosity's combat-damage trigger and the mana granted by Honest Work. |
+| Spell and inset | 13 | Four spells, four Omens, four prepared spells and one Adventure. Some need a narrow target or the right cast route while the relevant window is open. The rated Radiant Restraints spell slot has no cast route in the sweep because Radiant Grace transforms into it. The rating is unchanged. |
+
+Kaito's ultimate and Koth's Plains trigger are the two `stacked_never_resolved`
+rows. Both resolved in Pass 3's 192-command diagnostic. The cap also changes
+the follow-up budget, so this does not identify the exact shorter-game window
+that missed either resolution. No engine or card defect was reproduced.
+
+### Final checks
+
+- `conformance::` engine unit filter: 16 passed in 1.25 s. Includes exact
+  action-tape replay, both watchdogs, and wanted-ability origin witnesses.
+- `semantic_conformance_tests`: all 23 passed in 3.60 s (41.82 s including
+  build). Includes frozen replay evidence, metamorphic checks and the CLI's
+  determinism and scope assertions.
+- `--sets jou` and the four-card PR canary passed in 0.24 s and 0.21 s wall.
+  All five rated canary abilities resolved.
+- Paired `fuzz` smoke: two cases and 64 commands in 0.06 s. PR settings
+  (`--cases 32 --max-commands 512`): 32 cases and 7,207 commands in 5.97 s.
+- Workspace `cargo fmt --all --check` and `git diff --check` passed.
+- `uv run --no-sync python scripts/verify_plan.py run --base 2b60e5427d66714eea734e54684ad43e44cd1c8f`
+  selected no local checks for the docs-only pass (0.16 s). The broader
+  branch verifier, including its Python and card-root checks, remains
+  deferred to CI. This checkout still lacks `maturin` and `pytest`.
+
 ## Baseline (Pass 1, `c805f25dd7`)
 
 `semantic_conformance coverage --sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000`, debug build, M4 Max:
