@@ -48,12 +48,25 @@ Read the mechanism's note in `## Shared mechanisms` or recover it from the
 introducing slice's commit. Check its reasoning against Phase, Forge and
 XMage using the [card-batch entry points](card-batch.md). Verify that the
 directed Rust test exercises the cited scenario. Fill any gaps in the
-realignment finding, including where an engine has no precedent.
+finding, including where an engine has no precedent.
+
+**Plan the next pass.** In this repository, the `Fix here` disposition sets the
+built-review bar for both the plan update and the loop decision. Turn every
+`Fix here` finding into a checkable outcome under `## Review targets` and
+batch those fixes with the planned slice in one 30–50 minute pass. Put only
+`File Task` and `Drop` under `## Deferred findings`, each with its reason.
+PR size alone never justifies deferral.
+
+Reduce each finished slice to one line with its commit. Keep remaining slices,
+open defects with reproductions and what people said. Read the slice's commits
+and reuse its recorded test results. For checks that need a published release,
+record the version and the first command to run when it ships.
 
 **Skip a pass that adds no concept.** Review and rewrite the page to match
 `HEAD` if work since the last review added a unification slice to the plan,
 grew a list, flag set or variant family by hand, or added or changed a rules
 type, an observation or token kind, a Command or a decision shape. Otherwise,
 in a headless run that only authored cards or moved callers onto reviewed types,
-records and APIs, report "nothing to change" in one line and leave the existing
-review page untouched.
+records and APIs, leave the existing review page untouched. In the plan, mark
+each `## Review targets` entry met or unmet with evidence. When asked to decide,
+apply the loop decision to those results and the intended outcome.
