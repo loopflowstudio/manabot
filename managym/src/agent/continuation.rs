@@ -2,7 +2,6 @@
 //! References link only to exact, visible incarnations. Tensor rows and portable
 //! text evidence consume these same facts; no strings or JSON enter encoding.
 
-use crate::state::ability::{TriggerProgram, TriggerRuleBody};
 #[cfg(test)]
 use crate::state::permission::{PlayDuration, PlayTerms};
 
@@ -26,7 +25,10 @@ use crate::{
         trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
-        ability::{DelayedExpiry, DelayedFrequency},
+        ability::{
+            single_mode, DelayedExpiry, DelayedFrequency, TriggerCondition, TriggerEvent,
+            TriggerProgram, TriggerRuleBody,
+        },
         game_object::{ObjectId, PlayerId, Target},
         mana::ManaCost,
         payment::{How, PaymentReceipt, Toward},
@@ -335,7 +337,7 @@ impl ContinuationFrame {
         spell: &crate::state::card::PrintedCharacteristics,
         chosen: &[usize],
     ) {
-        self.mode = crate::state::ability::single_mode(chosen);
+        self.mode = single_mode(chosen);
         if chosen.len() > 1 {
             self.program(&spell.spell_effects_for_modes(chosen));
         }
@@ -367,10 +369,9 @@ impl ContinuationFrame {
 
 /// The damage that fired a "whenever this deals damage" trigger, or zero for
 /// any other trigger.
-fn trigger_damage(event: crate::state::ability::TriggerRuleEvent<'_>, amount: i32) -> i32 {
-    use crate::state::ability::{TriggerCondition, TriggerRuleEvent};
+fn trigger_damage(event: TriggerEvent<&TriggerCondition>, amount: i32) -> i32 {
     match event {
-        TriggerRuleEvent::Condition(condition)
+        TriggerEvent::Condition(condition)
             if matches!(
                 condition.leaf(),
                 TriggerCondition::SourceDealsDamage | TriggerCondition::SourceDealsCombatDamage
@@ -877,7 +878,7 @@ impl Game {
                     frame.program = projection.tokens;
                     frame.program_description = projection.description;
                 }
-                frame.mode = crate::flow::triggers::pending_trigger_mode(trigger);
+                frame.mode = trigger.final_modes().and_then(single_mode);
                 frames.push(frame);
             }
         }
@@ -942,7 +943,7 @@ impl Game {
                     frame.program = projection.tokens;
                     frame.program_description = projection.description;
                 }
-                frame.mode = crate::flow::resolution::stacked_trigger_mode(ability);
+                frame.mode = single_mode(&ability.chosen_modes);
                 frame.triggering_amount = ability.triggering_amount;
                 frame.trigger_damage = trigger_damage(
                     crate::flow::resolution::stacked_trigger_rule(ability).event,

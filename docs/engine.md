@@ -303,19 +303,13 @@ select an outcome.
 
 The digest is `GameState::deterministic_hash()`, a versioned BLAKE3 digest of
 canonical JSON over every `GameState` field plus the content pack's schema and
-digest. Version 26 records each life gain's ordinal when it happens. Per-turn ability
-trigger and resolution counts (`ability_triggers_this_turn`,
-`ability_resolutions_this_turn`) key on the source incarnation, ability set
-(`Printed` face or `Acquired` grant) and ability slot index, so printed and
-inherited abilities track counts independently and a trigger on the stack keeps
-its identity after the source leaves. The trigger tally records both a limited
-ability firing and an optional once-each-turn instruction being taken, for
-printed and acquired abilities alike. A countered trigger does not increase
-the resolution tally, and delayed or reflexive triggers carry no ability key.
-Printed entries keep their existing canonical turn fields. Acquired entries
-serialize in optional
-`acquired_ability_triggers` and `acquired_ability_resolutions` fields.
-It also records the winning seat for a card-instructed victory, private
+digest. Version 26 records each life gain's ordinal when it happens.
+Printed ability counts serialize in
+`ability_triggers_this_turn` and `ability_resolutions_this_turn`. Acquired
+abilities use the optional `acquired_ability_triggers` and
+`acquired_ability_resolutions` fields. Both identify the exact source and
+ability slot through resolution, even after the source leaves.
+The digest also records the winning seat for a card-instructed victory, private
 opening progress and simultaneous loss causes. Version 30 adds a
 `PermanentUntapped` event to the hashed event ledger for each permanent that
 becomes untapped. Version 31 hashes the draw-by-mandatory-loop watch (CR
@@ -3038,49 +3032,33 @@ are illegal (CR 608.2b), its intervening “if” is false (CR 603.4), or it is
 countered (CR 701.6b). Ending the turn clears even the resolving ability
 (CR 725.1b).
 
-If a spell leaves the stack while a waiting or stacked trigger refers to it
-(such as Ward resolving before Teach by Example's delayed copy trigger), each
-referring trigger attaches a shared `CopiableSpell` (`departed_spell`) directly
-and carries it through placement, stack copies and reflexive `WhenYouDo`
-triggers; resolving copy frames read it from their stack entry. The copy data
-drops automatically when the referring trigger resolves, is countered or is
-exiled, while `SpellLki` retains ordinary spell history including mana spent.
+If Ward counters a spell before Teach by Example can copy it, the copy
+trigger still needs its final face, choices and targets. When a spell leaves
+the stack, all waiting and stacked triggers that refer to it share a
+`CopiableSpell` snapshot. Stack copies and reflexive triggers that carry
+the same context keep that snapshot. A resolving frame reads it from its
+stack entry. The last referring trigger releases it when it leaves, and
+`SpellLki` retains the original mana payment.
 
-**Triggered ability identity and provenance (CR 603).** Each triggered ability
-keeps its provenance — donor definition (`inherited_from`), ability slot
-(`ability_index`), event kind (`TriggerEvent`) and any `departed_spell` —
-through firing, placement, the stack, stack copies and suspended resolution:
+**Triggered ability identity (CR 603).** An inherited trigger keeps the
+recipient as its source and carries the donor definition (`inherited_from`),
+donor slot (`ability_index`) and event through placement, copying and
+resolution. Koh, the Face Stealer inheriting Olivia's Attendants shows
+Koh's name and controller and reads `trigger_damage` from Olivia's damage
+condition. Koh's printed triggers have no donor.
 
-- **Inherited triggers.** When Koh, the Face Stealer inherits a creature card's
-  triggered abilities, each occurrence keeps Koh as its source object, face
-  name and controller while preserving the donor card's `inherited_from`
-  definition, donor `ability_index` (including nonzero slots) and donor
-  `TriggerCondition`. Koh's own printed triggers keep `inherited_from = None`.
-  `trigger_damage` reads the trigger's own event condition rather than the
-  source's printed face, so Koh inheriting Olivia's Attendants or Cecil, Dark
-  Knight projects the dealt damage amount.
-- **Per-turn counts.** `ability_triggers_this_turn` and
-  `ability_resolutions_this_turn` key on `AbilityKey` (`source`,
-  `AbilitySet::Printed(CardDefId)` or `AbilitySet::Acquired(GrantKey)`, and
-  `index`). Each recipient of a shared static grant spends its own use when the
-  limited trigger fires. Koh tracks South Pole Voyager and Venom Connoisseur
-  separately and is offered Earth Kingdom General's
-  once-each-turn life-gain choice under its acquired grant key (receiving a
-  fresh allowance if Koh re-chooses that card under a new grant the same turn).
-  Delayed and reflexive triggers have no `AbilityKey` and report
-  `ability_resolutions == 0` on the stack instead of reading their source's
-  printed slot 0.
-- **Event kinds and descriptions.** Every trigger occurrence carries a
-  `TriggerEvent`: `Condition(TriggerCondition)` (CR 603.1), `Delayed`
-  (CR 603.7), or `Reflexive` (CR 603.12). Cast triggers (`YouCastThis`) fire as
-  printed triggers — Cityscape Leveler reads `"Cityscape Leveler — When you
-  cast this spell: …"` — and inherited triggers format their donor condition
-  under their source's name. Genuinely delayed triggers (Unearth's end-step
-  exile, earthbend return, Teach by Example) read
-  `"<Name> — delayed ability…: …"`. Reflexive triggers (`WhenYouDo` and
-  replacement reflexives) use neutral effect wording (`"<Name> — <program>"`,
-  or `"<Name> — if <condition>: <program>"` with an intervening "if"), never
-  `"delayed ability"`.
+- **Per-turn counts.** `AbilityKey` identifies a source incarnation, a printed
+  face or acquired grant, and an ability slot. A limited trigger spends its
+  use when it fires. An optional once-each-turn instruction spends its use
+  when taken. Each recipient of a shared grant has its own allowance, and
+  Koh gaining Earth Kingdom General's ability again gets a fresh allowance.
+  Only a resolving ability advances its resolution count. Delayed and
+  reflexive triggers have no key and report zero resolutions on the stack.
+- **Event descriptions.** Printed and inherited triggers name their condition.
+  Cityscape Leveler reads “Cityscape Leveler — When you cast this spell: …”.
+  Delayed triggers such as Unearth's end-step exile read “delayed ability”
+  (CR 603.7). A reflexive trigger shows the source and effects, with its
+  intervening condition when present (CR 603.12).
 
 **Event boundaries.** `Game::settle_event_boundary` reconciles day and night
 and checks state triggers after a whole event batch commits, before each frame

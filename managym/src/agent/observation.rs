@@ -2209,7 +2209,7 @@ impl Observation {
                     crate::state::ability::single_mode(&spell.chosen_modes)
                 }
                 StackObject::TriggeredAbility(trigger) => {
-                    crate::flow::resolution::stacked_trigger_mode(trigger)
+                    crate::state::ability::single_mode(&trigger.chosen_modes)
                 }
                 StackObject::ActivatedAbility(_) => None,
             },

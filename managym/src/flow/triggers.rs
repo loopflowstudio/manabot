@@ -97,6 +97,27 @@ impl TriggerAbility {
             }
         }
     }
+
+    fn pending(self, id: TriggerId, source: &TriggerSourceSnapshot) -> PendingTrigger {
+        let identity = AbilitySource::exact(source.object);
+        match self {
+            Self::Printed(index) => PendingTrigger::new(id, source.controller, identity, index),
+            Self::Granted(slot) => {
+                let grant = &source.granted_abilities()[slot];
+                let Ability::Triggered { condition, .. } = &grant.ability;
+                PendingTrigger {
+                    inline: Some(Box::new(InlineTrigger {
+                        event: TriggerEvent::Condition(condition.clone()),
+                        body: grant.ability.trigger_rule().shown(None),
+                    })),
+                    inherited_from: grant.inherited_from,
+                    acquired: grant.acquired,
+                    program: grant.program,
+                    ..PendingTrigger::new(id, source.controller, identity, grant.ability_index)
+                }
+            }
+        }
+    }
 }
 
 fn trigger_abilities<'a>(
@@ -113,21 +134,6 @@ fn trigger_abilities<'a>(
                 .enumerate()
                 .map(|(slot, grant)| (TriggerAbility::Granted(slot), &grant.ability)),
         )
-}
-
-impl PendingTrigger {
-    fn with_grant(mut self, grant: &EffectiveTrigger) -> Self {
-        let rule = grant.ability.trigger_rule();
-        let Ability::Triggered { condition, .. } = &grant.ability;
-        self.inline = Some(Box::new(InlineTrigger {
-            event: TriggerEvent::Condition(condition.clone()),
-            body: rule.shown(None),
-        }));
-        self.inherited_from = grant.inherited_from;
-        self.acquired = grant.acquired;
-        self.program = grant.program;
-        self
-    }
 }
 
 /// The object whose trigger is matched against an event: its controller,
@@ -1201,7 +1207,6 @@ impl Game {
             ability,
         } in fired
         {
-            let controller = source.controller;
             let source_object = source.object;
             let attacker = match event {
                 GameEvent::AttackersDeclared { attackers, .. } => attackers
@@ -1210,21 +1215,9 @@ impl Game {
                     .find(|id| self.permanent_object(*id) == Some(source.object)),
                 _ => None,
             };
-            let id = self.next_trigger_id();
-            let identity = AbilitySource::new(source_object, Some(source_object));
             if once {
                 self.spend_once_each_turn(ability.key(source));
             }
-            let pending = match ability {
-                TriggerAbility::Printed(index) => {
-                    PendingTrigger::new(id, controller, identity, index)
-                }
-                TriggerAbility::Granted(slot) => {
-                    let grant = &source.granted_abilities()[slot];
-                    PendingTrigger::new(id, controller, identity, grant.ability_index)
-                        .with_grant(grant)
-                }
-            };
             let mut trigger = PendingTrigger {
                 triggering_amount: amount,
                 source_lki: source.lki.clone(),
@@ -1232,7 +1225,7 @@ impl Game {
                 remembered,
                 player,
                 attacker,
-                ..pending
+                ..ability.pending(self.next_trigger_id(), source)
             };
             match event {
                 // A counters trigger's "that much" is the number just put.
@@ -2093,19 +2086,7 @@ impl Game {
             }
         }
         for (source, origin) in fired {
-            let id = self.next_trigger_id();
-            let identity = AbilitySource::new(source.object, Some(source.object));
-            let mut trigger = match origin {
-                TriggerAbility::Printed(index) => {
-                    PendingTrigger::new(id, source.controller, identity, index)
-                }
-                TriggerAbility::Granted(slot) => {
-                    // The snapshot retains the same grants, in layer order.
-                    let grant = &source.granted_abilities()[slot];
-                    PendingTrigger::new(id, source.controller, identity, grant.ability_index)
-                        .with_grant(grant)
-                }
-            };
+            let mut trigger = origin.pending(self.next_trigger_id(), &source);
             trigger.source_lki = source.lki;
             self.state.pending_triggers_mut().push(trigger);
         }
@@ -2229,7 +2210,7 @@ impl Game {
         let copy_sources: Vec<_> = spell.spent.copy_triggers().flatten().collect();
         for origin in copy_sources {
             self.enqueue_inline_trigger(
-                AbilitySource::new(origin.object, Some(origin.object)),
+                AbilitySource::exact(origin.object),
                 caster,
                 InlineTrigger::new(TriggerEvent::Delayed, vec![Effect::CopyTriggeringObject]),
                 Some(Target::StackSpell(object)),
@@ -3548,14 +3529,6 @@ impl Game {
                     )
             }
         }
-    }
-}
-
-/// The single chosen mode of a pending trigger once its modes are chosen.
-pub(crate) fn pending_trigger_mode(trigger: &PendingTrigger) -> Option<usize> {
-    match (trigger.chosen_modes.as_slice(), trigger.modes_chosen) {
-        ([mode], true) => Some(*mode),
-        _ => None,
     }
 }
 

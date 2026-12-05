@@ -190,3 +190,14 @@ Headless kickoff choices (reversible, recorded for ship-review):
   here (0.064 seconds). Phase was read from source this time: one
   `triggers_fired_this_turn` set, granted triggers indexed past printed ones.
 - Still for a person at ship-review: renaming the `inline_effects` wire key.
+
+## Compress
+
+- Keep the existing event variants and their serialized names. The captured
+  event owns its condition and a rule view borrows it. Both use `TriggerEvent`.
+- Event and state triggers build their pending occurrence from the same
+  source snapshot and slot. Waiting frames expose a single mode only after
+  placement has finalized that choice.
+- The final two-job nextest build passed all 74 selected Rust tests. It
+  covered CR 603, match-state hashing, Koh, Cityscape Leveler, Ward,
+  Olivia's suspended state trigger, selected modes and departed spell copies.

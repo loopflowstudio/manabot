@@ -194,7 +194,7 @@ impl Ability {
             condition,
         } = self;
         TriggerRule {
-            event: TriggerRuleEvent::Condition(condition),
+            event: TriggerEvent::Condition(condition),
             program,
             intervening_if: intervening_if.as_ref(),
         }
@@ -289,16 +289,9 @@ impl serde::Serialize for TriggerRuleBody {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub enum TriggerEvent {
-    Condition(TriggerCondition),
-    Delayed,
-    Reflexive,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum TriggerRuleEvent<'a> {
-    Condition(&'a TriggerCondition),
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum TriggerEvent<C = TriggerCondition> {
+    Condition(C),
     Delayed,
     Reflexive,
 }
@@ -320,9 +313,9 @@ impl InlineTrigger {
     pub fn rule(&self) -> TriggerRule<'_> {
         TriggerRule {
             event: match &self.event {
-                TriggerEvent::Condition(condition) => TriggerRuleEvent::Condition(condition),
-                TriggerEvent::Delayed => TriggerRuleEvent::Delayed,
-                TriggerEvent::Reflexive => TriggerRuleEvent::Reflexive,
+                TriggerEvent::Condition(condition) => TriggerEvent::Condition(condition),
+                TriggerEvent::Delayed => TriggerEvent::Delayed,
+                TriggerEvent::Reflexive => TriggerEvent::Reflexive,
             },
             program: &self.body.program,
             intervening_if: self.body.intervening_if.as_ref(),
@@ -333,7 +326,7 @@ impl InlineTrigger {
 /// The rules a trigger occurrence follows, whichever way it is carried.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct TriggerRule<'a> {
-    pub event: TriggerRuleEvent<'a>,
+    pub event: TriggerEvent<&'a TriggerCondition>,
     pub program: &'a TriggerProgram,
     pub intervening_if: Option<&'a Condition>,
 }
@@ -5729,7 +5722,7 @@ mod tests {
     #[test]
     fn only_selected_trigger_modes_and_the_intervening_condition_read_mana_sources() {
         use super::{
-            Condition, ContextRead, Effect, Modes, TriggerProgram, TriggerRule, TriggerRuleEvent,
+            Condition, ContextRead, Effect, Modes, TriggerEvent, TriggerProgram, TriggerRule,
         };
 
         let sources = ContextRead::TriggeringSpellManaSources;
@@ -5747,7 +5740,7 @@ mod tests {
         });
         let rule = TriggerRule {
             program: &program,
-            event: TriggerRuleEvent::Delayed,
+            event: TriggerEvent::Delayed,
             intervening_if: None,
         };
         assert!(rule.reads_for_modes(sources, None));

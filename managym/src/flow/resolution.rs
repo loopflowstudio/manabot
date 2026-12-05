@@ -32,8 +32,7 @@ use crate::{
             CastWindow, CompareOp, Condition, CopyTargets, DelayedEvent, DelayedExpiry,
             DelayedFrequency, Effect, EffectValue, Except, LibraryEnd, LinkedChooser, LinkedExile,
             Modes, ObjectProperty, ObjectSelector, PlayerSelector, PropertyValue, Scope,
-            TargetRequirement, TargetSpec, TargetsTogether, TriggerRule, TriggerRuleEvent,
-            ValueNeeds,
+            TargetRequirement, TargetSpec, TargetsTogether, TriggerRule, ValueNeeds,
         },
         binding::ZoneSelection,
         card::{
@@ -214,12 +213,6 @@ pub(crate) fn catalog_join_misses(
             .and_then(|row| row.abilities.get(index))
             .is_none_or(|ability| ability.trigger_rule() != rule)
     })
-}
-
-/// The single chosen mode of a modal trigger, which a viewer joins to the
-/// catalog program; `None` for any other trigger.
-pub(crate) fn stacked_trigger_mode(trigger: &TriggeredAbilityOnStack) -> Option<usize> {
-    crate::state::ability::single_mode(&trigger.chosen_modes)
 }
 
 /// The live board supplies static reads. Spell pricing binds the selected
@@ -1385,7 +1378,7 @@ impl Game {
         let reads_resolution_count = effects.iter().any(Effect::reads_resolution_count);
         let ability_key = triggered.ability_key();
         let copiable_ability = match rule.event {
-            TriggerRuleEvent::Condition(condition)
+            TriggerEvent::Condition(condition)
                 if effects.iter().any(Effect::retains_copy_ability) =>
             {
                 Some(Arc::new(CopyException::GrantTriggered(Box::new(

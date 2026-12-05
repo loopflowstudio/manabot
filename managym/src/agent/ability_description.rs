@@ -1,7 +1,7 @@
 //! Human descriptions derived from the same ability/effect definitions that resolve.
 //! Offers, public stack inspection and text capture share this projection. It never
 //! evaluates hidden state or predicts an outcome; unbound quantities remain symbolic.
-use crate::state::ability::{TriggerProgram, TriggerRuleBody, TriggerRuleEvent};
+use crate::state::ability::{TriggerEvent, TriggerProgram, TriggerRuleBody};
 use crate::state::permission::{LeaveStack, PlayCost, PlayDuration};
 
 use crate::cards::content_pack::default_content_pack;
@@ -93,7 +93,7 @@ fn trigger_description(
         &object.name
     };
     let (event, triggering) = match rule.event {
-        TriggerRuleEvent::Condition(condition) => {
+        TriggerEvent::Condition(condition) => {
             let attached = if object.subtypes.iter().any(|subtype| subtype == "Equipment") {
                 "equipped creature"
             } else {
@@ -110,7 +110,7 @@ fn trigger_description(
             )
         }
         event => (
-            matches!(event, TriggerRuleEvent::Delayed).then(|| "delayed ability".into()),
+            matches!(event, TriggerEvent::Delayed).then(|| "delayed ability".into()),
             TriggerText {
                 noun: "permanent",
                 amount: triggering_amount,
