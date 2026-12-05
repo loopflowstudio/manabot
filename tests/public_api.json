@@ -3367,6 +3367,9 @@
           "additional_end_steps": {
             "kind": "attribute"
           },
+          "combat_damage_sources": {
+            "kind": "attribute"
+          },
           "combat_mana": {
             "kind": "attribute"
           },
