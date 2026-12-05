@@ -1,0 +1,307 @@
+<h1>MTG-736 ship review: Register <code>EntryChoice::Number</code> and enforce exhaustive runtime program vocabulary checks</h1>
+
+<p><strong>Headless review note.</strong> No one was available at <code>ship-review</code>, so this page is the
+post-hoc record and <a href="https://github.com/loopflowstudio/manabot/pull/763">PR #763</a> is advancing to delivery as
+built at <code>72df4be79c</code> (base <code>8dff6fcdab</code>; 10 non-scratch files changed, 718 insertions / 365
+deletions outside <code>.lf/scratch/</code>). Every promised behavior holds across concept review 3
+(<code>3afb729638</code>), compression (<code>61bf2c1d3c</code>), QA (<code>e5d358f769</code>), and the final
+publication sync (<code>72df4be79c</code>). No follow-up Tasks were filed: all five deferred findings below stay
+dropped. Questions 1–4 remain yours to confirm or reverse.</p>
+
+<h2>1. What was built</h2>
+
+<p>Training runs using v11 catalog policies (<code>SemanticCardEncoder</code> + <code>ActorCritic</code>) no longer
+crash with <code>ValueError: policy received a program token outside the vocabulary</code> when a spell or ability
+suspends mid-resolution after storing a chosen number, cycling, or entering a resolving payment. Adding a variant or
+field to any covered runtime-serialized rules type now fails <code>cargo test</code> / <code>cargo check</code> at
+compile time until it is witnessed or explicitly omitted:</p>
+
+<ul>
+  <li><strong>Production crash fixed (<code>EntryChoice::Number</code>):</strong> When <em>By Invitation Only</em> or
+  <em>Necrodominance</em> suspends after a player chooses a number, the suspended-resolution serializer writes
+  <code>EntryChoice::Number</code> (variant key <code data-no-check>(3, 0x08c00736)</code>) and its closing delimiter
+  <code>/EntryChoice::Number</code> (structure key <code data-no-check>(1, 0x6317e6a4)</code>) into the continuation
+  program. Both now ship in <code>managym.runtime_tokens()</code> (the engine's list of runtime-only program symbols
+  unioned with printed <code>catalog_tokens()</code> to form <code>PROGRAM_VOCABULARY</code>).</li>
+  <li><strong>Two adjacent runtime gaps closed in the same audit:</strong> Added the missing <code>"cycling"</code>
+  label (<code data-no-check>(6, 0x7e695746)</code>) to <code>EXECUTION_TEXT</code> (the checked table of text labels
+  written by <code>Projection</code>), and registered all seven resolving <code>CostComponent</code> variants previously
+  absent from <code>runtime_tokens()</code> (<code>Forage</code> plus <code>Field("exiled")</code>,
+  <code>ExileFromGraveyard</code>, <code>Reveal</code>, <code>Tap</code>, <code>TapPower</code>,
+  <code>AddCounters</code>, <code>Source</code>).</li>
+  <li><strong>Witness-derived, compile-time exhaustive registration:</strong> Instead of maintaining hand-typed string
+  lists beside runtime serializers, <code>managym/src/agent/record_vocabulary.rs</code> defines a
+  <code>witnesses!</code> macro that turns each variant constructor into both a type-qualified exhaustive
+  <code>match</code> arm (with <code>#[deny(unreachable_patterns)]</code>) and a value passed through the real Serde
+  serializer (<code>TokenWriter</code> via <code>rules_token_names</code>). Covered structs use complete literals with
+  no <code>..Default::default()</code>. Adding a variant, adding a struct field, duplicating an entry, or leaving a stale
+  name under <code>omit</code> fails to compile.</li>
+  <li><strong>Viewer-safe payment joins:</strong> In <code>Decision::Payment</code> / <code>Decision::Behold</code>
+  (resolving payments such as ward or "unless you pay", where <code>progress.owed</code> is serialized), objects already
+  chosen for <code>CostComponent::TapPower.selected</code> or <code>CostComponent::RemoveCounters.choosing_from</code>
+  are now projected through viewer-visible object references (<em>viewer joins</em> in
+  <code>effect_execution_references</code>, using <code>"creatures chosen to tap"</code> and
+  <code>"permanent chosen for counter removal"</code>) and cleared before serializing <code>progress.owed</code>,
+  keeping raw storage <code>ObjectId</code>s out of policy tokens.</li>
+  <li><strong>End-to-end regressions and contributor docs:</strong> Directed debug Rust tests cover <em>By Invitation
+  Only</em> (before and after choosing a number), <em>Necrodominance</em> (life payment and a live Bard vs. Eruth draw
+  replacement choice while retaining paid life), cycling completion, and payment joins; Python tests prepare a live
+  suspended <em>By Invitation Only</em> sacrifice through a v11 <code>ActorCritic</code>.</li>
+</ul>
+
+<p><strong>How to try it:</strong>
+<code>uv run --no-sync python -m pytest tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py -q</code></p>
+
+<p>Real output from the rebuilt debug extension at <code>72df4be79c</code> and live QA games (<code>e5d358f769</code>,
+debug guard in <code>TokenWriter::into_rules_tokens</code> active, native forced-decision skipping
+<code>skip_trivial</code> enabled):</p>
+
+<pre># Live runtime_tokens() inspection at 72df4be79c:
+runtime_tokens count: 3283 (2665 runtime-only beyond 1827 unique catalog tokens)
+  EntryChoice::Number: key=(3, 0x08c00736) -&gt; 'EntryChoice::Number'
+  /EntryChoice::Number: key=(1, 0x6317e6a4) -&gt; '/EntryChoice::Number'
+  cycling: key=(6, 0x7e695746) -&gt; 'cycling'
+  permanent chosen for counter removal: key=(6, 0x60765782) -&gt; 'permanent chosen for counter removal'
+  CostComponent::Forage: key=(3, 0x12432253) -&gt; 'CostComponent::Forage'
+  Field(exiled): key=(2, 0x38cd2621) -&gt; 'exiled'
+
+# QA live v11 prepare/evaluate games (debug build):
+by_invitation_only auto   7000 60 decisions  EntryChoice::Number in 2  number [2]     no error
+by_invitation_only auto   7001 60 decisions  EntryChoice::Number in 3  number [3, 3]  no error
+by_invitation_only auto   7002 60 decisions  EntryChoice::Number in 1  number [1, 1]  no error
+by_invitation_only manual 7000 60 decisions  EntryChoice::Number in 2  number [2]     no error
+by_invitation_only manual 7001 60 decisions  EntryChoice::Number in 3  number [3, 3]  no error
+by_invitation_only manual 7002 60 decisions  EntryChoice::Number in 1  number [1, 1]  no error
+
+# Resolving payments (Painful Quandary + Perforating Artist triggers):
+auto   7000 37 decisions  CostComponent::Discard in 1  no error
+manual 7000 39 decisions  CostComponent::Discard in 1  no error
+
+# 20-game world sweep (debug wheel):
+uv run --no-sync python -m manabot.verify.record_coverage --games 20 --seed 501
+20 games, 3907 decisions (55560 fact rows, 3043 effect rows; 0 games ended at a capacity limit),
+480/1717 eligible cards dealt: every id has a catalog row          44.5 s</pre>
+
+<h3>Engine performance and <code>managym/</code> impact</h3>
+
+<p>Four production Rust files under <code>managym/src/</code> changed: <code>agent/record_vocabulary.rs</code>,
+<code>cards/tokens.rs</code>, <code>agent/effect_execution.rs</code>, and <code>agent/play_grant.rs</code>. None of
+these changes touch stepping, legality, layers, or flat-MC search hot paths:</p>
+
+<ul>
+  <li><strong><code>record_vocabulary.rs</code>:</strong> <code>register_runtime_tokens</code> runs once per process
+  inside <code>LazyLock&lt;Vocabulary&gt;</code>; release builds never run <code>missing_program_tokens</code> (the guard
+  in <code>TokenWriter::into_rules_tokens</code> is a <code>debug_assert!</code>).</li>
+  <li><strong><code>cards/tokens.rs</code>:</strong> <code>TokenWriter&lt;'p, N = ()&gt;</code> defaults its
+  <code>TokenNames</code> sink to zero-sized <code>()</code> whose <code>#[inline] fn record</code> is a no-op, so
+  ordinary observation/catalog serialization adds zero allocations and zero instructions. Only
+  <code>rules_token_names</code> (called inside one-time <code>LazyLock</code> init) instantiates
+  <code>Vec&lt;(TokenKind, String)&gt;</code>.</li>
+  <li><strong><code>effect_execution.rs</code>:</strong> <code>project_decision</code> for
+  <code>Decision::Payment</code> / <code>Decision::Behold</code> wraps <code>progress.owed</code> in
+  <code>Cow::Borrowed</code>; the common case allocates nothing, cloning the small <code>owed</code> vector only when
+  mid-selection on <code>TapPower.selected</code> or <code>RemoveCounters.choosing_from</code>. It runs only during
+  observation projection (the 120 top-level replies in <code>bench_search</code>, never inside the 22,784
+  <code>flat_mc_scores</code> playouts or <code>bench_steps</code>).</li>
+  <li><strong><code>play_grant.rs</code>:</strong> Visibility-only change (<code>pub(crate)</code> on
+  <code>PlayGrantExtension</code> and its fields); zero runtime effect.</li>
+</ul>
+
+<p><strong>CI <code>Engine Budget</code> status:</strong> Still running at the time of this headless review on
+<a href="https://github.com/loopflowstudio/manabot/actions/runs/47465095750/job/145499854658">CI run 47465095750 /
+Engine Budget</a> (building release benchmarks against baseline <code>7b6a7834c4</code>:
+<code>bench_steps</code> 35,910 steps/s, <code>bench_search</code> total 59.151 s / worst reply 1.484 s, 10% tolerance,
+exact digests). Because no stepping, search, or digest-affecting code changed, digests are expected unchanged and
+per-step/search cost unaffected; <code>land</code>/delivery remains gated on the completed CI result.</p>
+
+<h2>2. How it works</h2>
+
+<p><strong>One constructor drives both exhaustiveness and token registration.</strong> Each <code>witnesses!</code>
+invocation generates a type-qualified exhaustive <code>match</code> (so missing variants, stale omitted names, and
+duplicate entries fail to compile) and passes the same constructor values to <code>register_rules</code>:</p>
+
+<lf-diff path="managym/src/agent/record_vocabulary.rs" lines="223-239">
+  <lf-note line="230">Type-qualified <code>$ty::$omitted { .. }</code> rejects stale omit names as unresolved variants, while <code>#[deny(unreachable_patterns)]</code> rejects duplicates.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/agent/record_vocabulary.rs" lines="321-336">
+  <lf-note line="326">This single constructor registers both <code>(3, "EntryChoice::Number", 0x08c00736)</code> and <code>(1, "/EntryChoice::Number", 0x6317e6a4)</code>.</lf-note>
+</lf-diff>
+
+<p><strong>Zero-cost name collection through the live Serde serializer.</strong> <code>TokenWriter</code> records names
+into a generic <code>TokenNames</code> sink—<code>()</code> on the hot path, <code>Vec&lt;(TokenKind, String)&gt;</code>
+during <code>rules_token_names</code>:</p>
+
+<lf-diff path="managym/src/cards/tokens.rs" lines="311-360">
+  <lf-note line="337">Ordinary callers use <code>TokenWriter::new(pack)</code> with <code>N = ()</code>; closures passed to <code>record</code> optimize away completely.</lf-note>
+</lf-diff>
+
+<p><strong>Viewer-safe payment projection.</strong> Before serializing <code>progress.owed</code>,
+<code>project_decision</code> inspects the active front component, projects any already-selected objects as viewer
+references, and clears those <code>ObjectId</code> fields on a copy-on-write slice:</p>
+
+<lf-diff path="managym/src/agent/effect_execution.rs" lines="2135-2170">
+  <lf-note line="2138"><code>Cow::Borrowed</code> avoids any allocation when neither <code>TapPower.selected</code> nor <code>RemoveCounters.choosing_from</code> is populated.</lf-note>
+</lf-diff>
+
+<p><strong>How vocabulary admission connects (unchanged context).</strong> <code>VOCABULARY</code> sorts and deduplicates
+<code>runtime_tokens()</code> once, and <code>PROGRAM_VOCABULARY</code> unions them with printed
+<code>catalog_tokens()</code> for debug <code>missing_program_tokens</code> checks and Python v11 admission:</p>
+
+<lf-file path="managym/src/agent/record_vocabulary.rs" lines="186-221"></lf-file>
+
+<p><strong>Live Python v11 policy preparation regression.</strong> Drives <em>By Invitation Only</em> from cast through
+choosing 2 to the suspended sacrifice, asserts the incident keys appear in <code>FACT_CONTINUATION_PROGRAM</code>, and
+runs <code>ActorCritic.prepare(batch)</code>:</p>
+
+<lf-diff path="tests/model/test_effect_vocabulary.py" lines="95-143">
+  <lf-note line="97">Uses three distinct creatures so native <code>skip_trivial</code> cannot fold interchangeable sacrifice offers into a forced decision.</lf-note>
+</lf-diff>
+
+<h2>3. Key data structures and APIs</h2>
+
+<ul>
+  <li><strong><code>managym.runtime_tokens() -&gt; list[tuple[int, str, int]]</code></strong> (Python) /
+  <strong><code>record_vocabulary::runtime_tokens() -&gt; Vec&lt;RuntimeToken&gt;</code></strong> (Rust): unchanged
+  published signature; now returns 3,283 sorted, deduplicated <code>(kind, name, value)</code> triples on the synced
+  catalog. Every pre-existing explicit key from the synced base (471 entries) keeps its exact hash; stored checkpoints
+  bind by saved <code>(kind, value)</code> key and remain compatible (<code>test_pinned_pilot.py</code> unchanged).</li>
+  <li><strong><code>TokenWriter&lt;'p, N = ()&gt;</code>, <code>TokenNames</code>, <code>rules_token_names</code></strong>
+  (<code>pub(crate)</code> in <code>managym/src/cards/tokens.rs</code>): internal serializer extension that extracts
+  <code>(TokenKind, String)</code> pairs without duplicating Serde formatting logic.</li>
+  <li><strong><code>witnesses!</code></strong> (internal macro in <code>managym/src/agent/record_vocabulary.rs</code>):
+  enforces exhaustive enum variant registration or explicit <code>; omit ...</code> exclusion for 26 audited engine enums,
+  paired with 8 complete struct-literal witnesses and 9 closed-subset <code>register_rules</code> calls (4
+  <code>GameEvent</code> operation completions, 1 <code>ObjectSelector</code>, 4 <code>TriggerCondition</code>s).</li>
+  <li><strong><code>EXECUTION_TEXT</code></strong> (<code>pub(crate) const</code> in
+  <code>managym/src/agent/effect_execution.rs</code>): adds <code>"cycling"</code> and
+  <code>"permanent chosen for counter removal"</code>; debug <code>Projection::field_name</code> asserts every emitted
+  label is listed here.</li>
+  <li><strong><code>ManaSpent</code></strong> (<code>effect_execution.rs</code>) and
+  <strong><code>PlayGrantExtension</code></strong> (<code>play_grant.rs</code>): widened from private to
+  <code>pub(crate)</code> (fields included) solely so <code>record_vocabulary.rs</code> can construct complete struct
+  literals.</li>
+  <li><strong><code>inspect::assert_execution_tokens(&amp;Scenario, &amp;[(TokenKind, &amp;str)])</code></strong>
+  (<code>managym/tests/support/inspect.rs</code>): test helper checking debug <code>Observation::new</code>,
+  <code>InputRows::read</code>, expected token presence in a suspended frame, and empty
+  <code>missing_program_tokens</code>.</li>
+  <li><strong>Published library API:</strong> Zero changes to <code>PUBLIC_MODULES</code> or
+  <code>managym/__init__.pyi</code>; <code>scripts/public_api.py check</code> passes against
+  <code>tests/public_api.json</code>.</li>
+</ul>
+
+<h2>4. Trade-offs and invariants going forward</h2>
+
+<ul>
+  <li><strong>Incidental witness tokens in fresh models:</strong> Serializing real witness values adds a few incidental
+  predicate/subtype names to <code>runtime_tokens()</code>. Python skips any key already in <code>catalog_tokens()</code>;
+  freshly initialized models gain a handful of embedding rows; stored checkpoints and the pinned pilot keep every
+  existing key and hash unchanged.</li>
+  <li><strong>Unknown tokens stay fatal in release:</strong> Kept as an intentional fail-fast invariant rather than
+  silently mapping unknown keys to an unknown embedding row, because compile-time witnesses and debug card tests now
+  catch drift before training runs start.</li>
+  <li><strong>Two subset spellings by ownership:</strong> Types serialized whole across many variants
+  (<code>EventBinding</code>, <code>CostComponent</code>, <code>Modification</code>) use <code>witnesses! ... ; omit</code>
+  so new variants require an explicit decision; types whose projected subset is owned by a small closed match in
+  <code>effect_execution.rs</code> (<code>GameEvent</code>'s 4 operation completions, <code>ObjectSelector</code>,
+  <code>TriggerCondition</code>) use plain <code>register_rules</code> calls so unrelated new events do not create noisy
+  omit lists.</li>
+  <li><strong>Historical keys retained in <code>register_retained_tokens</code>:</strong> Keeps
+  <code>EventBinding::SacrificedBy</code>, <code>Field("mode")</code>, <code>/Modification::ModeChosen</code>, and ~60
+  closing keys for unit variants so older checkpoints remain readable without a retirement migration.</li>
+  <li><strong>Invariants to preserve:</strong>
+    <ul>
+      <li>Populate optional or <code>#[serde(skip_serializing_if = ...)]</code> fields in witnesses with non-skipped
+      values whenever a runtime projection can emit them (a skipped default satisfies the compiler without registering
+      the field).</li>
+      <li>Never serialize raw storage <code>ObjectId</code>s into runtime program tokens; project them via
+      <code>out.object_id</code> / <code>out.object_ids</code> and clear them before writing the struct, as
+      <code>Decision::Payment</code> and <code>EventBinding::{Countered, ExileLinked}</code> now do.</li>
+      <li>Do not remove keys from <code>register_retained_tokens</code> or <code>EXECUTION_TEXT</code> without
+      classifying checkpoint retirements in <code>managym/src/cards/token_renames.rs</code>.</li>
+    </ul>
+  </li>
+  <li><strong>Security &amp; privacy:</strong> No auth, credentials, secrets, telemetry, outbound network, or deployment
+  paths changed. Viewer privacy improves on <code>Decision::Payment</code> by keeping raw storage IDs out of policy
+  tokens. <code>lf security-review</code> is not needed.</li>
+</ul>
+
+<h2>5. Findings</h2>
+
+<p>Everything left outside this PR was reviewed across concept reviews 1–3 and QA. None clears the bar for filing a
+follow-up Task; all five are dropped below.</p>
+
+<lf-component name="decision" id="f1" title="1. Five runtime-only Effect names stay as typed strings in register_runtime_tokens" recommendation="Drop">
+<p><code>RestoreController</code>, <code>SelectTargetRequirement</code>, <code>HaveAbilitiesOf</code>,
+<code>ExileNamed</code>, and <code>GrantPlay</code> (plus fields <code>"definition"</code>, <code>"index"</code>,
+<code>"name"</code>) are still typed strings in <code>managym/src/agent/record_vocabulary.rs</code> instead of five
+<code>register_rules(out, &amp;Effect::…)</code> values.</p>
+<p><strong>Why Drop:</strong> The cards crate's <code>every_effect_variant_reaches_the_learning_tokens</code> already
+guards every <code>Effect</code> variant exhaustively and reports missing keys with their serialization path.
+Constructing five <code>Effect</code> values in the engine crate would duplicate the cards crate's examples
+(<code>GrantPlay</code> alone has seven fields). Revisit only if the list grows substantially or <code>Effect</code>
+witnesses move into the engine crate.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. No marker trait forcing new Projection::field types into record_vocabulary.rs" recommendation="Drop">
+<p><code>witnesses!</code> catches new variants/fields on types already registered, but discovering that a brand-new
+Rust type began being passed to <code>Projection::field</code> remains an audit backed by debug
+<code>TokenWriter::into_rules_tokens</code> panics and card tests rather than a compile-time marker trait.</p>
+<p><strong>Why Drop:</strong> A marker trait would touch every serialized rules type and nested field type for little
+benefit over the debug <code>into_rules_tokens</code> backstop, which fires immediately in any debug card or QA test
+that reaches the new projection.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. Unknown program tokens remain fatal in release instead of mapping to an unknown row" recommendation="Drop">
+<p>In release training runs, an unregistered token still raises <code>ValueError</code> at policy admission instead of
+falling back to a reserved unknown embedding row and counting the miss.</p>
+<p><strong>Why Drop:</strong> Silent fallback masks rules/vocabulary drift during expensive runs. With compile-time
+witnesses plus debug admission checks in place, failing fast stays the safer contract.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. Historical unused keys in register_retained_tokens (~60 closing keys and retired names)" recommendation="Drop">
+<p><code>register_retained_tokens</code> preserves <code>EventBinding::SacrificedBy</code>, <code>Field("mode")</code>,
+<code>/Modification::ModeChosen</code>, and ~60 unit-variant closing keys that nothing emits anymore.</p>
+<p><strong>Why Drop:</strong> Explicitly out of scope for MTG-736; removing them requires
+<code>token_renames.rs</code> retirement entries and checkpoint compatibility review, with negligible memory cost
+today.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Skipped-value witness fields and hex-only missing-token diagnostics" recommendation="Drop">
+<p>A struct/enum witness can still satisfy the compiler using a <code>skip_serializing_if</code> default (registering
+nothing for that field), and <code>missing_program_tokens</code> reports missing keys as hex pairs without reversing
+them to names.</p>
+<p><strong>Why Drop:</strong> All current witnesses populate non-skipped values where the engine can emit them, and
+debug <code>into_rules_tokens</code> catches any omission before shipping. Reversing hex keys is unnecessary now that
+compile-time checks arrive first.</p>
+</lf-component>
+
+<h2>6. Questions</h2>
+
+<div data-choice="q1" data-label="1. Witness-derived runtime registration vs. typed string lists">
+<p>1. Keep witness-derived registration (<code>witnesses!</code> serializing real constructors through
+<code>rules_token_names</code>)?</p>
+<button data-value="1a">1a. Keep witness-derived registration as built (recommended) — one source of truth; fresh models add a handful of incidental rows while stored checkpoints bind unchanged</button>
+<button data-value="1b">1b. Switch back to typed string lists plus a <code>#[cfg(test)]</code> exhaustive match — keeps <code>runtime_tokens()</code> minimal at the cost of maintaining names twice</button>
+</div>
+
+<div data-choice="q2" data-label="2. Viewer-safe payment joins for TapPower.selected and RemoveCounters.choosing_from">
+<p>2. Keep projecting mid-payment object selections as viewer joins and clearing those fields in
+<code>progress.owed</code>?</p>
+<button data-value="2a">2a. Keep viewer joins and cleared fields as built (recommended) — keeps raw storage <code>ObjectId</code>s out of policy tokens, matching announced payment projection</button>
+<button data-value="2b">2b. Serialize <code>progress.owed</code> verbatim and witness empty fields — simpler projection, but exposes raw storage IDs when <code>choosing_from</code> or <code>selected</code> is populated</button>
+</div>
+
+<div data-choice="q3" data-label="3. Five runtime-only Effect names as typed strings">
+<p>3. Leave the five runtime-only <code>Effect</code> variants and three fields as typed strings in
+<code>register_runtime_tokens</code>?</p>
+<button data-value="3a">3a. Leave them as strings (recommended) — cards crate's exhaustive <code>Effect</code> observability test already guards them with serialization paths</button>
+<button data-value="3b">3b. Replace them with five <code>register_rules(out, &amp;Effect::…)</code> values in the engine crate</button>
+</div>
+
+<div data-choice="q4" data-label="4. Register all seven resolving CostComponent variants now">
+<p>4. Keep all seven newly added resolving <code>CostComponent</code> variants plus <code>Field("exiled")</code>
+registered upfront?</p>
+<button data-value="4a">4a. Keep all seven registered (recommended) — covers everything <code>CostComponent::resolving</code> can emit before future cards use them in <code>MayPay</code>/<code>Ward</code>/<code>EntryUnless::Pay</code></button>
+<button data-value="4b">4b. Register only variants currently reachable on printed cards and add the rest to <code>omit</code></button>
+</div>

@@ -34,14 +34,12 @@ fn mischievous_pup() -> CardDefinition {
                     requirement: TargetRequirement {
                         min: 0,
                         another: true,
-                        ..TargetRequirement::one(TargetSpec::PermanentYouControl {
-                            predicate: CardPredicate::default(),
-                        })
+                        ..TargetRequirement::one(TargetSpec::permanent_you_control(
+                            CardPredicate::default(),
+                        ))
                     },
                     effects: vec![Effect::return_to_hand(ObjectSelector::Target(
-                        TargetSpec::PermanentYouControl {
-                            predicate: CardPredicate::default(),
-                        },
+                        TargetSpec::permanent_you_control(CardPredicate::default()),
                     ))],
                 }],
             )],
@@ -80,7 +78,7 @@ fn eaten_by_piranhas() -> CardDefinition {
                     },
                 ],
             )],
-            spell_effects: vec![Effect::enchant(TargetSpec::Creature)],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -96,7 +94,7 @@ fn self_reflection() -> CardDefinition {
             name: "Self-Reflection".into(),
             mana_cost: Some(ManaCost::parse("{4}{U}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![Effect::create_token_copies(ObjectSelector::Target(TargetSpec::CreatureYouControl), 1)],
+            spell_effects: vec![Effect::create_token_copies(ObjectSelector::Target(TargetSpec::creature_you_control()), 1)],
             statics: vec![StaticAbility::Flashback { mana: ManaCost::parse("{3}{U}"), extra: Vec::new() }],
             text_box: "Create a token that's a copy of target creature you control.\nFlashback {3}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)".into(),
             ..Default::default()

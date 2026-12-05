@@ -1,9 +1,10 @@
 //! Odyssey.
 use managym_state::ability::PaymentCost;
 use managym_state::payment::How;
+use managym_state::permission::{PlayCost, PlayDuration, PlayTerms};
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, PlayWindow, PlayerSelector,
+        Ability, Actor, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetRequirement,
         TargetSpec, TriggerCondition,
     },
     card::{
@@ -22,6 +23,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         standstill(),
         tarnished_citadel(),
         recoup(),
+        syncopate(),
     ]
 }
 
@@ -118,9 +120,9 @@ fn zombify() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{3}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::put_onto_battlefield(
-                ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
-                    predicate: CardPredicate::creature(),
-                }),
+                ObjectSelector::Target(TargetSpec::graveyard_card_you_own(
+                    CardPredicate::creature(),
+                )),
                 false,
             )],
             text_box: text_box.into(),
@@ -140,20 +142,37 @@ fn recoup() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{R}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::GrantPlay {
-                what: ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
-                    predicate: CardPredicate::card_type(CardType::Sorcery),
-                }),
-                until: PlayWindow::ThisTurn,
-                play_lands: false,
-                flashback: true,
-                spending: None,
-                condition: None,
-                spells: None,
+                what: ObjectSelector::Target(TargetSpec::graveyard_card_you_own(
+                    CardPredicate::card_type(CardType::Sorcery),
+                )),
+                until: PlayDuration::ThisTurn,
+                terms: Box::new(PlayTerms::flashback(PlayCost::OwnManaCost)),
             }],
             statics: vec![StaticAbility::Flashback {
                 mana: ManaCost::parse("{3}{R}"),
                 extra: Vec::new(),
             }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn syncopate() -> CardDefinition {
+    let text_box = "Counter target spell unless its controller pays {X}. If that spell is countered this way, exile it instead of putting it into its owner's graveyard.";
+    CardDefinition {
+        key: "ody.syncopate",
+        scryfall_id: "b7850794-4c85-4844-a461-650cd4eaec93",
+        printed: PrintedCharacteristics {
+            name: "Syncopate".into(),
+            mana_cost: Some(ManaCost::parse("{X}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::CounterUnlessPays {
+                cost: PaymentCost::Mana(ManaCost::parse("{X}")),
+                exile: true,
+            }],
+            targeting: vec![TargetRequirement::one(TargetSpec::spell())],
             text_box: text_box.into(),
             ..Default::default()
         },

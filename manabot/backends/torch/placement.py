@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from contextlib import contextmanager
 import os
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, overload
 
 import numpy as np
 import torch
@@ -16,8 +16,9 @@ from manabot.backends.torch.precision import (
     forward_precision,
     validate_precision,
 )
-from manabot.infra.profiler import ForwardMetrics, ForwardProfiler
+from manabot.infra.profiler import ForwardMetrics, Profiler
 from manabot.policy.checkpoint import PolicyCheckpoint
+from manabot.policy.inference import HostForward
 from manabot.policy.prepare import Prepared
 from manabot.sim.registration import EvalPrecision
 
@@ -73,9 +74,6 @@ def _load_placed_policy(
     path: Path | PolicyCheckpoint,
     precision: EvalPrecision,
     device: torch.device,
-    *,
-    bucketed_shapes: bool = False,
-    live_tokens: bool = False,
 ) -> ActorCritic | ScenePolicy:
     from manabot.backends.torch.checkpoint import BACKEND
 
@@ -84,11 +82,7 @@ def _load_placed_policy(
         if reason := bf16_unavailable_reason("mps"):
             raise ValueError(reason)
     torch.set_num_threads(int(os.environ.get("OMP_NUM_THREADS", "1")))
-    model, _ = BACKEND.load_policy(
-        path,
-        bucketed_shapes=bucketed_shapes,
-        live_tokens=live_tokens and device.type == "cuda",
-    )
+    model, _ = BACKEND.load_policy(path)
     return model.to(device).eval()
 
 
@@ -96,16 +90,11 @@ def load_torch_policy(
     path: Path | PolicyCheckpoint,
     precision: EvalPrecision,
     device: torch.device,
-    *,
-    bucketed_shapes: bool = False,
-    live_tokens: bool = False,
 ) -> ActorCritic:
     """Load a v11 policy and cache its catalog at the declared precision."""
     from manabot.backends.torch.policy import ActorCritic
 
-    model = _load_placed_policy(
-        path, precision, device, bucketed_shapes=bucketed_shapes, live_tokens=live_tokens
-    )
+    model = _load_placed_policy(path, precision, device)
     if not isinstance(model, ActorCritic):
         raise ValueError("This forward requires a v11 checkpoint.")
     with torch_forward_context(precision, device):
@@ -113,24 +102,29 @@ def load_torch_policy(
     return model
 
 
-def load_scene_logits(
-    path: Path, precision: EvalPrecision, device_name: Literal["cpu", "cuda", "mps"]
-) -> Callable[[Prepared[np.ndarray]], np.ndarray]:
-    from manabot.backends.torch.arrays import on_device, to_numpy
-    from manabot.backends.torch.scene_policy import ScenePolicy
+@overload
+def load_forward(
+    path: Path | PolicyCheckpoint,
+    precision: EvalPrecision,
+    device_name: Literal["cpu", "cuda", "mps"],
+    *,
+    scene: Literal[False] = False,
+    compiled: bool = False,
+    profiler: Profiler,
+    metrics: ForwardMetrics | None,
+) -> tuple[ActorCritic, HostForward]: ...
 
-    device = torch.device(device_name)
-    model = _load_placed_policy(path, precision, device)
-    if not isinstance(model, ScenePolicy):
-        raise ValueError("This forward requires a Scene checkpoint.")
-    inference = model.scene_inference()
 
-    def logits(batch: Prepared[np.ndarray]) -> np.ndarray:
-        with torch_forward_context(precision, device):
-            scores, _ = inference.forward_distribution(on_device(batch, device))
-        return np.where(batch.legal, to_numpy(scores), -np.inf)
-
-    return logits
+@overload
+def load_forward(
+    path: Path,
+    precision: EvalPrecision,
+    device_name: Literal["cpu", "cuda", "mps"],
+    *,
+    scene: Literal[True],
+    profiler: Profiler,
+    metrics: ForwardMetrics | None,
+) -> tuple[ScenePolicy, HostForward]: ...
 
 
 def load_forward(
@@ -138,65 +132,79 @@ def load_forward(
     precision: EvalPrecision,
     device_name: Literal["cpu", "cuda", "mps"],
     *,
-    profiler: ForwardProfiler | None = None,
-    bucketed_shapes: bool = False,
-    live_tokens: bool = False,
-) -> tuple[
-    ActorCritic,
-    Callable[[Prepared[np.ndarray]], np.ndarray],
-    Callable[[Prepared[np.ndarray]], tuple[np.ndarray, np.ndarray]],
-]:
-    from manabot.backends.torch.arrays import on_device, to_numpy, transfer
-    from manabot.backends.torch.policy import evaluation_mode
+    scene: bool = False,
+    compiled: bool = False,
+    profiler: Profiler,
+    metrics: ForwardMetrics | None,
+) -> tuple[ActorCritic | ScenePolicy, HostForward]:
+    """Place a frozen policy and return its host forward.
+
+    `compiled` routes a CUDA ActorCritic through `torch.compile` and the
+    shared compile cache (`manabot.backends.torch.compile`), as training does.
+    """
+    from manabot.backends.torch import policy
+    from manabot.backends.torch.arrays import to_numpy, transfer
+    from manabot.backends.torch.scene_policy import ScenePolicy
 
     device = torch.device(device_name)
-    model = load_torch_policy(
-        path,
-        precision,
-        device,
-        bucketed_shapes=bucketed_shapes,
-        live_tokens=live_tokens,
-    )
+    if scene:
+        model = _load_placed_policy(path, precision, device)
+        if not isinstance(model, ScenePolicy):
+            raise ValueError("This forward requires a Scene checkpoint.")
+        distributions = model.scene_inference().forward_distribution
 
-    def logits(batch: Prepared[np.ndarray]) -> np.ndarray:
-        with torch_forward_context(precision, device):
-            scores, _ = model(on_device(batch, device))
-        return scores.float().cpu().numpy()
+        def predictions(
+            batch: Prepared[torch.Tensor],
+        ) -> tuple[torch.Tensor, torch.Tensor]:
+            logits, critic = distributions(batch)
+            return logits, critic[:, 0]
+    else:
+        model = load_torch_policy(path, precision, device)
+        model._compile_forward = compiled and device.type == "cuda"
+        distributions = model.forward_distribution
+        predictions = model
 
-    def evaluate(batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
-        with torch_forward_context(precision, device):
-            if profiler is None or not profiler.enabled:
-                return model.evaluate(batch)
-            with evaluation_mode(model):
-                return profiled_forward(batch, profiler)
-
-    def profiled_forward(
-        batch: Prepared[np.ndarray], profile: ForwardProfiler
-    ) -> tuple[np.ndarray, np.ndarray]:
-        if profile.device_totals is None:
-            profile.device_totals = ForwardMetrics()
-        totals = profile.device_totals
-        if device.type == "cuda":
-            start, transferred, computed = (
+    # Frozen weights and module modes belong to this resource.
+    def run(
+        batch: Prepared[np.ndarray], values: bool
+    ) -> tuple[np.ndarray, np.ndarray | None]:
+        synchronize = profiler.enabled and device.type == "cuda"
+        if synchronize and metrics is not None:
+            start, copied, dispatched = (
                 torch.cuda.Event(enable_timing=True) for _ in range(3)
             )
             start.record()
-        with profile.track("transfer"):
-            device_batch, nbytes, copies = transfer(batch, device)
+        else:
+            start = copied = dispatched = None
         if device.type == "cuda":
-            transferred.record()
-        with profile.track("model"):
-            scores, values = model(device_batch)
-        if device.type == "cuda":
-            computed.record()
-            with profile.track("sync"):
-                torch.cuda.synchronize(device)
-            totals.cuda_transfer_seconds += start.elapsed_time(transferred) / 1000
-            totals.cuda_model_seconds += transferred.elapsed_time(computed) / 1000
-            totals.cuda_total_seconds += start.elapsed_time(computed) / 1000
-        totals.transfer_bytes += nbytes
-        totals.transfer_copies += copies
-        with profile.track("readback"):
-            return to_numpy(scores), to_numpy(values)
+            apply_matmul_precision(precision)
+        with torch.inference_mode():
+            with profiler.track("transfer"):
+                device_batch, nbytes, ncopies = transfer(batch, device)
+            if copied is not None:
+                copied.record()
+            logits, critic = policy.forward_inference(
+                predictions if values else distributions,
+                device_batch,
+                precision,
+                device,
+                profiler,
+            )
+            if dispatched is not None:
+                dispatched.record()
+            if synchronize:
+                with profiler.track("sync"):
+                    torch.cuda.synchronize(device)
+            with profiler.track("readback"):
+                scores = to_numpy(logits.float())
+                host_critic = to_numpy(critic) if values else None
+        if metrics is not None:
+            metrics.transfer_bytes += nbytes
+            metrics.transfer_copies += ncopies
+            if start is not None and copied is not None and dispatched is not None:
+                metrics.cuda_transfer_seconds += start.elapsed_time(copied) / 1000.0
+                metrics.cuda_model_seconds += copied.elapsed_time(dispatched) / 1000.0
+                metrics.cuda_total_seconds += start.elapsed_time(dispatched) / 1000.0
+        return scores, host_critic
 
-    return model, logits, evaluate
+    return model, run

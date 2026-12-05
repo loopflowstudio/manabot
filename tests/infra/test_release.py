@@ -93,6 +93,8 @@ def test_release_projects_preserve_native_paths_and_runtime_data(
     assert (stage / "manabot/reports/time_cohort.html").is_file()
     assert not (engine / "academy").exists()
     assert not (stage / "experiments").exists()
+    assert not list(stage.rglob("AGENTS.md"))
+    assert not list(stage.rglob("CLAUDE.md"))
     source = json.loads((stage / ".manabot-source.json").read_text())
     assert len(source["commit"]) == 40
     assert "manabot/training/loops/self_play.py" in source["files"]

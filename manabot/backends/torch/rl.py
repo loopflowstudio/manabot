@@ -3,14 +3,9 @@
 The masked policy distribution (legal mask, normalized logs and the checks on
 collected behavior), returns (GAE, standardized advantages, categorical lambda
 returns), per-row loss terms for the shared damped policy objective, advantage
-selection and the named numerical refusals they raise. The updates in
-`manabot.training.updates` reach these as `backend.rl`.
-They read tensors and small typed records and import nothing else from
-manabot beyond framework-free numerical code
-(`tests/test_package_boundaries.py` enforces it), so another role reuses them
-unchanged. Other backends expose matching functions over their own arrays
-for the operations they support; the gradient step and EMA live in
-`manabot.backends.torch.learner`.
+selection and the named numerical refusals they raise. These functions read
+tensors and small typed records and depend on framework-free numerical code.
+The gradient step and EMA live in `manabot.backends.torch.learner`.
 """
 
 from __future__ import annotations
@@ -70,11 +65,6 @@ def float64_operand(tensor: Tensor) -> Tensor:
     return tensor.cpu() if tensor.device.type == "mps" else tensor
 
 
-def constant(tensor: Tensor) -> Tensor:
-    """The same values with no gradient path: targets, evidence, diagnostics."""
-    return tensor.detach()
-
-
 # -- Policy distribution -------------------------------------------------------
 # Masked categorical policies with retained log-space support.
 #
@@ -121,7 +111,7 @@ def check_policy(
     valid: Tensor,
     logs: Tensor,
     *,
-    check: Require[Tensor],
+    check: Require,
     log_partition: Tensor | None = None,
 ) -> None:
     check(valid.any(-1), "empty_legal_support", logits=logits, valid=valid)
@@ -167,7 +157,7 @@ def check_probabilities(
     valid: Tensor,
     *,
     positive: bool,
-    check: Require[Tensor] = require,
+    check: Require = require,
 ) -> None:
     if probabilities.shape != valid.shape or probabilities.ndim < 2:
         raise NumericalError(
@@ -192,9 +182,7 @@ def check_probabilities(
     )
 
 
-def check_logs(
-    logs: Tensor, valid: Tensor, *, check: Require[Tensor] = require
-) -> None:
+def check_logs(logs: Tensor, valid: Tensor, *, check: Require = require) -> None:
     if logs.shape != valid.shape:
         raise NumericalError("log_shape", {"logs": logs, "valid": valid})
     check(valid.any(-1), "empty_legal_support", logs=logs, valid=valid)
@@ -268,6 +256,7 @@ def transition_gae(
     gamma: float,
     lam: float,
     bootstrap_indexes: np.ndarray | None = None,
+    counter: np.ndarray | None = None,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """GAE for transition-end flags [T,E], on the host
     (`manabot.policy.returns.transition_gae`), back on the rewards' device."""
@@ -279,6 +268,7 @@ def transition_gae(
         gamma,
         lam,
         bootstrap_indexes,
+        counter,
     )
     return (
         from_numpy(advantages, rewards.device),
@@ -316,6 +306,7 @@ def categorical_lambda_returns(
     bootstrap: Tensor,
     trace_lambda: float,
     bootstrap_indexes: np.ndarray | None = None,
+    counter: np.ndarray | None = None,
 ) -> Tensor:
     """Frozen loss/draw/win lambda targets on the predictions' device."""
     targets = returns.categorical_lambda_returns(
@@ -325,6 +316,7 @@ def categorical_lambda_returns(
         to_numpy(bootstrap),
         trace_lambda,
         bootstrap_indexes,
+        counter,
     )
     return from_numpy(targets, probabilities.device).to(
         torch.promote_types(probabilities.dtype, bootstrap.dtype)

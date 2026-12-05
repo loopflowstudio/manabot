@@ -29,7 +29,7 @@ fn meteorite() -> CardDefinition {
                 },
                 effects: vec![Effect::deal_damage(
                     2,
-                    ObjectSelector::Target(TargetSpec::AnyTarget),
+                    ObjectSelector::Target(TargetSpec::any_target()),
                 )],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {

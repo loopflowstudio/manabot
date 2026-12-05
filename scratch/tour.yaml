@@ -1,23 +1,79 @@
-at: 3d0c4108563a8851bac51246c6ccbc9fa3907283
+at: 2d6d974db8beec08116439fa0bd160117d10169e
 first:
-  - path: scratch/plan.md
-    why: Card cohort, handoff checks and measured Dollhouse costs.
-  - path: managym/cards/src/vow.rs
-    why: Printed card text beside each executable ability.
-  - path: managym/state/src/card.rs
-    why: Cleave costs, spell profiles and printed permissions.
-  - path: managym/src/flow/cast_permission.rs
-    why: Face eligibility and visibility of exiled cards.
-  - path: managym/src/flow/play.rs
-    why: Priority routes and costs for each spell face.
+  - path: experiments/reports/tla-scene-object-stats.md
+    why: Held-out scores, training time and layout costs
+  - path: experiments/ledger.tsv
+    why: Card frames retained as a private opt-in
+  - path: manabot/README.md
+    why: Choose the layout for training and serving
+  - path: docs/engine.md
+    why: Card characteristics and disclosure at a decision
+  - path: docs/training.md
+    why: Layout retained in unreadable decision receipts
+  - path: managym/src/scene/nodes.rs
+    why: Native columns and compact evergreen flags
+  - path: managym/src/scene/objects.rs
+    why: Zone and ownership for occurrences and inventory
+  - path: manabot/scene/input.py
+    why: Native schema shared by preparation and checkpoints
+  - path: manabot/scene/checkpoint.py
+    why: Admit learned columns from current and historical writers
+  - path: experiments/tla_frontier.py
+    why: Recipe selection and checkpoint decision settings
+  - path: manabot/training/rollout/collection.py
+    why: Capture the layout at the failing decision
+  - path: manabot/training/state/game_errors.py
+    why: Replay the layout carried by each unreadable attempt
+  - path: managym/src/scene/mod.rs
+    why: Stack spells, pending copies and graph bindings
+  - path: managym/src/scene/choices.rs
+    why: Announced spells and individual Learn offers
   - path: managym/src/flow/decision.rs
-    why: Resolution offers and execution share cast choices.
-  - path: managym/src/flow/layers.rs
-    why: Controller counts and dependency ordering for Dollhouse.
+    why: Remaining sideboard copies and retrieval candidates
+  - path: managym/src/flow/resolution.rs
+    why: Power and toughness of a disclosed printing
+  - path: managym/src/flow/play.rs
+    why: Spell mana value during announcement and prohibitions
+  - path: managym/src/agent/observation.rs
+    why: Rules mana value on public stack spells
+  - path: managym/src/agent/observation_json.rs
+    why: Exceptional spell mana values and historical fallback
+  - path: manabot/semantic/text_observation.py
+    why: Printed costs and ambiguous zeros in decision text
+  - path: experiments/tla_scene_object_stats.py
+    why: Frozen TLA deals and ordinary FDN serving
+  - path: manabot/eval/vector.py
+    why: Failed decisions and checkpoints across concurrent matches
+  - path: tests/eval/test_pairing_play.py
+    why: Both Scene layouts register and enforce the cap
+  - path: tests/training/test_scene_self_play.py
+    why: Reproduce failure from memory and on disk
+  - path: tests/model/test_scene_board_facts.py
+    why: Characteristic-defining power through scry and casting
+  - path: tests/model/test_scene_learn.py
+    why: Retrieval, public reveals and controlled-player privacy
+  - path: tests/model/test_scene_faces.py
+    why: Disturb mana value in Scene, v11 and text
+  - path: managym/src/scene/tests.rs
+    why: Cleaved Dig Up retains its printed mana value
+  - path: tests/env/test_game_snapshot.py
+    why: Announced X across seats, cold replay and JSON
+  - path: tests/semantic/test_text_observation.py
+    why: Printed zero, differing costs and legacy X symbols
+  - path: tests/semantic/test_manifest_text.py
+    why: Manifest and face-up Clone costs for both seats
+  - path: managym/cards/tests/cards/observability.rs
+    why: Source of the existing v11 spell-value column
   - path: managym/cards/tests/cards/vow.rs
-    why: Play scenarios for the VOW cards.
-  - path: managym/src/flow/resolution_tests.rs
-    why: Paid and free cleave through replayable Commands.
-  - path: managym/examples/bench_states/vow.rs
-    why: Recreates the measured boards through legal actions.
-hide: []
+    why: Disturb legality under Void Winnower
+  - path: tests/eval/test_tla_scene_object_stats.py
+    why: Report selection, checkpoint admission and deal isolation
+  - path: tests/eval/test_experiment_files.py
+    why: Frame selection, copied presets and Etude discovery
+  - path: tests/model/test_scene_checkpoint.py
+    why: Shared host programs and checkpoint reopening
+  - path: scratch/questions.md
+    why: Packed byte parity and native footprint measurements
+hide:
+  - path: scratch/concept-review.html
+    why: Compiled from concept-review.page.html

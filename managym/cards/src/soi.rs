@@ -37,7 +37,7 @@ fn altered_ego() -> CardDefinition {
             statics: vec![StaticAbility::CantBeCountered],
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
                 on: managym_state::card::EntryCopyScope::This {
-                    scope: Scope::Battlefield,
+                    scope: Scope::BATTLEFIELD,
                     predicate: CardPredicate::creature(),
                 },
                 exceptions: vec![],

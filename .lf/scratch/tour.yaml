@@ -1,0 +1,25 @@
+at: 72df4be79c1eb0d6429b20d5e78ebd7fc1f2987d
+first:
+  - path: managym/cards/tests/cards/README.md
+    why: How to register a runtime variant or label
+  - path: managym/src/agent/record_vocabulary.rs
+    why: Witness-derived runtime tokens and compile-time coverage checks
+  - path: managym/src/cards/tokens.rs
+    why: Zero-cost name sink for witness serialization
+  - path: managym/src/agent/effect_execution.rs
+    why: Cycling label and viewer-safe payment object joins
+  - path: managym/src/agent/play_grant.rs
+    why: Internal visibility for complete struct witness literal
+  - path: managym/tests/support/inspect.rs
+    why: Shared suspended-frame observation and token check
+  - path: managym/cards/tests/cards/vow.rs
+    why: By Invitation Only number choice and sacrifice check
+  - path: managym/cards/tests/cards/mh3.rs
+    why: Necrodominance paid life through draw replacement
+  - path: tests/model/test_effect_vocabulary.py
+    why: Prepare live suspended sacrifice with v11 policy
+  - path: managym/AGENTS.md
+    why: Fixture rule for distinguishable choice objects
+  - path: .lf/qa/engine.md
+    why: QA recipe for live runtime program tokens
+hide: []

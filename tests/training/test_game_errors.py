@@ -12,7 +12,6 @@ import numpy as np
 import pytest
 import torch
 
-import manabot.backends.torch as torch_backend
 from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
@@ -104,6 +103,9 @@ class ScriptedFailures:
                 )
             ],
         )
+
+    def _acting_player_clocks(self, slots: list[int]) -> list[list[int]]:
+        return [[1, 0, 1] for _ in slots]
 
     def current_agent_indices(self) -> list[int]:
         return [-1 if position == 5 else position % 2 for position in self.positions]
@@ -484,7 +486,6 @@ def test_quarantine_refills_without_leaking_seats_or_returns(
     assert not any(collector._pending) and not any(collector._streams)
     learner = Learner(model, "cpu", minibatch_rows=collector.num_envs)
     result = update_iteration(
-        torch_backend,
         learner,
         batch,
         Learning(epochs=1, minibatches=1),

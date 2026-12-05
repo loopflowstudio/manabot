@@ -44,6 +44,7 @@ fn genesis_wave() -> CardDefinition {
                 Effect::SelectCards {
                     may: false,
                     distinct_names: false,
+                    random: false,
                     from: ObjectSelector::LibraryTop(Box::new(EffectValue::X)),
                     predicate: CardPredicate::permanent(),
                     max_mana_value: Some(Box::new(EffectValue::X)),
@@ -150,23 +151,20 @@ fn painful_quandary() -> CardDefinition {
                 // That player chooses: discard a card, or lose 5 life.
                 effects: vec![Effect::ForPlayer {
                     player: PlayerSelector::TriggeringPlayer,
-                    effects: vec![Effect::SelectCards {
-                        may: false,
-                        distinct_names: false,
-                        from: ObjectSelector::Zone(ZoneType::Hand),
-                        predicate: CardPredicate::default(),
-                        max_mana_value: None,
-                        min: 0,
-                        max: EffectValue::Fixed(1),
-                        effects: vec![Effect::move_to(
+                    effects: vec![Effect::select_cards(
+                        ObjectSelector::Zone(ZoneType::Hand),
+                        CardPredicate::default(),
+                        0,
+                        EffectValue::Fixed(1),
+                        vec![Effect::move_to(
                             ObjectSelector::Selected,
                             ZoneType::Graveyard,
                         )],
-                        if_declined: vec![Effect::LoseLife {
+                        vec![Effect::LoseLife {
                             player: PlayerSelector::You,
                             amount: EffectValue::Fixed(5),
                         }],
-                    }],
+                    )],
                 }],
             }],
             text_box: text_box.into(),
@@ -193,10 +191,10 @@ fn arc_trail() -> CardDefinition {
                 ],
             }],
             targeting: vec![
-                TargetRequirement::one(TargetSpec::AnyTarget),
+                TargetRequirement::one(TargetSpec::any_target()),
                 TargetRequirement {
                     relation: Some(TargetRelation::DistinctFromEarlier),
-                    ..TargetRequirement::one(TargetSpec::AnyTarget)
+                    ..TargetRequirement::one(TargetSpec::any_target())
                 },
             ],
             text_box: "Arc Trail deals 2 damage to any target and 1 damage to any other target."
@@ -292,7 +290,7 @@ fn quicksilver_gargantuan() -> CardDefinition {
             toughness: Some(7),
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
                 on: managym_state::card::EntryCopyScope::This {
-                    scope: Scope::Battlefield,
+                    scope: Scope::BATTLEFIELD,
                     predicate: CardPredicate::creature(),
                 },
                 exceptions: vec![CopyException::SetBasePt {

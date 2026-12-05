@@ -1,7 +1,8 @@
 use crate::cards::names::NameOption;
-use crate::flow::cast_permission::play_route_code;
+use crate::flow::decision::SelectionDomain;
 use crate::state::card::SpellProfile;
 use crate::state::card::{Keyword, Keywords};
+use crate::state::permission::LeaveStack;
 use crate::{
     agent::action::{Action, ActionSpaceKind, ActionType},
     agent::observation_encoder::representable,
@@ -10,7 +11,6 @@ use crate::{
         decision::Decision,
         event::{EventEntity, EventSubject, GameEvent},
         game::Game,
-        play::CastAuthority,
         selection_sampling::VisibleObjects,
         statics::{Asker, Characteristics, LibraryTopAccess},
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
@@ -18,7 +18,7 @@ use crate::{
     state::{
         ability::{ContextRead, DayNight, Effect, PaymentCost},
         card::{CardDefId, CardType, CardTypes},
-        effect::{Affected, ContinuousEffect, CopyEffect, Modification},
+        effect::{Affected, ContinuousEffect, CopyEffect, MaxHandSize, Modification},
         game_object::{AttachmentTarget, ObjectId, PlayerId, PublicId, Target},
         mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicate},
         permanent::{CounterKind, Permanent},
@@ -586,11 +586,19 @@ pub fn spell_profile_code(profile: SpellProfile) -> u8 {
 
 impl StackObjectData {
     pub fn effective_mana_value(&self) -> Option<u8> {
-        self.spell.as_ref().map(|spell| {
-            spell
-                .mana_cost
-                .mana_value_at(self.x.clamp(0, i32::from(u8::MAX)) as u8)
-        })
+        self.spell.as_ref().map(|spell| spell.effective_mana_value)
+    }
+
+    /// Update a detached observation's X and any mana value derived from its face cost.
+    pub fn set_x(&mut self, x: i32) {
+        if let Some(spell) = &mut self.spell {
+            // Detached Python views can edit X. Keep a rules value that
+            // came from a different cost, such as a disturbed Aura's front.
+            if spell.effective_mana_value == SpellData::face_mana_value(&spell.mana_cost, self.x) {
+                spell.effective_mana_value = SpellData::face_mana_value(&spell.mana_cost, x);
+            }
+        }
+        self.x = x;
     }
 }
 
@@ -626,7 +634,7 @@ pub struct ContinuousEffectData {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
     /// The `EffectDuration` variant (`EndOfTurn`, `Indefinite`,
-    /// `WhileYouControlSource`, `UntilYourNextTurn`).
+    /// `WhileYouControlSource`, `UntilYourNextTurn`, ...).
     pub duration: String,
     /// Definition of the spell or ability's source.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -721,7 +729,6 @@ pub const MODIFICATION_NAMES: [&str; 50] = [
     "ExileIfWouldDie",
     "ExileIfWouldLeave",
     "KeepUnspentMana",
-    "NoMaximumHandSize",
     "NextCreatureCastFlash",
     "SkipsCombatPhasesNextTurn",
     "LifeTotalCantChange",
@@ -742,8 +749,9 @@ pub const MODIFICATION_NAMES: [&str; 50] = [
     "Copy",
     "StateBasedActionDoesntApply",
     "MultiplyTokens",
-    "ModifyMaxHandSize",
+    "MaxHandSize",
     "DamageCantBePrevented",
+    "PreventDamageDealtBy",
 ];
 
 impl ContinuousEffectData {
@@ -879,7 +887,6 @@ impl ContinuousEffectData {
                 "KeepUnspentMana"
             }
             Modification::AdditionalLandPlay => "AdditionalLandPlay",
-            Modification::NoMaximumHandSize => "NoMaximumHandSize",
             Modification::CantBeCountered => "CantBeCountered",
             Modification::NextCreatureCastFlash => "NextCreatureCastFlash",
             Modification::SkipsCombatPhasesNextTurn => "SkipsCombatPhasesNextTurn",
@@ -897,11 +904,24 @@ impl ContinuousEffectData {
                 data.amount = Some(*multiplier);
                 "MultiplyTokens"
             }
-            Modification::ModifyMaxHandSize(delta) => {
-                data.amount = Some(*delta);
-                "ModifyMaxHandSize"
+            Modification::MaxHandSize(change) => {
+                data.amount = match change {
+                    MaxHandSize::Set(size) => Some(i32::from(*size)),
+                    MaxHandSize::Adjust(delta) => Some(*delta),
+                    MaxHandSize::Unlimited => None,
+                };
+                data.program =
+                    crate::cards::tokens::rules_tokens(modification, default_content_pack())
+                        .expect("registered hand size modification");
+                data.description = Some(super::ability_description::continuous_description(
+                    &crate::state::ability::ObjectSelector::This,
+                    &modification.map_amount(|n| (*n).into()),
+                    crate::state::effect::EffectDuration::Indefinite,
+                ));
+                "MaxHandSize"
             }
             Modification::DamageCantBePrevented => "DamageCantBePrevented",
+            Modification::PreventDamageDealtBy => "PreventDamageDealtBy",
         };
         debug_assert!(
             MODIFICATION_NAMES.contains(&name),
@@ -1129,7 +1149,7 @@ pub struct ActionOption {
     /// CardType + 1 when this play spends that permanent type for its source.
     #[serde(default)]
     pub quota_type: Option<u8>,
-    /// The permission this play uses, as [`play_route_code`]; absent for an
+    /// The permission this play uses, as `Game::play_route_code`; absent for an
     /// ordinary hand play and every other action.
     #[serde(default)]
     pub play_route: Option<u8>,
@@ -1307,108 +1327,15 @@ impl Observation {
 
         // Action descriptions ask payment questions of one board.
         let _payments = game.payment_scan();
-        let action_space = game.action_space().map(|space| ActionSpaceData {
+        let action_space = game
+            .action_space()
+            .map(|space| ActionSpaceData {
                 action_space_type: space.kind,
                 actions: if expose_actions {
                     space
                         .actions
                         .iter()
-                        .map(|action| {
-                            let (name_index, name_definition, name_group, name_group_artifact_only) = match (
-                                action,
-                                game.state.suspended_decision.as_ref().map(|s| &s.decision),
-                            ) {
-                                (
-                                    Action::ChooseMode { mode, .. },
-                                    Some(Decision::NameCard { names, scope, .. }),
-                                ) => match names.option(*scope, *mode) {
-                                    Some(NameOption::Group(group)) => {
-                                        (None, None, Some(names.bounds(group)), group.artifact_only)
-                                    }
-                                    Some(NameOption::Name(row)) => (
-                                        Some(row),
-                                        names
-                                            .get(row)
-                                            .and_then(|candidate| candidate.definition)
-                                            .map(|id| id.0),
-                                        None,
-                                        false,
-                                    ),
-                                    None => (None, None, None, false),
-                                },
-                                _ => (None, None, None, false),
-                            };
-                            let profile = action.spell_profile();
-                            let route = game.resolved_play_route(action);
-                            let (route_mana_value, quota_type) = match (action, route) {
-                                (
-                                    Action::CastSpell { object, .. } | Action::PlayLand { object, .. },
-                                    Some(route),
-                                ) => {
-                                    let cost = game
-                                        .cast_choices(action.player(), *object, profile, CastAuthority::Priority(route))
-                                        .and_then(|cast| game.casting_mana_cost(*object, cast));
-                                    let quota = match route {
-                                        crate::flow::cast_permission::PlayRoute::GraveyardType { kind, .. } => Some(kind as u8 + 1),
-                                        _ => None,
-                                    };
-                                    (cost.map(|cost| cost.mana_value), quota)
-                                }
-                                _ => (None, None),
-                            };
-                            let mode_index = match action {
-                                Action::ChooseMode { mode, .. } => Some(*mode),
-                                _ => None,
-                            };
-                            ActionOption {
-                                spell_profile: spell_profile_code(profile),
-                                route_mana_value,
-                                quota_type,
-                                play_route: route.map(play_route_code),
-                                description: game.action_description(action),
-                                continuation_index: game.trigger_action_frame(action, agent_player),
-                                action_type: action.action_type(),
-                                pays_directly: matches!(action, Action::WaterbendTap { .. }),
-                                is_mana_ability: match action {
-                                    Action::TapForMana { .. } => true,
-                                    Action::ActivateAbility {
-                                        permanent,
-                                        ability_index,
-                                        ..
-                                    } => game
-                                        .characteristics(*permanent)
-                                        .activated_abilities
-                                        .get(*ability_index)
-                                        .is_some_and(|ability| ability.is_mana_ability()),
-                                    _ => false,
-                                },
-                                announces_x: mode_index.is_some() && game.announces_x(),
-                                division_amount: match (mode_index, &game.pending_choice) {
-                                    (
-                                        Some(amount),
-                                        Some(crate::flow::game::PendingChoice::DivideAmount { .. }),
-                                    ) => i32::try_from(amount).ok(),
-                                    _ => None,
-                                },
-                                focus: Self::action_focus(game, action)
-                                    .into_iter()
-                                    .map(|id| id.0 as i32)
-                                    .collect(),
-                                declared: action.declared(),
-                                name_index,
-                                name_definition,
-                                name_group,
-                                name_group_artifact_only,
-                                mode_index,
-                                ability_index: match action {
-                                    Action::ActivateAbility { ability_index, .. }
-                                    | Action::ActivateCardAbility { ability_index, .. } => {
-                                        Some(*ability_index)
-                                    }
-                                    _ => None,
-                                },
-                            }
-                        })
+                        .map(|action| Self::action_option(game, action, agent_player))
                         .collect()
                 } else {
                     Vec::new()
@@ -1561,12 +1488,7 @@ impl Observation {
                         .unwrap_or(game.state.cards[card].definition)
                         .0
                 };
-                let outside = p.sideboard.iter().copied().filter(|card| {
-                    game.state
-                        .zones
-                        .zone_of(game.state.object_of(*card))
-                        .is_none()
-                });
+                let outside = game.remaining_sideboard(player);
                 (
                     Some(Self::definition_counts(
                         p.deck.iter().copied().map(roster_definition),
@@ -1680,9 +1602,9 @@ impl Observation {
                 .spent_types
                 .iter()
                 .filter_map(|(owner, route)| match route {
-                    crate::flow::cast_permission::PlayRoute::GraveyardType {
+                    crate::flow::cast_permission::PlayRoute::Static {
                         permanent_id,
-                        kind,
+                        kind: Some(kind),
                         ..
                     } if *owner == player => Some((permanent_id.0, *kind)),
                     _ => None,
@@ -1692,7 +1614,10 @@ impl Observation {
                 .hand_only_until(player)
                 .map(|until| game.state.players[until.0].id.0 as i32),
             hexproof: game.player_has(player, &Modification::Hexproof),
-            no_maximum_hand_size: game.has_no_maximum_hand_size_effect(player),
+            // The v11 flag tracks a resolved effect. Printed statics are in the card program.
+            // A later "maximum hand size is N" overrides an earlier record.
+            no_maximum_hand_size: game.has_no_maximum_hand_size_effect(player)
+                && game.maximum_hand_size(player).is_none(),
             known_library: viewer
                 .into_iter()
                 .flat_map(|viewer| game.library_facts(player, viewer))
@@ -1737,32 +1662,20 @@ impl Observation {
             .revealed_outside_game()
             .into_iter()
             .filter_map(|object| game.outside_game_card(game.next_player(agent_player), object));
-        for card in game.state.players[agent_player.0]
-            .sideboard
-            .iter()
-            .copied()
-            .chain(revealed)
-        {
-            if game
+        for card in game.remaining_sideboard(agent_player).chain(revealed) {
+            let record = game
                 .state
-                .zones
-                .zone_of(game.state.object_of(card))
-                .is_none()
-            {
-                let record = game
-                    .state
-                    .objects
-                    .retained_base(game.state.object_of(card))
-                    .expect("roster printing")
-                    .1;
-                self.agent_sideboard.push(SideboardCardData {
-                    candidate_id: game.state.cards[card].public_id.0 as i32,
-                    owner_id: game.state.players[game.state.cards[card].owner.0].id.0 as i32,
-                    registry_key: game.state.cards[card].definition.0 as i32,
-                    name: record.name.clone(),
-                    text_box: Arc::clone(&record.text_box),
-                });
-            }
+                .objects
+                .retained_base(game.state.object_of(card))
+                .expect("roster printing")
+                .1;
+            self.agent_sideboard.push(SideboardCardData {
+                candidate_id: game.state.cards[card].public_id.0 as i32,
+                owner_id: game.state.players[game.state.cards[card].owner.0].id.0 as i32,
+                registry_key: game.state.cards[card].definition.0 as i32,
+                name: record.name.clone(),
+                text_box: Arc::clone(&record.text_box),
+            });
         }
 
         let other = PlayerId(1 - agent_player.0);
@@ -1796,6 +1709,7 @@ impl Observation {
             is_copy: !object.is_card(),
             has_announced_x: has_x,
             cast_from_graveyard: object.is_card() && spell.cast_from == ZoneType::Graveyard,
+            effective_mana_value: game.object_mana_value(spell.object),
             characteristics: {
                 let (power, toughness) = game.object_pt(spell.object);
                 CharacteristicsData {
@@ -2229,10 +2143,9 @@ impl Observation {
                         }
                         if !spell.target_shares.is_empty() {
                             details.push(super::effect_execution::division_description(
-                                game,
+                                &game.visible_objects(viewer),
                                 &spell.targets,
                                 &spell.target_shares,
-                                viewer,
                             ));
                         }
                         (!details.is_empty())
@@ -2309,7 +2222,7 @@ impl Observation {
             kicked: stack_object.kicked(),
 
             from_prepared: matches!(stack_object, StackObject::Spell(spell) if spell.from_prepared),
-            flashback: matches!(stack_object, StackObject::Spell(spell) if spell.flashback),
+            flashback: matches!(stack_object, StackObject::Spell(spell) if spell.leave_stack == LeaveStack::Exile),
             spell: match stack_object {
                 StackObject::Spell(spell) => Some(Self::spell_data(game, spell)),
                 _ => None,
@@ -2579,6 +2492,7 @@ impl Observation {
             | GameEvent::CombatDamageTotals { .. }
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CountersPut { .. }
+            | GameEvent::LastCounterRemoved { .. }
             | GameEvent::Scried { .. }
             | GameEvent::Proliferated { .. }
             | GameEvent::Surveilled { .. }
@@ -2648,6 +2562,99 @@ impl Observation {
         }
     }
 
+    fn action_option(game: &Game, action: &Action, agent_player: PlayerId) -> ActionOption {
+        let (name_index, name_definition, name_group, name_group_artifact_only) = match (
+            action,
+            game.state.suspended_decision.as_ref().map(|s| &s.decision),
+        ) {
+            (Action::ChooseMode { mode, .. }, Some(Decision::NameCard { names, scope, .. })) => {
+                match names.option(*scope, *mode) {
+                    Some(NameOption::Group(group)) => {
+                        (None, None, Some(names.bounds(group)), group.artifact_only)
+                    }
+                    Some(NameOption::Name(row)) => (
+                        Some(row),
+                        names
+                            .get(row)
+                            .and_then(|candidate| candidate.definition)
+                            .map(|id| id.0),
+                        None,
+                        false,
+                    ),
+                    None => (None, None, None, false),
+                }
+            }
+            _ => (None, None, None, false),
+        };
+        let profile = action.spell_profile();
+        let route = game.resolved_play_route(action);
+        let (play_route, route_mana_value, quota_type) = match (action, route) {
+            (Action::CastSpell { object, .. } | Action::PlayLand { object, .. }, Some(route)) => {
+                let quota = match route {
+                    crate::flow::cast_permission::PlayRoute::Static {
+                        kind: Some(kind), ..
+                    } => Some(kind as u8 + 1),
+                    _ => None,
+                };
+                (
+                    game.play_route_code(*object, route),
+                    game.route_mana_value(action.player(), *object, profile, route),
+                    quota,
+                )
+            }
+            _ => (None, None, None),
+        };
+        let mode_index = match action {
+            Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        };
+        ActionOption {
+            spell_profile: spell_profile_code(profile),
+            route_mana_value,
+            quota_type,
+            play_route,
+            description: game.action_description(action),
+            continuation_index: game.trigger_action_frame(action, agent_player),
+            action_type: action.action_type(),
+            pays_directly: matches!(action, Action::WaterbendTap { .. }),
+            is_mana_ability: match action {
+                Action::TapForMana { .. } => true,
+                Action::ActivateAbility {
+                    permanent,
+                    ability_index,
+                    ..
+                } => game
+                    .characteristics(*permanent)
+                    .activated_abilities
+                    .get(*ability_index)
+                    .is_some_and(|ability| ability.is_mana_ability()),
+                _ => false,
+            },
+            announces_x: mode_index.is_some() && game.announces_x(),
+            division_amount: match (mode_index, &game.pending_choice) {
+                (Some(amount), Some(crate::flow::game::PendingChoice::DivideAmount { .. })) => {
+                    i32::try_from(amount).ok()
+                }
+                _ => None,
+            },
+            focus: Self::action_focus(game, action)
+                .into_iter()
+                .map(|id| id.0 as i32)
+                .collect(),
+            declared: action.declared(),
+            name_index,
+            name_definition,
+            name_group,
+            name_group_artifact_only,
+            mode_index,
+            ability_index: match action {
+                Action::ActivateAbility { ability_index, .. }
+                | Action::ActivateCardAbility { ability_index, .. } => Some(*ability_index),
+                _ => None,
+            },
+        }
+    }
+
     pub(crate) fn action_focus(game: &Game, action: &Action) -> Vec<PublicId> {
         match action {
             Action::ChooseTrigger { trigger_id, player } => game
@@ -2660,8 +2667,9 @@ impl Observation {
                 .map(|id| vec![PublicId(id as u32)])
                 .unwrap_or_default(),
             Action::PlayLand { object, .. } | Action::CastSpell { object, .. }
-                if let Some(crate::flow::cast_permission::PlayRoute::GraveyardType {
+                if let Some(crate::flow::cast_permission::PlayRoute::Static {
                     source,
+                    kind: Some(_),
                     ..
                 }) = game.resolved_play_route(action) =>
             {
@@ -3123,8 +3131,17 @@ pub struct SpellData {
     pub is_copy: bool,
     pub has_announced_x: bool,
     pub cast_from_graveyard: bool,
+    /// Rules mana value on the stack, including the announced X.
+    pub effective_mana_value: u8,
     pub characteristics: CharacteristicsData,
 }
+
+impl SpellData {
+    pub(super) fn face_mana_value(cost: &ManaCost, x: i32) -> u8 {
+        cost.mana_value_at(x.clamp(0, i32::from(u8::MAX)) as u8)
+    }
+}
+
 impl std::ops::Deref for SpellData {
     type Target = CharacteristicsData;
     fn deref(&self) -> &Self::Target {
@@ -3429,11 +3446,12 @@ pub(crate) fn visit_visible_cards(
                     })
                     .collect(),
                 Decision::SelectCards {
-                    from: Some(source), ..
+                    from: Some(SelectionDomain::Zone(source)),
+                    ..
                 } => game.selection_zone_objects(source.owner, source.zone),
                 Decision::SelectCards {
                     pool,
-                    inspected: true,
+                    from: Some(SelectionDomain::LibraryTop(_)),
                     ..
                 } => pool.clone(),
                 decision @ Decision::DiscardFromRevealedHand { .. } => {

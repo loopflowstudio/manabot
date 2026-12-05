@@ -1,6 +1,9 @@
 // zones.rs
 // Zone management, card movement, and utility methods on Game.
 
+use std::collections::VecDeque;
+
+use crate::state::permission::{PlayDuration, PlayFace, PlayKeyword, PlayTerms};
 use crate::{
     cards::content_pack::default_content_pack,
     experience::PresentationRule,
@@ -10,14 +13,15 @@ use crate::{
         event::GameEvent,
         game::{CastChoices, Game},
         proposed_event::{
-            EntryFace, EventBinding, EventResult, PendingEvent, ProposedEvent, ZoneEntry,
+            EntryFace, EventBatch, EventBinding, EventResult, PendingEvent, ProposedEvent,
+            ZoneEntry,
         },
         statics::{Asker, LayerBoard},
         trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
-        ability::DayNight,
-        card::{CardDefId, Keyword, PrintedCharacteristics, ReplacementEffect, StaticAbility},
+        ability::{DayNight, LibraryEnd},
+        card::{CardDefId, Keyword, PrintedCharacteristics, StaticAbility},
         effect::{Affected, ContinuousEffect, CopyException, EffectDuration, Modification},
         game_object::{
             CardId, Object, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId, Target,
@@ -26,7 +30,9 @@ use crate::{
         permanent::CounterKind,
         permanent::{Permanent, SpellEntry},
         predicate::CardPredicate,
-        stack_object::{SpellLki, SpellOnStack, StackObject},
+        stack_object::{
+            CopiableSpell, SpellLki, SpellOnStack, StackObject, TriggeredAbilityOnStack,
+        },
         zone::ZoneType,
     },
 };
@@ -477,71 +483,71 @@ impl Game {
     /// Draw `amount` cards outside a resolving instruction, running each
     /// replacement's instructions as its own frame.
     pub fn draw_cards(&mut self, player: PlayerId, amount: usize) {
-        let mut owed = amount;
-        while let Some((replacement, rest)) = self.draw(player, owed, false) {
-            self.run_frame(replacement);
-            owed = rest;
-        }
+        self.run_draws(player, amount, false);
     }
 
-    /// Draw up to `amount` cards one at a time (CR 121.2). When a draw would
-    /// be replaced (CR 614.1a), stop before it and return the replacement's
-    /// frame with the draws still owed after it; the caller runs them in
-    /// that order. A replaced draw draws nothing, so it cannot lose the game
-    /// to an empty library (CR 121.4).
-    pub(super) fn draw(
-        &mut self,
-        player: PlayerId,
-        amount: usize,
-        draw_step: bool,
-    ) -> Option<(EffectFrame, usize)> {
-        self.refresh_visible_cards();
-        for index in 0..amount {
-            if let Some(replacement) = self.draw_replacement(player) {
-                return Some((replacement, amount - index - 1));
-            }
-            let Some(object) = self.state.zones.top(ZoneType::Library, player) else {
-                self.state.players[player.0].drew_when_empty = true;
-                break;
-            };
-            if self.card_capture.is_some() || self.statistics.is_some() {
-                self.capture_drawing = Some(object);
-            }
-            let drawn = self.put_library_top_in_hand(object);
-            self.capture_drawing = None;
-            let nth_this_turn = {
-                let history = self.state.turn_history_mut(player);
-                history.cards_drawn += 1;
-                history.cards_drawn
-            };
-            self.emit(GameEvent::CardDrawn {
-                player,
-                nth_this_turn,
-            });
-            self.presentation_drawn(player, drawn, draw_step);
-            self.refresh_visible_cards();
-        }
-        None
-    }
-
-    /// The frame of the functioning "if [who] would draw a card, ...
-    /// instead" replacement for `player`'s next draw, run as the source's
-    /// controller. With several, the first in seat and zone order applies.
-    fn draw_replacement(&self, player: PlayerId) -> Option<EffectFrame> {
-        let (source, controller, effects) =
-            self.functioning_replacements(None)
-                .find_map(|(source, controller, _, effect)| match effect {
-                    ReplacementEffect::DrawInstead { who, effects }
-                        if who.includes(controller, player) =>
-                    {
-                        Some((source, controller, effects.clone()))
-                    }
-                    _ => None,
-                })?;
-        let mut frame = EffectFrame::new(controller, effects);
-        frame.bind_source(Some(source), Some(source));
+    /// Draw `amount` cards one at a time (CR 121.2) as a frame of its own:
+    /// the turn-based draw (CR 504.1) and draws outside a resolution.
+    pub(super) fn run_draws(&mut self, player: PlayerId, amount: usize, draw_step: bool) {
+        let mut frame = EffectFrame::new(player, Vec::new());
+        let start = self.cards_drawn_by_seat();
+        frame.batch = Some(self.draw_batch(&frame, vec![player; amount].into(), start, draw_step));
         frame.completion = FrameCompletion::Continue;
-        Some(frame)
+        self.run_frame(frame);
+    }
+
+    /// The next of `owed` draws, one proposal per batch so each draw sees the
+    /// replacements that apply to it (CR 121.2, 616.1). The draws a
+    /// replacement's instructions make start with that event's `applied`
+    /// replacements, which cannot apply to them again (CR 614.5). Counting
+    /// starts from each seat's draws this turn when the instruction began.
+    pub(crate) fn draw_batch(
+        &self,
+        frame: &EffectFrame,
+        mut owed: VecDeque<PlayerId>,
+        start: [u32; 2],
+        draw_step: bool,
+    ) -> EventBatch {
+        let next = owed
+            .pop_front()
+            .map(|player| ProposedEvent::Draw { player, draw_step });
+        let mut batch = self.event_batch(EventBinding::Draw { owed, start }, next);
+        if let (Some(applied), Some(draw)) = (&frame.draw_applied, batch.events.first_mut()) {
+            draw.applied.clone_from(applied);
+        }
+        batch
+    }
+
+    /// Each seat's cards drawn this turn, where a draw instruction starts
+    /// counting the cards it draws.
+    pub(crate) fn cards_drawn_by_seat(&self) -> [u32; 2] {
+        let history = &self.state.turn.history;
+        [history[0].cards_drawn, history[1].cards_drawn]
+    }
+
+    /// Put the top card of `player`'s library into their hand: one draw
+    /// after its replacements (CR 121.1). From an empty library it draws
+    /// nothing and the player loses at the next state-based check (CR 121.4,
+    /// 704.5b).
+    pub(super) fn commit_draw(&mut self, player: PlayerId, draw_step: bool) -> Option<ObjectId> {
+        self.refresh_visible_cards();
+        let Some(object) = self.state.zones.top(ZoneType::Library, player) else {
+            self.state.players[player.0].drew_when_empty = true;
+            return None;
+        };
+        if self.card_capture.is_some() || self.statistics.is_some() {
+            self.capture_drawing = Some(object);
+        }
+        let drawn = self.put_library_top_in_hand(object);
+        self.capture_drawing = None;
+        let nth_this_turn = self.state.record_draw(player);
+        self.emit(GameEvent::CardDrawn {
+            player,
+            nth_this_turn,
+        });
+        self.presentation_drawn(player, drawn, draw_step);
+        self.refresh_visible_cards();
+        Some(drawn)
     }
 
     /// Tap a permanent, emitting a `PermanentTapped` event on the
@@ -710,7 +716,7 @@ impl Game {
             .grants
             .iter()
             .find(|grant| {
-                grant.prepared
+                grant.is_keyword(PlayKeyword::Prepared)
                     && grant.source == Some(source)
                     && self.state.zones.zone_of(grant.object) == Some(ZoneType::Exile)
             })
@@ -724,10 +730,9 @@ impl Game {
         let owner = self.state[copy].owner;
         self.state.zones.remove_object(copy);
         self.capture_object_move(copy, Some(ZoneType::Exile), None, owner);
-        self.state
-            .cast_permissions
-            .grants
-            .retain(|grant| !(grant.prepared && grant.source == Some(source)));
+        self.state.cast_permissions.grants.retain(|grant| {
+            !(grant.is_keyword(PlayKeyword::Prepared) && grant.source == Some(source))
+        });
     }
 
     pub(super) fn prepare_inset(&mut self, source: ObjectId) {
@@ -759,9 +764,13 @@ impl Game {
         self.capture_object_move(object, None, Some(ZoneType::Exile), controller);
         self.state.cast_permissions.grant(PlayGrant {
             source: Some(source),
-            prepared: true,
-            follows_source_controller: true,
-            ..PlayGrant::new(object, controller)
+            keyword: Some(PlayKeyword::Prepared),
+            ..PlayGrant::new(
+                object,
+                controller,
+                PlayDuration::WhileSourceOnBattlefield,
+                PlayTerms::default(),
+            )
         });
     }
 
@@ -862,7 +871,7 @@ impl Game {
         target_req_indices: Vec<usize>,
         cast: CastChoices,
     ) -> ObjectId {
-        self.spend_play_route(controller, cast.route);
+        self.spend_play_route(controller, cast);
         let cast_from = self.state.zones.zone_of(object).expect("cast source zone");
         // CR 400.7g, h: the spell is the object the card became on the stack.
         let object = self.move_object_with_entry(
@@ -883,10 +892,9 @@ impl Game {
                 object,
                 controller,
                 cast_from,
-                flashback: cast.flashback,
                 from_prepared: cast.from_prepared,
                 profile: cast.profile,
-                exile_instead_of_graveyard: cast.exile_instead_of_graveyard,
+                leave_stack: cast.leave_stack,
                 source_definition_id,
                 targets,
                 target_shares: Vec::new(),
@@ -904,8 +912,26 @@ impl Game {
         self.state.stack_objects_mut().push(stack_object);
     }
 
-    pub(crate) fn pop_stack(&mut self) -> Option<StackObject> {
-        self.state.stack_objects_mut().pop()
+    pub(crate) fn remove_stack_ability(&mut self, id: PublicId) -> Option<StackObject> {
+        let index = self.stack_index_of(Target::StackAbility(id))?;
+        let ability = self.state.stack_objects_mut().remove(index);
+        let StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+            context: Some(Target::StackSpell(spell)),
+            ..
+        }) = &ability
+        else {
+            return Some(ability);
+        };
+        if self
+            .state
+            .spell_lki
+            .get(spell)
+            .is_some_and(|lki| lki.copiable.is_some())
+            && !self.state.trigger_names_spell(*spell)
+        {
+            self.state.spell_lki_mut().get_mut(spell).unwrap().copiable = None;
+        }
+        Some(ability)
     }
 
     pub(crate) fn stack_is_empty(&self) -> bool {
@@ -955,11 +981,10 @@ impl Game {
             Some(ZoneType::Library)
                 if matches!(
                     binding,
-                    EventBinding::PlaceInLibrary { .. }
-                        | EventBinding::Moved {
-                            library_end: Some(crate::state::ability::LibraryEnd::Bottom),
-                            ..
-                        }
+                    EventBinding::Moved {
+                        library_end: Some(end),
+                        ..
+                    } if *end != LibraryEnd::Top
                 ) => {}
             Some(ZoneType::Library) => {
                 self.place_library_arrival(owner, first, usize::MAX);
@@ -982,29 +1007,36 @@ impl Game {
 
     /// Place the surviving arrivals of one event in draw order. The owner
     /// knows the relative order they chose for two constituent cards.
-    pub(super) fn place_library_arrivals(&mut self, result: &EventResult, second_from_top: bool) {
+    pub(super) fn place_library_arrivals(&mut self, result: &EventResult, end: LibraryEnd) {
         let mut arrivals = result
             .arrivals()
             .filter(|object| self.state.zones.zone_of(*object) == Some(ZoneType::Library));
         let Some(first) = arrivals.next() else {
             return;
         };
-        let second = arrivals.next();
+        let second = arrivals.next(); // A melded permanent has two physical cards.
         let owner = self.state[first].owner;
-        // The arrivals entered above the previous top. Insert each
-        // at the same index so the first chosen is drawn first.
-        let index = if second_from_top {
-            self.state
-                .zones
-                .size(ZoneType::Library, owner)
-                .saturating_sub(2 + usize::from(second.is_some()))
-        } else {
-            0
-        };
+        let index = self.library_index(owner, end, 1 + usize::from(second.is_some()));
         self.place_library_arrival(owner, first, index);
         if let Some(second) = second {
+            // Inserting both at the same index leaves the first chosen on top.
             self.place_library_arrival(owner, second, index);
             self.arrange_library_objects(owner, &[first, second]);
+        }
+    }
+
+    /// The index (0 is the bottom) that puts `count` cards already in
+    /// `owner`'s library at `end`. A library too short for "Nth from the
+    /// top" puts them on the bottom (CR 401.5).
+    pub(crate) fn library_index(&self, owner: PlayerId, end: LibraryEnd, count: usize) -> usize {
+        match end {
+            LibraryEnd::Top => usize::MAX,
+            LibraryEnd::Bottom | LibraryEnd::BottomRandom => 0,
+            LibraryEnd::FromTop(n) => self
+                .state
+                .zones
+                .size(ZoneType::Library, owner)
+                .saturating_sub(usize::from(n.max(1)) - 1 + count),
         }
     }
 
@@ -1253,23 +1285,15 @@ impl Game {
         {
             Some(StackObject::Spell(spell)) => {
                 let mut lki = self.spell_lki(&spell);
-                // Only triggers still referring to this stack appearance can copy it.
-                // Capture after any retargets, before the zone change restores its face.
-                let context = Some(Target::StackSpell(spell.object));
-                if self
-                    .unplaced_triggers()
-                    .any(|trigger| trigger.context == context)
-                    || self.state.stack_objects.iter().any(|item| {
-                        matches!(item,
-                        StackObject::TriggeredAbility(trigger) if trigger.context == context)
-                    })
-                {
-                    lki.copiable = Some(std::sync::Arc::new(
-                        crate::state::stack_object::CopiableSpell {
-                            spell: spell.clone(),
-                            values: self.copiable_values(spell.object),
+                // Capture the final targets and face before the object changes zones.
+                if self.state.trigger_names_spell(spell.object) {
+                    lki.copiable = Some(std::sync::Arc::new(CopiableSpell {
+                        values: self.copiable_values(spell.object),
+                        spell: SpellOnStack {
+                            spent: spell.spent.without_mana(),
+                            ..spell
                         },
-                    ));
+                    }));
                 }
                 self.state.spell_lki_mut().insert(spell.object, lki);
                 (to_zone == ZoneType::Battlefield).then_some(SpellEntry {
@@ -1290,8 +1314,16 @@ impl Game {
                 self.state
                     .cast_permissions
                     .grant(crate::flow::cast_permission::PlayGrant {
-                        on_adventure: true,
-                        ..crate::flow::cast_permission::PlayGrant::new(object_id, player)
+                        keyword: Some(PlayKeyword::Adventure),
+                        ..crate::flow::cast_permission::PlayGrant::new(
+                            object_id,
+                            player,
+                            PlayDuration::WhileInZone,
+                            PlayTerms {
+                                face: PlayFace::FrontOnly,
+                                ..PlayTerms::default()
+                            },
+                        )
                     });
             }
         }
@@ -1701,7 +1733,7 @@ impl Game {
         self.state
             .stack_objects
             .iter()
-            .position(|object| object.as_target() == target)
+            .rposition(|object| object.as_target() == target)
     }
 
     /// The card whose ability `id` is on the stack.

@@ -99,7 +99,7 @@ def test_accumulate_wisdom_order_survives_reconnect_and_commits_once(
         *position.prefix,
         PrefixStep(offer_id=4, label="Take Accumulate Wisdom"),
         PrefixStep(offer_id=1, label="Cast Accumulate Wisdom"),
-        PrefixStep(offer_id=2, label="Put Dragonfly Swarm into your hand"),
+        PrefixStep(offer_id=2, label="Select Dragonfly Swarm"),
     ]
     with TestClient(server.app) as client:
         with client.websocket_connect("/ws/play") as socket:

@@ -825,6 +825,7 @@ impl VectorEnv {
         active: &[bool],
         capacity: usize,
         overflow: crate::agent::observation_encoder::ActionOverflow,
+        card_frames: bool,
     ) -> Result<Vec<Option<Result<crate::Scene, crate::SceneReadError>>>, ObservationWriteError>
     {
         self.validate_actions_len(active.len())?;
@@ -838,7 +839,7 @@ impl VectorEnv {
                     capacity,
                     overflow,
                 )?;
-                Ok(Some(env.scene(count)))
+                Ok(Some(env.scene(count, card_frames)))
             },
         )
     }
@@ -928,6 +929,20 @@ impl VectorEnv {
                 } else {
                     -1
                 }
+            })
+            .collect()
+    }
+
+    #[cfg(feature = "python")]
+    #[doc(hidden)]
+    pub fn acting_player_clocks(&self, slots: &[usize]) -> Result<Vec<[i64; 3]>, AgentError> {
+        slots
+            .iter()
+            .map(|&slot| {
+                self.envs
+                    .get(slot)
+                    .and_then(Env::acting_player_clocks)
+                    .ok_or_else(|| AgentError(format!("no decision in slot {slot}")))
             })
             .collect()
     }

@@ -26,7 +26,6 @@ from manabot.eval.results import EvaluationRow
 from manabot.infra.files import atomic_json, exclusive_file_lock
 from manabot.infra.identity import canonical_sha256
 from manabot.policy.checkpoint import read_safetensors, write_safetensors
-from manabot.policy.protocol import BackendName
 from manabot.sim.match import play_game
 from manabot.sim.matchup import DeckMatchup
 from manabot.sim.replay import read_trace, write_trace
@@ -171,9 +170,7 @@ def test_cli_describes_deal_uncertainty_without_changing_statistics(
         *,
         deadline: float,
         out_dir: Path,
-        backend_name: BackendName,
     ) -> EvaluationResult:
-        assert backend_name == "mlx"
         return result
 
     monkeypatch.setattr("manabot.eval.local.evaluate_local", evaluate_local)
@@ -184,8 +181,6 @@ def test_cli_describes_deal_uncertainty_without_changing_statistics(
             [
                 "--request",
                 str(source),
-                "--backend",
-                "mlx",
                 "--out",
                 str(tmp_path / "cli"),
             ]
@@ -422,9 +417,6 @@ def test_continuation_finishes_missing_sixty_without_replacing_evidence(
     ) -> tuple[list[dict[str, object]], dict[str, object], dict[str, object]]:
         seeds, directory = kwargs["deal_seeds"], kwargs["out_dir"]
         assert isinstance(seeds, tuple) and isinstance(directory, Path)
-        assert kwargs["backend_name"] == (
-            "mlx" if directory.parent.name == "attempts" else "torch"
-        )
         cohorts.append(seeds)
         selected = bound.model_copy(update={"deal_seeds": seeds})
         rows = _replayed_rows(selected)
@@ -444,7 +436,7 @@ def test_continuation_finishes_missing_sixty_without_replacing_evidence(
     assert status.complete_deals() == tuple(range(40))
     assert status.score is None
     before = {p.relative_to(out): p.read_bytes() for p in out.rglob("*") if p.is_file()}
-    assert local_main(["--continue", str(out), "--backend", "mlx"]) == 0
+    assert local_main(["--continue", str(out)]) == 0
     second = evaluation_status(out)
     assert second.status == "completed"
     assert second.evaluation_id == first.evaluation_id
@@ -507,12 +499,13 @@ def test_continuation_uses_play_counts_from_the_accepted_attempt(
     path = out / "statistics.json"
     historical = json.loads(path.read_bytes())
     for row in historical["tables"]["play"]:
-        del row["attackers_committed"], row["blockers_committed"]
+        del row["attackers_committed"], row["blockers_committed"], row["cast_timing"]
     atomic_json(path, historical)
     counts = evaluation_play_counts(out)
     assert counts is not None
     baseline = checkpoint_counts(counts[9, 0], game_seat=0)
     assert baseline["turns"] == 1090 and "blockers_lost_for_nothing" in baseline
+    assert "main1_casts" not in baseline
     assert "chump_blocks" not in baseline and "blockers_committed" not in baseline
     for unavailable in (
         [],

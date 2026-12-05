@@ -118,7 +118,7 @@ fn cr_601_2c_target_uniqueness_is_per_clause() {
         requirement: TargetRequirement {
             min: 2,
             max: 2,
-            ..TargetRequirement::one(TargetSpec::Creature)
+            ..TargetRequirement::one(TargetSpec::creature())
         },
         effects: vec![Effect::tap(ObjectSelector::ClauseTarget(0))],
     }];
@@ -144,12 +144,10 @@ fn cr_601_2c_target_uniqueness_is_per_clause() {
         .into_iter()
         .enumerate()
         .map(|(index, card_type)| Effect::TargetClause {
-            requirement: TargetRequirement::one(TargetSpec::Permanent {
-                predicate: CardPredicate {
-                    card_type: Some(card_type),
-                    ..Default::default()
-                },
-            }),
+            requirement: TargetRequirement::one(TargetSpec::permanent(CardPredicate {
+                card_type: Some(card_type),
+                ..Default::default()
+            })),
             effects: vec![Effect::destroy(ObjectSelector::ClauseTarget(index))],
         })
         .collect();

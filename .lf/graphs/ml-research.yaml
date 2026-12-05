@@ -13,6 +13,6 @@
         - ml-review                     # read-only ML/RL parity, architecture & curve-diagnosis review (extends concept-review)
         - realign                       # reconciles findings into scratch/plan.md and decides: fix pass or advance
     - compress
-    - pr-publish
+    - review-and-publish
     - interactive: ship-review
 - graph: deliver

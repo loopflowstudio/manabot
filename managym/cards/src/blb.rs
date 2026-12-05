@@ -106,7 +106,7 @@ fn savor() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
                 Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::pump(-2, -2),
                 ),
                 Effect::create_tokens("token.food", 1),
@@ -156,12 +156,10 @@ fn feed_the_cycle() -> CardDefinition {
                 PaymentCost::Mana(ManaCost::parse("{B}")),
             ]))],
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
-                TargetSpec::Permanent {
-                    predicate: CardPredicate {
-                        card_types_any: vec![CardType::Creature, CardType::Planeswalker],
-                        ..Default::default()
-                    },
-                },
+                TargetSpec::permanent(CardPredicate {
+                    card_types_any: vec![CardType::Creature, CardType::Planeswalker],
+                    ..Default::default()
+                }),
             ))],
             text_box: text_box.into(),
             ..Default::default()

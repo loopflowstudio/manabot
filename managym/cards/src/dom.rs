@@ -1,5 +1,9 @@
 //! Dominaria.
+use std::sync::Arc;
+
 use managym_state::ability::{Actor, EffectValue, Scope};
+use managym_state::permission::{PlayLimit, PlayScope, PlayTerms, StaticPlay};
+use managym_state::zone::ZoneType;
 use managym_state::{
     ability::{
         Ability, Condition, Effect, ObjectSelector, TargetRequirement, TargetSpec, TriggerSubject,
@@ -65,11 +69,11 @@ fn grow_from_the_ashes() -> CardDefinition {
 
 fn run_amok() -> CardDefinition {
     let text_box = "Target attacking creature gets +3/+3 and gains trample until end of turn.";
-    let attacking = || TargetSpec::Permanent {
-        predicate: CardPredicate {
+    let attacking = || {
+        TargetSpec::permanent(CardPredicate {
             attacking: true,
             ..CardPredicate::creature()
-        },
+        })
     };
     CardDefinition {
         key: "dom.run_amok",
@@ -190,7 +194,7 @@ fn adamant_will() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{W}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: Effect::pump_and_grant_until_end_of_turn(
-                ObjectSelector::Target(TargetSpec::Creature),
+                ObjectSelector::Target(TargetSpec::creature()),
                 2,
                 2,
                 Keyword::Indestructible,
@@ -215,7 +219,22 @@ fn muldrotha() -> CardDefinition {
             subtypes: vec!["Elemental".into(), "Avatar".into()],
             power: Some(6),
             toughness: Some(6),
-            statics: vec![managym_state::card::StaticAbility::PlayGraveyardByPermanentType],
+            statics: vec![managym_state::card::StaticAbility::PlayPermission(
+                Arc::new(StaticPlay {
+                    limit: PlayLimit::OncePerPermanentTypeEachTurn,
+                    ..StaticPlay::new(
+                        PlayScope::Zone {
+                            zone: ZoneType::Graveyard,
+                            owner: Actor::You,
+                        },
+                        PlayTerms {
+                            play_lands: true,
+                            own_turn_only: true,
+                            ..PlayTerms::default()
+                        },
+                    )
+                }),
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -242,7 +261,7 @@ fn knight_of_grace() -> CardDefinition {
                     StaticScope::This,
                     Some(Condition::at_least(
                         ObjectSelector::each(
-                            Scope::Battlefield,
+                            Scope::BATTLEFIELD,
                             CardPredicate {
                                 colors_any: vec![Color::Black],
                                 ..Default::default()
@@ -280,7 +299,7 @@ fn knight_of_malice() -> CardDefinition {
                     StaticScope::This,
                     Some(Condition::at_least(
                         ObjectSelector::each(
-                            Scope::Battlefield,
+                            Scope::BATTLEFIELD,
                             CardPredicate {
                                 colors_any: vec![Color::White],
                                 ..Default::default()

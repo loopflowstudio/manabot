@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from manabot.sim.search.mirror_tree import mirror_tree
+from manabot.sim.search.mirror_tree import Leaf, Node, back_up, mirror_tree
 import managym
 from managym.search import FloatArray, regularized_update
 
@@ -72,3 +72,61 @@ def test_mirror_backup_matches_scalar_game(
     )
     assert tree.mean_leaf_ply == tree.deepest_ply == 3
     assert tree.commands >= len(prior) * 3
+
+
+def test_opponent_reach_weights_one_policy_for_both_hands() -> None:
+    prior = np.array([0.5, 0.5])
+    nodes = [
+        Node(0, 0, prior, [2, 3], reach=0.75),
+        Node(0, 0, prior, [3, 2], reach=0.25),
+        Node(1, None, None),
+        Node(-1, None, None),
+    ]
+    shared = regularized_update(prior, np.array([0.5, -0.5]), prior, alpha=0.02, beta=1)
+    back_up(nodes, [0, 1], 0, 0.02, 1)
+    np.testing.assert_allclose(
+        [nodes[0].value, nodes[1].value], [shared[0] - shared[1], shared[1] - shared[0]]
+    )
+
+
+def test_hidden_worlds_share_hero_choices_and_tail_cutoffs(
+    interactive_player_configs: managym.GameSetup,
+) -> None:
+    env = managym.Env(seed=5, skip_trivial=True)
+    obs, _ = env.reset(interactive_player_configs)
+    viewer = obs.agent.player_index
+    root = env.snapshot()
+    worlds = [
+        root.restore(managym.RestoreOptions.determinize(viewer, seed)).snapshot()
+        for seed in (17, 23)
+    ]
+    prior = weights(len(obs.action_space.actions))
+    batches: list[int] = []
+
+    def finish(leaves: list[Leaf]) -> list[float]:
+        batches.append(len(leaves))
+        # Deliberately disagree with the cutoff critic and alternate signs by chooser.
+        return [
+            0.75 if leaf.snapshot.acting_player == viewer else -0.75 for leaf in leaves
+        ]
+
+    tree = mirror_tree(
+        worlds,
+        prior,
+        managym.ObservationLayout(),
+        evaluate,
+        lambda p: p,
+        depth=3,
+        budget=None,
+        seed=7,
+        restore=managym.RestoreOptions.exact(),
+        skip_trivial=True,
+        include_own=False,
+        check=lambda: None,
+        pool_hero=True,
+        leaf_values=finish,
+    )
+    assert len(batches) == 1 and batches[0] > len(worlds)
+    assert tree.shared_sets > 0
+    assert tree.effective_worlds and max(tree.effective_worlds) <= 2 + 1e-9
+    np.testing.assert_allclose(tree.action_values, np.full_like(prior, 0.75))

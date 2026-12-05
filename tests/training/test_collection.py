@@ -1,11 +1,13 @@
 """Tests for the seat-routed net-opponent training path (exp-11 / C8)."""
 
 from collections.abc import Mapping
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
 import torch
 
+from manabot.backends.torch import policy as torch_policy
 from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
@@ -199,7 +201,11 @@ def test_paused_buffer_rows_are_unchanged_and_clear_step_flags() -> None:
     assert live_observations(collector).select(slice(0, 1)).batch.to_bytes() == before
 
 
-def test_collection_logs_and_bootstrap_survive_weight_change() -> None:
+def test_collection_logs_and_bootstrap_survive_weight_change(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    forward = Mock(wraps=torch_policy.forward_inference)
+    monkeypatch.setattr(torch_policy, "forward_inference", forward)
     collector = _make_collector("self")
     agent = _make_agent()
     first = collect(collector, agent, 7)
@@ -210,6 +216,10 @@ def test_collection_logs_and_bootstrap_survive_weight_change() -> None:
         agent.policy_head[-1].weight.mul_(-5)
         agent.value_head[-1].bias.add_(3.0)
     second = collect(collector, agent, 7)
+    assert forward.call_count > 0
+    assert all(
+        call.args[0] == agent.forward_distribution for call in forward.call_args_list
+    )
     rows = trajectory_rows(second)
     # Nonterminal streams resume at precisely the bootstrap state, under new
     # weights. Terminal streams may route the new episode's opponent first.

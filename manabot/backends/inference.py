@@ -2,31 +2,70 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from contextlib import nullcontext
-from dataclasses import dataclass
 import os
 from pathlib import Path
 import platform
 from typing import TYPE_CHECKING, Literal, cast
 
-import numpy as np
-
 from manabot.backends import resolve
-from manabot.infra.config import BF16_MIN_HIDDEN_DIM, cuda_bf16_model_supported
-from manabot.infra.profiler import ForwardProfiler
-from manabot.policy.checkpoint import PolicyCheckpoint
-from manabot.policy.prepare import Prepared
-from manabot.policy.protocol import BackendPolicy
+from manabot.infra.config import (
+    BF16_MIN_HIDDEN_DIM,
+    ModelConfig,
+    cuda_bf16_model_supported,
+)
+from manabot.infra.profiler import ForwardMetrics, Profiler
+from manabot.policy.checkpoint import NotAContainer, read_container, read_metadata
+from manabot.policy.inference import (
+    EvalTarget as EvalTarget,
+    InferenceExecution,
+    InferenceLayout,
+    PolicyEvaluator,
+    PolicyRows,
+    V11Policy,
+    checkpoint_projection,
+)
+from manabot.scene.checkpoint import scene_family
+from manabot.scene.rows import SceneRows
 from manabot.sim.registration import EvalPrecision, etude_compute_class
 
 if TYPE_CHECKING:
-    from manabot.infra.config import ModelConfig
+    import numpy as np
 
-EvalTarget = Literal["cuda", "mlx", "mps", "cpu"]
+    from manabot.backends.torch.scene_policy import ScenePolicy
+    from manabot.policy.prepare import Prepared
+
 EVAL_DEVICES: tuple[EvalTarget, ...] = ("cuda", "mlx", "mps", "cpu")
-Logits = Callable[[Prepared[np.ndarray]], np.ndarray]
-Evaluation = Callable[[Prepared[np.ndarray]], tuple[np.ndarray, np.ndarray]]
+
+
+# Declared here so checkpoint admission works without either framework.
+MLX_MODEL_FIELDS = frozenset(
+    {
+        "attention_exclusive",
+        "attention_feedforward_dim",
+        "attention_layers",
+        "attention_on",
+        "attention_qk_norm",
+        "attention_qk_norm_scale",
+        "belief_card_vocab_size",
+        "belief_count_buckets",
+        "belief_hidden_zone_vocab_size",
+        "belief_owner_role_vocab_size",
+        "decision_memory",
+        "decision_memory_gate_scale",
+        "decision_memory_summaries",
+        "definition_names",
+        "focus_film",
+        "hidden_dim",
+        "num_attention_heads",
+        "policy_film",
+        "recent_events",
+        "record_vocabulary",
+        "stream_norm",
+        "value_aggregation",
+        "value_kind",
+        "world",
+    }
+)
 
 
 def mlx_available() -> bool:
@@ -65,27 +104,30 @@ def select_device(
     *,
     etude_device: str | None = None,
     preferred: tuple[EvalTarget, ...] = EVAL_DEVICES,
-    scene: bool = False,
+    checkpoints: tuple[Path, ...] = (),
 ) -> EvalTarget:
-    """Use the requested device, the environment override, or the first available."""
+    """Honor device overrides and choose an available device for the checkpoints."""
     source = "--device" if device is not None else "MANABOT_EVAL_DEVICE"
-    eligible = tuple(target for target in preferred if target != "mlx" or not scene)
     requested = device
     if requested is None and etude_device is None:
         requested = os.environ.get("MANABOT_EVAL_DEVICE")
     if not requested:
         source = "ETUDE_EVAL_DEVICE"
         requested = etude_device or os.environ.get(source)
-        if not requested:
-            return next(target for target in eligible if device_available(target))
-        if requested == "metal":
-            if "mlx" in eligible and mlx_available():
-                requested = "mlx"
-            elif "mps" in eligible and (not scene or device_available("mps")):
-                requested = "mps"
-            else:
-                requested = "cpu"
-        elif requested not in ("cuda", "cpu"):
+        if not requested or requested == "metal":
+            candidates = preferred
+            if requested == "metal":
+                # Etude's Metal lane prefers MLX, then MPS, with CPU as fallback.
+                candidates = tuple(d for d in ("mlx", "mps") if d in preferred) + (
+                    "cpu",
+                )
+            return next(
+                target
+                for target in candidates
+                if device_available(target)
+                and (target != "mlx" or _mlx_unavailable_reason(checkpoints) is None)
+            )
+        if requested not in ("cuda", "cpu"):
             raise ValueError(
                 f"unknown {source} {requested!r}; expected one of: metal, cuda, cpu"
             )
@@ -93,8 +135,8 @@ def select_device(
         accepted = ", ".join(EVAL_DEVICES)
         raise ValueError(f"unknown {source} {requested!r}; expected one of: {accepted}")
     target = cast(EvalTarget, requested)
-    if scene and target == "mlx":
-        raise ValueError("Scene checkpoints require Torch and cannot use MLX")
+    if target == "mlx" and (reason := _mlx_unavailable_reason(checkpoints)):
+        raise ValueError(reason)
     if not device_available(target):
         extra = (
             " (requires Apple Silicon and uv sync --extra mlx)"
@@ -167,62 +209,127 @@ def clear_backend_cache(device: EvalTarget) -> None:
         placement.clear_cache(device)
 
 
-@dataclass(frozen=True)
-class PolicyEvaluator:
-    """An admitted policy and its precision-specific host forward."""
+def _mlx_checkpoint_unavailable_reason(path: Path) -> str | None:
+    """Check MLX support using the model config without importing a framework."""
+    try:
+        record = read_metadata(path)
+    except NotAContainer:
+        return "MLX requires a portable policy checkpoint"
+    if scene_family(record):
+        return "Scene checkpoints require Torch and cannot use MLX"
+    config = ModelConfig.from_checkpoint(record["hypers"]["agent_hypers"])
+    for name, field in ModelConfig.model_fields.items():
+        if name not in MLX_MODEL_FIELDS and getattr(config, name) != field.get_default(
+            call_default_factory=True
+        ):
+            return f"MLX cannot score this checkpoint: unsupported ModelConfig field {name!r}"
+    return None
 
-    policy: BackendPolicy
-    logits: Logits
-    evaluate_batch: Evaluation
-    profiler: ForwardProfiler | None = None
 
-    def __call__(self, batch: Prepared[np.ndarray]) -> np.ndarray:
-        return np.where(batch.legal, self.logits(batch), -np.inf)
-
-    def forward(self, batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
-        profiler = self.profiler
-        with profiler.track("forward") if profiler else nullcontext():
-            scores, values = self.evaluate_batch(batch)
-            with profiler.track("mask") if profiler else nullcontext():
-                logits = np.where(batch.legal, scores, -np.inf)
-        if not np.isfinite(values).all():
-            raise ValueError("Policy returned a nonfinite value estimate.")
-        if self.policy.value_semantic == "signed_outcome":
-            # A regressed scalar may overshoot its signed outcome targets.
-            values = values.clip(-1, 1)
-        return logits, values
+def _mlx_unavailable_reason(checkpoints: tuple[Path, ...]) -> str | None:
+    for path in checkpoints:
+        if reason := _mlx_checkpoint_unavailable_reason(path):
+            return reason
+    return None
 
 
 def load_evaluator(
-    path: Path | PolicyCheckpoint,
-    precision: EvalPrecision,
+    path: Path,
+    precision: EvalPrecision | None,
     *,
     device: EvalTarget,
-    profiler: ForwardProfiler | None = None,
-    bucketed_shapes: bool = False,
-    live_tokens: bool = False,
-) -> PolicyEvaluator:
-    """Return masked host logits and critic values in one precision-aware forward."""
-    validate_eval_precision(device, precision)
+    layout: InferenceLayout | None = None,
+    compiled: bool = True,
+    profiler: Profiler | None = None,
+    metrics: ForwardMetrics | None = None,
+) -> PolicyEvaluator[V11Policy]:
+    """Place an admitted policy and bind the execution choices for its lifetime.
+
+    `compiled` runs the Torch forward through `torch.compile` and the shared
+    compile cache, the same path as CUDA training. It applies on CUDA only;
+    the execution records whether it took effect.
+    """
+    if precision is not None:
+        validate_eval_precision(device, precision)
+    if device == "mlx" and (reason := _mlx_checkpoint_unavailable_reason(path)):
+        raise ValueError(reason)
+    if precision is None:
+        checkpoint = (
+            read_container(path)
+            if device == "mlx"
+            else resolve("torch").read_policy(str(path))
+        )
+        precision = resolve_eval_precision(device, checkpoint.model)
+    else:
+        checkpoint = path
+    profiler = profiler if profiler is not None else Profiler(enabled=False)
+    compiled = compiled and device == "cuda"
+
     if device == "mlx":
         backend = resolve(
             "mlx", precision="bfloat16" if precision == "bf16" else "float32"
         )
-        model, _ = backend.load_policy(path)
-        model.to("gpu")
-        model.prepare_inference()
-        logits = model.evaluate_logits
-        forward = model.evaluate
+        model, _ = backend.load_policy(checkpoint)
+        run = model.host_forward(profiler)
     else:
         from manabot.backends.torch import placement
 
-        model, logits, forward = placement.load_forward(
-            path,
+        model, run = placement.load_forward(
+            checkpoint,
             precision,
             device,
+            compiled=compiled,
             profiler=profiler,
-            bucketed_shapes=bucketed_shapes,
-            live_tokens=live_tokens,
+            metrics=metrics,
         )
 
-    return PolicyEvaluator(model, logits, forward, profiler)
+    if layout is None:
+        # Evaluators bind the one-row entry; no measurement yet favors
+        # bucketed rows for batched evaluation off CUDA.
+        layout = InferenceLayout.fastest(device, model.config.attention_on, rows=1)
+    execution = InferenceExecution(
+        "mlx" if device == "mlx" else "torch", device, precision, layout, compiled
+    )
+    project = checkpoint_projection(model._admission_spec(), layout=layout)
+    return PolicyEvaluator(
+        model,
+        execution,
+        project,
+        run,
+        profiler,
+        metrics,
+        model.config.belief_count_buckets == 0
+        and model.value_semantic == "signed_outcome",
+    )
+
+
+def load_scene_evaluator(
+    path: Path,
+    precision: EvalPrecision,
+    *,
+    device: Literal["cpu", "cuda", "mps"],
+    profiler: Profiler | None,
+    metrics: ForwardMetrics | None,
+) -> PolicyEvaluator[ScenePolicy]:
+    from manabot.backends.torch import placement
+
+    validate_eval_precision(device, precision)
+    profiler = profiler if profiler is not None else Profiler(enabled=False)
+    model, run = placement.load_forward(
+        path, precision, device, scene=True, profiler=profiler, metrics=metrics
+    )
+
+    def project(rows: PolicyRows) -> Prepared[np.ndarray]:
+        if not isinstance(rows, SceneRows):
+            raise TypeError("Scene checkpoint requires Scene rows")
+        return model.prepare(rows, inference=True)
+
+    return PolicyEvaluator(
+        model,
+        InferenceExecution("torch", device, precision, None),
+        project,
+        run,
+        profiler,
+        metrics,
+        supports_search=False,
+    )

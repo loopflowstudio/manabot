@@ -269,6 +269,17 @@ def test_writer_programs_names_and_player_columns_survive_catalog_growth(
     assert np.isfinite(loaded.evaluate(prepared)[0]).all()
 
     if not legacy_file:
+        fork = BACKEND.runtime.create_policy(space, loaded.config, pretrained=loaded)
+        assert fork is not loaded
+        fork_path = tmp_path / "fork.safetensors"
+        save_checkpoint(fork, space, fork_path, player_configs=None)
+        restored_fork, _ = load_checkpoint(str(fork_path))
+        for policy in (fork, restored_fork):
+            np.testing.assert_array_equal(
+                policy.evaluate_probabilities(policy.prepare(batch))[0],
+                loaded.evaluate_probabilities(prepared)[0],
+            )
+
         carried = tmp_path / "carried.safetensors"
         write_container(carried, read_container(path))
         restored, _ = load_checkpoint(str(carried))
@@ -464,7 +475,7 @@ def test_new_token_name_text_starts_from_its_old_spelling() -> None:
 @pytest.mark.parametrize(
     ("kind", "before", "after"),
     [
-        ("field", "exile_instants_and_sorceries", "exile_instead_of_graveyard"),
+        ("variant", "PlayWindow::ThisTurn", "PlayDuration::ThisTurn"),
         ("text", "cascade mana value limit", "spell mana value limit"),
         ("variant", "EffectValue::CardsInHand", "PlayerQuantity::CardsInHand"),
         ("variant", "EffectValue::SpellsCastThisTurn", "EffectValue::TurnHistory"),

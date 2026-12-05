@@ -75,8 +75,7 @@ impl Game {
             } = ability
             {
                 if *rule == wanted
-                    && super::layers::matches_static_scope(
-                        self,
+                    && self.matches_static_scope(
                         scope,
                         source.permanent,
                         source.controller,

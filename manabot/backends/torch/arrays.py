@@ -85,11 +85,6 @@ def readback(*tensors: Tensor) -> tuple[np.ndarray, ...]:
     return tuple(host.numpy() for host in copies)
 
 
-def float32(tensor: Tensor) -> Tensor:
-    """A forward output in float32, whatever precision the forward ran in."""
-    return tensor.float()
-
-
 def device_of(module: nn.Module) -> torch.device:
     """Where a module computes: the device of its first parameter."""
     return next(module.parameters()).device

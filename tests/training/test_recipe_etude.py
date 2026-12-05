@@ -12,7 +12,6 @@ import numpy as np
 import pytest
 
 from experiments import belief
-from manabot.backends.torch.checkpoint import BACKEND as TORCH
 from manabot.belief.sampling_data import read_dataset
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.recipes import elemental
@@ -26,6 +25,7 @@ from manabot.recipes.local import LocalConfig
 from manabot.training.loops.self_play import (
     CLOCKS,
     Counts,
+    SelfPlay,
     create,
     fresh_iteration,
     root_match,
@@ -66,14 +66,17 @@ def test_elemental_records_games_for_one_update(
     [
         lambda: LocalConfig(backend="mlx", device="cuda"),
         lambda: elemental.ElementalConfig(backend="mlx", device="cuda"),
-        lambda: elemental.ElementalConfig(backend="mlx", validate_numerics=True),
+        lambda: BeliefConfig(backend="mlx"),
     ],
 )
-def test_recipe_refuses_backend_device_before_opening_a_run(
+def test_recipe_refuses_retired_backend_before_opening_a_run(
     config: Callable[[], object],
 ) -> None:
     # A refusal inside `track` would leave a failed run the corrected config cannot reuse.
-    with pytest.raises(ValueError):
+    with pytest.raises(
+        ValueError,
+        match=r"backend.*\n.*Extra inputs",
+    ):
         config()
 
 
@@ -107,20 +110,24 @@ def test_sampled_recipe_validates_new_attention_head_widths(
         assert settings.model == model
 
 
-def test_torch_live_tokens_refused_before_creating_run(
+def test_unavailable_device_refused_before_creating_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    settings = elemental.settings(elemental.ElementalConfig(device="cpu")).model_copy(
-        update={"live_tokens": True}
-    )
+    monkeypatch.setattr("torch.cuda.is_available", lambda: False)
+    settings = elemental.settings(elemental.ElementalConfig(device="cuda"))
     out = tmp_path / "training"
-    with pytest.raises(ValueError, match="live tokens require CUDA"):
-        fresh_iteration(settings, backend=TORCH, seed=1, out=out)
+    with pytest.raises(ValueError, match="CUDA requested but unavailable"):
+        fresh_iteration(settings, seed=1, out=out)
     assert not out.exists()
-    monkeypatch.setattr(elemental, "settings", lambda config: settings)
     monkeypatch.setattr(elemental, "track", lambda **kwargs: pytest.fail("opened run"))
-    with pytest.raises(ValueError, match="live tokens require CUDA"):
-        elemental.train(elemental.ElementalConfig(device="cpu"))
+    with pytest.raises(ValueError, match="CUDA requested but unavailable"):
+        elemental.train(elemental.ElementalConfig(device="cuda"))
+
+
+def test_saved_execution_shapes_load_ignored() -> None:
+    settings = elemental.settings(elemental.ElementalConfig(device="cpu"))
+    saved = {**settings.model_dump(), "bucketed_shapes": False, "live_tokens": True}
+    assert SelfPlay.model_validate(saved) == settings
 
 
 def test_belief_sampler_uses_given_policy_and_restarts_its_work(
@@ -207,18 +214,14 @@ def test_selection_step_keeps_replayed_population_and_refuses_stale_output(
         for i in range(4)
     )
     target = tmp_path / "selection.json"
-    collect_selection(
-        policy, target, population, match=root_match(settings), backend=TORCH
-    )
+    collect_selection(policy, target, population, match=root_match(settings))
     dataset = SelectionDataset.model_validate_json(target.read_bytes())
     assert len(dataset.games) == 4 and all(game.rows for game in dataset.games)
     assert dataset.policy_sha256 == hashlib.sha256(policy.read_bytes()).hexdigest()
     assert len(list(tmp_path.glob("selection-games-*/*.jsonl"))) == 4
     before = target.read_bytes()
     assert (
-        collect_selection(
-            policy, target, population, match=root_match(settings), backend=TORCH
-        )
+        collect_selection(policy, target, population, match=root_match(settings))
         == target
     )
     assert target.read_bytes() == before
@@ -229,13 +232,10 @@ def test_selection_step_keeps_replayed_population_and_refuses_stale_output(
             population,
             match=root_match(settings),
             reference="uniform",
-            backend=TORCH,
         )
     learner, _ = create(settings, seed=198)
     other = write_policy(
         learner.agent, settings, Counts(), tmp_path / "other.pt", "raw", seed=198
     )
     with pytest.raises(ValueError, match="another policy"):
-        collect_selection(
-            other, target, population, match=root_match(settings), backend=TORCH
-        )
+        collect_selection(other, target, population, match=root_match(settings))

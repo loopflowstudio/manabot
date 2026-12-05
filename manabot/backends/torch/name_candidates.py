@@ -32,8 +32,6 @@ class NameCandidateEncoder(nn.Module):
         self.onto_definitions = onto_definitions
         self.register_buffer("definitions", torch.from_numpy(definitions))
         self.embedding = nn.Embedding(len(definitions), hidden_dim, padding_idx=0)
-        # Bucketed shapes join names without a data-dependent selection.
-        self.bucketed = False
         # Optional definition joins are already bound by checkpoint admission.
         # Several validated names may refer to one definition; retain all edges.
         self.register_buffer(
@@ -64,7 +62,9 @@ class NameCandidateEncoder(nn.Module):
         )
         return embedded + groups
 
-    def public_definitions(self, programs: torch.Tensor) -> torch.Tensor:
+    def public_definitions(
+        self, programs: torch.Tensor, *, bucketed: bool
+    ) -> torch.Tensor:
         """The definition vectors objects read: their programs, plus each
         public name's vector when `onto_definitions` (`ModelConfig.definition_names`).
 
@@ -81,7 +81,7 @@ class NameCandidateEncoder(nn.Module):
             return programs
         assert self.program_rows is not None
         named = self._public_mask
-        if self.bucketed:
+        if bucketed:
             # Definition-free names add zero to padding row 0.
             return programs.index_add(
                 0,
