@@ -2461,17 +2461,17 @@ stack mana value 2. Both viewers can inspect this value. The v11 stack row
 keeps the selected printing’s base value in `mana_value` and reports the
 on-stack value in `effective_mana_value`.
 
-A spell cast from a prepared copy is a prepared spell; one cast with flashback
-is exiled as it leaves the stack. Both facts belong to the cast, so a copy of
-the spell has neither. Observations, the v11 stack row (`from_prepared`,
-`flashback`), the text and Academy's stack entries show them to both viewers.
+Copying a prepare spell preserves `from_prepared`, including when copying a
+copy. The copy spends no mana, fires no cast triggers and has no flashback
+exit replacement. Both viewers can read `from_prepared` and `flashback` in
+the observation and v11 stack rows. Text observations and Academy label the
+first flag `prepare spell`.
 
 In the experimental Scene input, a prepared Soul Tether in exile carries its
 spell text and links to the permanent that prepared it. Its cast offer focuses
-that exile copy. When Codie's trigger resolves, the original and the new stack
-copy both show the instruction to create a Heartwood token. Only the original
-has `from_prepared`. If the original was countered first, Codie still copies
-the spell as it last existed on the stack.
+that exile copy. Casting it triggers Codie, Ravenous Codex once. The original
+and its copy each create a Heartwood token. If the original was countered
+first, Codie copies its last known spell text and prepare-spell identity.
 
 Entry replacements prepare the new object before it enters. Karn, Argent
 Defender suppresses triggers from artifact and creature entries after the

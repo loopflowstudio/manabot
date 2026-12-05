@@ -1,201 +1,131 @@
-<h1>MTG-227 ship review: Clear deathtouch damage history at the state-based check (CR 704.5h)</h1>
+<h1>MTG-764 ship review: Preserve prepare-spell identity when copying a spell (CR 723.3d)</h1>
 
-<p><strong>Status (headless ship-review).</strong> Implemented in <code>fc854266c9</code>, concept-reviewed at <code>41e615fa0a</code> (verdict <strong>advance</strong>), compressed in <code>eae4bdd7d9</code> (inlining lethal-damage evaluation into the batch), QA-verified on release wheels against merge base <code>64e7b6478a</code> in <code>ff762d4d56</code>, and open in <a href="https://github.com/loopflowstudio/manabot/pull/790">PR #790</a>. All CI checks and all four release-package builds/installs passed at <code>822ef18371</code>, including <code>Engine Budget</code> (zero digest shifts; relative timing matches <code>main</code> within &plusmn;0.1%). Excluding <code>.lf/</code>, the diff touches 7 files under <code>managym/</code> (+196/&minus;54). No polish edits or follow-up Tasks clear the bar.</p>
+<p><strong>Status (headless ship-review).</strong> Implemented in <code>2e52b8499a</code>, concept-reviewed at <code>7f71d7d3aa</code> (verdict <strong>advance</strong>), simplified in <code>7d0b77a9d8</code>, QA-verified in a real seeded game and Academy replay in <code>93bf6a4b62</code>, synced onto <code>main</code> at <code>36b2b13692</code>, and open in <a href="https://github.com/loopflowstudio/manabot/pull/795">PR #795</a>. The full <code>CI</code> workflow (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47547842216">run 47547842216</a>, including <code>Rust Tests</code>, <code>Python Unit Tests</code>, <code>Academy UI</code>, <code>Protocol v1 Conformance</code>, <code>Semantic Kernel Conformance</code>, <code>Engine Budget</code>, and all integration shards) passed at <code>36b2b13692</code>. Outside <code>.lf/</code>, the diff touches 16 files across engine, docs, Academy, LLM text, schema, and tests; the only runtime engine edit is removing one line (<code>spell.from_prepared = false;</code>) in <code>managym/src/flow/retarget.rs</code>. One pre-existing Academy History labeling bug surfaced in QA is filed in the <code>academy</code> wave as <code data-no-check>85dd81</code>.</p>
 
 <h2>What changes for the person</h2>
 
-<p>A creature that survives a deathtouch hit (for example, while indestructible or while temporarily not a creature) keeps its marked damage until cleanup (CR 704.5g), while its deathtouch record now expires at the state-based action check (CR 704.5h — the automatic rules check that runs before any player receives priority). Losing indestructible later in the turn no longer destroys the creature from that earlier hit; a fresh deathtouch hit does, even when total marked damage remains below toughness.</p>
+<p>A <strong>prepare spell</strong> is the inset spell of a preparation card on the stack (such as Goblin Glasswright's <em>Craft with Pride</em> or Konstrari Improviser's <em>Soul Tether</em>). Under CR 723.3d, copying a prepare spell on the stack produces another prepare spell—including when copying a copy (chained Fork) or copying from <strong>last known information</strong> (LKI, the engine's saved snapshot of a spell's copiable values after it leaves the stack, e.g., when countered before a copy trigger resolves). A stack copy still was never cast (CR 707.10): it spends zero mana, fires no cast triggers (such as Codie, Ravenous Codex's <strong>prepared spell</strong> trigger), records no turn cast, and does not inherit flashback's exile-on-exit replacement (CR 702.34a).</p>
+
+<p>Every shared projection—<code>Observation</code> (<code>StackObject.from_prepared</code>), <strong>v11</strong> (the published flat-buffer policy input, column <code>stack::FROM_PREPARED</code>), <strong>Scene</strong> (the experimental graph policy input), <strong>Experience</strong> (the viewer-safe JSON protocol shared with Academy), Academy's stack badge, and LLM text—now reports both the original and its copy as a <code>prepare spell</code> while showing paid mana only on the cast original.</p>
 
 <lf-component name="before-after">
   <slot name="before">
-    <p><strong>Base <code>64e7b6478a</code>:</strong> Fynn, the Fangbearer + Bite Down deal 1 damage to a Gray Ogre protected by The Walls of Ba Sing Se. When Disenchant destroys the Walls, the stale deathtouch flag kills the Ogre immediately.</p>
-    <pre><code>[after Bite Down #1] p1 battlefield=[('The Walls of Ba Sing Se', 30, 0, False), ('Gray Ogre', 2, 1, True)] p1 graveyard=[]
-[after Disenchant on Walls] p1 battlefield=[] p1 graveyard=['The Walls of Ba Sing Se', 'Gray Ogre']</code></pre>
+    <p><strong>Base (<code>3e8d6020e2</code>):</strong> copying a prepare spell cleared <code>from_prepared</code>. LLM text said <code>cast from a prepared copy</code> on the original only, Academy badged only the original as <code>prepared</code>, and the XMage-derived test <code>sos::copying_a_prepare_spell_preserves_its_rules_identity</code> was ignored.</p>
+    <pre><code>S1 (Craft with Pride): spell [D2]; controller You; source S1 (Craft with Pride).
+S2 (Craft with Pride): spell [D2]; controller You; source S2 (Craft with Pride); spent 1 mana to cast; cast from a prepared copy.</code></pre>
   </slot>
   <slot name="after">
-    <p><strong>Branch <code>eae4bdd7d9</code>:</strong> the first check consumes the deathtouch record while keeping 1 marked damage. After Disenchant removes the Walls, the Ogre stays on the battlefield with 1 damage.</p>
-    <pre><code>[after Bite Down #1] p1 battlefield=[('The Walls of Ba Sing Se', 30, 0, False), ('Gray Ogre', 2, 1, True)] p1 graveyard=[]
-[after Disenchant on Walls] p1 battlefield=[('Gray Ogre', 2, 1, False)] p1 graveyard=['The Walls of Ba Sing Se']</code></pre>
+    <p><strong>Branch (<code>36b2b13692</code>):</strong> seeded real game (30 Mountain / 15 Fork / 15 Goblin Glasswright vs 40 Mountain, seed 3) captured via <code>capture_text_decision</code> and <code>decision_surface_view</code> after Fork copies Craft with Pride:</p>
+    <pre><code>S1 (Craft with Pride): spell [D2]; controller You; source S1 (Craft with Pride); prepare spell.
+S2 (Craft with Pride): spell [D2]; controller You; source S2 (Craft with Pride); spent 1 mana to cast; prepare spell.</code></pre>
+    <p>Academy stack entries report <code>from_prepared: [True, True]</code> and <code>mana_spent: [None, 1]</code>, and Forking the copy yields 3 Treasure Tokens.</p>
   </slot>
 </lf-component>
 
-<p>Run the five directed CR 704.5h tests (including Zetalpa, Primal Dawn 4/8 taking two 1-point deathtouch hits below its toughness, so only fresh deathtouch explains the second-hit death):</p>
+<p>Academy replay at the same position (both stack rows carry the <strong>prepare spell</strong> badge; the old <code>prepared</code> badge is gone):</p>
+<img src="qa-academy-stack.png" alt="Academy replay showing two Craft with Pride stack entries, each with a 'prepare spell' badge" style="max-width:100%">
 
-<pre><code>cd managym &amp;&amp; CARGO_BUILD_JOBS=2 cargo nextest run --locked --profile ci --ignore-default-filter -p managym -p managym-engine --lib --test rules_tests --test-threads 2 -E 'test(cr_704_5h)'</code></pre>
+<p><strong>Try it locally</strong> (focused Rust witnesses + schema parity + Python projections):</p>
+<pre><code>(cd managym &amp;&amp; CARGO_BUILD_JOBS=2 cargo nextest run --locked --profile ci --ignore-default-filter --test-threads 2 -p managym -p managym-cards --test sos --test fra --test experience_protocol_tests -E 'test(copying_a_prepare_spell_preserves_its_rules_identity) | test(fra::codie_copies_prepared_spells) | test(fra::heartwood_mana_pays_its_prepared_spell) | test(fra::twinned_vision_draws_two_only_when_cast_from_outside_hand) | binary(=experience_protocol_tests)') &amp;&amp; uv run --no-sync python -m pytest -q tests/semantic/test_text_observation.py::test_prepare_spell_identity_does_not_imply_mana_was_spent_to_cast tests/model/test_scene_prepared.py tests/academy/test_experience_protocol.py</code></pre>
 
 <h2>How it works</h2>
 
-<p>In <code>managym</code>, a single state-based action (SBA) check evaluates simultaneous deaths against the current <em>layer board</em> (the cached <code>Characteristics</code> view after continuous effects) and then commits them in one batch. Previously, <code>Permanent::deathtouch_damage</code> lived until end-of-turn cleanup alongside marked <code>damage</code>. Now the batch consumes the flag once it has chosen that batch's deaths and before resolving any death event can alter the board.</p>
+<p><code>Game::prepare_copy</code> builds a pending stack copy from either the live <code>StackObject::Spell</code> or its <code>spell_lki</code> snapshot (when the original already left the stack). Deleting the single <code>spell.from_prepared = false;</code> reset lets prepare-spell identity ride along like <code>profile</code> and <code>kicked</code>, while the remaining resets strip cast-only state:</p>
+
+<lf-diff path="managym/src/flow/retarget.rs">
+  <lf-note old-line="425">Removing this overwrite preserves prepare-spell identity for live copies, LKI copies after counterspell, and chained copies of copies (CR 723.3d).</lf-note>
+  <lf-note line="426">Cast facts still clear on copies: zero mana spent (CR 707.10), normal exit instead of flashback exile (CR 702.34a), and <code>publish_copy</code> never emits <code>GameEvent::SpellCast</code> or appends to <code>turn.casts</code>.</lf-note>
+</lf-diff>
+
+<p>The canonical flag and cast-only trigger boundary stay separate without adding a new field:</p>
+
+<lf-diff path="managym/state/src/stack_object.rs">
+  <lf-note line="13"><code>SpellOnStack.from_prepared</code> now means prepare-spell identity across the engine and every projection.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/state/src/ability.rs">
+  <lf-note line="418"><code>TriggerCondition::Prepared</code> only runs inside <code>GameEvent::SpellCast</code> (<code>flow/triggers.rs:2595</code>), so Codie triggers once on the cast and never on its copy.</lf-note>
+</lf-diff>
+
+<p>User-facing labels and wire documentation align on <code>prepare spell</code> so no consumer claims a copy was cast:</p>
+
+<lf-diff path="manabot/semantic/text_observation.py">
+  <lf-note line="1569">Replaces <code>"cast from a prepared copy"</code>; paid mana is already rendered separately only when <code>mana_spent &gt; 0</code>.</lf-note>
+</lf-diff>
+
+<lf-diff path="academy/ui/src/lib/board/view.ts">
+  <lf-note line="462">Badge reads <code>prepare spell</code> for both original and copy; <code>flashback</code> stays strictly on the cast original.</lf-note>
+</lf-diff>
+
+<lf-diff path="protocol/experience-v1.schema.json">
+  <lf-note line="3733">Wire key and boolean type are unchanged; description matches Rust <code>schemars</code> output byte-for-byte.</lf-note>
+</lf-diff>
+
+<h3>Shared surface contract</h3>
 
 <table>
   <thead>
-    <tr><th>Type / Method</th><th>Role</th><th>Lifetime &amp; invariants</th></tr>
+    <tr><th>Surface</th><th>Field / symbol</th><th>Meaning after MTG-764</th><th>Layout / wire change</th></tr>
   </thead>
   <tbody>
-    <tr>
-      <td><code>Permanent::damage</code></td>
-      <td>Marked damage (CR 704.5g).</td>
-      <td>Unchanged; cleared at cleanup (CR 514.2) or by <code>set_damage(0)</code>.</td>
-    </tr>
-    <tr>
-      <td><code>Permanent::deathtouch_damage</code></td>
-      <td>Deathtouch hit since last SBA check (CR 704.5h).</td>
-      <td>Serialized on <code>Permanent</code> (part of the canonical state digest — the hash of serialized engine state). Set only on positive damage; cleared on every live permanent when a batch runs.</td>
-    </tr>
-    <tr>
-      <td><code>TrackedState::mark_damage</code></td>
-      <td>Single runtime writer for damage + deathtouch flag.</td>
-      <td>Sets <code>deathtouch_damage = true</code> only when <code>deathtouch &amp;&amp; amount &gt; 0</code>.</td>
-    </tr>
-    <tr>
-      <td><code>TrackedState::clear_deathtouch_damage</code></td>
-      <td>Expires the check-scoped flag across live permanents.</td>
-      <td>Calls <code>note_write()</code> only if a flag was cleared; does not advance <code>Revisions</code> (neither layers nor trigger indexes read this field).</td>
-    </tr>
-    <tr>
-      <td><code>Game::perform_state_based_batch</code></td>
-      <td>Single owner of lethal-damage evaluation and expiry.</td>
-      <td>Runs after any <code>Decision::LegendRule</code> suspension; binds death events first, clears <code>deathtouch_damage</code> on all live permanents (including noncreatures and phased-out permanents), then resolves events. Returns <code>SbaProgress::Stable</code> if expiry was the only change.</td>
-    </tr>
+    <tr><td>Engine state</td><td><code>SpellOnStack.from_prepared</code></td><td>Prepare-spell identity (live, LKI, chained copies)</td><td>None (omitted when false in JSON)</td></tr>
+    <tr><td>Cast route</td><td><code>CastChoices.from_prepared</code></td><td>Cast used the preparation grant (announce time only)</td><td>None</td></tr>
+    <tr><td>Triggers</td><td><code>TriggerCondition::Prepared</code></td><td>Prepared spell at <code>GameEvent::SpellCast</code> (Codie)</td><td>None (copies never fire)</td></tr>
+    <tr><td>Ability coverage</td><td><code>coverage_stack</code></td><td>Copied prepare spells count as <code>AbilityKind::Prepared</code></td><td>None</td></tr>
+    <tr><td>Python API (<code>0.3.x</code>)</td><td><code>StackObject.from_prepared</code></td><td>Prepare-spell identity</td><td>None (<code>public_api.py check</code> green)</td></tr>
+    <tr><td>v11 policy input</td><td><code>stack::FROM_PREPARED</code> (col 38)</td><td><code>1.0</code> for original and copy; <code>stack::MANA_SPENT</code> stays <code>0.0</code> on copy</td><td>None</td></tr>
+    <tr><td>Scene policy input</td><td><code>ObjectNode.from_prepared</code></td><td><code>1</code> on live, pending-retarget, and LKI copies</td><td>None</td></tr>
+    <tr><td>Experience / Academy</td><td><code>StackEntryView.from_prepared</code></td><td>Renders <code>prepare spell</code> badge; schema doc updated</td><td>None</td></tr>
+    <tr><td>LLM text</td><td><code>_Renderer</code> stack line</td><td>Renders <code>prepare spell</code>; <code>spent N mana to cast</code> only on cast</td><td>Wording only</td></tr>
   </tbody>
 </table>
 
-<h3>Batch evaluation and expiry</h3>
-
-<lf-diff path="managym/src/flow/sba.rs" lines="192-270">
-  <lf-note line="216">Inlining the former <code>Game::has_lethal_damage</code> helper removes a redundant permanent lookup and <code>is_creature()</code> check per permanent while keeping the single caller in the batch.</lf-note>
-  <lf-note line="266">Cleared after simultaneous death events are bound and before resolving them — so if an indestructible grantor (such as The Walls of Ba Sing Se) dies in batch 1, batch 2 sees marked damage without the expired deathtouch flag.</lf-note>
-</lf-diff>
-
-<h3>Tracked damage write and zero-allocation clear</h3>
-
-<lf-diff path="managym/src/flow/game.rs" lines="1100-1123">
-  <lf-note line="1104">Guarding with <code>amount &gt; 0</code> prevents zero-damage events from setting the flag.</lf-note>
-  <lf-note line="1119">Only an actual clear calls <code>note_write()</code>, and no <code>Revisions</code> counter moves because neither layers nor trigger indexes depend on <code>deathtouch_damage</code> (verified by debug cache-revalidation assertions).</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/state/src/permanent.rs" lines="371-378"></lf-diff>
-
-<lf-diff path="managym/cards/tests/cards/observability.rs" lines="205-212">
-  <lf-note line="209">The observability contract now states the true invariant: the SBA check consumes the record before priority, rather than assuming the creature always died.</lf-note>
-</lf-diff>
-
-<h3>Regression coverage (replacing the ignored CR 608 audit)</h3>
-
-<p>The ignored probe <code>audit_deathtouch_does_not_reapply_after_surviving_an_sba_check</code> in <code>managym/tests/rules/cr_608_resolution.rs</code> is retired in favor of five active tests:</p>
-
-<table>
-  <thead>
-    <tr><th>Test</th><th>Scenario pinned</th></tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><code>cr_704_5h_deathtouch_record_expires_at_the_sba_check</code></td>
-      <td>Real casts of Fynn, the Fangbearer + Bite Down onto Zetalpa, Primal Dawn (4/8 indestructible). Zetalpa loses all abilities after hit 1 and survives with 1 damage; hit 2 destroys it at 2 total damage (&lt; 8 toughness).</td>
-    </tr>
-    <tr>
-      <td><code>cr_704_5h_indestructible_grantor_dies_in_the_same_batch</code></td>
-      <td>The Walls of Ba Sing Se and Gray Ogre both take deathtouch damage while Hill Giant takes 3 normal damage. Batch 1 kills Walls; batch 2 kills Hill Giant (lethal marked damage) while Gray Ogre survives with 1 damage.</td>
-    </tr>
-    <tr>
-      <td><code>cr_704_5h_deathtouch_waits_for_the_legend_choice</code></td>
-      <td>Two Zetalpas trigger a legend-rule choice while a damaged Gray Ogre waits for the same batch. The record survives suspension; resolving the legend choice destroys the Ogre and expires the surviving Zetalpa's record.</td>
-    </tr>
-    <tr>
-      <td><code>cr_704_5h_deathtouch_expires_if_the_permanent_is_not_a_creature_at_the_check</code></td>
-      <td>An animated Mountain takes deathtouch damage, stops being a creature before the check, then re-animates later in the turn and survives.</td>
-    </tr>
-    <tr>
-      <td><code>flow::sba::tests::cr_704_5h_expiring_the_record_is_not_a_state_based_action</code></td>
-      <td>Expiring Darksteel Colossus's record returns <code>SbaProgress::Stable</code>; zero-damage deathtouch sets no record.</td>
-    </tr>
-  </tbody>
-</table>
+<p><strong>Direct test witnesses.</strong> <code>sos::copying_a_prepare_spell_preserves_its_rules_identity</code> activates the previously ignored XMage <code>PrepareTest.copiedPrepareSpellRemainsPrepareSpell</code> ledger witness and adds a chained Fork continuation (3 Treasures); <code>fra::codie_copies_prepared_spells_and_prepares_each_creature</code> and <code>fra::heartwood_mana_pays_its_prepared_spell_but_no_hand_spell</code> check Codie's single trigger, v11 encoding, and mana spent; <code>fra::twinned_vision_draws_two_only_when_cast_from_outside_hand</code> checks that a Forked flashback copy drops <code>LeaveStack::Exile</code>; <code>tests/model/test_scene_prepared.py</code> verifies LKI preservation after counterspell.</p>
 
 <h2>Engine performance impact</h2>
 
-<p><code>Engine Budget</code> on <a href="https://github.com/loopflowstudio/manabot/actions/runs/47541616238/job/145740959139">CI run 47541616238</a> (candidate <code>822ef18371</code> paired against baseline reference <code>142f2748d</code> on the same GitHub-hosted AMD EPYC 9V74 runner, <code>candidate/reference/reference/candidate</code> median, 10% tolerance) <strong>passed</strong> with zero digest changes. All three timing metrics are slower than <code>142f2748d</code>, so we inspected the uploaded artifact's per-seed/per-sample breakdown and compared against <code>main</code>'s last <code>managym/</code> run (<code>89052b7c38</code>, <a href="https://github.com/loopflowstudio/manabot/actions/runs/47532223424/job/145711802874">run 47532223424</a>) to separate MTG-227 from accumulated drift on <code>main</code>.</p>
+<p><strong>CI <code>Engine Budget</code> (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47547842216/job/145760482052">run 47547842216</a>, paired on one GitHub runner against reference <code>142f2748d</code>, 10% tolerance): PASS.</strong></p>
 
 <table>
   <thead>
-    <tr>
-      <th>Metric</th>
-      <th>Ref <code>142f2748d</code> (this runner)</th>
-      <th>Candidate <code>822ef18371</code></th>
-      <th>Branch vs <code>142f2748d</code></th>
-      <th><code>main</code> <code>89052b7c38</code> vs <code>142f2748d</code></th>
-      <th>Net delta vs <code>main</code></th>
-    </tr>
+    <tr><th>Metric</th><th>Reference (<code>142f2748d</code>)</th><th>Candidate (<code>36b2b13692</code>)</th><th>Delta / digest</th></tr>
   </thead>
   <tbody>
-    <tr>
-      <td><code>bench_steps</code> throughput (512 games, 115,897 steps)</td>
-      <td>24,077.6/s</td>
-      <td>23,382.6/s</td>
-      <td>&minus;2.89%</td>
-      <td>&minus;2.84%</td>
-      <td><strong>&minus;0.05 pp</strong></td>
-    </tr>
-    <tr>
-      <td><code>bench_search</code> total (seeds 1&ndash;3)</td>
-      <td>89.473 s</td>
-      <td>93.984 s</td>
-      <td>+5.04%</td>
-      <td>+4.96%</td>
-      <td><strong>+0.08 pp</strong></td>
-    </tr>
-    <tr>
-      <td><code>bench_search</code> worst reply (seed 1)</td>
-      <td>2.119 s</td>
-      <td>2.208 s</td>
-      <td>+4.16%</td>
-      <td>+4.77%</td>
-      <td><strong>&minus;0.61 pp</strong></td>
-    </tr>
-    <tr>
-      <td>Digests (search seeds 1&ndash;3 &amp; steps)</td>
-      <td colspan="4">All 4 digests identical (<code>16887867001761502607</code>, <code>4762082723140902459</code>, <code>5016026495055840944</code>, <code>3012881727928954212</code>)</td>
-      <td><strong>0 trajectory shift</strong></td>
-    </tr>
+    <tr><td>Steps throughput (512 games, 115,897 steps)</td><td>29,852.8/s</td><td>29,208.7/s</td><td>&minus;2.2% · digest unchanged (<code>3012881727928954212</code>)</td></tr>
+    <tr><td>Search total (seeds 1–3)</td><td>72.461 s</td><td>75.094 s</td><td>+3.6% · all 3 seed digests unchanged</td></tr>
+    <tr><td>Search worst reply</td><td>1.717 s</td><td>1.754 s</td><td>+2.2%</td></tr>
   </tbody>
 </table>
 
 <ul>
-  <li><strong>Per-seed search breakdown (candidate vs <code>142f2748d</code>):</strong> seed 1 total <code>38.947 &rarr; 40.895 s</code> (+5.00%, worst <code>2.119 &rarr; 2.208 s</code> +4.16%), seed 2 total <code>23.290 &rarr; 24.459 s</code> (+5.02%, worst <code>1.267 &rarr; 1.317 s</code> +3.94%), seed 3 total <code>27.236 &rarr; 28.631 s</code> (+5.12%, worst <code>1.474 &rarr; 1.569 s</code> +6.46%). Raw sample spread across candidate #0/#3 was ~0.95% on search total (<code>93.541 s</code> vs <code>94.428 s</code>) and ~1.1% on steps (<code>23,515.3/s</code> vs <code>23,251.4/s</code>).</li>
-  <li><strong>Attribution:</strong> The entire ~+5% search / &minus;2.9% steps gap vs <code>142f2748d</code> already existed on <code>main</code> at <code>89052b7c38</code> (18 commits touching <code>managym/</code> landed between <code>142f2748d</code> and merge base <code>64e7b6478a</code>). MTG-227's net change relative to <code>main</code> is within &plusmn;0.1 pp on search total and steps — indistinguishable from noise.</li>
-  <li><strong>Hot-path &amp; allocation inspection:</strong> Zero heap allocations added; <code>Permanent</code> layout and size are unchanged. <code>clear_deathtouch_damage()</code> adds one linear boolean scan over <code>state.permanents</code> per SBA batch (next to <code>annihilate_opposing_counters()</code> and <code>board.iter()</code>, which already walk the board), with zero revision bumps and no <code>note_write()</code> when no permanent took deathtouch damage. Inlining <code>has_lethal_damage</code> removes one redundant permanent lookup and <code>is_creature()</code> check per permanent in the SBA loop.</li>
+  <li><strong>Per-seed candidate search breakdown:</strong> seed 1 <code>32.684 s</code> (worst <code>1.754 s</code>, digest <code>16887867001761502607</code>), seed 2 <code>19.576 s</code> (worst <code>1.049 s</code>, digest <code>4762082723140902459</code>), seed 3 <code>22.834 s</code> (worst <code>1.259 s</code>, digest <code>5016026495055840944</code>). Zero trajectory or digest shifts.</li>
+  <li><strong>Hot-path &amp; attribution:</strong> The sole runtime change in <code>managym/</code> deletes one boolean store (<code>spell.from_prepared = false;</code>) in <code>Game::prepare_copy</code> (reached only when a spell is copied on the stack). Zero fields, heap allocations, tensor columns, or vocabulary tokens were added, and no benchmark deck casts a prepare spell. The +2–3.6% gap versus reference <code>142f2748d</code> is inherited from the ~20 engine commits merged to <code>main</code> between <code>142f2748d</code> and <code>7779223640</code> (<code>main</code>'s own <a href="https://github.com/loopflowstudio/manabot/actions/runs/47546616354/job/145756600606">run 47546616354</a> on <code>7779223640</code> already measured +2.0% search total and &minus;1.0% steps/s against <code>142f2748d</code>) plus runner variance, not from MTG-764. <code>managym/perf/baseline.json</code> stays unchanged.</li>
 </ul>
 
 <h2>Trade-offs &amp; security</h2>
 
 <ul>
-  <li><strong>Keep the serialized per-permanent flag vs a drained per-check list.</strong> Replacing <code>Permanent::deathtouch_damage</code> with a transient list on turn state would make the lifetime structural, but would change the serialized <code>Permanent</code> shape and move every canonical digest across the repo. Keeping the flag preserves all unrelated digests and matches reference-engine precedent (Phase, Forge, and XMage all store a per-object boolean; Phase shares this per-check lifetime).</li>
-  <li><strong>Clear on all live permanents after binding deaths, not before legend choices.</strong> Expiring in <code>perform_state_based_batch</code> after candidate discovery holds the record across <code>Decision::LegendRule</code> suspension while still clearing phased-out permanents and noncreatures (such as de-animated lands) in the same pass.</li>
-  <li><strong>No revision bump; expiry alone returns <code>SbaProgress::Stable</code>.</strong> Matching <code>Player::drew_when_empty</code> (CR 704.5b), clearing an already-checked record is not itself a performed state-based action and does not trigger another SBA loop or invalidate layer/trigger caches.</li>
-  <li><strong>Intentional digest change on indestructible + deathtouch boards.</strong> Because <code>Permanent</code> feeds <code>state_digest()</code>, positions where a stale flag previously survived an SBA check now hash differently. In QA across 1,400 paired games, both seats' <code>toJSON()</code> observations matched in all 1,400 games, while 79 of 1,000 deathtouch-vs-indestructible games differed in internal <code>state_digest()</code> (the three inspected seeds — 20068, 20119, 20207 — all diverged on an indestructible creature holding marked damage: Fateshaper Aspirant 2/5 and Bark-Knuckle Boxer twice). None of the frozen conformance manifests or Engine Budget seeds hit this board, so no baseline needed re-recording.</li>
-  <li><strong>Security.</strong> Pure rules-engine change inside <code>managym/src/flow/</code> and <code>managym/state/</code> with no new external inputs, wire/protocol schemas, credentials, or I/O paths. <code>lf security-review</code> is not needed.</li>
+  <li><strong>Kept <code>from_prepared</code> instead of renaming to <code>is_prepare_spell</code> (settled default).</strong> Renaming breaks the published <code>0.3.x</code> Python API (<code>managym/__init__.pyi</code>, <code>tests/public_api.json</code>), v11 column name, Scene node column, and <code>experience-v1</code> wire key. Keeping the name preserves full patch compatibility while correcting the emitted value.</li>
+  <li><strong>No new <code>was_cast</code> column on stack rows (settled default).</strong> Every existing rules guard for "was cast" / "cast from zone" already excludes stack copies via <code>GameEvent::SpellCast</code>, cleared <code>spent</code>, or <code>is_card()</code>/<code>card_of()</code>. Adding a column now would widen every projection for no current card.</li>
+  <li><strong>Wording split: <code>prepare spell</code> vs <code>prepared spell</code> (settled default).</strong> Stack badges, LLM text, and field docs say <code>prepare spell</code> (the CR 723.3d object identity); <code>prepared spell</code> stays only on Codie's cast trigger description. Reversible two-string change.</li>
+  <li><strong>State digest &amp; historical replays (intentional behavior change).</strong> <code>SpellOnStack.from_prepared</code> is part of <code>GameState::deterministic_hash</code>, so an older replay saved under pre-MTG-764 rules whose final state holds a copied prepare spell can diverge on restore. No checked-in conformance receipt, Academy opening fixture, pinned pilot fixture, or benchmark casts a prepare spell, so none were regenerated.</li>
+  <li><strong>Security:</strong> No auth, secrets, network boundaries, or untrusted input handling changed; <code>lf security-review</code> is not needed.</li>
 </ul>
 
 <h2>Outside findings</h2>
 
-<p>Four deferred notes from concept review plus one pre-existing <code>main</code> benchmark note all sit below the bar for code edits or follow-up Tasks and are dropped.</p>
-
-<lf-component name="decision" id="f1" title="1. Redundant damage &gt; 0 guard in perform_state_based_batch" recommendation="Drop">
-  <p><code>TrackedState::mark_damage</code> now sets <code>deathtouch_damage</code> only for <code>amount &gt; 0</code>, and every writer that zeroes damage clears the flag, yet <code>perform_state_based_batch</code> still checks <code>permanent.damage &gt; 0</code>. Keeping the single integer comparison is free and preserves the documented contract for direct/constructed states (such as <code>SetDamage(0)</code>).</p>
+<lf-component name="decision" id="f1" title="Academy History names a cast prepare spell by its creature card (and stack thumbnails are blank)" recommendation="File Task">
+  <p><strong>Filed as Task <code data-no-check>85dd81</code> in wave <code>academy</code></strong> (pending Linear sync on this host). During QA replay of Goblin Glasswright's <em>Craft with Pride</em>, Academy's stack rail correctly displayed <em>Craft with Pride</em>, while History logged <em>Cast Goblin Glasswright</em> and Fork's target as <em>targeting Goblin Glasswright</em>. Cause: <code>managym/src/flow/presentation_lines.rs</code> writes the exiled creature copy's name into <code>labels.objects</code> while writing the inset spell name into <code>labels.stacks</code>, and <code>academy/ui/src/lib/board/tell.ts</code> (<code>stackOrObj</code>) prefers <code>eventObjectName</code>; <code>target_lines</code> also names stack targets through object labels. Bundled with a minor visual check on whether inset prepare-spell stack rows should fall back to parent card art instead of blank thumbnails. Pre-existing and outside MTG-764's scope.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Deathtouch origin stays hidden during rare pre-SBA decisions" recommendation="Drop">
-  <p><code>deathtouch_damage</code> remains <code>Seen::Transient</code>. During a legend-rule or mid-resolution choice before the SBA check runs, the viewer sees marked <code>damage</code> but not whether a deathtouch source dealt it. No offered choice in the catalog can change that creature's fate before the batch commits, so widening the observation schema is unwarranted.</p>
+<lf-component name="decision" id="f2" title="Stack field name from_prepared still reads like a cast fact" recommendation="Drop">
+  <p><code>SpellOnStack.from_prepared</code> and its projections now mean "is a prepare spell", whereas <code>CastChoices.from_prepared</code> still means "cast via the preparation grant". Renaming the stack field is a breaking <code>0.4.0</code> change across the public API, v11 layout, Scene nodes, and Experience schema; not worth a standalone Task on <code>0.3.x</code>.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Recorded digests through indestructible + deathtouch boards move" recommendation="Drop">
-  <p>Any future or external replay whose canonical digest passes through a creature surviving deathtouch will reflect the cleared flag. All 23 frozen semantic conformance digests and all 4 Engine Budget digests stayed intact, so no re-recording is needed here.</p>
+<lf-component name="decision" id="f3" title="Zero-mana cast prepare spells and their stack copies share identical stack-row flags" recommendation="Drop">
+  <p>Because casting from a prepared copy creates an exile-copy spell (<code>is_copy == true</code>) and stack copies now retain <code>from_prepared == true</code>, only <code>mana_spent</code> and stack order separate a cast prepare spell from a copy—and a 0-mana cast removes <code>mana_spent</code>. No current card checks "was cast" on a stacked non-card spell; defer a <code>was_cast</code> field until a card requires it.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Three integration fixtures write permanent.deathtouch_damage directly" recommendation="Drop">
-  <p><code>mark_deathtouch_hit</code> in <code>managym/tests/rules/cr_704_sba.rs</code> mutates the raw permanent field because <code>TrackedState::mark_damage</code> is <code>pub(crate)</code>. The headline Zetalpa regression and the release-wheel QA demo both cast real spells (Fynn + Bite Down) through <code>mark_damage</code>, and the in-crate unit test exercises <code>mark_damage(..., 0, true)</code> directly.</p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="5. Pre-existing main drift (~+5% search / &minus;2.8% steps) since Engine Budget baseline 142f2748d" recommendation="Drop">
-  <p>The 18 <code>managym/</code> commits between baseline <code>142f2748d</code> and merge base <code>64e7b6478a</code> accumulated +4.96% search total and &minus;2.84% steps throughput on <code>main</code> (measured in run 47532223424). Both <code>main</code> and this branch stay comfortably within the 10% budget, and MTG-227 adds no measurable cost (&plusmn;0.1 pp vs <code>main</code>).</p>
+<lf-component name="decision" id="f4" title="Unrelated 'end the turn' CR citation in managym/state/src/ability.rs" recommendation="Drop">
+  <p>Noticed during rule-citation verification (CR 723.3d itself matches the Nov 6, 2026 Comprehensive Rules). Unrelated to prepare spells and left untouched.</p>
 </lf-component>

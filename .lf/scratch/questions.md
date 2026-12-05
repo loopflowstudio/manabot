@@ -1717,3 +1717,10 @@ of 40939 are invalid and there are zero failed Command replays.
 The prior amended readout is preserved as `readout-pass7-300s.json`.
 Main advanced to `53d535a912` during FDN scoring, after the sync through
 `3e8d6020e2`. The next Graph sync can take it without changing the archive.
+
+## MTG-737 sync onto 53d535a912
+
+Keep the root scratch files scoped to the Scene study. The incoming MTG-764
+review and decisions remain in `53d535a912`. Keep its prepare-spell identity
+changes and Scene fixture assertions alongside the branch's cast projection
+and Transformer changes. No conformance receipts changed in this sync.

@@ -256,6 +256,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "gpu_packing_bench",
         "mana_taps",
         "opponent_memory",
+        "search_filtering",
         "search_sweep",
         "search_tree_architecture",
         "seat_comparison",

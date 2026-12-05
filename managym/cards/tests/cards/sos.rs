@@ -855,17 +855,19 @@ fn prepared_copy_is_recreated_under_the_controller_after_phasing_in() {
 }
 
 #[test]
-#[ignore = "MTG-764: spell copies lose prepare-spell identity"]
 fn copying_a_prepare_spell_preserves_its_rules_identity() {
-    use crate::support::play::resolve_top;
+    use crate::support::{
+        inspect::top_spell,
+        play::{cast, resolve_top},
+    };
     use managym::state::{
-        ability::{Ability, Actor, Effect, TriggerCondition},
+        ability::{Ability, Actor, Effect, HistoryTurn, TriggerCondition},
         card::CardType,
         predicate::CardPredicate,
         stack_object::StackObject,
     };
 
-    let mut s = response_priority_setup(&["Goblin Glasswright"]);
+    let mut s = response_priority_setup(&["Goblin Glasswright", "Fork"]);
     let source = s.force_permanent_on_battlefield(0, "Mountain");
     let source = card_of(&s, source);
     inject_ability(
@@ -888,20 +890,43 @@ fn copying_a_prepare_spell_preserves_its_rules_identity() {
     let copy = only_exiled(&s, "Craft with Pride");
     cast_card(&mut s, copy);
     resolve_top(&mut s);
-    let spells: Vec<_> = s
-        .game()
-        .state
-        .stack_objects
-        .iter()
-        .map(|stack| {
-            let StackObject::Spell(spell) = stack else {
-                panic!("two spells");
-            };
-            assert_eq!(s.game().state[spell.object].name, "Craft with Pride");
-            spell.from_prepared
-        })
-        .collect();
+    let [StackObject::Spell(original), StackObject::Spell(copy)] =
+        s.game().state.stack_objects.as_slice()
+    else {
+        panic!("expected Craft with Pride and its copy");
+    };
+    for spell in [original, copy] {
+        assert_eq!(s.game().state[spell.object].name, "Craft with Pride");
+        assert!(spell.from_prepared);
+    }
+    assert_eq!(original.spent.total(), 1);
+    assert_eq!(copy.spent.total(), 0);
+    assert_eq!(
+        s.game()
+            .state
+            .turn
+            .casts_for(PlayerId(0), HistoryTurn::ThisTurn)
+            .len(),
+        1
+    );
+
+    let first_copy = copy.object;
+    let mut unforked = s.clone();
+    settle(&mut unforked);
+    assert_eq!(
+        unforked
+            .battlefield_permanents_named(0, "Treasure Token")
+            .len(),
+        2
+    );
+
+    cast(&mut s, "Fork");
+    assert!(s.choose_target(Target::StackSpell(first_copy)));
+    resolve_top(&mut s);
+    let forked = top_spell(&s);
+    assert_ne!(forked.object, first_copy);
+    assert!(forked.from_prepared);
+    assert_eq!(forked.spent.total(), 0);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
-    assert_eq!(spells, [true, true], "the copy is also a prepare spell");
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 3);
 }
