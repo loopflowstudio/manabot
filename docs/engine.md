@@ -1682,22 +1682,8 @@ availability, target offers, retargeting (CR 115.7), and resolution
 re-validation (CR 608.2b).
 
 ```rust
-// Diaochan, Artful Beauty: each clause defaults to `another: false`.
-// Even as the sole creature on the battlefield, her ability is offered and
-// both players may choose Diaochan, destroying her on resolution.
-let destroy = |opponent_chooses: bool| Effect::TargetClause {
-    requirement: TargetRequirement {
-        opponent_chooses,
-        ..TargetRequirement::one(TargetSpec::creature())
-    },
-    effects: vec![Effect::destroy(ObjectSelector::Target(
-        TargetSpec::creature(),
-    ))],
-};
-
-// Deserter's Disciple: "Another target creature you control with power 2 or less..."
-// With no other matching creature, priority omits the activation; with another
-// eligible creature on board, offers and retargeting exclude the Disciple itself.
+// Deserter's Disciple: "Another target creature you control with power 2 or
+// less can't be blocked this turn."
 let target = TargetSpec::permanent_you_control(CardPredicate {
     card_type: Some(CardType::Creature),
     max_power: Some(2),

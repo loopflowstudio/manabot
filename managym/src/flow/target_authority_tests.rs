@@ -2536,17 +2536,14 @@ fn resolve_stack(game: &mut Game) {
     }
 }
 
-fn chandra_with_granted_ability(
-    seed: u64,
-    loyalty: i32,
-    ability: crate::state::card::ActivatedAbilityDefinition,
-) -> (Game, PermanentId) {
-    use crate::{agent::action::Action, flow::turn::StepKind, state::permanent::CounterKind};
+/// A game in player 0's first main phase, both players on `deck`.
+fn main_phase_game(deck: &[(&str, usize)], seed: u64) -> Game {
+    use crate::{agent::action::Action, flow::turn::StepKind};
 
-    let deck = BTreeMap::from([
-        ("Chandra, Flameshaper".to_string(), 4),
-        ("Mountain".to_string(), 36),
-    ]);
+    let deck: BTreeMap<String, usize> = deck
+        .iter()
+        .map(|&(name, count)| (name.to_string(), count))
+        .collect();
     let mut game = Game::new(
         vec![
             PlayerConfig::new("p0", deck.clone()),
@@ -2568,6 +2565,32 @@ fn chandra_with_granted_ability(
             .unwrap_or(0);
         game.step(pass_index).unwrap();
     }
+    game
+}
+
+fn grant_activated(
+    game: &mut Game,
+    id: PermanentId,
+    ability: crate::state::card::ActivatedAbilityDefinition,
+) {
+    let affected = game.affected_permanent(id).unwrap();
+    game.apply_continuous(
+        None,
+        PlayerId(0),
+        [affected],
+        Modification::GrantActivated(Box::new(ability)),
+        EffectDuration::Indefinite,
+    );
+}
+
+fn chandra_with_granted_ability(
+    seed: u64,
+    loyalty: i32,
+    ability: crate::state::card::ActivatedAbilityDefinition,
+) -> (Game, PermanentId) {
+    use crate::state::permanent::CounterKind;
+
+    let mut game = main_phase_game(&[("Chandra, Flameshaper", 4), ("Mountain", 36)], seed);
     let chandra = game
         .scenario_force_battlefield(PlayerId(0), "Chandra, Flameshaper", false)
         .unwrap();
@@ -2576,14 +2599,7 @@ fn chandra_with_granted_ability(
         .as_mut()
         .unwrap()
         .change_counters(CounterKind::Loyalty, loyalty);
-    let affected = game.affected_permanent(chandra).unwrap();
-    game.apply_continuous(
-        None,
-        PlayerId(0),
-        [affected],
-        Modification::GrantActivated(Box::new(ability)),
-        EffectDuration::Indefinite,
-    );
+    grant_activated(&mut game, chandra, ability);
     (game, chandra)
 }
 
@@ -2936,52 +2952,16 @@ fn nth_cast_predicate_with_source_counts_departed_casts() {
 fn ogre_with_granted_ability(
     ability: crate::state::card::ActivatedAbilityDefinition,
 ) -> (Game, PermanentId) {
-    use crate::{agent::action::Action, flow::turn::StepKind};
-
-    let deck = BTreeMap::from([
-        ("Gray Ogre".to_string(), 8),
-        ("Hill Giant".to_string(), 4),
-        ("Mountain".to_string(), 28),
-    ]);
-    let mut game = Game::new(
-        vec![
-            PlayerConfig::new("p0", deck.clone()),
-            PlayerConfig::new("p1", deck),
-        ],
+    let mut game = main_phase_game(
+        &[("Gray Ogre", 8), ("Hill Giant", 4), ("Mountain", 28)],
         296_2026,
-        false,
     );
-    game.keep_opening_hands();
-    while !(game.active_player() == PlayerId(0)
-        && game.state.turn.current_step_kind() == StepKind::Main)
-    {
-        let pass_index = game
-            .action_space()
-            .unwrap()
-            .actions
-            .iter()
-            .position(|a| matches!(a, Action::PassPriority { .. }))
-            .unwrap_or(0);
-        game.step(pass_index).unwrap();
-    }
     let ogre = game
         .scenario_force_battlefield(PlayerId(0), "Gray Ogre", true)
         .unwrap();
-    let affected = game.affected_permanent(ogre).unwrap();
-    game.apply_continuous(
-        None,
-        PlayerId(0),
-        [affected],
-        Modification::GrantActivated(Box::new(ability)),
-        EffectDuration::Indefinite,
-    );
-    refresh_priority(&mut game);
+    grant_activated(&mut game, ogre, ability);
+    game.scenario_refresh_priority().unwrap();
     (game, ogre)
-}
-
-fn refresh_priority(game: &mut Game) {
-    game.clear_published_decision();
-    game.finish_action_step().unwrap();
 }
 
 /// "Tap target creature", or "tap another target creature" when `another`.
@@ -3037,7 +3017,7 @@ fn activated_ability_source_targeting_honors_another_flag_for_availability_offer
         "with only its source to target, an \"another target\" ability is not offered"
     );
     let goblin = game.create_token("token.goblin_1_1_r", player).unwrap();
-    refresh_priority(&mut game);
+    game.scenario_refresh_priority().unwrap();
     step_action(&mut game, &activate);
     assert_eq!(game.action_space().unwrap().actions, [choose(goblin)]);
     let mut rejected = game.clone();
@@ -3059,7 +3039,7 @@ fn activated_ability_source_targeting_honors_another_flag_on_retarget() {
         let (mut game, ogre) = ogre_with_granted_ability(tap_target_creature(another));
         let goblin = game.create_token("token.goblin_1_1_r", player).unwrap();
         let dwarf = game.create_token("token.dwarf_2_2_r", player).unwrap();
-        refresh_priority(&mut game);
+        game.scenario_refresh_priority().unwrap();
         step_action(
             &mut game,
             &Action::ActivateAbility {
@@ -3119,7 +3099,7 @@ fn activated_ability_source_targeting_honors_another_flag_in_graveyard() {
         let (mut game, _) = ogre_with_granted_ability(tap_target_creature(false));
         let source = bury(&mut game, "Gray Ogre");
         game.state[source].activated_abilities = vec![ability(another)];
-        refresh_priority(&mut game);
+        game.scenario_refresh_priority().unwrap();
         let activate = Action::ActivateCardAbility {
             player,
             object: source,
@@ -3135,7 +3115,7 @@ fn activated_ability_source_targeting_honors_another_flag_in_graveyard() {
             "alone in the graveyard, another: {another}"
         );
         let giant = bury(&mut game, "Hill Giant");
-        refresh_priority(&mut game);
+        game.scenario_refresh_priority().unwrap();
         step_action(&mut game, &activate);
         let expected = if another {
             vec![choose(giant)]
