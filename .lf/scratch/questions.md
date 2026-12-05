@@ -367,3 +367,13 @@ Settled design lives in the plan's "Design" section. Open for ship-review:
   Take main's engine, ability coverage report and QA evidence unchanged.
   No checked-in conformance receipts changed. Keep held L4 calibration
   bound to its original scorer at `bd32393fa3`.
+
+- **Placement handoff.** Read the two existing runs in place. Use the L4
+  third-stage quote as a sizing receipt only. Do not submit it or apply its
+  L4 budgets to G4 or mini-r2. Keep the work on one frozen source and one
+  placement within any replacement calibration and confirmation. The
+  `flat-20` member has a stored failure at seed 41104, leg 0, so its timing
+  cannot feed `calibrate` even after all remaining deliveries arrive. Check
+  the terminal run and read its other members from the table above before
+  realigning. The error alone does not distinguish a single slow decision
+  from the cumulative leg deadline.

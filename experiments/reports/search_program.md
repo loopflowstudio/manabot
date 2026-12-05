@@ -245,11 +245,31 @@ Etude quoted both new flat screens from the held scorer as one 32-block
 L4 group with a 3 h window and a USD 1.50 cap. The rate is still unknown
 until assignment. Nothing was rented for the quote.
 
+The w64 launch finished all 32 blocks (128 verified legs). Tree-512
+averaged 0.2796 s per decision (median 0.2803, p95 0.3814), with no
+offer truncation, at 138 verified legs per observed job hour. The exact
+16-deal history proposes budget 941 at the 0.50 s target. The tree and
+flat screens have different observed latencies and do not answer the
+matched-time strength question. Budget 941 joins 316 and 512 in the next
+w64 screen declaration. Etude quoted those 48 blocks from `bd32393fa3`
+under proposal `evals-57ddc50a9c6d` (4.5 h / USD 2.25 cap). The provider
+rate is unknown until assignment. The quote did not reserve a slot or
+submit a run.
+
 After repeated provider capacity refusals, Etude attached the existing
 w384l8 launch to shared L4 `colab-l4-4x-s2-30219489a35d` at 19:50 UTC. It
-was not resubmitted. The remaining screen members still need replayed
-deliveries before their next budgets can be chosen. No confirmation has
-been quoted or scored.
+was not resubmitted. Only complete 16-deal members enter calibration.
+The held flat-20 member recorded a deadline failure on seed 41104, leg 0.
+`calibrate` rejected the incomplete member. The completed deliveries cannot
+freeze this budget without a successful replay of that deal.
+
+New evaluation placement is limited to shared Colab G4 or mini-r2. The
+held CUDA L4 timings do not calibrate either replacement. Keep the L4
+measurements as deployment evidence and choose a fresh single-placement
+screen before freezing any replacement budgets. No confirmation has
+been quoted or scored. MTG-739's first confirmation on indices 240–271
+scored 0 of 32 deals, and its retry is queued. Check that delivery again
+before labeling the shared panel fresh.
 
 ## Research roadmap
 

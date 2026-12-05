@@ -83,8 +83,8 @@ Targets 1–4 and 6 of the first review are met (concept review at `36c73904b9`)
 5. **First full calibration screens.** `7fc73ec36a`: `evals-dd2becd563ac` and `evals-e13eba5198d3` delivered 384/384 verified legs, w64 flat-32 froze by mean at 0.10 s with a p95 miss, and [screen evidence](../../experiments/reports/search_program.md#first-full-calibration-screens) repriced both high rungs and informed the next proposals.
 6. **Admit the second screens on the original scorer.** `b931cfd73b`: Etude accepted w64 `evals-6ec07af45d4b` (32 blocks) and w384l8 `evals-9d3be3b31347` (64 blocks) from frozen source `bd32393fa3`, after both declared environments matched the first screens exactly.
 7. **Read w64 flat and prepare its next screen.** `4b3f2c3a62`: flat-128 replayed 16/16 at 0.2125 s mean, the [w64 third stage](search-ladder/w64-calibration-3.json) quotes flat-316 and flat-512 without submitting, and w384l8 got its L4 placement.
-8. **Finish calibration (next).** Resume the wait on both accepted IDs without resubmitting. Read the w64 tree and w384l8 members using [questions](questions.md). Include any further w64 tree proposal in the prepared third stage and reprice the group. Measure remaining proposals on the same frozen L4 scorer until budgets freeze.
-9. **Confirm (next after calibration).** At 2.0 s the 64-deal estimates are 13.20 h for w64 and 11.91 h for w384l8, before provisioning. Recheck MTG-739 exposure, quote all frozen confirmation arms together, then confirm on `208..271` vs `raw`, the 0.5 s duel, and raw-vs-heuristic anchors. Keep the frozen scorer and original L4 execution settings and record launcher spend under USD 20.
+8. **Read the w64 tree and diagnose the calibration stop.** The existing w64 launch completed all 32 blocks. Tree-512 averaged 0.2796 s and proposed 941. The widened third stage has a USD 2.25 L4 quote only. The running w384l8 launch recorded a flat-20 deadline failure on seed 41104, leg 0, so waiting for the other deliveries cannot make that member calibration-ready.
+9. **Realign placement before calibrating and confirming.** New runs are restricted to shared G4 or mini-r2. The design fixes hardware from screen to confirm, so neither can extend L4 timings. Let the existing w384l8 launch deliver, retain those measurements, and review a fresh G4 screen with one worker and one thread. Probe the failure path on the chosen placement before a full panel. Recompute reservation sizes from that placement rather than reusing the L4 projections (13.20 h and 11.91 h for the two high rungs). Recheck MTG-739's active confirmation on 240–271 before quoting the frozen comparisons, the 0.50 s duel, and the two raw-vs-heuristic anchors under USD 20.
 10. **Report, publish, ledger.** `summarize` into `experiments/reports/search_program.md` with conclusions, publish `experiments/data/search_ladder/`, append `ledger.tsv`, run the demo checks.
 
 ## Pass 1 verification
@@ -220,3 +220,20 @@ Details settled while writing the docs:
   new flat stages the same environment as the initial w64 screen and 16
   scheduled deals each. Etude quoted 32 new blocks with a USD 1.50 cap.
   No third screen or confirmation was submitted.
+
+## Second-screen completion and placement handoff
+
+- Base `214b8debe3`. `summarize` reopened all 32 w64 deals and `calibrate`
+  accepted the exact 16-deal tree member. The three next proposals each
+  resolve 16 deals with one worker and the original w64 environment from
+  `bd32393fa3`. Etude quoted 4.5 h / USD 2.25 without a submission. Etude
+  no longer lists the w64 lease and reports about USD 2.57 committed against
+  USD 20 with the active w384l8 reservation. This is not settled spend.
+- The w384l8 flat-20 held member failed seed 41104, leg 0 with `search
+  decision exceeded its deadline`. The existing group is still running.
+  The partial member was rejected by `calibrate`. No fresh run was submitted
+  for either width, and no confirmation result exists.
+- Four focused calibration tests passed in 11.24 s. The public API snapshot
+  matched. The diff verifier preview selected a native rebuild and general
+  integration tests for the report change, so defer that gate to CI. No
+  local evaluator worker, benchmark or native build ran in this pass.
