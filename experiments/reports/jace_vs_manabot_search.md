@@ -43,5 +43,8 @@ Before scoring, a one-world width-64 check on the seed-42 turn-three fixture gav
 | Stage | Frozen revision | Etude run | Placement | Coverage |
 |---|---|---|---|---|
 | Width-64 common-position timing | `807d5bde42b0e77f2a976056ec52d57a9725aa58` | `jace_vs_manabot_search/evals-2e687ef85508` | owned mini-r2, MLX fp32 | 4 deals scheduled (seeds 40928–40931), 4 crossed games each |
+| Width-384 common-position timing | `807d5bde42b0e77f2a976056ec52d57a9725aa58` | `jace_vs_manabot_search/evals-84291e8ae0f5` | shared RunPod L40S, CUDA bf16 | Same 4 deals and seatings |
 
 2026-12-05 05:55 UTC — Etude admitted the timing run under the stored USD 20 experiment limit. The launcher reported it queued for mini-r2. Both checkpoint objects were present in R2 at their declared sizes before submission.
+
+2026-12-05 06:17 UTC — Etude admitted width-384 timing on `rp-l40s-s6-83c21c387e3f` while the Mini was occupied. The worker verified the 106,746,778-byte update-800 checkpoint and the 17,321,701-byte pool corpus before setup.
