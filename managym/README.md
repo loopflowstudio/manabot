@@ -1148,6 +1148,8 @@ identities in the first witness. An immutable branch state also serves as its
 memo key; canonical permutations copy only when resource order changes.
 The per-cost optimistic pool projects allowed classes onto color counts after
 taking each class's output-mode maxima, without copying restriction metadata.
+The source scan ends as soon as the usable total and projected colors cover
+the cost. Later sources remain available when the search builds its witness.
 Concrete pools retain their exact classes throughout execution and search.
 Spending alternatives are explored only after the pool covers the whole current
 cost; a partial spend cannot interleave production, and its remaining pool must
@@ -1216,11 +1218,13 @@ and trigger placement available. A free cast still owes cost increases and
 additional costs.
 
 Spending restrictions (CR 106.6) are typed: `ManaRestriction::Only` holds
-`SpendPredicate`s naming any subtype a spell must have or an activation's
-source must have, `ExceptNonartifactSpells` is a Powerstone's exclusion and
+`SpendPredicate`s naming a spell's subtype or card predicate, an
+activation source's subtype or card type, or equip abilities;
+`ExceptNonartifactSpells` is a Powerstone's exclusion and
 `ExceptSpellsFromHand` is Heartwood Crafter's. Every cost carries a
 `SpendingContext`: `Cast` with the spell's announced subtypes and types and
-the zone it is cast from, `Activate` with the source's zone and subtypes, or
+the zone it is cast from, `Activate` with the source's zone, a snapshot of
+its card types and subtypes, and whether the ability is an equip ability, or
 `Resolving`, which only exclusions admit. Observation data names each
 restriction whole. The policy input's restricted-mana columns name exactly
 Lesson and Shrine spells, Ally spells or sources, and Powerstone
@@ -1422,12 +1426,25 @@ to this turn. Multiple hits on one recipient give one entry. Either permanent
 leaving and returning breaks the relation. Both viewers get the public
 permanent IDs in the observation and Academy frame. Policy input v11 joins
 their permanent rows in relation kind 11, including with policy history off.
+A permanent's `crewed_vehicles` lists the live Vehicles that exact
+permanent tapped to crew this turn (CR 702.122a), recorded when the crew cost
+is paid, so a countered crew ability still counts (CR 702.122d). Either one
+leaving and returning breaks the relation (CR 400.7). V11 joins the crewer and
+Vehicle rows in relation kind 12; `TriggerSubject::CrewedByThis` reads it.
 For combat damage to a player, `combat_damage_to_players` lists the seats hit
 by that exact source this turn. An activated ability on the stack retains
 this information when its source leaves. V11 encodes each seat relative to
 the viewer on the permanent and stack rows. Steel Hellkite checks those
 players’ current nonlands and their mana values when its ability resolves.
 Each Hellkite can activate once per turn, including for X=0 before any hit.
+Each combat hit on a player also snapshots its source as it dealt the
+damage (CR 510.2) in `TurnState.combat_hit_sources`.
+`Condition::DealtCombatDamageBy { who, source }` matches that snapshot, so
+Blitzball's legendary attacker still counts after it dies or loses legendary
+status (CR 608.2h), and a creature that becomes legendary later does not. The
+damaged player's `combat_damage_sources` shows each source's definition (none
+face down) and legendary status then; v11 writes one `combat_damage_source`
+fact per entry on that player's row.
 Arcanis uses `ObjectSelector::ExactSource` to return the battlefield object
 that activated its ability. A zone change ends that identity. Avatar Destiny
 uses `ObjectSelector::This` to return the Aura from the graveyard after the

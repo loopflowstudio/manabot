@@ -2219,8 +2219,9 @@ impl Game {
             source: SpendingObject::new(
                 definition.subtypes.iter().map(String::as_str),
                 definition.has_all_creature_types(),
-                definition.types.is_creature(),
+                &definition.types,
             ),
+            equip: ability.equip,
         };
         self.price_card_activation_cost(player, self.state.object_of(card), ability, cost)
     }

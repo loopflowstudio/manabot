@@ -2682,6 +2682,10 @@ impl Game {
                     });
                 None
             }
+            Effect::AdditionalEndStep => {
+                self.state.turn.additional_end_steps += 1;
+                None
+            }
             Effect::TakeExtraTurn { during } => {
                 self.state
                     .turn
@@ -4237,7 +4241,9 @@ impl Game {
                 frame.batch = Some(self.event_batch(binding, events));
                 None
             }
-            Effect::AddOneColorManaValue { .. } | Effect::AddManaPerColor { .. } => {
+            Effect::AddOneColorManaValue { .. }
+            | Effect::AddManaCombination { .. }
+            | Effect::AddManaPerColor { .. } => {
                 frame.prepend_effects(
                     self.current_mana_output(
                         effect,
@@ -4665,10 +4671,9 @@ impl Game {
                 [chosen, None]
             }
             Scope::DamagedBySourceInCombat => {
-                let mut hit = source
-                    .into_iter()
-                    .flat_map(|source| self.state.turn.damage_pairs.combat_players(source));
-                [hit.next(), hit.next()]
+                let hit =
+                    source.map_or_else(Vec::new, |source| self.state.turn.combat_players(source));
+                [hit.first().copied(), hit.get(1).copied()]
             }
         };
         seats

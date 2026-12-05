@@ -1995,6 +1995,8 @@ impl Game {
                         if let Some(vehicle) = self.state.permanent_of(ability.source_object) {
                             use crate::state::payment::{How, Toward};
                             for object in ability.paid.contributed(How::Tapped, Toward::Crew) {
+                                // CR 702.122d: paying the cost crews the Vehicle.
+                                self.state.turn.record_crew(object, ability.source_object);
                                 if let Some(creature) = self.state.permanent_of(object) {
                                     self.emit_trigger_event(GameEvent::Crews { creature, vehicle });
                                 }
