@@ -14,7 +14,7 @@ One pure `plan_comparisons` selects the playable pairs and endpoint rows from th
 - The heuristic choice stays symbolic until the Etude job projection because `trophy_heuristic` hashes source files. That projection alone splits heuristic and equal-time top-ups. Off-grid final saves keep the heuristic top-up only. The two projections do not need to agree on row ordering. Jobs hold checkpoints in `state.lines` order and endpoints follow `training.seeds`.
 - Full ordered `EvalJob` equality against the pass base was verified for 13 offline states and 268 jobs, including both presets, three cohorts, running/finished candidates in reversed seed order and an off-grid final save. This covers budget caps, labels, tags, checkpoint order and game quotas. Equal-time keeps first claim on shared matches.
 - Endpoint matches equal the jobs' resolved matches by key and contents. The endpoint view orders its deals by deal index, and keeps the supplying run and four-leg score rule. `endpoint_results` does not build jobs, import `assemble` or accept a run name.
-- Public API, scoring environment identity, report declarations, evidence schemas and user docs are unchanged. No local training, game campaigns or rentals were launched.
+- Public API, scoring environment identity, report declarations, evidence schemas and user docs are unchanged. Implementation and parity checks ran offline. QA later ran a one-update trial smoke with no campaign or rentals.
 
 ## Verification
 
@@ -24,6 +24,7 @@ One pure `plan_comparisons` selects the playable pairs and endpoint rows from th
 - `uv run --no-sync python scripts/verify_plan.py run --base 1bf486baab3308139a3095cc8ea01b8a97184c2a` passed 285 tests. Final receipt at `.cache/verify-plan.json` records 22.856 s after a cold run at 71.016 s. The checkout was missing Maturin, so the locked 1.14.1 wheel was installed from the local uv cache before running the verifier.
 - Concept review at `2a5bb0d6a7` reproduced the job parity independently: the `1bf486baab` module loaded beside HEAD gave equal ordered `EvalJob` lists for 36 fixture states and 385 jobs. All review targets hold.
 - After compression, the two focused scheduler and endpoint test modules passed all 50 tests in 11.69 s.
+- After `lf sync --manual` onto `89052b7c38`, the scoped TLA acceptance passed all 143 tests in 41.85 s. Ruff and the public API snapshot check passed.
 - Full CI is deferred to the PR.
 
 ## Deferred findings

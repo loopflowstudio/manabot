@@ -62,10 +62,11 @@ Read when the change touches experiment launches or reports (`experiments/`).
   store under `$TMPDIR/etude-smoke-*`; move it into `.runs/` and set
   `ETUDE_HOME` to it for `etude eval|report --source <it>/track` (a rerun must
   print `nothing to play`) and for the `docs/experiments.md` endpoint-readout
-  snippet, which refuses the shared `~/.etude` with the locked SDK
-  (`launcher.sqlite needs etude >= 0.5.3`). To compare scheduling or readout
-  with `main`, run the same driver from a detached merge-base worktree with the
-  copied `.so`; only the heuristic `Code`'s recorded commit should differ.
+  snippet. If the locked SDK reports `launcher.sqlite needs etude >= 0.5.3`
+  against the shared `~/.etude`, use the isolated smoke store. When comparing
+  scheduling and readout with a base revision, use the same smoke records and
+  trial declaration on both revisions. The heuristic `Code` records the
+  checkout commit, so compare that provenance field separately.
 - Hand belief (`experiments/hand_belief.py`): `live --games 64 --steps 50
   --device cpu --out .runs/<x>` takes about 110 s and must report 362/362
   exact roots and materialized hands; `demo --checkpoint <x>/opponent-hand-predictor.safetensors`
