@@ -2,6 +2,7 @@
 use super::enters_prepared;
 use managym_cards_shared::lightning_bolt_printed;
 use managym_state::ability::Modes;
+use managym_state::ability::TriggerProgram;
 use managym_state::ability::{CompareOp, PlayerQuantity, Scope};
 use managym_state::payment::How;
 use managym_state::{
@@ -630,13 +631,14 @@ fn jadzi_steward_of_fate() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![
+                program: vec![
                     Effect::draw_cards(2.into()),
                     Effect::Discard {
                         what: ObjectSelector::You,
                         count: 2,
                     },
-                ],
+                ]
+                .into(),
             }],
             text_box: text.into(),
             ..enters_prepared(PrintedCharacteristics {
@@ -759,9 +761,10 @@ fn abigale_poet_laureate() -> CardDefinition {
                     nth: None,
                 },
                 intervening_if: None,
-                effects: vec![Effect::Prepare {
+                program: vec![Effect::Prepare {
                     what: ObjectSelector::This,
-                }],
+                }]
+                .into(),
             }],
             inset: Some(InsetSpell::Prepared(
                 (PrintedCharacteristics {
@@ -807,9 +810,10 @@ fn emeritus_of_abundance() -> CardDefinition {
                         .count(),
                     8,
                 )),
-                effects: vec![Effect::Prepare {
+                program: vec![Effect::Prepare {
                     what: ObjectSelector::This,
-                }],
+                }]
+                .into(),
             }],
             inset: Some(InsetSpell::Prepared(
                 (PrintedCharacteristics {
@@ -852,9 +856,10 @@ fn emeritus_of_conflict() -> CardDefinition {
                     nth: Some(3),
                 },
                 intervening_if: None,
-                effects: vec![Effect::Prepare {
+                program: vec![Effect::Prepare {
                     what: ObjectSelector::This,
-                }],
+                }]
+                .into(),
             }],
             inset: Some(InsetSpell::Prepared(lightning_bolt_printed().into())),
             ..Default::default()
@@ -881,9 +886,10 @@ fn encouraging_aviator() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 intervening_if: None,
-                effects: vec![Effect::Prepare {
+                program: vec![Effect::Prepare {
                     what: ObjectSelector::This,
-                }],
+                }]
+                .into(),
             }],
             inset: Some(InsetSpell::Prepared(
                 (PrintedCharacteristics {
@@ -923,9 +929,10 @@ fn scathing_shadelock() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::FirstMain, Actor::You),
                 intervening_if: None,
-                effects: vec![Effect::Prepare {
+                program: vec![Effect::Prepare {
                     what: ObjectSelector::This,
-                }],
+                }]
+                .into(),
             }],
             inset: Some(InsetSpell::Prepared(
                 (PrintedCharacteristics {
@@ -976,9 +983,10 @@ fn tam_observant_sequencer() -> CardDefinition {
                     }),
                 },
                 intervening_if: None,
-                effects: vec![Effect::Prepare {
+                program: vec![Effect::Prepare {
                     what: ObjectSelector::This,
-                }],
+                }]
+                .into(),
             }],
             inset: Some(InsetSpell::Prepared(
                 (PrintedCharacteristics {
@@ -1015,7 +1023,7 @@ fn biblioplex_tomekeeper() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::TriggerModes(Modes {
+                program: TriggerProgram::Modes(Modes {
                     min: 0,
                     up_to: Some(1.into()),
                     unchosen: false,
@@ -1027,7 +1035,7 @@ fn biblioplex_tomekeeper() -> CardDefinition {
                             what: ObjectSelector::Target(TargetSpec::creature()),
                         }],
                     ],
-                })],
+                }),
             }],
             ..Default::default()
         },
@@ -1050,7 +1058,7 @@ fn emeritus_of_truce() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::This },
                 intervening_if: None,
-                effects: vec![
+                program: vec![
                     Effect::ForPlayer {
                         player: PlayerSelector::Target(Box::new(TargetSpec::player())),
                         effects: vec![Effect::create_tokens("token.inkling", 1)],
@@ -1065,7 +1073,7 @@ fn emeritus_of_truce() -> CardDefinition {
                         then: vec![Effect::Prepare { what: ObjectSelector::This }],
                         otherwise: vec![],
                     },
-                ],
+                ].into(),
             }],
             inset: Some(InsetSpell::Prepared(PrintedCharacteristics {
                 name: "Swords to Plowshares".into(),
@@ -1167,9 +1175,10 @@ fn joined_researchers() -> CardDefinition {
                     CompareOp::Gt,
                     EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsInHand),
                 )),
-                effects: vec![Effect::Prepare {
+                program: vec![Effect::Prepare {
                     what: ObjectSelector::This,
-                }],
+                }]
+                .into(),
             }],
             inset: Some(InsetSpell::Prepared(spell.into())),
             ..Default::default()

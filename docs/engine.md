@@ -303,11 +303,13 @@ select an outcome.
 
 The digest is `GameState::deterministic_hash()`, a versioned BLAKE3 digest of
 canonical JSON over every `GameState` field plus the content pack's schema and
-digest. Version 26 records each life gain's ordinal when it happens. An ability
-that reads its resolution count keeps it for that turn under the source
-incarnation, printed face and ability index. A trigger still on the stack
-keeps that identity after the source leaves. A countered trigger adds zero.
-It also records the winning seat for a card-instructed victory, private
+digest. Version 26 records each life gain's ordinal when it happens.
+Printed ability counts serialize in
+`ability_triggers_this_turn` and `ability_resolutions_this_turn`. Acquired
+abilities use the optional `acquired_ability_triggers` and
+`acquired_ability_resolutions` fields. Both identify the exact source and
+ability slot through resolution, even after the source leaves.
+The digest also records the winning seat for a card-instructed victory, private
 opening progress and simultaneous loss causes. Version 30 adds a
 `PermanentUntapped` event to the hashed event ledger for each permanent that
 becomes untapped. Version 31 hashes the draw-by-mandatory-loop watch (CR
@@ -1394,6 +1396,50 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   `Game::untap_permanent`, and a stun counter removed instead is no untapping.
   The ability description and learning tokens use the same template for
   each event.
+- Every triggered, delayed (`Effect::CreateDelayedTrigger`) and reflexive
+  (`Effect::WhenYouDo`) ability holds a `TriggerProgram` — either
+  `TriggerProgram::Effects(Vec<Effect>)` or `TriggerProgram::Modes(Modes)` —
+  rather than placing mode selection inside `Effect`. Mode choices therefore
+  settle during placement before resolution, and a resolving `EffectFrame`
+  cannot hold an unchosen modal trigger. For example, Wardens of the Cycle
+  ([`managym/cards/src/fdn.rs`](../managym/cards/src/fdn.rs)) pairs an
+  intervening "if" with a modal `TriggerProgram`:
+
+  ```rust
+  Ability::Triggered {
+      condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+      intervening_if: Some(Condition::this_turn_at_least(
+          PlayerSelector::EachPlayer,
+          TurnCount::CreaturesDied,
+          1,
+      )),
+      program: TriggerProgram::Modes(Modes {
+          min: 0,
+          modes: vec![
+              vec![Effect::gain_life(2)],
+              vec![
+                  Effect::draw_cards(EffectValue::Fixed(1)),
+                  Effect::LoseLife {
+                      player: PlayerSelector::You,
+                      amount: EffectValue::Fixed(1),
+                  },
+              ],
+          ],
+          up_to: None,
+          unchosen: false,
+      }),
+  }
+  ```
+
+  In learning tokens, every `TriggerProgram` field serializes under the
+  existing `effects` key: `TriggerProgram::Effects` emits the bare effect
+  sequence so non-modal catalog definitions keep their existing tokens
+  byte-for-byte, while `TriggerProgram::Modes` emits the `TriggerProgram::Modes`
+  variant (mapped from the retired `Effect::TriggerModes` name in
+  [`token_renames.rs`](../managym/src/cards/token_renames.rs)). Projected
+  waiting, placing, stacked, delayed and Scene trigger programs use
+  `TriggerRuleBody` (`intervening_if` alongside `program`), emitting a bare
+  effect sequence when `intervening_if` is absent and the program is non-modal.
 - A numeric quantity is an `EffectValue` composed from reads, arithmetic and
   aggregates — shared across resolving effects, number comparisons
   (`Condition::Compare` / `Condition::at_least`), cost modifications
@@ -3043,10 +3089,33 @@ illegal (CR 608.2b), its intervening “if” is false (CR 603.4), or it is
 countered (CR 701.6b). Ending the turn clears even the resolving ability
 (CR 725.1b).
 
-If a spell leaves the stack while a waiting or stacked trigger refers to it,
-the engine retains the spell's face and choices so the trigger can still copy
-it. That copy data expires when the last such trigger leaves. The original
-amount of mana spent remains available as last known information.
+If Ward counters a spell before Teach by Example can copy it, the copy
+trigger still needs its final face, choices and targets. When a spell leaves
+the stack, all waiting and stacked triggers that refer to it share a
+`CopiableSpell` snapshot. Stack copies and reflexive triggers that carry
+the same context keep that snapshot. A resolving frame reads it from its
+stack entry. The last referring trigger releases it when it leaves, and
+`SpellLki` retains the original mana payment.
+
+**Triggered ability identity (CR 603).** An inherited trigger keeps the
+recipient as its source and carries the donor definition (`inherited_from`),
+donor slot (`ability_index`) and event through placement, copying and
+resolution. Koh, the Face Stealer inheriting Olivia's Attendants shows
+Koh's name and controller and reads `trigger_damage` from Olivia's damage
+condition. Koh's printed triggers have no donor.
+
+- **Per-turn counts.** `AbilityKey` identifies a source incarnation, a printed
+  face or acquired grant, and an ability slot. A limited trigger spends its
+  use when it fires. An optional once-each-turn instruction spends its use
+  when taken. Each recipient of a shared grant has its own allowance, and
+  Koh gaining Earth Kingdom General's ability again gets a fresh allowance.
+  Only a resolving ability advances its resolution count. Delayed and
+  reflexive triggers have no key and report zero resolutions on the stack.
+- **Event descriptions.** Printed and inherited triggers name their condition.
+  Cityscape Leveler reads “Cityscape Leveler — When you cast this spell: …”.
+  Delayed triggers such as Unearth's end-step exile read “delayed ability”
+  (CR 603.7). A reflexive trigger shows the source and effects, with its
+  intervening condition when present (CR 603.12).
 
 **Event boundaries.** `Game::settle_event_boundary` reconciles day and night
 and checks state triggers after a whole event batch commits, before each frame

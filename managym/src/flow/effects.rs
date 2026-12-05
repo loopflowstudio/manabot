@@ -16,11 +16,10 @@
 //     control, then their untap step phases their permanents in (CR 702.26a).
 
 use crate::{
-    cards::content_pack::default_content_pack,
     experience::PresentationRule,
     flow::game::Game,
     state::{
-        card::{CardDefId, Keyword, Keywords, PrintedCharacteristics, StaticAbility},
+        card::{CardDefId, Keyword, Keywords, StaticAbility},
         effect::{Affected, ContinuousEffect, EffectDuration, MaxHandSize, Modification},
         game_object::{ObjectId, PermanentId, PlayerId},
         mana::Color,
@@ -189,15 +188,6 @@ impl Game {
     /// The definition whose activated and triggered abilities the permanent
     /// has from its latest `HasAbilitiesOfSource` record (Koh). Callers that
     /// offer or fire those abilities check ability loss themselves.
-    pub(crate) fn inherited_definition(
-        &self,
-        permanent_id: PermanentId,
-    ) -> Option<&'static PrintedCharacteristics> {
-        default_content_pack()
-            .definition(self.inherited_definition_id(permanent_id)?)
-            .map(|row| &*row.printed)
-    }
-
     pub(crate) fn inherited_definition_id(&self, permanent_id: PermanentId) -> Option<CardDefId> {
         self.effects_on(permanent_id)
             .filter(|effect| effect.modification == Modification::HasAbilitiesOfSource)

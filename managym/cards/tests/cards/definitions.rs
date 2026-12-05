@@ -5,7 +5,7 @@ use managym::state::{
     ability::{
         effect_target_requirements, Ability, Actor, Aggregate, CastWindow, Condition, Effect,
         EffectValue, EntryCounters, Modes, ObjectProperty, ObjectSelector, TargetRelation,
-        TargetRequirement, TriggerCondition, TurnStep, ValueNeeds,
+        TargetRequirement, TriggerCondition, TriggerProgram, TurnStep, ValueNeeds,
     },
     card::{
         ActivatedAbilityDefinition, CardType, DamageTransform, PrintedCharacteristics,
@@ -83,7 +83,7 @@ fn walk_values(
                     (_, "intervening_if" | "State") => Needs::SOURCE.union(Needs::TRIGGERING),
                     (_, "FlashIf")
                     | ("AlternativeMana" | "terms" | "Prohibit", "condition")
-                    | ("TriggerModes", "up_to") => Needs::default(),
+                    | ("Modes", "up_to") => Needs::default(),
                     ("Restriction", "unless")
                     | ("ControllerHas" | "CastSpellsAsThoughFlash", "condition") => Needs::SOURCE,
                     (
@@ -445,7 +445,10 @@ impl TargetAudit {
     fn definition(&mut self, card: &PrintedCharacteristics, path: &str) {
         self.program(&card.spell_effects, &card.targeting, Placement::Spell, path);
         for (i, ability) in card.abilities.iter().enumerate() {
-            self.trigger(ability, &format!("{path}/abilities/{i}"));
+            self.trigger(
+                ability.trigger_rule().program,
+                &format!("{path}/abilities/{i}"),
+            );
         }
         for (i, ability) in card.activated_abilities.iter().enumerate() {
             self.activation(ability, &format!("{path}/activations/{i}"));
@@ -472,8 +475,15 @@ impl TargetAudit {
         }
     }
 
-    fn trigger(&mut self, ability: &Ability, path: &str) {
-        self.program(ability.effects(), &[], Placement::Trigger, path);
+    fn trigger(&mut self, program: &TriggerProgram, path: &str) {
+        match program {
+            TriggerProgram::Effects(effects) => {
+                self.placement(effects.iter(), &[], Placement::Trigger, path);
+            }
+            TriggerProgram::Modes(modes) => {
+                self.modal(modes, &[], &[], &[], Placement::Trigger, path);
+            }
+        }
     }
 
     fn activation(&mut self, ability: &ActivatedAbilityDefinition, path: &str) {
@@ -498,7 +508,9 @@ impl TargetAudit {
     fn modification_grants<N>(&mut self, modification: &Modification<N>, path: &str) {
         match modification {
             Modification::GrantActivated(ability) => self.activation(ability, path),
-            Modification::GrantTriggered(ability) => self.trigger(ability, path),
+            Modification::GrantTriggered(ability) => {
+                self.trigger(ability.trigger_rule().program, path)
+            }
             Modification::GrantStatic(ability) => self.static_grants(ability, path),
             _ => {}
         }
@@ -518,22 +530,39 @@ impl TargetAudit {
         path: &str,
     ) {
         let modal = match placement {
-            Placement::Trigger => match effects {
-                [Effect::TriggerModes(modes)] => Some((modes, 0)),
-                _ => None,
-            },
-            Placement::Spell => effects
-                .iter()
-                .enumerate()
-                .find_map(|(i, effect)| match effect {
-                    Effect::Modal(modes) => Some((modes, i)),
-                    _ => None,
-                }),
-            Placement::Activation => None,
+            Placement::Spell => {
+                effects
+                    .iter()
+                    .enumerate()
+                    .find_map(|(index, effect)| match effect {
+                        Effect::Modal(modes) => Some((index, modes)),
+                        _ => None,
+                    })
+            }
+            Placement::Trigger | Placement::Activation => None,
         };
-        let Some((modes, index)) = modal else {
-            return self.placement(effects.iter(), explicit, placement, path);
-        };
+        if let Some((index, modes)) = modal {
+            return self.modal(
+                modes,
+                &effects[..index],
+                &effects[index + 1..],
+                explicit,
+                placement,
+                path,
+            );
+        }
+        self.placement(effects.iter(), explicit, placement, path);
+    }
+
+    fn modal(
+        &mut self,
+        modes: &Modes,
+        before: &[Effect],
+        after: &[Effect],
+        explicit: &[TargetRequirement],
+        placement: Placement,
+        path: &str,
+    ) {
         let Modes {
             modes: bullets,
             min,
@@ -546,11 +575,10 @@ impl TargetAudit {
             Some(_) => (*min, bullets.len()),
         };
         if max > 1 && explicit.is_empty() {
-            let groups = effects
+            let groups = before
                 .iter()
-                .enumerate()
-                .filter(|(i, _)| *i != index)
-                .map(|(_, effect)| std::slice::from_ref(effect))
+                .chain(after)
+                .map(std::slice::from_ref)
                 .chain(bullets.iter().map(Vec::as_slice));
             let targeted: Vec<_> = groups
                 .filter(|group| group.iter().any(|effect| effect.target_spec().is_some()))
@@ -569,7 +597,7 @@ impl TargetAudit {
             }
         }
 
-        // Check the placed program, not the unchosen Modal/TriggerModes node.
+        // Check each placed program with only its chosen effects.
         let mut choices = vec![Vec::new()];
         for i in 0..bullets.len() {
             for j in 0..choices.len() {
@@ -581,10 +609,7 @@ impl TargetAudit {
             }
         }
         for chosen in choices.into_iter().filter(|modes| modes.len() >= min) {
-            let program = effects[..index]
-                .iter()
-                .chain(modes.selected(&chosen))
-                .chain(&effects[index + 1..]);
+            let program = before.iter().chain(modes.selected(&chosen)).chain(after);
             self.placement(
                 program,
                 explicit,
@@ -657,10 +682,10 @@ impl TargetAudit {
                 }
             };
             match effect {
-                Effect::WhenYouDo { effects, .. }
-                | Effect::CreateDelayedTrigger { effects, .. } => {
+                Effect::WhenYouDo { program, .. }
+                | Effect::CreateDelayedTrigger { program, .. } => {
                     body.as_object_mut().unwrap().remove("effects");
-                    self.program(effects, &[], Placement::Trigger, &path);
+                    self.trigger(program, &path);
                 }
                 Effect::TargetClause { effects, .. } => {
                     children("effects", effects);
@@ -709,7 +734,7 @@ impl TargetAudit {
                 Effect::Repeat { effect, .. } | Effect::OnNthResolutionThisTurn { effect, .. } => {
                     children("effect", std::slice::from_ref(effect));
                 }
-                Effect::Modal(modes) | Effect::TriggerModes(modes) => {
+                Effect::Modal(modes) => {
                     body.as_object_mut().unwrap().remove("modes");
                     for (i, effects) in modes.modes.iter().enumerate() {
                         for (j, effect) in effects.iter().enumerate() {
@@ -998,7 +1023,7 @@ fn rejects_invalid_target_provenance() {
             condition: Condition::Always,
             then: vec![Effect::WhenYouDo {
                 x: None,
-                effects: vec![clause(vec![damage(ObjectSelector::ClauseTarget(0))])],
+                program: vec![clause(vec![damage(ObjectSelector::ClauseTarget(0))])].into(),
             }],
             otherwise: vec![],
         }],
@@ -1007,6 +1032,39 @@ fn rejects_invalid_target_provenance() {
         "/fixture",
     );
     assert!(audit.0.is_empty(), "{:?}", audit.0);
+}
+
+#[test]
+fn modal_trigger_cannot_read_targets_from_its_caller_or_another_mode() {
+    use managym::state::ability::TargetSpec;
+
+    let target = TargetRequirement::one(TargetSpec::creature());
+    let damage = Effect::deal_damage(1, ObjectSelector::ClauseTarget(0));
+    let program = TriggerProgram::Modes(Modes {
+        modes: vec![
+            vec![Effect::TargetClause {
+                requirement: target.clone(),
+                effects: vec![damage.clone()],
+            }],
+            vec![damage],
+        ],
+        ..Default::default()
+    });
+    let mut audit = TargetAudit::default();
+    audit.program(
+        &[Effect::WhenYouDo { x: None, program }],
+        &[target],
+        Placement::Spell,
+        "/fixture",
+    );
+    let [finding] = audit.0.as_slice() else {
+        panic!("expected one invalid mode, found {:?}", audit.0);
+    };
+    assert!(finding.contains("/WhenYouDo/modes/[1]/"), "{finding}");
+    assert!(
+        finding.ends_with("target clause index is out of bounds"),
+        "{finding}"
+    );
 }
 
 #[test]
@@ -1049,7 +1107,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
         abilities: vec![Ability::Triggered {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
             intervening_if: Some(Condition::TargetDealtDamageThisTurn),
-            effects: vec![Effect::discard()],
+            program: vec![Effect::discard()].into(),
         }],
         ..Default::default()
     };
@@ -1063,7 +1121,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
                 condition: Box::new(TriggerCondition::beginning_of(TurnStep::End, Actor::You)),
             },
             intervening_if: None,
-            effects: vec![Effect::discard()],
+            program: vec![Effect::discard()].into(),
         }],
         ..Default::default()
     };
@@ -1077,7 +1135,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
         abilities: vec![Ability::Triggered {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
             intervening_if: Some(Condition::SourceTapped),
-            effects: vec![Effect::discard()],
+            program: vec![Effect::discard()].into(),
         }],
         ..Default::default()
     };
@@ -1091,7 +1149,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
                 condition: Box::new(TriggerCondition::beginning_of(TurnStep::End, Actor::You)),
             },
             intervening_if: None,
-            effects: vec![Effect::discard()],
+            program: vec![Effect::discard()].into(),
         }],
         ..Default::default()
     };

@@ -1,6 +1,7 @@
 //! Compile small, typed estimates from the public card programs once per pack.
 
 use crate::state::ability::Modes;
+use crate::state::ability::TriggerProgram;
 use std::sync::OnceLock;
 
 use crate::{
@@ -211,6 +212,17 @@ impl Effects {
         result
     }
 
+    fn add_modes(&mut self, rule: &'static Modes, kicked: bool) {
+        let Modes { modes, .. } = rule;
+        for mode in modes {
+            let mode = Self::compile(mode, kicked);
+            for part in mode.parts() {
+                self.mana |= part.mana;
+            }
+            self.modes.push(mode);
+        }
+    }
+
     pub(super) fn parts(&self) -> impl Iterator<Item = &Self> {
         // Effects outside explicit clauses are shared by the whole program.
         std::iter::once(self).chain(&self.clauses)
@@ -314,14 +326,8 @@ impl Effects {
                         repeat * estimate(count) as i32,
                     );
                 }
-                Effect::Modal(Modes { modes, .. }) | Effect::TriggerModes(Modes { modes, .. }) => {
-                    for mode in modes {
-                        let mode = Self::compile(mode, kicked);
-                        for part in mode.parts() {
-                            self.mana |= part.mana;
-                        }
-                        self.modes.push(mode);
-                    }
+                Effect::Modal(rule) => {
+                    self.add_modes(rule, kicked);
                 }
                 Effect::SelectCards {
                     from,
@@ -632,9 +638,16 @@ impl Profile {
         };
         for ability in &p.abilities {
             let Ability::Triggered {
-                condition, effects, ..
+                condition, program, ..
             } = ability;
-            let trigger = Effects::compile(effects, false);
+            let trigger = match program {
+                TriggerProgram::Effects(effects) => Effects::compile(effects, false),
+                TriggerProgram::Modes(modes) => {
+                    let mut trigger = Effects::default();
+                    trigger.add_modes(modes, false);
+                    trigger
+                }
+            };
             profile.rewards_filtering |= trigger.parts().any(|e| e.casts_top_free)
                 && matches!(
                     condition,

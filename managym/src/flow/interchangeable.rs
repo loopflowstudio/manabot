@@ -262,7 +262,7 @@ impl<'a> ReferenceCensus<'a> {
             permanents,
             object_to_permanent: _, // storage index
             object_lki: _,          // vouched history (departed objects)
-            spell_lki,              // retained choices and mana origins read by live triggers
+            spell_lki: _,           // mana origins are visited through the triggers that read them
             players,
             zones: _,              // zone storage
             library_order_pins: _, // vouched: private branch sampling only, rules never read it
@@ -381,12 +381,6 @@ impl<'a> ReferenceCensus<'a> {
             self.walk_stack_object(stack_object);
         }
 
-        for lki in spell_lki.values() {
-            if let Some(copiable) = &lki.copiable {
-                self.walk_spell_on_stack(&copiable.spell);
-            }
-        }
-
         if self.has_perm_watch {
             if let Some(combat) = combat.as_deref() {
                 self.walk_combat_state(combat);
@@ -483,7 +477,6 @@ impl<'a> ReferenceCensus<'a> {
             attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
             crewed_this_turn,
             ability_triggers_this_turn,
-            used_trigger_grants,
             ability_resolutions_this_turn,
             extra_turns: _,
             beginning: _,
@@ -514,13 +507,17 @@ impl<'a> ReferenceCensus<'a> {
             self.mark_object(crewer);
             self.mark_object(vehicle);
         }
-        for &(object, _, _) in ability_triggers_this_turn.keys() {
-            self.mark_object(object);
+        for &key in ability_triggers_this_turn
+            .keys()
+            .chain(ability_resolutions_this_turn.keys())
+        {
+            self.mark_ability_key(key);
         }
-        used_trigger_grants.visit_objects(|obj| self.mark_object(obj));
-        for &(object, _, _) in ability_resolutions_this_turn.keys() {
-            self.mark_object(object);
-        }
+    }
+
+    fn mark_ability_key(&mut self, key: crate::state::ability::AbilityKey) {
+        self.mark_object(key.source);
+        self.mark_ability_set(key.set);
     }
 
     fn walk_combat_state(&mut self, combat: &CombatState) {
@@ -745,13 +742,14 @@ impl<'a> ReferenceCensus<'a> {
             target_req_indices: _,
             target_divisions: _,
             context,
+            departed_spell,
             player: _,
             kicked: _,
             x: _,
             spent,
             chosen_modes: _,
-            inline_effects: _,
-            intervening_if: _,
+            inline: _,
+            inherited_from: _,
             acquired,
         } = trigger;
         for binding in remembered {
@@ -771,6 +769,9 @@ impl<'a> ReferenceCensus<'a> {
             )
         });
         self.mark_opt_target(*context);
+        if let Some(spell) = departed_spell {
+            self.walk_spell_on_stack(&spell.spell);
+        }
         spent.visit_referenced_objects(|obj| self.mark_object(obj));
         self.mark_opt_grant_key(*acquired);
     }
@@ -822,6 +823,7 @@ impl<'a> ReferenceCensus<'a> {
             id: _,
             ordering_class: _,
             context,
+            departed_spell,
             player: _,
             kicked: _,
             x: _,
@@ -829,8 +831,8 @@ impl<'a> ReferenceCensus<'a> {
             attacker,
             chosen_modes: _,
             modes_chosen: _,
-            inline_effects: _,
-            intervening_if: _,
+            inline: _,
+            inherited_from: _,
             acquired,
         } = trigger;
         for binding in remembered {
@@ -853,6 +855,9 @@ impl<'a> ReferenceCensus<'a> {
             })
         });
         self.mark_opt_target(*context);
+        if let Some(spell) = departed_spell {
+            self.walk_spell_on_stack(&spell.spell);
+        }
         spent.visit_referenced_objects(|obj| self.mark_object(obj));
         self.mark_opt_permanent(*attacker);
         self.mark_opt_grant_key(*acquired);
@@ -1293,8 +1298,8 @@ impl<'a> ReferenceCensus<'a> {
             self.walk_cost_component(component);
         }
         receipt.visit_referenced_objects(|obj| self.mark_object(obj));
-        if let Some((object, _, _)) = spends {
-            self.mark_object(*object);
+        if let Some(key) = spends {
+            self.mark_ability_key(*key);
         }
         self.mark_opt_target(*counters_on_decline);
     }
@@ -1348,13 +1353,16 @@ impl<'a> ReferenceCensus<'a> {
             attached,
             triggering_player: _,
             grantor,
-            ability: _,
+            ability_key,
             ability_face: _,
             acquired,
             queue: _,
             completion,
         } = frame;
 
+        if let Some(key) = ability_key {
+            self.mark_ability_key(*key);
+        }
         if let Some(batch) = batch {
             self.walk_event_batch(batch);
         }
@@ -1933,8 +1941,8 @@ impl<'a> ReferenceCensus<'a> {
                         self.mark_object(item);
                     }
                 }
-                if let Some((object, _, _)) = spends {
-                    self.mark_object(*object);
+                if let Some(key) = spends {
+                    self.mark_ability_key(*key);
                 }
             }
             Decision::ExileLinked {
@@ -2098,8 +2106,9 @@ fn can_become_creature(view: &Characteristics) -> bool {
         || view.triggered_abilities.iter().any(|trigger| {
             trigger
                 .ability
-                .effects()
-                .iter()
+                .trigger_rule()
+                .program
+                .all_effects()
                 .any(Effect::may_become_creature)
         })
         || view.static_abilities.iter().any(|ability| match ability {

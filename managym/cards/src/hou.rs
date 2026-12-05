@@ -57,11 +57,12 @@ fn firebrand_archer() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
                 intervening_if: None,
-                effects: vec![Effect::DealDamageToPlayer {
+                program: vec![Effect::DealDamageToPlayer {
                     by: None,
                     player: PlayerSelector::EachOpponent,
                     amount: 1.into(),
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

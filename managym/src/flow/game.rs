@@ -39,7 +39,7 @@ use crate::{
         knowledge::{LibraryExposure, LibraryKnowledge},
         mana::ManaPool,
         permanent::{CounterKind, Permanent, SpellEntry},
-        stack_object::{SpellLki, StackObject},
+        stack_object::{SpellLki, StackObject, TriggeredAbilityOnStack},
         zone::{ZoneManager, ZoneType},
     },
 };
@@ -847,6 +847,33 @@ impl TrackedState {
     pub(crate) fn stack_objects_mut(&mut self) -> &mut Vec<StackObject> {
         self.note_write();
         &mut self.state.stack_objects
+    }
+
+    pub(super) fn stacked_triggers_mut(
+        &mut self,
+    ) -> impl Iterator<Item = &mut TriggeredAbilityOnStack> {
+        self.stack_objects_mut()
+            .iter_mut()
+            .filter_map(|object| match object {
+                StackObject::TriggeredAbility(trigger) => Some(trigger),
+                _ => None,
+            })
+    }
+
+    pub(super) fn unplaced_triggers_mut(&mut self) -> impl Iterator<Item = &mut PendingTrigger> {
+        self.note_write();
+        let placing = self
+            .state
+            .trigger_placement
+            .as_deref_mut()
+            .into_iter()
+            .flat_map(|placement| {
+                placement
+                    .remaining
+                    .iter_mut()
+                    .chain(placement.placing.as_mut())
+            });
+        self.state.pending_triggers.iter_mut().chain(placing)
     }
 
     pub(crate) fn pending_triggers_mut(&mut self) -> &mut Vec<PendingTrigger> {

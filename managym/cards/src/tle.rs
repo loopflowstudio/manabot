@@ -77,7 +77,7 @@ fn the_cabbage_merchant() -> CardDefinition {
                         Actor::Opponent,
                         CardPredicate::noncreature(),
                     ),
-                    effects: vec![Effect::create_tokens("token.food", 1)],
+                    program: vec![Effect::create_tokens("token.food", 1)].into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
@@ -86,7 +86,7 @@ fn the_cabbage_merchant() -> CardDefinition {
                         to: Some(Actor::You),
                         per: Per::Object,
                     },
-                    effects: vec![Effect::Sacrifice {
+                    program: vec![Effect::Sacrifice {
                         who: managym_state::ability::PlayerSelector::You,
                         optional: false,
                         exploit: false,
@@ -95,7 +95,8 @@ fn the_cabbage_merchant() -> CardDefinition {
                             token: true,
                             ..Default::default()
                         }),
-                    }],
+                    }]
+                    .into(),
                 },
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
@@ -169,7 +170,7 @@ fn kindly_customer() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -195,7 +196,7 @@ fn koala_sheep() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::gain_life(3)],
+                program: vec![Effect::gain_life(3)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -656,7 +657,7 @@ fn iroh_firebending_instructor() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::until_end_of_turn(
+                program: vec![Effect::until_end_of_turn(
                     ObjectSelector::each(
                         Scope::BATTLEFIELD,
                         CardPredicate {
@@ -665,7 +666,8 @@ fn iroh_firebending_instructor() -> CardDefinition {
                         },
                     ),
                     Modification::pump(1, 1),
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -693,11 +695,12 @@ fn katara_heroic_healer() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::put_counters(
+                program: vec![Effect::put_counters(
                     ObjectSelector::each_other_you_control(CardPredicate::creature()),
                     CounterKind::PlusOnePlusOne,
                     1,
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -752,10 +755,11 @@ fn toucan_puffin() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::until_end_of_turn(
+                program: vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::creature_you_control()),
                     Modification::pump(2, 0),
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -799,7 +803,7 @@ fn allied_teamwork() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::create_tokens("token.ally", 1)],
+                program: vec![Effect::create_tokens("token.ally", 1)].into(),
             }],
             statics: vec![StaticAbility::continuous(
                 StaticScope::YouControl(CardPredicate::subtype("Ally")),
@@ -888,10 +892,11 @@ fn toph_greatest_earthbender() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::Earthbend {
+                program: vec![Effect::Earthbend {
                     count: EffectValue::ManaSpentToCast { color: None },
                     what: ObjectSelector::Target(TargetSpec::land_you_control()),
-                }],
+                }]
+                .into(),
             }],
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
                 scope: StaticScope::YouControl(CardPredicate {

@@ -432,7 +432,7 @@ fn cr_704_3_simultaneous_departures_share_trigger_source_snapshot() {
         condition: TriggerCondition::dies(TriggerSubject::another_you_control(
             CardPredicate::creature(),
         )),
-        effects: vec![Effect::gain_life(1)],
+        program: vec![Effect::gain_life(1)].into(),
     };
     let mut expected_sources = Vec::new();
     for permanent_id in [first, second] {
@@ -733,7 +733,7 @@ fn maro_discard_then_draw() -> (Scenario, ObjectId) {
                 1,
             ))),
             intervening_if: None,
-            effects: vec![Effect::gain_life(1)],
+            program: vec![Effect::gain_life(1)].into(),
         },
     );
     let forest = force_new_card_in_hand(&mut s, 0, "Forest");

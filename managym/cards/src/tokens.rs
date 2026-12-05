@@ -532,11 +532,12 @@ fn dragon() -> TokenDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::AddMana {
+                program: vec![Effect::AddMana {
                     mana: Mana::parse("RRRR"),
                     amount: EffectValue::Fixed(1),
                     until_end_of_combat: true,
-                }],
+                }]
+                .into(),
             }],
             ..creature(base, 4, 4, [Color::Red])
         },
@@ -693,11 +694,12 @@ fn soldier() -> TokenDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::AddMana {
+                program: vec![Effect::AddMana {
                     mana: Mana::parse("R"),
                     amount: EffectValue::Fixed(1),
                     until_end_of_combat: true,
-                }],
+                }]
+                .into(),
             }],
             ..creature(base, 2, 2, [Color::Red])
         },
@@ -868,11 +870,12 @@ fn wizard_0_1_b() -> TokenDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
                 intervening_if: None,
-                effects: vec![Effect::DealDamageToPlayer {
+                program: vec![Effect::DealDamageToPlayer {
                     by: None,
                     player: PlayerSelector::EachOpponent,
                     amount: EffectValue::Fixed(1),
-                }],
+                }]
+                .into(),
             }],
             ..creature(base, 0, 1, [Color::Black])
         },

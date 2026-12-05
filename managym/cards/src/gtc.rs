@@ -98,12 +98,13 @@ fn aurelia_the_warleader() -> CardDefinition {
                     nth: Some(1),
                 },
                 intervening_if: None,
-                effects: vec![
+                program: vec![
                     Effect::Untap {
                         what: ObjectSelector::each_you_control(CardPredicate::creature()),
                     },
                     Effect::AdditionalCombatPhase { attackers: None },
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -130,13 +131,14 @@ fn consuming_aberration() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
                 intervening_if: None,
-                effects: vec![Effect::MillUntil {
+                program: vec![Effect::MillUntil {
                     player: PlayerSelector::EachOpponent,
                     predicate: CardPredicate {
                         card_type: Some(CardType::Land),
                         ..Default::default()
                     },
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

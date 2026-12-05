@@ -34,7 +34,6 @@ use crate::{
         retarget::Retargeted,
         sba::SbaProgress,
         statics::Asker,
-        turn::OnceEachTurnKey,
     },
     state::{
         ability::{Effect, LibraryEnd, ObjectSelector},
@@ -187,6 +186,19 @@ pub enum FrameCompletion {
 }
 
 impl FrameCompletion {
+    /// Child effect scopes resolve the same ability as their parent. Costs
+    /// and replacement procedures are separate work, even with a saved caller.
+    pub(super) fn resolving_ability(&self) -> Option<PublicId> {
+        match self {
+            Self::Ability(id) => Some(*id),
+            Self::Frame(parent)
+            | Self::Selection(parent)
+            | Self::Pass(parent)
+            | Self::Event { frame: parent, .. } => parent.completion.resolving_ability(),
+            _ => None,
+        }
+    }
+
     /// Whether this completion finishes a whole spell, ability or rule
     /// batch rather than returning to a caller inside the same resolution.
     fn ends_instruction(&self) -> bool {
@@ -420,10 +432,14 @@ pub struct EffectFrame {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub grantor: Option<ObjectId>,
-    /// The printed index of the resolving triggered ability on its source,
-    /// which keys its "do this only once each turn" use.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ability: Option<usize>,
+    /// The resolving triggered ability's per-turn identity. The canonical frame
+    /// writes its slot here; the source, printed face and grant are adjacent.
+    #[serde(
+        rename = "ability",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "serialize_ability_index"
+    )]
+    pub ability_key: Option<crate::state::ability::AbilityKey>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ability_face: Option<crate::state::card::CardDefId>,
     /// CR 607.5: the Layer-6 acquiring effect that granted or inherited the
@@ -433,6 +449,13 @@ pub struct EffectFrame {
     /// Effects still to execute.
     pub queue: VecDeque<Effect>,
     pub completion: FrameCompletion,
+}
+
+fn serialize_ability_index<S: serde::Serializer>(
+    key: &Option<crate::state::ability::AbilityKey>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serde::Serialize::serialize(&key.map(|key| key.index), serializer)
 }
 
 /// Runtime progress through one authored `ForEachTarget`, not another program.
@@ -531,7 +554,7 @@ impl EffectFrame {
             attached: None,
             triggering_player: None,
             grantor: None,
-            ability: None,
+            ability_key: None,
             ability_face: None,
             acquired: None,
             queue: effects.into(),
@@ -566,7 +589,7 @@ impl EffectFrame {
             attached: self.attached,
             triggering_player: self.triggering_player,
             grantor: self.grantor,
-            ability: self.ability,
+            ability_key: self.ability_key,
             ability_face: self.ability_face,
             acquired: self.acquired,
             draw_applied: self.draw_applied.clone(),
@@ -1195,11 +1218,10 @@ pub enum Decision {
     CastDuringResolution {
         player: PlayerId,
         offer: CastOffer,
-        /// The once-each-turn option `(exact source, printed face, ability index)` casting
+        /// The once-each-turn ability key casting
         /// spends ("Do this only once each turn"); declining keeps it.
         #[serde(skip_serializing_if = "Option::is_none")]
-        #[serde(serialize_with = "crate::state::game_object::exact")]
-        spends: Option<OnceEachTurnKey>,
+        spends: Option<crate::state::ability::AbilityKey>,
     },
     /// `player` exiles a matching card from `owner`'s graveyard or a
     /// nontoken permanent `owner` controls (or declines, when `up_to`);
@@ -1627,7 +1649,7 @@ impl Game {
     }
 
     /// Record that the exact source took its ability's once-each-turn option.
-    pub(crate) fn spend_once_each_turn(&mut self, key: OnceEachTurnKey) {
+    pub(crate) fn spend_once_each_turn(&mut self, key: crate::state::ability::AbilityKey) {
         *self
             .state
             .turn
@@ -3937,7 +3959,14 @@ impl Game {
                         .filter_map(|object| self.state.permanent_of(*object))
                         .map(Target::Permanent)
                         .collect();
-                    self.publish_spell_copies(*spell, *player, exceptions, targets);
+                    let departed = self.frame_departed_spell(&suspended.frame).cloned();
+                    self.publish_spell_copies(
+                        *spell,
+                        *player,
+                        exceptions,
+                        targets,
+                        departed.as_deref(),
+                    );
                     self.run_frame(suspended.frame);
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);

@@ -69,7 +69,7 @@ fn ramos_dragon_engine() -> CardDefinition {
                 intervening_if: None,
                 // The spell's colors as it is or last existed on the stack
                 // (CR 608.2h), so a countered spell still counts.
-                effects: vec![Effect::put_counters(
+                program: vec![Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::PlusOnePlusOne,
                     EffectValue::Property {
@@ -77,7 +77,8 @@ fn ramos_dragon_engine() -> CardDefinition {
                         property: ObjectProperty::Colors,
                         aggregate: Aggregate::Sum,
                     },
-                )],
+                )]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::remove_counters(CounterKind::PlusOnePlusOne, 5)],

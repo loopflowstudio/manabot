@@ -6,6 +6,7 @@
 //! source snapshot and returns its results with the consequences its caller
 //! runs next.
 
+use crate::state::ability::{InlineTrigger, TriggerEvent};
 use std::{collections::VecDeque, sync::Arc};
 
 use super::{
@@ -1899,7 +1900,7 @@ impl Game {
             self.enqueue_inline_trigger(
                 AbilitySource::exact(removal.source),
                 controller,
-                removal.then.clone(),
+                InlineTrigger::new(TriggerEvent::Reflexive, removal.then.clone()),
                 None,
             )
             .x = removed;
@@ -1908,7 +1909,7 @@ impl Game {
             self.enqueue_inline_trigger(
                 AbilitySource::exact(trigger.source),
                 trigger.controller,
-                trigger.effects.clone(),
+                InlineTrigger::new(TriggerEvent::Reflexive, trigger.effects.clone()),
                 None,
             );
         }
@@ -3602,7 +3603,7 @@ mod tests {
                     by,
                 },
                 intervening_if: None,
-                effects: vec![Effect::gain_life(1)],
+                program: vec![Effect::gain_life(1)].into(),
             })
             .collect();
         game.state.turn.current_phase = PhaseKind::Combat as usize;
@@ -4071,7 +4072,7 @@ mod tests {
 
     #[test]
     fn coverage_attributes_granted_protection_to_akromas_memorial() {
-        use crate::flow::ability_coverage::{AbilityKey, AbilityKind};
+        use crate::flow::ability_coverage::{AbilityKind, CoverageKey};
 
         let deck = BTreeMap::from([
             ("Gray Ogre".into(), 4),
@@ -4105,7 +4106,7 @@ mod tests {
             combat: false,
             amount: 1,
         }));
-        let key = AbilityKey(game.state[grantor].definition_id, AbilityKind::Static, 1);
+        let key = CoverageKey(game.state[grantor].definition_id, AbilityKind::Static, 1);
         let counts = &game.ability_coverage.as_ref().unwrap().counts;
         assert_eq!(counts.len(), 1);
         assert_eq!(counts[&key].applied, 1);

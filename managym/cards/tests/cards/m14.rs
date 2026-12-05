@@ -129,7 +129,7 @@ fn cr_610_3d_banisher_priests_return_both_cards_together() {
                     ObjectSelector::each_you_control(CardPredicate::creature()).count(),
                     2,
                 )),
-                effects: vec![Effect::draw_cards(1.into())],
+                program: vec![Effect::draw_cards(1.into())].into(),
             },
         );
     }
@@ -183,7 +183,7 @@ fn banisher_priest_leaving_early_exiles_nothing_and_the_returned_card_misses_its
                     CardPredicate::creature(),
                 )),
                 intervening_if: None,
-                effects: vec![Effect::draw_cards(1.into())],
+                program: vec![Effect::draw_cards(1.into())].into(),
             },
         );
         let priest_card = enter_until_target(&mut s, "Banisher Priest");

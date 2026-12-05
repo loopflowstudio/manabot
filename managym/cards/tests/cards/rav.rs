@@ -92,7 +92,7 @@ fn doubling_season_doubles_upkeep_counters_and_tokens_from_spending_them() {
         .push(Ability::Triggered {
             condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
             intervening_if: None,
-            effects: vec![Effect::put_counters(ObjectSelector::This, kind, 1)],
+            program: vec![Effect::put_counters(ObjectSelector::This, kind, 1)].into(),
         });
     s.game_mut().state[object]
         .activated_abilities

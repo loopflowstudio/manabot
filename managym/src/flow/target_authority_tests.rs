@@ -2,6 +2,7 @@
 
 use crate::state::ability::Modes;
 use crate::state::ability::PaymentCost;
+use crate::state::ability::{InlineTrigger, TriggerEvent, TriggerProgram};
 use std::collections::BTreeMap;
 
 use crate::{
@@ -86,9 +87,9 @@ fn fixture() -> (Game, ObjectId, ObjectId, Target, Target) {
     )
 }
 
-fn trigger(source: ObjectId, effects: Vec<Effect>, order: u64) -> PendingTrigger {
+fn trigger(source: ObjectId, effects: impl Into<TriggerProgram>, order: u64) -> PendingTrigger {
     PendingTrigger {
-        inline_effects: Some(effects),
+        inline: Some(Box::new(InlineTrigger::new(TriggerEvent::Delayed, effects))),
         ..PendingTrigger::new(
             TriggerId(order),
             PlayerId(0),
@@ -662,7 +663,7 @@ fn modal_trigger_excludes_impossible_mode_and_drops_impossible_announcement_in_a
     let opponent = PlayerId(1 - active.0);
     let mut modal = trigger(
         source,
-        vec![Effect::TriggerModes(Modes {
+        TriggerProgram::Modes(Modes {
             modes: vec![
                 vec![Effect::destroy(ObjectSelector::Target(
                     TargetSpec::permanent(CardPredicate::subtype("Dragon")),
@@ -674,7 +675,7 @@ fn modal_trigger_excludes_impossible_mode_and_drops_impossible_announcement_in_a
             min: 1,
             up_to: None,
             unchosen: false,
-        })],
+        }),
         0,
     );
     modal.controller = active;
@@ -1324,18 +1325,18 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
         Ability::Triggered {
             intervening_if: None,
             condition: TriggerCondition::dies(TriggerSubject::This),
-            effects: vec![Effect::draw_cards(EffectValue::Fixed(2))],
+            program: vec![Effect::draw_cards(EffectValue::Fixed(2))].into(),
         },
         Ability::Triggered {
             intervening_if: None,
             condition: TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::This,
             },
-            effects: vec![Effect::gain_life(3)],
+            program: vec![Effect::gain_life(3)].into(),
         },
     ];
     let mut dies = trigger(source, vec![], 0);
-    dies.inline_effects = None;
+    dies.inline = None;
     let mut enters = dies.clone();
     enters.id = TriggerId(1);
     enters.ability_index = 1;
@@ -1428,7 +1429,7 @@ fn retained_departure_predicate_uses_departing_copy_after_reentry() {
     game.state[object].abilities.push(Ability::Triggered {
         intervening_if: None,
         condition: TriggerCondition::dies(TriggerSubject::This),
-        effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+        program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
     });
     let source = game
         .snapshot_trigger_sources()
@@ -1493,7 +1494,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
         unreachable!()
     };
     let object = game.state.permanents[ogre].as_ref().unwrap().object;
-    let effects = vec![Effect::TriggerModes(Modes {
+    let program = TriggerProgram::Modes(Modes {
         modes: vec![vec![Effect::deal_damage(
             2,
             ObjectSelector::Target(TargetSpec::spell_or_permanent(CardPredicate {
@@ -1504,14 +1505,14 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
         min: 0,
         up_to: None,
         unchosen: false,
-    })];
+    });
     game.state[object].abilities = vec![Ability::Triggered {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
         intervening_if: None,
-        effects,
+        program,
     }];
     let mut pending = trigger(object, vec![], 200);
-    pending.inline_effects = None;
+    pending.inline = None;
     pending.source_identity = AbilitySource::new(object, Some(object));
     pending.source_lki = game.snapshot_current_permanent(object).map(Arc::new);
     let graveyard = game.move_object(object, ZoneType::Graveyard);
@@ -1618,9 +1619,10 @@ fn retained_departure_spell_delayed_and_child_reflexive_keep_one_source() {
         PlayerId(1),
         vec![Effect::WhenYouDo {
             x: None,
-            effects: vec![Effect::GainLife {
+            program: vec![Effect::GainLife {
                 amount: EffectValue::Fixed(1),
-            }],
+            }]
+            .into(),
         }],
     );
     frame.source_identity = Some(source);
@@ -1646,7 +1648,7 @@ fn pending_source_keeps_v16_field_order_and_nullable_reference() {
         } else {
             "null".into()
         };
-        let expected = format!("{{\"source_card\":{},\"targets\":[],\"target_req_indices\":[],\"requirement_index\":0,\"source_ref\":{},\"source_lki\":null,\"ability_index\":0,\"controller\":0,\"id\":42,\"ordering_class\":\"Ordinary\",\"context\":null,\"inline_effects\":[]}}", source.slot(), reference);
+        let expected = format!("{{\"source_card\":{},\"targets\":[],\"target_req_indices\":[],\"requirement_index\":0,\"source_ref\":{},\"source_lki\":null,\"ability_index\":0,\"controller\":0,\"id\":42,\"ordering_class\":\"Ordinary\",\"context\":null,\"inline_effects\":{{\"event\":\"Delayed\",\"body\":[]}}}}", source.slot(), reference);
         assert_eq!(serde_json::to_string(&pending).unwrap(), expected);
     }
     pending.source_identity = AbilitySource::new(source, None);
@@ -1659,7 +1661,7 @@ fn pending_source_keeps_v16_field_order_and_nullable_reference() {
     assert_eq!(
         serde_json::to_string(&pending).unwrap(),
         format!(
-            r#"{{"source_card":{},"targets":[{{"Player":1}},{{"Player":0}}],"target_req_indices":[0,2],"target_divisions":[3,1],"requirement_index":2,"source_ref":null,"source_lki":null,"ability_index":0,"controller":0,"id":42,"ordering_class":"Ordinary","context":null,"inline_effects":[]}}"#,
+            r#"{{"source_card":{},"targets":[{{"Player":1}},{{"Player":0}}],"target_req_indices":[0,2],"target_divisions":[3,1],"requirement_index":2,"source_ref":null,"source_lki":null,"ability_index":0,"controller":0,"id":42,"ordering_class":"Ordinary","context":null,"inline_effects":{{"event":"Delayed","body":[]}}}}"#,
             source.slot()
         ),
     );
@@ -1819,7 +1821,7 @@ fn copy_targets_change_as_one_assignment() {
     );
 
     let Some(Decision::Retarget { object, .. }) =
-        game.choose_copy_targets(original, PlayerId(0), &[])
+        game.choose_copy_targets(original, PlayerId(0), &[], None)
     else {
         panic!("expected pending copy");
     };
@@ -1987,7 +1989,7 @@ fn announced_x_bounds_target_offers_copies_retargeting_and_resolution() {
         (vec![other], true)
     );
     let Some(crate::flow::decision::Decision::Retarget { object, .. }) =
-        game.choose_copy_targets(ability, player, &[])
+        game.choose_copy_targets(ability, player, &[], None)
     else {
         panic!("the copy can change its target");
     };

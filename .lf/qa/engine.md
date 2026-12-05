@@ -236,14 +236,28 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   `registry_key` joins come back empty for battlefield-only copies), take
   `PriorityActivateAbility` once a turn and never in the random fallback
   (otherwise it pays life every priority), and prefer land/cast/attack.
-  Inherited triggers are labelled `Koh, the Face Stealer — delayed ability…`
-  and their source is `stack_objects[].source_permanent_id`, not the
-  description head. In MTG-614, 100 games per card (Appa, Momo, Zuko, Fire
+  Inherited triggers read `Koh, the Face Stealer — <donor event>: …` with
+  the donor's slot in `stack_objects[].ability_index` and
+  `continuation[].inherited_from` set; their source is
+  `stack_objects[].source_permanent_id`, not the description head. Witnesses
+  with a distinct second slot or event: Appa (attack, slot 1), Olivia's
+  Attendants (`trigger_damage` > 0), South Pole Voyager (resolution count).
+  A dev-profile wheel plays 200 such games in 5–50 s per donor. In MTG-614, 100 games per card (Appa, Momo, Zuko, Fire
   Nation Engineer, Wardens) panicked 209/500 on main (`resolution.rs:2907` and
   `:1704`) in about 3 s release, and 0/500 on the branch's debug wheel in
   about 150 s. `GameSnapshot.from_replay_json(env.snapshot().to_replay_json())
   .restore()` with an inherited trigger on the stack should keep
   `state_digest()` through 40 more paired steps.
+- Trigger wording (printed cast triggers, delayed, reflexive): seeded
+  uniform-random games between TLA pool human builds on base and branch
+  wheels, digesting `obs.toJSON()` per decision; then dump the differing seeds
+  and diff the JSON field by field. A wording-only change differs only in
+  `stack_objects[].description` and `action_space.actions[].description`,
+  with equal decision counts. Cast triggers (Cityscape Leveler, cascade) read
+  `When you cast this spell`; reflexive ones (`When you do`) read
+  `<Name> — <effects>`; only genuinely delayed ones (unearth exile, earthbend
+  return) read `delayed ability`. To see a cast trigger on the stack, hold an
+  instant (Lightning Bolt plus a Mountain) so priority is not skipped.
 - Pending abilities after their target leaves (CR 608.2b): `skip_trivial`
   resolves straight through the state unless the chooser keeps a real
   choice. With Boiling Rock Rioter and three `token.ally` tokens on the
