@@ -205,7 +205,9 @@ reports `calls` / `states` / `triggers_found` per checkpoint at sizes 4, 8, 16:
   mildly superlinear (×1.7, then ×2.35 from 8 to 16). The post-Slice 10
   trace below isolates the cost of paying for the same spell on these boards.
 
-No new card shows per-rollout superlinear payment or trigger work.
+Blitzball's postcombat payment work grows faster than board size from 8 to
+16 even at a fixed rollout count. The pass 2 review below measures what
+remains after the free-tap change.
 
 ### After Slice 10 — `optimize` for FIN search replies
 
@@ -485,6 +487,54 @@ All 94 debug mana tests, the layer binding check and the FIN fixture at
 every size passed. On `2e54f40023`, `uv run --no-sync python
 scripts/verify_plan.py run --base 35ad17d1b7` passed in 230.281 seconds
 (3 conformance, 354 rules, 2,596 card, 40 vector and 235 Python tests).
+
+### Performance review, pass 2 — keep Slice 12 and iterate on the source scan
+
+Slice 11 saved work by omitting requested witnesses and had to be reverted.
+Slice 12 achieved its target against `35ad17d1b7`. Constructing the same
+first witnesses took 22.0%, 14.4% and 19.8% fewer instructions for the full
+Blitzball recipe at sizes 4, 8 and 16. All six search witness digests and
+all 420 postcombat transitions matched, including ordered choices and state
+hashes. Those savings apply to the benchmark-feature recipe.
+
+Rerunning all five FIN recipes reproduced all 279 rows' outputs, plan counts
+and witness digests from before Slice 12, along with the aggregate digest.
+All 62 FIN card tests and 94 mana tests passed again with debug assertions.
+
+The review head `46cf5dde77` has the same engine tree as `ac7d593615`.
+The same M4 Max ran the archived merge-base binaries (`89052b7c38`) and the
+candidate with rustc 1.98.1, locked release defaults and trivial skipping.
+Separate CPU samples kept the following retired-instruction runs uninstrumented.
+
+| Default workload | Merge base | Candidate | Change | Behavior on both |
+|---|---:|---:|---:|---|
+| `bench_steps` | 35,356,010,975 | 35,682,422,844 | +0.92% | 115,897 steps, 512 games, zero capped, digest `3012881727928954212` |
+| `bench_search` | 656,613,087,213 | 657,725,335,092 | +0.17% | All 120 action counts, three full score digests and 8,448 / 7,168 / 6,656 simulations matched, zero cap hits |
+
+The curated runs showed no speedup. One-second profiles again found
+`populate_permanents` (38 leaf samples in steps) and `evaluate_board` and
+`priority_action_space` (45 and 31 in search). These remain global
+`engine-performance` follow-ups.
+
+The FIN-specific cost is still visible at fixed width. With seven root
+offers and 28 simulations, size 8 → 16 increased plans from 606 to 622
+and witness calls from 7,021 to 16,557 (2.36×). Across the four worlds,
+committing the Gray Ogre root cast alone went from 1,204 to 3,112 calls.
+In a fresh size-16 checkpoint profile, 32 of 54 search samples were in
+`PaymentModel::witness` or its callees. Nine were in `cost_coverable`,
+which scans every remaining source to compute an optimistic supply bound.
+
+**Next pass.** In `managym/src/flow/mana.rs`, probe ending
+`PaymentModel::cost_coverable` as soon as the accumulated usable total and
+color upper bounds cover the current cost. Additional sources can only
+increase those bounds. The ordinary search must still construct the first
+witness. Compare against `ac7d593615` on the full recipe at 4 / 8 / 16,
+including retired instructions and time spent in the scan. Calls can stay
+unchanged for this probe. Keep it only if the measured cost falls with the
+same outputs, all six witness digests and ordered transitions. Check the
+curated pair for the cost of checking the bound earlier on smaller boards.
+Raw review outputs and CPU samples are in
+`.cache/mtg711-perf/review-46cf5dde77/`.
 
 ## Review targets
 

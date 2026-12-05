@@ -171,3 +171,11 @@ measurements put peak RSS below 64 MiB for each executable.
 Use the ordinary activation search as the debug reference by giving each free
 tap a one-use limit. Payment search can only consume untapped sources, so
 this leaves the same concrete choices in the fixture.
+
+## MTG-711 performance review, pass 2
+
+Use the archived release binaries from the synced base `89052b7c38` for the
+whole-branch comparison and `35ad17d1b7` for the free-tap comparison. The
+measured candidate `ac7d593615` and review head `46cf5dde77` have identical
+engine sources. Use the existing size-16 checkpoint driver to sample the
+postcombat search separately from setup (expected peak RSS below 64 MiB).
