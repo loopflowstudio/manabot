@@ -1,195 +1,169 @@
-<h1>MTG-734 ship review: Retire Academy's superseded Advice, Study-v1, Compound-Offer, and duplicate Trace/WS protocols</h1>
+<h1>MTG-730 ship review: Use one target announcement operation for spells and abilities</h1>
 
-<p><strong>Status.</strong> Built across four passes and published in <a href="https://github.com/loopflowstudio/manabot/pull/772">PR #772</a> against <code>762d196508</code> (net <strong>&minus;98,803 lines</strong> across 220 files: &minus;10,626 in <code>managym/</code>, &minus;2,770 in <code>academy/ui/</code>, &minus;82,916 in <code>protocol/</code>, &minus;2,877 across <code>conformance/</code>, <code>scripts/</code>, and <code>tests/</code>). Headless ship-review fixed two small items inline in <code>95c206753f</code> (the stale <code>update["frame"]</code> read in <code>tests/semantic/test_elemental_world.py</code> caught by CI, and Replay's <code>"Finished &middot; You wins"</code> copy bug in <code>academy/ui/src/routes/replay/+page.svelte</code>), verified <strong>Engine Budget</strong> numbers within runner noise with zero digest shifts, filed three follow-up Tasks in the <code>academy</code> Wave (<code>d760b6</code>, <code>671270</code>, <code>fe8e76</code>), named <code>d760b6</code> in PR #772's description, and advanced to delivery. Questions 1&ndash;4 remain open for confirmation or reversal before merge.</p>
+<p><strong>Status.</strong> Implemented in <code>5d38dce37a</code>, verified on v16 serialization, Commands, and cold replay in <code>41845aae29</code>, tightened on Burglar's Plot partner lookahead in <code>17641ce587</code>, compressed in <code>7311ed924d</code>, QA-checked across 420 release games and 200 debug games against merge base <code>0f43790005</code> in <code>d92a364da4</code>, and published in <a href="https://github.com/loopflowstudio/manabot/pull/775">PR #775</a>. Every CI check on PR #775 passed, including paired <strong>Engine Budget</strong> (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47504769349">run 47504769349</a>) with all four digests identical. Net production Rust under <code>managym/src/</code> shrank by <strong>41 lines</strong> (+1,245 / &minus;1,286). Headless ship-review found no code or doc gaps to fix, filed no speculative backlog Tasks (legacy <code>DivideAmongTargets</code> is already tracked in <code>MTG-743</code>; the remaining deferred items wait on a deliberate state-schema or policy-input break), refreshed <a href=".lf/scratch/tour.yaml">tour.yaml</a>, and advanced to delivery. Questions 1&ndash;2 remain open before merge.</p>
 
-<h2>1. What was built</h2>
+<h2>1. What changes</h2>
 
-<p>Academy and <code>managym</code> now run on one decision projection, one grouped-decision compiler, one stored recording shape after load, one WebSocket frame per Play reply, and one protocol schema &mdash; with an automated CI drift gate that fails whenever browser paths, WebSocket requests, schemas, or fixtures diverge from the server.</p>
-
-<p><strong>How to try it:</strong> <code>uv run --no-sync python -m pytest tests/academy/test_academy_drift_gates.py -v &amp;&amp; ./scripts/play</code></p>
+<p>Spells (CR 601.2c&ndash;d), activated abilities (CR 602.2b), and triggered abilities (CR 603.3d) now announce targets and per-clause divisions through one <code>TargetAnnouncement</code> struct and one progression in <a href="managym/src/flow/targeting.rs">targeting.rs</a>. A future rule or provenance change to target slots touches one module instead of three parallel cursor loops.</p>
 
 <ul>
-  <li><strong>Live Play wire (<code>/ws/play</code>):</strong> <code>observation</code> and <code>game_over</code> messages send one <code>ExperienceFrame</code> inside <code>recovery.frame</code> (dropping top-level <code>data</code>, <code>frame</code>, <code>actions</code>, <code>action_space</code>, <code>stops</code>, <code>deck_names</code>, <code>asset_pack</code>, <code>log</code>, and <code>winner</code>). Accepted <code>command</code> replies send <code>update.frame</code>; duplicate and rejected commands carry <code>recovery</code>. Legacy indexed <code>{"type": "action"}</code> requests return <code>control_error</code> (<code>unsupported_message</code>).</li>
-  <li><strong>Persisted SQLite recordings (<code>attempts.trace_json</code>):</strong> Each trace stores one board observation per event, compact <code>event["decision"]</code> metadata without duplicating the projection, and top-level <code>presentation_tracks</code> per seat (dropping <code>canonical_replay</code> and per-event <code>presentation</code>). Existing pre-change SQLite rows upgrade in memory at load without rewriting on read, and rewrite once into the compact shape on the first save after resume.</li>
-  <li><strong>Replay, Watch, and forks:</strong> Advice (<code>/api/advice</code>), Study-v1 Evidence (<code>reveal</code>/<code>preview</code>, which always returned HTTP 409 in production), single-step Study Retry (<strong>Try another line</strong> and its per-decision <code>env.clone_env()</code> roots in live RAM), standalone canonical replay, and four unreferenced Trace/Watch routes (<code>GET /api/traces/{id}</code>, <code>GET /api/traces/{id}/decisions*</code>, <code>GET /api/watch/{id}/decisions/{ordinal}</code>, <code>POST /api/watch</code>) are gone. <strong>Play on from here</strong> (for your deliberate decisions in saved played games) and <strong>See its line</strong> (for saved analyses) remain. Watched games, imported games, and opponent decisions have no fork until Task <code>d760b6</code> widens <code>played_from</code>.</li>
-  <li><strong>Native Rust engine:</strong> <code>managym/src/agent/decision_surface.rs</code> drops ~2,100 lines of unused compound-offer lowering, while <code>Game::object_candidate_bindings()</code> preserves byte-identical <code>object_candidates</code> (opaque candidate addresses bound to a decision frame's fingerprint) and <code>decision_fingerprint</code> (the SHA-256 hash of revision plus projected offers). <code>managym/src/study.rs</code>, <code>managym/src/canonical_replay.rs</code>, and four exporter examples are deleted.</li>
-  <li><strong>CI drift gate:</strong> <a href="tests/academy/test_academy_drift_gates.py">test_academy_drift_gates.py</a> enforces two-way HTTP route-to-UI path matching (24 HTTP routes + <code>/ws/play</code>, empty allowlist), exact WebSocket request-type matching (11 inbound types), and schema/fixture consumer checks across Rust, Python, and TypeScript.</li>
+  <li><strong>One visible bug fix for players and agents:</strong> <em>Burglar's Plot</em> (the Adventure on <code>hob.bilbo_luckwearer</code>, requiring two nonland permanents that share a card type) is no longer offered as a cast when no eligible pair shares a card type. Previously, casting it on a board with only Gray Ogre and Dwarven Shortsword offered the cast and then returned <code>AgentError("no legal targets")</code> (<code>17641ce587</code>, covered by <code>hob::burglars_plot_requires_a_shared_card_type_to_cast</code>).</li>
+  <li><strong>Unified per-clause division for triggers:</strong> Triggered abilities now divide each divided clause immediately after finishing that clause, matching spells and activations. On <em>Gandalf, Spark Starter</em>, this moves the serialized <code>PendingTrigger.requirement_index</code> cursor during <code>DivideAmount</code> from <code>1</code> to <code>0</code> (the clause actually being divided) while leaving <code>Observation</code> (the v11 policy/Academy board view) and <code>Scene</code> (the graph-based policy projection) byte-identical.</li>
+  <li><strong>Zero change to legal choices, order, Commands, or observations on printed cards:</strong> Across 420 seeded games against <code>0f43790005</code> (<a href=".lf/scratch/qa.page.html">qa.page.html</a>), every observation matched byte for byte and all four Engine Budget digests matched <code>managym/perf/baseline.json</code>.</li>
 </ul>
 
-<p>Real output from the drift gate, seeded wire/storage comparisons, and live browser QA (<a href=".lf/scratch/qa.html">qa.html</a>):</p>
+<p><strong>How to try it:</strong></p>
+<pre><code data-no-check>CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test-threads 2 \
+  -p managym-engine --lib -E 'test(target_authority_tests)' &amp;&amp; \
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test-threads 2 \
+  -p managym-cards -p managym --test n_r --test hob --test fdn --test search_state_contract \
+  -E 'test(diaochan) | test(gandalf_spark_starter) | test(chandra) | test(burglar) | binary(=search_state_contract)'</code></pre>
 
-<pre><code>$ uv run --no-sync python -m pytest tests/academy/test_academy_drift_gates.py -v
-tests/academy/test_academy_drift_gates.py::test_http_routes_match_ui_callers PASSED [ 33%]
-tests/academy/test_academy_drift_gates.py::test_ws_play_request_types_have_ui_senders PASSED [ 66%]
-tests/academy/test_academy_drift_gates.py::test_protocol_schemas_and_fixtures_are_consumed PASSED [100%]
+<p>Real output from seeded parity, debug-invariant play, Command rejection, and mid-announcement replay QA against <code>0f43790005</code> (<a href=".lf/scratch/qa.page.html">qa.page.html</a>):</p>
 
-Seeded comparison (UR Lessons vs GW Allies, same native engine):
-  /ws/play first observation:  173,724 -&gt;  58,866 UTF-8 bytes (-66.12%)
-  152-step trace_json:      22,885,829 -&gt; 10,851,724 bytes    (-52.58%, same 228 Replay positions)
+<pre><code data-no-check>420 seeded games (release wheel 7311ed924d vs base 0f43790005):
+  decisions 83,983   ChooseTarget 4,607 (head) = 4,607 (base)   errors 0
+  observation (toJSON) differences   0
+  state_digest differences          25 — every one a "Assign 1 to … (2 remaining)" trigger division (Gandalf)
+  other division decisions          68 — byte-identical (Rolling Thunder / Fiery Annihilation)
 
-Live browser QA on base-saved SQLite rows (from .lf/scratch/qa.page.html):
-  id                      status     events  bytes      canonical_replay  presentation_tracks
-  daJPHi7vzEtt1N6fOWiVSw  completed  31      3,628,206  True              False  (read-only, untouched)
-  dUtfLGIj_ojckPEhXm7REw  active     17        135,614  False             True   (was 143,523 / 11 events; upgraded on save)
-  fresh Lightning Bolt    completed  30        255,544  False             True   (compact from start)
+200 debug-wheel games (all debug_assert! active):
+  decisions 42,382   ChooseTarget 2,548   panics 0 (count &gt;= min assertion never fired)
 
-Retired surfaces verified live:
-  GET/POST /api/advice, POST /api/watch, GET /api/traces/x{,/decisions},
-  POST /api/study-attempts/x/reveal, GET /api/watch/x/decisions/0  -&gt; HTTP 404
-  /ws/play {"type": "action"}                                      -&gt; control_error unsupported_message</code></pre>
+Mid-announcement snapshot &amp; cold replay (30 showcase games, 958 target/division decisions):
+  exact restore   958/958 identical
+  cold replay     958/958 identical state digests before and after the next step</code></pre>
 
 <h2>2. How it works</h2>
 
-<p><strong>Direct candidate bindings and frozen decision schema v8 spellings.</strong> <a href="managym/src/agent/decision_surface.rs">decision_surface.rs</a> keeps <code>DecisionOption</code> free of dead <code>source</code>/<code>help</code>/<code>choices</code> fields while serializing their frozen empty v8 spellings via a hand-written <code>Serialize</code> impl so <code>decision_fingerprint</code> stays byte-identical, and computes <code>object_candidate_bindings()</code> directly without building compound <code>ChoiceStep</code> trees:</p>
+<p><strong>One slot-and-clause representation with v16-compatible serialization.</strong> <a href="managym/src/flow/targeting.rs">targeting.rs</a> defines <code>TargetAnnouncement</code> (replaces the four duplicated fields on <code>SpellTargeting</code>, <code>ActivatedTargeting</code>, and <code>PendingTrigger</code>). Custom serializers keep the v16 canonical-state field names and order at the digest boundary, and <code>into_compact_parts</code> preserves omitted clause-0-only vectors on stacked activations:</p>
 
-<lf-diff path="managym/src/agent/decision_surface.rs" lines="88-118">
-  <lf-note line="110">Keeps <code>decision_fingerprint</code> (SHA-256 of revision + serialized <code>DecisionProjection</code>) byte-identical for Snapshot v1 cold replay without keeping dead struct fields.</lf-note>
+<lf-diff path="managym/src/flow/targeting.rs" lines="27-115">
+  <lf-note line="29">Same <code>usize</code> + 3 <code>Vec</code> layout (80 bytes) as the four fields it replaces: 0 bytes added to <code>GameState</code> or <code>Game</code>.</lf-note>
+  <lf-note line="65">Activations keep omitting <code>target_req_indices</code> when every target belongs to clause 0, matching v16 bytes.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/src/agent/decision_surface.rs" lines="208-268">
-  <lf-note line="210">Verified against the retired compound-offer projection across all 113,837 decisions in the first 500 <code>bench_steps</code> seeds (37,275 bindings) plus multi-defender planeswalker fixtures before deletion.</lf-note>
+<p><strong>One producer-parameterized progression for offers, selection, decline, and division.</strong> <code>TargetContext</code> and <code>TargetProducer</code> isolate the inputs that genuinely differ (spell self-exclusion and payable prefix; activation target-cost-reduction pricing and optional opposing chooser; trigger APNAP placement and silent removal). <code>advance_target_announcement</code> and <code>select_clause_target</code> drive all three producers, while <code>clause_available</code> backs all three up-front availability checks through the same <code>clause_candidates</code> reader:</p>
+
+<lf-diff path="managym/src/flow/targeting.rs" lines="453-549">
+  <lf-note line="468">Streams candidates through <code>read</code>: spells collect into the cached <code>Vec&lt;Target&gt;</code>; activations and triggers use <code>enough_targets</code> (<code>nth(needed - 1)</code>) with zero vector allocation.</lf-note>
+  <lf-note line="485">Asserts that an offered choice never leaves a clause stranded below its minimum; replaces silent under-minimum finishes and partial trigger drops.</lf-note>
+  <lf-note line="512">Single actor check honors <code>opponent_chooses</code> on activations (e.g., Diaochan, Artful Beauty).</lf-note>
 </lf-diff>
 
-<p><strong><code>Command</code> drops <code>answers</code> in memory while still rejecting non-empty wire arrays.</strong> <a href="managym/src/decision.rs">decision.rs</a> parses incoming <code>answers</code> through <code>CommandFields</code>, refuses any non-empty array with <code>SemanticError::IllegalCommand</code>, serializes <code>"answers": []</code> for schema v8 compatibility, and wires <code>bind_frame_candidates()</code> straight to <code>object_candidate_bindings()</code>:</p>
+<p><strong>State structs, trigger placement, and ActionSpace collapse onto the shared path.</strong> <a href="managym/src/flow/game.rs">game.rs</a> removes the unused generic parameter from <code>ActivatedTargeting</code> and embeds <code>TargetAnnouncement</code> on both spell and activation targeting; <a href="managym/src/flow/trigger.rs">trigger.rs</a> embeds it on <code>PendingTrigger</code>; <a href="managym/src/flow/triggers.rs">triggers.rs</a> replaces the inline trigger targeting and post-loop division blocks with a single <code>match self.advance_trigger_targets(&amp;mut trigger)</code>; and <a href="managym/src/flow/action.rs">action.rs</a> routes both <code>ChooseTargets</code> and <code>ActivatedTarget</code> through <code>spell_target_action_space</code>, <code>activation_target_action_space</code>, and <code>announcement_target_action</code>:</p>
 
-<lf-diff path="managym/src/decision.rs" lines="70-119"></lf-diff>
+<lf-diff path="managym/src/flow/game.rs" lines="434-485"></lf-diff>
 
-<lf-diff path="managym/src/decision.rs" lines="314-330"></lf-diff>
+<lf-diff path="managym/src/flow/trigger.rs" lines="60-68"></lf-diff>
 
-<p><strong>One stored trace shape after load.</strong> <a href="managym/academy/attempts.py">attempts.py</a> upgrades pre-MTG-734 SQLite rows containing <code>canonical_replay</code> in memory inside <code>load_attempt</code> (tagged for removal in <code>0.4.0</code>). <a href="managym/academy/trace.py">trace.py</a> strips shared trace identity and the duplicated board from each stored decision frame, and <a href="managym/academy/recording.py">recording.py</a> reads decisions and per-seat presentation tracks directly from the trace:</p>
-
-<lf-diff path="managym/academy/attempts.py" lines="147-178">
-  <lf-note line="147">Tracked by <code>test_compatibility_removal_deadlines</code>; reading never mutates SQLite, and resuming an older game rewrites the row once in the compact shape on its first save.</lf-note>
+<lf-diff path="managym/src/flow/triggers.rs" lines="617-636">
+  <lf-note line="620">Replaces 100+ lines of trigger-only targeting loops, <code>trigger_requirements</code> cloning, and <code>next_trigger_division</code>.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/academy/trace.py" lines="355-363"></lf-diff>
+<lf-diff path="managym/src/flow/action.rs" lines="1723-1736"></lf-diff>
 
-<lf-diff path="managym/academy/recording.py" lines="437-486"></lf-diff>
+<p><strong>Policy observation compatibility during trigger division.</strong> In <a href="managym/src/agent/continuation.rs">continuation.rs</a>, the <code>PLACING_TRIGGER</code> continuation frame keeps reporting the end-of-clauses marker (<code>requirements.len()</code>) while <code>DivisionParent::Trigger</code> is active so Gandalf, Spark Starter's v11 observation stays unchanged (see Question 1):</p>
 
-<p><strong>Single-frame <code>/ws/play</code> wire and checkout-only conformance hook.</strong> <a href="managym/academy/server.py">server.py</a> emits only <code>recovery</code> on observations and reconnects, <a href="academy/ui/src/lib/socket.svelte.ts">socket.svelte.ts</a> validates <code>recovery</code> on every <code>observation</code>/<code>game_over</code> and drops the legacy top-level fallback, and <a href="conformance/authority_probe.py">authority_probe.py</a> isolates <code>AuthorityTransition</code> and per-decision checkpoints to a checkout-only subclass overriding <code>GameSession._observe_step</code>:</p>
-
-<lf-diff path="managym/academy/server.py" lines="2539-2556"></lf-diff>
-
-<lf-diff path="academy/ui/src/lib/socket.svelte.ts" lines="155-169"></lf-diff>
-
-<lf-diff path="academy/ui/src/lib/socket.svelte.ts" lines="566-598"></lf-diff>
-
-<p><strong>CI drift gate and ship-review inline fixes.</strong> <a href="tests/academy/test_academy_drift_gates.py">test_academy_drift_gates.py</a> checks HTTP routes, WebSocket request discriminators, and <code>protocol/</code> files without booting a server. Commit <code>95c206753f</code> fixed the last stale <code>update["frame"]</code> read in <a href="tests/semantic/test_elemental_world.py">test_elemental_world.py</a> and Replay's <code>"Finished &middot; You win"</code> wording in <a href="academy/ui/src/routes/replay/+page.svelte">replay/+page.svelte</a>:</p>
-
-<lf-diff path="tests/academy/test_academy_drift_gates.py" lines="88-140">
-  <lf-note line="116">Zero allowlist today: every server route has a non-test UI caller and every UI <code>/api/</code> or <code>/ws/</code> path literal matches a server route.</lf-note>
+<lf-diff path="managym/src/agent/continuation.rs" lines="789-815">
+  <lf-note line="796">14-line v11 compatibility shim; removing it aligns the continuation frame with <code>PendingTrigger.targets.clause</code> at the next deliberate policy-input update.</lf-note>
 </lf-diff>
 
-<lf-diff path="academy/ui/src/routes/replay/+page.svelte" lines="273-278"></lf-diff>
+<h2>3. Key types and producer contract</h2>
 
-<lf-diff path="tests/semantic/test_elemental_world.py" lines="252-258"></lf-diff>
-
-<h2>3. Key data structures and APIs</h2>
+<table>
+  <thead>
+    <tr><th>Producer</th><th>State carrier</th><th>Raw candidates &amp; filter</th><th>Chooser</th><th><code>Impossible</code> / <code>Complete</code></th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Spell</strong></td>
+      <td><code>SpellTargeting</code> in <code>PendingChoice::ChooseTargets</code> (caches <code>legal_targets</code>)</td>
+      <td>Printed requirements for <code>chosen_modes</code>; excludes self; payable-prefix check on every pick; partner lookahead on availability &amp; selection</td>
+      <td><code>targeting.player</code></td>
+      <td><code>Err("no legal targets")</code> / <code>finish_casting</code></td>
+    </tr>
+    <tr>
+      <td><strong>Activation</strong></td>
+      <td><code>ActivatedTargeting</code> in <code>PendingChoice::ActivatedTarget</code></td>
+      <td><code>ability.target_requirements()</code>; per-reduction-amount <code>BTreeMap&lt;u8, bool&gt;</code> payment cache when target-priced</td>
+      <td>Opponent if <code>clause.opponent_chooses</code>, else controller</td>
+      <td>Up-front <code>activation_targets_available</code> + <code>Err("no legal ability targets")</code> / <code>pay_activation</code></td>
+    </tr>
+    <tr>
+      <td><strong>Trigger</strong></td>
+      <td><code>PendingTrigger</code> in <code>TriggerPlacement.placing</code></td>
+      <td>Borrowed <code>rule.target_requirements(final_modes)</code> (no normalized copy); no cost check</td>
+      <td><code>trigger.controller</code></td>
+      <td>Drop trigger in APNAP <code>flush_triggers</code> / <code>place_triggered_ability_on_stack</code></td>
+    </tr>
+  </tbody>
+</table>
 
 <ul>
-  <li><strong>Live <code>/ws/play</code> requests (<a href="managym/academy/play_protocol.py">play_protocol.py</a>, <code>PlayRequest</code>):</strong> 11 discriminated message types &mdash; <code>resume</code>, <code>new_game</code>, <code>rematch</code>, <code>swap_sides</code>, <code>command</code>, <code>decision_group_command</code>, <code>pass_turn</code>, <code>retry_mirror</code>, <code>set_stops</code>, <code>show_analysis</code>, <code>set_open_hands</code>. <code>ActionMessage</code> is removed.</li>
-  <li><strong>Live <code>/ws/play</code> replies (<a href="managym/academy/server.py">server.py</a>, <a href="academy/ui/src/lib/types.ts">types.ts</a>):</strong>
-    <ul>
-      <li><code>observation</code> / <code>game_over</code>: <code>{ type, recovery: RecoveryEnvelope, work, mirror, game, opponent, opponent_label, setup, decision_group, open_hand, mirror_retry, analysis?, auto_passed?, boards? }</code>. The board and offers live solely in <code>recovery.frame</code>.</li>
-      <li><code>command_outcome</code>: <code>status: "accepted"</code> carries <code>update.frame</code>; <code>status: "duplicate" | "rejected"</code> carries <code>recovery</code>.</li>
-    </ul>
-  </li>
-  <li><strong>SQLite <code>attempts.trace_json</code> (<a href="managym/academy/trace.py">trace.py</a>, <a href="managym/academy/recording.py">recording.py</a>):</strong>
-    <ul>
-      <li>Top-level: <code>config</code>, <code>events</code>, <code>final_observation</code>, <code>frame_identity</code> (<code>match_id</code>, <code>content_hash</code>, <code>asset_manifest_hash</code>), <code>presentation_tracks: {"0": [...], "1": [...]}</code>, <code>mana_floats</code>, <code>mana_payment</code>, <code>timestamp</code>, <code>end_reason</code>, <code>winner</code>. No <code>canonical_replay</code>.</li>
-      <li>Per event: <code>observation</code> (acting viewer only), <code>revision</code>, <code>decision?: { source, presentation_cursor, command, frame, native_command? }</code> (where <code>frame</code> omits <code>projection</code>, <code>revision</code>, and trace-shared identity fields), <code>opponent_hand?</code> (Watch only). No per-event <code>presentation</code>.</li>
-      <li>Replay position keys: <code>choice:{event_index}</code>, <code>after:{event_index}</code>, <code>latest</code> (plus read-only <code>legacy-choice:{i}</code> for pre-SQLite JSON files).</li>
-      <li><code>RecordedDecision</code> (<a href="academy/ui/src/lib/recording.ts">recording.ts</a>): <code>{ viewer, revision, offer_id, frame }</code>.</li>
-    </ul>
-  </li>
-  <li><strong>Protocol &amp; public API surfaces (unchanged on <code>0.3.x</code>):</strong> <a href="protocol/experience-v1.schema.json">experience-v1.schema.json</a> and <a href="protocol/fixtures/bolt-target.json">bolt-target.json</a> are the sole live schema and fixture. Unused compound-choice definitions in <a href="managym/src/experience.rs">experience.rs</a>, <a href="managym/experience.py">experience.py</a>, and <a href="academy/ui/src/lib/types.ts">types.ts</a> are tagged <code>compatibility: remove in 0.4.0 (experience-v1 compound choice fields)</code>. <code>managym/__init__.pyi</code>, <code>tests/public_api.json</code>, <code>SEMANTIC_DECISION_VERSION = 8</code>, <code>etude.*</code> browser storage keys, <code>X-Etude-Next-Cursor</code>, and the <code>managym.academy.bots</code> entry point (<code>verify_arena</code>) are preserved.</li>
-  <li><strong>Checkout-only conformance seam (<a href="conformance/authority_probe.py">authority_probe.py</a>):</strong> <code>ConformanceGameSession(GameSession)</code> overrides <code>_observe_step(env_before, context)</code> to capture <code>AuthorityTransition</code> records and per-decision <code>checkpoints</code> for frozen parity receipts without keeping clones or transition types in production <code>server.py</code>.</li>
+  <li><strong>Preserved untouched:</strong> <a href="managym/src/flow/retarget.rs">retarget.rs</a> (CR 115.7e copy/stack retargeting), <a href="managym/src/flow/resolution.rs">resolution.rs</a> (CR 608.2b resolution legality), legacy <code>PendingChoice::DivideAmongTargets</code> (<code>rna.biogenic_upgrade</code>, tracked in <code>MTG-743</code>), public Python/PyO3 API, <code>protocol/*.schema.json</code>, and <code>academy/ui</code>.</li>
+  <li><strong>Documentation updated:</strong> <a href="managym/README.md">managym/README.md</a> now states clause-order targeting and per-clause division across spells and abilities.</li>
 </ul>
 
-<h2>4. Trade-offs and invariants going forward</h2>
+<h2>4. Trade-offs, engine performance, and security</h2>
 
 <ul>
-  <li><strong>Engine performance impact (<code>Engine Budget</code>):</strong> Measured by CI <a href="https://github.com/loopflowstudio/manabot/actions/runs/47495899172">run 47495899172</a> on candidate <code>b454d9f480</code> against reference <code data-no-check>142f2748d</code> (GitHub-hosted <code>ubuntu-24.04</code>, Intel Xeon 6975P-C 4 vCPU, release, 10% tolerance) &mdash; <strong>PASS</strong>, zero digest or trajectory changes:
+  <li><strong>Engine performance impact (<code>Engine Budget</code>):</strong> Measured by paired CI <a href="https://github.com/loopflowstudio/manabot/actions/runs/47504769349">run 47504769349</a> (job 145626502483) on candidate <code>d89ea1117d</code> against baseline reference <code>142f2748d</code> (GitHub-hosted <code>ubuntu-24.04</code>, Intel Xeon 6975P-C 4 vCPU, release, ABBA order, 10% tolerance) &mdash; <strong>PASS</strong>, all 4 digests and all 3 <code>score_digest_blake3</code> hashes identical (zero trajectory shifts):
     <table>
-      <thead><tr><th>Metric</th><th>Reference (<code data-no-check>142f2748d</code>)</th><th>Candidate (<code>b454d9f480</code>)</th><th>Delta</th><th>Result</th></tr></thead>
+      <thead><tr><th>Metric</th><th>Reference (<code>142f2748d</code>)</th><th>Candidate (<code>d89ea1117d</code>)</th><th>Delta</th><th>Result</th></tr></thead>
       <tbody>
-        <tr><td><code>bench_steps</code> throughput (512 games, 115,897 steps)</td><td>29,986.8 steps/s</td><td>29,608.0 steps/s</td><td>&minus;1.26%</td><td>ok (digest <code>3012881727928954212</code> identical)</td></tr>
-        <tr><td><code>bench_search</code> total (seeds 1&ndash;3)</td><td>72.589 s</td><td>73.396 s</td><td>+1.11%</td><td>ok (all 3 seed digests identical)</td></tr>
-        <tr><td><code>bench_search</code> worst reply</td><td>1.711 s</td><td>1.735 s</td><td>+1.40%</td><td>ok (seed 1: <code>16887867001761502607</code>)</td></tr>
+        <tr><td><code>bench_steps</code> throughput (512 games, 115,897 steps)</td><td>30,190.4 steps/s</td><td>29,567.1 steps/s</td><td>&minus;2.06%</td><td>ok (digest <code data-no-check>3012881727928954212</code> identical)</td></tr>
+        <tr><td><code>bench_search</code> total (seeds 1&ndash;3)</td><td>71.672 s</td><td>74.443 s</td><td>+3.87%</td><td>ok (all 3 seed digests identical)</td></tr>
+        <tr><td><code>bench_search</code> worst reply (seed 1)</td><td>1.699 s</td><td>1.757 s</td><td>+3.39%</td><td>ok (digest <code data-no-check>16887867001761502607</code> identical)</td></tr>
       </tbody>
     </table>
-    <em>Hot-path and allocation check:</em> Zero files in engine rules execution, game state, card effects, or search loops changed (<code>managym/src/</code> changes are restricted to deleting unused compound-offer lowering in <code>decision_surface.rs</code>, updating <code>decision.rs</code>, adding <code>0.4.0</code> tags in <code>experience.rs</code>, tightening private visibility in <code>flow/decision_group/combat.rs</code>, and dropping <code>study.rs</code>/<code>canonical_replay.rs</code>). The ~1.1&ndash;1.4% deltas on bit-identical trajectories are ordinary runner variance. Commit <code>95c206753f</code> touches only a Svelte template and a Python test, so engine performance is unchanged from <code>b454d9f480</code>.
-  </li>
-  <li><strong>Security and privacy surface:</strong> No auth, credentials, telemetry, or deployment paths changed. Viewer-safe redaction is preserved: <code>TraceEvent.observation</code> stores only the acting viewer's view (<code>decision_surface_view</code>), closed opponent decklists and unseen hands never enter <code>ExperienceFrame</code> or <code>TraceEvent</code>, and Watch's <code>opponent_hand</code> is served only through <code>Recording.read(..., reveal=True)</code> on Watch or completed Play games. <code>lf security-review</code> is not needed.</li>
-  <li><strong>Settled defaults taken headless (reversible before merge):</strong>
+    <p><em>Per-seed &amp; hot-path diagnosis (from CI artifact <code>engine-budget</code>):</em> Every seed shifted uniformly with identical decisions, simulation counts (8,448 sims on seed 1), and action counts &mdash; seed 1: 31.230 &rarr; 32.402 s (+3.75%, worst 1.699 &rarr; 1.757 s), seed 2: 18.715 &rarr; 19.431 s (+3.82%, worst 1.013 &rarr; 1.047 s), seed 3: 21.727 &rarr; 22.610 s (+4.06%, worst 1.183 &rarr; 1.233 s). Paired ABBA rounds were tight (reference <code>bench_search</code> 71.750 s / 71.594 s vs candidate 74.473 s / 74.412 s; reference <code>bench_steps</code> 30,254.9 / 30,126.2 vs candidate 29,568.6 / 29,565.7 steps/s). Two factors account for the gap:</p>
     <ul>
-      <li><em>Retire single-step Study Retry (<strong>Try another line</strong>) now and widen <strong>Play on from here</strong> in Task <code>d760b6</code>.</em> Practical effect: deletes ~1,100 source lines, removes per-decision <code>env.clone_env()</code> RAM growth in live Play/Watch/resume, and collapses Replay onto one model (<code>Recording</code> + <code>RecordWalker</code>, the deterministic native replay stepper). Cost: watched games, imported games, and opponent decisions have no fork until <code>d760b6</code> lands (narrowing Academy Wave measure 4 for one release).</li>
-      <li><em>Retire unreferenced <code>POST /api/watch</code> alongside the three legacy Trace/Watch read routes.</em> Practical effect: lets the CI route drift gate start with an empty allowlist (UI uses <code>POST /api/watch/setups/{handle}</code>).</li>
-      <li><em>Keep <code>ChoiceStep</code>/<code>CandidateSource</code>/<code>ChoiceAnswer</code> additive in <code>experience-v1.schema.json</code> until <code>0.4.0</code> (tagged) while leaving decision schema v8's empty <code>source</code>/<code>help</code>/<code>choices</code>/<code>answers</code> untagged.</em> Practical effect: keeps <code>0.3.x</code> patch-clean and avoids forcing a <code>decision_fingerprint</code> / Snapshot v1 break at <code>0.4.0</code> unless <code>SEMANTIC_DECISION_VERSION</code> deliberately moves.</li>
-      <li><em>Update <a href=".lf/wave/academy/GOAL.md">GOAL.md</a> "Start from" wording</em> to name <strong>Play on from here</strong>, <strong>See its line</strong>, and saved analyses instead of Study forks and fixture advice (measure 4's heading "Try another line" waits for <code>d760b6</code>).</li>
-      <li><em>Keep legacy Elemental and Allies-Lessons curated packs</em> (actively used by <code>DeckSelector.svelte</code> and release validation; deferred to <code>MTG-388</code>) and keep frozen historical conformance receipts untouched while retiring the un-run <code>conformance/public_commitment_parity.py</code> verifier.</li>
+      <li><strong>Cumulative <code>main</code> drift since baseline <code>142f2748d</code>:</strong> Seven engine commits landed on <code>main</code> between <code>142f2748d</code> and this branch's base <code>0f43790005</code>. Immediately before this PR, base commit <code>0f43790005</code> (PR #773) already measured &minus;3.04% on <code>bench_steps</code> and +2.70% / +2.41% on <code>bench_search</code> total / worst against <code>142f2748d</code>.</li>
+      <li><strong>MTG-730 hot-path &amp; allocation check (~+1% residual on <code>bench_search</code>, faster on <code>bench_steps</code>):</strong> Zero inline struct growth (<code>TargetAnnouncement</code> is the exact 80 bytes it replaces; all <code>size_of</code> ceilings in <a href="managym/src/flow/game.rs">game.rs</a> hold). Trigger placement dropped its per-step <code>trigger_requirements</code> owned <code>Vec</code> clone, and <code>7311ed924d</code> eliminated the intermediate <code>Vec&lt;Target&gt;</code> allocation in <code>activation_target_action_space</code>. The one added hot-path cost is routing spell cast-stage availability (<code>clause_has_targets</code>, called on priority action-space scans) through <code>clause_candidates</code> with a <code>&amp;mut dyn Iterator&lt;Item = Target&gt;</code> consumer instead of the earlier monomorphized spell-only iterator. It stays well inside the 10% budget (&lt;4% total including 7 prior commits).</li>
     </ul>
   </li>
-  <li><strong>Invariants that must hold going forward:</strong>
+  <li><strong>Security surface:</strong> Pure internal rules-engine refactor inside <code>managym/src/flow/</code>; no auth, credentials, network, file I/O, viewer-privacy, or untrusted wire schema changes. <code>lf security-review</code> is not needed.</li>
+  <li><strong>Settled defaults taken headless (reversible before merge):</strong>
     <ul>
-      <li>Every live Academy HTTP route and <code>/ws/play</code> request type has a matching non-test caller in <code>academy/ui/src/</code> (enforced by <code>test_academy_drift_gates.py</code> with zero allowlist).</li>
-      <li>Every <code>protocol/*.schema.json</code> has a non-test production consumer and every <code>protocol/fixtures/*.json</code> has Rust, Python, and TypeScript conformance tests.</li>
-      <li><code>DecisionOption</code> and <code>Command</code> keep their frozen schema v8 JSON keys and <code>Game::object_candidate_bindings()</code> numbering until <code>SEMANTIC_DECISION_VERSION</code> moves.</li>
-      <li><code>skip_trivial</code> (native single-legal-action skipping) remains on across Play, Watch, Replay, and benchmarks; resuming a saved game creates zero Python engine clones.</li>
+      <li><em>Focused <code>managym/src/flow/targeting.rs</code> module:</em> Mirrors <code>flow/modes.rs</code> and <code>flow/retarget.rs</code> rather than growing 3,296-line <code>play.rs</code>.</li>
+      <li><em>Payable-prefix filter on every spell candidate:</em> Applied uniformly in <code>clause_candidates</code> rather than only on entering a clause. A full catalog scan (<a href=".lf/scratch/questions.md">questions.md</a> #11) confirmed no printed spell combines target-dependent pricing (<code>cost_reduction_if_targets</code> or <code>AnyOf</code> additional costs) with a multi-target clause, so zero existing offers change.</li>
+      <li><em>Partner lookahead applied to spell availability (<code>17641ce587</code>):</em> Removes the invalid cast offer on Burglar's Plot when no two nonland permanents share a card type (CR 601.2c; previously errored when stepped).</li>
+      <li><em>Keep v16 wire layouts and cached spell <code>legal_targets</code>:</em> Preserves byte-identical state digests across spells and activations and avoids rescanning spell targets on action-space construction.</li>
+      <li><em>Trigger division cursor <code>0</code> in state + v11 <code>active_clause: 1</code> shim (Q1 &rarr; 1a) and <code>debug_assert!(count &gt;= min)</code> instead of rewind (Q2 &rarr; 2a):</em> See Section 6 below.</li>
     </ul>
   </li>
 </ul>
 
-<h2>5. Findings</h2>
+<h2>5. Outside findings</h2>
 
-<p>Everything left outside PR #772 after headless ship-review fixed the two small items inline in <code>95c206753f</code> (<code>test_elemental_world.py</code> <code>recovery.frame</code> read and Replay's <code>"Finished &middot; You win"</code> status). Three follow-up Tasks were filed in the <code>academy</code> Wave (saved locally; Linear sync pending via <code>lf task sync &lt;id&gt;</code> because headless <code>mini-heart</code> has no Linear credential).</p>
+<p>Everything left outside PR #775 from <a href=".lf/scratch/plan.md">plan.md</a> and <a href=".lf/scratch/concept-review.page.html">concept review pass 2</a>. None clear the bar to file a standalone Task now; legacy spell division is already tracked in <code>MTG-743</code>.</p>
 
-<lf-component name="decision" id="f1" title="1. Watched/imported games and opponent decisions have no fork until played_from widens" recommendation="File Task">
-  <p><strong>Filed in <code>academy</code> Wave as Task <code>d760b6</code></strong> (<em>Play on from any recorded decision: watched and imported games, either seat</em>) and named in PR #772's description. Widens <code>played_from</code> to <code>{trace_id, event, seat}</code>, replays both seats from the record, adds a seat and opponent picker at fork setup, enables <strong>Play on from here</strong> at every <code>choice:{i}</code> position, and aligns <code>GOAL.md</code> measure 4's heading.</p>
+<lf-component name="decision" id="f1" title="1. Schema-coupled cleanups: DivisionParent::Trigger copy, stored spell legal_targets, and v11 trigger active_clause shim" recommendation="Drop">
+  <p>Three small cleanups share one blocker &mdash; each breaks serialized <code>PendingChoice</code> bytes or v11 policy observations without changing game behavior: (a) <code>DivisionParent::Trigger</code> duplicates <code>chosen</code> and <code>divisions</code> from <code>TriggerPlacement.placing</code> (~40 lines); (b) <code>PendingChoice::ChooseTargets</code> stores <code>legal_targets: Vec&lt;Target&gt;</code> while activations and triggers derive offers; (c) <code>continuation.rs</code> keeps <code>PLACING_TRIGGER.active_clause = requirements.len()</code> during trigger division to avoid a v11 observation change on Gandalf, Spark Starter. Recommend dropping until the next deliberate state-schema / policy-input revision, or queue them as one bundled Task:</p>
+  <p><button data-lf='{"kind":"task.create","title":"Align DivisionParent::Trigger, ChooseTargets legal_targets, and trigger division active_clause at the next state/policy schema break"}'>File bundled schema-break cleanup Task</button></p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Pre-SQLite JSON trace reading is untagged, and recovery names ordinary observations" recommendation="File Task">
-  <p><strong>Filed in <code>academy</code> Wave as Task <code>671270</code></strong> (<em>Tag pre-SQLite JSON trace reading for 0.4.0 and track 0.4.0 Academy wire cleanup</em>). Groups Concept review Finding 3 (tagging <code>load_legacy_trace</code>, <code>*.json</code> listing in <code>trace.py</code>, <code>legacy-choice:{i}</code>, and per-event <code>presentation</code> fallback in <code>recording.py</code> for <code>0.4.0</code> beside <code>_upgrade_trace</code>) with Note 1 (deciding at <code>0.4.0</code> whether to rename <code>recovery</code> on ordinary <code>observation</code>/<code>game_over</code> replies alongside the compound-choice schema removal).</p>
+<lf-component name="decision" id="f2" title="2. Legacy PendingChoice::DivideAmongTargets (rna.biogenic_upgrade)" recommendation="Drop">
+  <p><code>PrintedCharacteristics.division: u8</code> and <code>target_shares: Vec&lt;u8&gt;</code> keep their separate <code>"target_shares"</code> offer contract (prompts even on 1 target). Already tracked in existing <code>engine</code> Wave Task <strong>MTG-743</strong> (<em>Divide spells through one vocabulary: retire PrintedCharacteristics.division and target_shares</em>); no duplicate Task needed.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Open-decklist observations dump the ~55 KB full catalog into definition_names" recommendation="File Task">
-  <p><strong>Filed in <code>academy</code> Wave as Task <code>fe8e76</code></strong> (<em>Narrow open-decklist observation definition_names to cards in the match</em>). Surfaced in QA: whenever <code>observation.opponent.main_counts</code> is present (open-decklist Play, Watch, and <strong>Play on from here</strong> forks), <a href="managym/experience_projection.py">experience_projection.py</a> lines 592&ndash;597 copy <code>names.keys()</code> (the entire catalog manifest, ~55 KB) into every observation, inflating a 9-event fork to 584 KB (pre-existing on <code>main</code> at 1.18 MB). Narrowing to both decks' definitions plus visible objects is patch-compatible and cuts open-decklist trace and wire sizes substantially.</p>
+<lf-component name="decision" id="f3" title="3. Catalog-unreachable lookahead edge cases (3+ together targets, spell availability pricing, late empty clause)" recommendation="Drop">
+  <p>Three speculative notes from concept review that no printed card in the catalog reaches: (a) <code>clause.needs_partner()</code> looks one partner ahead, so a hypothetical <code>together</code> clause with <code>min &gt;= 3</code> could dead-end on its third pick; (b) spell cast-stage availability skips <code>target_leaves_cost_payable</code> (all four printed reduced-cost spells only reduce cost by targeting); (c) a later required clause emptying after an earlier pick returns <code>Err</code> and clears <code>pending_choice</code> for spells/activations (relation lookahead covers every printed case). Drop until a card authors one of these shapes.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Decision schema v8 frozen keys and compound-tree object_candidates numbering" recommendation="Drop">
-  <p><code>DecisionOption</code> still serializes empty <code>source</code>/<code>help</code>/<code>choices</code>, <code>Command</code> still serializes empty <code>answers</code>, and <code>object_candidate_bindings()</code> preserves compound-tree numbering so <code>decision_fingerprint</code> and Snapshot v1 cold replay stay intact on <code>SEMANTIC_DECISION_VERSION = 8</code>. Left untagged until <code>SEMANTIC_DECISION_VERSION</code> next moves; file an <code>engine</code> Wave Task now only if you want it queued ahead of a v9 bump.</p>
-  <p><button data-lf='{"kind":"task.create","title":"Drop frozen decision schema v8 fields and compound candidate numbering on SEMANTIC_DECISION_VERSION v9"}'>File engine v9 Task</button></p>
-</lf-component>
+<h2>6. Open questions</h2>
 
-<lf-component name="decision" id="f5" title="5. Route drift gate matches paths without HTTP methods, and old ed2. bookmarks open latest" recommendation="Drop">
-  <p>Dropped per concept review and plan: matching HTTP methods out of every browser <code>fetch</code> helper costs more parser than the two GET+POST sibling paths (<code>/api/watch/setups/{handle}</code>, <code>/api/traces/{trace_id}/analyses</code>) are worth, and old <code>ed2.</code> Replay links degrade cleanly to the recording's latest position without crashing.</p>
-</lf-component>
+<p>Both defaults were taken headless to advance PR #775 to delivery and remain reversible before merge (reply e.g. <code>1a 2a</code>).</p>
 
-<h2>6. Questions</h2>
-
-<p>All four choices were settled headless to advance PR #772 to delivery; each remains yours to confirm or reverse before merge (reply e.g. <code>1a 2a 3a 4a</code>).</p>
-
-<div data-choice="q1" data-label="1. Fork gap on watched/imported games and opponent decisions">
-  <p><strong>1.</strong> Ship the retirement of single-step Study Retry now with the gap stated in PR #772 and tracked in Task <code>d760b6</code>?</p>
-  <button data-value="1a">1a &mdash; Ship now with Task <code>d760b6</code> filed (headless default; keeps ~1,100 lines and per-decision clones deleted)</button>
-  <button data-value="1b">1b &mdash; Hold PR #772 until <code>d760b6</code> widens <strong>Play on from here</strong> to watched/imported games and opponent decisions</button>
+<div data-choice="q1" data-label="1. Trigger-division cursor (0 in state) and v11 placing-trigger active_clause shim (1 in Observation)">
+  <p><strong>1.</strong> During trigger division (<em>Gandalf, Spark Starter</em>), <code>PendingTrigger.targets.clause</code> now serializes as <code>0</code> (the divided clause, matching spells and activations), while <a href="managym/src/agent/continuation.rs">continuation.rs</a> keeps the v11 <code>PLACING_TRIGGER</code> frame's <code>active_clause</code> at <code>1</code> so policy observations stay byte-identical. Keep the v11 shim?</p>
+  <button data-value="1a">1a &mdash; Keep cursor <code>0</code> in state and preserve v11 <code>active_clause: 1</code> until the next deliberate policy-input update (headless default; zero policy-input churn)</button>
+  <button data-value="1b">1b &mdash; Remove the 14-line shim in <code>continuation.rs</code> now and accept the v11 observation change on Gandalf, Spark Starter</button>
 </div>
 
-<div data-choice="q2" data-label="2. Pre-SQLite JSON trace reading (Task 671270)">
-  <p><strong>2.</strong> How should pre-SQLite JSON trace reading (<code>load_legacy_trace</code>, <code>legacy-choice:{i}</code>) be handled?</p>
-  <button data-value="2a">2a &mdash; Keep read-only here and tag/retire for <code>0.4.0</code> in Task <code>671270</code> beside <code>_upgrade_trace</code> (headless default)</button>
-  <button data-value="2b">2b &mdash; Delete pre-SQLite JSON trace reading now</button>
-  <button data-value="2c">2c &mdash; Keep pre-SQLite JSON trace reading indefinitely and close that part of <code>671270</code></button>
-</div>
-
-<div data-choice="q3" data-label="3. Naming of recovery on ordinary /ws/play observations at 0.4.0">
-  <p><strong>3.</strong> At <code>0.4.0</code> (when <code>experience-v1</code> drops the tagged compound-choice types), rename <code>recovery</code> on ordinary <code>observation</code>/<code>game_over</code> replies?</p>
-  <button data-value="3a">3a &mdash; Rename at <code>0.4.0</code> as part of Task <code>671270</code> (headless default)</button>
-  <button data-value="3b">3b &mdash; Keep the released <code>recovery</code> field name permanently</button>
-</div>
-
-<div data-choice="q4" data-label="4. Decision schema v8 frozen empty keys and GOAL.md wording">
-  <p><strong>4.</strong> Keep decision schema v8's empty <code>source</code>/<code>help</code>/<code>choices</code>/<code>answers</code> untagged until <code>SEMANTIC_DECISION_VERSION</code> next moves, and keep <a href=".lf/wave/academy/GOAL.md">GOAL.md</a>'s updated "Start from" wording?</p>
-  <button data-value="4a">4a &mdash; Keep both as shipped (headless default; no forced fingerprint/snapshot break at <code>0.4.0</code>)</button>
-  <button data-value="4b">4b &mdash; Tag the frozen v8 keys for <code>0.4.0</code> (cost: forces <code>decision_fingerprint</code> and Snapshot v1 bump at <code>0.4.0</code>) or revert the <code>GOAL.md</code> edit</button>
+<div data-choice="q2" data-label="2. Under-minimum clause exhaustion after a selection">
+  <p><strong>2.</strong> When a clause runs out of candidates after a target has already been picked, every producer hits <code>debug_assert!(count &gt;= min)</code> and finishes the clause instead of returning <code>Impossible</code> and rewinding the announcement. Keep the lookahead + assertion contract?</p>
+  <button data-value="2a">2a &mdash; Keep <code>debug_assert!(count &gt;= min)</code> + clause finish so offered choices never error (headless default; zero catalog cards reach it)</button>
+  <button data-value="2b">2b &mdash; Return <code>Impossible</code> and build transactional announcement rollback (closer to CR 601.2c, adds spell/activation rewind state)</button>
 </div>

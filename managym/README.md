@@ -340,7 +340,9 @@ See [policy inputs](../docs/observation-and-model.md#catalog-naming-input).
 Spells and triggered abilities announce their modes in printed order before choosing targets.
 Each offer names one remaining bullet. Once the minimum is met, the player can
 finish choosing modes. Reaching the limit or exhausting the remaining bullets
-starts targeting immediately. Spell payment follows targeting. Independent target
+starts targeting immediately. Spells and abilities choose targets in clause order.
+A divided clause assigns its shares before targeting moves to the next clause.
+Spell and activation payment follow targeting. Independent target
 clauses use `Effect::TargetClause` directly in the spell or ability program,
 or directly in a mode chosen before placement. Effects within a clause share
 its targets. A reflexive or delayed trigger starts its own program and chooses
@@ -1863,6 +1865,11 @@ When no creature attacked or entered attacking, Scene's `step_after_passes`
 reports `EndOfCombat` during `DeclareAttackers` priority on an empty stack.
 The public fact log omits `BlockersDeclared` and passes in the skipped blockers
 and damage steps. [Empty combat steps (CR 508.8)](../docs/engine.md#empty-combat-steps)
+
+After declaration, effects can make a creature block, put a creature onto the
+battlefield blocking, or make an attacker blocked without a blocker. Each
+route sets the combat state used by damage, observations and block triggers.
+[Block triggers and effect-added blockers (CR 509.3)](../docs/engine.md#block-triggers-and-effect-added-blockers)
 
 ### Reading creature types and counted bonuses
 

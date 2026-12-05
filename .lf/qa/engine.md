@@ -103,6 +103,10 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   the authored decks. Remove the worktree afterwards. Include the TLA pool
   human builds too: in MTG-320, 138 authored and Azula games matched while 33
   of 120 pool games exposed a regression (Kyoshi Battle Fan's token attach).
+  When only `state_digest()` differs, no Python call dumps the canonical
+  state; name the decision by `semantic_decision_frame_json()` offer labels
+  (divided amounts are kind 8 `Assign N to … (k remaining)` offers). A cold
+  `from_replay_json` restore drops `recent_events`; compare the rest.
   When games diverge, replay one to the first differing decision on both
   engines and diff the parsed `toJSON()`; permanents' `attached_to`, `power`
   and the cast action's `focus` names locate the card.
@@ -660,3 +664,15 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   60 seeds of `Mountain/Savannah Lions/Lightning Bolt` against
   `Plains/Savannah Lions/Razor Rings` take seconds in release and cover both
   empty and real combats.
+- Block triggers and effect-added blockers (CR 509.3, `make_creature_block`,
+  `make_attacker_blocked`, `create_token_blocking`): no card reaches the
+  effect verbs yet, so drive them from a temporary `tests/rules/` file
+  (registered in `tests/rules/mod.rs`, deleted before commit) with the printed
+  block-trigger cards: Wall of Tears (blocks a creature; the attacker returns
+  at end of combat), Tetsuko Umezawa, Pursuer (an opponent's ≤1 creature
+  blocks; 1 damage) against Llanowar Elves, and Dorothea, Vengeful Victim.
+  Use `five_color_unfunded_setup`, decline the block, then call the verb; the
+  trigger sits in `pending_triggers` until the next priority. For regressions,
+  seeded random games of those cards (Hill Giant vs Wall of Tears/Llanowar
+  Elves, Tetsuko vs Elves) plus the authored setups, hashing `obs.toJSON()`
+  against the merge-base extension, reach blockers in ~10% of decisions.

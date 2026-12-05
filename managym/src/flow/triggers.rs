@@ -10,10 +10,11 @@ use crate::{
     cards::content_pack::default_content_pack,
     flow::{
         combat::AttackTarget,
-        event::{CombatPlayerHit, DamageTarget, EventKind, GameEvent},
+        event::{BlockerStatus, CombatPlayerHit, DamageTarget, EventKind, GameEvent},
         functioning_abilities::trigger_functions_in_hand,
         game::{Game, GameState},
         statics::Asker,
+        targeting::TargetStep,
         trigger::{
             DelayedTrigger, DelayedTriggerEvent, PendingTrigger, TriggerId, TriggerPlacement,
         },
@@ -24,8 +25,8 @@ use crate::{
             effect_target_requirements, Ability, AbilitySet, Actor, AttackSize, AttackedKind,
             ContextRead, DamageRecipientFilter, DelayedFrequency, Effect, EffectiveTrigger,
             GrantKey, KeywordAction, LinkedAbilitySource, Per, SpellTargetFilter,
-            SpellTargetQuantifier, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
-            TriggerRule, TriggerSubject, TurnStep,
+            SpellTargetQuantifier, TargetSpec, TriggerCondition, TriggerRule, TriggerSubject,
+            TurnStep,
         },
         binding::ObjectBinding,
         card::{CardDefId, PrintedCharacteristics},
@@ -532,7 +533,7 @@ impl Game {
         self.state.trigger_placement.as_ref()?.placing.as_ref()
     }
 
-    fn placing_trigger_mut(&mut self) -> Option<&mut PendingTrigger> {
+    pub(super) fn placing_trigger_mut(&mut self) -> Option<&mut PendingTrigger> {
         self.state
             .trigger_placement_mut()
             .as_mut()?
@@ -540,285 +541,14 @@ impl Game {
             .as_mut()
     }
 
-    fn trigger_requirements(&self, trigger: &PendingTrigger) -> Option<Vec<TargetRequirement>> {
-        let rule = self.pending_trigger_rule(trigger)?;
-        let mut requirements = rule.target_requirements(trigger.final_modes()).into_owned();
-        for requirement in &mut requirements {
-            requirement.min = requirement.min_for(trigger.x, trigger.kicked);
-            requirement.max = self.effective_clause_max(
-                requirement,
-                trigger.controller,
-                Some(trigger.source_object()),
-                trigger.x,
-                trigger.kicked,
-            );
-        }
-        Some(requirements)
-    }
-
-    fn trigger_division_total(
-        &self,
-        trigger: &PendingTrigger,
-        requirement: &TargetRequirement,
-    ) -> Option<i32> {
-        let value = requirement.division.as_ref()?;
-        Some(
-            self.announcement_division_total(
-                value,
-                trigger.controller,
-                Some(trigger.source_object()),
-                trigger.x,
-            )
-            .max(0),
-        )
-    }
-
-    /// Begin dividing the placing trigger's next divided clause at or after
-    /// `start` (CR 603.3d); with none left, write the shares to the trigger.
-    pub(super) fn next_trigger_division(
-        &mut self,
-        start: usize,
-        chosen: Vec<Target>,
-        divisions: Vec<i32>,
-    ) {
-        let trigger = self.placing_trigger().expect("dividing a placing trigger");
-        let requirements = self
-            .trigger_requirements(trigger)
-            .expect("placing trigger has a rule");
-        let next = requirements
-            .iter()
-            .enumerate()
-            .skip(start)
-            .find_map(|(index, requirement)| {
-                let total = self.trigger_division_total(trigger, requirement)?;
-                let slots: Vec<usize> = trigger
-                    .target_req_indices
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(slot, &clause)| (clause == index).then_some(slot))
-                    .collect();
-                (!slots.is_empty()).then_some((index, slots, total))
-            });
-        let Some((requirement, slots, total)) = next else {
-            self.placing_trigger_mut()
-                .expect("dividing a placing trigger")
-                .target_divisions = divisions;
-            return;
-        };
-        let parent = crate::flow::game::DivisionParent::Trigger {
-            player: trigger.controller,
-            requirement,
-            chosen,
-            divisions,
-        };
-        self.begin_division(slots, total, parent)
-            .expect("a trigger division begins without validation");
-    }
-
-    /// Distinctness, the announced X budget and "that share a creature
-    /// type" apply within one clause while choosing targets, including when
-    /// replacing one chosen slot.
-    pub(super) fn can_add_clause_target(
-        &self,
-        requirement: &TargetRequirement,
-        x: i32,
-        chosen: impl Iterator<Item = Target> + Clone,
-        target: Target,
-    ) -> bool {
-        !chosen.clone().any(|previous| previous == target)
-            && (!requirement.total_mana_value_x
-                || self.target_mana_value(target)
-                    + chosen
-                        .clone()
-                        .map(|target| self.target_mana_value(target))
-                        .sum::<u32>()
-                    <= x as u32)
-            && requirement
-                .together
-                .is_none_or(|together| self.targets_hold_together(together, chosen.chain([target])))
-    }
-
-    /// Whether `target`, in clause `clause`, keeps the clause's relation to
-    /// the targets `others` holds as `(clause, target)` pairs. Controllers
-    /// are last known (CR 608.2h) so a departed target still compares.
-    pub(crate) fn relation_admits(
-        &self,
-        requirement: &TargetRequirement,
-        clause: usize,
-        target: Target,
-        others: impl IntoIterator<Item = (usize, Target)>,
-    ) -> bool {
-        let Some(relation) = requirement.relation else {
-            return true;
-        };
-        let mut others = others.into_iter();
-        match relation {
-            TargetRelation::DistinctFromEarlier => {
-                others.all(|(other, chosen)| other >= clause || chosen != target)
-            }
-            TargetRelation::AttachedToEarlier(host) => others
-                .filter(|(other, _)| *other == host)
-                .any(|(_, chosen)| self.target_attached_to(target, chosen)),
-            TargetRelation::OwnedByEarlier(host) => self
-                .target_object(target)
-                .and_then(|object| self.state.object(object).ok())
-                .is_some_and(|object| {
-                    others.any(|(other, chosen)| {
-                        other == host && chosen == Target::Player(object.owner)
-                    })
-                }),
-            TargetRelation::SameControllerAs(other_clause) => {
-                let mine = self.target_last_known_controller(target);
-                mine.is_some()
-                    && others
-                        .filter(|(other, _)| *other == other_clause)
-                        .any(|(_, chosen)| match chosen {
-                            Target::Player(player) => Some(player) == mine,
-                            _ => self.target_last_known_controller(chosen) == mine,
-                        })
-            }
-            TargetRelation::DifferentControllerFrom(other_clause) => {
-                let mine = self.target_last_known_controller(target);
-                mine.is_some()
-                    && others
-                        .filter(|(other, _)| *other == other_clause)
-                        .all(|(_, chosen)| self.target_last_known_controller(chosen) != mine)
-            }
-        }
-    }
-
-    /// Adding `target` to clause `clause` while choosing: it relates to the
-    /// earlier `chosen` targets, and every later required clause whose
-    /// relation reads this one keeps a candidate (`candidates`) relating to
-    /// the choice. Lookahead is one clause deep, as relations name one
-    /// earlier clause.
-    pub(super) fn relations_admit<'a, I: Iterator<Item = Target>>(
-        &self,
-        requirements: &'a [TargetRequirement],
-        clause: usize,
-        target: Target,
-        chosen: impl Iterator<Item = (usize, Target)> + Clone,
-        candidates: impl Fn(&'a TargetRequirement) -> I,
-    ) -> bool {
-        let Some(requirement) = requirements.get(clause) else {
-            return true;
-        };
-        if !self.relation_admits(requirement, clause, target, chosen.clone()) {
-            return false;
-        }
-        let with = chosen.chain([(clause, target)]);
-        requirements
-            .iter()
-            .enumerate()
-            .skip(clause + 1)
-            .filter(|(_, later)| {
-                later.min > 0
-                    && match later.relation {
-                        Some(TargetRelation::DistinctFromEarlier) => true,
-                        Some(
-                            TargetRelation::AttachedToEarlier(host)
-                            | TargetRelation::DifferentControllerFrom(host)
-                            | TargetRelation::SameControllerAs(host)
-                            | TargetRelation::OwnedByEarlier(host),
-                        ) => host == clause,
-                        None => false,
-                    }
-            })
-            .all(|(index, later)| {
-                candidates(later)
-                    .any(|candidate| self.relation_admits(later, index, candidate, with.clone()))
-            })
-    }
-
-    /// Whether permanent target `attachment` is attached to permanent
-    /// target `host` now.
-    fn target_attached_to(&self, attachment: Target, host: Target) -> bool {
-        let (Target::Permanent(attachment), Target::Permanent(host)) = (attachment, host) else {
-            return false;
-        };
-        let Some(host) = self.permanent_object(host) else {
-            return false;
-        };
-        self.state.permanents[attachment]
-            .as_ref()
-            .is_some_and(|permanent| permanent.attached_object() == Some(host))
-    }
-
-    /// A permanent target's controller, or its last known controller.
-    fn target_last_known_controller(&self, target: Target) -> Option<PlayerId> {
-        match target {
-            Target::Permanent(id) => self.last_known_controller(id),
-            _ => None,
-        }
-    }
-
-    pub(crate) fn target_mana_value(&self, target: Target) -> u32 {
-        match target {
-            Target::GraveyardCard(object) => u32::from(self.object_mana_value(object)),
-            Target::Permanent(id) => self.state.permanents[id]
-                .as_ref()
-                .map_or(0, |p| u32::from(self.object_mana_value(p.object))),
-            Target::StackSpell(object_id) => u32::from(self.object_mana_value(object_id)),
-            _ => 0,
-        }
-    }
-
-    fn trigger_relations_admit(
-        &self,
-        trigger: &PendingTrigger,
-        requirements: &[TargetRequirement],
-        target: Target,
-    ) -> bool {
-        let chosen = trigger
-            .target_req_indices
-            .iter()
-            .copied()
-            .zip(trigger.targets.iter().copied());
-        self.relations_admit(
-            requirements,
-            trigger.requirement_index,
-            target,
-            chosen,
-            |later| self.legal_clause_targets(later, trigger.controller, trigger.source_identity),
-        )
-    }
-
-    pub(crate) fn choose_trigger_target(
-        &mut self,
-        player: PlayerId,
-        target: Target,
-    ) -> Result<(), AgentError> {
-        let trigger = self
-            .placing_trigger()
-            .ok_or_else(|| AgentError("no pending target choice".into()))?;
-        let requirements = self
-            .trigger_requirements(trigger)
-            .ok_or_else(|| AgentError("missing triggered ability".into()))?;
-        let requirement = requirements
-            .get(trigger.requirement_index)
-            .ok_or_else(|| AgentError("no pending target requirement".into()))?;
-        if trigger.controller != player
-            || !self.target_fits_clause(
-                target,
-                requirement,
-                &self.targeting_source(player, trigger.source_identity.object()),
-                trigger.source_identity,
-            )
-            || !self.can_add_clause_target(requirement, trigger.x, trigger.clause_targets(), target)
-            || !self.trigger_relations_admit(trigger, &requirements, target)
-        {
-            return Err(AgentError("illegal trigger target".into()));
-        }
-        let trigger = self.placing_trigger_mut().expect("validated trigger");
-        trigger.targets.push(target);
-        trigger.target_req_indices.push(trigger.requirement_index);
-        if trigger.clause_targets().count() >= requirement.max {
-            trigger.requirement_index += 1;
-        }
-        Ok(())
-    }
-
     pub(crate) fn flush_triggers(&mut self) -> Option<ActionSpace> {
+        if matches!(
+            &self.pending_choice,
+            Some(super::game::PendingChoice::DivideAmount { parent, .. })
+                if matches!(parent.as_ref(), super::game::DivisionParent::Trigger { .. })
+        ) {
+            return self.pending_choice_action_space();
+        }
         if self.state.trigger_placement.is_none() {
             if self.state.pending_triggers.is_empty() {
                 return None;
@@ -887,59 +617,20 @@ impl Game {
                     }
                 }
             }
-            let Some(requirements) = self.trigger_requirements(&trigger) else {
-                continue;
-            };
-            while let Some(requirement) = requirements.get(trigger.requirement_index) {
-                let count = trigger.clause_targets().count();
-                let controller = trigger.controller;
-                let mut actions: Vec<_> = self
-                    .legal_clause_targets(requirement, controller, trigger.source_identity)
-                    .filter(|target| {
-                        self.can_add_clause_target(
-                            requirement,
-                            trigger.x,
-                            trigger.clause_targets(),
-                            *target,
-                        ) && self.trigger_relations_admit(&trigger, &requirements, *target)
-                    })
-                    .map(|target| Action::ChooseTarget {
-                        player: controller,
-                        target,
-                    })
-                    .collect();
-                if actions.is_empty() {
-                    if count < requirement.min {
-                        continue 'placement;
+            match self.advance_trigger_targets(&mut trigger) {
+                TargetStep::Impossible => continue 'placement,
+                TargetStep::Complete => self.place_triggered_ability_on_stack(trigger),
+                TargetStep::Offer(offer) => {
+                    self.state.trigger_placement_mut().as_mut().unwrap().placing = Some(trigger);
+                    return Some(offer.into_action_space());
+                }
+                TargetStep::Divide { slots, total } => {
+                    self.begin_trigger_division(trigger, slots, total);
+                    if let Some(space) = self.pending_choice_action_space() {
+                        return Some(space);
                     }
-                    trigger.requirement_index += 1;
-                    continue;
                 }
-                if count >= requirement.min && requirement.max > requirement.min {
-                    actions.push(Action::Decline { player: controller });
-                }
-                self.state.trigger_placement_mut().as_mut().unwrap().placing = Some(trigger);
-                return Some(ActionSpace {
-                    player: Some(controller),
-                    kind: ActionSpaceKind::ChooseTarget,
-                    actions,
-                    focus: Vec::new(),
-                });
             }
-            // CR 603.3d: divide announced amounts once the targets are chosen.
-            if trigger.target_divisions.len() < trigger.targets.len()
-                && requirements.iter().any(|req| req.division.is_some())
-            {
-                let chosen = trigger.targets.clone();
-                let divisions = vec![0; chosen.len()];
-                self.state.trigger_placement_mut().as_mut().unwrap().placing = Some(trigger);
-                self.next_trigger_division(0, chosen, divisions);
-                if let Some(space) = self.pending_choice_action_space() {
-                    return Some(space);
-                }
-                continue;
-            }
-            self.place_triggered_ability_on_stack(trigger);
         }
     }
 
@@ -963,19 +654,10 @@ impl Game {
             .unwrap_or_default();
         self.mode_selection(trigger.controller, rule, &trigger.chosen_modes, |index| {
             !chosen_before.contains(&index)
-                && effect_target_requirements(&rule.modes[index])
-                    .iter()
-                    .all(|requirement| {
-                        requirement.min == 0
-                            || self
-                                .legal_clause_targets(
-                                    requirement,
-                                    trigger.controller,
-                                    trigger.source_identity,
-                                )
-                                .nth(requirement.min - 1)
-                                .is_some()
-                    })
+                && self.trigger_mode_targets_available(
+                    trigger,
+                    &effect_target_requirements(&rule.modes[index]),
+                )
         })
     }
 
@@ -1028,23 +710,7 @@ impl Game {
                 .modes_chosen = true;
             return Ok(());
         }
-        let requirements = self
-            .trigger_requirements(trigger)
-            .ok_or_else(|| AgentError("missing triggered ability".into()))?;
-        let requirement = requirements
-            .get(trigger.requirement_index)
-            .ok_or_else(|| AgentError("no pending target requirement".into()))?;
-        let count = trigger.clause_targets().count();
-        if trigger.controller != player
-            || count < requirement.min
-            || requirement.max == requirement.min
-        {
-            return Err(AgentError("trigger cannot decline target".into()));
-        }
-        self.placing_trigger_mut()
-            .expect("validated trigger")
-            .requirement_index += 1;
-        Ok(())
+        self.trigger_target_action(player, None)
     }
 
     pub(crate) fn choose_trigger(
@@ -1086,7 +752,7 @@ impl Game {
             .is_some_and(|row| Arc::ptr_eq(source_face, &row.printed)))
         .then(|| source_face.clone());
         let id = self.state.id_gen_mut().next_id();
-        let targets = trigger.targets;
+        let targets = trigger.targets.chosen;
         self.emit_permanents_targeted(&targets, Target::StackAbility(id), trigger.controller);
         self.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
             source_face,
@@ -1101,8 +767,8 @@ impl Game {
             source_definition_id,
             ability_index: trigger.ability_index,
             targets,
-            target_req_indices: trigger.target_req_indices,
-            target_divisions: trigger.target_divisions,
+            target_req_indices: trigger.targets.clauses,
+            target_divisions: trigger.targets.divisions,
             context: trigger.context,
             player: trigger.player,
             kicked: trigger.kicked,
@@ -1132,16 +798,6 @@ impl Game {
         self.target_candidates(spec, controller)
             .filter(|&target| self.test_target_is_legal(target, spec, controller))
             .collect()
-    }
-
-    pub(crate) fn legal_clause_targets<'a>(
-        &'a self,
-        requirement: &'a TargetRequirement,
-        controller: PlayerId,
-        source: AbilitySource,
-    ) -> impl Iterator<Item = Target> + 'a {
-        let targeting = self.targeting_source(controller, source.object());
-        self.targets_for_characteristics(requirement, source, targeting)
     }
 
     /// Visit each domain once across alternatives. Spells and abilities share
@@ -1640,6 +1296,12 @@ impl Game {
             present: source_was_on_battlefield,
             ..
         } = owner;
+        let matches_subject = |subject: &TriggerSubject, id| {
+            self.subject_matches_permanent(subject, source_object, source_controller, id)
+        };
+        let matches_predicate = |id, predicate: &crate::state::predicate::CardPredicate| {
+            self.permanent_matches_predicate(id, predicate, Asker::Source(source_object))
+        };
         match (condition, event) {
             (TriggerCondition::AnyOf(alternatives), _) => {
                 for alternative in alternatives {
@@ -1744,12 +1406,7 @@ impl Game {
                         && (*attacked_kind == AttackedKind::PlayerOrPlaneswalker
                             || matches!(target, AttackTarget::Player(_)))
                         && nth.is_none_or(ordinal_matches)
-                        && self.subject_matches_permanent(
-                            subject,
-                            source_object,
-                            source_controller,
-                            id,
-                        )
+                        && matches_subject(subject, id)
                 });
                 match per {
                     Per::Object if matches!(size, AttackSize::Exact(_)) => {
@@ -1773,58 +1430,45 @@ impl Game {
             }
             (
                 TriggerCondition::Blocks { subject, attacker },
-                GameEvent::BlocksAssigned { assignments },
+                GameEvent::BlocksAssigned(assignments),
             ) => {
-                let asker = Asker::Source(source_object);
-                let mut seen = BTreeSet::new();
-                for &(attacking, ref blockers) in assignments {
-                    if attacker.as_ref().is_some_and(|predicate| {
-                        !self.permanent_matches_predicate(attacking, predicate, asker)
-                    }) {
+                for assignment in assignments {
+                    let Some((blocker, status)) = assignment.blocker else {
+                        continue;
+                    };
+                    if status == BlockerStatus::EnteredBlocking
+                        || !matches_subject(subject, blocker)
+                    {
                         continue;
                     }
-                    for &blocker in blockers {
-                        if self.subject_matches_permanent(
-                            subject,
-                            source_object,
-                            source_controller,
-                            blocker,
-                        ) {
-                            match attacker {
-                                Some(_) => emit(condition, TriggerMember::Combatant(attacking)),
-                                None if seen.insert(blocker) => {
-                                    emit(condition, TriggerMember::Combatant(blocker))
-                                }
-                                None => {}
-                            }
+                    let bound = match attacker {
+                        None if status == BlockerStatus::NewlyBlocking => blocker,
+                        Some(predicate) if matches_predicate(assignment.attacker, predicate) => {
+                            assignment.attacker
                         }
-                    }
+                        _ => continue,
+                    };
+                    emit(condition, TriggerMember::Combatant(bound));
                 }
             }
             (
                 TriggerCondition::BecomesBlocked { subject, by },
-                GameEvent::BlocksAssigned { assignments },
+                GameEvent::BlocksAssigned(assignments),
             ) => {
-                let asker = Asker::Source(source_object);
-                for (attacker, blockers) in assignments {
-                    if !self.subject_matches_permanent(
-                        subject,
-                        source_object,
-                        source_controller,
-                        *attacker,
-                    ) {
+                for assignment in assignments {
+                    if !matches_subject(subject, assignment.attacker) {
                         continue;
                     }
-                    match by {
-                        Some(predicate) => {
-                            for &blocker in blockers {
-                                if self.permanent_matches_predicate(blocker, predicate, asker) {
-                                    emit(condition, TriggerMember::Combatant(blocker));
-                                }
-                            }
+                    let bound = match (by, assignment.blocker) {
+                        (None, _) if assignment.became_blocked => assignment.attacker,
+                        (Some(predicate), Some((blocker, _)))
+                            if matches_predicate(blocker, predicate) =>
+                        {
+                            blocker
                         }
-                        None => emit(condition, TriggerMember::Combatant(*attacker)),
-                    }
+                        _ => continue,
+                    };
+                    emit(condition, TriggerMember::Combatant(bound));
                 }
             }
             (
@@ -2112,7 +1756,7 @@ impl Game {
         member: &TriggerMember,
     ) -> Option<PlayerId> {
         match event {
-            GameEvent::BlocksAssigned { .. } => match member {
+            GameEvent::BlocksAssigned(_) => match member {
                 TriggerMember::Combatant(id) => {
                     self.state.permanents[*id].as_ref().map(|p| p.controller)
                 }

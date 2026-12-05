@@ -213,6 +213,13 @@ impl Projection<'_> {
             let node = self.target(defender);
             self.context.push(((EdgeKind::Attacks, None), node));
         }
+        if let Some(attacker) = entry.blocked_attacker {
+            terms.push(EventWord::EntersBlocking.word());
+            if let Ok(attacker) = self.game.lookup_current_permanent(attacker) {
+                let node = self.target(Target::Permanent(attacker));
+                self.context.push(((EdgeKind::Blocks, None), node));
+            }
+        }
         if let Some(node) = entry
             .attached_to
             .and_then(|host| self.attachment_node(host))
