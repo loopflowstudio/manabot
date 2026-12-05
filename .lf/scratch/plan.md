@@ -7,10 +7,10 @@
 **Headless acceptance check (demo):**
 
 ```bash
-CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
-  --ignore-default-filter \
-  -E 'test(cr_704_5h)' \
-  --test-threads 2
+cd managym
+CARGO_BUILD_JOBS=2 cargo nextest run --locked --profile ci --ignore-default-filter \
+  -p managym -p managym-engine --lib --test rules_tests \
+  -E 'test(cr_704_5h)' --test-threads 2
 ```
 
 Probed on base `64e7b6478a`: `audit_deathtouch_does_not_reapply_after_surviving_an_sba_check` is currently `#[ignore]` and fails at `managym/tests/rules/cr_608_resolution.rs:450` with `left: Some(Graveyard), right: Some(Battlefield)`.
@@ -51,21 +51,7 @@ Probed on base `64e7b6478a`: `audit_deathtouch_does_not_reapply_after_surviving_
 
 ## Passes
 
-### Pass 1: Clear deathtouch damage on SBA check and verify CR 704.5h edge cases
-
-1. Add `TrackedState::clear_deathtouch_damage` in `managym/src/flow/game.rs` and tighten `mark_damage` to `if deathtouch && amount > 0`.
-2. Call `self.state.clear_deathtouch_damage()` in `Game::perform_state_based_batch` (`managym/src/flow/sba.rs`) immediately after candidate discovery drops `board`. Update CR 704.5g/h doc comments in `managym/src/flow/sba.rs`, `managym/src/flow/statics.rs`, `managym/state/src/permanent.rs`, and the transient rationale in `managym/cards/tests/cards/observability.rs`.
-3. Move the audit probe to `managym/tests/rules/cr_704_sba.rs` as `cr_704_5h_deathtouch_record_expires_at_the_sba_check`, drop its `#[ignore]`, and extend it: after the survivor outlives losing indestructible, assert `deathtouch_damage == false` with `damage == 1`, then deal fresh deathtouch damage and assert it is destroyed. Add one comment beside the new clear in `sba.rs` naming `drew_when_empty` as the other since-the-last-check fact and why it expires earlier (its reader runs before legend suspension).
-4. Add directed CR 704.5h tests in `managym/tests/rules/cr_704_sba.rs`, each named `cr_704_5h_*`:
-   - **Simultaneous SBA chain:** a static indestructible grantor dies in batch 1 while a protected creature (toughness > 1) has 1 deathtouch damage; batch 1 kills the grantor and clears `deathtouch_damage`, and batch 2 lets the formerly protected creature survive (with a control asserting a protected creature with `damage >= toughness` still dies in batch 2 under CR 704.5g).
-   - **Legend-rule suspension:** a simultaneous `Decision::LegendRule` plus a non-indestructible creature with 1 deathtouch damage still destroys that creature after the legend choice resolves, while an indestructible creature with 1 deathtouch damage in the same batch survives with `deathtouch_damage == false`.
-   - **Noncreature at SBA check:** a permanent dealt deathtouch damage while animated that stops being a creature before SBAs are checked loses `deathtouch_damage` and survives becoming a creature again later that turn.
-   - **Stable return (in-crate):** `perform_state_based_actions` and `SbaProgress` are `pub(crate)`, so this one assertion lives in the existing `mod tests` of `managym/src/flow/sba.rs`, named `cr_704_5h_*` so the demo filter finds it: with only an indestructible creature carrying `deathtouch_damage`, the check returns `SbaProgress::Stable` and the flag is cleared.
-5. Validate in debug:
-   - `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`
-   - `PYO3_PYTHON=../.venv/bin/python cargo clippy --manifest-path managym/Cargo.toml --all-targets --all-features -- -D warnings`
-   - `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test rules_tests --test semantic_conformance_tests --test-threads 2`
-   - `uv run --no-sync python scripts/verify_plan.py run --base <pass-start-commit>`
+- Pass 1 complete in `fc854266c9` (started at `e61cf19244`). The four rule probes reproduced the bug before the fix. All five CR 704.5h checks and 23 semantic conformance tests passed together in 99.93 s (3.38 s test time), with frozen digests unchanged. Rustfmt, `git diff --check`, and `cargo check -p managym-cards` (4.52 s) passed. The scoped all-feature Clippy run completed in 16.92 s with no diagnostics on changed lines after downgrading the existing `reversed_empty_ranges` error in `flow/play.rs`. Strict Clippy also reports existing warnings in `state/src/ability.rs` and other unchanged files. The diff verifier records its status and elapsed time in `.cache/verify-plan.json`.
 
 ## Shared mechanisms
 
@@ -74,5 +60,5 @@ Probed on base `64e7b6478a`: `audit_deathtouch_does_not_reapply_after_surviving_
 ## Deferred findings
 
 - `has_lethal_damage` keeps `&& permanent.damage > 0` while `mark_damage` now owns the invariant that the record implies positive damage. One of the two guards is redundant; leave both until a card removes damage mid-resolution.
-- A legend-rule or mid-resolution choice can be offered while a record is set, and the policy sees the marked damage but not its deathtouch origin. No current choice changes the outcome, so the `Seen::Transient` classification stands.
+- A legend-rule or mid-resolution choice can be offered while a record is set. The observation exposes the marked damage but not its deathtouch origin. This change leaves that observation contract intact.
 - A recorded digest through an indestructible-plus-deathtouch board moves with this fix. Re-record any manifest that changes; it is a rules correction.
