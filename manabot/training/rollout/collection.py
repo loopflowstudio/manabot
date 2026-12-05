@@ -29,6 +29,7 @@ Collection never updates model weights; the calling loop owns learning.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from copy import deepcopy
@@ -876,6 +877,15 @@ _ACTION_TYPE_NAMES = {int(member): member.name.lower() for member in ActionEnum}
 
 
 @dataclass
+class _DeckExposure:
+    group_by_entry: dict[str, int]
+    slot_pairs: dict[int, tuple[int, int]] = field(default_factory=dict)
+    unplayed: set[int] = field(default_factory=set)
+    pairs: Counter[tuple[int, int]] = field(default_factory=Counter)
+    decisions: Counter[int] = field(default_factory=Counter)
+
+
+@dataclass
 class Collector:
     """Native game streams and the rows they have produced so far.
 
@@ -935,6 +945,7 @@ class Collector:
     _self_play_decks: list[tuple[str, str]]
     # Each stream's game in progress: the conditions it is played under.
     _game_settings: list[tuple[GameSetting, ...]]
+    _deck_exposure: _DeckExposure | None = None
     # Scopes a named boundary (collection, learning, inference) in the caller's
     # failure journal; the step loop wraps collection and learning with it.
     operation: OperationScope = no_operation
@@ -1304,6 +1315,7 @@ def open_weighted_collector(
     assignments = [sampler.draw() for _ in range(num_envs)] if sampler else []
     reverse_cells = _reverse_cells(adaptive) if adaptive is not None else []
     uniform_roster: list[PlayerConfig]
+    deck_exposure = None
     if deck_source is not None:
         if matchup_curriculum != "fixed":
             raise ValueError("a deck source cannot be combined with a curriculum")
@@ -1321,6 +1333,16 @@ def open_weighted_collector(
                 f"decklists={deck_source.decklists!r}"
             )
         uniform_roster = deck_source.players()
+        if group_weights:
+            group_by_entry = {}
+            entry = 0
+            for group, size in enumerate(deck_source.group_sizes):
+                for player in uniform_roster[entry : entry + size]:
+                    if deck_source.entry_ids is None:
+                        player.name = f"entry-{entry}"
+                    group_by_entry[player.name] = group
+                    entry += 1
+            deck_exposure = _DeckExposure(group_by_entry)
     elif matchup_curriculum == "elemental-uniform":
         uniform_roster = elemental_roster(match)
     else:
@@ -1460,6 +1482,7 @@ def open_weighted_collector(
             _game_actions=[[] for _ in range(num_envs)],
             _self_play_decks=[("", "")] * num_envs,
             _game_settings=[()] * num_envs,
+            _deck_exposure=deck_exposure,
             operation=operation,
             _record_annotations=[None] * num_envs,
             _sampler=sampler,
@@ -1518,6 +1541,10 @@ def open_weighted_collector(
                 )
 
         _refresh_roots(collector, np.arange(num_envs))
+        if snapshot is not None and deck_exposure is not None:
+            deck_exposure.unplayed.difference_update(
+                root.slot for root in snapshot.streams if root.recipe.actions
+            )
         if sampler is not None:
             for row in range(num_envs):
                 _record_assignment(collector, row)
@@ -1534,6 +1561,17 @@ def open_weighted_collector(
 def set_group_weights(collector: Collector, weights: tuple[float, ...]) -> None:
     """Change the mix of future deals without interrupting live streams."""
     collector._env.set_group_weights(weights)
+
+
+def take_deck_exposure(
+    collector: Collector,
+) -> tuple[Counter[tuple[int, int]], Counter[int]]:
+    """Drain this update's played root pairs and acting-seat decision counts."""
+    exposure = collector._deck_exposure
+    assert exposure is not None
+    pairs, decisions = exposure.pairs, exposure.decisions
+    exposure.pairs, exposure.decisions = Counter(), Counter()
+    return pairs, decisions
 
 
 def _close_env(env: Any) -> None:
@@ -1571,6 +1609,17 @@ def _refresh_roots(collector: Collector, rows: np.ndarray) -> None:
     skip_trivial = "true" if collector._env.skip_trivial else "false"
     for row in rows:
         match = collector.stream_matches[row]
+        if (exposure := collector._deck_exposure) is not None:
+            slot = int(row)
+            if collector._episodes and collector._episodes[slot].branch is not None:
+                exposure.slot_pairs.pop(slot, None)
+                exposure.unplayed.discard(slot)
+            else:
+                exposure.slot_pairs[slot] = (
+                    exposure.group_by_entry[match.config.hero],
+                    exposure.group_by_entry[match.config.villain],
+                )
+                exposure.unplayed.add(slot)
         collector._self_play_decks[row] = (
             Deck(match.hero_deck, match.hero_sideboard).identity,
             Deck(match.villain_deck, match.villain_sideboard).identity,
@@ -2087,7 +2136,15 @@ def _advance_step(
 ) -> None:
     env = collector._env
     for row in np.flatnonzero(active):
-        _expose(collector, int(row), "environment_decisions")
+        slot = int(row)
+        _expose(collector, slot, "environment_decisions")
+        if (exposure := collector._deck_exposure) is not None:
+            pair = exposure.slot_pairs.get(slot)
+            if pair is not None:
+                if slot in exposure.unplayed:
+                    exposure.unplayed.remove(slot)
+                    exposure.pairs[pair] += 1
+                exposure.decisions[pair[int(acting[slot])]] += 1
     seeds = env.current_game_seeds() if collector.game_errors else []
     annotations = (
         {"annotations": collector._record_annotations}

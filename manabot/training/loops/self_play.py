@@ -23,6 +23,7 @@ import random
 from tempfile import TemporaryDirectory
 from time import perf_counter
 from typing import Annotated, Any, Literal, Protocol
+from urllib.parse import quote
 from uuid import uuid4
 
 from etude.records import Clock
@@ -105,6 +106,7 @@ from manabot.training.rollout.collection import (
     no_operation,
     open_weighted_collector,
     set_group_weights,
+    take_deck_exposure,
 )
 from manabot.training.rollout.matchups import Curriculum, elemental_roster
 from manabot.training.rollout.snapshot_vector import (
@@ -1100,10 +1102,21 @@ def step(
     )
     if (schedule := settings.deck_schedule) is not None:
         row["deck_schedule/stage"] = active_stage(schedule, counts.updates)
-        for group, weight in zip(
-            schedule.groups, active_group_weights(schedule, counts.updates), strict=True
+        pairs, decisions_by_group = take_deck_exposure(collector)
+        groups = [quote(group, safe="") for group in schedule.groups]
+        starts = [0] * len(groups)
+        for (first, second), count in pairs.items():
+            starts[first] += count
+            starts[second] += count
+        for index, (group, weight) in enumerate(
+            zip(groups, active_group_weights(schedule, counts.updates), strict=True)
         ):
             row[f"deck_schedule/weight/{group}"] = weight
+            row[f"deck_schedule/started/{group}"] = starts[index]
+            row[f"deck_schedule/decisions/{group}"] = decisions_by_group[index]
+        for first, a in enumerate(groups):
+            for second, b in enumerate(groups):
+                row[f"deck_schedule/pairs/{a}/{b}"] = pairs[first, second]
     # The next window includes work between updates, including checkpoints.
     runtime.reset_peak_memory(device)
     return row

@@ -778,6 +778,15 @@ requires `deck_source` with `sampling="uniform-independent-v1"` and
   `run.save()`. In-flight games finish with their original decks; settled slots
   deal update `u + 1`'s next roots under the upcoming weights
   ([weighted and matched-group deck rosters](engine-python.md#weighted-and-matched-group-deck-rosters)).
+- Realized exposure is separate from target weights. The update of a game's
+  first attempted decision counts one `deck_schedule/pairs/<seat0>/<seat1>`
+  and two seat starts under `deck_schedule/started/<group>`. A deal saved
+  before either seat acts counts when played, even after resume. Each
+  `deck_schedule/decisions/<group>` counts nontrivial environment decisions
+  attempted by that group during the update, including recovered failures,
+  not retained learner rows. In-flight games keep their original groups.
+  Replayed actions and snapshot branches do not count. Group labels in
+  metric paths are URL-escaped.
 - Active weights are a pure function of the saved `updates` clock, so `Counts`
   stores no extra curriculum state and Etude stop-and-resume reproduces
   identical draws across stage boundaries. `CollectionSettings` records
@@ -1172,8 +1181,8 @@ Rows use flat names: `loss`, `numerical/...`, `combat/...`,
 allocations (`memory/allocated_mps_bytes`,
 `memory/driver_allocated_mps_bytes`), process RSS (`coordinates/rss_bytes`), per-update
 peak device memory (`coordinates/vram_peak_bytes`), one-minute host load
-(`coordinates/host_load_1m`), `deck_schedule/stage` and
-`deck_schedule/weight/<group>` (when `SelfPlay.deck_schedule` is set), and
+(`coordinates/host_load_1m`), target weights and realized exposure for
+[deck schedules](#deck-schedules), and
 `selection_groups/<action type>/<terminal distance>/rows`. Completed self-play
 outcomes are a row table, logged once per update with Etude's
 `run.log_table("self_play_outcomes", rows, **clocks(counts))`. Each row has `deck`

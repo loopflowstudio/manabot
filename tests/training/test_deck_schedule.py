@@ -1,5 +1,6 @@
 """Continuous deck schedules through native deals and portable Etude saves."""
 
+from collections.abc import Iterator
 import json
 from pathlib import Path
 
@@ -7,6 +8,7 @@ from etude.train.read import read
 from etude.train.state import RestoredState
 from pydantic import ValidationError
 import pytest
+import torch
 
 from manabot.env.observation import ObservationSpace
 from manabot.policy.checkpoint import read_safetensors
@@ -29,6 +31,16 @@ from manabot.training.state.training_setup import (
 )
 from managym import WORLD_SETUP, Deck
 from tests.fixtures.self_play import latest, same_arrays, stop_after, train
+
+
+@pytest.fixture(autouse=True)
+def one_torch_thread() -> Iterator[None]:
+    previous = torch.get_num_threads()
+    torch.set_num_threads(1)
+    try:
+        yield
+    finally:
+        torch.set_num_threads(previous)
 
 
 @pytest.fixture
@@ -241,6 +253,85 @@ def test_resume_replays_old_deals_at_the_start_of_a_ten_update_blend(
             attempt["inputs"]["collection"]["deck_schedule"]
             == attempt["settings"]["deck_schedule"]
         )
+
+
+def test_mixed_blend_boundary_counts_only_played_roots_and_actual_choosers(
+    tmp_path: Path, settings: SelfPlay
+) -> None:
+    schedule = DeckSchedule(
+        groups=("elves", "ogres"),
+        stages=(
+            DeckStage(name="elves", weights=(1, 0), updates=1, blend_updates=0),
+            DeckStage(name="ogres", weights=(0, 1), updates=None, blend_updates=2),
+        ),
+        same_group_prob=0,
+    )
+    elves = Deck({"Forest": 4, "Llanowar Elves": 4})
+    ogres = Deck({"Mountain": 4, "Gray Ogre": 4})
+    source = UniformDecks(
+        decks=(elves, ogres),
+        sampling="uniform-independent-v1",
+        group_sizes=(1, 1),
+        decklists="closed",
+    )
+    mixed = settings.model_copy(
+        update={"deck_schedule": schedule, "deck_source": source, "transitions": 13}
+    )
+    whole, split = tmp_path / "whole", tmp_path / "split"
+    train(whole, mixed, updates=2)
+    stop_after(split, mixed, 1)
+    old, new = [r.recipe for r in _roots(latest(split))]
+    assert (old.seed, len(old.actions)) == (10019, 13)
+    assert old.match.hero_deck == old.match.villain_deck == elves.main
+    assert (new.seed, len(new.actions)) == (10022, 0)
+    assert new.match.hero_deck == new.match.villain_deck == ogres.main
+    train(split, mixed, updates=2, resume=True)
+    assert (latest(whole).path / "continuation.json").read_bytes() == (
+        latest(split).path / "continuation.json"
+    ).read_bytes()
+
+    # The old elves match still contributes decisions at u2 but no start.
+    # The predealt ogre mirror counts at u2, plus two ogre-vs-elf fresh games.
+    for folder in (whole, split):
+        data = read(folder / "track", "test", "portable")
+        for name, values in {
+            "weight/elves": (1, 0.5),
+            "started/elves": (4, 2),
+            "started/ogres": (0, 4),
+            "pairs/elves/elves": (2, 0),
+            "pairs/elves/ogres": (0, 0),
+            "pairs/ogres/elves": (0, 2),
+            "pairs/ogres/ogres": (0, 1),
+            "decisions/elves": (26, 6),
+            "decisions/ogres": (0, 20),
+        }.items():
+            points = data.points(f"deck_schedule/{name}", "updates")
+            assert tuple(points.x) == (1, 2)
+            assert tuple(points.y) == values, name
+
+
+def test_identical_deck_entries_keep_their_scheduled_group(
+    tmp_path: Path, settings: SelfPlay
+) -> None:
+    deck = Deck({"Forest": 8, "Llanowar Elves": 8})
+    source = UniformDecks(
+        decks=(deck, deck),
+        sampling="uniform-independent-v1",
+        group_sizes=(1, 1),
+        decklists="closed",
+    )
+    schedule = DeckSchedule(
+        groups=("first/group", "second"),
+        stages=(DeckStage(name="first", weights=(1, 0), updates=None),),
+    )
+    train(
+        tmp_path,
+        settings.model_copy(update={"deck_source": source, "deck_schedule": schedule}),
+        updates=1,
+    )
+    data = read(tmp_path / "track", "test", "portable")
+    assert list(data.points("deck_schedule/started/first%2Fgroup", "updates").y) == [4]
+    assert list(data.points("deck_schedule/started/second", "updates").y) == [0]
 
 
 def test_resume_refuses_added_removed_or_changed_schedule(
