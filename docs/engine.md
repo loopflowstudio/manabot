@@ -1396,8 +1396,8 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   each event.
 - A numeric quantity is an `EffectValue` composed from reads, arithmetic and
   aggregates — shared across resolving effects, number comparisons
-  (`Condition::Compare` / `Condition::at_least`), spell cost reductions
-  (`StaticAbility::CostsLess` / `StaticAbility::costs_less`) and continuous
+  (`Condition::Compare` / `Condition::at_least`), cost modifications
+  (`StaticAbility::CostModification` / `StaticAbility::costs_less`) and continuous
   effects (`StaticContinuous`). For example, The Great Henge
   ([`managym/cards/src/eld.rs`](../managym/cards/src/eld.rs)), Diligent
   Zookeeper ([`managym/cards/src/tla.rs`](../managym/cards/src/tla.rs)) and
@@ -1744,6 +1744,113 @@ Effect::GrantPlay {
   spell's mana cost. The public `flashback` flag on a grant or stack spell
   records exile on leaving the stack. Resolution-time casting uses
   `Effect::MayCast(CastWindow)` with its own timing and `LeaveStack`.
+
+### Cost modifications
+
+A cost modification is one `CostModification` value covering what it applies
+to (`subject`), whose cast or activation it affects (`who`), an optional
+target requirement (`target`), an optional `condition`, and the `change` to
+apply. Static abilities carry it in
+`StaticAbility::CostModification(Arc<CostModification>)`; an activated
+ability's own "this ability costs less" text lives in
+`ActivatedAbilityDefinition::cost_modifications`.
+[Cost modification types](../managym/state/src/cost_modification.rs)
+
+Training Grounds reduces the cost of activated abilities of creatures you
+control by `{2}`, without reducing the mana in that cost below one mana
+(`{2}{U}` becomes `{U}`; `{2}` becomes `{1}`).
+
+```rust
+StaticAbility::CostModification(Arc::new(CostModification {
+    subject: CostSubject::Activated {
+        source: CardPredicate::creature(),
+        equip: false,
+    },
+    who: Actor::You,
+    target: None,
+    condition: None,
+    change: CostChange::Reduce {
+        amount: ManaAmount::Generic(EffectValue::Fixed(2)),
+        minimum_mana: 1,
+    },
+}))
+```
+
+Warrior's Blades carries a target-dependent reduction on its equip ability:
+`Equip {3}` costs `{1}` less for each `+1/+1` counter on the targeted
+creature (`{1}` targeting a creature with two `+1/+1` counters; `{0}` with
+three or more).
+
+```rust
+ActivatedAbilityDefinition {
+    cost_modifications: vec![CostModification {
+        subject: CostSubject::This,
+        who: Actor::You,
+        target: Some(CostTarget::Matching {
+            predicate: CardPredicate::creature(),
+            per_counter: Some(CounterKind::PlusOnePlusOne),
+        }),
+        condition: None,
+        change: CostChange::Reduce {
+            amount: ManaAmount::Generic(EffectValue::Fixed(1)),
+            minimum_mana: 0,
+        },
+    }],
+    ..ActivatedAbilityDefinition::equip(ManaCost::parse("{3}"))
+}
+```
+
+- **Subjects and zones.** `CostSubject::This` names the object carrying the
+  modifier: on a static it functions in casting zones (CR 113.6f, "this spell
+  costs less", with `StaticAbility::costs_less(amount)` as the shorthand for
+  unconditional generic reductions); on
+  `ActivatedAbilityDefinition::cost_modifications` it modifies that ability
+  itself, using `EffectValue` for per-permanent counts (`Objects`) or source
+  power (`Property`). `CostSubject::Spells { predicate, origin }` and
+  `CostSubject::Activated { source, equip }` function on the battlefield,
+  binding the static's controller as `Actor::You`. `CastOrigin::OutsideHand`
+  restricts a spell modifier to casts from zones other than hand (Bilbo,
+  Thief in the Night); `equip: true` restricts an activated modifier to equip
+  abilities.
+- **Changes.** `CostChange::Increase` and `CostChange::Reduce` take a
+  `ManaAmount`: `Generic(EffectValue)` adjusts generic mana (negative values
+  clamp to 0), while `Mana(ManaCost)` adjusts colored and generic pips, with
+  excess colored reduction spilling over to generic mana (CR 118.7c).
+  `minimum_mana` caps only what that single reduction removes, never raising
+  an already cheaper cost. `CostChange::Alternative(ManaCost)` offers the
+  payer a replacement cost on matching equip abilities (CR 118.9): Kíli the
+  Resourceful pairs `Alternative(ManaCost::default())` with a condition on
+  `TurnCount::EquipActivations` for a `{0}` first equip.
+  `CostChange::Loyalty(i32)` adjusts loyalty-ability costs (CR 606.5, Carth
+  the Lion).
+- **Targets.** Setting `target` makes the modifier target-dependent:
+  `CostTarget::This` matches abilities targeting the static's own permanent
+  (Dwarven Mauler's `{2}` equip discount); `CostTarget::Matching { predicate,
+  per_counter }` matches a chosen target of the spell or ability, scaling by
+  that counter kind when present. Before targets are announced, cost previews
+  report that a choice is required and castability checks affordability
+  against legal targets; once targets lock, the reduction applies to the
+  chosen target.
+- **Pricing order (CR 601.2f / 602.2b).** Castability, target filtering,
+  payment preview, characteristic finalization and payment all read one fold:
+  every applicable `Increase` first, then reductions — the object's own
+  (`CostSubject::This`, including `ActivationRestrictions::power_up`), then
+  battlefield reductions (each clamped by its `minimum_mana`), then
+  target-dependent reductions once targets are chosen. With Thalia, Guardian
+  of Thraben (`{1}` tax) and Geist of Saint Thalia (`{1}` generic reduction)
+  on a `{R}` noncreature spell, `{R}` rises to `{1}{R}` and drops back to
+  `{R}`; with Thalia and Aang, Master of Elements (`{W}{U}{B}{R}{G}`
+  reduction), `{R}` rises to `{1}{R}` and drops to `{0}` as the unused colors
+  spill over to `{1}`.
+- **Boundaries and validation.** Rules outside CR 601.2f / 602.2b / 606.5
+  stay outside `CostModification`: mana-spending permissions
+  (`StaticAbility::SpendAnyManaToCast` and `PlayTerms.spending`, CR 601.2h),
+  attack taxes (`StaticAbility::AttackTax`, CR 508.1d), granted payment
+  keywords (`StaticAbility::SpellsHave`), and the once-per-object
+  `ActivationRestrictions::power_up` keyword. The catalog definition test
+  rejects any `CostModification` combination the pricing fold does not
+  evaluate (such as activation increases, target-dependent spell taxes, or
+  non-equip alternatives).
 
 ### Maximum hand size
 

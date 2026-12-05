@@ -186,7 +186,8 @@ Headless choices; also in `.lf/scratch/questions.md` under MTG-757.
   `authored-match-parity-w17-v2`, `semantic_conformance_tests.rs`;
   content digest only, `MATCH_STATE_HASH_VERSION` stays 42). Public API
   unchanged (`scripts/public_api.py check`).
-- **Docs:** `docs/engine.md`, `managym/cards/AGENTS.md`.
+- **Docs (drafted in place):** `docs/engine.md` (`#cost-modifications` and the
+  `EffectValue` reference), `managym/cards/AGENTS.md`.
 
 ## Absent and error states
 
@@ -288,7 +289,9 @@ alternative offers; `origin/main` is one unrelated commit ahead now).
 - Re-record active conformance receipts (content digest only; command
   counts, offers, outcomes and state digests unchanged); check Academy
   fixtures.
-- Update `docs/engine.md` and `managym/cards/AGENTS.md`.
+- Verify `docs/engine.md` and `managym/cards/AGENTS.md` match the final
+  implementation (including `StaticAbility::costs_less` constructor and any
+  adjusted names).
 - `cargo fmt --all -- --check`, clippy `-D warnings`,
   `uv run --no-sync python scripts/verify_plan.py run`.
 

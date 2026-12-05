@@ -217,6 +217,25 @@ use `Modification::MaxHandSize(MaxHandSize::{Set, Adjust, Unlimited})`, authored
 on permanents via `StaticAbility::ControllerHas` and on effects via continuous
 player records rather than separate static or modification variants.
 
+Cost modifications share `CostModification`
+(`managym/state/src/cost_modification.rs`): statics use
+`StaticAbility::CostModification(Arc<CostModification>)` (with
+`StaticAbility::costs_less(amount)` as shorthand for an unconditional self
+generic reduction), and an activated ability's own "this ability costs less"
+modifiers live in `ActivatedAbilityDefinition::cost_modifications` with
+`CostSubject::This`. Compose `CostSubject` (`This`, `Spells { predicate,
+origin }`, `Activated { source, equip }`), `who`, optional `CostTarget`
+(`This` or `Matching { predicate, per_counter }`), optional `Condition`, and
+`CostChange` (`Increase`, `Reduce { amount, minimum_mana }`, `Alternative`,
+`Loyalty`) rather than adding static variants or ability rider fields. Gate
+first-equip alternatives with `TurnCount::EquipActivations` in `condition`.
+Keep CR 601.2h mana spending (`StaticAbility::SpendAnyManaToCast`,
+`PlayTerms.spending`), CR 508.1d attack taxes (`StaticAbility::AttackTax`),
+granted payment keywords (`StaticAbility::SpellsHave`) and
+`ActivationRestrictions::power_up` outside `CostModification`. The catalog
+`definitions` test rejects subject/target/change combinations the CR 601.2f
+pricing fold does not evaluate.
+
 Fixed mana abilities on a card are additive: multiple fixed productions
 produce all listed colors together. A land that produces one chosen color uses
 one activated modal mana ability, not multiple fixed mana abilities. Verify each
