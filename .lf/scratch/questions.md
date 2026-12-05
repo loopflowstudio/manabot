@@ -1563,6 +1563,7 @@ The final focused Python run passed all 13 checks.
 - Refreshed `.lf/scratch/tour.yaml`, compiled `.lf/scratch/ship-review.html`,
   and advanced to delivery; questions 1–4 remain open on the page for
   confirmation or reversal before merge.
+
 ## MTG-652 kickoff assumptions (made for review)
 
 - **Engine rules producers vs. card-language `Effect` variants**: Expose the

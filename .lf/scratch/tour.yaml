@@ -1,4 +1,4 @@
-at: 922b7cfa49e6fe14db5be72bda54a6cc67bd3ed0
+at: 29c0e4ebf25e2b602347054faf7776c78ae03484
 first:
   - path: docs/engine.md
     why: Which block triggers fire for each route
@@ -15,11 +15,15 @@ first:
   - path: managym/src/flow/triggers.rs
     why: Bind each matching combatant and its controller
   - path: managym/src/agent/observation.rs
-    why: Project the live attacker for each blocker
+    why: Show the live attacker for each blocker
   - path: managym/src/state/hash.rs
     why: Hash orphaned blockers when present
   - path: managym/tests/rules/cr_509_blockers.rs
     why: Verify trigger counts, bindings, reassignment and damage
   - path: managym/src/scene/tests.rs
     why: Check combat links after an attacker leaves
-hide: []
+  - path: .lf/scratch/qa.page.html
+    why: Printed-card outcomes and seeded observation comparisons
+hide:
+  - path: .lf/scratch/qa.html
+    why: Compiled copy of the QA page

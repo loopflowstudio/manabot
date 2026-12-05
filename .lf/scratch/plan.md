@@ -88,6 +88,18 @@ Release verification passed on `0085664a28fd0b41dac6fcc0b685601eb9f2ce7c`. Keep 
 
 ## Verification
 
+The publication sync brought in main at `60c5947856`. All 29 selected
+rules and semantic conformance checks passed on the synced engine,
+including the 14 frozen replay traces and their inventory. Five engine
+unit tests also passed, covering simultaneous entry, Scene, decision
+memory, public blocker bindings, and state edits during declaration.
+With the rebuilt CPython 3.13 extension, both Academy combat projection
+tests and the object-bound Command cold restore passed. The public API
+snapshot and formatting checks passed. Engine Budget remains with PR CI.
+
+The earlier printed-card QA and the 1,000-game observation comparison
+used `7bd946a171` as their base.
+
 The compression pass from `2ce6c9bfc1` passed all 33 focused nextest checks
 in 28.414 s after the build. These cover all CR 509 blocker cases, simultaneous
 entries, public blocker bindings, Scene, decision memory, the replay inventory
