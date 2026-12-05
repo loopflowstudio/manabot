@@ -3373,3 +3373,163 @@ fn elixir_enters_tapped_shuffles_nonlands_and_gains_life_for_cards_moved_to_libr
     assert_ne!(library(&s, 0), order, "the library is shuffled");
     assert_eq!(s.life(0), life);
 }
+
+fn qutrub_trigger(s: &mut Scenario) {
+    s.force_card_in_hand(0, "Qutrub Forayer");
+    cast(s, "Qutrub Forayer");
+    spend_colorless(s);
+    resolve_top(s);
+}
+
+fn mode_offered(s: &Scenario, wanted: usize) -> bool {
+    s.action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::ChooseMode { mode, .. } if *mode == wanted))
+}
+
+/// XMage `HoodedAssassinTest` and `QutrubForayer`
+/// (`FILTER_CREATURE_DAMAGED_THIS_TURN`): with no creature dealt damage this
+/// turn the destroy mode has no legal target and is never offered; once a
+/// creature was dealt damage it is the only target, even after the damage
+/// stays marked below lethal. The exile mode takes up to two cards from one
+/// graveyard (CR 115.3: the second target must share the first's graveyard).
+#[test]
+fn qutrub_forayer_targets_damaged_creature_or_single_graveyard_cards() {
+    use crate::support::{inspect::offered_targets, play::bolt};
+
+    // No damaged creature: only the exile mode remains.
+    let mut s = five_color_setup(&["Qutrub Forayer", "Gray Ogre", "Serra Angel"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Serra Angel");
+    qutrub_trigger(&mut s);
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        assert!(
+            !mode_offered(&s, 0),
+            "no creature was dealt damage this turn"
+        );
+    }
+
+    // A creature dealt noncombat damage this turn is the destroy mode's
+    // only target.
+    let mut s = five_color_setup(&[
+        "Qutrub Forayer",
+        "Gray Ogre",
+        "Serra Angel",
+        "Lightning Bolt",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+    s.set_player_mana_pool(0, "R");
+    bolt(&mut s, angel);
+    s.set_player_mana_pool(0, "20B");
+    assert!(permanent(&s, angel).damage_history.taken_this_turn());
+    qutrub_trigger(&mut s);
+    assert!(mode_offered(&s, 0));
+    choose_mode(&mut s, 0);
+    let targets = offered_targets(&s);
+    assert!(targets.contains(&Target::Permanent(angel)));
+    assert!(!targets.contains(&Target::Permanent(ogre)), "undamaged");
+    assert!(s.choose_target(Target::Permanent(angel)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[angel].is_none(), "destroyed");
+    assert!(s.game().state.permanents[ogre].is_some());
+
+    // Exile mode: two cards from one graveyard, never one from each.
+    let mut s = five_color_setup(&["Qutrub Forayer", "Gray Ogre", "Serra Angel"]);
+    let mine = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let mine_too = plant_in_graveyard(&mut s, 0, "Serra Angel");
+    let theirs = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    qutrub_trigger(&mut s);
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        choose_mode(&mut s, 1);
+    }
+    assert!(s.choose_target(Target::GraveyardCard(mine)));
+    let targets = offered_targets(&s);
+    assert!(targets.contains(&Target::GraveyardCard(mine_too)));
+    assert!(
+        !targets.contains(&Target::GraveyardCard(theirs)),
+        "targets share a single graveyard"
+    );
+    assert!(s.choose_target(Target::GraveyardCard(mine_too)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, mine_too), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Graveyard));
+}
+
+fn judgment_board() -> (Scenario, PermanentId, [PermanentId; 3]) {
+    use managym::state::{effect::Modification, game_object::AttachmentTarget};
+    let mut s = five_color_setup(&[
+        "Light of Judgment",
+        "Craw Wurm",
+        "Fireshrieker",
+        "Leyline Axe",
+        "Pacifism",
+    ]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let host = card_of(&s, wurm);
+    let attached = ["Fireshrieker", "Leyline Axe", "Pacifism"].map(|name| {
+        let id = s.force_permanent_on_battlefield(1, name);
+        s.game_mut().state.permanents[id]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(host));
+        id
+    });
+    // An untargeted choice ignores hexproof on the Equipment.
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        attached[0],
+        Modification::AddKeywords(managym::state::card::Keywords::of(&[Keyword::Hexproof])),
+    );
+    s.force_card_in_hand(0, "Light of Judgment");
+    cast(&mut s, "Light of Judgment");
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    spend_colorless(&mut s);
+    (s, wurm, attached)
+}
+
+/// XMage `LightOfJudgment` (untargeted `TargetPermanent(0, 1, ...)` over the
+/// creature's attachments) and Forge `ChooseCard | MinAmount$ 0 |
+/// Choices$ Equipment.AttachedTo Targeted`: 6 damage, then up to one
+/// Equipment still attached to that creature (state-based actions have not
+/// yet run, CR 704.3), never an Aura; declining destroys nothing, and an
+/// illegal target fizzles the whole spell (CR 608.2b).
+#[test]
+fn light_of_judgment_damages_creature_and_optionally_destroys_attached_equipment() {
+    use crate::support::play::select_card;
+
+    let (mut s, wurm, [shrieker, axe, pacifism]) = judgment_board();
+    let [shrieker_card, axe_card, pacifism_card] =
+        [shrieker, axe, pacifism].map(|id| card_of(&s, id));
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 2, "two Equipment, not the Aura");
+    assert!(offered.contains(&shrieker_card) && offered.contains(&axe_card));
+    assert!(!offered.contains(&pacifism_card));
+    select_card(&mut s, shrieker_card);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, shrieker_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, axe_card), Some(ZoneType::Battlefield));
+    assert!(s.game().state.permanents[wurm].is_none(), "6 damage kills");
+
+    // Decline.
+    let (mut s, _, [shrieker, axe, _]) = judgment_board();
+    let cards = [shrieker, axe].map(|id| card_of(&s, id));
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    command(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    for card in cards {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    }
+
+    // The target leaves before resolution: nothing happens.
+    let (mut s, wurm, [shrieker, ..]) = judgment_board();
+    let shrieker_card = card_of(&s, shrieker);
+    let wurm_card = card_of(&s, wurm);
+    move_card(&mut s, wurm_card, ZoneType::Hand);
+    resolve_top(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    assert_eq!(zone_of(&s, shrieker_card), Some(ZoneType::Battlefield));
+}

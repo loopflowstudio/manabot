@@ -1,5 +1,7 @@
 //! Final Fantasy.
-use managym_state::ability::{Aggregate, CompareOp, ObjectProperty, PlayerQuantity};
+use managym_state::ability::{
+    Aggregate, CompareOp, Modes, ObjectProperty, PlayerQuantity, TargetsTogether,
+};
 use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::payment::How;
 use managym_state::{
@@ -84,6 +86,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         garnet_princess_of_alexandria(),
         stiltzkin_moogle_merchant(),
         elixir(),
+        qutrub_forayer(),
+        light_of_judgment(),
     ]
 }
 
@@ -2021,6 +2025,74 @@ fn elixir() -> CardDefinition {
                 ],
                 ..Default::default()
             }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn qutrub_forayer() -> CardDefinition {
+    let text_box = "When this creature enters, choose one —\n• Destroy target creature that was dealt damage this turn.\n• Exile up to two target cards from a single graveyard.";
+    let damaged = TargetSpec::permanent(CardPredicate {
+        dealt_damage_this_turn: true,
+        ..CardPredicate::creature()
+    });
+    let grave_card = TargetSpec::graveyard_card(CardPredicate::default());
+    CardDefinition {
+        key: "fin.qutrub_forayer",
+        scryfall_id: "7475ecf6-23f5-45af-9ef0-ac7923bbc9cb",
+        printed: PrintedCharacteristics {
+            name: "Qutrub Forayer".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Zombie".into(), "Horror".into()],
+            power: Some(3),
+            toughness: Some(2),
+            abilities: vec![Ability::enters(vec![Effect::TriggerModes(Modes {
+                modes: vec![
+                    vec![Effect::destroy(ObjectSelector::Target(damaged))],
+                    vec![Effect::TargetClause {
+                        requirement: TargetRequirement {
+                            together: Some(TargetsTogether::SameGraveyard),
+                            ..TargetRequirement::up_to(2, grave_card.clone())
+                        },
+                        effects: vec![Effect::exile(ObjectSelector::Targets(grave_card))],
+                    }],
+                ],
+                min: 1,
+                up_to: Some(1.into()),
+                unchosen: false,
+            })])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn light_of_judgment() -> CardDefinition {
+    let text_box = "Light of Judgment deals 6 damage to target creature. Destroy up to one Equipment attached to that creature.";
+    let creature = ObjectSelector::Target(TargetSpec::creature());
+    CardDefinition {
+        key: "fin.light_of_judgment",
+        scryfall_id: "98bb716d-ca66-445f-9cb3-0fc656c8ebff",
+        printed: PrintedCharacteristics {
+            name: "Light of Judgment".into(),
+            mana_cost: Some(ManaCost::parse("{4}{R}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![
+                Effect::deal_damage(6, creature.clone()),
+                Effect::select_cards(
+                    ObjectSelector::AttachedTo(Box::new(creature)),
+                    CardPredicate::subtype("Equipment"),
+                    0,
+                    1.into(),
+                    vec![Effect::destroy(ObjectSelector::Selected)],
+                    vec![],
+                ),
+            ],
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             text_box: text_box.into(),
             ..Default::default()
         },

@@ -26959,5 +26959,29 @@
     "power": null,
     "toughness": null,
     "type_line": "Artifact"
+  },
+  "Qutrub Forayer": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}",
+    "name": "Qutrub Forayer",
+    "oracle_text": "When this creature enters, choose one —\n• Destroy target creature that was dealt damage this turn.\n• Exile up to two target cards from a single graveyard.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Zombie Horror"
+  },
+  "Light of Judgment": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{R}",
+    "name": "Light of Judgment",
+    "oracle_text": "Light of Judgment deals 6 damage to target creature. Destroy up to one Equipment attached to that creature.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
   }
 }

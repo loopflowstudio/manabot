@@ -4672,6 +4672,13 @@ impl Game {
                 .linked_ability_source(frame)
                 .map_or_else(Vec::new, |source| self.state.exiled_with(source).collect()),
             ObjectSelector::Attached => permanent(self.frame_attached(frame)),
+            ObjectSelector::AttachedTo(of) => self
+                .select(of, frame)
+                .into_iter()
+                .filter_map(|host| self.state.permanent_of(host))
+                .flat_map(|host| self.attachments(host))
+                .filter_map(|id| self.permanent_object(id))
+                .collect(),
             ObjectSelector::Amassed => frame
                 .amassed
                 .filter(|object| self.lookup_current_permanent(*object).is_ok())

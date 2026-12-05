@@ -1151,6 +1151,7 @@ fn observed_predicate_atoms(
         max_toughness,
         toughness_greater_than_power,
         attacked_this_turn,
+        dealt_damage_this_turn,
         equipped,
         card_type: _,
         card_types_any: _,
@@ -1187,6 +1188,7 @@ fn observed_predicate_atoms(
             && !token
             && !attacking
             && !attacked_this_turn
+            && !dealt_damage_this_turn
             && !tapped
             && !entered_this_turn
             && !from_battlefield_this_turn
@@ -1219,6 +1221,7 @@ fn observed_predicate_atoms(
         || (*tapped && !p.tapped)
         || (*attacking && !p.attacking)
         || (*attacked_this_turn && !p.attacked_this_turn)
+        || (*dealt_damage_this_turn && !p.dealt_damage_this_turn)
         || (*in_combat && !p.attacking && p.blocking.is_none())
         || (*keyword == Some(Keyword::Flying) && !p.keywords.has(Keyword::Flying))
         || (*token && !p.is_token)

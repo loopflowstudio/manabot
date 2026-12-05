@@ -2130,6 +2130,10 @@ pub enum ObjectSelector {
     LibraryExceptBottom,
     /// The object the source Aura or Equipment is attached to.
     Attached,
+    /// Every permanent attached to an object `of` names, in battlefield
+    /// order ("an Equipment attached to that creature", CR 301.5). Phased-out
+    /// attachments are treated as though they do not exist (CR 702.26b).
+    AttachedTo(Box<ObjectSelector>),
     /// The token this resolution created last ("that token").
     CreatedThisWay,
     /// The Army the scope's latest `Effect::Amass` chose ("the amassed
@@ -2378,7 +2382,7 @@ impl ObjectSelector {
         match self {
             Self::Target(spec) | Self::Targets(spec) | Self::TargetAndSameName(spec) => Some(spec),
             Self::TargetPlayersZone { spec, .. } => Some(spec),
-            Self::Matching { of, .. } => of.target_spec(),
+            Self::Matching { of, .. } | Self::AttachedTo(of) => of.target_spec(),
             Self::Each {
                 of: Scope::TargetPlayerControls,
                 ..
@@ -3902,6 +3906,7 @@ impl ObjectSelector {
             Self::Triggering => Needs::TRIGGERING,
             Self::Zone(_) => Needs::default(),
             Self::Matching { of, predicate } => of.needs().union(Needs::predicate(predicate)),
+            Self::AttachedTo(of) => of.needs(),
             Self::ZoneMatching {
                 except, predicate, ..
             } => {
@@ -3969,7 +3974,7 @@ impl ObjectSelector {
             Self::Remembered => read == ContextRead::Remembered,
             Self::Selected => read == ContextRead::Selected,
             Self::Paid(_) => read == ContextRead::PaidCost,
-            Self::Matching { of, .. } => of.reads(read),
+            Self::Matching { of, .. } | Self::AttachedTo(of) => of.reads(read),
             Self::LibraryTop(count) => count.reads(read),
             Self::Each {
                 except,

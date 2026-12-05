@@ -1144,6 +1144,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         max_toughness,
         toughness_greater_than_power,
         attacked_this_turn,
+        dealt_damage_this_turn,
         equipped,
         min_mana_value,
         max_mana_value,
@@ -1251,6 +1252,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *attacked_this_turn {
         terms.push("that attacked this turn".into());
+    }
+    if *dealt_damage_this_turn {
+        terms.push("that was dealt damage this turn".into());
     }
     if let Some(n) = min_toughness {
         terms.push(format!("with toughness {n} or greater"));
@@ -1601,6 +1605,10 @@ fn describe_selector(
         ),
         ObjectSelector::Triggering => format!("that {}", triggering.noun),
         ObjectSelector::Attached => "the permanent this is attached to".into(),
+        ObjectSelector::AttachedTo(of) => format!(
+            "the permanents attached to {}",
+            describe_selector(triggering, of, false)
+        ),
         ObjectSelector::CreatedThisWay => "that token".into(),
         ObjectSelector::Amassed => "the amassed Army".into(),
         ObjectSelector::LibraryExceptBottom => "all but the bottom card of your library".into(),

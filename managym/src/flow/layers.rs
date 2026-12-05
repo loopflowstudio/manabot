@@ -843,7 +843,7 @@ impl ReadSet {
         self.fields |= fields;
         self.state.tapped |= p.tapped;
         self.state.counters |= p.no_counters || p.with_counter.is_some();
-        self.state.history |= p.entered_this_turn;
+        self.state.history |= p.entered_this_turn || p.dealt_damage_this_turn;
         self.state.graveyard.any |= matches!(
             p.source_relation,
             Some(
@@ -902,6 +902,10 @@ impl ReadSet {
             }
             ObjectSelector::ExiledWithSource => {
                 self.zone(ZoneType::Exile);
+                false
+            }
+            ObjectSelector::AttachedTo(of) => {
+                self.selector(of);
                 false
             }
             ObjectSelector::LibraryTop(amount) => {
@@ -4163,6 +4167,7 @@ fn permanent_predicate_view<'a>(
         token: object.kind() == ObjectKind::Token,
         attacking: permanent.attacking,
         tapped: permanent.tapped,
+        dealt_damage_this_turn: permanent.damage_history.taken_this_turn(),
         derived,
         counters: &permanent.counters,
     }
@@ -4187,6 +4192,7 @@ struct CharacteristicView<'a> {
     token: bool,
     attacking: bool,
     tapped: bool,
+    dealt_damage_this_turn: bool,
     derived: DerivedStatus<'a>,
     counters: &'a Counters,
 }
@@ -4287,6 +4293,7 @@ pub(super) fn matches_departure(
         token: facts.token,
         attacking: facts.attacking,
         tapped: facts.tapped,
+        dealt_damage_this_turn: lki.dealt_damage_this_turn,
         derived: DerivedStatus::Departed { facts, turn },
         counters: &lki.counters,
     }
@@ -4317,6 +4324,7 @@ impl CharacteristicView<'_> {
                     || matches!(self.derived, DerivedStatus::Live { game, object, .. }
                     if game.state.turn.attack_count(object) > 0))
                 && (!p.tapped || self.tapped)
+                && (!p.dealt_damage_this_turn || self.dealt_damage_this_turn)
                 && (!p.entered_this_turn || self.derived.entered_this_turn())
                 && (!p.token || self.token)
                 && p.supertype.as_ref().is_none_or(|s| {
