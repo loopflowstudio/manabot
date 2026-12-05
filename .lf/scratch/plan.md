@@ -234,21 +234,11 @@ Ordered **riskiest primitive first**, sized for ~30–50 minutes of implementati
 - Once-each-turn/once-per-object activation usage is still keyed by effective ability index (`Permanent::activated_this_turn`), so a graveyard reorder can shift an inherited limited ability's index. Pre-existing for every grant; no HOB card needs it. Recorded in questions.md.
 - Link pruning runs only at stabilization, so a set lost and regained inside one resolution keeps its link; this needs two effects within one resolution.
 
-### Slice 2 — Unify CR 611.2e entry continuous modifications (`M10`: 2 cards)
+### Slice 2 — done in `9fc4406373` (`M10`, Supper for Spiders; Tom, Bert, and William)
 
-- **Cards (2):** `Supper for Spiders`, `Tom, Bert, and William`.
-- **Engine & state changes:**
-  - Replace `Effect::Move.add_type: Option<CardType>` with `entry_modifications: Vec<Modification<EffectValue>>` and migrate `bng.rs:125`.
-  - Replace `EntryTypeGrant` / `ZoneEntry.type_grant` with `Option<Arc<EntryModifications>>` across `proposed_event.rs`, `layers.rs` (`EnteringPermanent`), `zones.rs`, `resolution.rs`, and `interchangeable.rs`.
-  - Install resolved `entry_modifications` with the entrant's timestamp before entry observers/replacements/ETB triggers run; check layered `is_land()` for `land_entered`.
-  - Update `observability.rs`, `ability_description.rs`, and `cards/tokens.rs`.
-- **Obsolete symbols deleted:** `Effect::Move.add_type`, `EntryTypeGrant`, `ZoneEntry.type_grant`.
-- **Surfaces touched:** Native state/engine, learning tokens, LLM text, `observability.rs`.
-- **Cache ownership & scaling:** `ZoneEntry.entry_modifications` is `Option<Arc<...>>` (`None` on ordinary moves; zero allocation unless populated).
-- **Verification:**
-  - Card test roots: `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test hob --test a_c --test catalog --test observability`
-  - Engine filters: `CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib layers::` and `resolution_tests::`
-- **Key interactions:** `Supper for Spiders` with creatures milled vs died this turn, artifact-ETB vs creature-ETB triggers, Legendary retention, and Food activation; `Tom, Bert, and William` sacrificing a buffed creature for LKI power draw, returning as noncreature Legendary Artifact, and not re-returning if destroyed as an artifact.
+`Effect::Move.entry_modifications: Vec<Modification<EffectValue>>` replaces `add_type`; resolution lowers it to `ZoneEntry.entry_modifications: Option<Arc<EntryModifications>>` (`EntryTypeGrant` / `type_grant` deleted). `EnteringPermanent` adds one layer node per record; `zones.rs` installs indefinite records at the entrant's timestamp before observers; `EntryModifications::is_land` folds Add/SetTypes for `land_entered` and `LandEnteredThisTurn`. bng manifestation migrated to `AddTypes`; token rename `add_type → entry_modifications`. Directed test `hob::supper_for_spiders_and_tom_bert_william_enter_as_noncreature_artifacts`. Checks: `cargo test -p managym-cards --test hob --test a_c --test catalog --test observability` and engine lib `layers:: resolution_tests:: token_renames` pass. Findings:
+- Tom's own dies trigger goes on the stack above a Supper cast in response, so Tom returns first as a noncreature artifact under its owner; the test covers that order and uses Thranduil for Supper's legendary retention.
+- `verify_plan.py`, pinned-pilot drift (token rename) and Engine Budget remain deferred to the final slice / CI.
 
 ### Slice 3 — Gift, life-MV play cost & conditional counter-exile (`M2`, `M3`, `M4`: 3 cards)
 
