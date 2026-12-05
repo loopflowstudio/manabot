@@ -1401,20 +1401,22 @@ def test_fra_vow_curriculum_chains_stages_and_evaluates_all_four_sets(
     initial = fra_vow_curriculum.training_jobs(state=empty)
     assert [job.name for job in initial] == ["fra-vow", "curriculum-s1-fdn"]
 
-    def finished_stage(name: str, updates: int) -> TrainingRunSummary:
+    def finished_stage(
+        name: str, updates: int, *, seed: int = 40902
+    ) -> TrainingRunSummary:
         base = _finished_run(
             tmp_path,
             range(0, updates + 1, 100),
-            name=f"{name}@40902",
+            name=f"{name}@{seed}",
             job=name,
-            seed=40902,
+            seed=seed,
         )
         milestone = OutMember(
-            run=f"fra_vow_curriculum/{name}@40902",
+            run=f"fra_vow_curriculum/{name}@{seed}",
             key=f"out/policies/{updates:08d}-learner.safetensors",
             sha256="a" * 64,
             size_bytes=1234,
-            uri=f"r2://manabot/jobs/fra_vow_curriculum/{name}@40902/out/policies/{updates:08d}-learner.safetensors",
+            uri=f"r2://manabot/jobs/fra_vow_curriculum/{name}@{seed}/out/policies/{updates:08d}-learner.safetensors",
         )
         return replace(base, stored=SimpleNamespace(out=(milestone,)))  # type: ignore[arg-type]
 
@@ -1429,8 +1431,19 @@ def test_fra_vow_curriculum_chains_stages_and_evaluates_all_four_sets(
     ]
     assert any(inp.name == "start" for inp in after_s1[2].inputs)
 
+    dead_u0 = replace(
+        _finished_run(
+            tmp_path,
+            (0,),
+            name="fra-vow@40902",
+            job="fra-vow",
+            seed=40902,
+        ),
+        state="failed",
+    )
     all_runs = (
-        finished_stage("fra-vow", 400),
+        dead_u0,
+        finished_stage("fra-vow", 400, seed=40903),
         s1,
         finished_stage("curriculum-s2-vow", 100),
         finished_stage("curriculum-s3-fra", 100),
@@ -1455,4 +1468,7 @@ def test_fra_vow_curriculum_chains_stages_and_evaluates_all_four_sets(
         assert f"fvc-{pop}-heur-32-curriculum-s4-tla" in names
         assert f"fvc-{pop}-heur-extra-128-curriculum-s4-tla" in names
         assert f"fvc-{pop}-h2h-32-u400" in names
+    fra_vow_eval = next(job for job in evals if job.name == "fvc-fra-heur-32-fra-vow")
+    assert dead_u0.checkpoints[0] not in fra_vow_eval.checkpoints
+    assert len(fra_vow_eval.checkpoints) == 5
     assert all(job.play_batch is fra_vow_curriculum.play_batch for job in evals)

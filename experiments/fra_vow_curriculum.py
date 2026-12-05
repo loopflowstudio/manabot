@@ -137,6 +137,7 @@ class Arm:
     label: str
     populations: tuple[Population, ...]
     updates: int
+    seed: int = SEED
     stage_offset: int = 0
     parent: ArmName | None = None
     max_hours: float = 8.0
@@ -150,6 +151,7 @@ ARMS: tuple[Arm, ...] = (
         label="FRA + VOW 50/50 (u0-400)",
         populations=("fra", "vow"),
         updates=TOTAL_UPDATES,
+        seed=40903,
         stage_offset=0,
         parent=None,
         max_hours=24.0,
@@ -385,7 +387,7 @@ def _training_job(
             Variable(name=variable, value=str(config.threads))
             for variable in ("OMP_NUM_THREADS", "MKL_NUM_THREADS")
         ),
-        seeds=(SEED,),
+        seeds=(arm.seed,),
         repo=str(ROOT),
         revision=revision,
         setup=machine_setup(" --extra artifacts"),
@@ -540,7 +542,16 @@ def _h2h_seating_names(population: Population, deals: range) -> tuple[str, ...]:
 
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     runs_by_arm: dict[ArmName, list[TrainingRunSummary]] = {
-        arm.name: [run for run in state.runs if run.launch == arm.name] for arm in ARMS
+        arm.name: [
+            run
+            for run in state.runs
+            if run.launch == arm.name
+            and (
+                run.state != "failed"
+                or any(c.at.get("updates", 0) > 0 for c in run.checkpoints)
+            )
+        ]
+        for arm in ARMS
     }
     base_jobs: list[EvalJob] = []
     extra_jobs: list[EvalJob] = []
