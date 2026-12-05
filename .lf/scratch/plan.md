@@ -191,7 +191,7 @@ class JaggedPrograms[A](NamedTuple):
 
 ## Exclusions
 
-- No changes to v11 `ActorCritic`, `decision_memory.py` transformer, `separate-gru`, `torch.compile`, or Rust `managym` engine code.
+- No changes to v11 `ActorCritic`, `decision_memory.py` transformer, `separate-gru`, or `torch.compile`. Rust changes cover the Scene cast projection.
 - No bespoke per-Task Etude on-demand template (uses existing shared `rp-pro6000-s8`).
 - No Scene-vs-v11 recipe promotion in this Task (only Scene's own `encoder` / `card_frames` defaults if clearly warranted).
 
@@ -274,13 +274,13 @@ Then run the corrected cohort to u300 and do Pass 4 scoring.
   234 tests in 15.282 seconds. The guided replays matched both retained
   frames and errors in 0.37 and 0.41 seconds of replay time.
 
-### Pass 5 (next): Corrected cohort — targets 1–4 above
-- Sync `origin/main`, fix the cast projection, qualify depth-8 regrouped parity on Blackwell, get a group-placement quote, launch the fresh cohort. Teaches whether the grid can finish inside the cap; the quote is the go/no-go.
+**Pass 5 complete** in `4a110290c2`. The cast repair and depth-8 Blackwell gate passed, and launch `f7dfdce6a9a8` placed all eight `cast-pricing` jobs on one Blackwell with 18,000 seconds per worker. The report records the replay limits, smoke receipts, and placement.
 
 ### Pass 6: Local CPU / `mini-r2` scoring, report, ledger, default decision
-- The frozen TLA and FDN schedules need checkpoints at updates 200 and 300.
-  Resume this pass once review and realign restore the training plan. Fetch
-  the pools corpora, play the frozen panels, compute whole-deal intervals and
+- Wait for launch `f7dfdce6a9a8` to deliver updates 200 and 300 for both seeds
+  in all four arms. Verify the final health and settled Etude spend. Use the
+  engine and catalog from `4a110290c2` for the `cast-pricing` checkpoints.
+  Fetch the pools corpora, play the frozen panels, compute whole-deal intervals and
   the frames interaction, and record vocabulary coverage. Apply the default
   rule and update `experiments/ledger.tsv`. If promoted, change `SceneConfig`
   and `ScenePolicy()` together and pin historical jobs and smoke configs.

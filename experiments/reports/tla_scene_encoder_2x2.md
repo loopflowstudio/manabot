@@ -393,6 +393,12 @@ original eight-slot runs reached up to 19.36 warm seconds per update. That
 rate calls for 5,808 seconds of active training at 300 updates, which fits
 the five-hour worker allocation with room for setup and delivery.
 
+The GRU's warm collection medians for environment stepping and encoding,
+observation preparation, and inference and selection were 0.34, 1.34 and
+7.18 seconds. The Transformer's corresponding medians were 0.32, 1.13 and
+6.98 seconds. The smoke ledgers have SHA-256 prefixes `271727bfc130` and
+`6879942a893d` in that order.
+
 The downloaded raw update-10 checkpoints matched their Etude SHA-256 records.
 
 | Job | SHA-256 |
@@ -404,3 +410,26 @@ Etude confirmed deletion of `rp-pro6000-s8-11a1035a1b89` at 07:02 UTC on
 December 5 and estimated USD 0.21 for the rental. The longest quoted corrected
 grid costs USD 14.1225 at USD 2.69/h. This plus the entire USD 2.69 smoke
 quote and USD 2.45 settled prior spend fits the USD 20 study ceiling.
+
+The first corrected grid submission, `61ba1f6a01fe`, expired during its
+five-minute preparation reservation while Etude was freezing the same Git
+revision for eight jobs. It incurred no rental spend. The retry froze the
+common source before reserving placement. The live quote put every job with
+seven peers and no waiting jobs at USD 1.7653125 each.
+
+Launch `f7dfdce6a9a8` admitted both seeds of all four arms from `4a110290c2`
+on `rp-pro6000-s8-2d0e0fe71f86`. The launcher allocated 18,000 seconds per
+worker at 07:17:23 UTC on December 5, with a common 12:17:23 UTC deadline.
+The endpoint, held-out scores, and settled bill are pending.
+
+Local verification started at `4552a25ca8` and included the synced `0.3.2`
+engine. The dev extension rebuilt in 248 seconds. Seven native Scene tests
+and the TLA Iroh oracle passed. The retained-frame replay took 15.10 seconds.
+The CPU collection, update, checkpoint resume and replay checks passed six
+cases in 43.07 seconds. The public API matched, and 52 package-boundary tests
+passed in 85.92 seconds. The Scene model checks passed 58 cases after the
+Smaug fixture was updated to assert the explicit cast price. All three
+cohort and scoring declaration tests passed in 70.16 seconds. The scoped
+diff verifier reached the engine fixtures and was stopped before the broad
+card and rules suites. All 16 selected engine fixture cases passed across
+that run and the directed rerun. CI covers the remaining verifier selection.

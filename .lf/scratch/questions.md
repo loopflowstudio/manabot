@@ -1316,3 +1316,10 @@ original cohort. Require the depth-8 gate in each timing smoke's setup.
 Use Etude 0.5.3 for placement on the shared launcher. Etude 0.5.1 remains
 the locked worker SDK. The direct group quote uses credentials injected from
 `etude/prd` and `manabot/prd` into the launcher command on `mini-heart.local`.
+Freeze one source receipt outside the preparation reservation and reuse it
+for all eight requests at the same resolved revision. The first submission
+expired while repeating Git source preparation and acquired no rental.
+The Iroh card oracle stays in the card suite, with the same scenario through
+both layouts in the Rust Scene suite. Apply the MTG-744 precision candidate
+on this branch using the existing cuDNN TF32 switch and qualify the combined
+revision with the study's four-arm Blackwell fixture.
