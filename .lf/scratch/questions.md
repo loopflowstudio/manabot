@@ -1,13 +1,28 @@
 # MTG-757 decisions and assumptions
 
-Headless kickoff choices, marked for ship-review in `.lf/scratch/plan.md`:
+Realign after the first concept review (`.lf/scratch/concept-review.page.html`,
+`2de33e89cd`). Headless answers to its four questions, each reversible before
+ship and marked for ship-review in `.lf/scratch/plan.md`:
 
-1. **Fold `SpendAnyManaToCast` into `CostChange::SpendMana`, keep `AttackTax` separate.** `SpendAnyManaToCast` is read solely inside `price_spell_cost` on the same `who`/`predicate`/`condition` axes; `AttackTax` is a CR 508.1d combat declaration tax with separate combat-state semantics. Alternative: keep `SpendAnyManaToCast` separate, or fold `AttackTax` into `CostSubject::AttackController`.
-2. **Gate Kíli's first-equip alternative via `TurnCount::EquipActivations` in `Condition`.** `PlayerTurnHistory::equip_abilities_activated` already exists alongside `TurnCount::LoyaltyActivations`, matching Radagast/Momo's `CastThisTurn` pattern and avoiding a redundant `CostLimit` enum. Alternative: add `limit: CostLimit` on `CostModification`.
-3. **Include `CostChange::MinimumTotalMana(u8)` (Trinisphere) now and register it in `runtime_tokens()`.** Completes CR 601.2f's third stage for the Forge/XMage/Phase ordering tests without adding an unrequested catalog card that shifts definition IDs. Alternative: omit until Trinisphere enters the catalog, or add Trinisphere in this PR.
-4. **Keep `ActivatedAbilityDefinition`'s per-ability riders (`cost_reduction_per`, `reduce_by_source_power`, `target_cost_reduction`, `restrictions.power_up`) on `ActivatedAbilityDefinition`, routed through `flow/cost_modification.rs`.** Avoids unnecessary `ActivatedAbilityDefinition` token churn while fixing the floored-vs-unfloored CR 601.2f ordering bug. Alternative: migrate those fields in the same change.
-5. **Retire all 11 replaced `StaticAbility::*` tokens and `SpellCostReduction` with `None` in `token_renames.rs`.** Matches MTG-726 (`StaticAbility::PlayPermission`). Alternative: map `SpellsCostLess` to `Some("StaticAbility::CostModification")`.
-6. **Deterministic caster-optimal reduction ordering (descending `minimum_mana`), no interactive reduction-order decision.** Matches `managym`'s optimal-reduction contract; all current mana reductions are generic or spill-to-generic. Alternative: Phase-style interactive `OrderCostReductions` prompt.
+1. **Q1a — fold the ability riders into the shape** (`cost_reduction_per`,
+   `reduce_by_source_power`, `target_cost_reduction` → `cost_modifications`
+   with `CostSubject::This`; `power_up` stays). Alternative: statics only.
+2. **Q2a — assumed approved:** one token recording retires the ten static
+   variants, `SpellCostReduction`, `TargetCostReduction` and the three rider
+   fields. Needs confirmation at ship-review: it moves the pinned pilot.
+   Alternative: hold all token changes.
+3. **Q3a — keep `CostChange::Alternative`** for Kíli, gated by
+   `TurnCount::EquipActivations`. Alternative: keep `FirstEquipZeroCost`.
+4. **Q4b — keep today's reduction order** (own reductions before Training
+   Grounds, as on `main` and in Forge). Taken because the plan promises every
+   card keeps its exact behavior and the change is hard to undo once games
+   record it. Alternative: caster-optimal floored-first with a cited ruling.
+
+Also from the review: `SpendAnyManaToCast` stays its own variant (CR 601.2h);
+`MinimumTotalMana`, activation increases, spell target taxes and the payment
+re-fold are dropped (no catalog card); `CostTiming` and `ActivationKind` are
+dropped (`Activated { source, equip }`). Kickoff choices 1, 3, 4 and 6 are
+reversed accordingly; 2 and 5 stand.
 
 # MTG-731 decisions and assumptions
 
