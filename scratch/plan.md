@@ -481,6 +481,11 @@ counts, three score digests, simulation totals and zero cap hits, with
 657,567,970,355 → 657,903,757,070 instructions (+0.05%). Raw results are
 under `.cache/mtg711-perf/slice12/`.
 
+All 94 debug mana tests, the layer binding check and the FIN fixture at
+every size passed. On `2e54f40023`, `uv run --no-sync python
+scripts/verify_plan.py run --base 35ad17d1b7` passed in 230.281 seconds
+(3 conformance, 354 rules, 2,596 card, 40 vector and 235 Python tests).
+
 ## Review targets
 
 Concept review 2 (`b634fec473`) met all Slice 8 targets and aligned all five shared mechanisms; Slice 9 fixed the step-start cost (CI `Engine Budget` passed, digests identical). Ship-review 1 (`6808b78c77`) iterated only for three CI regressions, now repaired in Slice 10 (`4f39a9b073`):
