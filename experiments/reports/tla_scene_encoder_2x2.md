@@ -541,3 +541,33 @@ zero vocabulary keys rebound to zero for FDN scoring.
 | `gru-frames@73702` | 300 | 2,776.34 | 0.00 |
 | `tf-base@73702` | 250 | 2,635.23 | 141.11 |
 | `tf-frames@73702` | 250 | 2,743.65 | 32.69 |
+
+## Held-out TLA at update 200
+
+Frames fell short of the predicted 3-point gain against `native-v4` for
+both encoders. The pooled change was −0.20 points for GRU and +0.98 points
+for Transformer. Each interval includes zero and the predicted 3-point gain.
+The Transformer scored about 49% against its frame-matched GRU in both
+layouts at this update. The primary equal-time comparisons use the later
+checkpoints selected above.
+
+The two Etude deliveries `tla-scene-encoder-2x2-early-df1e60650869` and
+`tla-scene-encoder-2x2-early-54219367100f` together cover all 1,024 scheduled
+deals and 4,096 valid Command-replayed legs. The first pass sealed 52 deals
+with one worker. The second pass reused those deals and played the remaining
+972 with four workers in 3,472 seconds. Both deliveries record Torch CPU.
+Score columns give percentages for the first listed policy, with 95%
+whole-deal intervals in brackets. Frames deltas are in percentage points.
+
+| Comparison | Seed 73701 | Seed 73702 | Pooled |
+| --- | ---: | ---: | ---: |
+| Transformer vs GRU, frames off | 47.27 [43.36, 51.56] | 50.78 [46.08, 55.47] | 49.02 [45.90, 52.15] |
+| Transformer vs GRU, frames on | 48.44 [42.97, 53.91] | 50.39 [44.92, 55.48] | 49.41 [45.70, 52.93] |
+| GRU frames on vs off | 51.95 [47.27, 57.03] | 48.83 [44.14, 53.92] | 50.39 [46.88, 54.10] |
+| Transformer frames on vs off | 47.27 [41.80, 51.95] | 47.66 [42.97, 52.74] | 47.46 [43.75, 51.37] |
+| GRU frames off vs `native-v4` | 16.80 [12.50, 21.48] | 18.36 [14.06, 22.66] | 17.58 [13.67, 21.48] |
+| GRU frames on vs `native-v4` | 17.19 [11.72, 22.66] | 17.58 [13.28, 22.27] | 17.38 [12.89, 22.07] |
+| Transformer frames off vs `native-v4` | 19.53 [14.84, 24.22] | 14.84 [10.55, 19.14] | 17.19 [13.48, 21.29] |
+| Transformer frames on vs `native-v4` | 17.19 [13.28, 21.48] | 19.14 [14.45, 24.22] | 18.16 [14.45, 22.07] |
+| GRU frames delta vs `native-v4` | +0.39 [−5.08, 5.86] | −0.78 [−5.08, 3.12] | −0.20 [−3.91, 3.71] |
+| Transformer frames delta vs `native-v4` | −2.34 [−7.03, 2.34] | +4.30 [−0.39, 8.98] | +0.98 [−2.54, 4.49] |
