@@ -3,10 +3,10 @@
 Headless kickoff choices (reversible, recorded for ship-review):
 
 1. **Keep `plan_comparisons` pure (no filesystem/git/DuckDB I/O).**
-   - `trophy_environment(corpus_input().sha256)` takes ~60 ms and hashes tracked source files; keeping it in `comparison_jobs` (after the `if not plan.games: return []` fast path) and `endpoint_results` preserves zero-I/O empty trials and makes `plan_comparisons` pure and directly unit-testable.
+   - `trophy_environment(corpus_input().sha256)` takes ~60 ms and hashes tracked source files. The scheduler resolves it only for a nonempty comparison plan. Endpoint results carry the environment even when every row is missing.
    - Alternative passed over: embedding `Environment` inside `ComparisonPlan`.
 
-2. **A `Comparison` records its whole deal set; only `comparison_jobs` cuts it into tournaments.**
+2. **A `Comparison` records its whole deal set. The scheduler cuts it into tournaments.**
    - An `equal-time` endpoint is one `(candidate, pin, range(ENDPOINT_DEALS))` comparison, used directly by `endpoint_results`. Etude's projection cuts it at `DEALS` into the running base tournament and the `-endpoint` top-up so finished runs extend running tournaments without redefining them (`test_terminal_time_pairs_extend_the_running_tournaments`). The heuristic last save follows the same rule: one comparison on `range(ENDPOINT_DEALS)`, cut by the projection.
    - The preset's final save joins the base heuristic tournament only when it is on the progress grid. On an off-grid final save the plan records just the top-up range, preserving the old schedule without assuming every preset is on-grid. Verified exact job equality for an off-grid fixture.
    - Alternative passed over: recording tournament slices (two entries per endpoint) and merging them back in `endpoint_results`.
@@ -26,3 +26,5 @@ Headless kickoff choices (reversible, recorded for ship-review):
 
 6. **Resolve the heuristic's recorded provenance only when projecting Etude jobs.**
    - The plan originally called for a `Code` opponent, but `trophy_heuristic` calls Etude's source versioning, which hashes files and reads git. Use the literal `"heuristic"` for that single opponent in the pure plan. The scheduler materializes the existing `Code`; endpoints only point to comparisons with frozen checkpoint players.
+
+7. **Use the scheduler's declaration arguments to name tournaments.** Cohorts are registered under their version. Both scheduler and report can use the declared version, preset and training name directly.

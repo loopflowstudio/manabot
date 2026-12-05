@@ -44,7 +44,6 @@ from manabot.eval.tla_trophy_deals import (
 )
 from manabot.experiment.setup import machine_setup
 from manabot.recipes.tla_trophy_cohort import (
-    Cohort,
     ControlCheckpoint,
     ControlRun,
     HeuristicEvaluation,
@@ -189,9 +188,6 @@ class Endpoint:
 
 @dataclass(frozen=True)
 class ComparisonPlan:
-    name: str
-    preset: Preset
-    selected: Cohort
     games: int
     comparisons: tuple[Comparison[Opponent], ...]
     endpoints: tuple[Endpoint, ...]
@@ -240,6 +236,8 @@ def plan_comparisons[C: BaseModel](
     version: str,
 ) -> ComparisonPlan:
     """Plan playable pairs in schedule order and endpoint rows in declared seed order."""
+    from etude.jobs import Checkpoints
+
     selected = cohort(version)
     controls = selected.controls(preset)
     roots = training_roots(state, training)
@@ -268,16 +266,17 @@ def plan_comparisons[C: BaseModel](
     stride = 2 * preset.checkpoint_every
     comparisons: list[Comparison[Opponent]] = []
     timed: list[tuple[int, TimeComparison]] = []
-    saves_at: dict[float, list[CheckpointRecord]] = defaultdict(list)
-    last_at: dict[float, list[tuple[int, CheckpointRecord]]] = defaultdict(list)
+    saves_at: dict[float, list[tuple[int, CheckpointRecord]]] = defaultdict(list)
+    final_saves = []
     for seed, line in candidates:
-        saved = [records[ref.key] for ref in line.checkpoints]
-        latest = {c.at["updates"]: c for c in saved if "updates" in c.at}
-        final = latest.get(preset.updates)
+        saved = Checkpoints(records[ref.key] for ref in line.checkpoints)
+        final = saved.at("updates", preset.updates).last
+        if final is not None:
+            final_saves.append(final)
         for c in saved:
             if (update := c.at.get("updates")) is None:
                 continue
-            saves_at[update].append(c)
+            saves_at[update].append((seed, c))
             if update >= 0 and update % preset.checkpoint_every == 0:
                 comparisons.append(
                     Comparison(
@@ -286,8 +285,6 @@ def plan_comparisons[C: BaseModel](
                 )
             elif c is final:
                 comparisons.append(Comparison("heuristic", c, "heuristic", top_up))
-        for update, c in latest.items():
-            last_at[update].append((seed, c))
         timed.extend(
             (seed, pair)
             for pair in time_comparisons(saved, controls, ended=line.ended)
@@ -312,24 +309,28 @@ def plan_comparisons[C: BaseModel](
         target = equal_update_target(preset, control)
         for pin in control.checkpoints:
             update = pin.updates
-            if update == target:
-                for seed, save in last_at.get(update, ()):
-                    comparison = Comparison(
-                        "equal-updates", save, control.player(update), full
-                    )
-                    comparisons.append(comparison)
-                    endpoints_at["equal-updates", seed, index] = comparison
-            elif update % stride == 0 and (held := saves_at.get(update)):
-                opponent = control.player(update)
-                comparisons.extend(
-                    Comparison("equal-updates", save, opponent, base) for save in held
+            held = saves_at.get(update)
+            if not held:
+                continue
+            endpoint = update == target
+            if not endpoint and update % stride != 0:
+                continue
+            # At the endpoint each seed contributes its last save at this update.
+            selected_saves = dict(held).items() if endpoint else held
+            opponent = control.player(update)
+            for seed, save in selected_saves:
+                comparison = Comparison(
+                    "equal-updates", save, opponent, full if endpoint else base
                 )
+                comparisons.append(comparison)
+                if endpoint:
+                    endpoints_at["equal-updates", seed, index] = comparison
 
     anchor_deals = range(ENDPOINT_DEALS, ENDPOINT_DEALS + DEALS)
     comparisons.extend(
         Comparison("anchors", save, anchor, anchor_deals)
         for anchor in selected.anchors
-        for _, save in last_at.get(preset.updates, ())
+        for save in final_saves
     )
     by_seed = dict(candidates)
     competing = {
@@ -341,31 +342,25 @@ def plan_comparisons[C: BaseModel](
         for seed in training.seeds:
             line = by_seed.get(seed)
             conflicts = competing.get(seed, ())
+            missing: EndpointMissing
+            if conflicts:
+                missing = "ambiguous-training-line"
+            elif line is None:
+                missing = "no-training-line"
+            elif not line.checkpoints:
+                missing = "no-saved-checkpoint"
+            elif family == "equal-updates":
+                missing = "no-final-update"
+            else:
+                missing = "no-comparable-time" if line.ended else "training-in-progress"
             for index, control in enumerate(controls):
                 planned = endpoints_at.get((family, seed, index))
-                missing: EndpointMissing | None = None
-                if conflicts:
-                    missing = "ambiguous-training-line"
-                elif line is None:
-                    missing = "no-training-line"
-                elif not line.checkpoints:
-                    missing = "no-saved-checkpoint"
-                elif planned is None:
-                    if family == "equal-updates":
-                        missing = "no-final-update"
-                    else:
-                        missing = (
-                            "no-comparable-time"
-                            if line.ended
-                            else "training-in-progress"
-                        )
+                reason = None if planned else missing
                 endpoints.append(
-                    Endpoint(family, seed, control, planned, missing, conflicts)
+                    Endpoint(family, seed, control, planned, reason, conflicts)
                 )
 
-    return ComparisonPlan(
-        training.name, preset, selected, games, tuple(comparisons), tuple(endpoints)
-    )
+    return ComparisonPlan(games, tuple(comparisons), tuple(endpoints))
 
 
 def control_evaluations[C: BaseModel](
@@ -376,14 +371,9 @@ def control_evaluations[C: BaseModel](
     version: str,
 ) -> list[EvalJob]:
     """Seat the declared training seeds against the comparison cohort."""
-    return comparison_jobs(
-        plan_comparisons(state, training=training, preset=preset, version=version)
-    )
-
-
-def comparison_jobs(plan: ComparisonPlan) -> list[EvalJob]:
     from etude.jobs import EvalJob
 
+    plan = plan_comparisons(state, training=training, preset=preset, version=version)
     if not plan.comparisons:
         return []
     groups: dict[tuple[Family, str], list[Comparison[Opponent]]] = defaultdict(list)
@@ -403,7 +393,7 @@ def comparison_jobs(plan: ComparisonPlan) -> list[EvalJob]:
         held: Sequence[CheckpointRecord],
         deals: range,
     ) -> EvalJob:
-        tag = family_tag(plan.selected.version, plan.preset, plan.name, family)
+        tag = family_tag(version, preset, training.name, family)
         label = tag
         if isinstance(opponent, CheckpointPlayer):
             label += "-" + opponent.name.replace("/", "-")
@@ -580,11 +570,12 @@ def endpoint_results[C: BaseModel](
     """
     plan = plan_comparisons(state, training=training, preset=preset, version=version)
     endpoints = [endpoint for endpoint in plan.endpoints if endpoint.family == family]
-    match_groups = [
-        planned_matches(endpoint.comparison) if endpoint.comparison else ()
+    matches = [
+        match
         for endpoint in endpoints
+        if endpoint.comparison is not None
+        for match in planned_matches(endpoint.comparison)
     ]
-    matches = [match for group in match_groups for match in group]
     environment = trophy_environment(corpus_input().sha256)
     delivered = []
     if matches:
@@ -599,11 +590,11 @@ def endpoint_results[C: BaseModel](
             control=endpoint.control,
             control_pin=pair.opponent if pair else None,
             environment=environment,
-            deals=tuple(islice(deals, len(group))),
+            deals=tuple(islice(deals, len(pair.deals))) if pair else (),
             missing=endpoint.missing,
             competing_lines=endpoint.competing_lines,
         )
-        for endpoint, group in zip(endpoints, match_groups, strict=True)
+        for endpoint in endpoints
     ]
 
 
