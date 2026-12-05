@@ -1,0 +1,181 @@
+control	width	heads	depth	init_seed	arm	comparison	error	maximum	adam_steps	cache	learner_layout	decision	legal_action_slot	weight_sha256
+frontier-frames-0	160	8	8	609	base	cross	legal_log_error	3.05175781e-05	1	cold	same	0	0	c069a86d3b953ad16dacd3605667398c228eb7e5775007e92d07e0b8b322423d
+frontier-frames-0	160	8	8	609	base	cross	value_error	0.0078125	3	cold	short	8		34012f5eff838bc587a0ae1495fd5b1156d187eb8041ec57262dc69287ed36c0
+frontier-frames-0	160	8	8	609	base	collection repeat	legal_log_error	1.9133091e-05	0	partial		0	0	f8bdc31c3acea2cd740a2dbafec83dcf463b1a4764787555263d5e54be8dc05a
+frontier-frames-0	160	8	8	609	base	collection repeat	value_error	0.001953125	0	warm		0		f8bdc31c3acea2cd740a2dbafec83dcf463b1a4764787555263d5e54be8dc05a
+frontier-frames-0	160	8	8	609	base	learner repeat	legal_log_error	3.82065773e-05	1		same	4	1	c069a86d3b953ad16dacd3605667398c228eb7e5775007e92d07e0b8b322423d
+frontier-frames-0	160	8	8	609	base	learner repeat	value_error	0.0078125	3		single	8		34012f5eff838bc587a0ae1495fd5b1156d187eb8041ec57262dc69287ed36c0
+frontier-frames-0	160	8	8	609	A	cross	legal_log_error	3.29017639e-05	0	partial	same	1	2	f8bdc31c3acea2cd740a2dbafec83dcf463b1a4764787555263d5e54be8dc05a
+frontier-frames-0	160	8	8	609	A	cross	value_error	0.0078125	3	partial	same	0		34012f5eff838bc587a0ae1495fd5b1156d187eb8041ec57262dc69287ed36c0
+frontier-frames-0	160	8	8	609	A	collection repeat	legal_log_error	0	0	cold		0	0	f8bdc31c3acea2cd740a2dbafec83dcf463b1a4764787555263d5e54be8dc05a
+frontier-frames-0	160	8	8	609	A	collection repeat	value_error	0	0	cold		0		f8bdc31c3acea2cd740a2dbafec83dcf463b1a4764787555263d5e54be8dc05a
+frontier-frames-0	160	8	8	609	A	learner repeat	legal_log_error	0	0		same	0	0	f8bdc31c3acea2cd740a2dbafec83dcf463b1a4764787555263d5e54be8dc05a
+frontier-frames-0	160	8	8	609	A	learner repeat	value_error	0	0		same	0		f8bdc31c3acea2cd740a2dbafec83dcf463b1a4764787555263d5e54be8dc05a
+frontier-frames-0	160	8	8	609	B	cross	legal_log_error	4.32729721e-05	1	partial	short	13	2	c069a86d3b953ad16dacd3605667398c228eb7e5775007e92d07e0b8b322423d
+frontier-frames-0	160	8	8	609	B	cross	value_error	0.0078125	3	cold	single	8		34012f5eff838bc587a0ae1495fd5b1156d187eb8041ec57262dc69287ed36c0
+frontier-frames-0	160	8	8	609	B	collection repeat	legal_log_error	3.27825546e-05	0	warm		1	1	f8bdc31c3acea2cd740a2dbafec83dcf463b1a4764787555263d5e54be8dc05a
+frontier-frames-0	160	8	8	609	B	collection repeat	value_error	0.00146484375	0	warm		1		f8bdc31c3acea2cd740a2dbafec83dcf463b1a4764787555263d5e54be8dc05a
+frontier-frames-0	160	8	8	609	B	learner repeat	legal_log_error	3.82065773e-05	1		single	8	1	c069a86d3b953ad16dacd3605667398c228eb7e5775007e92d07e0b8b322423d
+frontier-frames-0	160	8	8	609	B	learner repeat	value_error	0.0078125	3		short	8		34012f5eff838bc587a0ae1495fd5b1156d187eb8041ec57262dc69287ed36c0
+frontier-frames-0	160	8	8	609	C	cross	legal_log_error	3.06367874e-05	3	partial	same	1	2	34012f5eff838bc587a0ae1495fd5b1156d187eb8041ec57262dc69287ed36c0
+frontier-frames-0	160	8	8	609	C	cross	value_error	0.00211834908	1	warm	same	5		c069a86d3b953ad16dacd3605667398c228eb7e5775007e92d07e0b8b322423d
+frontier-frames-0	160	8	8	609	C	collection repeat	legal_log_error	3.05175781e-05	1	cold		2	0	c069a86d3b953ad16dacd3605667398c228eb7e5775007e92d07e0b8b322423d
+frontier-frames-0	160	8	8	609	C	collection repeat	value_error	0.000710487366	1	cold		3		c069a86d3b953ad16dacd3605667398c228eb7e5775007e92d07e0b8b322423d
+frontier-frames-0	160	8	8	609	C	learner repeat	legal_log_error	3.05175781e-05	3		short	13	1	34012f5eff838bc587a0ae1495fd5b1156d187eb8041ec57262dc69287ed36c0
+frontier-frames-0	160	8	8	609	C	learner repeat	value_error	0.001704216	1		short	13		c069a86d3b953ad16dacd3605667398c228eb7e5775007e92d07e0b8b322423d
+frontier-frames-0	160	8	8	609	ABC	cross	legal_log_error	2.53915787e-05	1	cold	short	13	0	c069a86d3b953ad16dacd3605667398c228eb7e5775007e92d07e0b8b322423d
+frontier-frames-0	160	8	8	609	ABC	cross	value_error	0.000563383102	1	cold	short	13		c069a86d3b953ad16dacd3605667398c228eb7e5775007e92d07e0b8b322423d
+frontier-frames-0	160	8	8	609	ABC	collection repeat	legal_log_error	0	0	cold		0	0	f8bdc31c3acea2cd740a2dbafec83dcf463b1a4764787555263d5e54be8dc05a
+frontier-frames-0	160	8	8	609	ABC	collection repeat	value_error	2.38418579e-07	1	cold		0		c069a86d3b953ad16dacd3605667398c228eb7e5775007e92d07e0b8b322423d
+frontier-frames-0	160	8	8	609	ABC	learner repeat	legal_log_error	0	0		same	0	0	f8bdc31c3acea2cd740a2dbafec83dcf463b1a4764787555263d5e54be8dc05a
+frontier-frames-0	160	8	8	609	ABC	learner repeat	value_error	2.38418579e-07	1		same	8		c069a86d3b953ad16dacd3605667398c228eb7e5775007e92d07e0b8b322423d
+frontier-frames-1	160	8	8	609	base	cross	legal_log_error	6.91413879e-05	1	cold	single	8	1	be5f761c5f0fcd5ced85313e9bf1b5a4b188254eafd93d5284ca8078d037a57a
+frontier-frames-1	160	8	8	609	base	cross	value_error	0.00390625	0	warm	short	13		42d62dae5b70a05f1f4148529377458eeedfb237d9477aaf65b2c85aca42dc1e
+frontier-frames-1	160	8	8	609	base	collection repeat	legal_log_error	8.13007355e-05	0	cold		1	2	42d62dae5b70a05f1f4148529377458eeedfb237d9477aaf65b2c85aca42dc1e
+frontier-frames-1	160	8	8	609	base	collection repeat	value_error	0.001953125	0	partial		1		42d62dae5b70a05f1f4148529377458eeedfb237d9477aaf65b2c85aca42dc1e
+frontier-frames-1	160	8	8	609	base	learner repeat	legal_log_error	7.67707825e-05	1		single	8	1	be5f761c5f0fcd5ced85313e9bf1b5a4b188254eafd93d5284ca8078d037a57a
+frontier-frames-1	160	8	8	609	base	learner repeat	value_error	0.001953125	0		same	0		42d62dae5b70a05f1f4148529377458eeedfb237d9477aaf65b2c85aca42dc1e
+frontier-frames-1	160	8	8	609	A	cross	legal_log_error	7.67707825e-05	1	partial	single	8	1	be5f761c5f0fcd5ced85313e9bf1b5a4b188254eafd93d5284ca8078d037a57a
+frontier-frames-1	160	8	8	609	A	cross	value_error	0.00390625	0	partial	same	1		42d62dae5b70a05f1f4148529377458eeedfb237d9477aaf65b2c85aca42dc1e
+frontier-frames-1	160	8	8	609	A	collection repeat	legal_log_error	0	0	cold		0	0	42d62dae5b70a05f1f4148529377458eeedfb237d9477aaf65b2c85aca42dc1e
+frontier-frames-1	160	8	8	609	A	collection repeat	value_error	0	0	cold		0		42d62dae5b70a05f1f4148529377458eeedfb237d9477aaf65b2c85aca42dc1e
+frontier-frames-1	160	8	8	609	A	learner repeat	legal_log_error	0	0		same	0	0	42d62dae5b70a05f1f4148529377458eeedfb237d9477aaf65b2c85aca42dc1e
+frontier-frames-1	160	8	8	609	A	learner repeat	value_error	0	0		same	0		42d62dae5b70a05f1f4148529377458eeedfb237d9477aaf65b2c85aca42dc1e
+frontier-frames-1	160	8	8	609	B	cross	legal_log_error	6.11543655e-05	3	partial	short	13	0	53bf73aa93d7e0eb1da7c5d9d46c28109997e1f07ee1ac1bc9ad1a31c11d8ae9
+frontier-frames-1	160	8	8	609	B	cross	value_error	0.00390625	0	partial	same	1		42d62dae5b70a05f1f4148529377458eeedfb237d9477aaf65b2c85aca42dc1e
+frontier-frames-1	160	8	8	609	B	collection repeat	legal_log_error	4.05311584e-05	3	partial		1	1	53bf73aa93d7e0eb1da7c5d9d46c28109997e1f07ee1ac1bc9ad1a31c11d8ae9
+frontier-frames-1	160	8	8	609	B	collection repeat	value_error	0.00390625	0	cold		1		42d62dae5b70a05f1f4148529377458eeedfb237d9477aaf65b2c85aca42dc1e
+frontier-frames-1	160	8	8	609	B	learner repeat	legal_log_error	5.37037849e-05	1		single	8	1	be5f761c5f0fcd5ced85313e9bf1b5a4b188254eafd93d5284ca8078d037a57a
+frontier-frames-1	160	8	8	609	B	learner repeat	value_error	0.00390625	0		same	1		42d62dae5b70a05f1f4148529377458eeedfb237d9477aaf65b2c85aca42dc1e
+frontier-frames-1	160	8	8	609	C	cross	legal_log_error	8.13007355e-05	0	cold	same	1	2	42d62dae5b70a05f1f4148529377458eeedfb237d9477aaf65b2c85aca42dc1e
+frontier-frames-1	160	8	8	609	C	cross	value_error	0.00195756555	0	partial	same	1		42d62dae5b70a05f1f4148529377458eeedfb237d9477aaf65b2c85aca42dc1e
+frontier-frames-1	160	8	8	609	C	collection repeat	legal_log_error	6.10351562e-05	0	cold		1	0	42d62dae5b70a05f1f4148529377458eeedfb237d9477aaf65b2c85aca42dc1e
+frontier-frames-1	160	8	8	609	C	collection repeat	value_error	0.000409990549	3	partial		1		53bf73aa93d7e0eb1da7c5d9d46c28109997e1f07ee1ac1bc9ad1a31c11d8ae9
+frontier-frames-1	160	8	8	609	C	learner repeat	legal_log_error	6.11543655e-05	3		short	13	0	53bf73aa93d7e0eb1da7c5d9d46c28109997e1f07ee1ac1bc9ad1a31c11d8ae9
+frontier-frames-1	160	8	8	609	C	learner repeat	value_error	0.00096654892	1		single	8		be5f761c5f0fcd5ced85313e9bf1b5a4b188254eafd93d5284ca8078d037a57a
+frontier-frames-1	160	8	8	609	ABC	cross	legal_log_error	6.14523888e-05	1	cold	single	8	1	be5f761c5f0fcd5ced85313e9bf1b5a4b188254eafd93d5284ca8078d037a57a
+frontier-frames-1	160	8	8	609	ABC	cross	value_error	0.00252526999	0	cold	short	8		42d62dae5b70a05f1f4148529377458eeedfb237d9477aaf65b2c85aca42dc1e
+frontier-frames-1	160	8	8	609	ABC	collection repeat	legal_log_error	0	0	cold		0	0	42d62dae5b70a05f1f4148529377458eeedfb237d9477aaf65b2c85aca42dc1e
+frontier-frames-1	160	8	8	609	ABC	collection repeat	value_error	2.38418579e-07	1	cold		0		be5f761c5f0fcd5ced85313e9bf1b5a4b188254eafd93d5284ca8078d037a57a
+frontier-frames-1	160	8	8	609	ABC	learner repeat	legal_log_error	0	0		same	0	0	42d62dae5b70a05f1f4148529377458eeedfb237d9477aaf65b2c85aca42dc1e
+frontier-frames-1	160	8	8	609	ABC	learner repeat	value_error	2.38418579e-07	1		same	3		be5f761c5f0fcd5ced85313e9bf1b5a4b188254eafd93d5284ca8078d037a57a
+small-frames-0	64	4	2	509	base	cross	legal_log_error	2.05039978e-05	1	partial	same	1	1	4f5b8cf43b4ed1fa3d830a7f209408f16d7e62ce7e97378cf93f2ac388b240b9
+small-frames-0	64	4	2	509	base	cross	value_error	0.00244140625	3	cold	short	13		ab898e529eabf48c92ca01709fe83dd89d0371125691a7880668ddc39e9e7190
+small-frames-0	64	4	2	509	base	collection repeat	legal_log_error	0	0	cold		0	0	7116d4fc978166d5439bf1de883a26be2bd88106a9771a0f42221735f3901102
+small-frames-0	64	4	2	509	base	collection repeat	value_error	0	0	cold		0		7116d4fc978166d5439bf1de883a26be2bd88106a9771a0f42221735f3901102
+small-frames-0	64	4	2	509	base	learner repeat	legal_log_error	0	0		same	0	0	7116d4fc978166d5439bf1de883a26be2bd88106a9771a0f42221735f3901102
+small-frames-0	64	4	2	509	base	learner repeat	value_error	0	0		same	0		7116d4fc978166d5439bf1de883a26be2bd88106a9771a0f42221735f3901102
+small-frames-0	64	4	2	509	A	cross	legal_log_error	2.05039978e-05	1	partial	same	1	1	4f5b8cf43b4ed1fa3d830a7f209408f16d7e62ce7e97378cf93f2ac388b240b9
+small-frames-0	64	4	2	509	A	cross	value_error	0.00244140625	3	cold	short	13		ab898e529eabf48c92ca01709fe83dd89d0371125691a7880668ddc39e9e7190
+small-frames-0	64	4	2	509	A	collection repeat	legal_log_error	0	0	cold		0	0	7116d4fc978166d5439bf1de883a26be2bd88106a9771a0f42221735f3901102
+small-frames-0	64	4	2	509	A	collection repeat	value_error	0	0	cold		0		7116d4fc978166d5439bf1de883a26be2bd88106a9771a0f42221735f3901102
+small-frames-0	64	4	2	509	A	learner repeat	legal_log_error	0	0		same	0	0	7116d4fc978166d5439bf1de883a26be2bd88106a9771a0f42221735f3901102
+small-frames-0	64	4	2	509	A	learner repeat	value_error	0	0		same	0		7116d4fc978166d5439bf1de883a26be2bd88106a9771a0f42221735f3901102
+small-frames-0	64	4	2	509	B	cross	legal_log_error	2.03847885e-05	1	cold	short	13	2	4f5b8cf43b4ed1fa3d830a7f209408f16d7e62ce7e97378cf93f2ac388b240b9
+small-frames-0	64	4	2	509	B	cross	value_error	0.00341796875	1	cold	short	8		4f5b8cf43b4ed1fa3d830a7f209408f16d7e62ce7e97378cf93f2ac388b240b9
+small-frames-0	64	4	2	509	B	collection repeat	legal_log_error	0	0	cold		0	0	7116d4fc978166d5439bf1de883a26be2bd88106a9771a0f42221735f3901102
+small-frames-0	64	4	2	509	B	collection repeat	value_error	0	0	cold		0		7116d4fc978166d5439bf1de883a26be2bd88106a9771a0f42221735f3901102
+small-frames-0	64	4	2	509	B	learner repeat	legal_log_error	0	0		same	0	0	7116d4fc978166d5439bf1de883a26be2bd88106a9771a0f42221735f3901102
+small-frames-0	64	4	2	509	B	learner repeat	value_error	0	0		same	0		7116d4fc978166d5439bf1de883a26be2bd88106a9771a0f42221735f3901102
+small-frames-0	64	4	2	509	C	cross	legal_log_error	2.05039978e-05	1	partial	same	1	1	4f5b8cf43b4ed1fa3d830a7f209408f16d7e62ce7e97378cf93f2ac388b240b9
+small-frames-0	64	4	2	509	C	cross	value_error	0.00188067555	1	cold	single	8		4f5b8cf43b4ed1fa3d830a7f209408f16d7e62ce7e97378cf93f2ac388b240b9
+small-frames-0	64	4	2	509	C	collection repeat	legal_log_error	0	0	cold		0	0	7116d4fc978166d5439bf1de883a26be2bd88106a9771a0f42221735f3901102
+small-frames-0	64	4	2	509	C	collection repeat	value_error	2.83122063e-07	3	partial		7		ab898e529eabf48c92ca01709fe83dd89d0371125691a7880668ddc39e9e7190
+small-frames-0	64	4	2	509	C	learner repeat	legal_log_error	0	0		same	0	0	7116d4fc978166d5439bf1de883a26be2bd88106a9771a0f42221735f3901102
+small-frames-0	64	4	2	509	C	learner repeat	value_error	2.38418579e-07	3		same	15		ab898e529eabf48c92ca01709fe83dd89d0371125691a7880668ddc39e9e7190
+small-frames-0	64	4	2	509	ABC	cross	legal_log_error	2.03847885e-05	1	cold	short	13	2	4f5b8cf43b4ed1fa3d830a7f209408f16d7e62ce7e97378cf93f2ac388b240b9
+small-frames-0	64	4	2	509	ABC	cross	value_error	0.00124242902	3	cold	short	13		ab898e529eabf48c92ca01709fe83dd89d0371125691a7880668ddc39e9e7190
+small-frames-0	64	4	2	509	ABC	collection repeat	legal_log_error	0	0	cold		0	0	7116d4fc978166d5439bf1de883a26be2bd88106a9771a0f42221735f3901102
+small-frames-0	64	4	2	509	ABC	collection repeat	value_error	0	0	cold		0		7116d4fc978166d5439bf1de883a26be2bd88106a9771a0f42221735f3901102
+small-frames-0	64	4	2	509	ABC	learner repeat	legal_log_error	0	0		same	0	0	7116d4fc978166d5439bf1de883a26be2bd88106a9771a0f42221735f3901102
+small-frames-0	64	4	2	509	ABC	learner repeat	value_error	4.47034836e-08	3		short	8		ab898e529eabf48c92ca01709fe83dd89d0371125691a7880668ddc39e9e7190
+small-frames-1	64	4	2	509	base	cross	legal_log_error	4.58955765e-05	1	cold	short	8	1	7ac479359cc9485048d306b0b6b5af9a31700d4f61f0a71230982fea0f3d780c
+small-frames-1	64	4	2	509	base	cross	value_error	0.00390625	3	partial	same	0		68a90a4558da61cf1fb8b5fad3d817d64432bf3b6966468c6d3bb51bc540ece9
+small-frames-1	64	4	2	509	base	collection repeat	legal_log_error	0	0	cold		0	0	4a528d563ccd907252d16edaaac33b2fa9df40b5089975e765be10acc52eeb0c
+small-frames-1	64	4	2	509	base	collection repeat	value_error	0	0	cold		0		4a528d563ccd907252d16edaaac33b2fa9df40b5089975e765be10acc52eeb0c
+small-frames-1	64	4	2	509	base	learner repeat	legal_log_error	9.53674316e-07	1		short	13	1	7ac479359cc9485048d306b0b6b5af9a31700d4f61f0a71230982fea0f3d780c
+small-frames-1	64	4	2	509	base	learner repeat	value_error	0	0		same	0		4a528d563ccd907252d16edaaac33b2fa9df40b5089975e765be10acc52eeb0c
+small-frames-1	64	4	2	509	A	cross	legal_log_error	4.58955765e-05	1	cold	short	8	1	7ac479359cc9485048d306b0b6b5af9a31700d4f61f0a71230982fea0f3d780c
+small-frames-1	64	4	2	509	A	cross	value_error	0.00390625	3	partial	same	0		68a90a4558da61cf1fb8b5fad3d817d64432bf3b6966468c6d3bb51bc540ece9
+small-frames-1	64	4	2	509	A	collection repeat	legal_log_error	0	0	cold		0	0	4a528d563ccd907252d16edaaac33b2fa9df40b5089975e765be10acc52eeb0c
+small-frames-1	64	4	2	509	A	collection repeat	value_error	0	0	cold		0		4a528d563ccd907252d16edaaac33b2fa9df40b5089975e765be10acc52eeb0c
+small-frames-1	64	4	2	509	A	learner repeat	legal_log_error	0	0		same	0	0	4a528d563ccd907252d16edaaac33b2fa9df40b5089975e765be10acc52eeb0c
+small-frames-1	64	4	2	509	A	learner repeat	value_error	0	0		same	0		4a528d563ccd907252d16edaaac33b2fa9df40b5089975e765be10acc52eeb0c
+small-frames-1	64	4	2	509	B	cross	legal_log_error	3.55243683e-05	1	cold	short	13	1	7ac479359cc9485048d306b0b6b5af9a31700d4f61f0a71230982fea0f3d780c
+small-frames-1	64	4	2	509	B	cross	value_error	0.00268554688	1	cold	single	8		7ac479359cc9485048d306b0b6b5af9a31700d4f61f0a71230982fea0f3d780c
+small-frames-1	64	4	2	509	B	collection repeat	legal_log_error	0	0	cold		0	0	4a528d563ccd907252d16edaaac33b2fa9df40b5089975e765be10acc52eeb0c
+small-frames-1	64	4	2	509	B	collection repeat	value_error	0	0	cold		0		4a528d563ccd907252d16edaaac33b2fa9df40b5089975e765be10acc52eeb0c
+small-frames-1	64	4	2	509	B	learner repeat	legal_log_error	0	0		same	0	0	4a528d563ccd907252d16edaaac33b2fa9df40b5089975e765be10acc52eeb0c
+small-frames-1	64	4	2	509	B	learner repeat	value_error	0	0		same	0		4a528d563ccd907252d16edaaac33b2fa9df40b5089975e765be10acc52eeb0c
+small-frames-1	64	4	2	509	C	cross	legal_log_error	4.58955765e-05	1	cold	short	8	1	7ac479359cc9485048d306b0b6b5af9a31700d4f61f0a71230982fea0f3d780c
+small-frames-1	64	4	2	509	C	cross	value_error	0.00285866857	3	partial	short	1		68a90a4558da61cf1fb8b5fad3d817d64432bf3b6966468c6d3bb51bc540ece9
+small-frames-1	64	4	2	509	C	collection repeat	legal_log_error	0	0	cold		0	0	4a528d563ccd907252d16edaaac33b2fa9df40b5089975e765be10acc52eeb0c
+small-frames-1	64	4	2	509	C	collection repeat	value_error	2.38418579e-07	1	partial		1		7ac479359cc9485048d306b0b6b5af9a31700d4f61f0a71230982fea0f3d780c
+small-frames-1	64	4	2	509	C	learner repeat	legal_log_error	0	0		same	0	0	4a528d563ccd907252d16edaaac33b2fa9df40b5089975e765be10acc52eeb0c
+small-frames-1	64	4	2	509	C	learner repeat	value_error	2.98023224e-07	1		short	13		7ac479359cc9485048d306b0b6b5af9a31700d4f61f0a71230982fea0f3d780c
+small-frames-1	64	4	2	509	ABC	cross	legal_log_error	3.55243683e-05	1	cold	short	13	1	7ac479359cc9485048d306b0b6b5af9a31700d4f61f0a71230982fea0f3d780c
+small-frames-1	64	4	2	509	ABC	cross	value_error	0.0016951263	3	cold	short	3		68a90a4558da61cf1fb8b5fad3d817d64432bf3b6966468c6d3bb51bc540ece9
+small-frames-1	64	4	2	509	ABC	collection repeat	legal_log_error	0	0	cold		0	0	4a528d563ccd907252d16edaaac33b2fa9df40b5089975e765be10acc52eeb0c
+small-frames-1	64	4	2	509	ABC	collection repeat	value_error	5.96046448e-08	3	cold		1		68a90a4558da61cf1fb8b5fad3d817d64432bf3b6966468c6d3bb51bc540ece9
+small-frames-1	64	4	2	509	ABC	learner repeat	legal_log_error	0	0		same	0	0	4a528d563ccd907252d16edaaac33b2fa9df40b5089975e765be10acc52eeb0c
+small-frames-1	64	4	2	509	ABC	learner repeat	value_error	5.96046448e-08	3		same	1		68a90a4558da61cf1fb8b5fad3d817d64432bf3b6966468c6d3bb51bc540ece9
+grouped-frames-0	160	5	8	699	base	cross	legal_log_error	6.12735748e-05	0	partial	same	1	0	5219c0cafff9e541cf1ce7cedeb4481157b93d893cb32e69321f46b0091df686
+grouped-frames-0	160	5	8	699	base	cross	value_error	0.00390625	0	cold	same	0		5219c0cafff9e541cf1ce7cedeb4481157b93d893cb32e69321f46b0091df686
+grouped-frames-0	160	5	8	699	base	collection repeat	legal_log_error	4.0769577e-05	0	cold		1	0	5219c0cafff9e541cf1ce7cedeb4481157b93d893cb32e69321f46b0091df686
+grouped-frames-0	160	5	8	699	base	collection repeat	value_error	0.00390625	0	cold		0		5219c0cafff9e541cf1ce7cedeb4481157b93d893cb32e69321f46b0091df686
+grouped-frames-0	160	5	8	699	base	learner repeat	legal_log_error	4.58955765e-05	0		single	8	0	5219c0cafff9e541cf1ce7cedeb4481157b93d893cb32e69321f46b0091df686
+grouped-frames-0	160	5	8	699	base	learner repeat	value_error	0.00390625	0		same	1		5219c0cafff9e541cf1ce7cedeb4481157b93d893cb32e69321f46b0091df686
+grouped-frames-0	160	5	8	699	A	cross	legal_log_error	6.10351562e-05	1	partial	short	13	0	e7426157de429946c122b09599773b7b87311bdf7ca817a5974d80696ec2fda0
+grouped-frames-0	160	5	8	699	A	cross	value_error	0.00390625	3	partial	same	0		c6b3aea86726d9eb1c25c5f09d903f7543767cdc9f32a073a7de30909bb644d5
+grouped-frames-0	160	5	8	699	A	collection repeat	legal_log_error	1.53183937e-05	3	cold		2	1	c6b3aea86726d9eb1c25c5f09d903f7543767cdc9f32a073a7de30909bb644d5
+grouped-frames-0	160	5	8	699	A	collection repeat	value_error	0.001953125	3	cold		2		c6b3aea86726d9eb1c25c5f09d903f7543767cdc9f32a073a7de30909bb644d5
+grouped-frames-0	160	5	8	699	A	learner repeat	legal_log_error	1.53183937e-05	3		same	2	1	c6b3aea86726d9eb1c25c5f09d903f7543767cdc9f32a073a7de30909bb644d5
+grouped-frames-0	160	5	8	699	A	learner repeat	value_error	0.001953125	3		same	2		c6b3aea86726d9eb1c25c5f09d903f7543767cdc9f32a073a7de30909bb644d5
+grouped-frames-0	160	5	8	699	B	cross	legal_log_error	3.06963921e-05	3	cold	short	8	1	c6b3aea86726d9eb1c25c5f09d903f7543767cdc9f32a073a7de30909bb644d5
+grouped-frames-0	160	5	8	699	B	cross	value_error	0.001953125	3	cold	short	13		c6b3aea86726d9eb1c25c5f09d903f7543767cdc9f32a073a7de30909bb644d5
+grouped-frames-0	160	5	8	699	B	collection repeat	legal_log_error	2.03847885e-05	1	partial		1	1	e7426157de429946c122b09599773b7b87311bdf7ca817a5974d80696ec2fda0
+grouped-frames-0	160	5	8	699	B	collection repeat	value_error	0	0	cold		0		5219c0cafff9e541cf1ce7cedeb4481157b93d893cb32e69321f46b0091df686
+grouped-frames-0	160	5	8	699	B	learner repeat	legal_log_error	5.10215759e-05	0		same	1	0	5219c0cafff9e541cf1ce7cedeb4481157b93d893cb32e69321f46b0091df686
+grouped-frames-0	160	5	8	699	B	learner repeat	value_error	0.00390625	0		same	1		5219c0cafff9e541cf1ce7cedeb4481157b93d893cb32e69321f46b0091df686
+grouped-frames-0	160	5	8	699	C	cross	legal_log_error	6.12735748e-05	0	partial	same	1	0	5219c0cafff9e541cf1ce7cedeb4481157b93d893cb32e69321f46b0091df686
+grouped-frames-0	160	5	8	699	C	cross	value_error	0.0026589632	0	warm	same	1		5219c0cafff9e541cf1ce7cedeb4481157b93d893cb32e69321f46b0091df686
+grouped-frames-0	160	5	8	699	C	collection repeat	legal_log_error	6.10351562e-05	1	partial		1	0	e7426157de429946c122b09599773b7b87311bdf7ca817a5974d80696ec2fda0
+grouped-frames-0	160	5	8	699	C	collection repeat	value_error	0.00137126446	0	cold		0		5219c0cafff9e541cf1ce7cedeb4481157b93d893cb32e69321f46b0091df686
+grouped-frames-0	160	5	8	699	C	learner repeat	legal_log_error	4.58955765e-05	0		single	8	0	5219c0cafff9e541cf1ce7cedeb4481157b93d893cb32e69321f46b0091df686
+grouped-frames-0	160	5	8	699	C	learner repeat	value_error	0.00240397453	0		same	1		5219c0cafff9e541cf1ce7cedeb4481157b93d893cb32e69321f46b0091df686
+grouped-frames-0	160	5	8	699	ABC	cross	legal_log_error	2.02655792e-05	1	cold	short	13	2	e7426157de429946c122b09599773b7b87311bdf7ca817a5974d80696ec2fda0
+grouped-frames-0	160	5	8	699	ABC	cross	value_error	0.00177121162	1	cold	short	13		e7426157de429946c122b09599773b7b87311bdf7ca817a5974d80696ec2fda0
+grouped-frames-0	160	5	8	699	ABC	collection repeat	legal_log_error	0	0	cold		0	0	5219c0cafff9e541cf1ce7cedeb4481157b93d893cb32e69321f46b0091df686
+grouped-frames-0	160	5	8	699	ABC	collection repeat	value_error	2.38418579e-07	1	cold		12		e7426157de429946c122b09599773b7b87311bdf7ca817a5974d80696ec2fda0
+grouped-frames-0	160	5	8	699	ABC	learner repeat	legal_log_error	0	0		same	0	0	5219c0cafff9e541cf1ce7cedeb4481157b93d893cb32e69321f46b0091df686
+grouped-frames-0	160	5	8	699	ABC	learner repeat	value_error	2.38418579e-07	1		same	4		e7426157de429946c122b09599773b7b87311bdf7ca817a5974d80696ec2fda0
+grouped-frames-1	160	5	8	699	base	cross	legal_log_error	4.62532043e-05	3	cold	single	8	1	7d1b693f7d1e45b32f462588785f063a97e54d43289762c4e67c869a47679d4b
+grouped-frames-1	160	5	8	699	base	cross	value_error	0.015625	1	warm	same	1		9211fbbda2082bac3c44cda53a4c3c98514eb7fc95253624307789d4b5fd58ce
+grouped-frames-1	160	5	8	699	base	collection repeat	legal_log_error	3.08156013e-05	3	cold		0	1	7d1b693f7d1e45b32f462588785f063a97e54d43289762c4e67c869a47679d4b
+grouped-frames-1	160	5	8	699	base	collection repeat	value_error	0.015625	1	warm		1		9211fbbda2082bac3c44cda53a4c3c98514eb7fc95253624307789d4b5fd58ce
+grouped-frames-1	160	5	8	699	base	learner repeat	legal_log_error	1.5437603e-05	3		same	0	1	7d1b693f7d1e45b32f462588785f063a97e54d43289762c4e67c869a47679d4b
+grouped-frames-1	160	5	8	699	base	learner repeat	value_error	0.015625	1		short	13		9211fbbda2082bac3c44cda53a4c3c98514eb7fc95253624307789d4b5fd58ce
+grouped-frames-1	160	5	8	699	A	cross	legal_log_error	0.000107944012	3	partial	short	8	1	7d1b693f7d1e45b32f462588785f063a97e54d43289762c4e67c869a47679d4b
+grouped-frames-1	160	5	8	699	A	cross	value_error	0.015625	1	partial	same	1		9211fbbda2082bac3c44cda53a4c3c98514eb7fc95253624307789d4b5fd58ce
+grouped-frames-1	160	5	8	699	A	collection repeat	legal_log_error	0	0	cold		0	0	a1da025a7291ed6c5a68278dca454392107d1733acbbcc0bac943535d18ab8ed
+grouped-frames-1	160	5	8	699	A	collection repeat	value_error	0	0	cold		0		a1da025a7291ed6c5a68278dca454392107d1733acbbcc0bac943535d18ab8ed
+grouped-frames-1	160	5	8	699	A	learner repeat	legal_log_error	0	0		same	0	0	a1da025a7291ed6c5a68278dca454392107d1733acbbcc0bac943535d18ab8ed
+grouped-frames-1	160	5	8	699	A	learner repeat	value_error	0	0		same	0		a1da025a7291ed6c5a68278dca454392107d1733acbbcc0bac943535d18ab8ed
+grouped-frames-1	160	5	8	699	B	cross	legal_log_error	3.0875206e-05	3	cold	short	13	2	7d1b693f7d1e45b32f462588785f063a97e54d43289762c4e67c869a47679d4b
+grouped-frames-1	160	5	8	699	B	cross	value_error	0.00390625	3	cold	short	13		7d1b693f7d1e45b32f462588785f063a97e54d43289762c4e67c869a47679d4b
+grouped-frames-1	160	5	8	699	B	collection repeat	legal_log_error	2.40802765e-05	0	cold		1	0	a1da025a7291ed6c5a68278dca454392107d1733acbbcc0bac943535d18ab8ed
+grouped-frames-1	160	5	8	699	B	collection repeat	value_error	0.0029296875	0	cold		1		a1da025a7291ed6c5a68278dca454392107d1733acbbcc0bac943535d18ab8ed
+grouped-frames-1	160	5	8	699	B	learner repeat	legal_log_error	1.53183937e-05	1		single	8	1	9211fbbda2082bac3c44cda53a4c3c98514eb7fc95253624307789d4b5fd58ce
+grouped-frames-1	160	5	8	699	B	learner repeat	value_error	0.00390625	0		single	8		a1da025a7291ed6c5a68278dca454392107d1733acbbcc0bac943535d18ab8ed
+grouped-frames-1	160	5	8	699	C	cross	legal_log_error	4.62532043e-05	3	warm	same	0	1	7d1b693f7d1e45b32f462588785f063a97e54d43289762c4e67c869a47679d4b
+grouped-frames-1	160	5	8	699	C	cross	value_error	0.00295686722	1	partial	short	8		9211fbbda2082bac3c44cda53a4c3c98514eb7fc95253624307789d4b5fd58ce
+grouped-frames-1	160	5	8	699	C	collection repeat	legal_log_error	3.08156013e-05	3	warm		0	1	7d1b693f7d1e45b32f462588785f063a97e54d43289762c4e67c869a47679d4b
+grouped-frames-1	160	5	8	699	C	collection repeat	value_error	0.0011369586	3	partial		6		7d1b693f7d1e45b32f462588785f063a97e54d43289762c4e67c869a47679d4b
+grouped-frames-1	160	5	8	699	C	learner repeat	legal_log_error	3.08156013e-05	3		same	0	1	7d1b693f7d1e45b32f462588785f063a97e54d43289762c4e67c869a47679d4b
+grouped-frames-1	160	5	8	699	C	learner repeat	value_error	0.00156351924	0		short	8		a1da025a7291ed6c5a68278dca454392107d1733acbbcc0bac943535d18ab8ed
+grouped-frames-1	160	5	8	699	ABC	cross	legal_log_error	3.0875206e-05	3	cold	short	13	2	7d1b693f7d1e45b32f462588785f063a97e54d43289762c4e67c869a47679d4b
+grouped-frames-1	160	5	8	699	ABC	cross	value_error	0.00317406654	1	cold	short	8		9211fbbda2082bac3c44cda53a4c3c98514eb7fc95253624307789d4b5fd58ce
+grouped-frames-1	160	5	8	699	ABC	collection repeat	legal_log_error	0	0	cold		0	0	a1da025a7291ed6c5a68278dca454392107d1733acbbcc0bac943535d18ab8ed
+grouped-frames-1	160	5	8	699	ABC	collection repeat	value_error	4.76837158e-07	1	partial		6		9211fbbda2082bac3c44cda53a4c3c98514eb7fc95253624307789d4b5fd58ce
+grouped-frames-1	160	5	8	699	ABC	learner repeat	legal_log_error	0	0		same	0	0	a1da025a7291ed6c5a68278dca454392107d1733acbbcc0bac943535d18ab8ed
+grouped-frames-1	160	5	8	699	ABC	learner repeat	value_error	2.38418579e-07	1		same	4		9211fbbda2082bac3c44cda53a4c3c98514eb7fc95253624307789d4b5fd58ce

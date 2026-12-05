@@ -135,17 +135,16 @@ Expected: passes for small, frontier and grouped controls (and both `card_frames
 
 The three-control oracle landed in `cc6d306aa5`, scoped TF32 in `18acdd2843` (B), ordered spans in `ec0fa7e995` (A), and the float32 critic in `f8acd8e1aa` (C). The [local verification](mtg-744/verification.md) records checkpoint exactness and the overlapping-span gradient result.
 
-### Pass 2: Reproduce and attribute the eight-head failure on Blackwell
+### Pass 2 complete
 
-Which candidate accounts for the frontier critic drift at equal weights? The prediction is that the float32 value MLP removes the largest rounding jumps and that the combined arm meets the `0.002` bound. Measure v11 timing separately to test the cost of disabling cuDNN TF32.
-
-1. Build the probe from `tests/training/test_scene_self_play.py`. Preserve seed 609, post-cast/opening row order, and the partial-cache sampling stream. Use the individual candidate commits as probe arms and capture the base weights after 0, 1 and 3 fused Adam steps so every arm scores identical weights. Confirm the probe and the bounded recipe locally before launching.
-2. Run on `bench-rp-pro6000` (≤ USD 1.00, ~10 min). On the base, retain a failing frontier decision and its inputs and weights. Compare base, A, B, C and A+B+C, including the small and grouped controls. If the combined arm still exceeds `0.002`, replay with fixed printings and then fixed program states to identify the first divergent operation (D).
-3. Pair and alternate base and candidate timing for Scene frontier and small and the v11 packed-GRU control. Report work counts, spread and peak GPU memory under the throughput boundary. Confirm rental deletion and record the receipt.
-
-A gathers token occurrences before the bag reduction because the direct bag changed accumulation for overlapping-span gradients on CPU. Include the gather and its allocation in paired timing. Judge whether the candidates suffice for the eight-head model and whether the CUDA cuDNN policy is affordable for v11.
+The [matched-weight Blackwell probe and rental receipt](mtg-744/blackwell.md) (`dfb732b853`) reproduced the base frontier error (0.0078125). A+B+C passed with card frames disabled and failed with them enabled at 160/8/8 (0.00252527) and 160/5/8 (0.00317407). Fixed printings and fixed program states retained the first observed frontier difference at node encoding. Identical prepared batches eliminated it.
 
 ### Pass 3: Finalize tests, docs, and the CUDA gate
+
+Review and realign before finalizing. The frames-on counterexample breaks the
+assumption that A+B+C protects both layouts. Use the retained frontier capture
+to isolate the batch-dependent operation inside node encoding before selecting
+the fix. Keep both frames-on failures in the acceptance gate.
 1. Keep the arms Pass 2 justified and remove temporary probe code. If D was needed, add the narrowest reduction with residual-first CPU arithmetic, or block for the exactness decision.
 2. Retain the local regression tests that cover the selected arms. Check `shuffle_scene` invariance and cross-revision CPU exactness after any follow-up model change.
 3. Reconcile `manabot/backends/README.md` and `docs/training.md` with the selected arms.

@@ -1,5 +1,7 @@
-at: f8acd8e1aaa9cc986edcc02b596042c150c4c9c5
+at: dfb732b853c36c5583c559f008584681cab6de64
 first:
+  - path: .lf/scratch/mtg-744/blackwell.md
+    why: CUDA results and the remaining node-encoding divergence
   - path: .lf/scratch/plan.md
     why: CUDA acceptance criteria and remaining measurements
   - path: manabot/backends/README.md
@@ -24,4 +26,6 @@ first:
     why: Nested stages restore precision after exceptions
   - path: .lf/scratch/mtg-744/verification.md
     why: Reproduce the cross-revision checkpoint comparison
+  - path: .lf/scratch/mtg-744/scene_probe.py
+    why: Matched-weight ablations and fixed-input replay
 hide: []
