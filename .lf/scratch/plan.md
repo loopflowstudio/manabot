@@ -95,7 +95,7 @@ uv run --no-sync python -m pytest tests/model/test_checkpoint_binding.py tests/m
     - `EffectFrame` carries that `Option<AbilityKey>` (or derives it by the same function). The resolution count increments it; `Effect::MayOnceEachTurn` and `CastDuringResolution.spends` spend it. Today an inherited `MayOnceEachTurn` reads `frame.ability?` as `None` and silently offers nothing.
     - `PermanentData.ability_resolutions` ranges over the permanent's `Printed(face)` keys; `StackObjectData.ability_resolutions` looks up `a.ability_key()` and is 0 without one (a delayed trigger no longer reports its source's slot-0 count).
     - `CanonicalTurn` (`hash.rs`) keeps printed entries of both maps in their existing fields and format, and writes acquired entries to `#[serde(skip_serializing_if = "Vec::is_empty")]` `acquired_ability_triggers` / `acquired_ability_resolutions`.
-    - Not in scope: folding `used_trigger_grants` (the acquired half of once-each-turn *firing*) into the same map. The diff does not touch it.
+    - `used_trigger_grants` (the acquired half of once-each-turn *firing*) folds into the same map: Review target 1.
   - **`trigger_damage`** (`continuation.rs`): change signature to `trigger_damage(event: TriggerRuleEvent<'_>, amount: i32) -> i32`, reading `TriggerRule.event` on both pending and stacked triggers—never consulting the source face.
   - **`copiable_ability`** (`resolution.rs:1399`): build `CopyException::GrantTriggered` from the trigger's own rule + `TriggerCondition` (rather than indexing `stacked_trigger_face(&triggered).abilities[index]`, which reads Koh's face for an inherited trigger).
   - **Descriptions** (`ability_description.rs`): `TriggerRuleEvent::Condition(c)` formats `"{name} — {event}{intervening}: {program}"`; `TriggerRuleEvent::Delayed` formats `"{name} — delayed ability{intervening}: {program}"`; `TriggerRuleEvent::Reflexive` uses neutral effect wording (`"{name} — {program}"` or `"{name} — if {cond}: {program}"`, never `"delayed ability"`).
@@ -154,18 +154,20 @@ Explicitly excluded:
 
 ## Review targets
 
-Set by the plan concept review (`.lf/scratch/concept-review.html`); each is checkable on the built branch.
+Set by the built concept review of `fde094b1c2` (`.lf/scratch/concept-review.html`). The plan review's four targets all hold (evidence on the page) and are replaced by these.
 
-1. **Non-modal tokens are unchanged.** For every catalog definition without a modal trigger, `rules_tokens` equals `origin/main` byte for byte, and `tests/model/test_pinned_pilot.py` passes without a re-record (or the recorded reason quotes a modal / intervening-if token diff).
-2. **One carried rule.** `PendingTrigger` and `TriggeredAbilityOnStack` have no `inline_effects`, `intervening_if` or `event` field; `inline: Option<Box<InlineTrigger>>` is the only place an occurrence's own event, condition and program live, and no `TriggerEvent`/`TriggerRuleEvent` variant is named `Unknown`.
-3. **One per-turn ability key.** `OnceEachTurnKey` and `TriggerResolutionKey` do not exist; both per-turn maps key on `AbilityKey` built from `AbilitySet`; the Earth Kingdom General and delayed-trigger-count tests above pass; `EffectFrame.ability_face` is never a donor definition.
-4. **Two owners of departed spell data.** `EffectFrame` has no `departed_spell`; `SpellLki.copiable`, `trigger_names_spell` and both release scans are gone; the Ward + Teach by Example case passes.
+1. **One store for once-each-turn uses.** `TurnState` has no `used_trigger_grants`; `UsedTriggerGrants`, `GrantClock` and `EffectiveTrigger::clock` do not exist. In `flow/triggers.rs` the `TriggerAbility::Granted` arms of the once-each-turn check and spend build `AbilityKey { source, set: AbilitySet::Acquired(grant.acquired), index: grant.ability_index }` and use `ability_triggers_this_turn` / `spend_once_each_turn` like the printed arms. `once_each_turn_used` (`agent/observation.rs`) reads one range and reports the same value. `CanonicalTurn` (`state/hash.rs`) drops its `used_trigger_grants` field; those uses serialize under `acquired_ability_triggers`. `flow/interchangeable.rs` marks the same objects from the keys. The limited-grant tests in `cr_603_triggers.rs` and `cr_613_continuous_effects.rs` pass, with two recipients of one static grant keeping separate uses. If a frozen semantic case or Academy fixture digest moves, re-record the `trigger-identity` receipts with unchanged Commands and outcomes and say which case held a used grant.
+2. **One `AbilityKey`.** Exactly one type in the managym workspace is named `AbilityKey`. Preferred: rename the crate-private `flow::ability_coverage::AbilityKey` to `CoverageKey` (`flow/ability_coverage.rs`, `conformance/coverage.rs`, `conformance/bounded.rs`, the test in `flow/proposed_event.rs`); the docs already publish `AbilityKey` as the per-turn key.
+
+Then update `docs/engine.md` (Replay / per-turn counts) and `managym/README.md` where they mention the grant list, and rerun the plan's headless demo plus `tests/model/test_pinned_pilot.py`.
 
 ## Deferred findings
 
+- The wire key `inline_effects` still names the carried rule (`inline`) on waiting and stacked triggers. Renaming it clashes with "serialized keys keep their spelling" and needs a person; a few lines plus a digest re-record.
+- `program: bool`, `inherited_from` and `acquired` beside `inline` encode four provenance kinds as field combinations. An enum is a separate outcome; `acquired` is read by linked exile and the canonical frame spells each field.
 - A continuous-effect program trigger (`program: true`) shows its event in the text description but not in learning tokens. Projecting `InlineTrigger.event` there adds tokens to existing checkpoints: separate outcome, needs a pilot decision.
 - `TriggerEvent::Delayed` could carry its `DelayedTriggerEvent` for wording ("at the beginning of the next end step"). Outside the brief.
-- `used_trigger_grants` is the acquired half of `ability_triggers_this_turn` and could fold into the `AbilityKey` map. The diff does not touch that mechanism.
+- Engine Budget paired timings and digest parity are a PR CI check; `managym/perf/baseline.json` is unchanged.
 
 ## Docs
 

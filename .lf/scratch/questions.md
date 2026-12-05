@@ -147,3 +147,16 @@ Headless kickoff choices (reversible, recorded for ship-review):
   passed in 11.60 seconds. Verify paired timing and digest parity in the
   PR's Engine Budget check. Leave `managym/perf/baseline.json` unchanged
   until the comparable candidate artifact gives a reason to move it.
+
+## Built concept review (`fde094b1c2`)
+
+- All four plan-review targets hold. Two new targets replace them: fold
+  `used_trigger_grants` into `ability_triggers_this_turn`, and leave one
+  type named `AbilityKey`.
+- Assumption: re-recording the branch's own `trigger-identity` receipts is
+  covered if the fold moves a digest, because they were first recorded on
+  this branch and nothing consumes them yet. Commands and outcomes must
+  not change.
+- XMage and Forge were read from source for the per-turn limit key; both
+  keep one store for printed and gained triggers. Phase was not checked.
+- Left for a person at ship-review: renaming the `inline_effects` wire key.
