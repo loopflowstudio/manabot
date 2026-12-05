@@ -16,7 +16,7 @@ from experiments import (
     tla_scene_object_stats as historical,
 )
 from manabot.env.observation import ObservationSpace
-from manabot.eval.pairing import admit_pairing
+from manabot.eval.pairing import admit_pairing, pairing_legs
 from manabot.eval.tla_trophy_deals import ARENA, trophy_pairings
 from manabot.infra.config import ObservationConfig
 from manabot.recipes import tla_trophy
@@ -274,10 +274,12 @@ def test_evaluation_shares_one_time_budget_across_all_comparisons(
         ).matches()
         spec = pairing(match)
         assert benchmark.environment.name == arena == spec.arena
-        request = admit_pairing(match, spec, output_dir=tmp_path).request
-        assert request.key.arena_version == request.purpose == arena
-        assert request.deal_seeds == (seating.config.seed,)
-        assert request.game_seconds == 120
+        assert tuple(admit_pairing(match, spec)) == ("candidate",)
+        legs = pairing_legs(match, spec)
+        assert [(leg.deal, leg.index) for leg in legs] == [
+            (seating.config.seed, index) for index in range(4)
+        ]
+        assert spec.game_seconds == 120
         if pairing is study.fdn_pairing:
             retained = historical.fdn_pairing_spec(match)
             assert (retained.matchup, retained.deal, retained.arena) == (
