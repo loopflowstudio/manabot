@@ -1,119 +1,271 @@
-<h1>MTG-766 ship review: keep trigger doublers active for simultaneous battlefield departures</h1>
+<h1>MTG-651 ship review: Preserve reveal and shuffle boundaries within library instructions</h1>
 
-<p><strong>Status.</strong> Published in <a href="https://github.com/loopflowstudio/manabot/pull/780">PR #780</a> (<code>3c5dca30d2</code>, synced to <code>main</code> at <code>6dacc9ef70</code>). All 27 checks passed in <a href="https://github.com/loopflowstudio/manabot/actions/runs/47516109589">CI run 47516109589</a>, including <strong>Rust Tests</strong>, <strong>Semantic Kernel Conformance</strong>, and <strong>Engine Budget</strong> (PASS, all 4 digests identical, zero net regression over <code>main</code>). Concept review (<a href=".lf/scratch/concept-review.html">concept-review.html</a>) verified both design targets against XMage, Forge, and Phase. Real-play QA (<a href=".lf/scratch/qa.html">qa.html</a>) confirmed simultaneous board wipes and 100 seeded debug games with snapshot round-trips. Headless ship-review refreshes <a href=".lf/scratch/tour.yaml">tour.yaml</a>, drops all four outside notes (none clears the bar for a follow-up Task), and advances to delivery.</p>
+<p><strong>Status (headless ship-review).</strong> Built in three passes (<code>00fc8a2b74</code>, <code>9dbd1c25c5</code>,
+<code>d110f221fa</code>), concept-reviewed at <code>fb7ad9d5fe</code> (all five review targets met), compressed in
+<code>f985bc82cc</code> (closing concept-review findings 1&ndash;3 inline), QA-verified across 600 release and 200
+debug random games plus live/cold-replay Melek+tutor probes in <code>fca6a2a4ce</code>, synced with <code>main</code>
+at <code>6dacc9ef70</code>, and published in <a href="https://github.com/loopflowstudio/manabot/pull/781">PR #781</a>.
+In CI (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47518449526">run 47518449526</a>), all 27 checks
+passed &mdash; including <strong>Engine Budget</strong> (all four deterministic digests identical and ~0.16&ndash;0.34 pp
+noise against <code>main</code>), Rust Tests, Semantic Kernel Conformance, Protocol v1 Conformance, Academy UI,
+Integration suites, and Release packaging. No code edits or follow-up Tasks were needed here; two settled defaults remain
+below as Questions 1&ndash;2 for confirmation before merge.</p>
 
-<h2>What changes</h2>
+<h2>1. What changes</h2>
 
-<p>Under CR 603.10a and CR 603.2d, leaves-the-battlefield, death, sacrifice, and leaves-a-graveyard triggers look back to the game state immediately before the event — including how many times they trigger. Before this branch, a permanent with <code>StaticAbility::TriggersAdditionalTime</code> (<em>Wizard's Staff</em>, <em>Katara, the Fearless</em>, <em>Bifur, Melodic Rider</em>, or any future trigger doubler) stopped doubling triggers if it left the battlefield in the same simultaneous event batch as the triggering permanent. Symmetrically, a doubler entering in the same batch could erroneously double a departure trigger, and a doubler whose abilities were lost or whose condition failed pre-batch could read post-batch state instead.</p>
-
-<p>Now every look-back trigger freezes its extra-trigger count from the pre-batch board. The un-ignored witness <code>hob::wizards_staff_doubles_dies_damage_when_destroyed_with_its_wearer</code> (XMage ledger row 224) now deals 4 damage twice (leaving the opponent at 12 instead of 16) when a spell destroys both artifacts and creatures together.</p>
-
-<p><strong>Try it</strong> (runs both the sacrifice control and the simultaneous-destruction witness):</p>
-<pre><code data-no-check>CARGO_BUILD_JOBS=2 cargo test --manifest-path managym/Cargo.toml --package managym-cards --test hob wizards_staff_doubles_dies_damage</code></pre>
-
-<p><strong>Real output (Rust witness &amp; Python QA):</strong></p>
-<pre><code data-no-check>hob::wizards_staff_doubles_dies_damage_after_a_sacrifice ... ok
-hob::wizards_staff_doubles_dies_damage_when_destroyed_with_its_wearer ... ok</code></pre>
-
-<table>
-  <thead>
-    <tr><th>Real-play board &rarr; spell (Python <code>Env</code>, debug wheel)</th><th>Base (<code>5feea24c69</code>)</th><th>Branch</th><th>CR 603.10a / 603.2d</th></tr>
-  </thead>
-  <tbody>
-    <tr><td><em>Katara, the Fearless</em> + <em>Pretending Poxbearers</em> &rarr; <em>Day of Judgment</em></td><td>1 Ally token</td><td><strong>2 Ally tokens</strong></td><td>2</td></tr>
-    <tr><td><em>Katara</em> + 2&times; <em>Poxbearers</em> &rarr; <em>Day of Judgment</em></td><td>2 Ally tokens</td><td><strong>4 Ally tokens</strong></td><td>4</td></tr>
-    <tr><td><em>Poxbearers</em> alone &rarr; <em>Day of Judgment</em> (control)</td><td>1 Ally token</td><td>1 Ally token</td><td>1</td></tr>
-    <tr><td><em>Katara</em> + <em>Poxbearers</em> &rarr; <em>Lightning Bolt</em> on <em>Poxbearers</em> (control)</td><td>2 Ally tokens</td><td>2 Ally tokens</td><td>2</td></tr>
-    <tr><td><em>Katara</em> + <em>Poxbearers</em> &rarr; <em>Lightning Bolt</em> on <em>Katara</em> (control)</td><td>0 Ally tokens</td><td>0 Ally tokens</td><td>0</td></tr>
-  </tbody>
-</table>
-
-<h2>How it works</h2>
-
-<p>In <code>managym</code>, simultaneous zone moves execute inside <code>Game::commit_event_batch</code> (the atomic event-batch committer in <code>managym/src/flow/proposed_event.rs</code>). Before any object moves, it captures pre-batch trigger watchers as <code>TriggerSourceSnapshot</code> values (transient snapshots holding each watcher's object id, controller, and optional last-known information, or LKI). Layered continuous effects and functioning static abilities are cached on <code>LayerBoard</code>, whose <code>StaticKinds</code> struct tracks whole-board boolean flags so readers can skip scanning statics when no card on the board has a given ability kind.</p>
-
-<lf-diff path="managym/src/flow/triggers.rs" lines="158-174">
-  <lf-note line="169">Crate-private and <code>#[serde(skip)]</code>: v16 replay JSON, observations, policy input, and protocol schemas are byte-identical. <code>Some(n)</code> means evaluated pre-batch (never falls back to the live board); <code>None</code> means the current board answers.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/triggers.rs" lines="1808-1828">
-  <lf-note line="1816">Look-back sources return their frozen count immediately. Live triggers short-circuit in O(1) via <code>StaticKinds.trigger_doubler</code> on doubler-free boards instead of walking functioning statics on every trigger. The old <code>lki.permanent</code> fallback is gone.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/triggers.rs" lines="2384-2408">
-  <lf-note line="2399">Both <code>snapshot_trigger_sources()</code> (battlefield departures, deaths, sacrifices) and <code>graveyard_departure_sources()</code> route here. Holding one <code>BoardScan</code> (debug-only cache validation guard; zero-cost in release) validates <code>LayerBoard</code> once per batch instead of once per source.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/statics.rs" lines="525-545">
-  <lf-note line="529">Set in <code>StaticKinds::note</code> for both battlefield and command-zone statics during <code>LayerBoard</code> evaluation, matching <code>for_each_functioning_static</code>.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/statics.rs" lines="1980-1992">
-  <lf-note line="1987">With the frozen count answering departures, <code>StaticScope::Attached</code> only asks whether the attachment is attached now. <code>attached_permanent_or_departed</code> is deleted.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/cards/tests/cards/hob.rs" lines="8678-8687">
-  <lf-note old-line="8683">Removed <code>#[ignore = "MTG-766: ..."]</code>; both sacrifice and simultaneous-destruction witnesses now run on every build.</lf-note>
-</lf-diff>
-
-<p><strong>Key invariants for future work:</strong></p>
-<table>
-  <thead>
-    <tr><th>Type / invariant</th><th>Contract</th></tr>
-  </thead>
-  <tbody>
-    <tr><td><code>TriggerSourceSnapshot.additional_triggers</code></td><td><code>Option&lt;usize&gt;</code>, crate-private, <code>#[serde(skip)]</code>. <code>Some(n)</code> on look-back snapshots from <code>snapshot_lookback_sources</code>; <code>None</code> on live/post-batch sources (<code>indexed_sources</code>, <code>From&lt;ObjectLki&gt;</code>, discard/ability sources).</td></tr>
-    <tr><td><code>StaticKinds.trigger_doubler</code></td><td><code>bool</code> on <code>LayerBoard</code> (6 &rarr; 7 <code>bool</code>s). True iff any functioning battlefield or command-zone static is <code>StaticAbility::TriggersAdditionalTime(_)</code>.</td></tr>
-    <tr><td>Serialized &amp; public surfaces</td><td>Unchanged: no <code>GameState</code>, <code>ObjectLki</code>, <code>CardDefinition</code>, v11/Scene policy input, <code>protocol/*.schema.json</code>, or public Python API diffs.</td></tr>
-  </tbody>
-</table>
-
-<h2>Engine Budget &amp; performance diagnosis</h2>
-
-<p><strong>CI result: PASS</strong> (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47516109589/job/145661954777">Engine Budget job, run 47516109589</a>, AMD EPYC 9V74, 4 vCPU, release, tolerance 10%). All four digests match the recorded reference <code>142f2748d</code> identically (512 games, 115,897 steps — zero trajectory shift).</p>
-
-<table>
-  <thead>
-    <tr><th>Metric</th><th>Reference (<code>142f2748d</code>)</th><th>PR #780 (<code>3c5dca30d2</code>)</th><th>PR #780 vs ref</th><th><code>main</code> (<code>6dacc9ef70</code>, Xeon)</th><th><code>main</code> prior (<code>91fa97c740</code>, EPYC)</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>Steps throughput</td><td>18,826.0/s</td><td>18,238.6/s</td><td>&minus;3.12%</td><td>&minus;2.51% (29,304.4/s)</td><td>&minus;4.57% (35,101.5/s)</td></tr>
-    <tr><td>Search total</td><td>114.146 s</td><td>121.200 s</td><td>+6.18%</td><td>+3.99% (75.027 s)</td><td>+6.65% (63.429 s)</td></tr>
-    <tr><td>Search worst reply</td><td>2.715 s</td><td>2.840 s</td><td>+4.61%</td><td>+2.55% (1.752 s)</td><td>+5.61% (1.507 s)</td></tr>
-    <tr><td>Digests (steps + 3 search seeds)</td><td colspan="5">All 4 identical (<code data-no-check>3012881727928954212</code>; seeds <code data-no-check>16887867001761502607</code>, <code data-no-check>4762082723140902459</code>, <code data-no-check>5016026495055840944</code>)</td></tr>
-  </tbody>
-</table>
-
-<p><strong>Per-seed breakdown &amp; root cause of the +6.18% vs reference <code>142f2748d</code>.</strong> Across the downloaded <code>engine-budget</code> CI artifacts, all three search seeds moved uniformly on PR #780 (seed 1: 49.782 s &rarr; 52.695 s, +5.85%; seed 2: 29.720 s &rarr; 31.606 s, +6.35%; seed 3: 34.644 s &rarr; 36.899 s, +6.51%; interleaved samples repeatable at 121.092 s / 121.396 s). That delta is inherited from <code>main</code> between <code>142f2748d</code> and <code>6dacc9ef70</code> (specifically the <code>CostModification</code> refactor at <code>91fa97c740</code>, which measured +6.65% search total and &minus;4.57% steps throughput on AMD EPYC in <a href="https://github.com/loopflowstudio/manabot/actions/runs/47513811578">run 47513811578</a>, and +3.99% / &minus;2.51% on Intel Xeon at <code>6dacc9ef70</code> in <a href="https://github.com/loopflowstudio/manabot/actions/runs/47515180689">run 47515180689</a>). Relative to <code>main</code>, MTG-766 adds no measurable regression.</p>
-
-<p><strong>Hot-path &amp; allocation audit:</strong></p>
-<ul>
-  <li><strong>Zero new heap allocations</strong> and zero growth to inline <code>size_of</code> ceilings (<code>StaticKinds</code> grows from 6 to 7 <code>bool</code>s inside <code>LayerBoard</code>; <code>TriggerSourceSnapshot</code> adds one inline <code>Option&lt;usize&gt;</code> on a transient per-batch <code>Vec</code>).</li>
-  <li><strong>Doubler-free boards (100% of Engine Budget decks):</strong> non-look-back triggers now short-circuit in O(1) via <code>StaticKinds.trigger_doubler</code> instead of scanning functioning statics on every trigger. In <code>snapshot_lookback_sources</code>, calling <code>additional_trigger_times</code> per look-back source clones/drops <code>Arc&lt;LayerBoard&gt;</code> once per source before returning 0; keeping one flag check in <code>additional_trigger_times</code> (from compress commit <code>71ab4a29c7</code>) shows no measurable cost on either <code>bench_steps</code> or <code>bench_search</code>.</li>
-</ul>
-
-<h2>Trade-offs &amp; security</h2>
+<p>Two rules boundaries inside resolving library instructions now match the Comprehensive Rules:</p>
 
 <ul>
-  <li><strong>Settled default — frozen count per source vs latched doubler list:</strong> Storing <code>Option&lt;usize&gt;</code> on <code>TriggerSourceSnapshot</code> reuses the sole <code>additional_trigger_times</code> evaluator while the pre-batch board is intact, avoiding duplicated <code>StaticScope</code> and <code>condition_holds</code> logic. Forge and Phase latch the doubler objects instead so event-filtered doublers can match at firing time. Because <code>additional_triggers</code> is crate-private and <code>#[serde(skip)]</code>, switching later when the first event-filtered card arrives breaks nothing.</li>
-  <li><strong>Intentional behavior cleanup — deleting <code>attached_permanent_or_departed</code> and the <code>lki.permanent</code> fallback:</strong> Concept review reversed kickoff's choice to keep those fallbacks. Auditing every caller of <code>matches_static_scope</code> (<code>statics.rs</code>, <code>triggers.rs</code>, <code>combat_actions.rs</code>) confirms no other path passes a departed permanent; all gameplay departures commit via <code>commit_event_batch</code>, and both <em>Wizard's Staff</em> witnesses pass through the frozen count. Unit fixtures calling raw <code>move_object</code> outside a batch must now source snapshots from <code>snapshot_trigger_sources()</code> first; <code>retained_departure_predicate_uses_departing_copy_after_reentry</code> in <code>managym/src/flow/target_authority_tests.rs</code> was updated accordingly and now expects <code>2</code> (the departing copy itself is a doubler, matching the <em>Drivnod, Carnage Dominus</em> ruling).</li>
-  <li><strong>Security:</strong> Pure deterministic rules logic inside <code>managym/src/flow/</code>. No auth, secrets, network, persistence, or untrusted input boundary changes; <code>lf security-review</code> is not needed.</li>
+  <li><strong>Instruction-scoped library reveals (CR 701.20a, 701.20d).</strong> Previously, only standing static
+  library-top reveals (CR 401.6, such as <em>Melek, Izzet Paragon</em>) retired a library card's exact appearance
+  (<code>ObjectId</code> &mdash; a card's unique identity in one zone &mdash; and its viewer-facing <code>PublicId</code>)
+  on a reorder or shuffle. A card revealed mid-resolution by <em>Spinner of Souls</em>, <code>Reveal</code>,
+  <code>RevealLibraryTop</code>, <code>RevealUntil</code>, face-up pile splits, opponent-chosen reveals, or
+  <code>MillUntil</code> kept its stale <code>ObjectId</code> after moving to the bottom or shuffling. Now those reveals
+  stay live in game state until the resolving spell or ability completes: moving a revealed card to a different rank,
+  placing 2+ cards in a random order (<code>BottomRandom</code>), or shuffling retires its <code>ObjectId</code> while
+  preserving its physical <code>CardId</code> (the card across the whole game) and its remembered position/printing in
+  <code>known_library</code> (each viewer's map of known library cards). A private look, a declined trigger, a placed
+  revealed card whose rank from its destination end did not change across the whole operation, and an unplaced revealed
+  card merely shifted by another placement all keep their <code>ObjectId</code>.</li>
+  <li><strong>Excluded-card shuffle-and-place (CR 701.24b).</strong> Previously, <em>Cruel Tutor</em>,
+  <em>Campus Guide</em>, <em>Loyal Tutor</em>, and <em>Old Thrush</em> queued <code>Effect::ShuffleLibrary</code>
+  followed by <code>Effect::Move</code> to top. Because the frame loop refreshed visible cards between queued effects,
+  <em>Melek, Izzet Paragon</em> could observe and emit <code>CardRevealed</code> for an intermediate random card beneath
+  the placed card, and the selected card itself entered the shuffle RNG. All four cards now use one compound
+  <code>Effect::ShuffleAndPlace</code>: only the non-selected library cards shuffle, revealed cards in that remainder
+  retire, and the selected card is placed on top before visibility refreshes. Selecting a card already on top keeps its
+  <code>ObjectId</code> live with zero spurious Melek re-reveal; placing a buried revealed card (e.g. <em>Campus Guide</em>'s
+  basic land) renews its <code>ObjectId</code> once on rank change before Melek reveals the new top.</li>
 </ul>
 
-<h2>Outside findings</h2>
+<p><strong>Try it</strong> (runs all 9 directed engine rules tests and all 9 card/observability acceptance tests in &lt;0.1 s after debug build):</p>
+<pre><code data-no-check>cd managym &amp;&amp; CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib -- instruction_reveal a_privately_seen_card a_revealed_card_shifted a_replacement_shuffle bottom_placement_retires cr_701_24b &amp;&amp; CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test fdn --test n_r --test s_z --test fra --test hob --test observability -- foundations_5f_spinner_of_souls cruel_tutor campus_guide loyal_tutor old_thrush cr_701_24b every_effect_variant_reaches_the_learning_tokens</code></pre>
 
-<lf-component name="decision" id="f1" title="1. Frozen count has no event filter for event-specific doublers" recommendation="Drop">
-  <p>Cards like <em>Teysa Karlov</em>, <em>Drivnod, Carnage Dominus</em>, and <em>Gandalf the White</em> double only specific trigger events. None of the three catalog doublers (<em>Wizard's Staff</em>, <em>Katara, the Fearless</em>, <em>Bifur, Melodic Rider</em>) filters by event. Replacing crate-private, unserialized <code>additional_triggers: Option&lt;usize&gt;</code> with latched doublers belongs with the first event-filtered card, not a speculative Task now.</p>
+<p><strong>Real QA probe output</strong> (seat 0 casts each tutor with <em>Melek, Izzet Paragon</em> on the battlefield;
+opponent's observed <code>revealed</code> facts for every legal <code>select_card</code> offer, identical across live
+clones and cold <code>from_replay_json</code>):</p>
+<pre><code data-no-check>Cruel Tutor   Select Cruel Tutor  &times;16 &rarr; [Cruel Tutor]   &times;1 (already on top) &rarr; []
+              Select Forest &times;4 &rarr; [Forest]   Island &times;3 &rarr; [Island]   Swamp &times;5 &rarr; [Swamp]
+Campus Guide  Select Swamp  &times;4 &rarr; [Swamp] [Swamp]      &times;1 (on top) &rarr; [Swamp]
+              Select Island &times;4 &rarr; [Island] [Island]
+Old Thrush    Select Swamp  &times;5 &rarr; [Swamp] [Swamp]      &times;1 (on top) &rarr; [Swamp]
+              Select Island &times;2 &rarr; [Island] [Island]
+Loyal Tutor   Select Vivien Reid &times;3 &rarr; [Vivien Reid] [Vivien Reid]</code></pre>
+
+<p>Random play QA (<code>fca6a2a4ce</code>) also ran 600 release games (73,612 decisions, 10,265 cold-replay /
+<code>restore()</code> / <code>clone_env()</code> digest checks) and 200 debug games (27,783 decisions, 3,891 checks,
+with the priority <code>debug_assert!</code> active) across all reveal/shuffle cards with 0 errors.</p>
+
+<h3>Engine Budget &amp; hot-path performance diagnosis</h3>
+
+<p>Because the diff touches <code>managym/</code>, CI ran paired release <strong>Engine Budget</strong> benchmarks
+(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47518449526/job/145669212189">PR #781 run 47518449526</a>,
+candidate <code>3b51607082</code> vs reference <code>142f2748d</code>, ABBA 2-sample median, tolerance 10%):
+<strong>PASS</strong>, with all four deterministic digests identical (<strong>zero trajectory shift</strong>). Comparing
+against our exact merge-base on <code>main</code> (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47515180689/job/145659056087">run 47515180689</a>,
+<code>6dacc9ef70</code> &mdash; identical runner class: GitHub-hosted <code>ubuntu-24.04</code>, Intel Xeon 6975P-C 4 vCPU)
+isolates MTG-651's own cost from intervening <code>main</code> drift:</p>
+
+<table>
+  <thead>
+    <tr><th>Metric</th><th>Ref <code>142f2748d</code> &rarr; <code>main</code> <code>6dacc9ef70</code></th><th>Ref <code>142f2748d</code> &rarr; PR #781 <code>3b51607082</code></th><th>Implied MTG-651 vs <code>main</code></th><th>Digest</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>bench_steps</code> throughput (512 games, 115,897 steps)</td><td>30,059.8 &rarr; 29,304.4/s (&minus;2.51%)</td><td>30,194.7 &rarr; 29,389.4/s (&minus;2.67%)</td><td><strong>&minus;0.16 pp</strong> (noise)</td><td><code data-no-check>3012881727928954212</code> (match)</td></tr>
+    <tr><td><code>bench_search</code> total (seeds 1&ndash;3)</td><td>72.150 &rarr; 75.027 s (+3.99%)</td><td>71.710 &rarr; 74.710 s (+4.18%)</td><td><strong>+0.19 pp</strong> (noise)</td><td>All 3 match</td></tr>
+    <tr><td><code>bench_search</code> worst reply</td><td>1.709 &rarr; 1.752 s (+2.55%)</td><td>1.699 &rarr; 1.748 s (+2.89%)</td><td><strong>+0.34 pp</strong> (noise)</td><td>All 3 match</td></tr>
+    <tr><td>Per-seed breakdown (PR #781 artifact)</td><td colspan="3">Seed 1: 31.231 &rarr; 32.495 s (+4.05%, worst 1.699 &rarr; 1.748 s, +2.89%) &middot; Seed 2: 18.721 &rarr; 19.501 s (+4.17%, worst 1.014 &rarr; 1.044 s, +3.03%) &middot; Seed 3: 21.757 &rarr; 22.714 s (+4.40%, worst 1.186 &rarr; 1.253 s, +5.61%)</td><td><code data-no-check>16887867...</code>, <code data-no-check>47620827...</code>, <code data-no-check>50160264...</code></td></tr>
+  </tbody>
+</table>
+
+<ul>
+  <li><strong>Attribution:</strong> Virtually all of the &minus;2.67% / +4.18% delta vs reference <code>142f2748d</code> was
+  already present on <code>main</code> at <code>6dacc9ef70</code> (&minus;2.51% / +3.99%). MTG-651's implied delta
+  (&minus;0.16 pp steps, +0.19 pp search total, +0.34 pp worst reply) sits inside ABBA sample-to-sample variance on the
+  same runner (PR #781 candidate <code>bench_steps</code> samples differed by 1.35%: 3.977 s vs 3.924 s; reference
+  <code>bench_search</code> samples differed by 0.33%: 71.884 s vs 71.651 s). None of the four migrated tutor cards appear
+  in the benchmark decks.</li>
+  <li><strong>Hot-path &amp; allocation impact:</strong> Zero inline bytes added to <code>GameState</code>,
+  <code>TrackedState</code>, <code>Game</code>, <code>EffectFrame</code>, or <code>Effect</code> &mdash;
+  <code>instruction: BTreeSet&lt;ObjectId&gt;</code> lives inside the existing boxed
+  <code>Option&lt;Box&lt;[LibraryExposure; 2]&gt;&gt;</code>. On the common path
+  (<code>library_top_exposure == None</code>), <code>was_revealed_in_library</code>,
+  <code>end_instruction_reveals</code>, interchangeability's <code>ReferenceCensus</code>, and
+  <code>shuffle_library_excluding</code> check a single <code>Option::is_none()</code> with zero heap allocation.
+  Compress commit <code>f985bc82cc</code> restored in-place <code>Vec::shuffle</code> when
+  <code>excluded.is_empty()</code>, so ordinary shuffles allocate zero vectors. Only live instruction reveals box the
+  exposure pair (collapsed back to <code>None</code> when the root frame ends), and
+  <code>put_on_bottom_of_library_in_order</code> allocates two small vectors only during scry/bottom-reorder calls.</li>
+</ul>
+
+<h2>2. How it works</h2>
+
+<p><strong>One owner, one predicate, one recording verb, one expiry.</strong> Rather than threading a reveal set down
+and back up <code>EffectFrame</code> (the engine's resolving-effect stack frame), instruction reveals live beside
+standing CR 401.6 reveals on <code>LibraryExposure</code> in
+<a href="managym/src/state/knowledge.rs">state/knowledge.rs</a>. Every reorder and shuffle site &mdash; including
+frame-less callers such as replacement shuffles in <a href="managym/src/flow/proposed_event.rs">proposed_event.rs</a>
+&mdash; already reads <code>was_revealed_in_library</code> in
+<a href="managym/src/flow/knowledge.rs">flow/knowledge.rs</a>.</p>
+
+<lf-diff path="managym/src/state/knowledge.rs" lines="11-37">
+  <lf-note line="22"><code>skip_serializing_if = "BTreeSet::is_empty"</code> keeps canonical hashes unchanged when no instruction reveal is active, so <code>MATCH_STATE_HASH_VERSION</code> stays 42.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/knowledge.rs" lines="61-104">
+  <lf-note line="68">One predicate covers both continuous CR 401.6 reveals and CR 701.20a instruction reveals; <code>update_revealed_top</code> still reads only <code>revealed</code>.</lf-note>
+  <lf-note line="94">Collapsing back to <code>None</code> keeps the common hot path allocation-free after resolution.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/knowledge.rs" lines="212-223">
+  <lf-note line="222">Folded into <code>reveal_cards</code> during compress (<code>f985bc82cc</code>) so callers cannot emit a reveal and forget to record library membership.</lf-note>
+</lf-diff>
+
+<p><strong>Root-frame expiry &amp; whole-operation bottom reorder.</strong>
+<a href="managym/src/flow/decision.rs">decision.rs</a> clears <code>instruction</code> at the single point where a
+root frame finishes (<code>FrameCompletion::ends_instruction</code>), while nested payment/decision/event continuations
+leave it live so a shuffle during a nested payment still retires the outer instruction's revealed cards.
+<a href="managym/src/flow/tick.rs">tick.rs</a> asserts at every priority window in debug builds that no instruction
+reveal leaked. Bottom placements and scry share <code>put_on_bottom_of_library_in_order</code>, comparing each placed
+card's rank before and after the whole operation (or retiring unconditionally for multi-card <code>BottomRandom</code>)
+so shifted bystanders stay live and pushed-up placements retire accurately.</p>
+
+<lf-diff path="managym/src/flow/decision.rs" lines="190-215">
+  <lf-note line="192">Root completions clear instruction reveals; nested continuations (payments, selections, events, decisions) keep them live until the outer instruction finishes.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/decision.rs" lines="4833-4876">
+  <lf-note line="4853">Snapshots pre-operation indices across the whole batch before repositioning, fixing the old per-step check that over-retired two-card unchanged reorders and missed cards pushed up by a subsequent placement.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/tick.rs" lines="145-153">
+  <lf-note line="148">Exercised across 200 debug QA games (27,783 decisions) with 0 trips.</lf-note>
+</lf-diff>
+
+<p><strong>Compound CR 701.24b instruction &amp; interchangeability.</strong>
+<a href="managym/state/src/ability.rs">state/src/ability.rs</a> adds <code>Effect::ShuffleAndPlace { what, end }</code>
+(bringing <code>EFFECT_VARIANTS</code> from 105 to 106). <a href="managym/state/src/zone.rs">state/src/zone.rs</a>
+shuffles only the non-excluded library entries while leaving excluded cards at their ranks, so
+<a href="managym/src/flow/resolution.rs">resolution.rs</a> can hand them straight to
+<code>reorder_library_cards</code>, whose before/after rank check naturally retires a moved revealed selection without
+touching an already-on-top selection. <a href="managym/src/flow/interchangeable.rs">interchangeable.rs</a> marks
+<code>seat.instruction</code> objects so revealed library cards never fold with unrevealed copies.</p>
+
+<lf-diff path="managym/state/src/zone.rs" lines="584-607">
+  <lf-note line="595">Fast path added in <code>f985bc82cc</code>: ordinary full shuffles stay in-place with zero extra allocations.</lf-note>
+  <lf-note line="599">Excluded cards stay at their original ranks during the shuffle so the subsequent placement sees whether their rank actually changed.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/zones.rs" lines="265-302">
+  <lf-note line="280">Retires both standing and instruction reveals in the shuffled remainder while keeping excluded cards live for placement.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/resolution.rs" lines="3284-3298">
+  <lf-note line="3295">Runs both halves before <code>run_payment_frame</code> calls <code>refresh_visible_cards()</code>, closing the Melek intermediate-top leak.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/interchangeable.rs" lines="278-287"></lf-diff>
+
+<h3>Contracts, schemas &amp; migrated surfaces</h3>
+
+<table>
+  <thead>
+    <tr><th>Surface</th><th>Change</th><th>Notes</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Migrated tutor cards</td><td><code>por.cruel_tutor</code>, <code>stx.campus_guide</code>, <code>fra.loyal_tutor</code>, <code>hob.old_thrush</code></td><td><code>[ShuffleLibrary, put_in_library(Selected, Top)]</code> &rarr; <code>[Effect::shuffle_and_place(Selected, Top)]</code>; <code>Effect::ShuffleLibrary</code> stays live (no <code>token_renames.rs</code> entry).</td></tr>
+    <tr><td><code>MATCH_STATE_HASH_VERSION</code></td><td>Unchanged (<code>42</code>)</td><td><code>LibraryExposure.instruction</code> uses <code>skip_serializing_if = "BTreeSet::is_empty"</code>; serialized key stays <code>library_top_exposure</code>.</td></tr>
+    <tr><td>Learning tokens &amp; public API</td><td><code>EFFECT_VARIANTS</code>: 105 &rarr; 106; Python API unchanged</td><td><code>Effect::ShuffleAndPlace</code> added to <code>observability.rs</code> witness and <code>ability_description.rs</code>; <code>scripts/public_api.py check</code> passes.</td></tr>
+    <tr><td>Conformance receipts</td><td>New <code>library-reveal-shuffle-boundaries</code> trio</td><td>14 semantic cases (2,810 commands, outcomes unchanged), authored match (174 commands, offers/observations/winner unchanged), parity (1,050 comparisons agree). Earlier receipts stay frozen.</td></tr>
+    <tr><td>Academy opening fixtures</td><td>5 opening fixtures refreshed</td><td>Digests and match IDs updated for the 4 card-definition changes; offer labels unchanged.</td></tr>
+    <tr><td>Docs</td><td><a href="docs/engine.md">docs/engine.md#zones</a>, <a href="managym/README.md">managym/README.md</a>, <a href="managym/cards/AGENTS.md">managym/cards/AGENTS.md</a>, <a href=".lf/qa/engine.md">.lf/qa/engine.md</a></td><td>Documents CR 701.20a/701.20d/701.24b rules, <code>Effect::shuffle_and_place</code>, and reusable QA sweep recipe.</td></tr>
+  </tbody>
+</table>
+
+<h2>3. Trade-offs &amp; security</h2>
+
+<ul>
+  <li><strong>Settled &mdash; state-owned reveal set vs <code>EffectFrame</code> ownership.</strong> Kickoff originally
+  proposed storing <code>revealed_in_library</code> on <code>EffectFrame</code> and propagating it down/up child frames.
+  Concept review 1 moved it onto <code>LibraryExposure</code> in <code>GameState</code> so frame-less callers
+  (<code>proposed_event.rs</code> replacement shuffles, <code>shuffle_library</code>) share one predicate with zero
+  <code>EffectFrame</code> size growth.</li>
+  <li><strong>Settled &mdash; explicit <code>Effect::ShuffleAndPlace</code> variant vs queue lookahead.</strong>
+  Authoring an explicit variant follows <code>managym/cards/AGENTS.md</code> and removes fragile queue peeking inside
+  <code>ShuffleLibrary</code>, at the one-time cost of shifting <code>content_digest</code> on four cards (recorded in
+  the new conformance receipt trio and Academy fixtures).</li>
+  <li><strong>Settled (open to confirm as Question 1) &mdash; placed cards only vs shifted bystanders under CR 701.20d.</strong>
+  <code>put_on_bottom_of_library_in_order</code> and <code>put_on_top_of_library</code> retire only revealed cards that
+  the operation itself places whose rank changes; an unplaced revealed card merely shifted by another placement stays
+  live, matching what already happens when a card arrives on top from another zone. Practical cost to widen later: ~10
+  lines in those two helpers if CR 701.20d is read as retiring any revealed card whose index shifts.</li>
+  <li><strong>Settled (open to confirm as Question 2) &mdash; keep field/serialized key name <code>library_top_exposure</code> at hash version 42.</strong>
+  The Rust struct was renamed to <code>LibraryExposure</code>, while the <code>GameState</code> field, accessors, and
+  serialized key kept <code>library_top_exposure</code> to avoid bumping <code>MATCH_STATE_HASH_VERSION</code> from 42
+  to 43 for a pure rename. Practical cost: minor naming lag until the next hash-version bump.</li>
+  <li><strong>Security &amp; privacy.</strong> No authentication, secrets, network I/O, or untrusted external inputs.
+  The change tightens viewer privacy by closing the intermediate-top leak on <em>Melek, Izzet Paragon</em> + top-of-library
+  tutors and adds zero constraints to hidden-world sampling. <code>lf security-review</code> is not needed.</li>
+</ul>
+
+<h2>4. Outside findings &amp; open questions</h2>
+
+<p>Concept review 2's three inline items (folding <code>reveal_in_library</code> into <code>reveal_cards</code>,
+replacing <code>[1..]</code> slicing in <code>ability_description.rs</code> with <code>replacen</code>, and adding the
+empty-exclusion fast path in <code>ZoneManager::shuffle_library_excluding</code>) were already fixed in compress commit
+<code>f985bc82cc</code>. None of the remaining five notes below clears the bar to file a standalone Task:</p>
+
+<lf-component name="decision" id="f1" title="1. Rename library_top_exposure field, accessors, and serialized key on next hash bump" recommendation="Drop">
+  <p><code>LibraryTopExposure</code> was renamed to <code>LibraryExposure</code>, but the <code>GameState</code> field,
+  <code>TrackedState</code> accessors, and <code>CanonicalMatchState</code> serialized key keep
+  <code>library_top_exposure</code> so <code>MATCH_STATE_HASH_VERSION</code> stays 42. Piggyback this mechanical rename
+  on the next change that bumps the hash version rather than bumping the version for a rename alone.</p>
+  <button data-lf='{"kind":"task.create","title":"Rename library_top_exposure to library_exposure on next hash version bump","wave":"engine"}'>File Task in engine</button>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Eager pre-batch counting on boards that hold a doubler" recommendation="Drop">
-  <p>When a doubler is on the battlefield, every departure batch counts extra occurrences for every look-back source whether or not a trigger fires. Boards without a doubler skip the scan via <code>StaticKinds.trigger_doubler</code>, and Engine Budget decks carry no doubler. Measure only if a training recipe plays <em>Katara, the Fearless</em> and shows batch-snapshot overhead.</p>
+<lf-component name="decision" id="f2" title="2. FrameCompletion::Continue treated as a root completion" recommendation="Drop">
+  <p><em>Speculative note.</em> <code>FrameCompletion::ends_instruction</code> clears instruction reveals on
+  <code>Continue</code>. Every <code>Continue</code> frame in the engine today runs outside a resolving spell or ability
+  (turn-based draws, saga counters, extra-turn setup, countered spells, forked previews). No card reaches a nested
+  <code>Continue</code>; if future work ever nests one, it would retire an outer instruction reveal early rather than
+  crash.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Simultaneous lethal combat damage and mixed graveyard/battlefield batch lack standalone tests" recommendation="Drop">
-  <p>Both scenarios commit through the same <code>commit_event_batch</code> &rarr; <code>snapshot_lookback_sources</code> path already verified by the wipe, sacrifice, and graveyard-reanimation tests in <code>managym/tests/rules/cr_603_trigger_examples.rs</code> and <code>managym/cards/tests/cards/hob.rs</code>. No separate branch exists to diverge.</p>
+<lf-component name="decision" id="f3" title="3. Effect::ShuffleAndPlace carries an end field only exercised with LibraryEnd::Top" recommendation="Drop">
+  <p>All four migrated cards place on <code>LibraryEnd::Top</code>. The <code>end</code> field passes straight through
+  to <code>reorder_library_cards</code> with zero extra branches or runtime cost, so keeping it general costs nothing.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Python QA did not equip Wizard's Staff, trigger Bifur, or open Academy UI" recommendation="Drop">
-  <p><em>Wizard's Staff</em> is covered by both Rust witnesses in <code>hob.rs</code>, <em>Bifur, Melodic Rider</em>'s pre-batch condition check is covered by <code>cr_603_10a_doubler_condition_is_read_before_the_batch</code>, and Academy UI labels and protocol schemas are untouched.</p>
+<lf-component name="decision" id="f4" title="4. Ability text phrasing repeats the selector" recommendation="Drop">
+  <p><code>ability_description.rs</code> formats <code>ShuffleAndPlace</code> as <em>&ldquo;Shuffle your library except
+  the selected cards, then put the selected cards on top of its owner's library&rdquo;</em> (inheriting <em>&ldquo;its
+  owner's library&rdquo;</em> from the existing shared <code>library_placement</code> helper). QA verified the wording
+  reads accurately in both decision context and opponent observations.</p>
 </lf-component>
+
+<lf-component name="decision" id="f5" title="5. Reference engine Phase was not consulted" recommendation="Drop">
+  <p>Concept review 2 checked XMage (<code>SearchLibraryPutOnLibraryEffect</code>) and Forge
+  (<code>ChangeZone</code> with <code>LibraryPosition$ 0</code>): both model the tutor as one effect without tracking
+  exact revealed library object identities. managym's shuffle exclusion follows directly from its own CR 701.20d
+  identity contract, so consulting Phase would not change the design.</p>
+</lf-component>
+
+<h3>Open questions (for confirmation before merge)</h3>
+
+<div data-choice="q1" data-label="Q1: CR 701.20d retirement scope">
+  <p><strong>1. Should CR 701.20d retire only the revealed cards an operation places, or also shifted bystanders?</strong>
+  Practical effect: keeping <code>1a</code> matches how cards arriving on top from another zone already behave;
+  choosing <code>1b</code> widens <code>put_on_bottom_of_library_in_order</code> and <code>put_on_top_of_library</code>
+  to compare every revealed library card's index from top before and after placement.</p>
+  <button data-value="1a">1a — Keep placed-cards-only retirement (shipped default)</button>
+  <button data-value="1b">1b — Widen to retire any revealed library card whose index shifts</button>
+</div>
+
+<div data-choice="q2" data-label="Q2: library_top_exposure field name &amp; hash version">
+  <p><strong>2. Keep <code>library_top_exposure</code> at <code>MATCH_STATE_HASH_VERSION = 42</code>, or rename it now?</strong>
+  Practical effect: <code>2a</code> avoids a hash-version migration across replays for a field rename; <code>2b</code>
+  aligns the field/serialized key with <code>LibraryExposure</code> at the cost of bumping the hash version to 43.</p>
+  <button data-value="2a">2a — Keep library_top_exposure and hash version 42 until next hash bump (shipped default)</button>
+  <button data-value="2b">2b — Rename field/key to library_exposure and bump hash version to 43</button>
+</div>

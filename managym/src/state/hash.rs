@@ -256,7 +256,7 @@ struct CanonicalMatchState<'a> {
     players: &'a [crate::state::player::Player; 2],
     zones: &'a crate::state::zone::ZoneManager,
     #[serde(skip_serializing_if = "Option::is_none")]
-    library_top_exposure: Option<&'a [super::knowledge::LibraryTopExposure; 2]>,
+    library_top_exposure: Option<&'a [super::knowledge::LibraryExposure; 2]>,
     // The pending operation and current tops already encode the unchanged
     // case. Only the seats whose new top must stay hidden add state.
     #[serde(skip_serializing_if = "Option::is_none")]

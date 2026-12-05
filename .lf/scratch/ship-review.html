@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-766 ship review: keep trigger doublers active for simultaneous battlefield departures</title>
+<title>MTG-651 ship review: Preserve reveal and shuffle boundaries within library instructions</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,221 +848,544 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-766 ship review: keep trigger doublers active for simultaneous battlefield departures</h1>
+<h1>MTG-651 ship review: Preserve reveal and shuffle boundaries within library instructions</h1>
 
-<p><strong>Status.</strong> Published in <a href="https://github.com/loopflowstudio/manabot/pull/780">PR #780</a> (<code>3c5dca30d2</code>, synced to <code>main</code> at <code>6dacc9ef70</code>). All 27 checks passed in <a href="https://github.com/loopflowstudio/manabot/actions/runs/47516109589">CI run 47516109589</a>, including <strong>Rust Tests</strong>, <strong>Semantic Kernel Conformance</strong>, and <strong>Engine Budget</strong> (PASS, all 4 digests identical, zero net regression over <code>main</code>). Concept review (<a href=".lf/scratch/concept-review.html">concept-review.html</a>) verified both design targets against XMage, Forge, and Phase. Real-play QA (<a href=".lf/scratch/qa.html">qa.html</a>) confirmed simultaneous board wipes and 100 seeded debug games with snapshot round-trips. Headless ship-review refreshes <a href=".lf/scratch/tour.yaml">tour.yaml</a>, drops all four outside notes (none clears the bar for a follow-up Task), and advances to delivery.</p>
+<p><strong>Status (headless ship-review).</strong> Built in three passes (<code>00fc8a2b74</code>, <code>9dbd1c25c5</code>,
+<code>d110f221fa</code>), concept-reviewed at <code>fb7ad9d5fe</code> (all five review targets met), compressed in
+<code>f985bc82cc</code> (closing concept-review findings 1&ndash;3 inline), QA-verified across 600 release and 200
+debug random games plus live/cold-replay Melek+tutor probes in <code>fca6a2a4ce</code>, synced with <code>main</code>
+at <code>6dacc9ef70</code>, and published in <a href="https://github.com/loopflowstudio/manabot/pull/781">PR #781</a>.
+In CI (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47518449526">run 47518449526</a>), all 27 checks
+passed &mdash; including <strong>Engine Budget</strong> (all four deterministic digests identical and ~0.16&ndash;0.34 pp
+noise against <code>main</code>), Rust Tests, Semantic Kernel Conformance, Protocol v1 Conformance, Academy UI,
+Integration suites, and Release packaging. No code edits or follow-up Tasks were needed here; two settled defaults remain
+below as Questions 1&ndash;2 for confirmation before merge.</p>
 
-<h2>What changes</h2>
+<h2>1. What changes</h2>
 
-<p>Under CR 603.10a and CR 603.2d, leaves-the-battlefield, death, sacrifice, and leaves-a-graveyard triggers look back to the game state immediately before the event — including how many times they trigger. Before this branch, a permanent with <code>StaticAbility::TriggersAdditionalTime</code> (<em>Wizard's Staff</em>, <em>Katara, the Fearless</em>, <em>Bifur, Melodic Rider</em>, or any future trigger doubler) stopped doubling triggers if it left the battlefield in the same simultaneous event batch as the triggering permanent. Symmetrically, a doubler entering in the same batch could erroneously double a departure trigger, and a doubler whose abilities were lost or whose condition failed pre-batch could read post-batch state instead.</p>
-
-<p>Now every look-back trigger freezes its extra-trigger count from the pre-batch board. The un-ignored witness <code>hob::wizards_staff_doubles_dies_damage_when_destroyed_with_its_wearer</code> (XMage ledger row 224) now deals 4 damage twice (leaving the opponent at 12 instead of 16) when a spell destroys both artifacts and creatures together.</p>
-
-<p><strong>Try it</strong> (runs both the sacrifice control and the simultaneous-destruction witness):</p>
-<pre><code data-no-check>CARGO_BUILD_JOBS=2 cargo test --manifest-path managym/Cargo.toml --package managym-cards --test hob wizards_staff_doubles_dies_damage</code></pre>
-
-<p><strong>Real output (Rust witness &amp; Python QA):</strong></p>
-<pre><code data-no-check>hob::wizards_staff_doubles_dies_damage_after_a_sacrifice ... ok
-hob::wizards_staff_doubles_dies_damage_when_destroyed_with_its_wearer ... ok</code></pre>
-
-<table>
-  <thead>
-    <tr><th>Real-play board &rarr; spell (Python <code>Env</code>, debug wheel)</th><th>Base (<code>5feea24c69</code>)</th><th>Branch</th><th>CR 603.10a / 603.2d</th></tr>
-  </thead>
-  <tbody>
-    <tr><td><em>Katara, the Fearless</em> + <em>Pretending Poxbearers</em> &rarr; <em>Day of Judgment</em></td><td>1 Ally token</td><td><strong>2 Ally tokens</strong></td><td>2</td></tr>
-    <tr><td><em>Katara</em> + 2&times; <em>Poxbearers</em> &rarr; <em>Day of Judgment</em></td><td>2 Ally tokens</td><td><strong>4 Ally tokens</strong></td><td>4</td></tr>
-    <tr><td><em>Poxbearers</em> alone &rarr; <em>Day of Judgment</em> (control)</td><td>1 Ally token</td><td>1 Ally token</td><td>1</td></tr>
-    <tr><td><em>Katara</em> + <em>Poxbearers</em> &rarr; <em>Lightning Bolt</em> on <em>Poxbearers</em> (control)</td><td>2 Ally tokens</td><td>2 Ally tokens</td><td>2</td></tr>
-    <tr><td><em>Katara</em> + <em>Poxbearers</em> &rarr; <em>Lightning Bolt</em> on <em>Katara</em> (control)</td><td>0 Ally tokens</td><td>0 Ally tokens</td><td>0</td></tr>
-  </tbody>
-</table>
-
-<h2>How it works</h2>
-
-<p>In <code>managym</code>, simultaneous zone moves execute inside <code>Game::commit_event_batch</code> (the atomic event-batch committer in <code>managym/src/flow/proposed_event.rs</code>). Before any object moves, it captures pre-batch trigger watchers as <code>TriggerSourceSnapshot</code> values (transient snapshots holding each watcher's object id, controller, and optional last-known information, or LKI). Layered continuous effects and functioning static abilities are cached on <code>LayerBoard</code>, whose <code>StaticKinds</code> struct tracks whole-board boolean flags so readers can skip scanning statics when no card on the board has a given ability kind.</p>
-
-<div class="lf-codeblock" data-path="managym/src/flow/triggers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/triggers.rs:158-174</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -162,6 +162,11 @@ pub(crate) struct TriggerSourceSnapshot {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="162" data-line="162"><td class="lf-ln lf-ln-old">162</td><td class="lf-ln lf-ln-new">162</td><td class="lf-sign"> </td><td>    /// hand see the discard (CR 113.6m, 603.10a).</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="163" data-line="163"><td class="lf-ln lf-ln-old">163</td><td class="lf-ln lf-ln-new">163</td><td class="lf-sign"> </td><td>    #[serde(skip)]</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="164" data-line="164"><td class="lf-ln lf-ln-old">164</td><td class="lf-ln lf-ln-new">164</td><td class="lf-sign"> </td><td>    discarded: bool,</td></tr>
-<tr class="lf-add lf-code-row" data-line="165"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">165</td><td class="lf-sign">+</td><td>    /// Extra occurrences of the source&#39;s triggers, counted on the board the</td></tr>
-<tr class="lf-add lf-code-row" data-line="166"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">166</td><td class="lf-sign">+</td><td>    /// snapshot was taken from when that board is gone by the time the</td></tr>
-<tr class="lf-add lf-code-row" data-line="167"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">167</td><td class="lf-sign">+</td><td>    /// triggers fire (CR 603.2d, 603.10a). `None`: the current board answers.</td></tr>
-<tr class="lf-add lf-code-row" data-line="168"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">168</td><td class="lf-sign">+</td><td>    #[serde(skip)]</td></tr>
-<tr class="lf-add lf-code-row" data-line="169"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">169</td><td class="lf-sign">+</td><td>    additional_triggers: Option&lt;usize&gt;,</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Crate-private and <code>#[serde(skip)]</code>: v16 replay JSON, observations, policy input, and protocol schemas are byte-identical. <code>Some(n)</code> means evaluated pre-batch (never falls back to the live board); <code>None</code> means the current board answers.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="165" data-line="170"><td class="lf-ln lf-ln-old">165</td><td class="lf-ln lf-ln-new">170</td><td class="lf-sign"> </td><td>}</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="166" data-line="171"><td class="lf-ln lf-ln-old">166</td><td class="lf-ln lf-ln-new">171</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="167" data-line="172"><td class="lf-ln lf-ln-old">167</td><td class="lf-ln lf-ln-new">172</td><td class="lf-sign"> </td><td>impl TriggerSourceSnapshot {</td></tr>
-</tbody></table></div></div>
-
-<div class="lf-codeblock" data-path="managym/src/flow/triggers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/triggers.rs:1808-1828</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1801,17 +1808,18 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1801" data-line="1808"><td class="lf-ln lf-ln-old">1801</td><td class="lf-ln lf-ln-new">1808</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1802" data-line="1809"><td class="lf-ln lf-ln-old">1802</td><td class="lf-ln lf-ln-new">1809</td><td class="lf-sign"> </td><td>    /// Extra occurrences of one of `source`&#39;s triggered abilities: one for</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1803" data-line="1810"><td class="lf-ln lf-ln-old">1803</td><td class="lf-ln lf-ln-new">1810</td><td class="lf-sign"> </td><td>    /// each &quot;triggers an additional time&quot; static whose scope covers the</td></tr>
-<tr class="lf-add lf-code-row" data-line="1811"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1811</td><td class="lf-sign">+</td><td>    /// source (CR 603.2d). A look-back snapshot carries its count from the</td></tr>
-<tr class="lf-add lf-code-row" data-line="1812"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1812</td><td class="lf-sign">+</td><td>    /// board before the event; any other source is counted on the current</td></tr>
-<tr class="lf-add lf-code-row" data-line="1813"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1813</td><td class="lf-sign">+</td><td>    /// board, where it must still be a permanent.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1808" data-line="1814"><td class="lf-ln lf-ln-old">1808</td><td class="lf-ln lf-ln-new">1814</td><td class="lf-sign"> </td><td>    fn additional_trigger_times(&amp;self, source: &amp;TriggerSourceSnapshot) -&gt; usize {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1809" data-line="1815"><td class="lf-ln lf-ln-old">1809</td><td class="lf-ln lf-ln-new">1815</td><td class="lf-sign"> </td><td>        use crate::state::card::StaticAbility;</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1810"><td class="lf-ln lf-ln-old">1810</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        let Some(permanent) = self</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1811"><td class="lf-ln lf-ln-old">1811</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            .lookup_current_permanent(source.object)</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1812"><td class="lf-ln lf-ln-old">1812</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            .ok()</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1813"><td class="lf-ln lf-ln-old">1813</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            .or_else(|| source.lki.as_ref().map(|lki| lki.permanent))</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1814"><td class="lf-ln lf-ln-old">1814</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        else {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1816"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1816</td><td class="lf-sign">+</td><td>        if let Some(extra) = source.additional_triggers {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Look-back sources return their frozen count immediately. Live triggers short-circuit in O(1) via <code>StaticKinds.trigger_doubler</code> on doubler-free boards instead of walking functioning statics on every trigger. The old <code>lki.permanent</code> fallback is gone.</td></tr>
-<tr class="lf-add lf-code-row" data-line="1817"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1817</td><td class="lf-sign">+</td><td>            return extra;</td></tr>
-<tr class="lf-add lf-code-row" data-line="1818"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1818</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="1819"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1819</td><td class="lf-sign">+</td><td>        if !self.layer_board().static_kinds.trigger_doubler {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1820"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1820</td><td class="lf-sign">+</td><td>            return 0;</td></tr>
-<tr class="lf-add lf-code-row" data-line="1821"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1821</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="1822"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1822</td><td class="lf-sign">+</td><td>        let Ok(permanent) = self.lookup_current_permanent(source.object) else {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1815" data-line="1823"><td class="lf-ln lf-ln-old">1815</td><td class="lf-ln lf-ln-new">1823</td><td class="lf-sign"> </td><td>            return 0;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1816" data-line="1824"><td class="lf-ln lf-ln-old">1816</td><td class="lf-ln lf-ln-new">1824</td><td class="lf-sign"> </td><td>        };</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1817" data-line="1825"><td class="lf-ln lf-ln-old">1817</td><td class="lf-ln lf-ln-new">1825</td><td class="lf-sign"> </td><td>        let mut extra = 0usize;</td></tr>
-</tbody></table></div></div>
-
-<div class="lf-codeblock" data-path="managym/src/flow/triggers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/triggers.rs:2384-2408</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -2376,13 +2384,26 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2376" data-line="2384"><td class="lf-ln lf-ln-old">2376</td><td class="lf-ln lf-ln-new">2384</td><td class="lf-sign"> </td><td>    /// object&#39;s own, so leave-the-battlefield abilities look back in time</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2377" data-line="2385"><td class="lf-ln lf-ln-old">2377</td><td class="lf-ln lf-ln-new">2385</td><td class="lf-sign"> </td><td>    /// (CR 603.6c, 603.10a).</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2378" data-line="2386"><td class="lf-ln lf-ln-old">2378</td><td class="lf-ln lf-ln-new">2386</td><td class="lf-sign"> </td><td>    pub(crate) fn snapshot_trigger_sources(&amp;self) -&gt; Vec&lt;TriggerSourceSnapshot&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2387"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2387</td><td class="lf-sign">+</td><td>        self.snapshot_lookback_sources(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2380" data-line="2388"><td class="lf-ln lf-ln-old">2380</td><td class="lf-ln lf-ln-new">2388</td><td class="lf-sign"> </td><td>            EventKinds::of(EventKind::CardMoved)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2381" data-line="2389"><td class="lf-ln lf-ln-old">2381</td><td class="lf-ln lf-ln-new">2389</td><td class="lf-sign"> </td><td>                | EventKinds::of(EventKind::PermanentSacrificed)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2382" data-line="2390"><td class="lf-ln lf-ln-old">2382</td><td class="lf-ln lf-ln-new">2390</td><td class="lf-sign"> </td><td>                | EventKinds::of(EventKind::DeathBatch),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2383" data-line="2391"><td class="lf-ln lf-ln-old">2383</td><td class="lf-ln lf-ln-new">2391</td><td class="lf-sign"> </td><td>        )</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2384" data-line="2392"><td class="lf-ln lf-ln-old">2384</td><td class="lf-ln lf-ln-new">2392</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2385" data-line="2393"><td class="lf-ln lf-ln-old">2385</td><td class="lf-ln lf-ln-new">2393</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="2394"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2394</td><td class="lf-sign">+</td><td>    /// Sources of look-back triggers, each with its extra occurrences counted</td></tr>
-<tr class="lf-add lf-code-row" data-line="2395"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2395</td><td class="lf-sign">+</td><td>    /// on the board before the event, so a doubler leaving, entering or</td></tr>
-<tr class="lf-add lf-code-row" data-line="2396"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2396</td><td class="lf-sign">+</td><td>    /// changing in the same event neither adds nor removes one (CR 603.2d,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2397"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2397</td><td class="lf-sign">+</td><td>    /// 603.10a).</td></tr>
-<tr class="lf-add lf-code-row" data-line="2398"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2398</td><td class="lf-sign">+</td><td>    fn snapshot_lookback_sources(&amp;self, kinds: EventKinds) -&gt; Vec&lt;TriggerSourceSnapshot&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2399"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2399</td><td class="lf-sign">+</td><td>        let _scan = self.board_scan();</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Both <code>snapshot_trigger_sources()</code> (battlefield departures, deaths, sacrifices) and <code>graveyard_departure_sources()</code> route here. Holding one <code>BoardScan</code> (debug-only cache validation guard; zero-cost in release) validates <code>LayerBoard</code> once per batch instead of once per source.</td></tr>
-<tr class="lf-add lf-code-row" data-line="2400"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2400</td><td class="lf-sign">+</td><td>        let mut sources = self.indexed_sources(kinds);</td></tr>
-<tr class="lf-add lf-code-row" data-line="2401"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2401</td><td class="lf-sign">+</td><td>        for source in &amp;mut sources {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2402"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2402</td><td class="lf-sign">+</td><td>            source.additional_triggers = Some(self.additional_trigger_times(source));</td></tr>
-<tr class="lf-add lf-code-row" data-line="2403"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2403</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="2404"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2404</td><td class="lf-sign">+</td><td>        sources</td></tr>
-<tr class="lf-add lf-code-row" data-line="2405"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2405</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="2406"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2406</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2386" data-line="2407"><td class="lf-ln lf-ln-old">2386</td><td class="lf-ln lf-ln-new">2407</td><td class="lf-sign"> </td><td>    /// Current snapshots of the indexed objects with an ability of any of</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2387" data-line="2408"><td class="lf-ln lf-ln-old">2387</td><td class="lf-ln lf-ln-new">2408</td><td class="lf-sign"> </td><td>    /// `kinds`, in object order.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2388" data-line="2409"><td class="lf-ln lf-ln-old">2388</td><td class="lf-ln lf-ln-new">2409</td><td class="lf-sign"> </td><td>    fn indexed_sources(&amp;self, kinds: EventKinds) -&gt; Vec&lt;TriggerSourceSnapshot&gt; {</td></tr>
-</tbody></table></div></div>
-
-<div class="lf-codeblock" data-path="managym/src/flow/statics.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/statics.rs:525-545</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -525,6 +525,8 @@ pub(super) struct StaticKinds {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="525" data-line="525"><td class="lf-ln lf-ln-old">525</td><td class="lf-ln lf-ln-new">525</td><td class="lf-sign"> </td><td>    /// Grants keywords to its controller&#39;s spells.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="526" data-line="526"><td class="lf-ln lf-ln-old">526</td><td class="lf-ln lf-ln-new">526</td><td class="lf-sign"> </td><td>    pub(super) spell_keyword_grant: bool,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="527" data-line="527"><td class="lf-ln lf-ln-old">527</td><td class="lf-ln lf-ln-new">527</td><td class="lf-sign"> </td><td>    pub(super) spell_spending: bool,</td></tr>
-<tr class="lf-add lf-code-row" data-line="528"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">528</td><td class="lf-sign">+</td><td>    /// Makes triggered abilities trigger an additional time (CR 603.2d).</td></tr>
-<tr class="lf-add lf-code-row" data-line="529"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">529</td><td class="lf-sign">+</td><td>    pub(super) trigger_doubler: bool,</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Set in <code>StaticKinds::note</code> for both battlefield and command-zone statics during <code>LayerBoard</code> evaluation, matching <code>for_each_functioning_static</code>.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="528" data-line="530"><td class="lf-ln lf-ln-old">528</td><td class="lf-ln lf-ln-new">530</td><td class="lf-sign"> </td><td>}</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="529" data-line="531"><td class="lf-ln lf-ln-old">529</td><td class="lf-ln lf-ln-new">531</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="530" data-line="532"><td class="lf-ln lf-ln-old">530</td><td class="lf-ln lf-ln-new">532</td><td class="lf-sign"> </td><td>impl StaticKinds {</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -538,6 +540,7 @@ impl StaticKinds {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="538" data-line="540"><td class="lf-ln lf-ln-old">538</td><td class="lf-ln lf-ln-new">540</td><td class="lf-sign"> </td><td>                what: crate::state::card::ProhibitedAction::CastOrActivateNonmana,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="539" data-line="541"><td class="lf-ln lf-ln-old">539</td><td class="lf-ln lf-ln-new">541</td><td class="lf-sign"> </td><td>                ..</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="540" data-line="542"><td class="lf-ln lf-ln-old">540</td><td class="lf-ln lf-ln-new">542</td><td class="lf-sign"> </td><td>            } =&gt; self.nonmana_lock = true,</td></tr>
-<tr class="lf-add lf-code-row" data-line="543"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">543</td><td class="lf-sign">+</td><td>            StaticAbility::TriggersAdditionalTime(_) =&gt; self.trigger_doubler = true,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="541" data-line="544"><td class="lf-ln lf-ln-old">541</td><td class="lf-ln lf-ln-new">544</td><td class="lf-sign"> </td><td>            StaticAbility::KeywordGrant(grant)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="542" data-line="545"><td class="lf-ln lf-ln-old">542</td><td class="lf-ln lf-ln-new">545</td><td class="lf-sign"> </td><td>                if matches!(grant.scope, StaticScope::SpellsYouControl(_)) =&gt;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="543" data-line="546"><td class="lf-ln lf-ln-old">543</td><td class="lf-ln lf-ln-new">546</td><td class="lf-sign"> </td><td>            {</td></tr>
-</tbody></table></div></div>
-
-<div class="lf-codeblock" data-path="managym/src/flow/statics.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/statics.rs:1980-1992</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1980,12 +1983,8 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1980" data-line="1983"><td class="lf-ln lf-ln-old">1980</td><td class="lf-ln lf-ln-new">1983</td><td class="lf-sign"> </td><td>    ) -&gt; bool {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1981" data-line="1984"><td class="lf-ln lf-ln-old">1981</td><td class="lf-ln lf-ln-new">1984</td><td class="lf-sign"> </td><td>        let predicate = match scope {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1982" data-line="1985"><td class="lf-ln lf-ln-old">1982</td><td class="lf-ln lf-ln-new">1985</td><td class="lf-sign"> </td><td>            StaticScope::This =&gt; return source == Some(target),</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1983"><td class="lf-ln lf-ln-old">1983</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            // An attachment still names a host that has just left, until</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1984"><td class="lf-ln lf-ln-old">1984</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            // state-based actions unattach it (CR 603.10a); departed</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1985"><td class="lf-ln lf-ln-old">1985</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            // permanent ids are never reused.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1986" data-line="1986"><td class="lf-ln lf-ln-old">1986</td><td class="lf-ln lf-ln-new">1986</td><td class="lf-sign"> </td><td>            StaticScope::Attached =&gt; {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1987"><td class="lf-ln lf-ln-old">1987</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                return source.and_then(|id| self.attached_permanent_or_departed(id))</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1988"><td class="lf-ln lf-ln-old">1988</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    == Some(target)</td></tr>
-<tr class="lf-add lf-code-row" data-line="1987"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1987</td><td class="lf-sign">+</td><td>                return source.and_then(|id| self.attached_permanent(id)) == Some(target)</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">With the frozen count answering departures, <code>StaticScope::Attached</code> only asks whether the attachment is attached now. <code>attached_permanent_or_departed</code> is deleted.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1989" data-line="1988"><td class="lf-ln lf-ln-old">1989</td><td class="lf-ln lf-ln-new">1988</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1990" data-line="1989"><td class="lf-ln lf-ln-old">1990</td><td class="lf-ln lf-ln-new">1989</td><td class="lf-sign"> </td><td>            StaticScope::AttackingEnchantedPlayer =&gt; {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1991" data-line="1990"><td class="lf-ln lf-ln-old">1991</td><td class="lf-ln lf-ln-new">1990</td><td class="lf-sign"> </td><td>                return source</td></tr>
-</tbody></table></div></div>
-
-<div class="lf-codeblock" data-path="managym/cards/tests/cards/hob.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/hob.rs:8678-8687</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -8680,7 +8680,6 @@ fn wizards_staff_doubles_dies_damage_after_a_sacrifice() {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="8680" data-line="8680"><td class="lf-ln lf-ln-old">8680</td><td class="lf-ln lf-ln-new">8680</td><td class="lf-sign"> </td><td>}</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="8681" data-line="8681"><td class="lf-ln lf-ln-old">8681</td><td class="lf-ln lf-ln-new">8681</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="8682" data-line="8682"><td class="lf-ln lf-ln-old">8682</td><td class="lf-ln lf-ln-new">8682</td><td class="lf-sign"> </td><td>#[test]</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="8683"><td class="lf-ln lf-ln-old">8683</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>#[ignore = &quot;MTG-766: Trigger doubling misses equipment destroyed with its wearer&quot;]</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Removed <code>#[ignore = "MTG-766: ..."]</code>; both sacrifice and simultaneous-destruction witnesses now run on every build.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="8684" data-line="8683"><td class="lf-ln lf-ln-old">8684</td><td class="lf-ln lf-ln-new">8683</td><td class="lf-sign"> </td><td>fn wizards_staff_doubles_dies_damage_when_destroyed_with_its_wearer() {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="8685" data-line="8684"><td class="lf-ln lf-ln-old">8685</td><td class="lf-ln lf-ln-new">8684</td><td class="lf-sign"> </td><td>    check_wizards_staff_dies_damage(true);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="8686" data-line="8685"><td class="lf-ln lf-ln-old">8686</td><td class="lf-ln lf-ln-new">8685</td><td class="lf-sign"> </td><td>}</td></tr>
-</tbody></table></div></div>
-
-<p><strong>Key invariants for future work:</strong></p>
-<table>
-  <thead>
-    <tr><th>Type / invariant</th><th>Contract</th></tr>
-  </thead>
-  <tbody>
-    <tr><td><code>TriggerSourceSnapshot.additional_triggers</code></td><td><code>Option&lt;usize&gt;</code>, crate-private, <code>#[serde(skip)]</code>. <code>Some(n)</code> on look-back snapshots from <code>snapshot_lookback_sources</code>; <code>None</code> on live/post-batch sources (<code>indexed_sources</code>, <code>From&lt;ObjectLki&gt;</code>, discard/ability sources).</td></tr>
-    <tr><td><code>StaticKinds.trigger_doubler</code></td><td><code>bool</code> on <code>LayerBoard</code> (6 &rarr; 7 <code>bool</code>s). True iff any functioning battlefield or command-zone static is <code>StaticAbility::TriggersAdditionalTime(_)</code>.</td></tr>
-    <tr><td>Serialized &amp; public surfaces</td><td>Unchanged: no <code>GameState</code>, <code>ObjectLki</code>, <code>CardDefinition</code>, v11/Scene policy input, <code>protocol/*.schema.json</code>, or public Python API diffs.</td></tr>
-  </tbody>
-</table>
-
-<h2>Engine Budget &amp; performance diagnosis</h2>
-
-<p><strong>CI result: PASS</strong> (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47516109589/job/145661954777">Engine Budget job, run 47516109589</a>, AMD EPYC 9V74, 4 vCPU, release, tolerance 10%). All four digests match the recorded reference <code>142f2748d</code> identically (512 games, 115,897 steps — zero trajectory shift).</p>
-
-<table>
-  <thead>
-    <tr><th>Metric</th><th>Reference (<code>142f2748d</code>)</th><th>PR #780 (<code>3c5dca30d2</code>)</th><th>PR #780 vs ref</th><th><code>main</code> (<code>6dacc9ef70</code>, Xeon)</th><th><code>main</code> prior (<code>91fa97c740</code>, EPYC)</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>Steps throughput</td><td>18,826.0/s</td><td>18,238.6/s</td><td>&minus;3.12%</td><td>&minus;2.51% (29,304.4/s)</td><td>&minus;4.57% (35,101.5/s)</td></tr>
-    <tr><td>Search total</td><td>114.146 s</td><td>121.200 s</td><td>+6.18%</td><td>+3.99% (75.027 s)</td><td>+6.65% (63.429 s)</td></tr>
-    <tr><td>Search worst reply</td><td>2.715 s</td><td>2.840 s</td><td>+4.61%</td><td>+2.55% (1.752 s)</td><td>+5.61% (1.507 s)</td></tr>
-    <tr><td>Digests (steps + 3 search seeds)</td><td colspan="5">All 4 identical (<code data-no-check>3012881727928954212</code>; seeds <code data-no-check>16887867001761502607</code>, <code data-no-check>4762082723140902459</code>, <code data-no-check>5016026495055840944</code>)</td></tr>
-  </tbody>
-</table>
-
-<p><strong>Per-seed breakdown &amp; root cause of the +6.18% vs reference <code>142f2748d</code>.</strong> Across the downloaded <code>engine-budget</code> CI artifacts, all three search seeds moved uniformly on PR #780 (seed 1: 49.782 s &rarr; 52.695 s, +5.85%; seed 2: 29.720 s &rarr; 31.606 s, +6.35%; seed 3: 34.644 s &rarr; 36.899 s, +6.51%; interleaved samples repeatable at 121.092 s / 121.396 s). That delta is inherited from <code>main</code> between <code>142f2748d</code> and <code>6dacc9ef70</code> (specifically the <code>CostModification</code> refactor at <code>91fa97c740</code>, which measured +6.65% search total and &minus;4.57% steps throughput on AMD EPYC in <a href="https://github.com/loopflowstudio/manabot/actions/runs/47513811578">run 47513811578</a>, and +3.99% / &minus;2.51% on Intel Xeon at <code>6dacc9ef70</code> in <a href="https://github.com/loopflowstudio/manabot/actions/runs/47515180689">run 47515180689</a>). Relative to <code>main</code>, MTG-766 adds no measurable regression.</p>
-
-<p><strong>Hot-path &amp; allocation audit:</strong></p>
-<ul>
-  <li><strong>Zero new heap allocations</strong> and zero growth to inline <code>size_of</code> ceilings (<code>StaticKinds</code> grows from 6 to 7 <code>bool</code>s inside <code>LayerBoard</code>; <code>TriggerSourceSnapshot</code> adds one inline <code>Option&lt;usize&gt;</code> on a transient per-batch <code>Vec</code>).</li>
-  <li><strong>Doubler-free boards (100% of Engine Budget decks):</strong> non-look-back triggers now short-circuit in O(1) via <code>StaticKinds.trigger_doubler</code> instead of scanning functioning statics on every trigger. In <code>snapshot_lookback_sources</code>, calling <code>additional_trigger_times</code> per look-back source clones/drops <code>Arc&lt;LayerBoard&gt;</code> once per source before returning 0; keeping one flag check in <code>additional_trigger_times</code> (from compress commit <code>71ab4a29c7</code>) shows no measurable cost on either <code>bench_steps</code> or <code>bench_search</code>.</li>
-</ul>
-
-<h2>Trade-offs &amp; security</h2>
+<p>Two rules boundaries inside resolving library instructions now match the Comprehensive Rules:</p>
 
 <ul>
-  <li><strong>Settled default — frozen count per source vs latched doubler list:</strong> Storing <code>Option&lt;usize&gt;</code> on <code>TriggerSourceSnapshot</code> reuses the sole <code>additional_trigger_times</code> evaluator while the pre-batch board is intact, avoiding duplicated <code>StaticScope</code> and <code>condition_holds</code> logic. Forge and Phase latch the doubler objects instead so event-filtered doublers can match at firing time. Because <code>additional_triggers</code> is crate-private and <code>#[serde(skip)]</code>, switching later when the first event-filtered card arrives breaks nothing.</li>
-  <li><strong>Intentional behavior cleanup — deleting <code>attached_permanent_or_departed</code> and the <code>lki.permanent</code> fallback:</strong> Concept review reversed kickoff's choice to keep those fallbacks. Auditing every caller of <code>matches_static_scope</code> (<code>statics.rs</code>, <code>triggers.rs</code>, <code>combat_actions.rs</code>) confirms no other path passes a departed permanent; all gameplay departures commit via <code>commit_event_batch</code>, and both <em>Wizard's Staff</em> witnesses pass through the frozen count. Unit fixtures calling raw <code>move_object</code> outside a batch must now source snapshots from <code>snapshot_trigger_sources()</code> first; <code>retained_departure_predicate_uses_departing_copy_after_reentry</code> in <code>managym/src/flow/target_authority_tests.rs</code> was updated accordingly and now expects <code>2</code> (the departing copy itself is a doubler, matching the <em>Drivnod, Carnage Dominus</em> ruling).</li>
-  <li><strong>Security:</strong> Pure deterministic rules logic inside <code>managym/src/flow/</code>. No auth, secrets, network, persistence, or untrusted input boundary changes; <code>lf security-review</code> is not needed.</li>
+  <li><strong>Instruction-scoped library reveals (CR 701.20a, 701.20d).</strong> Previously, only standing static
+  library-top reveals (CR 401.6, such as <em>Melek, Izzet Paragon</em>) retired a library card's exact appearance
+  (<code>ObjectId</code> &mdash; a card's unique identity in one zone &mdash; and its viewer-facing <code>PublicId</code>)
+  on a reorder or shuffle. A card revealed mid-resolution by <em>Spinner of Souls</em>, <code>Reveal</code>,
+  <code>RevealLibraryTop</code>, <code>RevealUntil</code>, face-up pile splits, opponent-chosen reveals, or
+  <code>MillUntil</code> kept its stale <code>ObjectId</code> after moving to the bottom or shuffling. Now those reveals
+  stay live in game state until the resolving spell or ability completes: moving a revealed card to a different rank,
+  placing 2+ cards in a random order (<code>BottomRandom</code>), or shuffling retires its <code>ObjectId</code> while
+  preserving its physical <code>CardId</code> (the card across the whole game) and its remembered position/printing in
+  <code>known_library</code> (each viewer's map of known library cards). A private look, a declined trigger, a placed
+  revealed card whose rank from its destination end did not change across the whole operation, and an unplaced revealed
+  card merely shifted by another placement all keep their <code>ObjectId</code>.</li>
+  <li><strong>Excluded-card shuffle-and-place (CR 701.24b).</strong> Previously, <em>Cruel Tutor</em>,
+  <em>Campus Guide</em>, <em>Loyal Tutor</em>, and <em>Old Thrush</em> queued <code>Effect::ShuffleLibrary</code>
+  followed by <code>Effect::Move</code> to top. Because the frame loop refreshed visible cards between queued effects,
+  <em>Melek, Izzet Paragon</em> could observe and emit <code>CardRevealed</code> for an intermediate random card beneath
+  the placed card, and the selected card itself entered the shuffle RNG. All four cards now use one compound
+  <code>Effect::ShuffleAndPlace</code>: only the non-selected library cards shuffle, revealed cards in that remainder
+  retire, and the selected card is placed on top before visibility refreshes. Selecting a card already on top keeps its
+  <code>ObjectId</code> live with zero spurious Melek re-reveal; placing a buried revealed card (e.g. <em>Campus Guide</em>'s
+  basic land) renews its <code>ObjectId</code> once on rank change before Melek reveals the new top.</li>
 </ul>
 
-<h2>Outside findings</h2>
+<p><strong>Try it</strong> (runs all 9 directed engine rules tests and all 9 card/observability acceptance tests in &lt;0.1 s after debug build):</p>
+<pre><code data-no-check>cd managym &amp;&amp; CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib -- instruction_reveal a_privately_seen_card a_revealed_card_shifted a_replacement_shuffle bottom_placement_retires cr_701_24b &amp;&amp; CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test fdn --test n_r --test s_z --test fra --test hob --test observability -- foundations_5f_spinner_of_souls cruel_tutor campus_guide loyal_tutor old_thrush cr_701_24b every_effect_variant_reaches_the_learning_tokens</code></pre>
+
+<p><strong>Real QA probe output</strong> (seat 0 casts each tutor with <em>Melek, Izzet Paragon</em> on the battlefield;
+opponent's observed <code>revealed</code> facts for every legal <code>select_card</code> offer, identical across live
+clones and cold <code>from_replay_json</code>):</p>
+<pre><code data-no-check>Cruel Tutor   Select Cruel Tutor  &times;16 &rarr; [Cruel Tutor]   &times;1 (already on top) &rarr; []
+              Select Forest &times;4 &rarr; [Forest]   Island &times;3 &rarr; [Island]   Swamp &times;5 &rarr; [Swamp]
+Campus Guide  Select Swamp  &times;4 &rarr; [Swamp] [Swamp]      &times;1 (on top) &rarr; [Swamp]
+              Select Island &times;4 &rarr; [Island] [Island]
+Old Thrush    Select Swamp  &times;5 &rarr; [Swamp] [Swamp]      &times;1 (on top) &rarr; [Swamp]
+              Select Island &times;2 &rarr; [Island] [Island]
+Loyal Tutor   Select Vivien Reid &times;3 &rarr; [Vivien Reid] [Vivien Reid]</code></pre>
+
+<p>Random play QA (<code>fca6a2a4ce</code>) also ran 600 release games (73,612 decisions, 10,265 cold-replay /
+<code>restore()</code> / <code>clone_env()</code> digest checks) and 200 debug games (27,783 decisions, 3,891 checks,
+with the priority <code>debug_assert!</code> active) across all reveal/shuffle cards with 0 errors.</p>
+
+<h3>Engine Budget &amp; hot-path performance diagnosis</h3>
+
+<p>Because the diff touches <code>managym/</code>, CI ran paired release <strong>Engine Budget</strong> benchmarks
+(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47518449526/job/145669212189">PR #781 run 47518449526</a>,
+candidate <code>3b51607082</code> vs reference <code>142f2748d</code>, ABBA 2-sample median, tolerance 10%):
+<strong>PASS</strong>, with all four deterministic digests identical (<strong>zero trajectory shift</strong>). Comparing
+against our exact merge-base on <code>main</code> (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47515180689/job/145659056087">run 47515180689</a>,
+<code>6dacc9ef70</code> &mdash; identical runner class: GitHub-hosted <code>ubuntu-24.04</code>, Intel Xeon 6975P-C 4 vCPU)
+isolates MTG-651's own cost from intervening <code>main</code> drift:</p>
+
+<table>
+  <thead>
+    <tr><th>Metric</th><th>Ref <code>142f2748d</code> &rarr; <code>main</code> <code>6dacc9ef70</code></th><th>Ref <code>142f2748d</code> &rarr; PR #781 <code>3b51607082</code></th><th>Implied MTG-651 vs <code>main</code></th><th>Digest</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>bench_steps</code> throughput (512 games, 115,897 steps)</td><td>30,059.8 &rarr; 29,304.4/s (&minus;2.51%)</td><td>30,194.7 &rarr; 29,389.4/s (&minus;2.67%)</td><td><strong>&minus;0.16 pp</strong> (noise)</td><td><code data-no-check>3012881727928954212</code> (match)</td></tr>
+    <tr><td><code>bench_search</code> total (seeds 1&ndash;3)</td><td>72.150 &rarr; 75.027 s (+3.99%)</td><td>71.710 &rarr; 74.710 s (+4.18%)</td><td><strong>+0.19 pp</strong> (noise)</td><td>All 3 match</td></tr>
+    <tr><td><code>bench_search</code> worst reply</td><td>1.709 &rarr; 1.752 s (+2.55%)</td><td>1.699 &rarr; 1.748 s (+2.89%)</td><td><strong>+0.34 pp</strong> (noise)</td><td>All 3 match</td></tr>
+    <tr><td>Per-seed breakdown (PR #781 artifact)</td><td colspan="3">Seed 1: 31.231 &rarr; 32.495 s (+4.05%, worst 1.699 &rarr; 1.748 s, +2.89%) &middot; Seed 2: 18.721 &rarr; 19.501 s (+4.17%, worst 1.014 &rarr; 1.044 s, +3.03%) &middot; Seed 3: 21.757 &rarr; 22.714 s (+4.40%, worst 1.186 &rarr; 1.253 s, +5.61%)</td><td><code data-no-check>16887867...</code>, <code data-no-check>47620827...</code>, <code data-no-check>50160264...</code></td></tr>
+  </tbody>
+</table>
+
+<ul>
+  <li><strong>Attribution:</strong> Virtually all of the &minus;2.67% / +4.18% delta vs reference <code>142f2748d</code> was
+  already present on <code>main</code> at <code>6dacc9ef70</code> (&minus;2.51% / +3.99%). MTG-651's implied delta
+  (&minus;0.16 pp steps, +0.19 pp search total, +0.34 pp worst reply) sits inside ABBA sample-to-sample variance on the
+  same runner (PR #781 candidate <code>bench_steps</code> samples differed by 1.35%: 3.977 s vs 3.924 s; reference
+  <code>bench_search</code> samples differed by 0.33%: 71.884 s vs 71.651 s). None of the four migrated tutor cards appear
+  in the benchmark decks.</li>
+  <li><strong>Hot-path &amp; allocation impact:</strong> Zero inline bytes added to <code>GameState</code>,
+  <code>TrackedState</code>, <code>Game</code>, <code>EffectFrame</code>, or <code>Effect</code> &mdash;
+  <code>instruction: BTreeSet&lt;ObjectId&gt;</code> lives inside the existing boxed
+  <code>Option&lt;Box&lt;[LibraryExposure; 2]&gt;&gt;</code>. On the common path
+  (<code>library_top_exposure == None</code>), <code>was_revealed_in_library</code>,
+  <code>end_instruction_reveals</code>, interchangeability's <code>ReferenceCensus</code>, and
+  <code>shuffle_library_excluding</code> check a single <code>Option::is_none()</code> with zero heap allocation.
+  Compress commit <code>f985bc82cc</code> restored in-place <code>Vec::shuffle</code> when
+  <code>excluded.is_empty()</code>, so ordinary shuffles allocate zero vectors. Only live instruction reveals box the
+  exposure pair (collapsed back to <code>None</code> when the root frame ends), and
+  <code>put_on_bottom_of_library_in_order</code> allocates two small vectors only during scry/bottom-reorder calls.</li>
+</ul>
+
+<h2>2. How it works</h2>
+
+<p><strong>One owner, one predicate, one recording verb, one expiry.</strong> Rather than threading a reveal set down
+and back up <code>EffectFrame</code> (the engine's resolving-effect stack frame), instruction reveals live beside
+standing CR 401.6 reveals on <code>LibraryExposure</code> in
+<a href="managym/src/state/knowledge.rs">state/knowledge.rs</a>. Every reorder and shuffle site &mdash; including
+frame-less callers such as replacement shuffles in <a href="managym/src/flow/proposed_event.rs">proposed_event.rs</a>
+&mdash; already reads <code>was_revealed_in_library</code> in
+<a href="managym/src/flow/knowledge.rs">flow/knowledge.rs</a>.</p>
+
+<div class="lf-codeblock" data-path="managym/src/state/knowledge.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/state/knowledge.rs:11-37</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -8,14 +8,32 @@ use std::collections::{BTreeMap, BTreeSet};</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="11"><td class="lf-ln lf-ln-old">11</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>/// Exact public appearances from continuous library-top effects (CR 401.6).</td></tr>
+<tr class="lf-add lf-code-row" data-line="11"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">11</td><td class="lf-sign">+</td><td>/// Exact public appearances of one owner&#39;s library cards. `current` and</td></tr>
+<tr class="lf-add lf-code-row" data-line="12"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">12</td><td class="lf-sign">+</td><td>/// `revealed` belong to continuous library-top effects (CR 401.6);</td></tr>
+<tr class="lf-add lf-code-row" data-line="13"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">13</td><td class="lf-sign">+</td><td>/// `instruction` holds the cards the resolving spell or ability is keeping</td></tr>
+<tr class="lf-add lf-code-row" data-line="14"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">14</td><td class="lf-sign">+</td><td>/// revealed in the library (CR 701.20a), until that instruction finishes.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="12" data-line="15"><td class="lf-ln lf-ln-old">12</td><td class="lf-ln lf-ln-new">15</td><td class="lf-sign"> </td><td>/// Remembered definitions and private looks belong to LibraryKnowledge.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="13" data-line="16"><td class="lf-ln lf-ln-old">13</td><td class="lf-ln lf-ln-new">16</td><td class="lf-sign"> </td><td>#[derive(Clone, Debug, Default, serde::Serialize)]</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="14"><td class="lf-ln lf-ln-old">14</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>pub(crate) struct LibraryTopExposure {</td></tr>
+<tr class="lf-add lf-code-row" data-line="17"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">17</td><td class="lf-sign">+</td><td>pub(crate) struct LibraryExposure {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="15" data-line="18"><td class="lf-ln lf-ln-old">15</td><td class="lf-ln lf-ln-new">18</td><td class="lf-sign"> </td><td>    #[serde(serialize_with = &quot;super::game_object::exact&quot;)]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="16" data-line="19"><td class="lf-ln lf-ln-old">16</td><td class="lf-ln lf-ln-new">19</td><td class="lf-sign"> </td><td>    pub current: Option&lt;ObjectId&gt;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="17" data-line="20"><td class="lf-ln lf-ln-old">17</td><td class="lf-ln lf-ln-new">20</td><td class="lf-sign"> </td><td>    #[serde(serialize_with = &quot;super::game_object::exact&quot;)]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="18" data-line="21"><td class="lf-ln lf-ln-old">18</td><td class="lf-ln lf-ln-new">21</td><td class="lf-sign"> </td><td>    pub revealed: BTreeSet&lt;ObjectId&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="22"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">22</td><td class="lf-sign">+</td><td>    #[serde(</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4"><code>skip_serializing_if = "BTreeSet::is_empty"</code> keeps canonical hashes unchanged when no instruction reveal is active, so <code>MATCH_STATE_HASH_VERSION</code> stays 42.</td></tr>
+<tr class="lf-add lf-code-row" data-line="23"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">23</td><td class="lf-sign">+</td><td>        serialize_with = &quot;super::game_object::exact&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="24"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">24</td><td class="lf-sign">+</td><td>        skip_serializing_if = &quot;BTreeSet::is_empty&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="25"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">25</td><td class="lf-sign">+</td><td>    )]</td></tr>
+<tr class="lf-add lf-code-row" data-line="26"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">26</td><td class="lf-sign">+</td><td>    pub instruction: BTreeSet&lt;ObjectId&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="27"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">27</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="28"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">28</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="29"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">29</td><td class="lf-sign">+</td><td>impl LibraryExposure {</td></tr>
+<tr class="lf-add lf-code-row" data-line="30"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">30</td><td class="lf-sign">+</td><td>    pub fn is_empty(&amp;self) -&gt; bool {</td></tr>
+<tr class="lf-add lf-code-row" data-line="31"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">31</td><td class="lf-sign">+</td><td>        self.revealed.is_empty() &amp;&amp; self.instruction.is_empty()</td></tr>
+<tr class="lf-add lf-code-row" data-line="32"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">32</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="33"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">33</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="34"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">34</td><td class="lf-sign">+</td><td>    pub fn contains(&amp;self, object: ObjectId) -&gt; bool {</td></tr>
+<tr class="lf-add lf-code-row" data-line="35"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">35</td><td class="lf-sign">+</td><td>        self.revealed.contains(&amp;object) || self.instruction.contains(&amp;object)</td></tr>
+<tr class="lf-add lf-code-row" data-line="36"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">36</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="19" data-line="37"><td class="lf-ln lf-ln-old">19</td><td class="lf-ln lf-ln-new">37</td><td class="lf-sign"> </td><td>}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="20" data-line="38"><td class="lf-ln lf-ln-old">20</td><td class="lf-ln lf-ln-new">38</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="21" data-line="39"><td class="lf-ln lf-ln-old">21</td><td class="lf-ln lf-ln-new">39</td><td class="lf-sign"> </td><td>pub const KNOWN_LIBRARY_CAPACITY: usize = 10;</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="managym/src/flow/knowledge.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/knowledge.rs:61-104</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -58,11 +58,49 @@ impl LibraryTopAnnouncement {</td></tr>
+<tr class="lf-add lf-code-row" data-line="61"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">61</td><td class="lf-sign">+</td><td>    /// Whether this library appearance is revealed, by a continuous</td></tr>
+<tr class="lf-add lf-code-row" data-line="62"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">62</td><td class="lf-sign">+</td><td>    /// library-top effect (CR 401.6) or by the resolving instruction</td></tr>
+<tr class="lf-add lf-code-row" data-line="63"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">63</td><td class="lf-sign">+</td><td>    /// (CR 701.20a). Reordering it ends that appearance (CR 701.20d).</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="61" data-line="64"><td class="lf-ln lf-ln-old">61</td><td class="lf-ln lf-ln-new">64</td><td class="lf-sign"> </td><td>    pub(super) fn was_revealed_in_library(&amp;self, owner: PlayerId, object: ObjectId) -&gt; bool {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="62" data-line="65"><td class="lf-ln lf-ln-old">62</td><td class="lf-ln lf-ln-new">65</td><td class="lf-sign"> </td><td>        self.state</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="63" data-line="66"><td class="lf-ln lf-ln-old">63</td><td class="lf-ln lf-ln-new">66</td><td class="lf-sign"> </td><td>            .library_top_exposure</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="64" data-line="67"><td class="lf-ln lf-ln-old">64</td><td class="lf-ln lf-ln-new">67</td><td class="lf-sign"> </td><td>            .as_ref()</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="65"><td class="lf-ln lf-ln-old">65</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            .is_some_and(|state| state[owner.0].revealed.contains(&amp;object))</td></tr>
+<tr class="lf-add lf-code-row" data-line="68"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">68</td><td class="lf-sign">+</td><td>            .is_some_and(|state| state[owner.0].contains(object))</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">One predicate covers both continuous CR 401.6 reveals and CR 701.20a instruction reveals; <code>update_revealed_top</code> still reads only <code>revealed</code>.</td></tr>
+<tr class="lf-add lf-code-row" data-line="69"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">69</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="70"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">70</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="71"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">71</td><td class="lf-sign">+</td><td>    /// The resolving spell or ability keeps these cards revealed while they</td></tr>
+<tr class="lf-add lf-code-row" data-line="72"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">72</td><td class="lf-sign">+</td><td>    /// stay in their library (CR 701.20a). Cards elsewhere are not recorded.</td></tr>
+<tr class="lf-add lf-code-row" data-line="73"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">73</td><td class="lf-sign">+</td><td>    pub(crate) fn reveal_in_library(&amp;mut self, objects: &amp;[ObjectId]) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="74"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">74</td><td class="lf-sign">+</td><td>        for &amp;object in objects {</td></tr>
+<tr class="lf-add lf-code-row" data-line="75"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">75</td><td class="lf-sign">+</td><td>            if self.state.zones.zone_of(object) == Some(ZoneType::Library) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="76"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">76</td><td class="lf-sign">+</td><td>                let owner = self.state[object].owner;</td></tr>
+<tr class="lf-add lf-code-row" data-line="77"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">77</td><td class="lf-sign">+</td><td>                self.state</td></tr>
+<tr class="lf-add lf-code-row" data-line="78"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">78</td><td class="lf-sign">+</td><td>                    .library_top_exposure_mut(owner)</td></tr>
+<tr class="lf-add lf-code-row" data-line="79"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">79</td><td class="lf-sign">+</td><td>                    .instruction</td></tr>
+<tr class="lf-add lf-code-row" data-line="80"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">80</td><td class="lf-sign">+</td><td>                    .insert(object);</td></tr>
+<tr class="lf-add lf-code-row" data-line="81"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">81</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="82"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">82</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="83"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">83</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="84"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">84</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="85"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">85</td><td class="lf-sign">+</td><td>    /// A finished spell, ability or rule batch stops revealing the library</td></tr>
+<tr class="lf-add lf-code-row" data-line="86"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">86</td><td class="lf-sign">+</td><td>    /// cards it revealed; continuous library-top reveals continue.</td></tr>
+<tr class="lf-add lf-code-row" data-line="87"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">87</td><td class="lf-sign">+</td><td>    pub(super) fn end_instruction_reveals(&amp;mut self) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="88"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">88</td><td class="lf-sign">+</td><td>        let Some(exposure) = self.state.library_top_exposures_mut() else {</td></tr>
+<tr class="lf-add lf-code-row" data-line="89"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">89</td><td class="lf-sign">+</td><td>            return;</td></tr>
+<tr class="lf-add lf-code-row" data-line="90"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">90</td><td class="lf-sign">+</td><td>        };</td></tr>
+<tr class="lf-add lf-code-row" data-line="91"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">91</td><td class="lf-sign">+</td><td>        for seat in exposure.iter_mut() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="92"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">92</td><td class="lf-sign">+</td><td>            seat.instruction.clear();</td></tr>
+<tr class="lf-add lf-code-row" data-line="93"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">93</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="94"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">94</td><td class="lf-sign">+</td><td>        if exposure.iter().all(|seat| seat.is_empty()) {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Collapsing back to <code>None</code> keeps the common hot path allocation-free after resolution.</td></tr>
+<tr class="lf-add lf-code-row" data-line="95"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">95</td><td class="lf-sign">+</td><td>            *self.state.library_top_exposures_mut() = None;</td></tr>
+<tr class="lf-add lf-code-row" data-line="96"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">96</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="97"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">97</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="98"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">98</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="99"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">99</td><td class="lf-sign">+</td><td>    pub(crate) fn has_instruction_reveals(&amp;self) -&gt; bool {</td></tr>
+<tr class="lf-add lf-code-row" data-line="100"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">100</td><td class="lf-sign">+</td><td>        self.state</td></tr>
+<tr class="lf-add lf-code-row" data-line="101"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">101</td><td class="lf-sign">+</td><td>            .library_top_exposure</td></tr>
+<tr class="lf-add lf-code-row" data-line="102"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">102</td><td class="lf-sign">+</td><td>            .as_ref()</td></tr>
+<tr class="lf-add lf-code-row" data-line="103"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">103</td><td class="lf-sign">+</td><td>            .is_some_and(|state| state.iter().any(|seat| !seat.instruction.is_empty()))</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="66" data-line="104"><td class="lf-ln lf-ln-old">66</td><td class="lf-ln lf-ln-new">104</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="67" data-line="105"><td class="lf-ln lf-ln-old">67</td><td class="lf-ln lf-ln-new">105</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="68" data-line="106"><td class="lf-ln lf-ln-old">68</td><td class="lf-ln lf-ln-new">106</td><td class="lf-sign"> </td><td>    pub(crate) fn forget_library_order(&amp;mut self, owner: PlayerId) {</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="managym/src/flow/knowledge.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/knowledge.rs:212-223</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -171,6 +209,8 @@ impl Game {</td></tr>
+<tr class="lf-add lf-code-row" data-line="212"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">212</td><td class="lf-sign">+</td><td>    /// Reveal these cards; those in a library stay revealed until the</td></tr>
+<tr class="lf-add lf-code-row" data-line="213"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">213</td><td class="lf-sign">+</td><td>    /// resolving instruction finishes (CR 701.20a).</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="174" data-line="214"><td class="lf-ln lf-ln-old">174</td><td class="lf-ln lf-ln-new">214</td><td class="lf-sign"> </td><td>    pub(super) fn reveal_cards(&amp;mut self, objects: &amp;[ObjectId]) {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="175" data-line="215"><td class="lf-ln lf-ln-old">175</td><td class="lf-ln lf-ln-new">215</td><td class="lf-sign"> </td><td>        self.remember_revealed_decklists(objects);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="176" data-line="216"><td class="lf-ln lf-ln-old">176</td><td class="lf-ln lf-ln-new">216</td><td class="lf-sign"> </td><td>        for &amp;object in objects {</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -179,6 +219,7 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="179" data-line="219"><td class="lf-ln lf-ln-old">179</td><td class="lf-ln lf-ln-new">219</td><td class="lf-sign"> </td><td>                definition: self.state[object].definition_id,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="180" data-line="220"><td class="lf-ln lf-ln-old">180</td><td class="lf-ln lf-ln-new">220</td><td class="lf-sign"> </td><td>            });</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="181" data-line="221"><td class="lf-ln lf-ln-old">181</td><td class="lf-ln lf-ln-new">221</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="222"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">222</td><td class="lf-sign">+</td><td>        self.reveal_in_library(objects);</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Folded into <code>reveal_cards</code> during compress (<code>f985bc82cc</code>) so callers cannot emit a reveal and forget to record library membership.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="182" data-line="223"><td class="lf-ln lf-ln-old">182</td><td class="lf-ln lf-ln-new">223</td><td class="lf-sign"> </td><td>    }</td></tr>
+</tbody></table></div></div>
+
+<p><strong>Root-frame expiry &amp; whole-operation bottom reorder.</strong>
+<a href="managym/src/flow/decision.rs">decision.rs</a> clears <code>instruction</code> at the single point where a
+root frame finishes (<code>FrameCompletion::ends_instruction</code>), while nested payment/decision/event continuations
+leave it live so a shuffle during a nested payment still retires the outer instruction's revealed cards.
+<a href="managym/src/flow/tick.rs">tick.rs</a> asserts at every priority window in debug builds that no instruction
+reveal leaked. Bottom placements and scry share <code>put_on_bottom_of_library_in_order</code>, comparing each placed
+card's rank before and after the whole operation (or retiring unconditionally for multi-card <code>BottomRandom</code>)
+so shifted bystanders stay live and pushed-up placements retire accurately.</p>
+
+<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/decision.rs:190-215</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -187,6 +187,32 @@ pub enum FrameCompletion {</td></tr>
+<tr class="lf-add lf-code-row" data-line="190"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">190</td><td class="lf-sign">+</td><td>    /// Whether this completion finishes a whole spell, ability or rule</td></tr>
+<tr class="lf-add lf-code-row" data-line="191"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">191</td><td class="lf-sign">+</td><td>    /// batch rather than returning to a caller inside the same resolution.</td></tr>
+<tr class="lf-add lf-code-row" data-line="192"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">192</td><td class="lf-sign">+</td><td>    fn ends_instruction(&amp;self) -&gt; bool {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Root completions clear instruction reveals; nested continuations (payments, selections, events, decisions) keep them live until the outer instruction finishes.</td></tr>
+<tr class="lf-add lf-code-row" data-line="193"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">193</td><td class="lf-sign">+</td><td>        match self {</td></tr>
+<tr class="lf-add lf-code-row" data-line="194"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">194</td><td class="lf-sign">+</td><td>            Self::Priority</td></tr>
+<tr class="lf-add lf-code-row" data-line="195"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">195</td><td class="lf-sign">+</td><td>            | Self::Ability(_)</td></tr>
+<tr class="lf-add lf-code-row" data-line="196"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">196</td><td class="lf-sign">+</td><td>            | Self::TurnFaceUp(_)</td></tr>
+<tr class="lf-add lf-code-row" data-line="197"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">197</td><td class="lf-sign">+</td><td>            | Self::Continue</td></tr>
+<tr class="lf-add lf-code-row" data-line="198"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">198</td><td class="lf-sign">+</td><td>            | Self::PlayLand(_)</td></tr>
+<tr class="lf-add lf-code-row" data-line="199"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">199</td><td class="lf-sign">+</td><td>            | Self::EndTurn</td></tr>
+<tr class="lf-add lf-code-row" data-line="200"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">200</td><td class="lf-sign">+</td><td>            | Self::Spell { .. } =&gt; true,</td></tr>
+<tr class="lf-add lf-code-row" data-line="201"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">201</td><td class="lf-sign">+</td><td>            Self::StateBased { .. }</td></tr>
+<tr class="lf-add lf-code-row" data-line="202"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">202</td><td class="lf-sign">+</td><td>            | Self::DiscardPayment(_)</td></tr>
+<tr class="lf-add lf-code-row" data-line="203"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">203</td><td class="lf-sign">+</td><td>            | Self::DiscardDuringResolution(_)</td></tr>
+<tr class="lf-add lf-code-row" data-line="204"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">204</td><td class="lf-sign">+</td><td>            | Self::Paid { .. }</td></tr>
+<tr class="lf-add lf-code-row" data-line="205"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">205</td><td class="lf-sign">+</td><td>            | Self::Activated { .. }</td></tr>
+<tr class="lf-add lf-code-row" data-line="206"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">206</td><td class="lf-sign">+</td><td>            | Self::ManaOutput(_)</td></tr>
+<tr class="lf-add lf-code-row" data-line="207"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">207</td><td class="lf-sign">+</td><td>            | Self::Frame(_)</td></tr>
+<tr class="lf-add lf-code-row" data-line="208"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">208</td><td class="lf-sign">+</td><td>            | Self::Selection(_)</td></tr>
+<tr class="lf-add lf-code-row" data-line="209"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">209</td><td class="lf-sign">+</td><td>            | Self::Pass(_)</td></tr>
+<tr class="lf-add lf-code-row" data-line="210"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">210</td><td class="lf-sign">+</td><td>            | Self::ResolutionPayment(_)</td></tr>
+<tr class="lf-add lf-code-row" data-line="211"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">211</td><td class="lf-sign">+</td><td>            | Self::Event { .. }</td></tr>
+<tr class="lf-add lf-code-row" data-line="212"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">212</td><td class="lf-sign">+</td><td>            | Self::Decision(_) =&gt; false,</td></tr>
+<tr class="lf-add lf-code-row" data-line="213"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">213</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="214"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">214</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="215"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">215</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="190" data-line="216"><td class="lf-ln lf-ln-old">190</td><td class="lf-ln lf-ln-new">216</td><td class="lf-sign"> </td><td>    fn then(&amp;mut self, completion: FrameCompletion) {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="191" data-line="217"><td class="lf-ln lf-ln-old">191</td><td class="lf-ln lf-ln-new">217</td><td class="lf-sign"> </td><td>        match self {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="192" data-line="218"><td class="lf-ln lf-ln-old">192</td><td class="lf-ln lf-ln-new">218</td><td class="lf-sign"> </td><td>            Self::Continue =&gt; *self = completion,</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/decision.rs:4833-4876</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -4804,9 +4830,49 @@ impl Game {</td></tr>
+<tr class="lf-add lf-code-row" data-line="4833"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4833</td><td class="lf-sign">+</td><td>    /// Put library cards on the bottom of `player`&#39;s library, the last of</td></tr>
+<tr class="lf-add lf-code-row" data-line="4834"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4834</td><td class="lf-sign">+</td><td>    /// `placed` lowest (the first when `first_at_bottom`), then renew the</td></tr>
+<tr class="lf-add lf-code-row" data-line="4835"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4835</td><td class="lf-sign">+</td><td>    /// revealed ones (CR 701.20d): those the whole operation moved, or all</td></tr>
+<tr class="lf-add lf-code-row" data-line="4836"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4836</td><td class="lf-sign">+</td><td>    /// of them when it put them in a random order. A revealed card the</td></tr>
+<tr class="lf-add lf-code-row" data-line="4837"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4837</td><td class="lf-sign">+</td><td>    /// operation shifts without placing keeps its appearance.</td></tr>
+<tr class="lf-add lf-code-row" data-line="4838"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4838</td><td class="lf-sign">+</td><td>    fn put_on_bottom_of_library_in_order(</td></tr>
+<tr class="lf-add lf-code-row" data-line="4839"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4839</td><td class="lf-sign">+</td><td>        &amp;mut self,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4840"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4840</td><td class="lf-sign">+</td><td>        player: PlayerId,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4841"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4841</td><td class="lf-sign">+</td><td>        placed: &amp;mut [ObjectId],</td></tr>
+<tr class="lf-add lf-code-row" data-line="4842"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4842</td><td class="lf-sign">+</td><td>        first_at_bottom: bool,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4843"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4843</td><td class="lf-sign">+</td><td>        random: bool,</td></tr>
+<tr class="lf-add lf-code-row" data-line="4844"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4844</td><td class="lf-sign">+</td><td>    ) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="4845"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4845</td><td class="lf-sign">+</td><td>        self.forget_library_order(player);</td></tr>
+<tr class="lf-add lf-code-row" data-line="4846"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4846</td><td class="lf-sign">+</td><td>        let index_of = |game: &amp;Self, object: ObjectId| {</td></tr>
+<tr class="lf-add lf-code-row" data-line="4847"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4847</td><td class="lf-sign">+</td><td>            game.state</td></tr>
+<tr class="lf-add lf-code-row" data-line="4848"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4848</td><td class="lf-sign">+</td><td>                .zones</td></tr>
+<tr class="lf-add lf-code-row" data-line="4849"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4849</td><td class="lf-sign">+</td><td>                .zone_objects(ZoneType::Library, player)</td></tr>
+<tr class="lf-add lf-code-row" data-line="4850"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4850</td><td class="lf-sign">+</td><td>                .iter()</td></tr>
+<tr class="lf-add lf-code-row" data-line="4851"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4851</td><td class="lf-sign">+</td><td>                .position(|card| *card == object)</td></tr>
+<tr class="lf-add lf-code-row" data-line="4852"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4852</td><td class="lf-sign">+</td><td>        };</td></tr>
+<tr class="lf-add lf-code-row" data-line="4853"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4853</td><td class="lf-sign">+</td><td>        let before: Vec&lt;_&gt; = placed</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Snapshots pre-operation indices across the whole batch before repositioning, fixing the old per-step check that over-retired two-card unchanged reorders and missed cards pushed up by a subsequent placement.</td></tr>
+<tr class="lf-add lf-code-row" data-line="4854"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4854</td><td class="lf-sign">+</td><td>            .iter()</td></tr>
+<tr class="lf-add lf-code-row" data-line="4855"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4855</td><td class="lf-sign">+</td><td>            .map(|&amp;object| index_of(self, object))</td></tr>
+<tr class="lf-add lf-code-row" data-line="4856"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4856</td><td class="lf-sign">+</td><td>            .collect();</td></tr>
+<tr class="lf-add lf-code-row" data-line="4857"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4857</td><td class="lf-sign">+</td><td>        let mut order = placed.to_vec();</td></tr>
+<tr class="lf-add lf-code-row" data-line="4858"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4858</td><td class="lf-sign">+</td><td>        if first_at_bottom {</td></tr>
+<tr class="lf-add lf-code-row" data-line="4859"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4859</td><td class="lf-sign">+</td><td>            order.reverse();</td></tr>
+<tr class="lf-add lf-code-row" data-line="4860"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4860</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="4861"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4861</td><td class="lf-sign">+</td><td>        for object in order {</td></tr>
+<tr class="lf-add lf-code-row" data-line="4862"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4862</td><td class="lf-sign">+</td><td>            self.state</td></tr>
+<tr class="lf-add lf-code-row" data-line="4863"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4863</td><td class="lf-sign">+</td><td>                .zones</td></tr>
+<tr class="lf-add lf-code-row" data-line="4864"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4864</td><td class="lf-sign">+</td><td>                .reposition(ZoneType::Library, player, object, 0);</td></tr>
+<tr class="lf-add lf-code-row" data-line="4865"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4865</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="4866"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4866</td><td class="lf-sign">+</td><td>        for (object, before) in placed.iter_mut().zip(before) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="4867"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4867</td><td class="lf-sign">+</td><td>            if self.was_revealed_in_library(player, *object)</td></tr>
+<tr class="lf-add lf-code-row" data-line="4868"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4868</td><td class="lf-sign">+</td><td>                &amp;&amp; (random || index_of(self, *object) != before)</td></tr>
+<tr class="lf-add lf-code-row" data-line="4869"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4869</td><td class="lf-sign">+</td><td>            {</td></tr>
+<tr class="lf-add lf-code-row" data-line="4870"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4870</td><td class="lf-sign">+</td><td>                *object = self.state.renew_library_appearance(player, *object);</td></tr>
+<tr class="lf-add lf-code-row" data-line="4871"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4871</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="4872"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4872</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="4873"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4873</td><td class="lf-sign">+</td><td>        self.state</td></tr>
+<tr class="lf-add lf-code-row" data-line="4874"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4874</td><td class="lf-sign">+</td><td>            .library_order_pins_mut(player)</td></tr>
+<tr class="lf-add lf-code-row" data-line="4875"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4875</td><td class="lf-sign">+</td><td>            .extend(placed.iter().copied());</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="4810" data-line="4876"><td class="lf-ln lf-ln-old">4810</td><td class="lf-ln lf-ln-new">4876</td><td class="lf-sign"> </td><td>    }</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="managym/src/flow/tick.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/tick.rs:145-153</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -145,6 +145,10 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="145" data-line="145"><td class="lf-ln lf-ln-old">145</td><td class="lf-ln lf-ln-new">145</td><td class="lf-sign"> </td><td>            }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="146" data-line="146"><td class="lf-ln lf-ln-old">146</td><td class="lf-ln lf-ln-new">146</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="147" data-line="147"><td class="lf-ln lf-ln-old">147</td><td class="lf-ln lf-ln-new">147</td><td class="lf-sign"> </td><td>            if let Some(space) = action_space {</td></tr>
+<tr class="lf-add lf-code-row" data-line="148"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">148</td><td class="lf-sign">+</td><td>                debug_assert!(</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Exercised across 200 debug QA games (27,783 decisions) with 0 trips.</td></tr>
+<tr class="lf-add lf-code-row" data-line="149"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">149</td><td class="lf-sign">+</td><td>                    space.kind != ActionSpaceKind::Priority || !self.has_instruction_reveals(),</td></tr>
+<tr class="lf-add lf-code-row" data-line="150"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">150</td><td class="lf-sign">+</td><td>                    &quot;a library reveal outlived its instruction&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="151"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">151</td><td class="lf-sign">+</td><td>                );</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="148" data-line="152"><td class="lf-ln lf-ln-old">148</td><td class="lf-ln lf-ln-new">152</td><td class="lf-sign"> </td><td>                let (space, aliases) = self.fold_action_space(space);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="149" data-line="153"><td class="lf-ln lf-ln-old">149</td><td class="lf-ln lf-ln-new">153</td><td class="lf-sign"> </td><td>                if space.actions.is_empty() {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="150" data-line="154"><td class="lf-ln lf-ln-old">150</td><td class="lf-ln lf-ln-new">154</td><td class="lf-sign"> </td><td>                    return Err(AgentError(format!(</td></tr>
+</tbody></table></div></div>
+
+<p><strong>Compound CR 701.24b instruction &amp; interchangeability.</strong>
+<a href="managym/state/src/ability.rs">state/src/ability.rs</a> adds <code>Effect::ShuffleAndPlace { what, end }</code>
+(bringing <code>EFFECT_VARIANTS</code> from 105 to 106). <a href="managym/state/src/zone.rs">state/src/zone.rs</a>
+shuffles only the non-excluded library entries while leaving excluded cards at their ranks, so
+<a href="managym/src/flow/resolution.rs">resolution.rs</a> can hand them straight to
+<code>reorder_library_cards</code>, whose before/after rank check naturally retires a moved revealed selection without
+touching an already-on-top selection. <a href="managym/src/flow/interchangeable.rs">interchangeable.rs</a> marks
+<code>seat.instruction</code> objects so revealed library cards never fold with unrevealed copies.</p>
+
+<div class="lf-codeblock" data-path="managym/state/src/zone.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/zone.rs:584-607</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -581,6 +581,31 @@ impl ZoneManager {</td></tr>
+<tr class="lf-add lf-code-row" data-line="584"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">584</td><td class="lf-sign">+</td><td>    /// Shuffle `player`&#39;s library except `excluded`, which keep their ranks</td></tr>
+<tr class="lf-add lf-code-row" data-line="585"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">585</td><td class="lf-sign">+</td><td>    /// and stay in the library throughout: &quot;shuffle and put that card on</td></tr>
+<tr class="lf-add lf-code-row" data-line="586"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">586</td><td class="lf-sign">+</td><td>    /// top&quot; shuffles only the other cards (CR 701.24b). The remainder draws</td></tr>
+<tr class="lf-add lf-code-row" data-line="587"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">587</td><td class="lf-sign">+</td><td>    /// from `rng` exactly as a library of only those cards would.</td></tr>
+<tr class="lf-add lf-code-row" data-line="588"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">588</td><td class="lf-sign">+</td><td>    pub fn shuffle_library_excluding&lt;R: rand::Rng + ?Sized&gt;(</td></tr>
+<tr class="lf-add lf-code-row" data-line="589"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">589</td><td class="lf-sign">+</td><td>        &amp;mut self,</td></tr>
+<tr class="lf-add lf-code-row" data-line="590"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">590</td><td class="lf-sign">+</td><td>        player: PlayerId,</td></tr>
+<tr class="lf-add lf-code-row" data-line="591"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">591</td><td class="lf-sign">+</td><td>        excluded: &amp;[ObjectId],</td></tr>
+<tr class="lf-add lf-code-row" data-line="592"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">592</td><td class="lf-sign">+</td><td>        rng: &amp;mut R,</td></tr>
+<tr class="lf-add lf-code-row" data-line="593"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">593</td><td class="lf-sign">+</td><td>    ) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="594"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">594</td><td class="lf-sign">+</td><td>        let library = &amp;mut self.library[player.0];</td></tr>
+<tr class="lf-add lf-code-row" data-line="595"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">595</td><td class="lf-sign">+</td><td>        if excluded.is_empty() {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Fast path added in <code>f985bc82cc</code>: ordinary full shuffles stay in-place with zero extra allocations.</td></tr>
+<tr class="lf-add lf-code-row" data-line="596"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">596</td><td class="lf-sign">+</td><td>            library.shuffle(rng);</td></tr>
+<tr class="lf-add lf-code-row" data-line="597"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">597</td><td class="lf-sign">+</td><td>            return;</td></tr>
+<tr class="lf-add lf-code-row" data-line="598"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">598</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="599"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">599</td><td class="lf-sign">+</td><td>        let ranks: Vec&lt;usize&gt; = (0..library.len())</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Excluded cards stay at their original ranks during the shuffle so the subsequent placement sees whether their rank actually changed.</td></tr>
+<tr class="lf-add lf-code-row" data-line="600"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">600</td><td class="lf-sign">+</td><td>            .filter(|&amp;rank| !excluded.contains(&amp;library[rank].object))</td></tr>
+<tr class="lf-add lf-code-row" data-line="601"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">601</td><td class="lf-sign">+</td><td>            .collect();</td></tr>
+<tr class="lf-add lf-code-row" data-line="602"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">602</td><td class="lf-sign">+</td><td>        let mut rest: Vec&lt;CardZoneEntry&gt; = ranks.iter().map(|&amp;rank| library[rank]).collect();</td></tr>
+<tr class="lf-add lf-code-row" data-line="603"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">603</td><td class="lf-sign">+</td><td>        rest.shuffle(rng);</td></tr>
+<tr class="lf-add lf-code-row" data-line="604"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">604</td><td class="lf-sign">+</td><td>        for (rank, entry) in ranks.into_iter().zip(rest) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="605"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">605</td><td class="lf-sign">+</td><td>            library[rank] = entry;</td></tr>
+<tr class="lf-add lf-code-row" data-line="606"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">606</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="607"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">607</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="584" data-line="609"><td class="lf-ln lf-ln-old">584</td><td class="lf-ln lf-ln-new">609</td><td class="lf-sign"> </td><td>    /// Shuffle an unordered hidden zone from a canonical starting order.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="585" data-line="610"><td class="lf-ln lf-ln-old">585</td><td class="lf-ln lf-ln-new">610</td><td class="lf-sign"> </td><td>    ///</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="586" data-line="611"><td class="lf-ln lf-ln-old">586</td><td class="lf-ln lf-ln-new">611</td><td class="lf-sign"> </td><td>    /// Belief-state sampling must depend on the viewer-visible card multiset</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="managym/src/flow/zones.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/zones.rs:265-302</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -263,39 +263,41 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="265" data-line="265"><td class="lf-ln lf-ln-old">265</td><td class="lf-ln lf-ln-new">265</td><td class="lf-sign"> </td><td>    pub(crate) fn shuffle_library(&amp;mut self, player: PlayerId) {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="266"><td class="lf-ln lf-ln-old">266</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        self.shuffle_library_with_selection(player, &amp;mut []);</td></tr>
+<tr class="lf-add lf-code-row" data-line="266"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">266</td><td class="lf-sign">+</td><td>        self.shuffle_library_excluding(player, &amp;[]);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="267" data-line="267"><td class="lf-ln lf-ln-old">267</td><td class="lf-ln lf-ln-new">267</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="268" data-line="268"><td class="lf-ln lf-ln-old">268</td><td class="lf-ln lf-ln-new">268</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="269"><td class="lf-ln lf-ln-old">269</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    pub(super) fn shuffle_library_with_selection(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="270"><td class="lf-ln lf-ln-old">270</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        &amp;mut self,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="271"><td class="lf-ln lf-ln-old">271</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        player: PlayerId,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="272"><td class="lf-ln lf-ln-old">272</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        selected: &amp;mut [ObjectId],</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="273"><td class="lf-ln lf-ln-old">273</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    ) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="269"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">269</td><td class="lf-sign">+</td><td>    /// Shuffle `player`&#39;s library except `excluded`, which keep their ranks</td></tr>
+<tr class="lf-add lf-code-row" data-line="270"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">270</td><td class="lf-sign">+</td><td>    /// and appearances for the instruction to place (CR 701.24b).</td></tr>
+<tr class="lf-add lf-code-row" data-line="271"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">271</td><td class="lf-sign">+</td><td>    pub(super) fn shuffle_library_excluding(&amp;mut self, player: PlayerId, excluded: &amp;[ObjectId]) {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="274" data-line="272"><td class="lf-ln lf-ln-old">274</td><td class="lf-ln lf-ln-new">272</td><td class="lf-sign"> </td><td>        self.forget_library_order(player);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="275" data-line="273"><td class="lf-ln lf-ln-old">275</td><td class="lf-ln lf-ln-new">273</td><td class="lf-sign"> </td><td>        self.state.library_order_pins_mut(player).clear();</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="276"><td class="lf-ln lf-ln-old">276</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        // CR 701.20d. Retire every affected appearance even if its physical</td></tr>
+<tr class="lf-add lf-code-row" data-line="274"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">274</td><td class="lf-sign">+</td><td>        // CR 701.20d. Retire every shuffled appearance even if its physical</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="277" data-line="275"><td class="lf-ln lf-ln-old">277</td><td class="lf-ln lf-ln-new">275</td><td class="lf-sign"> </td><td>        // card comes back to the same rank. The surrounding instruction owns</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="278" data-line="276"><td class="lf-ln lf-ln-old">278</td><td class="lf-ln lf-ln-new">276</td><td class="lf-sign"> </td><td>        // publication of the resulting top, including during announcements.</td></tr>
+<tr class="lf-add lf-code-row" data-line="277"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">277</td><td class="lf-sign">+</td><td>        let mut shuffled = Vec::new();</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="279" data-line="278"><td class="lf-ln lf-ln-old">279</td><td class="lf-ln lf-ln-new">278</td><td class="lf-sign"> </td><td>        if let Some(state) = self.state.library_top_exposures_mut().as_mut() {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="280"><td class="lf-ln lf-ln-old">280</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            let revealed = std::mem::take(&amp;mut state[player.0].revealed);</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="281"><td class="lf-ln lf-ln-old">281</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            for object in revealed {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="282"><td class="lf-ln lf-ln-old">282</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                // Sampling can deal a previously seen physical card to</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="283"><td class="lf-ln lf-ln-old">283</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                // another hidden zone without making a rules move.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="284"><td class="lf-ln lf-ln-old">284</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                if self.state.zones.zone_of(object) != Some(ZoneType::Library) {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="285"><td class="lf-ln lf-ln-old">285</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    continue;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="286"><td class="lf-ln lf-ln-old">286</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="287"><td class="lf-ln lf-ln-old">287</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                let renewed = self.state.renew_library_appearance(player, object);</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="288"><td class="lf-ln lf-ln-old">288</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                // An instruction such as Cruel Tutor still puts the physical</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="289"><td class="lf-ln lf-ln-old">289</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                // card it found on top after shuffling.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="290"><td class="lf-ln lf-ln-old">290</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                for found in selected.iter_mut().filter(|found| **found == object) {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="291"><td class="lf-ln lf-ln-old">291</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    *found = renewed;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="292"><td class="lf-ln lf-ln-old">292</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                }</td></tr>
+<tr class="lf-add lf-code-row" data-line="279"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">279</td><td class="lf-sign">+</td><td>            let seat = &amp;mut state[player.0];</td></tr>
+<tr class="lf-add lf-code-row" data-line="280"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">280</td><td class="lf-sign">+</td><td>            for set in [&amp;mut seat.revealed, &amp;mut seat.instruction] {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Retires both standing and instruction reveals in the shuffled remainder while keeping excluded cards live for placement.</td></tr>
+<tr class="lf-add lf-code-row" data-line="281"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">281</td><td class="lf-sign">+</td><td>                set.retain(|object| {</td></tr>
+<tr class="lf-add lf-code-row" data-line="282"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">282</td><td class="lf-sign">+</td><td>                    let kept = excluded.contains(object);</td></tr>
+<tr class="lf-add lf-code-row" data-line="283"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">283</td><td class="lf-sign">+</td><td>                    if !kept {</td></tr>
+<tr class="lf-add lf-code-row" data-line="284"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">284</td><td class="lf-sign">+</td><td>                        shuffled.push(*object);</td></tr>
+<tr class="lf-add lf-code-row" data-line="285"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">285</td><td class="lf-sign">+</td><td>                    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="286"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">286</td><td class="lf-sign">+</td><td>                    kept</td></tr>
+<tr class="lf-add lf-code-row" data-line="287"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">287</td><td class="lf-sign">+</td><td>                });</td></tr>
+<tr class="lf-add lf-code-row" data-line="288"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">288</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="289"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">289</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="290"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">290</td><td class="lf-sign">+</td><td>        for object in shuffled {</td></tr>
+<tr class="lf-add lf-code-row" data-line="291"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">291</td><td class="lf-sign">+</td><td>            // Sampling can deal a previously seen physical card to another</td></tr>
+<tr class="lf-add lf-code-row" data-line="292"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">292</td><td class="lf-sign">+</td><td>            // hidden zone without making a rules move.</td></tr>
+<tr class="lf-add lf-code-row" data-line="293"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">293</td><td class="lf-sign">+</td><td>            if self.state.zones.zone_of(object) == Some(ZoneType::Library) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="294"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">294</td><td class="lf-sign">+</td><td>                self.state.renew_library_appearance(player, object);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="293" data-line="295"><td class="lf-ln lf-ln-old">293</td><td class="lf-ln lf-ln-new">295</td><td class="lf-sign"> </td><td>            }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="294" data-line="296"><td class="lf-ln lf-ln-old">294</td><td class="lf-ln lf-ln-new">296</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="295" data-line="297"><td class="lf-ln lf-ln-old">295</td><td class="lf-ln lf-ln-new">297</td><td class="lf-sign"> </td><td>        let state = &amp;mut *self.state;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="296" data-line="298"><td class="lf-ln lf-ln-old">296</td><td class="lf-ln lf-ln-new">298</td><td class="lf-sign"> </td><td>        state</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="297" data-line="299"><td class="lf-ln lf-ln-old">297</td><td class="lf-ln lf-ln-new">299</td><td class="lf-sign"> </td><td>            .zones</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="298"><td class="lf-ln lf-ln-old">298</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            .shuffle(ZoneType::Library, player, &amp;mut state.rng);</td></tr>
+<tr class="lf-add lf-code-row" data-line="300"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">300</td><td class="lf-sign">+</td><td>            .shuffle_library_excluding(player, excluded, &amp;mut state.rng);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="299" data-line="301"><td class="lf-ln lf-ln-old">299</td><td class="lf-ln lf-ln-new">301</td><td class="lf-sign"> </td><td>        self.assert_library_knowledge();</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="300" data-line="302"><td class="lf-ln lf-ln-old">300</td><td class="lf-ln lf-ln-new">302</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="301" data-line="303"><td class="lf-ln lf-ln-old">301</td><td class="lf-ln lf-ln-new">303</td><td class="lf-sign"> </td><td></td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:3284-3298</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -3281,15 +3282,19 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3283" data-line="3284"><td class="lf-ln lf-ln-old">3283</td><td class="lf-ln lf-ln-new">3284</td><td class="lf-sign"> </td><td>            Effect::ShuffleLibrary =&gt; {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3284"><td class="lf-ln lf-ln-old">3284</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                if frame.selected_from.as_ref().is_some_and(|source| {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3285"><td class="lf-ln lf-ln-old">3285</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    source.zone == ZoneType::Library &amp;&amp; source.owner == frame.controller</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3286"><td class="lf-ln lf-ln-old">3286</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                }) {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3287"><td class="lf-ln lf-ln-old">3287</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    self.shuffle_library_with_selection(frame.controller, &amp;mut frame.selected);</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3288"><td class="lf-ln lf-ln-old">3288</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                } else {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3289"><td class="lf-ln lf-ln-old">3289</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    self.shuffle_library(frame.controller);</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3290"><td class="lf-ln lf-ln-old">3290</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                }</td></tr>
+<tr class="lf-add lf-code-row" data-line="3285"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3285</td><td class="lf-sign">+</td><td>                self.shuffle_library(frame.controller);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3291" data-line="3286"><td class="lf-ln lf-ln-old">3291</td><td class="lf-ln lf-ln-new">3286</td><td class="lf-sign"> </td><td>                None</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3292" data-line="3287"><td class="lf-ln lf-ln-old">3292</td><td class="lf-ln lf-ln-new">3287</td><td class="lf-sign"> </td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="3288"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3288</td><td class="lf-sign">+</td><td>            Effect::ShuffleAndPlace { what, end } =&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="3289"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3289</td><td class="lf-sign">+</td><td>                let owner = frame.controller;</td></tr>
+<tr class="lf-add lf-code-row" data-line="3290"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3290</td><td class="lf-sign">+</td><td>                let placed: Vec&lt;ObjectId&gt; = self</td></tr>
+<tr class="lf-add lf-code-row" data-line="3291"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3291</td><td class="lf-sign">+</td><td>                    .select(what, frame)</td></tr>
+<tr class="lf-add lf-code-row" data-line="3292"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3292</td><td class="lf-sign">+</td><td>                    .into_iter()</td></tr>
+<tr class="lf-add lf-code-row" data-line="3293"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3293</td><td class="lf-sign">+</td><td>                    .filter(|&amp;object| self.state.zones.contains(object, ZoneType::Library, owner))</td></tr>
+<tr class="lf-add lf-code-row" data-line="3294"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3294</td><td class="lf-sign">+</td><td>                    .collect();</td></tr>
+<tr class="lf-add lf-code-row" data-line="3295"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3295</td><td class="lf-sign">+</td><td>                self.shuffle_library_excluding(owner, &amp;placed);</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Runs both halves before <code>run_payment_frame</code> calls <code>refresh_visible_cards()</code>, closing the Melek intermediate-top leak.</td></tr>
+<tr class="lf-add lf-code-row" data-line="3296"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3296</td><td class="lf-sign">+</td><td>                self.reorder_library_cards(placed, *end, frame)</td></tr>
+<tr class="lf-add lf-code-row" data-line="3297"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3297</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3293" data-line="3298"><td class="lf-ln lf-ln-old">3293</td><td class="lf-ln lf-ln-new">3298</td><td class="lf-sign"> </td><td>            Effect::Counter { what, exile_if } =&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3294" data-line="3299"><td class="lf-ln lf-ln-old">3294</td><td class="lf-ln lf-ln-new">3299</td><td class="lf-sign"> </td><td>                if let (ObjectSelector::Target(_), Some(Target::StackAbility(ability))) =</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3295" data-line="3300"><td class="lf-ln lf-ln-old">3295</td><td class="lf-ln lf-ln-new">3300</td><td class="lf-sign"> </td><td>                    (what, self.present_primary_target(frame))</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="managym/src/flow/interchangeable.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/interchangeable.rs:278-287</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -276,8 +276,13 @@ impl&lt;&#39;a&gt; ReferenceCensus&lt;&#39;a&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="278" data-line="278"><td class="lf-ln lf-ln-old">278</td><td class="lf-ln lf-ln-new">278</td><td class="lf-sign"> </td><td>        if let Some(exposure) = library_top_exposure {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="279"><td class="lf-ln lf-ln-old">279</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            for top in exposure.iter() {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="280"><td class="lf-ln lf-ln-old">280</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                self.mark_opt_object(top.current);</td></tr>
+<tr class="lf-add lf-code-row" data-line="279"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">279</td><td class="lf-sign">+</td><td>            for seat in exposure.iter() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="280"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">280</td><td class="lf-sign">+</td><td>                self.mark_opt_object(seat.current);</td></tr>
+<tr class="lf-add lf-code-row" data-line="281"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">281</td><td class="lf-sign">+</td><td>                // A card the resolving instruction revealed is no longer</td></tr>
+<tr class="lf-add lf-code-row" data-line="282"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">282</td><td class="lf-sign">+</td><td>                // interchangeable with its unrevealed copies.</td></tr>
+<tr class="lf-add lf-code-row" data-line="283"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">283</td><td class="lf-sign">+</td><td>                for &amp;object in &amp;seat.instruction {</td></tr>
+<tr class="lf-add lf-code-row" data-line="284"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">284</td><td class="lf-sign">+</td><td>                    self.mark_object(object);</td></tr>
+<tr class="lf-add lf-code-row" data-line="285"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">285</td><td class="lf-sign">+</td><td>                }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="281" data-line="286"><td class="lf-ln lf-ln-old">281</td><td class="lf-ln lf-ln-new">286</td><td class="lf-sign"> </td><td>            }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="282" data-line="287"><td class="lf-ln lf-ln-old">282</td><td class="lf-ln lf-ln-new">287</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="283" data-line="288"><td class="lf-ln lf-ln-old">283</td><td class="lf-ln lf-ln-new">288</td><td class="lf-sign"> </td><td></td></tr>
+</tbody></table></div></div>
+
+<h3>Contracts, schemas &amp; migrated surfaces</h3>
+
+<table>
+  <thead>
+    <tr><th>Surface</th><th>Change</th><th>Notes</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Migrated tutor cards</td><td><code>por.cruel_tutor</code>, <code>stx.campus_guide</code>, <code>fra.loyal_tutor</code>, <code>hob.old_thrush</code></td><td><code>[ShuffleLibrary, put_in_library(Selected, Top)]</code> &rarr; <code>[Effect::shuffle_and_place(Selected, Top)]</code>; <code>Effect::ShuffleLibrary</code> stays live (no <code>token_renames.rs</code> entry).</td></tr>
+    <tr><td><code>MATCH_STATE_HASH_VERSION</code></td><td>Unchanged (<code>42</code>)</td><td><code>LibraryExposure.instruction</code> uses <code>skip_serializing_if = "BTreeSet::is_empty"</code>; serialized key stays <code>library_top_exposure</code>.</td></tr>
+    <tr><td>Learning tokens &amp; public API</td><td><code>EFFECT_VARIANTS</code>: 105 &rarr; 106; Python API unchanged</td><td><code>Effect::ShuffleAndPlace</code> added to <code>observability.rs</code> witness and <code>ability_description.rs</code>; <code>scripts/public_api.py check</code> passes.</td></tr>
+    <tr><td>Conformance receipts</td><td>New <code>library-reveal-shuffle-boundaries</code> trio</td><td>14 semantic cases (2,810 commands, outcomes unchanged), authored match (174 commands, offers/observations/winner unchanged), parity (1,050 comparisons agree). Earlier receipts stay frozen.</td></tr>
+    <tr><td>Academy opening fixtures</td><td>5 opening fixtures refreshed</td><td>Digests and match IDs updated for the 4 card-definition changes; offer labels unchanged.</td></tr>
+    <tr><td>Docs</td><td><a href="docs/engine.md">docs/engine.md#zones</a>, <a href="managym/README.md">managym/README.md</a>, <a href="managym/cards/AGENTS.md">managym/cards/AGENTS.md</a>, <a href=".lf/qa/engine.md">.lf/qa/engine.md</a></td><td>Documents CR 701.20a/701.20d/701.24b rules, <code>Effect::shuffle_and_place</code>, and reusable QA sweep recipe.</td></tr>
+  </tbody>
+</table>
+
+<h2>3. Trade-offs &amp; security</h2>
+
+<ul>
+  <li><strong>Settled &mdash; state-owned reveal set vs <code>EffectFrame</code> ownership.</strong> Kickoff originally
+  proposed storing <code>revealed_in_library</code> on <code>EffectFrame</code> and propagating it down/up child frames.
+  Concept review 1 moved it onto <code>LibraryExposure</code> in <code>GameState</code> so frame-less callers
+  (<code>proposed_event.rs</code> replacement shuffles, <code>shuffle_library</code>) share one predicate with zero
+  <code>EffectFrame</code> size growth.</li>
+  <li><strong>Settled &mdash; explicit <code>Effect::ShuffleAndPlace</code> variant vs queue lookahead.</strong>
+  Authoring an explicit variant follows <code>managym/cards/AGENTS.md</code> and removes fragile queue peeking inside
+  <code>ShuffleLibrary</code>, at the one-time cost of shifting <code>content_digest</code> on four cards (recorded in
+  the new conformance receipt trio and Academy fixtures).</li>
+  <li><strong>Settled (open to confirm as Question 1) &mdash; placed cards only vs shifted bystanders under CR 701.20d.</strong>
+  <code>put_on_bottom_of_library_in_order</code> and <code>put_on_top_of_library</code> retire only revealed cards that
+  the operation itself places whose rank changes; an unplaced revealed card merely shifted by another placement stays
+  live, matching what already happens when a card arrives on top from another zone. Practical cost to widen later: ~10
+  lines in those two helpers if CR 701.20d is read as retiring any revealed card whose index shifts.</li>
+  <li><strong>Settled (open to confirm as Question 2) &mdash; keep field/serialized key name <code>library_top_exposure</code> at hash version 42.</strong>
+  The Rust struct was renamed to <code>LibraryExposure</code>, while the <code>GameState</code> field, accessors, and
+  serialized key kept <code>library_top_exposure</code> to avoid bumping <code>MATCH_STATE_HASH_VERSION</code> from 42
+  to 43 for a pure rename. Practical cost: minor naming lag until the next hash-version bump.</li>
+  <li><strong>Security &amp; privacy.</strong> No authentication, secrets, network I/O, or untrusted external inputs.
+  The change tightens viewer privacy by closing the intermediate-top leak on <em>Melek, Izzet Paragon</em> + top-of-library
+  tutors and adds zero constraints to hidden-world sampling. <code>lf security-review</code> is not needed.</li>
+</ul>
+
+<h2>4. Outside findings &amp; open questions</h2>
+
+<p>Concept review 2's three inline items (folding <code>reveal_in_library</code> into <code>reveal_cards</code>,
+replacing <code>[1..]</code> slicing in <code>ability_description.rs</code> with <code>replacen</code>, and adding the
+empty-exclusion fast path in <code>ZoneManager::shuffle_library_excluding</code>) were already fixed in compress commit
+<code>f985bc82cc</code>. None of the remaining five notes below clears the bar to file a standalone Task:</p>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Frozen count has no event filter for event-specific doublers</span>
+    <span class="lf-decision-title">1. Rename library_top_exposure field, accessors, and serialized key on next hash bump</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p>Cards like <em>Teysa Karlov</em>, <em>Drivnod, Carnage Dominus</em>, and <em>Gandalf the White</em> double only specific trigger events. None of the three catalog doublers (<em>Wizard's Staff</em>, <em>Katara, the Fearless</em>, <em>Bifur, Melodic Rider</em>) filters by event. Replacing crate-private, unserialized <code>additional_triggers: Option&lt;usize&gt;</code> with latched doublers belongs with the first event-filtered card, not a speculative Task now.</p>
+  <p><code>LibraryTopExposure</code> was renamed to <code>LibraryExposure</code>, but the <code>GameState</code> field,
+  <code>TrackedState</code> accessors, and <code>CanonicalMatchState</code> serialized key keep
+  <code>library_top_exposure</code> so <code>MATCH_STATE_HASH_VERSION</code> stays 42. Piggyback this mechanical rename
+  on the next change that bumps the hash version rather than bumping the version for a rename alone.</p>
+  <button data-lf='{"kind":"task.create","directory":"/Users/jack/src/manabot.mtg-651-preserve-reveal-and","request_id":"__LF_REQUEST_ID__","title":"Rename library_top_exposure to library_exposure on next hash version bump","request":null,"wave":"engine","parent":null,"graph":null,"session":null,"run":false}'>File Task in engine</button>
 </div>
-  <div data-choice="f1" data-label="1. Frozen count has no event filter for event-specific doublers">
+  <div data-choice="f1" data-label="1. Rename library_top_exposure field, accessors, and serialized key on next hash bump">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1072,13 +1395,17 @@ hob::wizards_staff_doubles_dies_damage_when_destroyed_with_its_wearer ... ok</co
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. Eager pre-batch counting on boards that hold a doubler</span>
+    <span class="lf-decision-title">2. FrameCompletion::Continue treated as a root completion</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p>When a doubler is on the battlefield, every departure batch counts extra occurrences for every look-back source whether or not a trigger fires. Boards without a doubler skip the scan via <code>StaticKinds.trigger_doubler</code>, and Engine Budget decks carry no doubler. Measure only if a training recipe plays <em>Katara, the Fearless</em> and shows batch-snapshot overhead.</p>
+  <p><em>Speculative note.</em> <code>FrameCompletion::ends_instruction</code> clears instruction reveals on
+  <code>Continue</code>. Every <code>Continue</code> frame in the engine today runs outside a resolving spell or ability
+  (turn-based draws, saga counters, extra-turn setup, countered spells, forked previews). No card reaches a nested
+  <code>Continue</code>; if future work ever nests one, it would retire an outer instruction reveal early rather than
+  crash.</p>
 </div>
-  <div data-choice="f2" data-label="2. Eager pre-batch counting on boards that hold a doubler">
+  <div data-choice="f2" data-label="2. FrameCompletion::Continue treated as a root completion">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1088,13 +1415,14 @@ hob::wizards_staff_doubles_dies_damage_when_destroyed_with_its_wearer ... ok</co
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. Simultaneous lethal combat damage and mixed graveyard/battlefield batch lack standalone tests</span>
+    <span class="lf-decision-title">3. Effect::ShuffleAndPlace carries an end field only exercised with LibraryEnd::Top</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p>Both scenarios commit through the same <code>commit_event_batch</code> &rarr; <code>snapshot_lookback_sources</code> path already verified by the wipe, sacrifice, and graveyard-reanimation tests in <code>managym/tests/rules/cr_603_trigger_examples.rs</code> and <code>managym/cards/tests/cards/hob.rs</code>. No separate branch exists to diverge.</p>
+  <p>All four migrated cards place on <code>LibraryEnd::Top</code>. The <code>end</code> field passes straight through
+  to <code>reorder_library_cards</code> with zero extra branches or runtime cost, so keeping it general costs nothing.</p>
 </div>
-  <div data-choice="f3" data-label="3. Simultaneous lethal combat damage and mixed graveyard/battlefield batch lack standalone tests">
+  <div data-choice="f3" data-label="3. Effect::ShuffleAndPlace carries an end field only exercised with LibraryEnd::Top">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1104,20 +1432,62 @@ hob::wizards_staff_doubles_dies_damage_when_destroyed_with_its_wearer ... ok</co
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">4. Python QA did not equip Wizard&#39;s Staff, trigger Bifur, or open Academy UI</span>
+    <span class="lf-decision-title">4. Ability text phrasing repeats the selector</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p><em>Wizard's Staff</em> is covered by both Rust witnesses in <code>hob.rs</code>, <em>Bifur, Melodic Rider</em>'s pre-batch condition check is covered by <code>cr_603_10a_doubler_condition_is_read_before_the_batch</code>, and Academy UI labels and protocol schemas are untouched.</p>
+  <p><code>ability_description.rs</code> formats <code>ShuffleAndPlace</code> as <em>&ldquo;Shuffle your library except
+  the selected cards, then put the selected cards on top of its owner's library&rdquo;</em> (inheriting <em>&ldquo;its
+  owner's library&rdquo;</em> from the existing shared <code>library_placement</code> helper). QA verified the wording
+  reads accurately in both decision context and opponent observations.</p>
 </div>
-  <div data-choice="f4" data-label="4. Python QA did not equip Wizard&#39;s Staff, trigger Bifur, or open Academy UI">
+  <div data-choice="f4" data-label="4. Ability text phrasing repeats the selector">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
+
+
+<div class="lf-decision" data-decision-id="f5">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">5. Reference engine Phase was not consulted</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
+  </div>
+  <div class="lf-decision-body">
+  <p>Concept review 2 checked XMage (<code>SearchLibraryPutOnLibraryEffect</code>) and Forge
+  (<code>ChangeZone</code> with <code>LibraryPosition$ 0</code>): both model the tutor as one effect without tracking
+  exact revealed library object identities. managym's shuffle exclusion follows directly from its own CR 701.20d
+  identity contract, so consulting Phase would not change the design.</p>
+</div>
+  <div data-choice="f5" data-label="5. Reference engine Phase was not consulted">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<h3>Open questions (for confirmation before merge)</h3>
+
+<div data-choice="q1" data-label="Q1: CR 701.20d retirement scope">
+  <p><strong>1. Should CR 701.20d retire only the revealed cards an operation places, or also shifted bystanders?</strong>
+  Practical effect: keeping <code>1a</code> matches how cards arriving on top from another zone already behave;
+  choosing <code>1b</code> widens <code>put_on_bottom_of_library_in_order</code> and <code>put_on_top_of_library</code>
+  to compare every revealed library card's index from top before and after placement.</p>
+  <button data-value="1a">1a — Keep placed-cards-only retirement (shipped default)</button>
+  <button data-value="1b">1b — Widen to retire any revealed library card whose index shifts</button>
+</div>
+
+<div data-choice="q2" data-label="Q2: library_top_exposure field name &amp; hash version">
+  <p><strong>2. Keep <code>library_top_exposure</code> at <code>MATCH_STATE_HASH_VERSION = 42</code>, or rename it now?</strong>
+  Practical effect: <code>2a</code> avoids a hash-version migration across replays for a field rename; <code>2b</code>
+  aligns the field/serialized key with <code>LibraryExposure</code> at the cost of bumping the hash version to 43.</p>
+  <button data-value="2a">2a — Keep library_top_exposure and hash version 42 until next hash bump (shipped default)</button>
+  <button data-value="2b">2b — Rename field/key to library_exposure and bump hash version to 43</button>
+</div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-766"},"directory":"/Users/jack/src/manabot.mtg-766-keep-trigger-doublers","base":"6dacc9ef703f710cb16b8bd4d7e81c3aed2246ec","head":"3c5dca30d2","path":".lf/scratch/ship-review.html","build_id":"e21c2f352a4fcfaf","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-651"},"directory":"/Users/jack/src/manabot.mtg-651-preserve-reveal-and","base":"6dacc9ef703f710cb16b8bd4d7e81c3aed2246ec","head":"3b51607082","path":".lf/scratch/ship-review.html","build_id":"fbd8ebef985555a5","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
