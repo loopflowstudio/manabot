@@ -168,6 +168,55 @@ Boards to measure in `card-perf` via `bench_states` at sizes `4, 8, 16`:
 
 ---
 
+## Card performance — MTG-705
+
+**Route to `optimize`.** The curated search used **3.30% more retired instructions** with identical legal action counts and score digests. The six HOB 3 recipes are in commit `3c3f7d2ba2`.
+
+### Branch comparison
+
+The base was the synchronized merge base with `origin/main`, `aed6729703`. The candidate was `ca334c26fd`. Both used the locked release build of `bench_steps` and `bench_search`, workspace defaults, without the `benchmark` feature. Each default binary ran once on the same M4 Max (macOS 26.7.4, Rust 1.98.1). `/usr/bin/time -l` measured the binary directly.
+
+| Workload | Base instructions | Candidate instructions | Change |
+|---|---:|---:|---:|
+| `bench_steps` | 36,724,817,087 | 37,381,505,196 | +1.79% |
+| `bench_search` | 654,078,222,588 | 675,659,734,009 | +3.30% |
+
+Both builds finished all 512 games in 117,146 steps with digest `14376018159429316568`. For search, all 40 legal action counts per seed, simulation counts and full score digests matched. No game or simulation hit its cap.
+
+| Search seed | Simulations | BLAKE3 score digest on both builds |
+|---|---:|---|
+| 1 | 8,640 | `e4955bc8b7e09297bcc86f3a6f9f391cfd81fe7333f1e1d431b4110d4c88fe8a` |
+| 2 | 7,360 | `ae1e20eb60e423777d2105a57cc675bf4449fb3c791e428a69d4a62b38c8e087` |
+| 3 | 6,784 | `70c447c18e3c0622f63a2b85a784b155b01e49eab6472a7e98e6d3478300cc64` |
+
+### HOB 3 boards
+
+Each row below reports **millions of retired instructions** at **N = 4 / 8 / 16**. Each recipe ran separately through all default layers with native trivial-decision skipping. A temporary copy of the release example read macOS `proc_pid_rusage(RUSAGE_INFO_V4).ri_instructions` around the layer operation, excluding board preparation and the outer fork. Its medians of three samples reproduced all 402 stock work rows and all six digests. The focused release example test also passed at all three sizes.
+
+| Recipe | Single board operation (4 / 8 / 16) | Search reply (4 / 8 / 16) | Simulations per reply |
+|---|---|---|---|
+| `storied-bifur-dwarves` | Bifur entry 0.390 / 0.571 / 0.970. Cold characteristics 0.167 / 0.276 / 0.498. Priority actions 0.093 / 0.203 / 0.555. | Priority 25.9 / 53.1 / 170.4 | 28 / 44 / 76 |
+| `dain-attack-tax` | Declare last attacker 0.168 / 0.226 / 0.361. Take joint payment choice 0.138 / 0.180 / 0.274. | First attacker 4.18 / 6.06 / 10.95 | 8 / 8 / 8 |
+| `bolgs-company-goblin-payment` | Priority actions 1.04 / 1.35 / 2.06. Choose a Goblin to sacrifice 1.30 / 2.93 / 7.51. | Sacrifice choice 26.3 / 108.7 / 547.4 | 16 / 32 / 64 |
+| `kili-mauler-equip-pricing` | Priority actions 0.070 / 0.167 / 0.480. Choose an equip target 0.091 / 0.122 / 0.183. | Equip target 16.6 / 48.2 / 195.3 | 24 / 40 / 72 |
+| `elrond-mana-triggers-and-bee-wipe` | Choose maximum X 0.253 / 0.345 / 0.548. Resolve the wipe 0.586 / 1.009 / 1.981. | Choose X 17.4 / 43.9 / 133.0 | 24 / 40 / 72 |
+| `gollum-modes-and-key-legendaries` | Priority actions 0.062 / 0.087 / 0.141. Discard a namesake 0.220 / 0.295 / 0.434. Choose Gollum's mode 0.170 / 0.231 / 0.332. | Namesake choice 8.82 / 25.24 / 81.57 | 16 / 32 / 64 |
+
+Bolg's cold priority payment search made 11 / 15 / 23 calls and expanded 8 / 12 / 20 states. Its priority **search reply** grew from 165.0 to 312.6 to 710.2 million instructions at a fixed 28 simulations. The sacrifice reply grew **20.8×** for 4× as many candidates. Both equipment boards showed faster-than-linear priority enumeration. Kíli's priority search used 12.7 / 41.0 / 178.0 million instructions at 24 / 40 / 72 simulations. The X and namesake replies also grew faster than board size as their legal choice counts increased. The individual Dáin decisions stayed below 2× per doubling.
+
+| Single-recipe stock digest over all sizes and layers | BLAKE3 |
+|---|---|
+| `storied-bifur-dwarves` | `e584696c56a5c3c424f0a4b3b6997b4b89ef17f13faeac58566906eb603992bc` |
+| `dain-attack-tax` | `cd301efa3ab6ed516c1b3f43c3dbe4e9ab70e0e3248d052cab0febadaf4f1b99` |
+| `bolgs-company-goblin-payment` | `a33a8e05bec709307058ca348247689756d57fffb025b961b77f2c058ab22138` |
+| `kili-mauler-equip-pricing` | `afa53f6ff5c7442aa9e6401d35c9f143de9004191de467c364edebca2930ae77` |
+| `elrond-mana-triggers-and-bee-wipe` | `89286ab32af279a884cadf75df5e740a94e3f566cff6f05e89359a867aeb77c1` |
+| `gollum-modes-and-key-legendaries` | `d8919ad4c83cbb7a42def36da3df73f18be16212ddbd11129a9da51c61ed5546` |
+
+**Scope for `engine-measure`.** Profile the default `bench_search` regression and the faster-growing cells above: Bolg priority and sacrifice, Bifur and Kíli equipment priority, Kíli equip-target search, Elrond choose-X search and Key namesake search. Use the recorded simulation counts to distinguish wider choice sets from extra work per simulation. Pre-existing shared costs belong in `engine-performance` Tasks.
+
+---
+
 ## Slices (in build order, riskiest primitive first)
 
 ### Slice 1 — done (`0b4de625e`..`dcf7e2008`)

@@ -466,3 +466,9 @@ repeated before abandoned local records were recovered (Etude Task a3689f).
   as inconclusive and four epochs and 3×–4× rates as rejected. Jack Heart has
   not reviewed this. Ship-review should check whether "rejected" is too strong
   for the one-seed 4× arm, which stopped at u107 after an OOM.
+
+## MTG-705 card performance
+
+Used the synchronized merge base for the branch comparison. The Elrond/Bee
+board pays for Black Sun's Zenith with all N Elves and resolves the same spell
+as the wipe. The six board receipts are in the HOB 3 plan at `scratch/plan.md`.
