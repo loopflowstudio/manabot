@@ -4838,6 +4838,10 @@
    "sha256": "ecaf3f04bffbb16d980660cb5caa2d710f90a34a8f6b78cdc22e90984b4bab7a",
    "bytes": 3811756
   },
+  "experiments/data/jace_vs_manabot_search/evals-c458224e8c18.zip": {
+   "sha256": "c2c2a68639d18bed7953a9b4f479c10d146cc2a6b3b9ca4bd29fa1c1ab3ea113",
+   "bytes": 1021082
+  },
   "experiments/data/jace_vs_manabot_search/evals-d81cf970155e.zip": {
    "sha256": "f7054e9961f6e69b8be9d95e28ba2f6a491eea56373edccfb76c7e4088f43927",
    "bytes": 1022890

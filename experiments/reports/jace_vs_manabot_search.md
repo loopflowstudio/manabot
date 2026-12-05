@@ -178,7 +178,7 @@ Etude recorded USD 1.12 for earlier runs. The two G4 calibrations have pending c
 | Width-64 G4 calibration vs loose flat | `911d9163f9` | `jace_vs_manabot_search/evals-6e74ce70f591` | `colab-g4-s8-1fbbb017ce74`, CUDA `fp32` | Succeeded: 4/4 deals, 16 games, 178 roots | ~0.02 |
 | Width-384 G4 calibration vs loose flat | `911d9163f9` | `jace_vs_manabot_search/evals-d81cf970155e` | `colab-g4-s8`, CUDA `bf16` | Succeeded: 4/4 deals, 16 games, 226 roots | ~0.03 |
 | Width-64 G4 expanded loose-flat calibration | `5a17bc3c44` | `jace_vs_manabot_search/evals-df2a5684ea4b` | `colab-g4-s8`, CUDA `fp32` | Succeeded: 4/4 deals, 16 games, 178 roots | ~0.02 |
-| Width-384 G4 expanded loose-flat calibration | `7ac9e8eebe` | `jace_vs_manabot_search/evals-c458224e8c18` | `colab-g4-s8`, CUDA `bf16` | Admitted, 4 deals planned | Pending |
+| Width-384 G4 expanded loose-flat calibration | `7ac9e8eebe` | `jace_vs_manabot_search/evals-c458224e8c18` | `colab-g4-s8`, CUDA `bf16` | Succeeded: 4/4 deals, 16 games, 226 roots | ~0.02 |
 | Width-64 G4 fresh confirmation | `3566a0cf53` | `jace_vs_manabot_search/evals-f933d05929ba` | `colab-g4-s8`, CUDA `fp32` | Admitted: 24 fresh deals for each of 5 pairings | Pending |
 | Width-384 G4 fresh confirmation | — | Awaiting calibration | `colab-g4-s8`, CUDA `bf16` | 24 fresh deals planned | — |
 
@@ -195,7 +195,7 @@ Etude recorded USD 1.12 for earlier runs. The two G4 calibrations have pending c
 
 ### Artifacts and reproduction
 
-All completed run archives and the retained mirror-backup failure Command trace are published to the artifact store and indexed in [`experiments/data.manifest.json`](../data.manifest.json) (432 replay-verified games including completed blocks of the partial screen; every replay SHA-256 matched its archived game bytes, and all latency and prior readings were finite):
+All completed run archives and the retained mirror-backup failure Command trace are published to the artifact store and indexed in [`experiments/data.manifest.json`](../data.manifest.json) (448 replay-verified games including completed blocks of the partial screen; every replay SHA-256 matched its archived game bytes, and all latency and prior readings were finite):
 
 ```sh
 uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-2e687ef85508.zip
@@ -208,6 +208,7 @@ uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_m
 uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-d81cf970155e.zip
 uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-df2a5684ea4b.zip
 uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-e865289d38c8-2.zip
+uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-c458224e8c18.zip
 uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/failures/40931-mirror-backup.jsonl
 ```
 
@@ -233,3 +234,5 @@ The Etude declaration in `experiments/jace_vs_manabot_search.py` selects stages 
 - **2026-12-05 19:46 UTC** — Freeze the width-64 CUDA confirmation at one-world S2 versus 32-world loose flat. On the same 178 roots the means were 0.13301 and 0.12620 s (ratio 1.054) and p95s were 0.41271 and 0.37139 s. Loose flat at 16, 24, 48, 64 and 96 worlds gave ratios of 1.302, 1.170, 0.898, 0.780 and 0.629. All four calibration deals replayed. Fresh duels require calibration host `cadbcc95923b` on `colab-g4-s8-1fbbb017ce74`.
 
 - **2026-12-05 19:53 UTC** — Seed-40931 diagnostic retry completed on owned MLX. Both backup rules won two of the four crossed legs. All four replay hashes verified and all recorded latencies and priors were finite.
+
+- **2026-12-05 19:58 UTC** — Freeze the champion direct duel at one-world S2 versus 32-world loose flat on the same G4 host. On 226 roots their means were 0.21292 and 0.21804 s (ratio 0.977) and p95s were 0.66431 and 0.67080 s. The ratios against 16, 24, 48, 64 and 96 mirror worlds were 1.259, 1.101, 0.805, 0.687 and 0.521. All 16 replay hashes verified.
