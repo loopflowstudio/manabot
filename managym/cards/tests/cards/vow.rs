@@ -4235,6 +4235,41 @@ fn sanguine_statuette_may_become_a_hasty_vampire_when_blood_is_sacrificed() {
 }
 
 #[test]
+fn sanguine_statuette_replaces_a_prior_creature_type_with_vampire() {
+    let mut s = five_color_unfunded_setup(&[
+        "Sanguine Statuette",
+        "Relm's Sketching",
+        "The Mechanist, Aerial Artisan",
+        "Llanowar Elves",
+    ]);
+    let original = s.force_permanent_on_battlefield(1, "Sanguine Statuette");
+    let mechanist = s.force_permanent_on_battlefield(0, "The Mechanist, Aerial Artisan");
+    clear_summoning_sickness(&mut s, mechanist);
+
+    s.set_player_mana_pool(0, "CCUU");
+    cast(&mut s, "Relm's Sketching");
+    assert!(s.choose_target(Target::Permanent(original)));
+    settle(&mut s);
+    let statuette = inspect::permanent_named(&s, "Sanguine Statuette");
+    let blood = inspect::permanent_named(&s, "Blood Token");
+
+    activate(&mut s, mechanist, 0);
+    assert!(s.choose_target(Target::Permanent(statuette)));
+    settle(&mut s);
+    assert!(s.game().characteristics(statuette).has_subtype("Construct"));
+
+    sacrifice_blood(&mut s, blood);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    let view = s.game().characteristics(statuette);
+    assert!(view.types.is_artifact() && view.types.is_creature());
+    assert_eq!(view.pt(), (3, 3));
+    assert!(view.keywords.has(Keyword::Haste));
+    assert!(view.has_subtype("Vampire") && !view.has_subtype("Construct"));
+}
+
+#[test]
 fn bloodcrazed_socialite_grows_by_sacrificing_blood_as_it_attacks() {
     let mut s = five_color_setup(&["Bloodcrazed Socialite"]);
     play::enter_and_settle(&mut s, "Bloodcrazed Socialite");
