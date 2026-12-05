@@ -276,6 +276,28 @@ pub enum EntryChoice {
     CardName(String),
     Opponent(PlayerId),
     Number(u32),
+    /// "Choose odd or even" (CR 107.1b: zero is even).
+    Parity(Parity),
+}
+
+/// Whether a number is odd or even (CR 107.1b).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum Parity {
+    Odd,
+    Even,
+}
+
+impl Parity {
+    /// Offer order: "choose odd or even".
+    pub const ALL: [Parity; 2] = [Parity::Odd, Parity::Even];
+
+    pub fn of(number: u32) -> Self {
+        if number.is_multiple_of(2) {
+            Self::Even
+        } else {
+            Self::Odd
+        }
+    }
 }
 
 /// Damage that still matters after marked damage is removed.

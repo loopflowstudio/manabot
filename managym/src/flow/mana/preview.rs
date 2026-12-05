@@ -278,7 +278,7 @@ impl Game {
                     )
                 }
                 Some(PendingChoice::ActivatedTarget(targeting))
-                    if targeting.ability.target_cost_reduction.is_some() =>
+                    if self.activation_priced_by_targets(player, &targeting.ability) =>
                 {
                     let ability = &targeting.ability;
                     let requirements = ability.target_requirements();
@@ -367,7 +367,7 @@ impl Game {
                 ..
             } => {
                 let ability = &self.characteristics(*permanent).activated_abilities[*ability_index];
-                if ability.target_cost_reduction.is_some() {
+                if self.activation_priced_by_targets(player, ability) {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
                         "Choose a target to determine the activation cost.",

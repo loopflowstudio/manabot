@@ -165,6 +165,9 @@ static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
     out.variant("StaticAbility::Protection");
     out.variant("ChosenOpponent::Viewer");
     out.variant("ChosenOpponent::OtherPlayer");
+    for parity in crate::state::permanent::Parity::ALL {
+        out.variant(&format!("Parity::{parity:?}"));
+    }
     for quality in SourceQuality::ALL {
         let leaf = quality.token_leaf();
         let (kind, name) = quality_token(&leaf);
@@ -267,7 +270,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 SpendPredicate, SpendPredicates,
             },
             payment::{How, Toward},
-            permanent::EntryChoice,
+            permanent::{EntryChoice, Parity},
             permission::{LeaveStack, PlayCost, PlayDuration, PlayFace, PlayTerms},
             predicate::CardPredicate,
             subtype::CreatureTypes,
@@ -324,6 +327,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CardName("Mountain".into()),
         Opponent(player),
         Number(1),
+        Parity(Parity::Odd),
     );
     witnesses!(out, EntryChoiceKind;
         Color,
@@ -332,6 +336,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Opponent,
         Number { min: 0, max: 13 },
         LifeToPay,
+        Parity,
     );
     witnesses!(out, CardType;
         Creature, Instant, Sorcery, Planeswalker, Land, Enchantment, Artifact, Kindred,

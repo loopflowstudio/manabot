@@ -4,7 +4,7 @@ use std::{borrow::Cow, sync::LazyLock};
 use super::card::{CardType, Keyword, Keywords};
 use super::effect::{CopyException, EffectDuration, Modification};
 use super::game_object::{ObjectId, PermanentId, PlayerId, PublicId};
-use super::mana::{Color, Mana, ManaCost};
+use super::mana::{Color, Mana, ManaCost, ManaRestriction};
 use super::payment::{How, Toward};
 use super::permanent::CounterKind;
 use super::predicate::CardPredicate;
@@ -254,10 +254,16 @@ impl<'a> TriggerRule<'a> {
     }
 
     pub fn reads(self, read: ContextRead) -> bool {
-        read.in_effects(self.effects)
-            || self
-                .intervening_if
-                .is_some_and(|condition| condition.reads(read))
+        self.reads_for_modes(read, None)
+    }
+
+    pub fn reads_for_modes(self, read: ContextRead, chosen: Option<&[usize]>) -> bool {
+        self.intervening_if
+            .is_some_and(|condition| condition.reads(read))
+            || match self.modes().zip(chosen) {
+                Some((rule, chosen)) => read.in_effects(rule.selected(chosen)),
+                None => read.in_effects(self.effects),
+            }
     }
 }
 
@@ -352,9 +358,14 @@ pub enum TriggerCondition {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         or_enters: bool,
     },
-    /// "When [subject] dies." — battlefield to graveyard (CR 700.4).
+    /// "When [subject] dies." — battlefield to graveyard (CR 700.4): once
+    /// for each matching permanent (`Object`), or once for one or more
+    /// matching permanents that die simultaneously (`Batch`), each matched
+    /// as it last existed on the battlefield (CR 603.10a).
     Dies {
         subject: TriggerSubject,
+        #[serde(skip_serializing_if = "Per::is_object")]
+        per: Per,
     },
     /// "When [subject] leaves the battlefield": to any other zone, looking
     /// back in time (CR 603.10a).
@@ -457,21 +468,14 @@ pub enum TriggerCondition {
         subject: TriggerSubject,
         kind: CounterKind,
     },
-    /// "Whenever [who] puts one or more [kind] counters on a [on]
-    /// permanent": once per permanent an instruction that player controls
-    /// puts them on. The trigger's X is how many were put ("that much").
-    PutsCounters {
-        who: Actor,
-        kind: CounterKind,
-        on: CardPredicate,
-    },
     /// "Whenever [who] puts one or more [kind] counters on [subject]": once
     /// per permanent per placement, whichever objects the subject watches
-    /// (`This` for "on this creature"). Entry counters (CR 122.6) count. The
-    /// trigger's X is how many were put.
+    /// (`This` for "on this creature"). No `kind` is counters of any kind.
+    /// Entry counters (CR 122.6) count. The trigger's X is how many were put.
     PutsCountersOn {
         who: Actor,
-        kind: CounterKind,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        kind: Option<CounterKind>,
         subject: TriggerSubject,
     },
     /// "Whenever [who] casts a [predicate] spell" (CR 601.2i); with `nth`,
@@ -505,6 +509,14 @@ pub enum TriggerCondition {
         who: Actor,
         #[serde(skip_serializing_if = "crate::is_zero")]
         min_counters_removed: u32,
+    },
+    /// "Whenever [who] activates an ability of a [source]" (CR 602.2i),
+    /// mana abilities included (CR 605.3b). The source is a permanent as it
+    /// is or last existed on the battlefield (CR 109.2). The activating
+    /// player is "that player".
+    ActivatesAbility {
+        who: Actor,
+        source: CardPredicate,
     },
     /// "Whenever [who] loses life" (CR 119.3): once per committed decrease
     /// of a life total, damage included; prevented or replaced loss that
@@ -652,6 +664,9 @@ pub enum Condition {
     UnspentManaAtLeast {
         count: u32,
     },
+    /// "As long as you have an enduring story" (CR 702.195a): the
+    /// controller has the designation, which lasts for the rest of the game.
+    HasEnduringStory,
     /// "if you attacked this turn" (raid): you declared one or more
     /// attackers this turn.
     AttackedThisTurn,
@@ -751,6 +766,12 @@ pub enum Condition {
     /// Resolution only: the spell whose casting triggered the ability
     /// matches [predicate] ("If that spell is a Lesson").
     TriggeringSpellMatches(CardPredicate),
+    /// The spell whose casting triggered the ability, as it is or last
+    /// existed on the stack, was cast with mana an object matching
+    /// [predicate] produced ("if mana from a Treasure was spent to cast
+    /// it", CR 601.2h, CR 106.3). Sacrificing such an object for another
+    /// cost spends no mana from it.
+    TriggeringSpellManaFrom(CardPredicate),
     /// Resolution only: the frame's primary target was a card in a
     /// graveyard that this resolution exiled, and it matches [predicate]
     /// ("If a creature card is exiled this way").
@@ -766,6 +787,14 @@ pub enum Condition {
 }
 
 impl TriggerCondition {
+    /// "When [subject] dies", once for each matching permanent.
+    pub fn dies(subject: TriggerSubject) -> Self {
+        Self::Dies {
+            subject,
+            per: Per::Object,
+        }
+    }
+
     /// "Whenever [who] casts a [predicate] spell", any spell of the turn.
     pub fn casts(who: Actor, predicate: CardPredicate) -> Self {
         TriggerCondition::Casts {
@@ -890,6 +919,8 @@ pub enum ContextRead {
     /// The permanent or spell whose event triggered the ability, which may
     /// have left its zone by the time the ability resolves.
     TriggeringObject,
+    /// The objects that produced mana spent to cast the triggering spell.
+    TriggeringSpellManaSources,
     PaidCost,
     /// A characteristic of the source other than power, read as it last
     /// existed once it has left (CR 608.2h).
@@ -963,6 +994,10 @@ impl Condition {
             Self::TriggeringHadCounters
             | Self::TriggeringMatches(_)
             | Self::TriggeringSpellMatches(_) => read == ContextRead::TriggeringObject,
+            Self::TriggeringSpellManaFrom(_) => matches!(
+                read,
+                ContextRead::TriggeringObject | ContextRead::TriggeringSpellManaSources
+            ),
             Self::Not(inner) => inner.reads(read),
             _ => false,
         }
@@ -991,6 +1026,9 @@ impl Condition {
             Self::TriggeringMatches(predicate) => {
                 Needs::TRIGGERING.union(Needs::predicate(predicate))
             }
+            Self::TriggeringSpellManaFrom(predicate) => {
+                Needs::TRIGGERING.union(Needs::predicate(predicate))
+            }
             Self::TriggeringSpellMatches(predicate) => Needs::FRAME
                 .union(Needs::TRIGGERING)
                 .union(Needs::predicate(predicate)),
@@ -1006,6 +1044,7 @@ impl Condition {
             Self::ControlsDistinctNamesAtLeast { predicate, .. }
             | Self::CastThisTurn(predicate) => Needs::predicate(predicate),
             Self::YourTurn
+            | Self::HasEnduringStory
             | Self::Always
             | Self::DayNight(_)
             | Self::DuringCombat
@@ -1217,6 +1256,12 @@ pub enum Per {
     Batch,
 }
 
+impl Per {
+    pub fn is_object(&self) -> bool {
+        *self == Self::Object
+    }
+}
+
 /// How many creatures in all an `Attacks` trigger requires to have been
 /// declared as attackers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
@@ -1234,6 +1279,12 @@ pub enum AttackSize {
     /// Exactly this many declared creatures ("when you attack with exactly
     /// two creatures").
     Exact(u8),
+    /// The declared creatures' total power is at least this much as they
+    /// are declared ("attack with creatures with total power 12 or
+    /// greater"). With `nth: Some(1)`, only the player's first such
+    /// declaration this turn matches, whatever the source saw of earlier
+    /// combats.
+    TotalPowerAtLeast(u32),
 }
 
 /// Which game objects an event-based trigger condition watches.
@@ -1308,7 +1359,8 @@ pub enum PlayerSelector {
     TriggeringController,
     /// A chosen target player (boxed: a spec is far larger than the rest).
     Target(Box<TargetSpec>),
-    /// The legal player target of a separately declared (zero-based) clause.
+    /// Every still-legal player target of a separately declared (zero-based)
+    /// clause, in APNAP order ("two target players each draw a card").
     TargetClause(usize),
     /// The controller of the frame's primary target permanent or spell, as
     /// it is or last existed ("its controller").
@@ -1727,6 +1779,11 @@ pub enum EffectValue {
     Player {
         who: PlayerSelector,
         quantity: PlayerQuantity,
+    },
+    /// "Each graveyard with `cards` or more cards in it": the number of
+    /// players whose graveyard holds at least that many cards.
+    GraveyardsAtLeast {
+        cards: u8,
     },
 }
 
@@ -3200,6 +3257,10 @@ pub enum Effect {
         /// Allowed uses of this mana, bound to its source's chosen creature type.
         #[serde(skip_serializing_if = "Vec::is_empty")]
         creature_purposes: Vec<crate::mana::CreatureManaPurpose>,
+        /// A fixed spend restriction on this mana (CR 106.6): "Spend this
+        /// mana only to cast Elf spells and activate abilities of Elf sources".
+        #[serde(skip_serializing_if = "Option::is_none")]
+        restriction: Option<crate::mana::ManaRestriction>,
     },
 
     /// `first` fights `second` (CR 701.14); records the excess damage dealt to
@@ -4241,6 +4302,22 @@ impl Effect {
         Self::mana_choice(["W", "U", "B", "R", "G"].map(Mana::parse))
     }
 
+    /// "Add one mana of any color": one mode per color, W through G, each
+    /// restricted to `spend` when set (CR 106.6).
+    pub fn one_mana_of_any_color(spend: Option<ManaRestriction>) -> Self {
+        Self::mana_choice((0..5).map(|slot| {
+            let mut amounts = [0; 6];
+            amounts[slot] = 1;
+            match &spend {
+                Some(spend) => Mana::restricted_to(spend.clone(), amounts),
+                None => Mana {
+                    mana: amounts,
+                    ..Mana::default()
+                },
+            }
+        }))
+    }
+
     /// "another target [spec]": one target other than the source, which
     /// `effects` read through the spec they are given.
     pub fn another_target(
@@ -5192,7 +5269,7 @@ impl EffectValue {
     pub fn needs(&self) -> ValueNeeds {
         use ValueNeeds as Needs;
         match self {
-            Self::Fixed(_) => Needs::default(),
+            Self::Fixed(_) | Self::GraveyardsAtLeast { .. } => Needs::default(),
             Self::Arithmetic { left, right, .. } => left.needs().union(right.needs()),
             Self::Player { who, .. } | Self::TurnHistory { who, .. } => match who {
                 PlayerSelector::You | PlayerSelector::EachOpponent | PlayerSelector::EachPlayer => {
@@ -5444,7 +5521,6 @@ impl TriggerCondition {
             | Self::Chapter { .. }
             | Self::NthCounter { .. }
             | Self::LastCounterRemoved { .. }
-            | Self::PutsCounters { .. }
             | Self::PutsCountersOn { .. }
             | Self::Casts { .. }
             | Self::Draws { .. }
@@ -5454,6 +5530,7 @@ impl TriggerCondition {
             | Self::Performs { .. }
             | Self::Discards { .. }
             | Self::ActivatesLoyaltyAbility { .. }
+            | Self::ActivatesAbility { .. }
             | Self::PutIntoGraveyard { .. }
             | Self::DealsCombatDamage { .. }
             | Self::LeavesGraveyard { .. }
@@ -5513,6 +5590,38 @@ mod tests {
             effect_target_requirements([&inferred, &explicit, &inferred, &explicit]).as_ref(),
             [creature.clone(), creature]
         );
+    }
+
+    #[test]
+    fn only_selected_trigger_modes_and_the_intervening_condition_read_mana_sources() {
+        use super::{Condition, ContextRead, Effect, Modes, TriggerRule};
+
+        let sources = ContextRead::TriggeringSpellManaSources;
+        let condition = Condition::TriggeringSpellManaFrom(Default::default());
+        let effects = [Effect::TriggerModes(Modes {
+            modes: vec![
+                vec![Effect::CopyTriggeringObject],
+                vec![Effect::If {
+                    condition: condition.clone(),
+                    then: vec![Effect::draw_cards(1.into())],
+                    otherwise: vec![],
+                }],
+            ],
+            ..Default::default()
+        })];
+        let rule = TriggerRule {
+            effects: &effects,
+            event: None,
+            intervening_if: None,
+        };
+        assert!(rule.reads_for_modes(sources, None));
+        assert!(!rule.reads_for_modes(sources, Some(&[0])));
+        assert!(rule.reads_for_modes(sources, Some(&[1])));
+        assert!(TriggerRule {
+            intervening_if: Some(&condition),
+            ..rule
+        }
+        .reads_for_modes(sources, Some(&[0])));
     }
 
     #[test]

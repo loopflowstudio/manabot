@@ -363,7 +363,7 @@ fn exemplar_of_light() -> CardDefinition {
                     condition: TriggerCondition::OnceEachTurn {
                         condition: Box::new(TriggerCondition::PutsCountersOn {
                             who: Actor::You,
-                            kind: CounterKind::PlusOnePlusOne,
+                            kind: Some(CounterKind::PlusOnePlusOne),
                             subject: TriggerSubject::This,
                         }),
                     },
@@ -658,14 +658,7 @@ fn fishing_pole() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}")),
             types: CardTypes::new([CardType::Artifact]),
             subtypes: vec!["Equipment".into()],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                restrictions: ActivationRestrictions::sorcery(),
-                mana_cost: ManaCost::parse("{2}"),
-                effects: vec![Effect::attach(ObjectSelector::Target(
-                    TargetSpec::creature_you_control(),
-                ))],
-                ..Default::default()
-            }],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],
             statics: vec![StaticAbility::AttachedHas(ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}"),
                 costs: vec![
@@ -950,9 +943,7 @@ fn fiendish_panda() -> CardDefinition {
                     )],
                 },
                 Ability::Triggered {
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::This,
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::This),
                     intervening_if: None,
                     effects: vec![Effect::TargetClause {
                         requirement: TargetRequirement {
@@ -1028,11 +1019,9 @@ fn high_society_hunter() -> CardDefinition {
                     ],
                 },
                 Ability::Triggered {
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::another(
-                            CardPredicate::creature().and_not(CardPredicate::token()),
-                        ),
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::another(
+                        CardPredicate::creature().and_not(CardPredicate::token()),
+                    )),
                     intervening_if: None,
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 },
@@ -1688,9 +1677,9 @@ fn vengeful_bloodwitch() -> CardDefinition {
             power: Some(1),
             toughness: Some(1),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::you_control(CardPredicate::creature()),
-                },
+                condition: TriggerCondition::dies(TriggerSubject::you_control(
+                    CardPredicate::creature(),
+                )),
                 intervening_if: None,
                 effects: vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(TargetSpec::opponent()),
@@ -2383,9 +2372,7 @@ fn infestation_sage() -> CardDefinition {
             toughness: Some(1),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::This),
                 effects: vec![Effect::create_tokens("token.insect_1_1_bg_flying", 1)],
             }],
             text_box: text_box.into(),
@@ -3390,11 +3377,9 @@ fn spinner_of_souls() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Reach]),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::another_you_control(
-                        CardPredicate::creature().and_not(CardPredicate::token()),
-                    ),
-                },
+                condition: TriggerCondition::dies(TriggerSubject::another_you_control(
+                    CardPredicate::creature().and_not(CardPredicate::token()),
+                )),
                 effects: vec![Effect::choose_one(vec![
                     vec![Effect::reveal_until_to(
                         CardPredicate::creature(),
@@ -3776,14 +3761,7 @@ fn celestial_armor() -> CardDefinition {
                     ),
                 ],
             }],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                restrictions: ActivationRestrictions::sorcery(),
-                mana_cost: ManaCost::parse("{3}{W}"),
-                effects: vec![Effect::attach(ObjectSelector::Target(
-                    TargetSpec::creature_you_control(),
-                ))],
-                ..Default::default()
-            }],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{3}{W}"))],
             statics: vec![
                 StaticAbility::continuous(
                     StaticScope::Attached,
@@ -3923,13 +3901,11 @@ fn valkyrie_s_call() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{3}{W}{W}")),
             types: CardTypes::new([CardType::Enchantment]),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::you_control(
-                        CardPredicate::creature()
-                            .and_not(CardPredicate::token())
-                            .and_not(CardPredicate::subtype("Angel")),
-                    ),
-                },
+                condition: TriggerCondition::dies(TriggerSubject::you_control(
+                    CardPredicate::creature()
+                        .and_not(CardPredicate::token())
+                        .and_not(CardPredicate::subtype("Angel")),
+                )),
                 intervening_if: None,
                 effects: vec![
                     Effect::return_to_owner(
@@ -3976,9 +3952,7 @@ fn nine_lives_familiar() -> CardDefinition {
                 }),
             }],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::This),
                 intervening_if: Some(Condition::at_least(
                     ObjectSelector::This.property(
                         ObjectProperty::Counters(CounterKind::Revival),
@@ -4034,9 +4008,7 @@ fn infernal_vessel() -> CardDefinition {
             power: Some(2),
             toughness: Some(1),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::This),
                 intervening_if: Some(Condition::SourceMatches(CardPredicate::excluding(
                     CardPredicate::subtype("Demon"),
                 ))),
