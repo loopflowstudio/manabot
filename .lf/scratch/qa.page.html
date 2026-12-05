@@ -1,138 +1,37 @@
-<h1>MTG-452 QA: local head-to-head and card evaluation</h1>
-<p>Ran the real CLIs with a checkpoint from the two-update local recipe (<code>etude train manabot/recipes/local.py</code>, isolated <code>ETUDE_HOME</code> under <code>.runs/qa452</code>, 11 s, 1.2 GB peak).</p>
+<h1>MTG-732 QA: TLA comparison planning, driven as a trial author</h1>
 
-<h2>Broken, now fixed</h2>
-<h3>1. Any trained checkpoint crashed on mirror legs</h3>
-<p><code>head_to_head --include-mirrors</code> and every <code>cards evaluate</code> spec naming a checkpoint failed before a game finished:</p>
-<pre>etude.errors.EtudeError: match_failed: ValueError: checkpoint setup differs from the execution match</pre>
-<p>Cause: <code>admit_pairing</code> admits with <code>allow_deck_repetition=True</code>, but per-leg execution read a <code>Player.config</code> flag that defaults to false. On main, the registration blob always carried <code>allow_deck_repetition: true</code>; removing registrations dropped it. The existing mirror test used only code players, which skip the check. The spec now decides when mirror legs repeat a deck.</p>
-<pre>diff --git a/manabot/eval/vector.py b/manabot/eval/vector.py
-index 038b5b34c1..97b25c9e9f 100644
---- a/manabot/eval/vector.py
-+++ b/manabot/eval/vector.py
-@@ -53,5 +53,4 @@ from manabot.eval.agents import (
-     checkpoint_sampler,
-     code_seat,
--    seat_flag,
- )
- from manabot.eval.pairing import (
-@@ -229,8 +228,4 @@ def admit_active_match[M: Match](
-         for name, seat in code_seats.items()
-     }
--    allow_repeated = {
--        name: seat_flag(player, &quot;allow_deck_repetition&quot;)
--        for name, player in checkpoints.items()
--    }
-     schedule = pairing_legs(
-         match,
-@@ -243,7 +238,6 @@ def admit_active_match[M: Match](
-         for name in leg.seat_players:
-             if name in inputs:
--                inputs[name].admit(
--                    leg.setup, allow_deck_repetition=allow_repeated[name]
--                )
-+                # The spec, not the seat, decides whether mirror legs repeat a deck.
-+                inputs[name].admit(leg.setup, allow_deck_repetition=True)
-             elif isinstance(seat := code_seats[name], CodeSeat):
-                 choosers[name] = seat.open_game(leg.player_seeds[name])
-diff --git a/tests/eval/test_head_to_head.py b/tests/eval/test_head_to_head.py
-index 111952b6c6..fd900f4f2c 100644
---- a/tests/eval/test_head_to_head.py
-+++ b/tests/eval/test_head_to_head.py
-@@ -10,4 +10,5 @@ from etude.eval.tournament import evaluating
- import pytest
- 
-+from manabot.env.match import Match as EnvMatch
- from manabot.env.observation import ObservationSpace
- from manabot.eval import head_to_head as h2h
-@@ -87,4 +88,18 @@ def test_code_players_play_mirrors_from_the_cli(
- 
- 
-+def test_a_checkpoint_bound_to_its_decks_plays_mirrors(
-+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cpu_threads: None
-+) -&gt; None:
-+    # A trained checkpoint records its exact two decks; mirror legs repeat one.
-+    monkeypatch.setenv(&quot;MANABOT_EVAL_DEVICE&quot;, &quot;cpu&quot;)
-+    setup = EnvMatch(h2h.DEFAULT_MATCHUP.match()).to_rust()
-+    fixture_checkpoint(tmp_path, 6, ObservationSpace(ObservationConfig()), setup=setup)
-+    candidate = h2h.local_player(tmp_path / &quot;6.safetensors&quot;)
-+    [score] = h2h.head_to_head(
-+        tmp_path / &quot;h2h&quot;, [candidate], Code(name=&quot;random&quot;), (7,), mirrors=True
-+    )
-+    assert len(score.legs) == 8
-+
-+
- def test_a_deal_with_an_invalid_leg_is_played_again(tmp_path: Path) -&gt; None:
-     out = tmp_path / &quot;retry&quot;
-</pre>
-<p>After the fix: two candidates × two deals × eight legs against random played 4/4 matches; the card evaluation with the checkpoint against the heuristic played and resumed with nothing replayed.</p>
+<p>Copied <code>experiments/tla_trial_template.py</code> to a throwaway trial and ran the documented
+trial-author commands on the M4 Max: <code>etude check</code>, <code>etude smoke</code>,
+<code>etude eval</code> rerun, <code>etude report</code>, and the
+<code>docs/experiments.md</code> endpoint-readout snippet. Each scheduling and readout result was
+also compared with the merge-base (<code>89052b7c38</code>) on the same stored runs. No rentals; one
+smoke update (the documented ~3.5 min fixture size).</p>
 
-<h3>2. Typos in seat names printed tracebacks</h3>
-<p><code>--candidate heuristc</code> ended in <code>FileNotFoundError: …/heuristc</code>. Seat names and duplicate deals are now usage errors:</p>
-<pre>head_to_head.py: error: 'heuristc' is neither a checkpoint file nor a code player (heuristic, random, scripted_greedy)
-head_to_head.py: error: --deal-seed values must be unique</pre>
-<pre>diff --git a/manabot/eval/head_to_head.py b/manabot/eval/head_to_head.py
-index 5f14f6670d..a7235c33a2 100644
---- a/manabot/eval/head_to_head.py
-+++ b/manabot/eval/head_to_head.py
-@@ -266,5 +266,11 @@ def seat(value: str) -&gt; Player:
-     if value in (&quot;random&quot;, &quot;scripted_greedy&quot;):
-         return Code(name=value)
--    return local_player(Path(value).expanduser())
-+    path = Path(value).expanduser()
-+    if not path.is_file():
-+        raise ValueError(
-+            f&quot;{value!r} is neither a checkpoint file nor a code player &quot;
-+            &quot;(heuristic, random, scripted_greedy)&quot;
-+        )
-+    return local_player(path)
- 
- 
-@@ -294,9 +300,15 @@ def main(argv: Sequence[str] | None = None) -&gt; int:
-         # Read by `select_device` in this process and Etude&#x27;s worker children.
-         os.environ[&quot;MANABOT_EVAL_DEVICE&quot;] = args.device
--    candidates = [seat(value) for value in args.candidate]
-+    if len(set(args.deals)) != len(args.deals):
-+        parser.error(&quot;--deal-seed values must be unique&quot;)
-+    try:
-+        candidates = [seat(value) for value in args.candidate]
-+        opponent = seat(args.opponent)
-+    except ValueError as error:
-+        parser.error(str(error))
-     scores = head_to_head(
-         args.out,
-         candidates,
--        seat(args.opponent),
-+        opponent,
-         tuple(args.deals),
-         args.matchup,
-</pre>
+<h2>Nothing broke</h2>
+<p>No fixes were needed. Nothing is known broken.</p>
 
-<h2>Walked and working</h2>
+<h2>Scenarios</h2>
+<table>
+<tr><th>Scenario</th><th>Result</th></tr>
+<tr><td>First arrival: <code>etude check</code> on the copy</td><td>ok, 2 runs, $12.00 cap, same text as the docs</td></tr>
+<tr><td><code>etude smoke --keep</code></td><td>train passed in 176.9 s (2 checkpoints); eval scheduled <code>tla-v2-medium-epochs-2-heuristic</code>, 32 matches played in 12.2 s; report drawn. 3 min 11 s total.</td></tr>
+<tr><td>Returning author: <code>etude eval --source &lt;store&gt;</code> rerun</td><td><code>eval tla-v2-medium-epochs-2-heuristic: nothing to play</code> (2.2 s)</td></tr>
+<tr><td><code>etude report --source &lt;store&gt;</code></td><td>Page renders. 322 "which nothing holds" notes for unplayed control seatings, as documented ("about 320"). Visible text identical to the merge-base's page.</td></tr>
+<tr><td>Endpoint-readout snippet from the docs</td><td>8 rows: seed 40901 <code>no-comparable-time</code> (equal-time) / <code>no-final-update</code> (equal-updates); seed 40902 <code>no-training-line</code> (smoke trains one seed).</td></tr>
+<tr><td>Scheduler jobs + readout, branch vs merge-base, same store</td><td>Identical JSON except the heuristic <code>Code</code>'s recorded <code>commit</code> (it records git HEAD).</td></tr>
+<tr><td>Bad input: <code>SMALL</code> preset, unknown <code>tla-v9</code></td><td>Both entry points raise the same <code>ValueError</code> messages as the merge-base.</td></tr>
+</table>
+
+<h2>What this could not reach</h2>
 <ul>
-<li>Documented quickstart <code>head_to_head --candidate &lt;ema&gt; --opponent heuristic --deal-seed 101</code>: 1/1 deals, exit 0, about 4 s. Same command again plays nothing; adding a deal plays only that deal.</li>
-<li>Opponents <code>random</code>, <code>scripted_greedy</code>, <code>heuristic</code>; two candidates on shared deals.</li>
-<li>Ctrl-C (real SIGINT) at 11/40 deals exits 130 and leaves no processes behind. The rerun played exactly the 29 missing deals and reported the same score (0.016) as an uninterrupted run.</li>
-<li>Two concurrent runs on one <code>--out</code>: both played every deal (duplicate work), with consistent scores and no corruption.</li>
-<li><code>cards verify --games 8</code>: 8/8 audited in 15 s. <code>data --seat play</code>, <code>--seat draw --json</code>, <code>--html</code> and <code>audit --replay</code> (8/8 replayed, no problems) all work.</li>
-<li>Bad inputs (missing file, negative seed, bad matchup JSON, <code>--seat middle</code>, unknown experiment, <code>--games 5</code>) all refuse before any game plays.</li>
-<li><code>python -m managym.replay</code> replays a kept <code>failures/&lt;deal&gt;.&lt;leg&gt;.jsonl</code> record.</li>
-</ul>
-<p>Card page opened at <code>#seat=draw</code>:</p>
-<img src="qa-card-page.png" alt="Card data page with the Seat filter on 'On the draw'" style="max-width:100%">
-
-<h2>Rough edges left as they are</h2>
-<ul>
-<li>A resumed <code>cards evaluate</code> prints <code>"played": 0, "skipped": 0</code>. Etude counts skips only against its own run's match list, so the counter belongs to Etude.</li>
-<li><code>cards data --json</code> still names the seat filter <code>selection.on_play</code>, while the flag and page say <code>seat</code>.</li>
-<li><code>cards verify --games 5</code> and other spec errors print a traceback ending in a clear <code>ValueError</code>.</li>
+<li><b>Control families with real games.</b> Smoke checkpoints (u0, u1) sit on no control grid and have no comparable active time, so the equal-time, equal-updates and anchor families plan nothing. Those paths stay covered by the fixture parity (13 + 36 offline states, 268 + 385 jobs) and the 50 scheduler/endpoint tests, not by a live run. Reaching them for real needs a trained MEDIUM candidate (≥100 updates on an L4), which is a rented run.</li>
+<li><b>Stored trials.</b> No experiment in R2 was scheduled through <code>control_evaluations</code>: the one copy that existed (<code>tla_w384l8_promotion</code>) never got a machine and was deleted.</li>
 </ul>
 
-<h2>Not reached</h2>
+<h2>Rough edges (pre-existing, unchanged by this branch)</h2>
 <ul>
-<li>Baseline recipe (<code>manabot.recipes.baseline</code>) end to end: it is CI-sized. <code>tests/verify/test_learning_regression.py</code> passed, and that test covers its <code>head_to_head</code> path.</li>
-<li>Launched Etude trials on rented hardware, and Academy Playwright <code>unified-replay.spec.ts</code> (left to CI).</li>
+<li>The docs' endpoint-readout snippet fails against the shared <code>~/.etude</code> with the locked SDK: <code>launcher.sqlite needs etude &gt;= 0.5.3</code>. Setting <code>ETUDE_HOME</code> to the smoke store works. Recorded in <code>.lf/qa/experiments.md</code>.</li>
+<li>An unplayed trial's report is ~320 warning cards before any curve. Documented behavior, but it buries the page.</li>
 </ul>
 
-<h2>Guides</h2>
-<p><code>.lf/qa/evaluation.md</code> and <code>.lf/qa/academy.md</code> no longer drive deleted code (<code>play_pairing</code>, <code>play_cell</code>, <code>capture_verified_game</code>, per-deal <code>games/deals/*.jsonl</code>). The evaluation guide now carries the local head-to-head, mirror, Ctrl-C and card-page recipe used here.</p>
+<p>Drivers and outputs: <code>.runs/qa732/</code> (ignored).</p>
