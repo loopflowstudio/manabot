@@ -38,7 +38,7 @@ if TYPE_CHECKING:
     from manabot.backends.torch.rollout import AdmittedRollout
     from manabot.backends.torch.scene_policy import ScenePolicy
     from manabot.policy.prepare import Prepared
-    from manabot.scene.config import SceneConfig
+    from manabot.scene.config import Encoder
     from manabot.scene.rows import SceneSpace
     from manabot.training.learning import Precision
     from manabot.training.rollout.actions import ActionRows
@@ -193,21 +193,31 @@ def use_historical_scorer(directory: Path) -> Iterator[None]:
 
     with historical_scorer(directory) as legacy:
 
-        def create_policy(space: SceneSpace, config: SceneConfig) -> ScenePolicy:
-            return legacy.ScenePolicy(
-                config.width,
-                config.heads,
-                depth=config.depth,
-                encoder=config.encoder,
-                space=space,
-            )
+        class PinnedScenePolicy(legacy.ScenePolicy):
+            def __init__(
+                self,
+                width: int,
+                heads: int | None,
+                *,
+                depth: int,
+                encoder: Encoder,
+                card_frames: bool = False,
+                space: SceneSpace | None = None,
+            ) -> None:
+                if card_frames:
+                    raise ValueError(
+                        "The pre-R14 scorer uses the original Scene layout"
+                    )
+                super().__init__(
+                    width, heads, depth=depth, encoder=encoder, space=space
+                )
 
         with (
-            patch.object(runtime, "create_scene_policy", create_policy),
-            patch.object(checkpoint, "ScenePolicy", legacy.ScenePolicy),
+            patch.object(runtime, "ScenePolicy", PinnedScenePolicy),
+            patch.object(checkpoint, "ScenePolicy", PinnedScenePolicy),
             patch.multiple(
                 collection,
-                ScenePolicy=legacy.ScenePolicy,
+                ScenePolicy=PinnedScenePolicy,
                 SceneInference=legacy.SceneInference,
             ),
         ):
