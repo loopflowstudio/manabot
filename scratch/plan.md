@@ -386,26 +386,27 @@ Prototype builds, profiles and binaries are in `.cache/mtg711-measure/`
 
 Wastes off `format::basics()` (non-snow basics with a basic land type, MTR 7.3; still in `unlimited` for Constructed, CR 100.2a; `subtype::BASIC_LAND_TYPES` shared with `PropertyValue::basic_land_types`), `public_facts::same_player` folds `turn_history.{combat_phases, end_steps}` while `additional_end_steps` still cuts (new `public_facts_step_counters_fold_passes_but_scheduled_end_steps_cut` fails on the old comparison), Scene multiplicity gradient check in float64. Checks on `4f39a9b073` (2026-12-05): public_facts 31/31, format 8/8, ogw 7/7, fin 62/62, catalog 27/27, conformance 3/3, state_edit 24/24, nextest observability filter 23/23, pytest format/scene/observation-contract 77/77, text_observation 14/14, input_scales 14/14; `verify_plan.py run --base e19f2d197d` passed in 219 s (288 pytest). CI rerun on PR #787 is the remaining confirmation.
 
-### Slice 11 — planned: prove affordability from A Realm Reborn's free mana taps
+### Slice 11 — free five-color tap shortcut rejected
 
-**Hypothesis and deletion.** In `flow/mana.rs`, extend the existing
-affordability shortcut for a single ordinary mana cost. When distinct eligible
-untapped permanents can each supply any one unrestricted color, count one
-unit per permanent against the actual colored and generic pips. On a proven
-yes, eliminate recursive witness construction and caching for that Boolean
-request. Use the existing payment model after reservations. Keep the existing
-solver for coupled payments, additional obligations, unsupported pips and
-insufficient eligible sources. Concrete witness requests keep source order.
+The proposed shortcut counted distinct untapped five-color sources to answer
+affordability without constructing an ordered payment witness. At pass start
+`db10193ce6`, the release `bench_states` search for
+`blitzball-legendary-combat-and-realm-reborn --sizes 4,8,16 --layers search`
+reproduced the probe's postcombat witness calls (9,174 → 1,563, 15,589 → 2,069
+and 36,631 → 10,150). The full recipe retired 4,424,929,147 instructions before
+the shortcut and 1,991,711,077 with it (0.84 s and 0.62 s on the shared host).
+All 420 earlier trace rows agree on ordered offers, pending choice, skip count,
+action label and resulting state hash.
 
-**Focused check.** Compare every shortcut success with the uncached solver in
-debug. Exercise a tapped or reserved source, two abilities on one permanent,
-a restricted or paid filter, a true colorless pip, and an insufficient board.
-Run the three postcombat sizes with the same seeds, including the Gray Ogre
-cast and Blitzball activation. Compare ordered offers, selected taps and mana
-modes, concrete first witnesses, skip counts and state hashes through all 420
-transitions. Keep observation capacities and cache invalidation intact.
-Measure the reduction against the table above and rerun the uninstrumented
-release steps and search comparison to catch added common-path scans.
+The size-4 postcombat reply exposes the conflict. Bypassing 510 of 613 plans
+changes its witness digest from `11047999505237750415` to
+`1109615327182840072`. All six checkpoint digests changed.
+`benchmark_payments::end_plan` hashes each requested first witness, including
+those built only to answer yes or no. Running the solver beside every shortcut
+success restored every work counter and digest, including the original 9,174
+calls. The deletion therefore fails the exact-digest gate. The probe was
+reverted. A revised slice would need to reduce the cost of constructing the
+same ordered witnesses. No such implementation was measured in this pass.
 
 ## Review targets
 
