@@ -1134,14 +1134,15 @@ fn single_decision_offers_have_readable_labels_sources_and_unchanged_fingerprint
         d.address.fingerprint, raw_frame.fingerprint,
         "Offer enrichment must not alter semantic_decision_frame().fingerprint"
     );
-    // Raw DecisionFrame still carries the unchanged decision_surface labels.
-    assert!(
-        raw_frame
-            .offers
-            .iter()
-            .any(|o| o.label == "PriorityPlayLand" && o.source.is_none()),
-        "raw DecisionFrame offers must remain untouched"
-    );
+    let raw_land = raw_frame
+        .offers
+        .iter()
+        .find(|offer| offer.label == "PriorityPlayLand")
+        .expect("action-aligned land offer");
+    let wire_land = serde_json::to_value(raw_land).unwrap();
+    assert_eq!(wire_land.get("source"), Some(&serde_json::Value::Null));
+    assert_eq!(wire_land.get("help"), Some(&serde_json::Value::Null));
+    assert_eq!(wire_land.get("choices"), Some(&serde_json::json!([])));
 
     // Enriched Decision offers distinguish lands and spells by name and populate SubjectRef.
     let play_mountain = d

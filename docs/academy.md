@@ -41,8 +41,8 @@ three views:
   (`/replay?trace=<id>`), and every unfinished played game has **Resume**
   (`/?game=<id>`).
 - **`/replay?trace=<id>` (Replay).** Step through any saved game — finished or
-  unfinished — with analysis, **See its line**, **Try another line**, and
-  **Play on from here**. Bare `/replay` redirects to `/games`.
+  unfinished — with analysis, **See its line**, and **Play on from here**. Bare
+  `/replay` redirects to `/games`.
 
 On setup, choose **Play vs Bot** or **Watch Bot vs Bot** and configure two
 native seats. For each seat, choose a **Deck** and, for a bot seat, pick a
@@ -64,11 +64,10 @@ unfinished game resumable in History.
 
 Hover or focus any visible card to read it; reading never sends an action.
 **Open a recorded game file** in History opens any recorded game, from your own
-loop, training or evaluation, without changing its original evidence. Replay
-links back to recorded positions, their legal choices and available recorded
-policy/search evidence. Trying another line creates a separate Study branch
-with an explicit return to the source decision. There is no live example Advice
-panel or example-scenario read selector.
+loop, training or evaluation, without changing its original evidence. Replay links back to recorded positions, their legal choices and available
+recorded policy/search evidence. For a game you played, **Play on from here**
+forks any of your deliberate decisions into a new Play game, and **See its
+line** plays out an analysing policy's choice from any analysed decision.
 
 ## Running Academy
 
@@ -561,7 +560,7 @@ same `--traces-dir`:
 1. Open `http://127.0.0.1:8000` (`/`), or open **History** (`/games`) and
    click **Resume** (`/?game=<id>`).
 2. Academy steps the engine through the stored record (rebuilding opponent
-   memory and Study roots without re-recording), installs the stored history
+   memory without re-recording), installs the stored history
    unchanged, and lands on the board at your fourth decision — same game id,
    same recorded history. If the server stopped while the bot was replying to
    your last move, the bot finishes its reply on resume.
@@ -869,7 +868,7 @@ stop updates, your draft and selected blocker stay in place. A reload keeps the
 draft for the same decision in that tab. While a draft is open in live play,
 each creature's own answers stay in the list of legal choices under a closed
 **Each creature's choice** disclosure and are not numbered keys; choosing one
-submits that single step as an ordinary command. Replay and Study keep them
+submits that single step as an ordinary command. Replay keeps them
 listed, since recorded policy probabilities attach to them. **Pass turn** (F6)
 passes priority until the turn ends.
 
@@ -987,11 +986,11 @@ items in the group.
   checks the pending `decision_group_command` against the server's accepted commands and
   either settles it or resends the exact submission — never applying it twice
   and never leaving a half-committed group.
-- **Identical recordings, Replay and Study.** Applying a group executes the
+- **Identical recordings and Replay.** Applying a group executes the
   exact sequential native actions in order and records one decision per native
-  step, byte-for-byte equivalent to submitting one Command at a time. Replay,
-  Watch and Study never show grouped panels: they show every recorded per-step
-  decision, legal offer, policy probability and Study fork.
+  step, byte-for-byte equivalent to submitting one Command at a time. Replay
+  and Watch never show grouped panels: they show every recorded per-step
+  decision, legal offer and policy probability.
 - **Purity boundary.** A group covers consecutive steps of one decision by one
   player and stops cleanly before any hidden-information reveal, draw, shuffle
   or opponent choice. Effects that fire after the group finishes — such as a
@@ -1034,9 +1033,9 @@ dialog; press **Swap sides** again at any time to swap back.
 | **Show analysis** | If on, stays on and follows you to your new seat without holding play; earlier choices keep their **analysis shown** mark. |
 | **Next game** (`Rematch`, `Swap play/draw`, `Deal new decks`) | Unchanged: the game's saved starting setup is untouched. **Swap play/draw** starts the next game keeping your deck and reversing play/draw. |
 
-**Swap sides** is unavailable once the game is over, in **Watch**, while a
-**Study** branch is active, or while a bot retry (**Retry bot decision** / **Retry
-search**) is pending. If loading the bot for the seat you are leaving fails, Academy
+**Swap sides** is unavailable once the game is over, in **Watch**, or while a
+bot retry (**Retry bot decision** / **Retry search**) is pending. If loading the
+bot for the seat you are leaving fails, Academy
 shows the reason under the button and leaves the live game untouched so you can
 keep playing.
 
@@ -1149,7 +1148,7 @@ choice stays usable. After a reload or reconnect in the same tab the pending
 payment is restored and its plan is asked for again. Nothing about a plan is
 saved in the recording or the browser.
 
-Replay, Watch history and Study show the taps and spending that were recorded.
+Replay and Watch history show the taps and spending that were recorded.
 They show no plan: a preview was never part of the recording, and a live game
 is never consulted to decorate a recorded position.
 
@@ -1464,8 +1463,7 @@ recording without kept per-line boards falls back to the transition's board
 and says which lines share it; a board patch that cannot be reconstructed says
 **Board unavailable for this step**). For a watched bot game, history stays strictly
 the selected acting viewer's track before that decision's cursor, and
-spectator reveal never adds names to it. **Try another line** has its own
-history, and **Return to recorded decision** restores the recording's.
+spectator reveal never adds names to it.
 
 A recording made before moves were recorded as events has no causes: its
 history is a flat list of moves and facts in their recorded wording, with no
@@ -1571,8 +1569,8 @@ between a choice and what followed it.
 
 On recordings (Watch, Review and **See its line**), both hands sit as upright
 1:1 card ribbons bleeding along the top and bottom edges of a fixed two-half
-battlefield, tucked to their name bars until asked for. Live Play and **Try
-another line** (Study) draw the same ribbons, with your own hand out all the
+battlefield, tucked to their name bars until asked for. Live Play draws the
+same ribbons, with your own hand out all the
 time in depth the battlefield keeps clear under your lands. On a recording,
 whichever seat is making the current choice shows
 **Choosing…** and an accent bar on its plate, and its hand ribbon glides into
@@ -1605,9 +1603,7 @@ the acting view at the last position and hide the checkbox there. For a game
 you played, **Show both hands** appears only once the game finishes
 (`game_over`) and is never offered on an unfinished played game, even if it was
 played with open hands. Showing both hands never enriches the bot's recorded
-evidence or acting-view history. Entering **Try another line** (Study) always
-returns to the acting view with your hand out along the bottom edge, and restores your previous
-view on **Return to recorded decision**.
+evidence or acting-view history.
 
 **Settings** holds the recording's kind and status, each seat's identity
 (policy ID, runner, provenance), **Refresh saved head**, analysis controls, and
@@ -1676,9 +1672,10 @@ or stopped game they read **Opponent's move**. Priority passes fold into the
 move before them.
 
 **Play on from here**, at any of your deliberate decisions of any saved played
-game (finished or unfinished), opens Play with that game's decks, cards and
-opponent and replays its moves up to the decision; **Play on** starts it, and
-from there you choose and the opponent plays as in any game. It is a new game
+game (finished or unfinished, including after a server restart), opens Play
+with that game's decks, cards and opponent and replays its moves from SQLite up
+to the decision; **Play on** starts it, and from there you choose and the
+opponent plays as in any game. It is a new game
 in History: Replay names the game it came from and its row in History reads
 **played on from another game**. The moves before the decision are not listed
 in the new game's live move list; its Replay lists them all. The new game
@@ -1686,7 +1683,8 @@ starts with [Open hands](#open-hands-while-you-play) off, and each move before
 the decision keeps the mark it had in the game it came from, so Review counts
 only the decisions actually made seeing the bot's hand. If this build no
 longer plays the old game the same way, Play says which step differs and
-nothing starts.
+nothing starts. Watched games, imported game files and the opponent's decisions
+are read-only in Replay and cannot be forked with **Play on from here**.
 
 **Analyse with…** in **Settings** runs any other registered trained policy; each
 run is saved beside the game, and **Shown** switches between them. Analyses
@@ -1837,23 +1835,14 @@ state is still in memory. After a server restart or 15-minute idle eviction,
 the saved Watch recording remains readable in Replay, though live Watch
 production cannot be resumed.
 
-#### Study and older recordings
+#### Older recordings
 
-At an eligible choice, **Try another line** pauses playback and live production
-and opens an isolated branch on the same board: the historical offers become
-live, and choosing one plays it against the branch. **Return to recorded decision** restores that
-exact choice and its history; the original recording and result stay unchanged.
-Study roots live in server memory only, so **Try another line** appears only
-while that game's roots are in memory. Starting a rematch or a new game leaves
-the game just played in memory until it idles out, so its lines stay open to
-Study. After idle eviction or a server restart,
-**Resume** (or **Play on from here**) on a played game rebuilds Study roots for
-every recorded decision; on a game nobody has resumed yet, recorded playback
-and **Play on from here** remain available while **Try another line** waits
-until the game is resumed.
-
-Older recordings use the same viewer with the frames they retained. Missing
-legal offers, Study support, consequences or policy outputs are explicitly
+Older recordings use the same viewer with the frames they retained. SQLite
+traces saved in the earlier `canonical_replay` layout replay, analyse, play on
+and resume without manual migration. The next save after resuming rewrites
+the row in the compact format. Legacy JSON traces stay read-only. An older
+decision link opens the latest saved position. Missing
+legal offers, consequences or policy outputs are explicitly
 unavailable; they are never inferred from a later frame. Reading an existing
 recording needs no original checkpoint or policy provider. Import verification
 and live continuation have their own prerequisites below.
@@ -2302,21 +2291,16 @@ browser. The invariants that follow:
   **Auto-pass outside stops** in the Stops panel enters **Full control** and
   surfaces every priority window with a real choice. Traces from before native
   skipping keep their recorded forced Auto steps.
-- **Replay and fork identity.** Live, Watch, Replay and Study use one decision
-  renderer. Study executes one exact semantic offer on a retained isolated root
-  (a full clone of the native game; the engine has no undo) and **Return to
-  recorded decision** restores the original address, frame and Command. Expired
-  roots stay unavailable rather than being reconstructed from the screen.
-  Imported game files get their own Academy identity while retaining the
-  source digest; frozen `erd1` evidence keeps its original bindings.
-
-The historical `/api/advice` fixture API remains available to conformance tools.
-The live board does not fetch or display that example as current-game analysis.
+- **Replay and fork identity.** Live Play, Watch and Replay use one decision
+  renderer. **Play on from here** forks a saved played game by replaying its
+  recorded prefix from SQLite through the Command path into a new game with its
+  own identity, without holding per-decision engine clones in memory. Imported
+  game files get their own Academy identity while retaining the source digest.
 
 ## Choice navigation
 
 Academy numbers every choice in the rail and places it on its card, in
-live play, Replay, Watch and Study alike; there is no filter. Selecting a
+live play, Replay and Watch alike; there is no filter. Selecting a
 choice sends its original offer through the revision-bound Command path.
 Game-indistinguishable copies fold at the engine into one offer with its plain
 label (no count suffix): the rail lists one row, and every matching copy on the
@@ -2425,7 +2409,7 @@ acting-viewer transport and stores no person-seat `boards`.
 
 **Names.** Each event's `labels` carry the viewer-safe names for every object
 and stack entry it mentions, at exact incarnation, across live updates,
-reconnect `presentation_tail`, Review and Study. No reader recovers a name
+reconnect `presentation_tail` and Review. No reader recovers a name
 from text or from a neighbouring frame (frame labels remain only as a fallback
 for older recordings); an object the viewer may not name stays unnamed.
 
@@ -2473,7 +2457,7 @@ longer filled.
 
 Watch history is the acting viewer's track strictly before that decision's
 `presentation_cursor`. Recorded Play review exposes the recorded person's full
-track across the game; Study has an isolated scope. See
+track across the game. See
 [Reading the history](#reading-the-history) for what a person reads.
 
 ## Playing a trained challenger
@@ -2511,7 +2495,7 @@ Any trained checkpoint is selectable in Play and in either Watch seat
 ([Play and watch a trained checkpoint](#play-and-watch-a-trained-checkpoint)).
 manabot supplies the catalog (`GET /api/opponents`) and reads checkpoints with
 its provider-owned loader. The browser sends only an opaque runtime identity: `policy:<id>`
-as Play's opponent or in `POST /api/watch` `players`. The server re-hashes the
+as Play's opponent or in `POST /api/watch/setups/{handle}` `players`. The server re-hashes the
 bytes before play, refuses an incompatible or replaced file with the sentence
 the menu shows, and records the identity as the trace's `opponent_checkpoint`
 in Play and in each seat's recorded player in Watch.

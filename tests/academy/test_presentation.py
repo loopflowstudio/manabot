@@ -118,11 +118,7 @@ def test_bolt_facts_are_identical_in_live_update_and_persisted_replay(tmp_path):
     session.close(end_reason="disconnect")
     assert not list(tmp_path.glob("*.json"))
     persisted = trace_store.load_trace(session.trace_id, tmp_path)
-    replay_events = [
-        event
-        for trace_event in persisted["events"]
-        for event in trace_event.get("presentation", [])
-    ]
+    replay_events = persisted["presentation_tracks"][str(session.human_seat)]
     assert replay_events == live_events
 
 

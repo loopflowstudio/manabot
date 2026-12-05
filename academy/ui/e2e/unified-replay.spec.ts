@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 // Live production and archived terminal playback share the replay controls.
-test('live Watch resumes the same timeline after Study and reload', async ({ page }) => {
+test('live Watch resumes the same timeline after reloading an earlier choice', async ({ page }) => {
   test.setTimeout(180_000);
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -18,17 +18,11 @@ test('live Watch resumes the same timeline after Study and reload', async ({ pag
   const id = new URL(page.url()).searchParams.get('trace')!;
   expect(id).toBeTruthy();
 
-  // Earlier reads cannot produce. Study retries have a separate rules authority.
+  // Earlier reads cannot produce.
   const produced: string[] = [];
   page.on('request', request => { if (request.method() === 'POST' && request.url().endsWith('/step')) produced.push(request.url()); });
   const recordedKey = new URL(page.url()).searchParams.get('position');
-  await page.getByRole('button', {name: 'Try another line', exact: true}).click();
-  await page.getByTestId('action-option').first().click();
-  await page.getByTestId('study-return').click();
-  await expect(page.getByTestId('study-panel')).toHaveCount(0);
-  expect(new URL(page.url()).searchParams.get('position')).toBe(recordedKey);
-  expect(produced).toHaveLength(0);
-
+  await expect(page.getByTestId('action-option').first()).toBeDisabled();
   await page.reload();
   await expect(page.getByTestId('position-counter')).toHaveText('Position 1 / 3');
   expect(new URL(page.url()).searchParams.get('position')).toBe(recordedKey);

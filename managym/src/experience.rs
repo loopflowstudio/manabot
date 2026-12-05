@@ -140,6 +140,7 @@ pub enum OfferVerb {
     Special,
 }
 
+// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields, tag = "kind", rename_all = "snake_case")]
 pub enum CandidateValue {
@@ -149,6 +150,7 @@ pub enum CandidateValue {
     Boolean { value: bool },
 }
 
+// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Candidate {
@@ -161,6 +163,7 @@ pub struct Candidate {
     pub preview: RequiredNullable<String>,
 }
 
+// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct CandidateSource {
@@ -170,6 +173,7 @@ pub struct CandidateSource {
     pub initial: RequiredNullable<Vec<Candidate>>,
 }
 
+// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields, tag = "kind", rename_all = "snake_case")]
 pub enum ChoiceStep {
@@ -234,6 +238,7 @@ pub struct InteractionOffer {
     pub focus: Vec<u32>,
 }
 
+// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields, tag = "kind", rename_all = "snake_case")]
 pub enum ChoiceAnswer {

@@ -1,33 +1,51 @@
-at: 719712559eea12bc00db32f037f9b15035e68015
+at: 95c206753fbbf0ba54ad2c6abc4fccfb0ea539f7
 first:
-  - path: .lf/scratch/ship-review.page.html
-    why: Ship-review summary, key hunks and open choices
-  - path: managym/README.md
-    why: Pinned suites, ledger format and review commands
-  - path: managym/tests/fixtures/external_scenarios.jsonl
-    why: Upstream scenarios, managym tests and missing mechanics
-  - path: managym/tests/rules/cr_303_enchantments.rs
-    why: One Aura fixture covers two upstream suites
-  - path: managym/tests/rules/external_scenarios_ledger.rs
-    why: Source uniqueness, row ordering and engine coverage
-  - path: managym/tests/rules/ledger_guard.rs
-    why: Both ledgers share test and status validation
-  - path: managym/tests/rules/cr_examples_ledger.rs
-    why: The CR examples now use the shared guard
-  - path: managym/tests/support/game.rs
-    why: Priority windows with native trivial-decision skipping
-  - path: managym/tests/rules/cr_510_combat_damage.rs
-    why: Damage steps and blocked status
-  - path: managym/tests/rules/cr_603_trigger_examples.rs
-    why: Simultaneous entry and delayed triggers
-  - path: managym/tests/rules/cr_613_continuous_effects.rs
-    why: Catalog creatures exercise continuous effects
-  - path: managym/tests/rules/cr_601_casting.rs
-    why: Costs and permissions during announcement
-  - path: managym/tests/rules/cr_614_replacement.rs
-    why: Replacement timing, damage and counters
-  - path: .lf/scratch/qa.page.html
-    why: Provenance audit and ledger guard failure cases
+  - path: docs/academy.md
+    why: Replay, resume and which decisions a player can fork
+  - path: protocol/experience-protocol-v1.md
+    why: One submitted offer through acceptance and recovery
+  - path: managym/src/agent/decision_surface.rs
+    why: Action order and frozen object candidate addresses
+  - path: managym/src/decision.rs
+    why: Fingerprints and revision-bound command execution
+  - path: managym/academy/trace.py
+    why: One board per event and two viewer tracks
+  - path: managym/academy/attempts.py
+    why: Older SQLite rows upgrade during reads
+  - path: managym/academy/recording.py
+    why: Reconstruct recorded positions from the acting seat
+  - path: managym/academy/play_protocol.py
+    why: The eleven-type WebSocket request union
+  - path: managym/academy/server.py
+    why: Single recovery frame, previews, commands and trace writes
+  - path: academy/ui/src/lib/socket.svelte.ts
+    why: Require recovery envelope and reconcile pending command
+  - path: academy/ui/src/routes/replay/+page.svelte
+    why: Replay without Study Retry and fixed You win status
+  - path: conformance/authority_probe.py
+    why: Checkpoint capture for frozen parity receipts
+  - path: tests/academy/test_academy_drift_gates.py
+    why: Two-way browser-to-server route, WS and protocol checks
+  - path: tests/semantic/test_elemental_world.py
+    why: Elemental pack Academy session reads recovery.frame
+  - path: .github/workflows/ci.yml
+    why: Run drift checks on Academy and protocol changes
 hide:
-  - path: .lf/scratch/qa.html
-    why: Compiled copy of the QA page
+  - path: protocol/fixtures/
+    why: Retired Advice, Study-v1 and canonical-replay JSON fixtures removed
+  - path: protocol/advice-v1.schema.json
+    why: Retired Advice schema removed
+  - path: protocol/canonical-replay-v1.schema.json
+    why: Retired canonical-replay schema removed
+  - path: protocol/study-v1.schema.json
+    why: Retired Study-v1 schema removed
+  - path: protocol/study-index-v1.schema.json
+    why: Retired Study-index schema removed
+  - path: protocol/study-recorded-decisions-v1.schema.json
+    why: Retired Study recorded-decisions schema removed
+  - path: managym/cards/tests/
+    why: Mechanical Command.answers field removal across card tests
+  - path: managym/tests/rules/structured_offers.rs
+    why: Retired compound-offer lowering tests removed
+  - path: managym/tests/rules/structured_attacker_offers.rs
+    why: Retired compound-offer attacker tests removed

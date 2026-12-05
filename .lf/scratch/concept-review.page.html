@@ -1,133 +1,185 @@
-<h1>MTG-754 concept review: the scenario ledger after the review fixes</h1>
+<h1>MTG-734 concept review (built, four passes): the concepts line up; the fork is the one place they do not</h1>
 
-<p><strong>Area taken.</strong> The rules-test suite under <code>managym/tests/rules/</code> with the whole branch
-in it: the two ledgers that index it (<code>cr_examples.jsonl</code>, and the new
-<code>external_scenarios.jsonl</code> with 83 tested and 9 waiting rows), the shared guard, the 43 new rules
-tests, the scenario helpers in <code>tests/support/</code>, and the README section a contributor reads first.
-The use: one maintainer or a headless verification run on one checkout, no network at test time, who (a) mines
-a scenario from XMage, Forge or Phase, (b) later fixes a divergence, or (c) authors a mechanic and asks which
-waiting scenarios it unlocks. The branch's own commits touch only tests, fixtures and docs, so there is no new
-shared rules mechanism to compare against Phase, Forge and XMage.</p>
+<p><strong>Area taken.</strong> Everything a researcher and Academy's server say to each other about a game: the live
+<code>/ws/play</code> wire, the saved game in SQLite, a recorded decision, the fork from it, the engine's decision
+frame underneath, and the CI gate that keeps the browser and the server on the same surface. Reviewed as it stands at
+<code>4ce8741ecf</code> against <code>df32d944ee</code>, as someone meeting it for the first time. The use it serves is
+one person on one laptop who trained a checkpoint and wants to play it, watch it, step through its decisions and try
+another line (<code>.lf/wave/academy/GOAL.md</code>), plus the contributor who changes that wire.</p>
 
-<p><strong>Verdict.</strong> The concepts line up and the three review targets hold. Nothing to fix in this
-work. The diffs below are against <code>55b15221a8</code>, the last review, and show what closed its two
-findings.</p>
+<p><strong>Verdict.</strong> Nothing to rebuild. The branch leaves one frame per reply, one stored shape per saved
+game after load, one replay reader, one decision projection and one schema. The single real mismatch is the one the
+plan chose on purpose: the Wave's fourth measure says "from any recorded decision" and the code forks only your own
+decisions in a game you played. Its follow-up Task is still unfiled. The other findings are small or belong to the
+0.4.0 schema break.</p>
 
-<h2>Review targets</h2>
+<h2>Review targets from the plan</h2>
 
 <table>
-<thead><tr><th>Target</th><th>Met?</th><th>What I saw at <code>5708818557</code></th></tr></thead>
+<thead><tr><th>Target</th><th>Met?</th><th>What I saw</th></tr></thead>
 <tbody>
-<tr><td>Phase rows at 509.3a and 509.3b use <code>multi-blocking</code>; the README query covers both fixtures;
-contributor rules say to reuse slugs</td><td>Yes</td>
-<td>The README's query, run as written, prints <code>"702.19b" "509.3a" "509.3b"</code>: one CR-ledger row and
-the two Phase rows. The rule "Reuse a <code>needs</code> slug from either ledger before adding a new one" sits
-between "read the target module" and "file new tests by rule".</td></tr>
-<tr><td>Abundance keeps <code>optional-draw-replacement</code> because only the optional form is missing</td>
-<td>Yes</td>
-<td><code>ReplacementEffect::DrawInstead</code> is in <code>state/src/card.rs</code> and used by one VOW and one
-HOB definition, both mandatory. The row's summary is about declining the replacement, which the engine cannot
-offer. The slug names the real gap.</td></tr>
-<tr><td>Priority setups in <code>support/game.rs</code>, flicker helper in <code>support/play.rs</code>;
-<code>rules/mod.rs</code> holds only module declarations</td><td>Yes</td>
-<td><code>rules/mod.rs</code> is 42 <code>mod</code> lines and nothing else. Twelve rules modules import the
-three helpers from support.</td></tr>
+<tr><td>1. Direct object addresses agreed with the old surface before it was deleted; a several-defender fixture
+remains</td><td>Yes</td><td>Plan records 113,837 decisions over the 500 <code>bench_steps</code> seeds with 37,275
+matched bindings, plus a constructed planeswalker position. <code>managym/tests/rules/attack_targets.rs</code> and
+<code>managym/tests/interchangeable.rs</code> still pin addresses. I did not rerun the comparison: the old side no
+longer exists.</td></tr>
+<tr><td>2. <code>DecisionOption</code> and <code>Command</code> hold no fields for
+<code>source</code>/<code>help</code>/<code>choices</code>/<code>answers</code>; bytes unchanged; non-empty
+<code>answers</code> refused</td><td>Yes</td><td>Hand-written <code>Serialize</code> below;
+<code>decision.rs</code> reads <code>answers</code> as ignored values and refuses a non-empty list.</td></tr>
+<tr><td>3. Plan and PR say watched games and opponent decisions lose their fork; follow-up Task named</td>
+<td>Partly</td><td>Plan and <code>docs/academy.md</code> say it. There is no PR yet and no such Task in the academy
+Wave. Finding 1.</td></tr>
+<tr><td>Later: one stored shape after <code>attempts.py</code> load</td><td>Yes</td><td>Every SQLite read goes
+through <code>load_attempt</code>, which calls <code>_upgrade_trace</code>; <code>resume()</code> and
+<code>Recording</code> read only the new keys. The pre-SQLite JSON path is a separate, older shape. Finding 3.</td></tr>
+<tr><td>Later: drift gate is exactly three two-way checks</td><td>Yes, with one gap</td><td>Three tests, no
+allowlist, no list of dead names. Routes are matched by path, not by method. Finding 2.</td></tr>
+<tr><td>Later: README and <code>GOAL.md</code> no longer name Study roots, Study forks or fixture advice</td>
+<td>Yes</td><td>The only remaining hits are the <code>canonical_replay</code> upgrade notes and the unrelated
+"Study" walk pace.</td></tr>
 </tbody>
 </table>
+
+<lf-file path="managym/src/agent/decision_surface.rs" lines="88-118"></lf-file>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
-<thead><tr><th>What a person works with</th><th>What the code gives it</th><th>Lines up?</th><th>Remark</th></tr></thead>
+<thead><tr><th>What the person knows</th><th>What the code has now</th><th>Line up?</th><th>What is wrong</th></tr></thead>
 <tbody>
-<tr><td>A rules scenario: a position, some actions, the outcome the Comprehensive Rules require</td>
-<td>One <code>#[test]</code> in the <code>cr_NNN_*.rs</code> module of its rule, named for rule and
-behavior</td><td>Yes</td><td>—</td></tr>
-<tr><td>Where a scenario came from</td><td>Row key <code>(engine, source_file, source_test)</code>, nowhere
-else</td><td>Yes</td><td>—</td></tr>
-<tr><td>"This scenario is covered"</td><td><code>status: "tested"</code> + <code>test</code>, the CR ledger's
-enum</td><td>Yes</td><td>83 rows name 71 tests.</td></tr>
-<tr><td>"managym gets this wrong; a Task will fix it"</td><td><code>#[ignore = "MTG-&lt;n&gt;: …"]</code> on the
-witness only</td><td>Yes</td><td>No mined scenario diverged, so the suite has none today (note C).</td></tr>
-<tr><td>"We want this scenario and can't run it yet"</td><td><code>status: "needs"</code> + slugs, one
-vocabulary across both ledgers</td><td>Yes</td>
-<td>Was the one "no" last time. A mechanic the CR ledger already names now has that name here.</td></tr>
-<tr><td>"What does authoring this mechanic unlock?"</td><td>One <code>jq</code> query over both fixtures, in the
-README</td><td>Yes</td><td>—</td></tr>
-<tr><td>Setting up a constructed position</td><td><code>support/game.rs</code>: <code>five_color_setup</code>,
-<code>combat_priority_setup</code>, <code>response_priority_setup</code>,
-<code>five_color_unfunded_setup</code></td><td>Yes</td>
-<td>One home. The two new setups build on <code>five_color_setup</code> and each docstring says which priority
-windows it keeps open with trivial skipping on.</td></tr>
-<tr><td>Exile a creature and return it at once</td><td><code>support/play.rs::flicker_permanent</code></td>
-<td>Yes</td><td><code>support/cards.rs::blink_with_ascension</code> does the same through a named card's
-end-step trigger. Different timing, different callers; not a duplicate.</td></tr>
-<tr><td>The engine version that was read</td><td>Three tree links in the README</td><td>Yes</td><td>—</td></tr>
-<tr><td>Checking a ledger against the tests</td><td><code>ledger_guard.rs</code>, called by two thin guards
-(52 and 92 lines)</td><td>Yes</td><td>—</td></tr>
-<tr><td>Adopting it: "how do I add a scenario?"</td><td>README section <em>External-engine rules scenarios
-ledger</em></td><td>Yes</td><td>Reads top to bottom as the steps a person takes: pins, guard command, row
-shape, the three queries, five contributor rules.</td></tr>
+<tr><td>The board I am playing on</td><td>One <code>ExperienceFrame</code> per reply: in
+<code>recovery.frame</code> on <code>observation</code>/<code>game_over</code>, in <code>update.frame</code> on an
+accepted Command</td><td>Yes</td><td>The ordinary board arrives in a field named <code>recovery</code>, usually with
+reason <code>explicit_resync</code>. A released name; note 1.</td></tr>
+<tr><td>A saved game in History</td><td><code>Trace</code> in <code>attempts.trace_json</code>, upgraded once at
+<code>load_attempt</code>, read by <code>Recording</code></td><td>Yes</td><td>Pre-SQLite JSON files are a second
+shape <code>Recording</code> still reads, untagged. Finding 3.</td></tr>
+<tr><td>A decision in that game</td><td><code>TraceEvent.decision</code>, key <code>choice:{i}</code>, served as
+<code>RecordedDecision</code></td><td>Yes</td><td>The key is the step number analyses and
+<code>played_from</code> already use. The step stores its options twice; note 2.</td></tr>
+<tr><td>Why the bot chose it</td><td><code>BotDecision</code> on the step; saved analyses</td><td>Yes</td>
+<td>Advice is gone; one answer to the question.</td></tr>
+<tr><td>Try another line from here</td><td><code>played_from {trace_id, event}</code> (Play on from here) and the
+analysis line (See its line)</td><td><strong>No</strong></td><td>Only your own decision in a game you played.
+Watched and imported games and the opponent's decisions cannot be forked. Finding 1.</td></tr>
+<tr><td>(nothing: the person never sees it)</td><td><code>ObjectCandidateAddress {offer_id, role,
+candidate_id}</code>, now produced directly by <code>Game::object_candidate_bindings()</code></td><td>No, by
+design</td><td>A frozen numbering of trees that no longer exist. Recorded in the plan for the next
+<code>SEMANTIC_DECISION_VERSION</code> move. Nothing to do here.</td></tr>
+<tr><td>(contributor) the browser and the server share one surface</td>
+<td><code>tests/academy/test_academy_drift_gates.py</code></td><td>Yes</td><td>Path-level only. Finding 2.</td></tr>
+<tr><td>(contributor) conformance evidence</td><td><code>ConformanceGameSession</code> in
+<code>conformance/authority_probe.py</code>, through one <code>_observe_step</code> hook</td><td>Yes</td><td>The
+server no longer carries a type only frozen receipts read.</td></tr>
 </tbody>
 </table>
 
-<h2>What was the biggest mismatch, and how it closed</h2>
+<h2>Biggest mismatch: the Wave says "any recorded decision"; the code says "one of yours"</h2>
+
+<lf-file path=".lf/wave/academy/GOAL.md" lines="27-29"></lf-file>
+
+<p>The browser offers the fork only where the viewer is the person's own seat in a played game, and the server
+refuses everything else:</p>
+
+<lf-file path="academy/ui/src/routes/replay/+page.svelte" lines="243-248"></lf-file>
+<lf-file path="managym/academy/server.py" lines="1298-1310"></lf-file>
+
+<p>Measure 2's main case is watching two checkpoints play. In that game no decision can be forked now. The plan chose
+this knowingly (decision 1) and the reasons still hold: Study Retry kept a cloned engine per decision, vanished on
+restart and played one step. What is missing is the other half of that decision.</p>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>At the last review.</strong> A creature blocking more than one attacker had two names, so the
-"what does this unlock" query missed the Phase rows.</p>
-<pre><code>$ jq -c 'select(.needs|index("multi-blocking")?)|.rule' \
-    managym/tests/fixtures/{cr_examples,external_scenarios}.jsonl
-"702.19b"</code></pre>
+<p><strong>As built.</strong> One fork verb, <em>Play on from here</em>, bound to the hero role:
+<code>events[event]["actor"] == "hero"</code>, and a watched game is refused with "has no seat of yours". The Wave
+goal's measure 4 reads as met to anyone who has not tried it on a watched game. No Task records the gap.</p>
 </slot>
 <slot name="after">
-<p><strong>Now.</strong> Same command, copied from the README:</p>
-<pre><code>"702.19b"
-"509.3a"
-"509.3b"</code></pre>
+<p><strong>Proposed (separate Task, not built here).</strong> The same verb from any recorded decision:
+<code>played_from {trace_id, event, seat}</code>. The recorded prefix is replayed for both seats from the record, the
+person takes <code>seat</code>, and the opponent is chosen at the fork. The Replay button appears at every
+<code>choice:{i}</code> position, watched and imported games included.</p>
 </slot>
 </lf-component>
 
-<lf-diff path="managym/tests/fixtures/external_scenarios.jsonl" lines="21-22"></lf-diff>
-
-<p>The setups moved out of the module list and beside the setup they wrap:</p>
-
-<lf-diff path="managym/tests/support/game.rs" lines="266-284"></lf-diff>
-
-<h2>Findings</h2>
-
-<p>None for this work.</p>
-
-<lf-component name="decision" id="f1" title="1. The CR ledger's draw-replacement slug names something the engine now has" recommendation="Drop">
-<p><strong>Separate outcome, and a small one.</strong> Two CR-example rows wait on
-<code>draw-replacement</code>: 118.11 (with <code>non-mana-cumulative-upkeep</code>) and 616.2 (with
-<code>life-gain-replacement</code>). Mandatory <code>DrawInstead</code> landed on <code>main</code> before this
-branch's base, so that slug may be stale on both. Each row still waits on its other slug, so removing it
-unlocks no test today.</p>
-<p>This branch neither adds nor edits those rows. Whoever authors cumulative upkeep or life-gain replacement
-will run the README query, land on these rows and re-triage them then. A Task for a two-word edit that changes
-no status is not worth filing; the plan's "File Task candidate" entry can be dropped.</p>
-<lf-file path="managym/tests/fixtures/external_scenarios.jsonl" lines="50-50"></lf-file>
+<lf-component name="decision" id="f1" title="1. File the wider fork before this ships, and say the gap in the PR" recommendation="File Task">
+<p><strong>This work:</strong> the PR message states that watched and imported games and opponent decisions have no
+fork in this release. The plan and <code>docs/academy.md</code> already do.</p>
+<p><strong>Separate outcome:</strong> "Play on from any recorded decision". It needs
+<code>_played_from_source</code> to accept a seat and stop requiring <code>actor == "hero"</code>,
+<code>_play_recorded_prefix</code> to replay both seats from the record, and a seat and opponent choice at the fork.
+New behaviour with a picker, so it does not belong in a retirement.</p>
+<p><strong>Passed over:</strong> restoring Study Retry until then. It brings back the per-decision clones and the
+second replay model this branch removed.</p>
+<p><strong>Needs a person:</strong> this narrows a Wave measure for a release. It was taken headless twice now.</p>
+<p><button data-lf='{"kind":"task.create","title":"Play on from any recorded decision: watched and imported games, either seat"}'>File the wider-fork Task</button></p>
 </lf-component>
 
-<h3>Notes (no change asked)</h3>
+<h2>Other findings</h2>
 
-<ul>
-<li><strong>A. Sections 611 and 615 share a neighbour's module.</strong> Each test name starts with its true
-rule, so <code>grep cr_611_</code> finds them. Split when a section has enough tests to stand alone.</li>
-<li><strong>B. <code>Status::OutOfScope</code> is representable for external rows.</strong> The external guard
-rejects it with a clear message. A second enum would duplicate <code>validate</code> to remove one
-<code>panic!</code>.</li>
-<li><strong>C. The ignore path is unexercised on this branch.</strong> Both ledgers share
-<code>referenced_test</code>, so the first real divergence will use code the CR ledger already relies on.</li>
-<li><strong>D. <code>combat_priority_setup</code> is called only from the two combat modules;
-<code>response_priority_setup</code> from eleven.</strong> The names match their callers.</li>
-<li><strong>E. Speculative: an upstream file moves or a method is renamed.</strong> Pins are commits, so cited
-rows stay true. A re-pin is a deliberate later act.</li>
-</ul>
+<lf-component name="decision" id="f2" title="2. The route gate matches paths, not methods" recommendation="Drop">
+<p>The gate collects routes as <code>(method, path)</code> and then matches callers on the path alone:</p>
+<lf-file path="tests/academy/test_academy_drift_gates.py" lines="86-131"></lf-file>
+<p>So a retired <code>POST</code> beside a live <code>GET</code> on the same path passes. Two paths have both today:
+<code>/api/watch/setups/{handle}</code> and <code>/api/traces/{trace_id}/analyses</code>. The route this branch
+retired, <code>POST /api/watch</code>, had no sibling, so the gate would have caught it.</p>
+<p><strong>Why drop:</strong> closing it means reading the method out of every <code>fetch</code> call shape in the
+browser, which is more parser than the rule is worth for two paths. If it is wanted, the cheap form is one line in
+<code>docs/development.md</code> saying the gate is path-level.</p>
+<p><strong>Note, speculative:</strong> server reply types (<code>open_hands_state</code>,
+<code>control_error</code>, <code>work_status</code>) are not gated in either direction. A reply the browser ignores
+does nothing wrong.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. Pre-SQLite JSON traces are the last second stored shape, and untagged" recommendation="File Task">
+<p><code>Recording</code> still builds <code>legacy-choice:{i}</code> positions and a one-viewer track from
+per-event <code>presentation</code> for JSON files under the traces directory:</p>
+<lf-file path="managym/academy/recording.py" lines="437-447"></lf-file>
+<lf-file path="managym/academy/recording.py" lines="474-481"></lf-file>
+<p>This branch did not add it (it is in <code>df32d944ee</code>) and kept it on purpose. But it carries no
+<code># compatibility: remove in X.Y.Z</code> marker, so nothing will ever remove it, and this laptop's main checkout
+has no JSON traces at all.</p>
+<p><strong>Separate outcome:</strong> tag <code>load_legacy_trace</code>, the <code>*.json</code> listing in
+<code>trace.py</code>, <code>legacy-choice</code> and the per-event <code>presentation</code> fallback for 0.4.0
+beside the <code>canonical_replay</code> upgrade, so both older shapes go in one release. Not here: the diff does not
+edit the mechanism, and removing a reader is a call for a person.</p>
+<p><button data-lf='{"kind":"task.create","title":"Tag Academy pre-SQLite JSON trace reading for removal in 0.4.0"}'>File the JSON-trace Task</button></p>
+</lf-component>
+
+<h2>Notes (no action proposed)</h2>
+
+<ol>
+<li><strong><code>recovery</code> names the ordinary board.</strong> Every <code>observation</code> reply is a
+<code>RecoveryEnvelope</code>, and most carry <code>reason: "explicit_resync"</code> although nothing was resynced.
+It also carries three constants the schema requires (<code>engine_version: "managym-python-adapter"</code>,
+<code>checkpoint: null</code>, <code>replay_cursor</code>). All are experience-v1 spellings in released wheels. The
+compound-choice types are already tagged for 0.4.0; that release is where this name could change in the same
+break.
+<lf-file path="managym/academy/server.py" lines="3230-3236"></lf-file></li>
+<li><strong>A stored step holds its options twice and its choice three times.</strong> <code>actions</code> plus
+<code>decision.frame.offers</code> (the server asserts they are one-to-one), and <code>action</code>,
+<code>action_description</code>, <code>decision.command.offer_id</code>. Measured on three saved games from this
+branch's browser runs: both lists together are under 2% of the row. The per-step board is 67–87% (the rest is mostly the final board): about 60 KB per step, one
+full observation each. That is where a further halving would come from, and a played game already re-executes to
+each seat's view, but the stored board is what keeps a game replayable after the engine diverges. Not worth a
+change on one laptop.</li>
+<li><strong>The measure and the button have different names.</strong> <code>GOAL.md</code> calls measure 4 "Try
+another line"; the product says <strong>Play on from here</strong> and <strong>See its line</strong>. The retired
+button was literally called "Try another line", so the heading now reads like a feature that exists. Worth renaming
+when the wider fork lands.</li>
+</ol>
 
 <h2>Questions</h2>
 
-<p>None. Finding 1 is a recommendation to drop a deferred item; say otherwise and it becomes a
-<code>coverage</code> Task.</p>
+<ol>
+<li>Finding 1: (a) ship with the gap stated and the Task filed, as recommended; or (b) hold this branch until the
+wider fork lands.</li>
+<li>Finding 3: (a) tag JSON trace reading for 0.4.0; (b) delete it now; or (c) keep it indefinitely.</li>
+<li>Note 1: at 0.4.0, (a) rename <code>recovery</code> on ordinary observations along with the compound-choice
+removal; or (b) keep the released name for good.</li>
+</ol>
+
+<div data-choice="q1" data-label="1. Fork gap"><button data-value="1a">1a ship, file Task</button><button data-value="1b">1b hold</button></div>
+<div data-choice="q2" data-label="2. JSON traces"><button data-value="2a">2a tag for 0.4.0</button><button data-value="2b">2b delete now</button><button data-value="2c">2c keep</button></div>
+<div data-choice="q3" data-label="3. recovery name at 0.4.0"><button data-value="3a">3a rename</button><button data-value="3b">3b keep</button></div>
