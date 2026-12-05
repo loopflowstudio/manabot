@@ -1,6 +1,10 @@
 """Exercise Scene through native self-play, rollout admission and Adam."""
 
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager
+from dataclasses import replace
 from functools import partial
+from hashlib import sha256
 import json
 from pathlib import Path
 import sys
@@ -13,13 +17,14 @@ from pydantic import ValidationError
 import pytest
 import torch
 
-from experiments import tla_frontier
+from experiments import tla_frontier, tla_scene_timing
 from manabot.backends.torch import learner as torch_learner
-from manabot.backends.torch.arrays import on_device
+from manabot.backends.torch.arrays import array_fields, on_device
 from manabot.backends.torch.checkpoint import TorchBackend
 from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.rl import policy_logs
+from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.env.match import Match, Reward
@@ -28,7 +33,8 @@ from manabot.infra.profiler import Profiler
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.scene import rows as scene_rows
 from manabot.scene.config import SceneConfig
-from manabot.scene.rows import PackedScenes, SceneRows, SceneSpace
+from manabot.scene.input import PreparedScene, ProgramTable
+from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.training.learning import DampedPolicyLearning, Precision
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, root_match, self_play
 from manabot.training.rollout.collection import close_collector, collect, open_collector
@@ -41,12 +47,14 @@ from manabot.training.state.game_errors import (
     open_ledger,
 )
 from manabot.training.updates.damped_policy import update_damped_iteration
-from manabot.verify.scene_modes import choose, pay
+from manabot.training.updates.targets import compute_batch_targets
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _Scene, _scene
 from managym.recording import GameRecord
+from tests.fixtures.scene_nodes import reordered_opt_rows
 from tests.fixtures.training_records import recording
+from tests.training.test_two_seat_learning import _agent, _collector
 
 WORD = "(1, 1234567)"
 ERROR = f"unadmitted Scene program word {WORD}"
@@ -92,41 +100,60 @@ def test_scene_publishes_and_resumes_without_learner_milestones(
         assert (saved.path / "learner.safetensors").is_file()
 
 
+def _parity_rows(*, card_frames: bool = False) -> tuple[SceneRows, SceneRows]:
+    warm = SceneRows.from_scene(
+        _scene(priority_root((), ("Island",)), card_frames=card_frames), 64
+    )
+    return warm, reordered_opt_rows(card_frames=card_frames)
+
+
+def _parity_policy(
+    size: tla_frontier.SizeLabel, *, card_frames: bool = False
+) -> ScenePolicy:
+    torch.manual_seed(609)
+    network = tla_frontier.model(size)
+    return ScenePolicy(
+        network.hidden_dim,
+        network.num_attention_heads,
+        depth=network.attention_layers,
+        card_frames=card_frames,
+    )
+
+
+PARITY_DEVICES = [
+    ("cpu", "float32", 1e-6),
+    pytest.param(
+        "cuda",
+        "bf16",
+        2e-3,
+        marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA"),
+    ),
+]
+
+
 @pytest.mark.parametrize(
-    ("device", "precision", "atol"),
+    ("size", "card_frames"),
     [
-        ("cpu", "float32", 2e-6),
-        pytest.param(
-            "cuda",
-            "bf16",
-            2e-3,
-            marks=pytest.mark.skipif(
-                not torch.cuda.is_available(), reason="requires CUDA"
-            ),
-        ),
+        (tla_frontier.SMALL, False),
+        (tla_frontier.LARGE, False),
+        (tla_frontier.SMALL, True),
     ],
 )
-@pytest.mark.parametrize("card_frames", [False, True])
+@pytest.mark.parametrize(("device", "precision", "atol"), PARITY_DEVICES)
 def test_train_mode_collection_and_learner_agree_before_and_after_update(
+    size: tla_frontier.SizeLabel,
+    card_frames: bool,
     device: str,
     precision: Precision,
     atol: float,
     monkeypatch: pytest.MonkeyPatch,
-    card_frames: bool,
 ) -> None:
     if device == "cpu":
         monkeypatch.setattr(torch_learner, "_use_fused_adam", lambda *_: True)
-    observe = partial(_scene, card_frames=card_frames)
-    warm = SceneRows.from_scene(observe(priority_root((), ("Island",))), 64)
-    env = priority_root(("Opt", "Unsummon"), ("Island", "Island", "Hill Giant"))
-    before = observe(env)
-    choose(env, "(Opt)")
-    pay(env)
-    packed = PackedScenes.from_scenes([before, observe(env)])
-    rows = SceneRows((packed.row(0), packed.row(1)) * 8, 64)
+    warm, rows = _parity_rows(card_frames=card_frames)
     with TorchBackend().runtime.scoped(1, precision, device):
-        torch.manual_seed(609)
-        model = ScenePolicy(64, 4, depth=2, card_frames=card_frames)
+        model = _parity_policy(size, card_frames=card_frames)
+        shape = f"w{model.config.width}l{model.config.depth}"
         learner = Learner(
             model, device, minibatch_rows=16, execution_rows=16, precision=precision
         )
@@ -162,10 +189,21 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
             sampled_values = torch.from_numpy(sampled.values)
             learner_values = values[:, 0].detach().cpu()
             print(
-                f"{device} {precision}, fused Adam steps {step}: "
+                f"{shape} {device} {precision}, fused Adam steps {step}: "
                 f"max legal log-prob error {(sampled_logs - learner_logs).abs().max().item():.8g}, "
                 f"max value error {(sampled_values - learner_values).abs().max().item():.8g}"
             )
+            for index, (collected, learned, errors) in enumerate(
+                zip(
+                    sampled_values.tolist(),
+                    learner_values.tolist(),
+                    (sampled_logs - learner_logs)
+                    .abs()
+                    .split(admitted.legal.sum(dim=1).tolist()),
+                    strict=True,
+                )
+            ):
+                print(shape, step, index, collected, learned, errors.max().item())
             torch.testing.assert_close(sampled_logs, learner_logs, atol=atol, rtol=0)
             torch.testing.assert_close(
                 sampled_values, learner_values, atol=atol, rtol=0
@@ -178,6 +216,224 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
                 )
                 learner.step(loss, 1.0)
                 assert not torch.equal(original, model.words.weight)
+
+
+@contextmanager
+def _deterministic_algorithms(enabled: bool) -> Iterator[None]:
+    previous = torch.are_deterministic_algorithms_enabled()
+    warn_only = torch.is_deterministic_algorithms_warn_only_enabled()
+    torch.use_deterministic_algorithms(enabled)
+    try:
+        yield
+    finally:
+        torch.use_deterministic_algorithms(previous, warn_only=warn_only)
+
+
+@contextmanager
+def _scene_block_trace(
+    model: ScenePolicy,
+) -> Iterator[dict[str, torch.Tensor]]:
+    trace: dict[str, torch.Tensor] = {}
+
+    def capture(
+        name: str,
+        _module: torch.nn.Module,
+        args: tuple[torch.Tensor, ...],
+        output: torch.Tensor,
+    ) -> None:
+        trace[f"{name}:input"] = args[0].detach()
+        trace[f"{name}:output"] = output.detach()
+
+    def pool(table: ProgramTable[torch.Tensor], states: torch.Tensor) -> torch.Tensor:
+        pooled = ScenePolicy.pool_programs(table, states)
+        trace["program_pool:input"] = states.detach()
+        trace["program_pool:output"] = pooled.detach()
+        return pooled
+
+    with ExitStack() as stack:
+        stack.enter_context(patch.object(model, "pool_programs", side_effect=pool))
+        for name, module in model.named_modules():
+            if isinstance(module, (torch.nn.Linear, torch.nn.LayerNorm)):
+                hook = module.register_forward_hook(partial(capture, name))
+                stack.callback(hook.remove)
+        yield trace
+
+
+def _max_error(left: torch.Tensor, right: torch.Tensor) -> float:
+    return (left.float() - right.float()).abs().max().item() if left.numel() else 0.0
+
+
+@pytest.mark.parametrize(("device", "precision", "atol"), PARITY_DEVICES)
+def test_scene_block_attribution(
+    device: str,
+    precision: Precision,
+    atol: float,
+) -> None:
+    warm, rows = _parity_rows()
+    with TorchBackend().runtime.scoped(1, precision, device):
+        model = _parity_policy(tla_frontier.LARGE).to(device).train()
+        learner = Learner(
+            model, device, minibatch_rows=16, execution_rows=16, precision=precision
+        )
+        host = model.prepare_admitted(rows)
+        digest = sha256()
+        for inputs in (model.prepare_rows(warm, prepare_cards=False), host):
+            for name, array in array_fields(inputs, np.ndarray).items():
+                digest.update(f"{name} {array.shape} {array.dtype}\0".encode())
+                digest.update(array.tobytes())
+        print(
+            f"w{model.config.width}l{model.config.depth}, {device} {precision}, "
+            f"inputs {digest.hexdigest()}, weights {tla_scene_timing.weight_digest(model)}"
+        )
+        admitted = on_device(host, device)
+        assert isinstance(admitted, PreparedScene)
+        table = admitted.programs
+        assert table.card_batch is not None
+        with torch.no_grad(), learner.forward_precision():
+            previous_tf32 = torch.backends.cudnn.allow_tf32
+            torch.backends.cudnn.allow_tf32 = False
+            try:
+                printings = model.encode_printings(
+                    table.card_definitions, table.card_batch
+                )
+            finally:
+                torch.backends.cudnn.allow_tf32 = previous_tf32
+
+        with patch.object(model, "encode_printings", return_value=printings) as encode:
+            for deterministic in (False, True):
+                with _deterministic_algorithms(deterministic):
+                    _compare_block_forwards(model, learner, admitted, atol)
+        assert encode.call_args_list
+        assert all(
+            call.args == (table.card_definitions, table.card_batch)
+            for call in encode.call_args_list
+        )
+
+
+def _compare_block_forwards(
+    model: ScenePolicy,
+    learner: Learner,
+    admitted: PreparedScene[torch.Tensor],
+    atol: float,
+) -> None:
+    runs: list[dict[str, torch.Tensor]] = []
+    for grad in (True, True, False, False):
+        with (
+            torch.set_grad_enabled(grad),
+            learner.forward_precision(),
+            _scene_block_trace(model) as trace,
+        ):
+            logits, values = model.forward_distribution(admitted)
+            assert values.requires_grad == grad
+        logs = policy_logs(logits.detach().float(), admitted.legal, check_numerics=True)
+        trace["legal_logs"] = logs[admitted.legal]
+        trace["values"] = values.detach().flatten()
+        runs.append(trace)
+    print("deterministic algorithms", torch.are_deterministic_algorithms_enabled())
+    modules = dict(model.named_modules())
+    for label, left, right in (
+        ("grad repeat", runs[0], runs[1]),
+        ("no-grad repeat", runs[2], runs[3]),
+        ("grad vs no-grad (first)", runs[0], runs[2]),
+        ("grad vs no-grad (second)", runs[1], runs[3]),
+    ):
+        assert list(left) == list(right)
+        errors = {key: _max_error(left[key], right[key]) for key in left}
+        assert all(torch.isfinite(values).all() for values in right.values())
+        print(
+            label,
+            "score max errors",
+            {key: errors[key] for key in ("legal_logs", "values")},
+        )
+        print(
+            label,
+            "first stage differences",
+            [(key, error) for key, error in errors.items() if error][:10],
+        )
+        print(
+            label,
+            "block-0 MLP errors",
+            {
+                key: error
+                for key, error in errors.items()
+                if key.startswith("blocks.0.mlp")
+            },
+        )
+        print(
+            label,
+            "per-position [left value, right value, max legal log error]",
+            [
+                (a, b, diff.max().item())
+                for a, b, diff in zip(
+                    left["values"].tolist(),
+                    right["values"].tolist(),
+                    (left["legal_logs"] - right["legal_logs"])
+                    .abs()
+                    .split(admitted.legal.sum(dim=1).tolist()),
+                    strict=True,
+                )
+            ],
+        )
+        suspect = next((name for name in modules if errors.get(f"{name}:output")), None)
+        for name in dict.fromkeys(("blocks.0.mlp.0", "blocks.0.mlp.2", suspect)):
+            if name is None:
+                continue
+            inputs = left[f"{name}:input"]
+            repeated = []
+            for grad in (True, True, False, False):
+                with torch.set_grad_enabled(grad), learner.forward_precision():
+                    repeated.append(modules[name](inputs).detach())
+            print(
+                label,
+                name,
+                "identical-input errors [grad repeat, no-grad repeat, cross-mode]",
+                [
+                    _max_error(repeated[0], repeated[1]),
+                    _max_error(repeated[2], repeated[3]),
+                    _max_error(repeated[0], repeated[2]),
+                ],
+            )
+        if admitted.legal.device.type == "cpu":
+            assert errors["legal_logs"] <= atol and errors["values"] <= atol
+
+
+def test_learner_trace_uses_first_execution_chunk_after_filtering(
+    tmp_path: Path,
+) -> None:
+    config = tla_scene_timing.reading(
+        tla_scene_timing.TimingConfig(device="cpu"),
+        tla_scene_timing.Arm("v11", 1, 4),
+    ).model_copy(update={"trace_out": tmp_path})
+    learning = DampedPolicyLearning(
+        gradient="damped_policy", filter_scope="actor_critic"
+    )
+    with TorchBackend().runtime.scoped(1, "float32", "cpu"):
+        agent = _agent()
+        collector = _collector(agent)
+        try:
+            batch = collect(collector, agent, 1)
+        finally:
+            close_collector(collector)
+        learner = Learner(agent, "cpu", minibatch_rows=4, execution_rows=4)
+        targets = compute_batch_targets(
+            learner, AdmittedRollout(agent, batch), learning
+        )
+        # Admission sees [1, 4, 7] together. The original window ends before 4.
+        targets = replace(targets, retained=np.array([1, 4, 7], dtype=np.int64))
+        with (
+            patch.object(tla_scene_timing, "trace_minibatch") as trace,
+            tla_scene_timing.trace_learner(config),
+        ):
+            result = update_damped_iteration(
+                learner,
+                batch,
+                learning,
+                1,
+                targets=targets,
+            )
+        assert result["numerical"]["optimizer_steps"] == 2
+        trace.assert_called_once()
+        np.testing.assert_array_equal(trace.call_args.args[3], [1])
 
 
 def test_scene_trains_on_complete_tla_games(
@@ -244,6 +500,7 @@ def test_scene_trains_on_complete_tla_games(
             learner, batch, tla_frontier.learning(tla_frontier.SMALL), 1
         )
         assert result["numerical"]["optimizer_steps"] > 0
+        assert result["numerical"]["nonfinite_count"] == 0
         assert critic.isfinite().all()
         assert not torch.equal(critic, before)
         attempts = [
