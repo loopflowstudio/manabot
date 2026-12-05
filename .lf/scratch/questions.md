@@ -22,6 +22,16 @@ Keep MTG-731's plan, QA and reading order on their active Graph paths. The
 incoming MTG-746 versions remain available in main at `0bd39f924b`.
 Carry main's decision history forward below.
 
+## Headless ship-review
+
+Kept the built defaults (post-compress sibling credit reading `boundaries`,
+exact `p` at categorical cuts) so delivery proceeds without reopening the
+design; both choices remain open on `.lf/scratch/ship-review.page.html` as
+questions 1 and 2. Filed follow-up Task `cee9b5` in Wave `self-play` (pending
+Linear sync via `lf task sync cee9b5`) to publish one layout-agnostic
+batch-boundary reader and deprecate `RolloutBatch.bootstrap_indexes()` and
+`RolloutBatch.segment_ends()` for `0.4.0`.
+
 # MTG-736 open questions
 
 - **Runtime vocabulary derived from witnesses (concept review 1a, reversible, for ship-review).** Taken: `register_runtime_tokens` serializes per-type `Pattern => value` witnesses; typed lists stay only for names with no live type. Alternative 1b: typed lists plus macro test witnesses.

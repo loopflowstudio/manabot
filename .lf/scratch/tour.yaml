@@ -1,23 +1,29 @@
-at: fcab572a5ae40a9421dd44ddd4627ca0785cc189
+at: 3418811b0d01a8df1b0205db2042dbd59248b20b
 first:
   - path: manabot/policy/README.md
     why: Worked example with a win and a cut
   - path: docs/training-loop.md
     why: Use frozen targets in a training loop
+  - path: manabot/model/training.md
+    why: Learner credit ownership and trajectory boundaries
   - path: manabot/policy/returns.py
-    why: Walk backward from each terminal or cut
+    why: TrajectoryBoundaries type and backward-wave estimators
   - path: manabot/training/rollout/collection.py
     why: Map both layouts into decision order
   - path: manabot/training/updates/targets.py
-    why: Freeze targets and score snapshot siblings
+    why: Freeze targets, skip empty bootstrap, score siblings
   - path: manabot/training/updates/bootstrap.py
     why: Predict cut values in bounded chunks
   - path: manabot/training/updates/selection.py
     why: Group decisions by distance to terminal
+  - path: manabot/training/updates/damped_policy.py
+    why: Pass shared boundaries to diagnostics and metrics
+  - path: manabot/training/updates/ppo.py
   - path: manabot/backends/torch/rl.py
     why: Column-wise estimators for standalone loops
   - path: manabot/eval/credit_assignment_probe.py
-    why: Reuse endpoints for offline credit analysis
+    why: Reuse boundaries for offline credit analysis
+  - path: scripts/credit_assignment_probe.py
   - path: tests/training/test_returns.py
     why: Compare each return with the row-by-row recursion
   - path: tests/training/test_snapshot_rollouts.py
@@ -26,4 +32,6 @@ first:
     why: Check credit and optimizer order across collection modes
   - path: tests/training/test_rollout_transport.py
     why: Preserve credit through packing and worker concatenation
+  - path: tests/eval/test_credit_assignment_probe.py
+    why: Exercise CreditRows with TrajectoryBoundaries
 hide: []
