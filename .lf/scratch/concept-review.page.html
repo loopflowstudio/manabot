@@ -30,7 +30,7 @@ alone.</p>
       <td>The watcher belongs to one battlefield stint and follows that permanent through characteristic changes
         (CR 603.7c)</td>
       <td><code>DelayedTriggerEvent::Leaves { watched }</code>, removed on any departure, with no type check</td>
-      <td>Yes, now pinned by two active tests</td>
+      <td>Yes, now pinned by three active tests</td>
     </tr>
     <tr>
       <td>"Dies": put into a graveyard from the battlefield (CR 700.4), whatever its types</td>
@@ -89,7 +89,7 @@ permanent stops being a creature. Two questions that look alike and are not.</p>
     <tr>
       <td>Every new test's name prefix matches its rule file</td>
       <td>Met</td>
-      <td>Three <code>cr_400_7e_earthbend_*</code> in <code>cr_400_identity.rs</code>, two
+      <td>Three <code>cr_400_7e_earthbend_*</code> in <code>cr_400_identity.rs</code>, three
         <code>cr_603_7c_earthbend_*</code> in <code>cr_603_triggers.rs</code></td>
     </tr>
     <tr>
@@ -112,8 +112,8 @@ permanent stops being a creature. Two questions that look alike and are not.</p>
   </tbody>
 </table>
 
-<p>Rerun for this review, from <code>managym/</code>: the plan's nextest filter ran five tests, all passing, the
-slowest at 0.078s.</p>
+<p>At the original review, the plan's nextest filter ran five tests, all passing. After compression split
+the hand and ability-loss cases, the full debug rules suite ran all six regressions and passed after sync.</p>
 
 <h2>Findings</h2>
 
@@ -137,10 +137,8 @@ slowest at 0.078s.</p>
   bytes.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. A test helper lives in one rule file and is imported by another" recommendation="Drop">
-  <p><strong>Deferred to ship-review.</strong> <code>earthbend_forest</code> is <code>pub(super)</code> in
-  <code>cr_400_identity.rs</code> and used from <code>cr_603_triggers.rs</code>. <code>support/play.rs</code> is the
-  usual home for a shared cast sequence. Two callers, no behavior at stake.</p>
+<lf-component name="decision" id="f4" title="4. Shared earthbend fixture" recommendation="Resolved">
+  <p><code>earthbend_forest</code> lives in <code>support/play.rs</code>, shared by the CR 400 and CR 603 tests.</p>
 </lf-component>
 
 <h2>Not checked</h2>

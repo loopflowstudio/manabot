@@ -850,7 +850,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <main class="lf-page">
 <h1>MTG-228 QA: earthbend returns the land's new incarnation</h1>
 
-<p>The engine diff is a doc-comment fix (CR 702.182a → 701.66a); the rest is six rules tests. QA drove the release extension through <code>managym.Env</code> with real earthbend decks to check that the watcher follows the land's exact appearance in play, not the physical card. <strong>No engine bugs found.</strong> Each anomaly I flagged came from my tracker and is explained below.</p>
+<p>The engine diff corrects a rule citation (CR 701.66a) and adds six rules regressions without changing runtime behavior. QA drove the release extension through <code>managym.Env</code> with earthbend decks. The tracked cards returned as fresh permanents after dying, and the Rioter cases confirmed they stayed exiled after a second move.</p>
 
 <h2>What was run</h2>
 <table>
@@ -869,7 +869,7 @@ S1: triggered ability [D6]; controller You; Forest — delayed ability:
 A0 — Target C7 (Badgermole Cub).
 A1 — Target C6 (Forest).        ← Rioter exiles the dead Forest from the graveyard
 </pre>
-<p>The return trigger then resolves and does nothing. The Forest is a new object in exile, and the watcher stays on the graveyard appearance.</p>
+<p>The return trigger then resolves and does nothing. It can find only the graveyard appearance, which no longer exists.</p>
 
 <h2>Tracker artifacts (not engine bugs)</h2>
 <ul>
@@ -879,7 +879,7 @@ A1 — Target C6 (Forest).        ← Rioter exiles the dead Forest from the gra
 
 <h2>Not reached</h2>
 <ul>
-<li>Exile <em>from the battlefield</em> never happened in random play (these decks have no exile removal). The rules tests cover it with Scavenging Ooze and Banisher Priest.</li>
+<li>Exile <em>from the battlefield</em> never happened in random play (these decks have no exile removal). Banisher Priest covers it in the rules tests. Scavenging Ooze covers exile <em>from the graveyard</em> before the return resolves.</li>
 <li>Academy was not opened. The change has no UI surface beyond what the text observation already shows (waiting delayed triggers with <em>watching P2 (Forest)</em>).</li>
 <li>Borrowed-land controller (CR 701.66a) is still the deferred finding from the plan; untouched.</li>
 </ul>
@@ -887,7 +887,7 @@ A1 — Target C6 (Forest).        ← Rioter exiles the dead Forest from the gra
 <h2>Recorded</h2>
 <p><code>.lf/qa/engine.md</code> gained a recipe for delayed triggers that watch one object. It covers the decks, tracking by <code>object_id</code>, the multi-turn step trap and the Rioter second move. Scripts live in ignored <code>.runs/qa228/</code>.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-228"},"directory":"/Users/jack/src/manabot.mtg-228-track-a-land","base":"77792236406bc8e29b42075ebfc51866cb63ddf5","head":"bab379436c","path":".lf/scratch/qa.html","build_id":"01b9c53dd52a78e3","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-228"},"directory":"/Users/jack/src/manabot.mtg-228-track-a-land","base":"origin/main","head":"2eff838787","path":".lf/scratch/qa.html","build_id":"45f9f0f5c87ba2c0","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

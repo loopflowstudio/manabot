@@ -15,7 +15,7 @@ Six active tests replace the ignored CR 608 audit. They share Badgermole Cub's c
 
 ## Verification
 
-From `managym/`, the focused debug run passed all six tests in 0.174s.
+After syncing with `main`, the debug rules suite passed all 364 tests, including the six earthbend regressions. The preceding focused run passed all six in 0.174s.
 
 ```bash
 CARGO_BUILD_JOBS=2 cargo nextest run --locked --profile ci --ignore-default-filter \
