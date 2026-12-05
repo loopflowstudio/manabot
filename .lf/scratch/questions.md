@@ -100,3 +100,10 @@ These are written into stored data once games are played, so they are worth a lo
 Keep the MTG-452 plan, decisions, tour, and review pages in the shared scratch
 slots. The incoming MTG-768 scratch artifacts describe a separate, shipped
 change and remain in the merge parent. Keep its rules fix and frozen receipts.
+
+## Academy UI repair for e06abb906e
+
+Keep the native passive-opponent game and the existing resume assertion. The
+first command update can acknowledge the human move before bot and automatic
+actions reach the next decision. Wait for an enabled offer or the game result
+before treating that update as a settled stop. No timeout change is needed.
