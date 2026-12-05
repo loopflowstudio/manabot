@@ -246,8 +246,6 @@ def test_probe_cli_writes_summary(
             str(checkpoint),
             "--out-dir",
             str(out),
-            "--backend",
-            "torch",
             "--device",
             "cpu",
             "--population",

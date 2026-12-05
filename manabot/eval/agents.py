@@ -25,7 +25,6 @@ from manabot.eval.agent_loader import (
     EvalTarget,
     Logits,
     PolicyEvaluator,
-    checkpoint_uses_scene,
     clear_backend_cache,
     load_with_precision,
     select_device,
@@ -35,12 +34,12 @@ from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.infra.provenance import arena_source_sha256, runtime_fingerprints
 from manabot.model.world import validate_setup_binding
 from manabot.policy.admission import Spec, native_rows
-from manabot.policy.checkpoint import read_container, read_metadata
+from manabot.policy.checkpoint import UnsupportedPolicy, read_container, read_metadata
 from manabot.policy.game_input import PolicySpace, VectorDecisions, v11_decision_rows
 from manabot.policy.prepare import Layout, Prepared, Tables, prepare
 from manabot.policy.spans import ObservationSelection, PolicyObservation
-from manabot.scene.checkpoint import read_scene_checkpoint, scene_family
-from manabot.scene.evaluation import SceneSpec
+from manabot.scene.checkpoint import SceneCheckpoint, scene_family
+from manabot.scene.evaluation import SceneSpec, read_scene_input
 from manabot.sim.agent import GameChoice, GamePlayer
 from manabot.sim.heuristic import HeuristicPlayer, require_heuristic_version
 from manabot.sim.players import CodePlayer, build_code_player
@@ -111,7 +110,14 @@ class CheckpointInputs:
         )
 
 
-def read_checkpoint_inputs(ref: CheckpointRef) -> CheckpointInputs:
+type SceneReader = Callable[
+    [Path, Mapping[str, Any]], tuple[SceneCheckpoint, SceneSpec]
+]
+
+
+def read_checkpoint_inputs(
+    ref: CheckpointRef, *, read_scene: SceneReader = read_scene_input
+) -> CheckpointInputs:
     path = ref.path
     digest = file_sha256(path)
     size_bytes = path.stat().st_size
@@ -119,9 +125,9 @@ def read_checkpoint_inputs(ref: CheckpointRef) -> CheckpointInputs:
         raise ValueError("checkpoint differs from its recorded bytes")
     record = read_metadata(path)
     if scene_family(record):
-        scene = read_scene_checkpoint(path, record)
+        scene, spec = read_scene(path, record)
         return CheckpointInputs(
-            input=SceneSpec(scene.model, scene.space),
+            input=spec,
             world_binding=scene.world_binding,
             sha256=digest,
             size_bytes=size_bytes,
@@ -159,6 +165,14 @@ def read_checkpoint_inputs(ref: CheckpointRef) -> CheckpointInputs:
 type CheckpointReader = Callable[[CheckpointRef], CheckpointInputs]
 type LoadPolicy = Callable[[CheckpointRef, EvalPrecision], Logits]
 type PolicyKey = tuple[str, EvalPrecision]
+
+
+class UnadmittedPolicyRows(UnsupportedPolicy):
+    """A subset of a forward's decisions is incompatible with its policy input."""
+
+    def __init__(self, rows: tuple[int, ...], message: str) -> None:
+        self.rows = rows
+        super().__init__(message)
 
 
 class ForwardError(RuntimeError):
@@ -214,10 +228,13 @@ class PolicyCache:
         load: LoadPolicy,
         capacity: int = 4,
         on_evict: Callable[[], None] | None = None,
+        *,
+        read: CheckpointReader | None = None,
     ) -> None:
         if capacity < 1:
             raise ValueError("policy cache capacity must be at least 1")
         self._load = load
+        self._read = read
         self._capacity = capacity
         self._on_evict = on_evict
         self._inputs: OrderedDict[Path, VerifiedCheckpoint] = OrderedDict()
@@ -258,7 +275,7 @@ class PolicyCache:
 
         started = perf_counter()
         try:
-            inputs = read_checkpoint_inputs(ref)
+            inputs = (self._read or read_checkpoint_inputs)(ref)
             self._inputs[path] = VerifiedCheckpoint(inputs, identity)
             self._inputs.move_to_end(path)
             if len(self._inputs) > self._input_capacity:
@@ -315,19 +332,19 @@ def resident_policies(device: EvalTarget | None = None) -> PolicyCache:
     return _worker_policies(device if device is not None else select_device())
 
 
-def match_uses_scene(
-    match: EtudeMatch, uses_scene: Callable[[Path], bool] = checkpoint_uses_scene
-) -> bool:
-    """Check the families of the assigned policy checkpoints before device selection."""
-    return any(
-        uses_scene(player.checkpoint.path)
-        for player in match.players
-        if isinstance(player, CheckpointPlayer)
+def match_checkpoints(match: EtudeMatch) -> tuple[Path, ...]:
+    """Return the distinct checkpoint paths seated in the match."""
+    return tuple(
+        dict.fromkeys(
+            Path(player.checkpoint.path)
+            for player in match.players
+            if isinstance(player, CheckpointPlayer)
+        )
     )
 
 
 def policies_for_match(match: EtudeMatch) -> PolicyCache:
-    return resident_policies(select_device(scene=match_uses_scene(match)))
+    return resident_policies(select_device(checkpoints=match_checkpoints(match)))
 
 
 def prepare_batch(batch: PolicyObservation, spec: Spec) -> Prepared[np.ndarray]:
@@ -477,7 +494,7 @@ def checkpoint_sampler(
     search = None
     if registration is not None and registration.player_spec["kind"] == "local_update":
         evaluator = forward.evaluator()
-        if evaluator.policy.belief_count_buckets or (
+        if evaluator.policy.config.belief_count_buckets or (
             evaluator.policy.value_semantic != "signed_outcome"
             and evaluator.policy.config.value_kind != "categorical_wdl"
         ):

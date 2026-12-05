@@ -79,8 +79,9 @@ def test_managed_reports_fold_waves_by_worker(tmp_path: Path) -> None:
         managed_reports(tmp_path, deals=6)
 
 
+@pytest.mark.parametrize("scene", [False, True])
 def test_managed_sweep_uses_the_same_pairings_as_local_runners(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, scene: bool
 ) -> None:
     digest = "a" * 64
     pools = tuple(
@@ -93,7 +94,17 @@ def test_managed_sweep_uses_the_same_pairings_as_local_runners(
     )
     monkeypatch.setattr(eval_throughput, "corpus_input", lambda: source)
     monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(tmp_path))
-    monkeypatch.setattr(eval_throughput, "select_device", lambda: "mlx")
+    monkeypatch.setattr(
+        inference,
+        "read_metadata",
+        lambda _: {
+            **({"policy_input": "scene"} if scene else {}),
+            "hypers": {"observation_hypers": {}, "agent_hypers": {}},
+        },
+    )
+    monkeypatch.delenv("MANABOT_EVAL_DEVICE", raising=False)
+    monkeypatch.setenv("ETUDE_EVAL_DEVICE", "metal")
+    monkeypatch.setattr(inference, "device_available", lambda _: True)
     path = tmp_path / "policy"
     path.write_bytes(b"policy")
     ref = eval_throughput.checkpoint_ref(path, eval_throughput.ARENA)
@@ -114,7 +125,7 @@ def test_managed_sweep_uses_the_same_pairings_as_local_runners(
 
     monkeypatch.setattr(eval_throughput, "play_deals", play)
     eval_throughput.play_sweep(matches, lambda match, result: None)
-    assert managed_reports(tmp_path, deals=1)[0] == "mlx"
+    assert managed_reports(tmp_path, deals=1)[0] == ("mps" if scene else "mlx")
 
 
 @pytest.mark.parametrize("device", [None, "mps"])
@@ -219,6 +230,32 @@ def test_unsupported_explicit_precision_leaves_no_output_directory(
         eval_throughput.main()
     assert error.value.code == 2
     assert "precision bf16 requires CUDA, MLX, or MPS" in capsys.readouterr().err
+    assert not out.exists()
+
+
+def test_unreadable_checkpoint_is_an_argument_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "refused"
+    checkpoint = tmp_path / "policy.safetensors"
+    checkpoint.write_bytes(b"not a policy")
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
+    monkeypatch.setattr(eval_throughput, "corpus_path", lambda: checkpoint)
+    monkeypatch.setattr(eval_throughput, "verified_corpus_sha256", lambda deals: "")
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "eval_throughput",
+            "--output-dir",
+            str(out),
+            "--checkpoint",
+            str(checkpoint),
+        ],
+    )
+    with pytest.raises(SystemExit) as error:
+        eval_throughput.main()
+    assert error.value.code == 2
+    assert f"--checkpoint {checkpoint}:" in capsys.readouterr().err
     assert not out.exists()
 
 

@@ -93,9 +93,16 @@ test('an unfinished game stays in History, replays without a credential and resu
   expect(await gameOnBoard(page)).toBe(game);
   await expect(page.locator('main')).toHaveAttribute('data-frame-revision', revision!);
   await decide(page);
-  // Play alone returns to it, and so does a reload.
+  // Leave Play and wait for the server to release its WebSocket before returning.
+  await page.goto('/games');
+  await expect.poll(async () => {
+    const response = await page.request.get(`/api/__fixtures/play-connection/${encodeURIComponent(game)}`);
+    expect(response.ok()).toBe(true);
+    return response.json();
+  }).toBe(false);
   await page.goto('/');
-  expect(await gameOnBoard(page)).toBe(game);
+  await expect(page.locator('main')).toHaveAttribute('data-game', game);
+  await expect(page).toHaveURL(url => url.pathname === '/' && url.searchParams.get('game') === game);
   await page.reload();
   expect(await gameOnBoard(page)).toBe(game);
   await expect(page.locator('[data-testid="action-option"]:enabled').first()).toBeVisible({ timeout: 30_000 });

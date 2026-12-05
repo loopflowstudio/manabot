@@ -22,9 +22,8 @@ from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig, ModelConfig, RewardConfig
-from manabot.policy.protocol import PolicyLoader
+from manabot.policy.protocol import FreshPolicies, PolicyLoader
 from manabot.sim.search.flat_mc import make_player
-from manabot.training.state.backend import FreshPolicies
 from manabot.verify.games import INTERACTIVE_DECK
 from manabot.verify.text_observation import keep_opening_index
 import managym

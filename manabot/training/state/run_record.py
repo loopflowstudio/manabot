@@ -303,7 +303,6 @@ def commit_attempt(records: Path, attempt: dict[str, object]) -> None:
 def write_run_record(
     settings: SelfPlay,
     run: RunLocation,
-    backend: str,
     collector: Collector,
     *,
     policies: AdmittedPolicies,
@@ -338,7 +337,7 @@ def write_run_record(
     attempt: dict[str, object] = {
         "settings": resolved_settings(settings),
         "reward": collector.reward.config.model_dump(mode="json"),
-        "backend": backend,
+        "backend": "torch",
         "seed": run.seed,
         "kind": kind,
         "recipe": recipe,

@@ -3,15 +3,15 @@
 from contextlib import closing
 import json
 from pathlib import Path
-from typing import Literal
 
 from etude.checkpoints import CheckpointRef
 from etude.records import ArtifactRef
 import numpy as np
 import pytest
 
-from manabot.backends.torch.checkpoint import save_checkpoint
+from manabot.backends.torch.checkpoint import BACKEND, save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.runtime import create_policy
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace, encode_policy_batch, shared_space
@@ -31,7 +31,6 @@ from manabot.training.loops.self_play import (
 from manabot.training.state.game_errors import GameAttempt, replay_attempt
 from manabot.verify.text_observation import keep_opening_hands
 import managym
-from tests.training.backend_fixtures import installed_backend
 
 MODEL = ModelConfig(world=managym.WORLD_SETUP, hidden_dim=16, num_attention_heads=2)
 
@@ -155,13 +154,11 @@ def score(policy: BackendPolicy, batch: managym.ObservationBatch) -> np.ndarray:
     return probabilities[prepared.legal]
 
 
-@pytest.mark.parametrize("backend_name", ["torch", "mlx"])
 def test_sized_fdn_batch_scores(
     sized_batch: tuple[ObservationSpace, managym.ObservationBatch],
-    backend_name: Literal["torch", "mlx"],
 ) -> None:
     space, batch = sized_batch
-    backend = installed_backend(backend_name)
+    backend = BACKEND
     backend.seed(42)
     padded = backend.runtime.create_policy(space, MODEL).to("cpu")
     backend.seed(42)
@@ -171,13 +168,10 @@ def test_sized_fdn_batch_scores(
     np.testing.assert_allclose(score(bucketed, batch), score(padded, batch), atol=1e-6)
 
 
-@pytest.mark.parametrize("backend_name", ["torch", "mlx"])
 def test_legacy_policy_kickstarts_and_warm_starts_at_wider_fact_budget(
     receipts: dict[int, GameAttempt],
     tmp_path: Path,
-    backend_name: Literal["torch", "mlx"],
 ) -> None:
-    backend = installed_backend(backend_name)
     attempt = receipts[113993]
     assert attempt.observation is not None
     saved_space = ObservationSpace(attempt.observation)
@@ -202,14 +196,10 @@ def test_legacy_policy_kickstarts_and_warm_starts_at_wider_fact_budget(
             kickstart=Kickstart(policy_weight=0.2, fade_updates=2),
         ),
     )
-    teacher = teacher_policy(settings, space, backend)
+    teacher = teacher_policy(settings, space)
     assert teacher.observation_space.config.max_facts == 512
-    published = load_published_policy(
-        settings, space, backend, role="pretrained", source=path
-    )
-    learner = backend.runtime.create_policy(space, MODEL, pretrained=published).to(
-        "cpu"
-    )
+    published = load_published_policy(settings, space, role="pretrained", source=path)
+    learner = create_policy(space, MODEL, pretrained=published).to(settings.device)
     assert learner is not published
     assert published.observation_space.config.max_facts == 512
     assert learner.observation_space.config.max_facts == 2048
@@ -253,11 +243,9 @@ def test_legacy_policy_kickstarts_and_warm_starts_at_wider_fact_budget(
             ValueError,
             match=rf"teacher policy has another observation config \({field}\)$",
         ):
-            teacher_policy(settings, other, backend)
+            teacher_policy(settings, other)
         with pytest.raises(
             ValueError,
             match=rf"pretrained policy has another observation config \({field}\)$",
         ):
-            load_published_policy(
-                settings, other, backend, role="pretrained", source=path
-            )
+            load_published_policy(settings, other, role="pretrained", source=path)

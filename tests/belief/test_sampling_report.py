@@ -430,10 +430,7 @@ def test_pooled_ece_uses_bins_not_mean_game_ece() -> None:
     assert pooled.conjunction_brier is None
 
 
-@pytest.mark.parametrize("reader", ["torch", "mlx"])
-def test_legacy_sampler_zip_is_refused(tmp_path: Path, reader: str) -> None:
-    if reader == "mlx":
-        pytest.importorskip("mlx.core")
+def test_legacy_sampler_zip_is_refused(tmp_path: Path) -> None:
     dataset = _dataset()
     path = tmp_path / "legacy.safetensors"
     model = AutoregressiveBeliefSampler(dataset.schema, hidden_size=4)
@@ -464,7 +461,7 @@ def test_legacy_sampler_zip_is_refused(tmp_path: Path, reader: str) -> None:
         ValueError,
         match="^unknown sampler checkpoint format: expected a belief.safetensors",
     ):
-        read_belief_sampler(path, codec=resolve(reader).belief, **bindings)
+        read_belief_sampler(path, codec=resolve("torch").belief, **bindings)
     # Non-zip bytes with the high bit set in the length prefix also refuse cleanly.
     raw = tmp_path / "corrupt.safetensors"
     raw.write_bytes(b"\xff" * 16)
@@ -479,4 +476,4 @@ def test_legacy_sampler_zip_is_refused(tmp_path: Path, reader: str) -> None:
         ValueError,
         match="^unknown sampler checkpoint format: expected a belief.safetensors",
     ):
-        read_belief_sampler(raw, codec=resolve(reader).belief, **raw_bindings)
+        read_belief_sampler(raw, codec=resolve("torch").belief, **raw_bindings)

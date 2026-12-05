@@ -94,15 +94,15 @@ def runner_identity(
 def checkpoint_runner(summary: CheckpointSummary) -> str:
     if summary.policy_input == "scene":
         return runner_identity("cpu", "float32")
-    device = baseline_device()
     if summary.model_config is None:
-        return runner_identity(device)
+        return runner_identity(baseline_device())
+    device = baseline_device(checkpoints=(summary.path,))
     return runner_identity(device, resolve_eval_precision(device, summary.model_config))
 
 
-def baseline_device() -> EvalTarget:
+def baseline_device(*, checkpoints: tuple[Path, ...] = ()) -> EvalTarget:
     """Use MLX or CUDA for interactive inference, with CPU as the fallback."""
-    return select_device(preferred=("cuda", "mlx", "cpu"))
+    return select_device(preferred=("cuda", "mlx", "cpu"), checkpoints=checkpoints)
 
 
 def _deck_name(deck: managym.Deck) -> str:
@@ -279,11 +279,10 @@ def choose_checkpoint(
 class SceneSession:
     """Read a live, viewer-safe Scene from Academy's current decision."""
 
-    _uses_scene = True
-
     def __init__(self, spec: PolicySpec, agent: ScenePolicy, *, seed: int) -> None:
         self.spec = spec
         self.space = agent.observation_space
+        self._scene_card_frames = self.space.card_frames
         self._scope: SceneInference | None = agent.scene_inference()
         self._rng = random.Random(seed)
 
@@ -328,7 +327,7 @@ class BaselineSession:
         self.spec = spec
         self._rng = random.Random(seed)
         checkpoint = resolve("torch").read_policy(spec.artifact)
-        device = baseline_device()
+        device = baseline_device(checkpoints=(Path(spec.artifact),))
         precision = resolve_eval_precision(device, checkpoint.model)
         use_cuda_compaction = device == "cuda"
         if bucketed_shapes is None:

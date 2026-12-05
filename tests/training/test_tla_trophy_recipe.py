@@ -1,7 +1,9 @@
 """The standing TLA recipe trains stabilized w384l8 with one epoch."""
 
 from decimal import Decimal
+import json
 from pathlib import Path
+from unittest.mock import patch
 
 from etude.carriage import publication
 from etude.run import run_directories
@@ -22,6 +24,7 @@ from manabot.pools import Pool, PoolSplit
 from manabot.recipes import tla_trophy
 from manabot.recipes.tla_trophy_cohort import LARGE, LARGE_40902, MEDIUM, SMALL, Preset
 from manabot.training.learning import IterationSchedule
+from manabot.training.loops import self_play as loop
 import managym
 
 
@@ -117,6 +120,35 @@ def test_retained_control_experiments_keep_their_training_settings(
     v1_large = tla_trophies_colab.settings(v1_large_config)
     assert v1_large.model.num_attention_heads == 8
     assert v1_large.precision == "float32"
+
+
+def test_aligned_bf16_bench_cpu_smoke_profiles_its_learner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from manabot.backends.torch import learner
+
+    monkeypatch.setattr(tla_trophies, "playable", fixture_pools)
+    monkeypatch.setenv("ETUDE_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("ETUDE_EXPERIMENT", "tla_aligned_bf16")
+    monkeypatch.setenv("ETUDE_RUN", "bf16-5x32@40901")
+    monkeypatch.setenv("ETUDE_TRACK_DIR", str(tmp_path / "track"))
+    monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out"))
+    config = next(
+        job.smoke for job in tla_aligned_bf16.training_jobs() if job.name == "bf16-5x32"
+    )
+    assert isinstance(config, tla_aligned_bf16.Config)
+    original = loop.Learner
+    with patch.object(learner, "Learner", wraps=original) as constructor:
+        tla_aligned_bf16.train(config)
+    constructor.assert_called_once()
+    assert constructor.call_args.kwargs["fused_adam"] is False
+    assert constructor.call_args.kwargs["compile_forward"] is False
+    assert loop.Learner is original
+    receipt = json.loads((tmp_path / "out" / "sdpa_receipt.json").read_text())
+    assert receipt["device"] == "cpu"
+    assert receipt["precision"] == "float32"
+    assert receipt["attention_ops"]
+    assert (tmp_path / "out" / "policies" / "00000001-raw.safetensors").is_file()
 
 
 def test_compile_benchmark_uses_the_same_workload_at_both_sizes(
