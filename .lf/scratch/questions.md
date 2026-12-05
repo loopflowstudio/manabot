@@ -1474,3 +1474,14 @@ scratch paths. The MTG-754 versions remain at `762d196508`. Keep both
 Tasks' decision notes and place the external ledger README section beside
 the CR examples, followed by the ability coverage section. The sync
 brings rules fixtures and their ledger without a catalog change.
+
+## MTG-605 CI coverage scope
+
+Use `jou` for the small-set gate. Its four catalog cards exercise triggered
+abilities and entry replacements. Use the completed sweep's seed, 128-command
+cap and 30-second watchdog in CI. The full-sweep example uses the same watchdog
+as the recorded run.
+
+Print the resolution rate as resolved rows over rated rows in the CI log.
+The denominator includes stacked-only and unreached rows. Applied replacements
+and listed statics and keywords have their own counts.

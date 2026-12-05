@@ -16,7 +16,7 @@ it recommends.
 
 ```sh
 cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
-  coverage --sets all --seed 24301 --max-commands 128 \
+  coverage --sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000 \
   --report target/semantic-conformance/ability-coverage.json \
   --failure-dir target/semantic-conformance/coverage-failures
 ```
@@ -86,13 +86,7 @@ recorded, after writing the report and receipts.
 
 **Pass 3 complete** in `2e01418034`. Shared layer reads clear the Krenko timeout. The [full sweep](coverage-baseline.md#completed-full-catalog-sweep) completed 1,843 cases with zero failures and 1,444 of 2,305 resolution-rated abilities resolved.
 
-### Pass 4 (next): CI and final checks
-`.github/workflows/ci.yml` `semantic_conformance` job runs
-`coverage --sets <one small set>` beside the existing `fuzz` step, gating on
-failures only; the rate is reported, not asserted. Run `cargo fmt --check`,
-`semantic_conformance_tests`, `tests/env/test_skip_forced_decisions.py`,
-`tests/test_public_api_contract.py`, release `bench_steps`/`bench_search`
-digests.
+**Pass 4 complete** in `1b6ab3923a` and `937b673cc9`. CI runs `coverage --sets jou`, logs its resolution rate and uploads the report and receipts. [Regression checks and release digests](coverage-baseline.md#pass-4-ci-gate-and-regression-checks) passed.
 
 ## Review targets
 

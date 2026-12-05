@@ -205,3 +205,44 @@ The four-set run above supplies the paired start comparison.
 - Two full-inventory runs at one command per game produced identical reports
   after removing `elapsed_ms`. Their 1,911 card and face pairs and all printed
   ability coordinates match the 128-command report.
+
+## Pass 4 CI gate and regression checks
+
+Commits `1b6ab3923a` and `937b673cc9` add `coverage --sets jou` to Semantic
+Kernel Conformance. CI uses seed 24301, a 128-command cap and a 30-second
+watchdog. It logs the resolution rate and uploads
+`semantic-conformance-ability-coverage` with the per-card JSON and any
+failure receipts. Coverage gates on the CLI exit status.
+
+The command extracted from `.github/workflows/ci.yml` completed four games
+and 348 commands with zero failures. The log showed `resolved 4/6
+resolution-rated abilities`. Two replacements applied and one keyword was
+listed. The final invocation took 3.97 s including 1.32 s for the games.
+The first smoke used 47.25 MiB peak RSS and replaced the previous local
+report at the default output path. The completed full sweep remains under
+`target/semantic-conformance/pass3/`.
+
+- `actionlint .github/workflows/ci.yml`, Rust formatting and `git diff --check`
+  passed.
+- The final diff verifier passed in 112.187 s at pass base
+  `e65e3fe8a94c363a7690c23bc2be7045bb8e2183`. It passed 3 catalog, 351 rules,
+  40 vector and 234 Python checks. Two pre-existing rules tests were skipped.
+- `semantic_conformance_tests` passed all 22 tests, including the 14 frozen
+  traces, in 40.61 s including build. Five directed engine tests passed in
+  1.72 s, covering the failure receipts, intervening-if counts and zone edits.
+- `tests/env/test_skip_forced_decisions.py` and
+  `tests/test_public_api_contract.py` passed all 20 tests in 15.13 s.
+
+The release examples' short `--layers` runs peaked at 36.3 MiB for
+`bench_steps` and 36.4 MiB for `bench_search`. Both workloads keep a bounded
+number of games live as the seed and decision counts grow. The expected peak
+for a serial run of either default workload is under 192 MiB on the local
+host, which reported 96% memory free before the runs.
+
+The locked release build took 239.51 s. The default `bench_steps` run took
+2.38 s at 36.5 MiB peak RSS and matched the committed 512 games, 115,897 steps
+and digest `3012881727928954212`. The default `bench_search` run took 55.26 s
+at 37.0 MiB peak RSS and matched the three search digests
+`16887867001761502607`, `4762082723140902459` and `5016026495055840944`.
+Raw results are in `target/semantic-conformance/pass4/`. Paired timings and
+artifact upload are checked by GitHub Actions.
