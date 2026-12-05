@@ -425,23 +425,21 @@ class NativeHeuristic:
         return code_choice(HeuristicPlayer(max_actions=self.max_actions))
 
 
+def seat_flag(player: CheckpointPlayer, name: str) -> bool:
+    """A boolean seat option from `Player.config`; only a literal true enables it."""
+    value = player.config.get(name, False)
+    if not isinstance(value, bool):
+        raise ValueError(f"{name} must be a boolean")
+    return value
+
+
 def blank_decision_memory(player: CheckpointPlayer) -> bool:
-    """Whether the seat declares the memory ablation; only a literal true enables it."""
-    blank = player.config.get("blank_decision_memory", False)
-    if not isinstance(blank, bool):
-        raise ValueError("blank_decision_memory must be a boolean")
-    return blank
-
-
-def checkpoint_player_spec(player: CheckpointPlayer) -> Mapping[str, object]:
-    registration = player.config.get("registration")
-    spec = registration.get("player_spec") if isinstance(registration, dict) else None
-    return spec if isinstance(spec, dict) else {}
+    """Whether the seat declares the memory ablation."""
+    return seat_flag(player, "blank_decision_memory")
 
 
 def checkpoint_sampler(player: CheckpointPlayer, forward: ResidentPolicy) -> Sampler:
     """Seat a checkpoint; a `local_update` config makes it a pooled-search seat."""
-    spec = checkpoint_player_spec(player)
     blank = blank_decision_memory(player)
     if blank and isinstance(forward.inputs.space, SceneSpace):
         raise ValueError("Scene does not support decision-memory ablation")
@@ -455,8 +453,8 @@ def checkpoint_sampler(player: CheckpointPlayer, forward: ResidentPolicy) -> Sam
     return Sampler(
         checkpoint_key=player.checkpoint.key,
         policy=forward,
-        deterministic=bool(spec.get("deterministic", False)),
-        allow_deck_repetition=bool(spec.get("allow_deck_repetition", False)),
+        deterministic=seat_flag(player, "deterministic"),
+        allow_deck_repetition=seat_flag(player, "allow_deck_repetition"),
         blank_decision_memory=blank,
         search=search,
     )

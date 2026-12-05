@@ -61,3 +61,8 @@ These are written into stored data once games are played, so they are worth a lo
 
 20. **`head_to_head --precision` defaults to `float32`** (reverses 15's `auto`). `auto` needs each checkpoint's model config before Etude seats it; `recommended_eval_precision` can be wired in when a caller wants it. `--slots` and `--keep-game-logs` were dropped from the CLI: slots are a `play_deals` argument the Etude callback cannot receive, and kept logs are a `PairingSpec` flag that would change the match key.
 21. **`head_to_head` reads delivered deals from `statsdb` before evaluating and plays only the missing ones.** Etude's explicit-match `evaluating(resume=True)` names its run from the match list, so a call naming one more deal opened a new run and replayed every deal (seen in the first test run: 10 deliveries instead of 6).
+
+## Pass 2b (implement, 2026-12-05)
+
+22. **`CardEvaluationSpec.players` holds seat strings** (checkpoint path or `random`/`scripted_greedy`/`heuristic`, read by `head_to_head.seat`) instead of `PlayerRegistration`s plus a `checkpoints` map. The bounded `cards verify` schedule is now `scripted_greedy` vs `random`: two `Code("scripted_greedy")` entrants would be the same Etude player. `allow_deck_repetition` needs no seat config because `admit_pairing` already admits every checkpoint with it.
+23. **New card games are admitted without per-player ABI checks.** Play-time `admit_pairing` binds checkpoint ABIs and the environment binds engine/content identity; `admit_card_game` still checks registration ABIs for historical games. The schedule test dropped its `observation_abi_sha256` case. A checkpoint seat's trained mana settings are taken from the game's own setup when comparing it to the schedule.

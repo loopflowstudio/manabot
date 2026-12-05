@@ -50,9 +50,9 @@ from manabot.eval.agents import (
     UnadmittedPolicyRows,
     checked_logits,
     checkpoint_digest,
-    checkpoint_player_spec,
     checkpoint_sampler,
     code_seat,
+    seat_flag,
 )
 from manabot.eval.pairing import (
     PARTICIPANTS,
@@ -80,8 +80,8 @@ from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.sim.agent import GameChoice
 from manabot.sim.card_evidence import LegContext
 from manabot.sim.search.local_update import local_search_seed
-from manabot.sim.supervision import is_game_error
 import managym
+from managym import AgentError
 from managym.recording import GameEnd, GameRecord
 from managym.search import Root, SearchError, policy_probabilities, restrict_prior
 
@@ -185,6 +185,16 @@ class SlotState[M: Match]:
         return sum(self.decision_counts.values())
 
 
+def is_game_error(error: BaseException) -> bool:
+    """Whether an error invalidates one game instead of ending the process.
+
+    Only native failures are game outcomes. Policy, configuration and Python
+    programming errors must reach the caller. A native panic arrives as
+    PyO3's `PanicException`, a `BaseException`.
+    """
+    return isinstance(error, AgentError) or type(error).__name__ == "PanicException"
+
+
 def admit_active_match[M: Match](
     match: M,
     spec: PairingSpec,
@@ -221,7 +231,7 @@ def admit_active_match[M: Match](
         for name, seat in code_seats.items()
     }
     allow_repeated = {
-        name: bool(checkpoint_player_spec(player).get("allow_deck_repetition", False))
+        name: seat_flag(player, "allow_deck_repetition")
         for name, player in checkpoints.items()
     }
     schedule = pairing_legs(
