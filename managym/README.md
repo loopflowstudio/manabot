@@ -643,7 +643,7 @@ CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
 
 `semantic_conformance coverage` sweeps catalog cards in bounded seeded play,
 reports which printed abilities ever resolved (and which never did), and writes
-replayable receipts for every panic, hang, invariant break or `AgentError` it
+replayable receipts for every panic, timeout, invariant break or `AgentError` it
 hits. Run it in debug (without `--release`) so engine `debug_assert!`
 invariants stay live:
 
@@ -658,12 +658,15 @@ Scope selection takes either `--sets all|<csv>` (for example `--sets tla,fdn`)
 or `--cards <csv>` using comma-separated catalog keys (for example
 `--cards tla.water_tribe_rallier,lea.lightning_bolt`), never both. Unknown set
 codes or card keys fail before any game starts. Each selected front-face card
-gets a seeded game. Both seats keep their opening hands. The harness moves a
-copy of the selected card to its owner's hand and puts two basic lands of each
-color onto that player's battlefield. The opponent starts with a Forest and
-two creatures on the battlefield and Giant Growth in hand. Each graveyard
+gets a game seeded from its catalog key and the run seed. Both seats keep
+their opening hands. The harness moves a copy of the selected card to its
+owner's hand and puts two basic lands of each color onto that player's
+battlefield. The opponent starts with a Forest and two creatures on the
+battlefield and Giant Growth in hand. Each graveyard
 starts with a creature, an instant and a sorcery. Every moved card comes from
-its owner's deck. Back faces and meld results can gain coverage through play.
+its owner's deck. Each card and its back face are measured in that card's
+game, so their rows agree across scope selections at the same seed and
+command cap. Meld results can gain coverage in any game.
 
 The JSON report at `--report` is deterministic apart from `elapsed_ms`. It
 lists every non-fixture `Card`, `BackFace` and `MeldResult` row in scope, with
@@ -674,27 +677,34 @@ for a keyless meld result in the full sweep. Each ability has a status:
 - **`resolved`** — `resolved > 0` (declining a "may" still resolves under CR
   608.2d; mana abilities increment `stacked` and `resolved` together).
 - **`stacked_never_resolved`** — `stacked > 0` and `resolved == 0` (countered,
-  fizzled or failed intervening "if" triggers; useful for spotting engine or
-  targeting suspects).
+  fizzled or failed intervening "if" triggers). An ability that ends the game
+  before its resolution frame completes can also land here, as with Felidar
+  Sovereign.
 - **`never_reached`** — `stacked == 0` and `resolved == 0` (start-state or
   generator gaps).
 - **`applied` / `never_applied`** — replacement and prevention effects, which
   never use the stack.
 
 Keywords and ordinary statics are listed. A static replacement can be
-`applied` or `never_applied`. A static that grants an ability receives the
-counts observed on that granted ability. The report ranks `never_reached` and
-`stacked_never_resolved` by ability kind with sample cards.
+`applied` or `never_applied`. A static that grants a tracked ability receives
+that ability's counts. Unused grants read `never_reached` for resolution or
+`never_applied` for prevention and replacement. The report includes `totals`
+by kind and status and ranks `never_reached` and `stacked_never_resolved` with
+sample cards. The CLI prints `resolved N/M rated` for the resolution-rated rows.
 
 Every distinct failure writes one `FailureReceipt` JSON under `--failure-dir`
-(deduplicated by error string, keeping the shortest action tape). Each receipt
-records the decks and `GameStateEdit`s in `start`, along with the seeds,
-action tape up to the failing step, last checkpoint and error string. An
-empty `start.edits` identifies an ordinary turn-one start. If
-a step makes no progress for `--case-timeout-ms` (default `5000`), the watchdog
-writes the hang receipt with the stuck action on the tape and exits non-zero
-immediately. Otherwise `coverage` writes the report and all receipts, then
-exits non-zero if any failure was recorded.
+(deduplicated by error string, keeping the shortest action tape). Coverage
+receipt filenames include the card key. Each receipt records the decks and
+`GameStateEdit`s in `start`, along with the seeds, action tape up to the failing
+step, last checkpoint and error string. An empty `start.edits` identifies an
+ordinary turn-one start.
+
+If a step exceeds `--case-timeout-ms` (default `30000`), the watchdog writes a
+timeout receipt with the pending action on the tape. Coverage also writes a
+partial report for the cases that returned, with `stopped_at` naming the card
+whose case timed out. It then exits non-zero. A completed sweep also exits
+non-zero if any failure was recorded. The `fuzz` watchdog uses the same
+30-second default.
 
 Replay any failure receipt from `coverage` or `fuzz` with:
 

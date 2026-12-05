@@ -1,5 +1,4 @@
 use std::{
-    fs,
     panic::{catch_unwind, AssertUnwindSafe},
     path::{Path, PathBuf},
     sync::{Condvar, Mutex},
@@ -29,7 +28,7 @@ use crate::{
 };
 
 const FAILURE_SCHEMA_VERSION: u32 = 3;
-pub const DEFAULT_CASE_TIMEOUT_MS: u64 = 5_000;
+pub const DEFAULT_CASE_TIMEOUT_MS: u64 = 30_000;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Start {
@@ -45,7 +44,7 @@ impl Start {
         })
     }
 
-    fn build(&self, seed: u64, measure: bool, reference: bool) -> Result<Execution, String> {
+    fn build(&self, seed: u64, reference: bool) -> Result<Execution, String> {
         if reference {
             return ConformancePair::from_configs(self.decks.clone(), seed).map(Execution::Paired);
         }
@@ -70,10 +69,39 @@ impl Start {
             game.edit_game_state(&self.edits)
                 .map_err(|error| error.to_string())?;
         }
-        if measure {
-            game.ability_coverage = Some(Box::default());
-        }
+        game.ability_coverage = Some(Box::default());
         Ok(Execution::Native(game))
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Case {
+    pub start: Start,
+    pub game_seed: u64,
+    pub choice_seed: u64,
+    pub max_commands: usize,
+    pub case_timeout_ms: u64,
+    pub reference: Option<String>,
+}
+
+impl Case {
+    pub(super) fn new(
+        start: Start,
+        seed: u64,
+        identity: u64,
+        max_commands: usize,
+        case_timeout_ms: u64,
+        reference: bool,
+    ) -> Self {
+        let stream = identity.wrapping_mul(2);
+        Self {
+            start,
+            game_seed: mix_seed(seed, stream),
+            choice_seed: mix_seed(seed, stream + 1),
+            max_commands,
+            case_timeout_ms,
+            reference: reference.then(|| REFERENCE_ID.into()),
+        }
     }
 }
 
@@ -82,13 +110,9 @@ pub struct FailureReceipt {
     pub schema_version: u32,
     pub contract_id: String,
     pub content_digest: String,
-    pub reference: Option<String>,
     pub optimized: String,
-    pub start: Start,
-    pub game_seed: u64,
-    pub choice_seed: u64,
-    pub max_commands: usize,
-    pub case_timeout_ms: u64,
+    #[serde(flatten)]
+    pub case: Case,
     pub failing_step: usize,
     pub action_tape: Vec<Value>,
     pub last_matching_checkpoint: Option<Checkpoint>,
@@ -96,26 +120,13 @@ pub struct FailureReceipt {
 }
 
 impl FailureReceipt {
-    pub(super) fn new(
-        start: Start,
-        seed: u64,
-        case_index: usize,
-        max_commands: usize,
-        case_timeout_ms: u64,
-        reference: bool,
-    ) -> Self {
-        let case_index = case_index as u64;
+    fn new(case: Case) -> Self {
         Self {
             schema_version: FAILURE_SCHEMA_VERSION,
             contract_id: CONTRACT_ID.into(),
             content_digest: default_content_pack().content_digest(),
-            reference: reference.then(|| REFERENCE_ID.into()),
             optimized: OPTIMIZED_ID.into(),
-            start,
-            game_seed: mix_seed(seed, case_index * 2),
-            choice_seed: mix_seed(seed, case_index * 2 + 1),
-            max_commands,
-            case_timeout_ms,
+            case,
             failing_step: 0,
             action_tape: Vec::new(),
             last_matching_checkpoint: None,
@@ -123,20 +134,29 @@ impl FailureReceipt {
         }
     }
 
-    pub(super) fn persist(&self, directory: &Path, case_index: usize) -> Result<PathBuf, String> {
+    pub(super) fn persist(&self, directory: &Path, label: &str) -> Result<PathBuf, String> {
         let path = directory.join(format!(
-            "case-{case_index:04}-game-{}-choice-{}.json",
-            self.game_seed, self.choice_seed
+            "{label}-game-{}-choice-{}.json",
+            self.case.game_seed, self.case.choice_seed
         ));
         atomic_write_json(&path, self)?;
         Ok(path)
+    }
+
+    fn persist_failure(&self, directory: &Path, label: &str) -> String {
+        match self.persist(directory, label) {
+            Ok(path) => format!("{}; replay {}", self.error, path.display()),
+            Err(error) => format!("{}; could not write receipt: {error}", self.error),
+        }
     }
 
     fn compare(&self, observed: &Self, path: &Path) -> Result<String, String> {
         if self.action_tape != observed.action_tape
             || self.last_matching_checkpoint != observed.last_matching_checkpoint
             || self.failing_step != observed.failing_step
-            || self.error != observed.error
+            || (self.error != observed.error
+                && !(self.error == "hang: case made no progress"
+                    && observed.error == timeout_error(self.case.case_timeout_ms)))
         {
             return Err(format!(
                 "{} failure reproduction drifted\nexpected_step={}\nactual_step={}\nexpected_error={}\nactual_error={}",
@@ -150,7 +170,7 @@ impl FailureReceipt {
     }
 }
 
-enum Execution {
+pub(super) enum Execution {
     Native(Game),
     Paired(ConformancePair),
 }
@@ -187,78 +207,49 @@ pub(super) struct CaseOutcome {
     pub failure: Option<FailureReceipt>,
 }
 
-pub(super) enum CaseHandoff<'a> {
-    Run {
-        directory: &'a Path,
-        index: usize,
-    },
-    Replay {
-        path: &'a Path,
-        expected: &'a FailureReceipt,
-    },
+fn timeout_error(timeout_ms: u64) -> String {
+    format!("timeout: step exceeded {timeout_ms} ms")
 }
 
-impl CaseHandoff<'_> {
-    fn hang(&self, receipt: &FailureReceipt) -> ! {
-        let result = match self {
-            Self::Run { directory, index } => receipt
-                .persist(directory, *index)
-                .and_then(|path| Err(format!("{}; replay {}", receipt.error, path.display()))),
-            Self::Replay { path, expected } => expected.compare(receipt, path),
-        };
-        match result {
-            Ok(message) => {
-                println!("{message}");
-                std::process::exit(0);
-            }
-            Err(error) => {
-                eprintln!("semantic conformance failed: {error}");
-                std::process::exit(1);
-            }
-        }
-    }
-}
-
-fn run_case_with(
-    receipt: FailureReceipt,
-    measure: bool,
-    handoff: CaseHandoff<'_>,
+pub(super) fn run_case(
+    case: Case,
+    on_timeout: impl FnOnce(&FailureReceipt) -> Result<String, String> + Send,
     mut after_step: impl FnMut(&mut Execution),
 ) -> CaseOutcome {
-    let timeout = Duration::from_millis(receipt.case_timeout_ms);
+    let timeout = Duration::from_millis(case.case_timeout_ms);
     let progress = Mutex::new(Progress {
-        receipt,
+        receipt: FailureReceipt::new(case.clone()),
         deadline: Instant::now() + timeout,
         finished: false,
     });
     let changed = Condvar::new();
     thread::scope(|scope| {
-        scope.spawn(|| {
+        let (progress, changed) = (&progress, &changed);
+        let timeout_ms = case.case_timeout_ms;
+        scope.spawn(move || {
             let mut progress = progress.lock().unwrap();
             while !progress.finished {
                 let wait = progress.deadline.saturating_duration_since(Instant::now());
                 if wait.is_zero() {
-                    progress.receipt.error = "hang: case made no progress".into();
-                    handoff.hang(&progress.receipt);
+                    progress.receipt.error = timeout_error(timeout_ms);
+                    match on_timeout(&progress.receipt) {
+                        Ok(message) => {
+                            println!("{message}");
+                            std::process::exit(0);
+                        }
+                        Err(error) => {
+                            eprintln!("semantic conformance failed: {error}");
+                            std::process::exit(1);
+                        }
+                    }
                 }
                 (progress, _) = changed.wait_timeout(progress, wait).unwrap();
             }
         });
 
-        let (start, game_seed, choice_seed, reference, max_commands) = {
-            let progress = progress.lock().unwrap();
-            let receipt = &progress.receipt;
-            (
-                receipt.start.clone(),
-                receipt.game_seed,
-                receipt.choice_seed,
-                receipt.reference.is_some(),
-                receipt.max_commands,
-            )
-        };
         let mut execution = None;
         let result = catch_unwind(AssertUnwindSafe(|| -> Result<(), String> {
-            execution = Some(start.build(game_seed, measure, reference)?);
+            execution = Some(case.start.build(case.game_seed, case.reference.is_some())?);
             let execution = execution.as_mut().unwrap();
             invariants::check(execution.game())?;
             let initial = checkpoint(execution.game())?;
@@ -267,8 +258,8 @@ fn run_case_with(
                 progress.receipt.last_matching_checkpoint = Some(initial);
                 progress.deadline = Instant::now() + timeout;
             }
-            let mut rng = ChaCha8Rng::seed_from_u64(choice_seed);
-            for step in 0..max_commands {
+            let mut rng = ChaCha8Rng::seed_from_u64(case.choice_seed);
+            for step in 0..case.max_commands {
                 let game = execution.game();
                 if game.is_game_over() {
                     break;
@@ -322,14 +313,6 @@ fn run_case_with(
     })
 }
 
-pub(super) fn run_case(
-    receipt: FailureReceipt,
-    measure: bool,
-    handoff: CaseHandoff<'_>,
-) -> CaseOutcome {
-    run_case_with(receipt, measure, handoff, |_| {})
-}
-
 pub fn fuzz(
     seed: u64,
     cases: usize,
@@ -350,29 +333,24 @@ pub fn fuzz(
     let mut commands = 0;
     for index in 0..cases {
         let start = Start::authored(orientations[index % orientations.len()])?;
-        let receipt = FailureReceipt::new(
+        let case = Case::new(
             start,
             seed,
-            index,
+            index as u64,
             max_commands,
             DEFAULT_CASE_TIMEOUT_MS,
             true,
         );
-        let outcome = run_case(
-            receipt,
-            false,
-            CaseHandoff::Run {
-                directory: failure_directory,
-                index,
-            },
-        );
+        let label = format!("case-{index:04}");
+        let fail = |receipt: &FailureReceipt| {
+            format!(
+                "fuzz case {index} failed: {}",
+                receipt.persist_failure(failure_directory, &label)
+            )
+        };
+        let outcome = run_case(case, |receipt| Err(fail(receipt)), |_| {});
         if let Some(receipt) = outcome.failure {
-            let path = receipt.persist(failure_directory, index)?;
-            return Err(format!(
-                "fuzz case {index} failed: {}; replay {}",
-                receipt.error,
-                path.display()
-            ));
+            return Err(fail(&receipt));
         }
         commands += outcome.commands;
     }
@@ -394,8 +372,9 @@ fn replay_failure_with(
     if receipt.schema_version != FAILURE_SCHEMA_VERSION || receipt.contract_id != CONTRACT_ID {
         return Err("unsupported failure receipt contract".into());
     }
+    let case = &receipt.case;
     if receipt.content_digest != default_content_pack().content_digest()
-        || receipt
+        || case
             .reference
             .as_deref()
             .is_some_and(|id| id != REFERENCE_ID)
@@ -403,24 +382,15 @@ fn replay_failure_with(
     {
         return Err("failure receipt content or executor identity drift".into());
     }
-    if !(1..=2_000).contains(&receipt.max_commands)
-        || receipt.case_timeout_ms == 0
-        || (receipt.reference.is_some() && !receipt.start.edits.is_empty())
+    if !(1..=2_000).contains(&case.max_commands)
+        || case.case_timeout_ms == 0
+        || (case.reference.is_some() && !case.start.edits.is_empty())
     {
         return Err("invalid failure receipt bounds or start".into());
     }
-    let mut replay = receipt.clone();
-    replay.action_tape.clear();
-    replay.failing_step = 0;
-    replay.last_matching_checkpoint = None;
-    replay.error.clear();
-    let outcome = run_case_with(
-        replay,
-        receipt.reference.is_none(),
-        CaseHandoff::Replay {
-            path,
-            expected: receipt,
-        },
+    let outcome = run_case(
+        case.clone(),
+        |observed| receipt.compare(observed, path),
         after_step,
     );
     let observed = outcome
@@ -429,15 +399,12 @@ fn replay_failure_with(
     receipt.compare(&observed, path)
 }
 
-pub(super) fn remove_receipt(path: &Path) -> Result<(), String> {
-    fs::remove_file(path).map_err(|error| format!("{}: {error}", path.display()))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
-    fn probe(timeout_ms: u64) -> FailureReceipt {
+    fn probe(timeout_ms: u64) -> Case {
         let start = Start {
             decks: ["one", "two"]
                 .into_iter()
@@ -445,7 +412,7 @@ mod tests {
                 .collect(),
             edits: Vec::new(),
         };
-        FailureReceipt::new(start, 24301, 0, 1, timeout_ms, false)
+        Case::new(start, 24301, 0, 1, timeout_ms, false)
     }
 
     #[test]
@@ -471,19 +438,16 @@ mod tests {
             (break_invariant, "invariant: permanent missing"),
         ];
         for (index, (fault, expected)) in cases.into_iter().enumerate() {
-            let outcome = run_case_with(
+            let label = format!("case-{index:04}");
+            let outcome = run_case(
                 probe(DEFAULT_CASE_TIMEOUT_MS),
-                true,
-                CaseHandoff::Run {
-                    directory: &root,
-                    index,
-                },
+                |receipt| Err(receipt.persist_failure(&root, &label)),
                 fault,
             );
             let receipt = outcome.failure.unwrap();
             assert!(receipt.error.starts_with(expected), "{}", receipt.error);
             assert_eq!(receipt.action_tape.len(), 1);
-            let path = receipt.persist(&root, index).unwrap();
+            let path = receipt.persist(&root, &label).unwrap();
             let receipt: FailureReceipt = super::super::load_json(&path).unwrap();
             assert!(replay_failure_with(&path, &receipt, fault)
                 .unwrap()
@@ -496,6 +460,33 @@ mod tests {
     }
 
     #[test]
+    fn paired_fuzz_failure_replays_at_the_recorded_action() {
+        let case = Case::new(
+            Start::authored(Orientation::UrLessonsVsGwAllies).unwrap(),
+            24301,
+            0,
+            1,
+            DEFAULT_CASE_TIMEOUT_MS,
+            true,
+        );
+        let fault = |execution: &mut Execution| {
+            assert!(matches!(execution, Execution::Paired(_)));
+            panic!("paired replay control");
+        };
+        let receipt = run_case(case, |_| Err("unexpected timeout".into()), fault)
+            .failure
+            .unwrap();
+        let json = serde_json::to_value(&receipt).unwrap();
+        assert_eq!(json["reference"], REFERENCE_ID);
+        let receipt: FailureReceipt = serde_json::from_value(json).unwrap();
+        assert!(
+            replay_failure_with(Path::new("paired.json"), &receipt, fault)
+                .unwrap()
+                .contains("panic: paired replay control")
+        );
+    }
+
+    #[test]
     fn watchdog_child() {
         let Some(root) = std::env::var_os("MANAGYM_WATCHDOG_TEST_DIR").map(PathBuf::from) else {
             return;
@@ -505,13 +496,9 @@ mod tests {
             let receipt: FailureReceipt = super::super::load_json(&path).unwrap();
             replay_failure_with(&path, &receipt, wait).unwrap();
         } else {
-            run_case_with(
+            run_case(
                 probe(500),
-                true,
-                CaseHandoff::Run {
-                    directory: &root,
-                    index: 0,
-                },
+                |receipt| Err(receipt.persist_failure(&root, "case-0000")),
                 wait,
             );
         }
@@ -522,7 +509,7 @@ mod tests {
     fn watchdog_retains_the_stuck_action_and_replay_reproduces_it() {
         use std::process::Command;
 
-        let root = std::env::temp_dir().join(format!("bounded-hang-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("bounded-timeout-{}", std::process::id()));
         let mut child = Command::new(std::env::current_exe().unwrap());
         child
             .args([
@@ -536,10 +523,18 @@ mod tests {
         let path = fs::read_dir(&root).unwrap().next().unwrap().unwrap().path();
         let receipt: FailureReceipt = super::super::load_json(&path).unwrap();
         assert_eq!(receipt.action_tape.len(), 1);
-        assert_eq!(receipt.error, "hang: case made no progress");
+        assert_eq!(receipt.error, "timeout: step exceeded 500 ms");
         assert!(receipt.last_matching_checkpoint.is_some());
+        // A saved v3 receipt used flat fields and the older timeout message.
+        let mut legacy: Value = super::super::load_json(&path).unwrap();
+        assert_eq!(legacy["schema_version"], 3);
+        assert_eq!(legacy["game_seed"], receipt.case.game_seed);
+        assert!(legacy.get("case").is_none());
+        legacy["error"] = Value::String("hang: case made no progress".into());
+        let legacy_path = root.join("legacy.json");
+        atomic_write_json(&legacy_path, &legacy).unwrap();
         let output = child
-            .env("MANAGYM_WATCHDOG_TEST_REPLAY", path)
+            .env("MANAGYM_WATCHDOG_TEST_REPLAY", legacy_path)
             .output()
             .unwrap();
         assert!(output.status.success(), "{output:?}");

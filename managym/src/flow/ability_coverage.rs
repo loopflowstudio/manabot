@@ -56,7 +56,7 @@ impl AbilityCounts {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct AbilityCoverageSink {
     pub counts: BTreeMap<AbilityKey, AbilityCounts>,
-    abilities: BTreeMap<PublicId, AbilityKey>,
+    pub abilities: BTreeMap<PublicId, AbilityKey>,
     spells: BTreeMap<ObjectId, AbilityKey>,
     pub mana_bonus: Option<AbilityKey>,
     pub mana_activations: BTreeMap<(PermanentId, usize), AbilityKey>,
@@ -183,46 +183,13 @@ impl Game {
                 )),
                 None => None,
             },
-            StackObject::ActivatedAbility(ability) => match ability.acquired {
-                Some(grant) => ability
-                    .granted_by
-                    .and_then(|grant| {
-                        let face = self.coverage_face(grant.grantor)?;
-                        let printed = default_content_pack().definition(face)?;
-                        let (index, _) = printed
-                            .statics
-                            .iter()
-                            .enumerate()
-                            .filter(|(_, ability)| {
-                                matches!(ability, crate::state::card::StaticAbility::AttachedHas(_))
-                            })
-                            .nth(grant.index)?;
-                        Some(AbilityKey(face, AbilityKind::Static, index))
-                    })
-                    .or_else(|| self.coverage_grant(grant)),
-                None => {
-                    let face = self
-                        .coverage_face(ability.source_object)
-                        .unwrap_or(ability.source_definition_id);
-                    let printed = default_content_pack().definition(face);
-                    printed.and_then(|printed| {
-                        let index = ability.ability_index;
-                        let matches = |index| {
-                            printed.activated_abilities.get(index).is_some_and(
-                                |entry: &crate::state::card::ActivatedAbilityDefinition| {
-                                    entry.effects == ability.effects
-                                },
-                            )
-                        };
-                        let printed_index = if matches(index) {
-                            Some(index)
-                        } else {
-                            (0..printed.activated_abilities.len()).find(|&index| matches(index))
-                        }?;
-                        Some(AbilityKey(face, AbilityKind::Activated, printed_index))
-                    })
-                }
-            },
+            StackObject::ActivatedAbility(ability) => self
+                .ability_coverage
+                .as_ref()
+                .unwrap()
+                .abilities
+                .get(&ability.id)
+                .copied(),
         };
         if let Some(key) = key {
             let sink = self.ability_coverage.as_mut().unwrap();
@@ -244,6 +211,49 @@ mod tests {
         stack_object::TriggeredAbilityOnStack,
         zone::ZoneType,
     };
+
+    #[test]
+    fn copied_attached_activation_keeps_the_grantors_printed_slot() {
+        use crate::state::game_object::{AttachmentTarget, Target};
+
+        let player = PlayerId(0);
+        let deck = [
+            ("Gray Ogre".into(), 4),
+            ("Splinter Twin".into(), 4),
+            ("Forest".into(), 32),
+        ]
+        .into();
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("one", deck),
+                PlayerConfig::new("two", [("Forest".into(), 40)].into()),
+            ],
+            24301,
+            true,
+        );
+        let ogre = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let aura = game
+            .scenario_force_battlefield(player, "Splinter Twin", true)
+            .unwrap();
+        let source = game.permanent_object(ogre).unwrap();
+        let grantor = game.permanent_object(aura).unwrap();
+        game.state.permanents[aura].as_mut().unwrap().attached_to =
+            Some(AttachmentTarget::Permanent(source));
+        game.ability_coverage = Some(Box::default());
+        let ability = game.characteristics(ogre).activated_abilities[0].clone();
+        let stacked = game
+            .prepare_activated_ability(player, ogre, 0, ability, 0, false)
+            .unwrap();
+        let original = Target::StackAbility(stacked.id);
+        game.push_to_stack(StackObject::ActivatedAbility(stacked));
+        game.copy_stack_object(original, player).unwrap();
+        let key = AbilityKey(game.state[grantor].definition_id, AbilityKind::Static, 0);
+        let counts = &game.ability_coverage.as_ref().unwrap().counts;
+        assert_eq!(counts.len(), 1);
+        assert_eq!(counts[&key].stacked, 2);
+    }
 
     #[test]
     fn an_intervening_if_can_stack_without_resolving() {

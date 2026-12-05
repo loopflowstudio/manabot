@@ -37,7 +37,7 @@ mod coverage;
 mod invariants;
 
 use bounded::replay_failure_receipt;
-pub use bounded::{fuzz, FailureReceipt, Start, DEFAULT_CASE_TIMEOUT_MS};
+pub use bounded::{fuzz, Case, FailureReceipt, Start, DEFAULT_CASE_TIMEOUT_MS};
 pub use coverage::{coverage, CoverageScope, CoverageSummary};
 
 pub const CONTRACT_ID: &str = "manabot.semantic-kernel-conformance.v1";

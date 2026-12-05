@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use super::{
     atomic_write_json,
-    bounded::{remove_receipt, run_case, CaseHandoff},
+    bounded::{run_case, Case},
     FailureReceipt, Start,
 };
 use crate::{
@@ -18,7 +18,7 @@ use crate::{
         state_edit::{CardDestination, GameStateEdit},
     },
     state::{
-        card::{CardDefId, InsetSpell, StaticAbility},
+        card::{AbilityRating, CardDefId, InsetSpell},
         player::PlayerConfig,
     },
 };
@@ -42,6 +42,7 @@ struct Definition {
     key: &'static str,
     face: Face,
     name: &'static str,
+    front: CardDefId,
 }
 
 fn inventory(scope: CoverageScope<'_>) -> Result<Vec<Definition>, String> {
@@ -63,7 +64,8 @@ fn inventory(scope: CoverageScope<'_>) -> Result<Vec<Definition>, String> {
         if row.fixture {
             continue;
         }
-        let printing = pack.definition(pack.card_of_face(id)).unwrap();
+        let front = pack.card_of_face(id);
+        let printing = pack.definition(front).unwrap();
         let key = printing.key;
         let selection = match scope {
             CoverageScope::Cards(_) => key,
@@ -81,6 +83,7 @@ fn inventory(scope: CoverageScope<'_>) -> Result<Vec<Definition>, String> {
                     key
                 },
                 face,
+                front,
                 name: row.definition.registry_name(),
             });
         }
@@ -192,32 +195,19 @@ fn card_row<'a>(
 ) -> CardRow<'a> {
     let card = default_content_pack().definition(definition.id).unwrap();
     let mut abilities = Vec::new();
-    let mut add = |kind, slots| {
+    let mut add = |kind, slots, rating: &dyn Fn(usize) -> AbilityRating| {
         for printed_index in 0..slots {
             let count = counts
                 .get(&AbilityKey(definition.id, kind, printed_index))
                 .copied()
                 .unwrap_or_default();
-            let status = match kind {
-                AbilityKind::Keyword => Status::Listed,
-                AbilityKind::Static
-                    if matches!(
-                        card.statics[printed_index],
-                        StaticAbility::EntersTapped { .. } | StaticAbility::Protection(_)
-                    ) =>
-                {
-                    if count.applied > 0 {
-                        Status::Applied
-                    } else {
-                        Status::NeverApplied
-                    }
-                }
-                AbilityKind::Static if count.stacked == 0 => Status::Listed,
-                AbilityKind::Replacement if count.applied > 0 => Status::Applied,
-                AbilityKind::Replacement => Status::NeverApplied,
-                _ if count.resolved > 0 => Status::Resolved,
-                _ if count.stacked > 0 => Status::StackedNeverResolved,
-                _ => Status::NeverReached,
+            let status = match rating(printed_index) {
+                AbilityRating::Listed => Status::Listed,
+                AbilityRating::Application if count.applied > 0 => Status::Applied,
+                AbilityRating::Application => Status::NeverApplied,
+                AbilityRating::Resolution if count.resolved > 0 => Status::Resolved,
+                AbilityRating::Resolution if count.stacked > 0 => Status::StackedNeverResolved,
+                AbilityRating::Resolution => Status::NeverReached,
             };
             abilities.push(AbilityRow {
                 kind,
@@ -227,25 +217,39 @@ fn card_row<'a>(
             });
         }
     };
+    let resolution = |_| AbilityRating::Resolution;
     if !card.spell_effects.is_empty() || card.types.is_instant_or_sorcery() {
-        add(AbilityKind::Spell, 1);
+        add(AbilityKind::Spell, 1, &resolution);
     }
     match &card.inset {
-        Some(InsetSpell::Adventure(_)) => add(AbilityKind::Adventure, 1),
-        Some(InsetSpell::Omen(_)) => add(AbilityKind::Omen, 1),
-        Some(InsetSpell::Prepared(_)) => add(AbilityKind::Prepared, 1),
+        Some(InsetSpell::Adventure(_)) => add(AbilityKind::Adventure, 1, &resolution),
+        Some(InsetSpell::Omen(_)) => add(AbilityKind::Omen, 1, &resolution),
+        Some(InsetSpell::Prepared(_)) => add(AbilityKind::Prepared, 1, &resolution),
         _ => {}
     }
-    add(AbilityKind::Activated, card.activated_abilities.len());
-    add(AbilityKind::Triggered, card.abilities.len());
-    add(AbilityKind::Mana, card.mana_abilities.len());
+    add(
+        AbilityKind::Activated,
+        card.activated_abilities.len(),
+        &resolution,
+    );
+    add(AbilityKind::Triggered, card.abilities.len(), &resolution);
+    add(AbilityKind::Mana, card.mana_abilities.len(), &resolution);
     add(
         AbilityKind::TriggeredMana,
         card.triggered_mana_abilities.len(),
+        &resolution,
     );
-    add(AbilityKind::Replacement, card.replacement_effects.len());
-    add(AbilityKind::Static, card.statics.len());
-    add(AbilityKind::Keyword, card.keywords.iter().count());
+    add(
+        AbilityKind::Replacement,
+        card.replacement_effects.len(),
+        &|_| AbilityRating::Application,
+    );
+    add(AbilityKind::Static, card.statics.len(), &|index| {
+        card.statics[index].coverage_rating()
+    });
+    add(AbilityKind::Keyword, card.keywords.iter().count(), &|_| {
+        AbilityRating::Listed
+    });
     CardRow {
         definition: definition.key,
         face: definition.face,
@@ -296,6 +300,9 @@ struct Report<'a> {
     cases: usize,
     commands: usize,
     elapsed_ms: u128,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stopped_at: Option<&'a str>,
+    totals: BTreeMap<AbilityKind, BTreeMap<Status, usize>>,
     cards: Vec<CardRow<'a>>,
     never_reached: Vec<(AbilityKind, Misses<'a>)>,
     stacked_never_resolved: Vec<(AbilityKind, Misses<'a>)>,
@@ -316,6 +323,132 @@ pub struct CoverageSummary {
     pub failures: usize,
 }
 
+struct Sweep<'a> {
+    definitions: Vec<Definition>,
+    seed: u64,
+    max_commands: usize,
+    case_timeout_ms: u64,
+    report_path: &'a Path,
+    failure_directory: &'a Path,
+    began: Instant,
+    counts: BTreeMap<AbilityKey, AbilityCounts>,
+    failures: BTreeMap<String, (usize, PathBuf)>,
+    completed: BTreeSet<CardDefId>,
+    commands: usize,
+}
+
+impl Sweep<'_> {
+    fn retain_failure(&mut self, receipt: FailureReceipt, label: &str) -> Result<(), String> {
+        let length = receipt.action_tape.len();
+        if self
+            .failures
+            .get(&receipt.error)
+            .is_none_or(|(previous, _)| length < *previous)
+        {
+            let path = receipt.persist(self.failure_directory, label)?;
+            if let Some((_, previous)) = self.failures.insert(receipt.error, (length, path)) {
+                std::fs::remove_file(&previous)
+                    .map_err(|error| format!("{}: {error}", previous.display()))?;
+            }
+        }
+        Ok(())
+    }
+
+    fn write_report(
+        &self,
+        stopped: Option<(&str, &FailureReceipt)>,
+    ) -> Result<CoverageSummary, String> {
+        let cards = self
+            .definitions
+            .iter()
+            .filter(|definition| {
+                stopped.is_none()
+                    || self.completed.contains(&definition.front)
+                    || (definition.face == Face::Meld
+                        && self
+                            .counts
+                            .range(
+                                AbilityKey(definition.id, AbilityKind::Spell, 0)
+                                    ..=AbilityKey(definition.id, AbilityKind::Keyword, usize::MAX),
+                            )
+                            .next()
+                            .is_some())
+            })
+            .map(|definition| card_row(definition, &self.counts))
+            .collect::<Vec<_>>();
+        let mut totals: BTreeMap<_, BTreeMap<_, usize>> = BTreeMap::new();
+        for ability in cards.iter().flat_map(|card| &card.abilities) {
+            *totals
+                .entry(ability.kind)
+                .or_default()
+                .entry(ability.status)
+                .or_default() += 1;
+        }
+        let status = |key| totals.values().filter_map(|row| row.get(&key)).sum();
+        let mut summary = CoverageSummary {
+            cases: self.completed.len(),
+            commands: self.commands,
+            definitions: cards.len(),
+            abilities: totals.values().flat_map(|row| row.values()).sum(),
+            resolved: status(Status::Resolved),
+            stacked_never_resolved: status(Status::StackedNeverResolved),
+            never_reached: status(Status::NeverReached),
+            applied: status(Status::Applied),
+            never_applied: status(Status::NeverApplied),
+            failures: self.failures.len(),
+        };
+        let mut failures = self
+            .failures
+            .iter()
+            .map(|(error, (_, receipt))| Failure { error, receipt })
+            .collect::<Vec<_>>();
+        let timeout_receipt = stopped
+            .map(|(key, receipt)| receipt.persist(self.failure_directory, key))
+            .transpose();
+        if let (Some((_, receipt)), Ok(Some(path))) = (stopped, &timeout_receipt) {
+            failures.push(Failure {
+                error: &receipt.error,
+                receipt: path,
+            });
+            summary.failures += 1;
+        }
+        let report = Report {
+            schema_version: 1,
+            content_digest: default_content_pack().content_digest(),
+            seed: self.seed,
+            max_commands: self.max_commands,
+            case_timeout_ms: self.case_timeout_ms,
+            cases: summary.cases,
+            commands: summary.commands,
+            elapsed_ms: self.began.elapsed().as_millis(),
+            stopped_at: stopped.map(|(key, _)| key),
+            totals,
+            never_reached: rank_misses(&cards, Status::NeverReached),
+            stacked_never_resolved: rank_misses(&cards, Status::StackedNeverResolved),
+            cards,
+            failures,
+        };
+        atomic_write_json(self.report_path, &report)?;
+        if let Some((_, receipt)) = stopped {
+            let path = timeout_receipt?.expect("a timeout writes a receipt");
+            return Err(format!(
+                "{}; replay {}; partial report {}",
+                receipt.error,
+                path.display(),
+                self.report_path.display()
+            ));
+        }
+        Ok(summary)
+    }
+}
+
+fn card_seed_key(key: &str) -> u64 {
+    // FNV-1a with fixed constants so scope, process and platform cannot change a case.
+    key.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
 pub fn coverage(
     scope: CoverageScope<'_>,
     seed: u64,
@@ -324,100 +457,165 @@ pub fn coverage(
     report_path: &Path,
     failure_directory: &Path,
 ) -> Result<CoverageSummary, String> {
+    coverage_with(
+        scope,
+        seed,
+        max_commands,
+        case_timeout_ms,
+        report_path,
+        failure_directory,
+        || {},
+    )
+}
+
+fn coverage_with(
+    scope: CoverageScope<'_>,
+    seed: u64,
+    max_commands: usize,
+    case_timeout_ms: u64,
+    report_path: &Path,
+    failure_directory: &Path,
+    mut after_step: impl FnMut(),
+) -> Result<CoverageSummary, String> {
     if !(1..=2_000).contains(&max_commands) || case_timeout_ms == 0 {
         return Err(
             "coverage requires max_commands in 1..=2000 and a positive case timeout".into(),
         );
     }
-    let definitions = inventory(scope)?;
-    let began = Instant::now();
-    let mut counts: BTreeMap<_, AbilityCounts> = BTreeMap::new();
-    let mut failures: BTreeMap<String, (usize, PathBuf)> = BTreeMap::new();
-    let mut cases = 0;
-    let mut commands = 0;
-    for definition in &definitions {
-        if !matches!(definition.face, Face::Front) {
+    let mut sweep = Sweep {
+        definitions: inventory(scope)?,
+        seed,
+        max_commands,
+        case_timeout_ms,
+        report_path,
+        failure_directory,
+        began: Instant::now(),
+        counts: BTreeMap::new(),
+        failures: BTreeMap::new(),
+        completed: BTreeSet::new(),
+        commands: 0,
+    };
+    let pack = default_content_pack();
+    for index in 0..sweep.definitions.len() {
+        let definition = &sweep.definitions[index];
+        if definition.face != Face::Front {
             continue;
         }
-        let index = cases;
-        cases += 1;
-        let receipt = FailureReceipt::new(
+        let (id, key) = (definition.id, definition.key);
+        let case = Case::new(
             start_for(definition.name),
             seed,
-            index,
+            card_seed_key(key),
             max_commands,
             case_timeout_ms,
             false,
         );
         let outcome = run_case(
-            receipt,
-            true,
-            CaseHandoff::Run {
-                directory: failure_directory,
-                index,
+            case,
+            |receipt| {
+                sweep
+                    .write_report(Some((key, receipt)))
+                    .map(|_| String::new())
             },
+            |_| after_step(),
         );
-        commands += outcome.commands;
-        for (key, count) in outcome.counts {
-            counts.entry(key).or_default().accumulate(count);
-        }
-        if let Some(receipt) = outcome.failure {
-            let length = receipt.action_tape.len();
-            if failures
-                .get(&receipt.error)
-                .is_none_or(|(previous, _)| length < *previous)
+        sweep.completed.insert(id);
+        sweep.commands += outcome.commands;
+        for (ability, count) in outcome.counts {
+            // A fixture card can act in other cards' games. Its own row must
+            // read the same in every scope. Meld results have no game of their own.
+            if pack.card_of_face(ability.0) == id
+                || pack
+                    .row(ability.0)
+                    .is_some_and(|row| row.kind == DefinitionKind::MeldResult)
             {
-                let path = receipt.persist(failure_directory, index)?;
-                if let Some((_, previous)) = failures.insert(receipt.error, (length, path)) {
-                    remove_receipt(&previous)?;
-                }
+                sweep.counts.entry(ability).or_default().accumulate(count);
             }
         }
+        if let Some(receipt) = outcome.failure {
+            sweep.retain_failure(receipt, key)?;
+        }
     }
-    let cards = definitions
-        .iter()
-        .map(|definition| card_row(definition, &counts))
-        .collect::<Vec<_>>();
-    let mut totals: BTreeMap<Status, usize> = BTreeMap::new();
-    for ability in cards.iter().flat_map(|card| &card.abilities) {
-        *totals.entry(ability.status).or_default() += 1;
-    }
-    let status = |key| totals.get(&key).copied().unwrap_or_default();
-    let report = Report {
-        schema_version: 1,
-        content_digest: default_content_pack().content_digest(),
-        seed,
-        max_commands,
-        case_timeout_ms,
-        cases,
-        commands,
-        elapsed_ms: began.elapsed().as_millis(),
-        never_reached: rank_misses(&cards, Status::NeverReached),
-        stacked_never_resolved: rank_misses(&cards, Status::StackedNeverResolved),
-        cards,
-        failures: failures
-            .iter()
-            .map(|(error, (_, receipt))| Failure { error, receipt })
-            .collect(),
-    };
-    atomic_write_json(report_path, &report)?;
-    Ok(CoverageSummary {
-        cases,
-        commands,
-        definitions: report.cards.len(),
-        abilities: totals.values().sum(),
-        resolved: status(Status::Resolved),
-        stacked_never_resolved: status(Status::StackedNeverResolved),
-        never_reached: status(Status::NeverReached),
-        applied: status(Status::Applied),
-        never_applied: status(Status::NeverApplied),
-        failures: report.failures.len(),
-    })
+    sweep.write_report(None)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unused_granting_static_is_never_reached() {
+        let inventory = inventory(CoverageScope::Cards("roe.splinter_twin")).unwrap();
+        let row = card_row(&inventory[0], &BTreeMap::new());
+        assert!(row.abilities.iter().any(|ability| {
+            ability.kind == AbilityKind::Static && ability.status == Status::NeverReached
+        }));
+    }
+
+    #[test]
+    fn coverage_watchdog_child() {
+        let Some(root) = std::env::var_os("MANAGYM_COVERAGE_WATCHDOG_DIR").map(PathBuf::from)
+        else {
+            return;
+        };
+        let mut steps = 0;
+        coverage_with(
+            CoverageScope::Cards("jou.banishing_light,jou.dictate_of_kruphix"),
+            24301,
+            1,
+            1_000,
+            &root.join("coverage.json"),
+            &root.join("failures"),
+            || {
+                steps += 1;
+                if steps == 2 {
+                    std::thread::park_timeout(std::time::Duration::from_secs(4));
+                }
+            },
+        )
+        .unwrap();
+        panic!("watchdog did not terminate coverage");
+    }
+
+    #[test]
+    fn coverage_watchdog_writes_completed_cases_and_the_stopped_card() {
+        use serde_json::Value;
+        use std::{fs, process::Command};
+
+        let root = std::env::temp_dir().join(format!("coverage-timeout-{}", std::process::id()));
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "conformance::coverage::tests::coverage_watchdog_child",
+                "--nocapture",
+            ])
+            .env("MANAGYM_COVERAGE_WATCHDOG_DIR", &root)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(String::from_utf8_lossy(&output.stderr).contains("timeout: step exceeded 1000 ms"));
+        let report: Value = super::super::load_json(&root.join("coverage.json")).unwrap();
+        assert_eq!(report["cases"], 1);
+        assert_eq!(report["commands"], 1);
+        assert_eq!(report["cards"][0]["definition"], "jou.banishing_light");
+        assert_eq!(report["cards"].as_array().unwrap().len(), 1);
+        assert_eq!(report["stopped_at"], "jou.dictate_of_kruphix");
+        let path = Path::new(report["failures"][0]["receipt"].as_str().unwrap());
+        assert!(path
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .starts_with("jou.dictate_of_kruphix-game-"));
+        let receipt: FailureReceipt = super::super::load_json(path).unwrap();
+        assert_eq!(receipt.action_tape.len(), 1);
+        assert_eq!(
+            receipt.error,
+            report["failures"][0]["error"].as_str().unwrap()
+        );
+        assert!(receipt.last_matching_checkpoint.is_some());
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn full_catalog_inventory_distinguishes_keyless_meld_results() {

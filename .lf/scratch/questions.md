@@ -1485,3 +1485,16 @@ as the recorded run.
 Print the resolution rate as resolved rows over rated rows in the CI log.
 The denominator includes stacked-only and unreached rows. Applied replacements
 and listed statics and keywords have their own counts.
+
+## MTG-605 Pass 5 implementation choices
+
+- Counts for a front or back face come from that card's own seeded case. The
+  same catalog cards serve as start fixtures in other cases, so changing the
+  seeds alone would leave those report rows scope-dependent. Keyless meld
+  results can still accumulate counts from any case.
+- A timeout report's rows and totals cover cases that returned, plus any
+  observed meld results. The unfinished case names its card in `stopped_at`
+  and keeps its pending action in its receipt.
+- Keep `PendingManaBonus.printed_index`. A pending trigger's remaining output
+  can be shared by printed and delayed triggers. Matching on only that output
+  would assign some delayed effects to a printed program.

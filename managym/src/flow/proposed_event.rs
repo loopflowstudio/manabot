@@ -616,8 +616,13 @@ impl ReplacementCandidate {
     fn printed_static(
         source: ObjectId,
         definition_index: usize,
+        ability: &StaticAbility,
         effect: ReplacementEffect,
     ) -> Self {
+        debug_assert_eq!(
+            ability.coverage_rating(),
+            crate::state::card::AbilityRating::Application
+        );
         let mut candidate = Self::printed(source, definition_index, effect);
         candidate.identity.static_ability = true;
         candidate
@@ -2868,6 +2873,7 @@ impl Game {
                 out.push(ReplacementCandidate::printed_static(
                     object,
                     index,
+                    ability,
                     ReplacementEffect::ModifyDamage {
                         source: DamageSource::any(Actor::AnyPlayer),
                         recipient: DamageRecipient::any(Actor::AnyPlayer),
@@ -3044,6 +3050,7 @@ impl Game {
                 entries.push(ReplacementCandidate::printed_static(
                     source.object,
                     source.index,
+                    ability,
                     ReplacementEffect::EntersTapped,
                 ));
             }
@@ -3138,20 +3145,32 @@ impl Game {
         use super::ability_coverage::{AbilityKey, AbilityKind};
         let identity = candidate.identity;
         if self.ability_coverage.is_some() && identity.effect.is_none() {
-            let face = identity
-                .copy_definition
-                .or_else(|| self.coverage_face(identity.source));
-            if let Some(face) = face {
-                let kind = if identity.static_ability {
-                    AbilityKind::Static
-                } else {
-                    AbilityKind::Replacement
-                };
+            let attribution = if identity.static_ability {
+                self.coverage_static_source(identity.source, identity.definition_index)
+                    .and_then(|(source, slot)| {
+                        let face = self.coverage_face(source)?;
+                        let printed = crate::cards::content_pack::default_content_pack()
+                            .definition(face)?
+                            .statics
+                            .get(slot)?;
+                        (printed.coverage_rating()
+                            == crate::state::card::AbilityRating::Application)
+                            .then_some(AbilityKey(face, AbilityKind::Static, slot))
+                    })
+            } else {
+                identity
+                    .copy_definition
+                    .or_else(|| self.coverage_face(identity.source))
+                    .map(|face| {
+                        AbilityKey(face, AbilityKind::Replacement, identity.definition_index)
+                    })
+            };
+            if let Some(key) = attribution {
                 self.ability_coverage
                     .as_mut()
                     .unwrap()
                     .counts
-                    .entry(AbilityKey(face, kind, identity.definition_index))
+                    .entry(key)
                     .or_default()
                     .applied += 1;
             }
@@ -3947,6 +3966,48 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    #[test]
+    fn coverage_attributes_granted_protection_to_akromas_memorial() {
+        use crate::flow::ability_coverage::{AbilityKey, AbilityKind};
+
+        let deck = BTreeMap::from([
+            ("Gray Ogre".into(), 4),
+            ("Akroma's Memorial".into(), 4),
+            ("Forest".into(), 32),
+        ]);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("p0", deck.clone()),
+                PlayerConfig::new("p1", deck),
+            ],
+            614_902,
+            true,
+        );
+        let memorial = game
+            .scenario_force_battlefield(PlayerId(0), "Akroma's Memorial", true)
+            .unwrap();
+        let target = game
+            .scenario_force_battlefield(PlayerId(0), "Gray Ogre", true)
+            .unwrap();
+        let source = game
+            .scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+            .unwrap();
+        let target = game.permanent_object(target).unwrap();
+        let source = game.permanent_object(source).unwrap();
+        let grantor = game.permanent_object(memorial).unwrap();
+        game.ability_coverage = Some(Box::default());
+        assert!(!game.apply_immediate_event(ProposedEvent::Damage {
+            source: Some(source),
+            target: ProposedDamageTarget::Object(target),
+            combat: false,
+            amount: 1,
+        }));
+        let key = AbilityKey(game.state[grantor].definition_id, AbilityKind::Static, 1);
+        let counts = &game.ability_coverage.as_ref().unwrap().counts;
+        assert_eq!(counts.len(), 1);
+        assert_eq!(counts[&key].applied, 1);
     }
 
     #[test]

@@ -3201,6 +3201,15 @@ impl Game {
             "attached ability grant must carry an Acquired grant key"
         );
         let id = self.state.id_gen_mut().next_id();
+        if self.ability_coverage.is_some() {
+            if let Some(key) = self.coverage_activation(source_object, ability_index, &ability) {
+                self.ability_coverage
+                    .as_mut()
+                    .unwrap()
+                    .abilities
+                    .insert(id, key);
+            }
+        }
         Ok(ActivatedAbilityOnStack {
             target_req_indices: Vec::new(),
             target_divisions: Vec::new(),
@@ -3254,6 +3263,15 @@ impl Game {
             .ok_or_else(|| AgentError("missing activation source identity".into()))?;
         let source_definition_id = self.state[self.state.object_of(card)].definition_id;
         let id = self.state.id_gen_mut().next_id();
+        if self.ability_coverage.is_some() {
+            if let Some(key) = self.coverage_activation(source_object, ability_index, &ability) {
+                self.ability_coverage
+                    .as_mut()
+                    .unwrap()
+                    .abilities
+                    .insert(id, key);
+            }
+        }
         Ok(ActivatedAbilityOnStack {
             target_req_indices: Vec::new(),
             target_divisions: Vec::new(),

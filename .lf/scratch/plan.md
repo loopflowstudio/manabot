@@ -5,7 +5,7 @@ Task sentence: "reports, per card in the catalog, which abilities ever resolve
 each with a replayable seed." File non-trivial bugs the full-catalog sweep
 surfaces as Tasks in `engine`; fix cheap localized ones here.
 
-The first catalog sweep is recorded in [the baseline](coverage-baseline.md).
+The catalog sweeps and verification are recorded in [the baseline](coverage-baseline.md).
 The concept review (`.lf/scratch/concept-review.page.html`) found the first
 plan built about twice what the Task asks: a second fuzzer and receipt, a
 seven-way outcome taxonomy, a minimizer, two hang detectors, two position
@@ -30,14 +30,17 @@ writes a deterministic JSON report (`elapsed_ms` aside):
   a status: `resolved` (resolved > 0), `stacked_never_resolved`
   (stacked > 0), `never_reached`. Replacement and prevention effects read
   `applied` or `never_applied`. Ordinary statics and keywords are listed.
+  Each card and its back face use that card’s key-seeded case, regardless of
+  scope. The report includes totals by kind and status.
 - A ranking of `never_reached` and `stacked_never_resolved` by ability kind,
   with sample cards, so generator work and engine suspects are separated.
-- Every distinct failure (panic, hang, invariant break, `AgentError`), one
+- Every distinct failure (panic, timeout, invariant break, `AgentError`), one
   receipt per distinct error string (shortest tape kept), replayable with
   `semantic_conformance replay <receipt.json>`.
 
 Unknown set or card fails before any game. Exits non-zero if any failure was
-recorded, after writing the report and receipts.
+recorded, after writing the report and receipts. On timeout, coverage saves
+a partial report with the completed cases and the card key in `stopped_at`.
 
 ## Shared mechanisms
 
@@ -69,9 +72,9 @@ recorded, after writing the report and receipts.
   destinations; nothing else gets a private placement vocabulary. Receipts say
   whether their start had edits, so triage can tell reachable positions from
   injected ones.
-- **Hangs**: write the chosen action before each step; a watchdog that sees no
-  progress for `--case-timeout-ms` (default 5000) writes the receipt and exits
-  the process non-zero. No `Game::tick()` iteration cap.
+- **Timeouts**: keep each chosen action before stepping. A watchdog at
+  `--case-timeout-ms` (default 30000) writes the receipt and exits non-zero.
+  Coverage also writes its partial report. No `Game::tick()` iteration cap.
 - **Invariants** (`conformance/invariants.rs`): only checks the engine lacks —
   zone/stack bijections and `Observation::for_player` for both seats. A check
   that proves generally useful moves into the engine as a `debug_assert!`.
@@ -191,11 +194,6 @@ Each takes the concept review's recommendation; alternative in brackets.
 - `managym/README.md` (`### Ability coverage fuzzing`)
 - `conformance/README.md`
 - `docs/development.md` (CI table and conformance paragraph)
-
-Open question from drafting docs: should single-card selection stay
-`--cards <csv>` with catalog keys (`tla.water_tribe_rallier,lea.lightning_bolt`),
-or switch to a repeatable `--card <name>` flag so callers can pass printed card
-names that contain commas (e.g. `Minsc, Beloved Ranger`)?
 
 ## Exclusions
 
