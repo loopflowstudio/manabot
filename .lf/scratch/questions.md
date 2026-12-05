@@ -253,3 +253,9 @@ Use the synced pass start (`d1535f1436`) to isolate slice 16 and the
 branch base (`7779223640`) to measure the full FIN change on curated play
 and search. Run the release fixtures one at a time on the M4 Max. Prior
 measurements put expected peak RSS below 64 MiB per benchmark.
+
+### MTG-711 compress
+
+Use the latest MTG-711 compress commit (`c7007c9600`) as the review boundary.
+Keep the slice 16 search order and bounds. MTG-783 owns further performance
+work. Use a dev extension for the required Python handoff checks.
