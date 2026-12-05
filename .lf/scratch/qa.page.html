@@ -1,56 +1,71 @@
-<h1>MTG-683 QA: resolving abilities stay on the stack</h1>
-<p>QA ran a debug build of <code>2794fb3d0c</code> (the wheel unzipped under <code>.runs/qa683/site</code>, leaving the checkout's extension alone). It played real games through the <code>managym</code> API, encoded every decision as v11 policy input, then played, reloaded and replayed games in the Academy browser table. No code changed. The QA notes for Academy and the engine gained the steps this run had to work out.</p>
+<h1>MTG-731 QA: one trajectory boundary record for learner credit</h1>
 
-<h2>1. Real games through Python (debug build)</h2>
-<p>Eight seeded games: 8 Mazemind Tome, 8 Veteran Motorist and 24 basics against Gray Ogres. Seat 0 prefers Tome activations, casts and land drops by offer label. At every non-priority decision with an ability on the stack, the driver compared both viewers, the snapshot metadata and an exact restore, then made the same choice in the live game and the restored copy.</p>
-<pre>274 suspended ability choices   (237 Scry, 37 PayOrNot)
-stack at the choice: 1 ability ×227, 2 ×31, 3 ×11, 4 ×4, 5 ×1
-  TriggeredAbility alone ×114 (Veteran Motorist — When this enters the battlefield: Scry 2)
-  ActivatedAbility alone ×113 (Scry 1)
-actor stack == opponent stack           True
-snapshot().metadata().stack_len == rows True  (all 274)
-exact restore digest == live, before and after the same choice   True (all 274)
-choices that ended a resolution: 166; resolving ability gone at the next priority in every one</pre>
-<p>Seven of those 166 removed nothing. They are <code>PayOrNot</code> payments for a <em>new</em> Tome activation, not a resolution. Two of them put a second "4 or more page counters" trigger beside a waiting one. The sources differed (permanents 93 and 96, then 111 and 114), so CR 603.8 holds:</p>
-<pre>seed 2 step 76 PayOrNot  [trigger 113 (src 93), Scry 112 (src 93)]
-  -&gt; [trigger 115 (src 96), Draw 114 (src 96), trigger 113 (src 93), Scry 112 (src 93)]</pre>
-<p>All 2,011 decisions in those games, including the 237 scry choices with the resolving ability on the stack, encoded through <code>encode_observation_batch</code> with the debug build's token guards live. None panicked, so the new <code>"finish ability"</code> name is registered.</p>
-
-<h2>2. Academy: a triggered ability during its Scry 2</h2>
-<p>Ran the Academy API on the debug wheel and Vite from <code>academy/ui</code>. Imported <code>20 Mazemind Tome / 10 Veteran Motorist / 15 Mountain / 15 Plains</code> against <code>60 Forest</code>, picked Passive with automatic payment, and drove the table with Playwright. When Veteran Motorist entered, the Scry 2 arrange panel opened with the trigger still listed under "On the stack · 1":</p>
-<img src="qa/motorist-scry2.png" alt="Scry 2 arrange panel with Veteran Motorist's trigger on the stack" width="900">
-
-<h2>3. Academy: five stacked activations</h2>
-<p>With several Tomes, the driver activated in response repeatedly. At each Scry 1 the stack shows every waiting ability, and each choice removes exactly one:</p>
-<pre>Keep Veteran Motorist on top | STACK “Scry 1” · resolves next || “Scry 1” || “Scry 1” || “Scry 1” || “Mazemind Tome — … Exile this. If you do: You gain 4 life” || “Scry 1”
-Keep Veteran Motorist on top | STACK “Scry 1” · resolves next || “Scry 1” || “Scry 1” || “Mazemind Tome — …” || “Scry 1”
-Keep Veteran Motorist on top | STACK “Scry 1” · resolves next || “Scry 1” || “Mazemind Tome — …” || “Scry 1”
-Keep Veteran Motorist on top | STACK “Scry 1” · resolves next || “Mazemind Tome — …” || “Scry 1”
-Keep Veteran Motorist on top | STACK “Scry 1” · resolves next</pre>
-<img src="qa/tome-stack.png" alt="Six stack entries during a Scry 1 choice" width="900">
-<p>No page errors or console errors were seen in any browser run.</p>
-
-<h2>4. Academy: reload, second tab, replay</h2>
-<ul>
-<li><strong>Reload mid-scry:</strong> the same <code>/?game=</code> URL came back with “Scry 1” still on the stack and the same two offers. Picking one continued the game: more activations and scries followed.</li>
-<li><strong>Second tab:</strong> opening the game elsewhere showed the same stack. The first tab then read "This game is now open in another tab" and stopped taking clicks, which is the designed hand-off. (It first looked like a stall in my driver.)</li>
-<li><strong>Returning user:</strong> History → Replay of a saved game, stepping with Next decision, shows “Scry 1” on the stack at the recorded scry choice:</li>
-</ul>
-<img src="qa/replay-scry.png" alt="Replay at a recorded scry with the ability on the stack" width="900">
+<p>I used the change the way its users do. Recipe authors train with <code>etude train</code>
+across every collection layout. Loop authors call the guide's <code>rl</code>
+estimators directly. Probe users run <code>scripts/credit_assignment_probe.py</code>.
+Every scenario ran on CPU twice, once on this branch and once on a detached worktree of the merge base
+<code>879aee0a37</code>, which has the same engine and no Rust changes. I then compared the outputs.</p>
 
 <h2>What works now</h2>
-<p>Activated and triggered abilities that pause for a choice stay on the stack for both viewers, in snapshot metadata, through exact restore, in v11 encoding, in Academy's live table, after reload and in Replay. Each leaves at its own final step, including when several are stacked.</p>
-
-<h2>Not reached</h2>
 <ul>
-<li>CR 608.2g casts during an ability's resolution, Emperor Crocodile/Olivia state triggers and countered abilities. No natural deck reached them, so the directed Rust tests from Pass 2 remain their evidence.</li>
-<li>The Academy fixture refresh. <code>MATCH_STATE_HASH_VERSION</code> is 42 on both main and this branch. Pass 6 already re-recorded the Academy receipts.</li>
-<li>Release benches. The host load average was 150–170, and the Engine Budget adoption is scheduled for the PR's CI run.</li>
+  <li>Training is bit-identical to the merge base for complete games (scalar and WDL), packed two-seat exact quota (PPO), and snapshot self-play with horizon-8 cuts and sibling roots (WDL damped and scalar PPO). Every saved policy tensor and every logged numeric metric matches.</li>
+  <li>Rectangular one-seat exact-quota WDL, the expected case (plan decision 3), drifts only at float32 rounding. Weights move by at most 1.19e-7, metrics by at most 2e-7 absolute, and every discrete metric (games, rows, terminals, cuts) is identical.</li>
+  <li>The credit-assignment probe's <code>filter-replay</code> and <code>branch-probe</code> summaries are identical to the base on the real <code>tla_fdn_champion/w384l8@65501</code> u400 parent.</li>
+  <li>Well-formed calls to the documented <code>rl.transition_gae(rewards, values, ends, next_value, gamma, lam)</code> and <code>rl.categorical_lambda_returns</code> return the same values as before. An open column's final WDL row now equals its bootstrap exactly; before, it was off by about 3e-8.</li>
 </ul>
 
-<h2>Still wrong, worst first</h2>
-<ol>
-<li><strong>History says an ability "resolved" before its choice is made.</strong> During Veteran Motorist's Scry 2, History reads "Veteran Motorist's trigger resolved" directly above "On the stack · 1 — Veteran Motorist … resolves next". <code>presentation_resolving</code> writes the line when resolution <em>begins</em>, which spells already did. Abilities now stay on the stack, so the same contradiction appears for every pausing ability. Fixing it would mean changing the wording ("resolving") or moving the line to the final step. That changes what History shows, so it is not done here.</li>
-<li><strong>"resolves next" on the object that is already resolving.</strong> The rail tags the top entry "resolves next" even while its own choice is open. Spells had the same tag.</li>
-<li>The semantic offer labels at a scry are <code>ScryKeep</code> / <code>ScryBottom</code>. Academy shows readable text, but any other consumer of <code>semantic_decision_frame_json</code> sees raw names. This predates the change.</li>
-</ol>
+<h2>Scenario 1: six training layouts, branch vs merge base</h2>
+<p>One <code>.runs/</code> recipe over <code>baseline.settings</code> (4 streams, 16 transitions, 1 worker, 3 updates; snapshot arms 5). It has switches for layout, value kind and learning rule. All six arms ran through <code>etude train</code> per revision, about 5.5 minutes each. The comparison covers every <code>out/policies/*.safetensors</code> tensor and every numeric metric except time, RSS and host load:</p>
+<pre>complete-scalar: 12 policies, 12 identical, max |Δw|=0;   differing metrics: host_load only
+complete-wdl:    12 policies, 12 identical, max |Δw|=0;   differing metrics: host_load only
+quota-one-wdl:   12 policies,  3 identical, max |Δw|=1.19e-07; differing=159 (all float rounding)
+quota-both-ppo:   8 policies,  8 identical, max |Δw|=0;   differing metrics: host_load only
+snapshot-wdl:    12 policies, 12 identical, max |Δw|=0;   differing metrics: host_load only
+snapshot-ppo:     8 policies,  8 identical, max |Δw|=0;   differing metrics: host_load only</pre>
+<p>Largest relative drift in the rectangular WDL arm:</p>
+<pre>1.97e-03 abs=4.75e-08 selection_groups/5/censored/advantage_quantiles/2
+2.53e-04 abs=1.84e-07 selection_groups/10/censored/advantage_quantiles/0
+integer-valued metrics differing: ['coordinates/rss_bytes']</pre>
+
+<h2>Scenario 2: a loop author calling the <code>rl</code> estimators</h2>
+<p>A driver called both estimators the way <code>docs/training-loop.md</code> and <code>minimal.py</code> do, then with the usual mistakes. On the base and on the branch as I found it:</p>
+<lf-component name="before-after">
+<div slot="before"><pre>merge base
+gae 1-D ends -> ValueError transition_gae requires rewards, values and ends [T,E]
+                and next_value [E]; got (6,), (6,), (6,) and (1,)
+gae T=0      -> ValueError ... got (0, 3), (0, 3), (0, 3) and (3,)
+gae wrong next_value -> ValueError ... got (6, 3), (6, 3), (6, 3) and (4,)</pre></div>
+<div slot="after"><pre>branch before QA
+gae 1-D ends -> ValueError terminals must be nonempty boolean [T,E] rows
+gae T=0      -> ValueError terminals must be nonempty boolean [T,E] rows
+gae wrong next_value -> ValueError transition_gae requires ends [T,E]
+                        and one next value per column</pre></div>
+</lf-component>
+<p>The branch named an internal record the caller never passed and dropped the shapes. <strong>Fixed:</strong> both wrappers now check <code>ends</code> first through <code>column_boundaries</code> and report shapes:</p>
+<pre>gae 1-D ends -> ValueError ends must be nonempty [T,E] rows; got (6,)
+gae T=0      -> ValueError ends must be nonempty [T,E] rows; got (0, 3)
+gae wrong next_value -> ValueError transition_gae requires one next value per column of ends [T,E]; got (6, 3) and (4,)
+wdl wrong bootstrap  -> ValueError categorical_lambda_returns requires ends [T,E] and bootstrap [E,3]; got (6, 3) and (2, 3)
+open final rows equal bootstrap: True max diff 0.0</pre>
+<lf-diff path="manabot/backends/torch/rl.py"></lf-diff>
+<p>A new parametrized test in <code>tests/training/test_returns.py</code> fails on the old message.</p>
+<p>The removed <code>bootstrap_indexes=</code> and <code>counter=</code> keywords now raise <code>TypeError</code>. <code>manabot.backends.torch.rl</code> is not a published module, and <code>scripts/public_api.py check</code> passes, so this is as planned.</p>
+
+<h2>Scenario 3: the guide's <code>minimal.py</code></h2>
+<p><code>uv run etude train manabot/training/loops/minimal.py</code> trains and writes <code>state/current.json</code> and <code>checkpoints/updates-00000003/policy.pt</code> as the guide says. Its weights differ from the base by up to 6e-8. Three runs of the branch also differ from each other by the same amount, so the loop is not bit-reproducible. That predates this change, and it is why Scenario 1 uses <code>self_play</code>.</p>
+
+<h2>Scenario 4: credit-assignment probe on the real parent</h2>
+<pre>filter-replay --streams 4 --transitions 16   base 6.4 s / 2.9 GB   branch 8.5 s / 2.9 GB   summary identical
+branch-probe  --roots 6 --rollouts 3         base 62 s  / 2.3 GB   branch 45 s  / 2.3 GB   summary identical</pre>
+<p>Timings ran on a host with load average around 100, so they don't measure speed.</p>
+
+<h2>What I couldn't reach</h2>
+<ul>
+  <li>CUDA and MPS were not exercised. This change touches only host-side NumPy estimators and learner bookkeeping, and the plan excludes GPU runs.</li>
+  <li>Multi-worker collection was not exercised, because the change doesn't touch collection.</li>
+</ul>
+
+<h2>Still wrong</h2>
+<ul>
+  <li>None found in scope. The open ship-review decisions (sibling credit's span reads, exact <code>p</code> at cuts) are unchanged; this run confirms decision 3's drift stays at float rounding through real training.</li>
+</ul>

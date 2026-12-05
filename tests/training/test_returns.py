@@ -183,6 +183,19 @@ class TestGAE:
         assert torch.allclose(advantages, expected)
         assert torch.allclose(returns, expected)
 
+    @pytest.mark.parametrize("shape", [(4,), (0, 2)])
+    def test_malformed_ends_are_refused_by_their_own_name(
+        self, shape: tuple[int, ...]
+    ) -> None:
+        ends = torch.zeros(shape, dtype=torch.bool)
+        rows = torch.zeros(shape)
+        with pytest.raises(ValueError, match=r"ends must be nonempty \[T,E\]"):
+            transition_gae(rows, rows, ends, torch.zeros(2), 1.0, 1.0)
+        with pytest.raises(ValueError, match=r"ends must be nonempty \[T,E\]"):
+            categorical_lambda_returns(
+                torch.zeros((*shape, 3)), rows, ends, torch.zeros((2, 3)), 1.0
+            )
+
 
 def test_own_turn_trace_telescopes_and_stops_at_cuts() -> None:
     # Main 1, Main 2 and opponent end step share a clock tick. Two own
@@ -200,7 +213,12 @@ def test_own_turn_trace_telescopes_and_stops_at_cuts() -> None:
     draws = np.zeros((*rewards.shape, 3), np.float32)
     draws[..., 1] = 1
     outcomes = outcome_returns(
-        draws, rewards, boundaries, np.array([[0, 0, 1]], np.float32), 0.5, counter=rounds
+        draws,
+        rewards,
+        boundaries,
+        np.array([[0, 0, 1]], np.float32),
+        0.5,
+        counter=rounds,
     )
     np.testing.assert_array_equal(outcomes[:, 0, 2] - outcomes[:, 0, 0], expected)
     np.testing.assert_array_equal(outcomes.sum(-1), 1)

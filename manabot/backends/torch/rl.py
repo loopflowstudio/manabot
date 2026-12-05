@@ -240,6 +240,13 @@ def check_behavior(
 # The host estimators advance independent trajectories together.
 
 
+def column_boundaries(ends: Tensor) -> returns.TrajectoryBoundaries:
+    """Each column of nonempty `ends` [T,E] is one trajectory, cut where it is open."""
+    if ends.ndim != 2 or ends.shape[0] == 0 or ends.shape[1] == 0:
+        raise ValueError(f"ends must be nonempty [T,E] rows; got {tuple(ends.shape)}")
+    return returns.TrajectoryBoundaries.of_columns(to_numpy(ends.bool()))
+
+
 def transition_gae(
     rewards: torch.Tensor,
     values: torch.Tensor,
@@ -250,9 +257,12 @@ def transition_gae(
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """GAE for transition-end flags [T,E], on the host
     (`manabot.policy.returns.transition_gae`), back on the rewards' device."""
-    boundaries = returns.TrajectoryBoundaries.of_columns(to_numpy(ends.bool()))
-    if next_value.numel() != boundaries.last.shape[1]:
-        raise ValueError("transition_gae requires ends [T,E] and one next value per column")
+    boundaries = column_boundaries(ends)
+    if next_value.numel() != ends.shape[1]:
+        raise ValueError(
+            "transition_gae requires one next value per column of ends [T,E]; "
+            f"got {tuple(ends.shape)} and {tuple(next_value.shape)}"
+        )
     advantages, value_targets = returns.transition_gae(
         to_numpy(rewards),
         to_numpy(values),
@@ -298,9 +308,12 @@ def categorical_lambda_returns(
     trace_lambda: float,
 ) -> Tensor:
     """Frozen loss/draw/win lambda targets on the predictions' device."""
-    boundaries = returns.TrajectoryBoundaries.of_columns(to_numpy(ends.bool()))
-    if bootstrap.shape != (boundaries.last.shape[1], 3):
-        raise ValueError("categorical_lambda_returns requires ends [T,E] and bootstrap [E,3]")
+    boundaries = column_boundaries(ends)
+    if bootstrap.shape != (ends.shape[1], 3):
+        raise ValueError(
+            "categorical_lambda_returns requires ends [T,E] and bootstrap [E,3]; "
+            f"got {tuple(ends.shape)} and {tuple(bootstrap.shape)}"
+        )
     targets = returns.categorical_lambda_returns(
         to_numpy(probabilities),
         to_numpy(rewards),
