@@ -306,3 +306,7 @@ original trace and retain both seed labels.
 - The SDK's local eval CLI reads the local launcher by default. The scoring
   command supplies the shared launcher's standings explicitly so it can score
   the equal-time grid when eligible without migrating the local launcher.
+- Resumed the 42 missing encoder deals before the control grid. The single
+  worker peaked at 0.88 GiB RSS. The control run used three local CPU workers
+  with an 8 GiB combined estimate against 47 GiB free. Mini-r2 already had
+  an active evaluation and another queued.

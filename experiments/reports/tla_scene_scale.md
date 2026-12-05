@@ -1,13 +1,13 @@
 # Scaling Scene on TLA and comparing Transformer vs packed GRU program encoders
 
-**Current u300 status, 2026-12-04.** The corrected four-writer Blackwell
-probe passed CUDA BF16 parity through Adam. Packed GRU averaged 62.15 s
-per update and Transformer averaged 82.81 s while all four writers trained.
-The slower pace projects 6.90 hours for u300. Etude admitted the four
-fresh runs on one shared Blackwell at a USD 19.50 quote. The study has
-zero u300 policies and zero scored endpoint deals.
-See [the four-writer results](#four-writer-pace-probe) and
-[the endpoint launch](#fresh-u300-window).
+**Current u300 status, 2026-12-05.** Both packed GRU and Transformer
+finished u300 at both seeds. Transformer scored 52.25% against packed GRU
+at equal updates (95% interval 50.00–54.49%), below the frozen switch bar.
+Seven writers shared the Blackwell allocation, so the equal-time comparison
+is ineligible. GRU seed 40902 exceeded the 11 GiB reserved VRAM guard, which
+blocks the wide run.
+See [the four-writer pace probe](#four-writer-pace-probe) and
+[the u300 scores](#encoder-strength-at-u300).
 
 ## Frozen u400 prediction
 
@@ -1113,6 +1113,55 @@ attempts were in setup at the admission check.
 | `scene-w160l8-printings-u300-gru@40902` | `d9922cca71c8` |
 | `scene-w160l8-printings-u300-transformer@40901` | `3f2667dcf0aa` |
 | `scene-w160l8-printings-u300-transformer@40902` | `fb50ddd0884a` |
+
+#### Training outcome, 2026-12-05
+
+All four writers finished u300 on their first attempt with Torch CUDA BF16.
+The launcher recorded peak occupancy of seven runs on the shared Blackwell,
+which makes the encoder equal-time comparison ineligible. Etude confirmed
+deletion of `rp-pro6000-s8-5c12f36fe9e7` at 00:21 UTC. The settled launcher
+record charges **USD 3.59 per writer** and shows **USD 16.56 committed**
+against the study's USD 24.00 ceiling.
+
+| Writer | Active s | Learner transitions | Raw bytes | Raw checkpoint SHA-256 |
+| --- | ---: | ---: | ---: | --- |
+| GRU 40901 | 18,281.15 | 14,409,469 | 20,358,528 | `52d08954f16399b84f428a3dcd524d5fdb39f7ff9e6426c3db4d77bf59eb232e` |
+| GRU 40902 | 20,977.55 | 15,434,303 | 20,358,528 | `621a5ac48d9d0495725d0bfdaf3ea6e6f2371d338d9163043bf8cf0ec8528fc3` |
+| Transformer 40901 | 23,655.95 | 13,805,964 | 21,394,816 | `ba63cc37d34ac806a306a53cfa450e1afb5e362b3e6e123ddd1c267a17444f4e` |
+| Transformer 40902 | 23,387.63 | 13,914,421 | 21,394,808 | `89e8efb0f898157d38e8076aa85c8881c0d7a673d788b1f09a85384e1e9e57da` |
+
+Each writer had zero nonfinite gradients, rejected steps and unreadable
+games. GRU 40902 peaked at **13.48 GiB of allocator-reserved VRAM**, above
+the frozen 11 GiB cap. This blocks wide-run eligibility. The Scene combat
+attack and block saturation readings were unmeasured.
+
+| Writer | Peak selected log-ratio | Peak all-action log-ratio | Mean update all-action log-ratio | RSS GiB | Reserved VRAM GiB | First-64 dropped actions |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| GRU 40901 | 0.03761 | 0.08117 | 0.00157 | 4.01 | 4.13 | 81,037 |
+| GRU 40902 | 0.04370 | 0.12500 | 0.00182 | 4.42 | **13.48** | 2,368,929 |
+| Transformer 40901 | 0.06175 | 0.09375 | 0.00153 | 3.54 | 2.23 | 2 |
+| Transformer 40902 | 0.04576 | 0.13210 | 0.00169 | 3.41 | 2.10 | 14,369 |
+
+#### Encoder strength at u300
+
+All 256 scheduled deal pairings on held-out indices 0–63 had a Torch CPU
+float32 receipt and four valid Command-replayed legs. The first evaluation
+delivered 214 pairings. The resumed evaluation delivered the remaining 42
+at USD 0 in 846 seconds end to end. Both deliveries recorded engine source
+`e1ba4a9169f0` and extension `5470f623411d`.
+
+| Transformer seed | Packed GRU seed | Deals | Replayed games | Transformer score | 95% whole-deal interval |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 40901 | 40901 | 64 | 256 | 53.12% | 48.83–57.42% |
+| 40901 | 40902 | 64 | 256 | 50.00% | 45.70–54.30% |
+| 40902 | 40901 | 64 | 256 | 55.47% | 51.17–60.16% |
+| 40902 | 40902 | 64 | 256 | 50.39% | 46.48–54.30% |
+| Pooled | Pooled | 64 | 1,024 | **52.25%** | **50.00–54.49%** |
+
+The pooled interval averages the four seed pairings before resampling the 64
+deal indices. It describes these four trained policies. The pooled score falls
+below 55% and its lower bound equals 50%, so the study keeps the incumbent
+encoder. The VRAM guard blocks any wide or contrast launch under this plan.
 
 ### Wide critic diagnostic
 

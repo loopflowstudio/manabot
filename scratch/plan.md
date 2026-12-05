@@ -516,14 +516,18 @@ u0 vs `screen-ep2@40901` u300) passed four native Command replays with a Torch
 CPU float32 receipt. Peak RSS was 1.28 GiB for this four-slot case. It did
 not enter the study's score store.
 
-### Pass 3: `w384l8` and `w160l4` contrast (u300, GRU unless the bar switches)
+The four writers finished u300 on their first attempt with Torch CUDA BF16.
+Etude confirmed seven-writer occupancy and deletion of the shared Blackwell.
+Equal time is ineligible. GRU seed 40902 reserved 13.48 GiB at peak, exceeding
+the frozen 11 GiB release guard. The live readout reports `guard failed`.
+The Torch CPU float32 primary grid delivered all 256 deal pairings and 1,024
+Command-replayed games. Transformer scored 52.25% (95% interval 50.00–54.49%),
+so the switch bar keeps packed GRU.
 
-- Gate: the fresh u300 comparison on the corrected revision completes its guards
-  and grid after review. Price `w160l4`@256 and `w384l8`@256 under the intended
-  shared load; USD 9 minus overrun; an unaffordable pair stays unrun. Score vs
-  `scene-w160l8`, `w384l8-qk`, `screen-ep2`, `native-v4`, anchor. Wide
-  Transformer needs MTG-701's seed 52493 action 235 replayed on the chosen
-  revision.
+### Pass 3: `w384l8` and `w160l4` contrast
+
+- The VRAM guard failed. Leave the paid wide and contrast arms unrun and take
+  the training and held-out score evidence to review.
 
 ### Pass 4: Report, verification, cleanup
 
