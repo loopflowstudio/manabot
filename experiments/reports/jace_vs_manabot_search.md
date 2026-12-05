@@ -1,10 +1,10 @@
 # Jace S2 versus magnetic-mirror search on open-deck TLA
 
-**Finding (speed settled; playing strength inconclusive).** Vectorizing Jace S2's selective-search frontier missed the preregistered 25% wall-time cut on both tested checkpoints, saving **10.1%** on width-64 MLX (`0.243 s` vs `0.270 s` per decision) and **4.7%** on width-384 CUDA (`0.633 s` vs `0.665 s`). At default allocations, vector Jace S2 cost **4.25×** Quick flat mirror (`0.057 s`) and **11.00×** the 98%-skipped full mirror tree (`0.022 s`) on width 64, and **3.08×** Quick (`0.206 s`) and **7.09×** the full tree (`0.089 s`) on width 384.
+**Vectorizing S2 saved less time than predicted.** Vectorizing Jace S2's selective-search frontier missed the preregistered 25% wall-time cut on both tested checkpoints, saving **10.1%** on width-64 MLX (`0.243 s` vs `0.270 s` per decision) and **4.7%** on width-384 CUDA (`0.633 s` vs `0.665 s`). At default allocations, vector Jace S2 cost **4.25×** Quick flat mirror (`0.057 s`) and **11.00×** the 98%-skipped full mirror tree (`0.022 s`) on width 64, and **3.08×** Quick (`0.206 s`) and **7.09×** the full tree (`0.089 s`) on width 384.
 
-The preregistered 24-deal (96-game) matched-cost strength confirmation has **0 of 24 deals completed** on either width. Width-64 MLX calibration matched two-world S2 to loose flat within 5.9% on mean decision time. Both widths independently matched one-world S2 against 32-world loose flat on the same G4. The S2/flat mean decision-time ratio was 1.054 on width 64 and 0.977 on the champion. Etude has admitted both fresh confirmation runs. Matched-cost playing strength is **inconclusive**. Keep the incumbent Quick flat mirror search as the standing default. The earlier runs cost USD 1.12. G4 costs are pending under the USD 20 ceiling.
+**Loose flat has already won the scheduled champion duel.** On the G4, one-world S2 scored **17/68** against 32-world loose flat on 17 replay-verified champion deals. Even winning the 28 missing games would leave S2 at **45/96 (46.9%)**. On width 64, S2 scored **12/44** across 11 deals, with 13 deals missing. S2 and flat met the ±10% common-position time match independently on both widths. On their actual game trajectories S2 used 1.040× flat’s mean decision time on width 64 and 1.255× on the champion. Keep flat mirror as the default. The complete-panel estimates and final launcher costs remain unavailable.
 
-In the exploratory four-deal (16-game) screens, width-64 Jace S2 scored `13/16` against sampled play, `13/16` each in direct duels against Quick and the full tree, and `9/16` against loose flat (`β = 0.02`). **There was no direct width-384 duel.** Against the same sampled opponent on width 384, Quick scored `11/16` (`150 games/h`), the full tree scored `9/16` (`305 games/h`), and both Jace S2 executors scored `8/16` (`45–46 games/h`).
+In the exploratory four-deal (16-game) screens, width-64 Jace S2 scored `13/16` against sampled play, `13/16` each in direct duels against Quick and the full tree, and `9/16` against loose flat (`β = 0.02`). The width-384 screen used a common sampled opponent. Against the same sampled opponent on width 384, Quick scored `11/16` (`150 games/h`), the full tree scored `9/16` (`305 games/h`), and both Jace S2 executors scored `8/16` (`45–46 games/h`).
 
 ## Question
 
@@ -43,7 +43,7 @@ Both seats in every match share the exact same frozen checkpoint, open decklists
 3. **Matched-cost calibration (deals 28–31):** Hold the selected mirror opponent fixed and time Jace S2 at `1, 2, 4, 8, 16` worlds on the common raw positions to pick the whole world count with mean decision time inside `[0.90, 1.10]` of the opponent. The original preregistration allows increasing the selected opponent’s allocation if even one S2 world exceeds the target, and retiming interpolated allocations on the same roots.
 4. **Fresh confirmation (deals 64–87, 24 deals / 96 games per duel):** Run default S2 vs Quick and vs the selected opponent, matched S2 vs the selected opponent, and both matched arms vs sampled play, using 10,000 whole-deal bootstrap resamples (seed 756) for 95% intervals.
 
-The width-384 screen played only against sampled policy, so it did not rank mirror opponents head-to-head. The planned width-384 follow-up carries over loose flat, the opponent selected on width 64, for one matched-cost direct duel. It does not replicate the full width-64 confirmation panel.
+The width-384 screen played only against sampled policy, so it did not rank mirror opponents head-to-head. The width-384 confirmation used loose flat, the opponent selected on width 64, for one matched-cost direct duel. It does not replicate the full width-64 confirmation panel.
 
 - **Learned skill vs deck strength and seat order:** Both seats use the exact same frozen checkpoint weights, and every deal crosses both held-out TLA decks across both seats in four legs.
 - **Rules changes and exposure:** Within each run, all compared arms share the same engine sources, pool corpus, and frozen checkpoint; no training occurred.
@@ -119,9 +119,7 @@ Unlike width-384 CUDA (where serial and vector Jace S2 agreed on all 1,493 decis
 | Greedy root flat (`β = 0.02`) vs sampled loose flat | 50.0% (8–0–8) | 0.067 | 0.071 |
 | Greedy tail + root flat vs greedy root flat | 43.8% (7–0–9) | 0.071 | 0.064 |
 
-### 5. Matched-cost confirmation on 24 fresh deals (Inconclusive — 0 of 24 deals completed)
-
-**Inconclusive: 0 of 24 preregistered fresh deals (0 of 96 games per duel) have been completed on either width.**
+### 5. Fresh confirmation at matched common-position cost
 
 On width-64 MLX, loose flat averaged 0.05630 s/decision on the 178 common roots from deals 28–31. S2 at 1, 2, 4, 8 and 16 worlds averaged 0.04427, 0.05962, 0.08515, 0.16681 and 0.24033 s/decision, respectively. Only two worlds met the ±10% mean-time criterion (1.059×). Its p95 was 0.22675 s against 0.17674 s for loose flat. All 16 replay hashes matched and the 1,068 timing rows had finite, nonnegative latency and finite priors. The fresh CUDA duels use the following independently measured matches on the same shared G4 Blackwell (`cadbcc95923b`). The first pass found one-world S2 already exceeded 16-world loose flat. The second pass held S2 at one world and retimed six mirror allocations. Each row summarizes all four calibration deals. The selection occurred before fresh outcomes were opened.
 
@@ -129,6 +127,30 @@ On width-64 MLX, loose flat averaged 0.05630 s/decision on the 178 common roots 
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Width 64, update 1000, fp32 | 178 | 1 / 32 | 0.13301 / 0.12620 | 1.054 | 0.41271 / 0.37139 |
 | Width 384, update 800, bf16 | 226 | 1 / 32 | 0.21292 / 0.21804 | 0.977 | 0.66431 / 0.67080 |
+
+**Replay-verified fresh games.** Each scheduled duel contains 24 deals and 96 games. The interval in the fourth column resamples only the delivered whole deals 10,000 times (seed 756). The fifth column gives the possible final score across all 96 games when every missing game is a loss or a win. The archives contain no draws.
+
+| Width and row arm versus opponent | Deals delivered / 24 | Row wins–losses | Delivered score [95% bootstrap] | Possible full score | Mean / p95 s per decision, row vs opponent | Mean s/game including replay |
+| --- | ---: | ---: | ---: | ---: | --- | ---: |
+| 64, matched S2 vs loose flat | 11 | 12–32 | 27.3% [15.9, 38.6] | 12.5–66.7% | 0.142 / 0.365 vs 0.136 / 0.390 | 22.47 |
+| 384, matched S2 vs loose flat | 17 | 17–51 | 25.0% [17.6, 33.8] | 17.7–46.9% | 0.234 / 0.567 vs 0.186 / 0.500 | 31.65 |
+| 64, default S2 vs Quick | 10 | 30–10 | 75.0% [62.5, 87.5] | 31.3–89.6% | 0.375 / 1.159 vs 0.103 / 0.287 | 41.41 |
+| 64, default S2 vs default loose flat | 10 | 17–23 | 42.5% [27.5, 60.0] | 17.7–76.0% | 0.432 / 1.346 vs 0.110 / 0.324 | 48.09 |
+| 64, matched S2 vs sampled | 11 | 20–24 | 45.5% [31.8, 59.1] | 20.8–75.0% | 0.126 / 0.372 vs 0.011 / 0.016 | 10.65 |
+| 64, matched loose flat vs sampled | 12 | 32–16 | 66.7% [56.3, 77.1] | 33.3–83.3% | 0.114 / 0.333 vs 0.009 / 0.015 | 9.63 |
+
+Only five width-64 deals were delivered for *both* sampled-opponent controls (indices 69, 73, 76, 77 and 82). Loose flat won 13/20 on that shared subset and S2 won 6/20. The default width-64 S2 result against Quick costs 3.66× Quick’s mean decision time. Moving to the matched duel changes both the world allocations and the mirror opponent’s beta. These results cannot assign the score change to selective splitting alone.
+
+R2 retained 54 of 120 scheduled width-64 deal blocks and 17 of 24 champion blocks. Every delivered block has four crossed games, complementary seat scores and matching replay hashes. All recorded decision latencies and priors passed finite checks. The last worker tallies were 56/120 and 19/24, both with zero failed blocks. Each tally includes two blocks without delivered game rows. All missing blocks remain outside the observed scores. The partial archives include the full seatings and original attempt receipts so missing blocks can be identified by match key.
+
+| Width | Pairing | Fresh deal indices without delivered games |
+| ---: | --- | --- |
+| 64 | `loose@32` vs `raw` | 64, 68, 70–71, 79–81, 83–87 |
+| 64 | `s2` vs `loose` | 64, 68–72, 74, 76, 79–81, 83–85 |
+| 64 | `s2` vs `quick` | 65, 67, 70, 73–76, 79–80, 82–84, 86–87 |
+| 64 | `s2@1` vs `loose@32` | 64–65, 69–72, 74–75, 77–78, 83, 85–86 |
+| 64 | `s2@1` vs `raw` | 64–68, 71–72, 74–75, 78, 81, 83–84 |
+| 384 | `s2@1` vs `loose@32` | 69–70, 72, 82, 84–85, 87 |
 
 ## What they support
 
@@ -141,7 +163,7 @@ On width-64 MLX, loose flat averaged 0.05630 s/decision on the 178 common roots 
   - The 4-deal screens gave different rankings against sampled play: default S2 scored `13/16` against sampled play on width 64 versus Quick's `9/16` and the full tree's `8/16`. Its direct scores were `13/16` against Quick and the full tree and `9/16` against loose flat. On width 384, S2 scored `8/16` against sampled play versus Quick's `11/16`, overriding policy top-1 on 58% of rare roots and choosing sub-1% moves on 25%.
   - On width 64, removing selective 2-ply splitting saved 40% decision time at `8/16`, while adding light prior regularization (`α = 0.02`) tied `α = 0` at `8/16` and eliminated almost all sub-1% rare-root overrides.
 - **What the numbers cannot settle:**
-  - Matched-cost head-to-head playing strength on fresh deals (0/24 deals run on either width).
+  - The complete-panel estimates at either width and the final winner on width 64. The champion’s 51 verified loose-flat wins already exceed half of the 96 scheduled games.
   - Training-seed variance (only one training seed per width was evaluated).
   - The effect of the 98% skip in isolation. The full-tree arm had no otherwise identical skip-off control.
   - Whether regularizing Jace S2 with `α = 0.02` (or running compiled CUDA) reverses its poor width-384 screening score against sampled play.
@@ -150,9 +172,9 @@ On width-64 MLX, loose flat averaged 0.05630 s/decision on the 178 common roots 
 
 **Keep Quick flat mirror (16 worlds, 1% prior floor, depth 12, `α = 0.02`, `β = 1.0`) as the standing search default**, and do not promote Jace S2, its vectorized frontier, or its 4-of-16 two-stage probe into `manabot/`.
 
-- **Reasoning:** No matched-cost strength win is established (`0/24` confirmation deals run), default Jace S2 costs `3.1×–4.3×` Quick flat (`46` vs `150 games/h` on width-384 L40S), vectorization saved only `5–10%`, the 4-of-16 probe seldom saved worlds and had higher mean decision time in its screen, and unregularized `α = 0` Jace S2 looked worse than Quick on the stronger width-384 champion in exploratory screening (`8/16` vs `11/16`).
-- **What changes next:** Record four lever entries in [`experiments/ledger.tsv`](../ledger.tsv): `jace-s2-vector-frontier` (`rejected`), `jace-s2-two-stage-probe` (`rejected`), `jace-s2-selective-search` (`inconclusive`), and `mirror-tree-confidence-skip` (`inconclusive`). If this line resumes, use the width-specific G4 calibration to select the allocation against loose flat before opening the 24 fresh CUDA deals. Probe-off and `α = 0.02` are candidates for separate comparisons and do not stand in for the preregistered S2 arm.
-- **What would change this recommendation:** A completed 24-deal matched-cost confirmation whose whole-deal 95% direct interval clears 50% against the matched mirror opponent, corroborated against sampled play, within the incumbent's p95 and whole-game time budget. Independent training seeds would show whether that result transfers beyond the tested checkpoint.
+Loose flat beat one-world S2 on both delivered matched panels, including a decisive scheduled-game majority on the champion. On width 64, default S2 beat Quick on the delivered games at substantially higher cost. The comparisons support retaining the flat search family. The matched opponent used 32 worlds and β = 0.02. Choosing between that allocation and incumbent Quick would require a fresh direct comparison of the two mirror settings.
+
+The full 24-deal uncertainty estimates still require the missing games. Evidence that a different S2 allocation can win at the same common-position cost, with acceptable p95 and game time on independent checkpoints, would change the recommendation.
 
 ## Caveats
 
@@ -167,7 +189,7 @@ On width-64 MLX, loose flat averaged 0.05630 s/decision on the 178 common roots 
 
 ### Run ledger
 
-Etude recorded USD 1.12 for earlier runs. The G4 confirmations have pending costs under the same USD 20 experiment limit. Owned `mini-r2` runs incurred USD 0.00 rental cost; both RunPod L40S rentals were confirmed deleted on completion.
+The last available launcher limit reading at 21:23 UTC was **approximately USD 18.10 committed against the USD 20 ceiling**, including active job commitments. Final settlement is unavailable. The G4 costs below with a tilde are dated launcher estimates during the shared rentals. Owned `mini-r2` runs incurred USD 0.00 rental cost; both RunPod L40S rentals were confirmed deleted on completion.
 
 | Stage | Frozen commit | Etude run ID | Placement (device, precision) | Coverage and state | Launcher cost (USD) |
 | --- | --- | --- | --- | --- | ---: |
@@ -180,13 +202,13 @@ Etude recorded USD 1.12 for earlier runs. The G4 confirmations have pending cost
 | Width-64 calibration vs loose flat | `e10ef1ea37` | `jace_vs_manabot_search/evals-7a3e01cc60e2` | `mini-r2` (MLX `fp32`) | Succeeded: 4/4 deals, 16 games, 178 common roots | 0.00 |
 | Width-64 mirror-backup retry (3rd) | `577a546813` | `jace_vs_manabot_search/evals-e865289d38c8-2` | `mini-r2` (MLX `fp32`) | Succeeded: 1/1 deal (seed 40931), 4 games | 0.00 |
 | Width-64 & width-384 CUDA calibration vs loose flat | `a95282eee5` | Not admitted | Colab L4 (`colab-l4-4x-s2`, CUDA) | Unadmitted (no open L4 slots; unpriced new-rental quotes): 0/4 deals per width | 0.00 |
-| Width-64 G4 calibration vs loose flat | `911d9163f9` | `jace_vs_manabot_search/evals-6e74ce70f591` | `colab-g4-s8-1fbbb017ce74`, CUDA `fp32` | Succeeded: 4/4 deals, 16 games, 178 roots | ~0.02 |
-| Width-384 G4 calibration vs loose flat | `911d9163f9` | `jace_vs_manabot_search/evals-d81cf970155e` | `colab-g4-s8`, CUDA `bf16` | Succeeded: 4/4 deals, 16 games, 226 roots | ~0.03 |
-| Width-64 G4 expanded loose-flat calibration | `5a17bc3c44` | `jace_vs_manabot_search/evals-df2a5684ea4b` | `colab-g4-s8`, CUDA `fp32` | Succeeded: 4/4 deals, 16 games, 178 roots | ~0.02 |
-| Width-384 G4 expanded loose-flat calibration | `7ac9e8eebe` | `jace_vs_manabot_search/evals-c458224e8c18` | `colab-g4-s8`, CUDA `bf16` | Succeeded: 4/4 deals, 16 games, 226 roots | ~0.02 |
-| Width-64 G4 fresh confirmation | `3566a0cf53` | `jace_vs_manabot_search/evals-f933d05929ba` | `colab-g4-s8`, CUDA `fp32` | Admitted: 24 fresh deals for each of 5 pairings | Pending |
-| Width-384 G4 fresh confirmation | `126310783e` | `jace_vs_manabot_search/evals-80d79eed443f` | `colab-g4-s8`, CUDA `bf16` | Wrong host: all 24 blocks stopped before the first Command, 0 games | Pending shared rental |
-| Width-384 G4 fresh confirmation retry | `0c479d309b` | `jace_vs_manabot_search/evals-80d79eed443f-2` | `colab-g4-s8`, CUDA `bf16` | Admitted: same 24 deals | Pending |
+| Width-64 G4 calibration vs loose flat | `911d9163f9` | `jace_vs_manabot_search/evals-6e74ce70f591` | `colab-g4-s8-1fbbb017ce74`, CUDA `fp32` | Succeeded: 4/4 deals, 16 games, 178 roots | ~0.02 at run completion |
+| Width-384 G4 calibration vs loose flat | `911d9163f9` | `jace_vs_manabot_search/evals-d81cf970155e` | `colab-g4-s8`, CUDA `bf16` | Succeeded: 4/4 deals, 16 games, 226 roots | ~0.03 after completion |
+| Width-64 G4 expanded loose-flat calibration | `5a17bc3c44` | `jace_vs_manabot_search/evals-df2a5684ea4b` | `colab-g4-s8`, CUDA `fp32` | Succeeded: 4/4 deals, 16 games, 178 roots | ~0.02 at run completion |
+| Width-384 G4 expanded loose-flat calibration | `7ac9e8eebe` | `jace_vs_manabot_search/evals-c458224e8c18` | `colab-g4-s8`, CUDA `bf16` | Succeeded: 4/4 deals, 16 games, 226 roots | ~0.02 at run completion |
+| Width-64 G4 fresh confirmation | `3566a0cf53` | `jace_vs_manabot_search/evals-f933d05929ba` | `colab-g4-s8`, CUDA `fp32` | Interrupted: 54/120 blocks delivered, 216 verified games | ~0.11 at 21:23 UTC |
+| Width-384 G4 fresh confirmation | `126310783e` | `jace_vs_manabot_search/evals-80d79eed443f` | `colab-g4-s8`, CUDA `bf16` | Wrong host: all 24 blocks stopped before the first Command, 0 games | ~0.24 at 21:01 UTC |
+| Width-384 G4 fresh confirmation retry | `0c479d309b` | `jace_vs_manabot_search/evals-80d79eed443f-2` | `colab-g4-s8`, CUDA `bf16` | Interrupted: 17/24 blocks delivered, 68 verified games | ~0.02 at 21:23 UTC |
 
 ### Pinned commits, checkpoints and inputs
 
@@ -201,7 +223,7 @@ Etude recorded USD 1.12 for earlier runs. The G4 confirmations have pending cost
 
 ### Artifacts and reproduction
 
-All completed run archives and the retained mirror-backup failure Command trace are published to the artifact store and indexed in [`experiments/data.manifest.json`](../data.manifest.json) (448 replay-verified games including completed blocks of the partial screen; every replay SHA-256 matched its archived game bytes, and all latency and prior readings were finite):
+The completed-run archives, two partial confirmations, and retained mirror-backup failure Command trace are published to the artifact store and indexed in [`experiments/data.manifest.json`](../data.manifest.json) (732 replay-verified games including completed blocks of the partial screen; every replay SHA-256 matched its archived game bytes, and all latency and prior readings were finite):
 
 ```sh
 uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-2e687ef85508.zip
@@ -216,6 +238,8 @@ uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_m
 uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-e865289d38c8-2.zip
 uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-c458224e8c18.zip
 uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-80d79eed443f.zip
+uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-f933d05929ba-partial.zip
+uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-80d79eed443f-2-partial.zip
 uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/failures/40931-mirror-backup.jsonl
 ```
 
@@ -247,3 +271,5 @@ The Etude declaration in `experiments/jace_vs_manabot_search.py` selects stages 
 - **2026-12-05 20:40 UTC** — Etude assigned the champion confirmation to G4 `colab-g4-s8-5424c0e0f69b` (host `2dcc70cfe61d`). All 24 failed receipts retain the seed and the same host mismatch. No game started and there were no Commands or outcomes. Retry the frozen allocation on the calibrated G4 when a slot opens. The second G4 was still serving another experiment after this attempt ended.
 
 - **2026-12-05 21:03 UTC** — Etude admitted the 24-deal champion retry after quoting the calibrated G4. The champion’s single pairing has a four-hour window. Its checkpoint, deal seeds, allocations, host check and scoring are unchanged.
+
+- **2026-12-05 22:42 UTC** — The Etude launcher on mini-heart went offline at 21:27 UTC. The last width-64 and champion attempt receipts arrived in R2 at 21:46 and 21:48 UTC. The locally configured Colab provider listed zero assignments and neither rental receipt’s endpoint was active. No terminal receipt or final launcher cost was available for either interrupted run. The two partial archives preserve 284 replay-verified games. A replacement G4 needs its own calibration before resuming the missing deals under the shared limit.
