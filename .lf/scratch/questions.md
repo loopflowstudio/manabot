@@ -1077,3 +1077,5 @@ Keep MTG-660's plan and reviews at the active scratch paths and both sets of
 decisions in this log. Main at `145eab78b0` retains the HOB 4 review files.
 Reuse the shortened Academy Command sequences and regenerate their witnesses
 and the conformance receipts against the combined engine and catalog.
+
+MTG-756 uses two split plies, a four-of-sixteen-world probe, the MTG-720 full tree's 114-Command confirmation allocation, and 24 fresh four-leg deals. The preregistration freezes the contrasts and cost matching before scoring.
