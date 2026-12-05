@@ -4,8 +4,9 @@ The sync with MTG-726 adopts main's match-state hash version 42. The v41
 comparisons below describe the earlier build. The active semantic receipt
 is `evidence-play-permissions-ability-resolution.json`. Against main's v42
 receipt, 11 of 14 trace digests change while command counts, outcomes and
-terminal hashes match. Pass 5 bounds retained spell copy data and records
-the remaining Academy and Engine Budget differences for review.
+terminal hashes match. Pass 5 bounds retained spell copy data. Concept
+review 4 found both held comparisons fully explained; Pass 6 states decision
+memory as a stack reader, tests it and re-records the Academy receipts.
 
 ## User-visible outcome
 
@@ -84,6 +85,7 @@ Expected result: all directed CR 608.2 / CR 603.8 / exact-restore tests pass in 
 | Interchangeability & hashing | `managym/src/flow/interchangeable.rs`, `managym/src/state/hash.rs` | Reword the `MATCH_STATE_HASH_VERSION` comment; handle `FrameCompletion::Ability(_)` in `walk_frame_completion`; delete `resolving_state_trigger` from both. The Academy run found a later payment-offer change caused by retaining a countered spell's copy data during ward resolution. |
 | Observations & v11 policy input | `managym/src/agent/observation.rs`, `continuation.rs`, `effect_execution.rs`, `observation_encoder.rs` | Outside suspended ability resolution: **no change**. At suspended choices during ability resolution: (1) `Table::Stack` (`obs.stack_objects`) gains the resolving ability row (`ActivatedAbility` or `TriggeredAbility`); (2) `Table::Relations` (`obs.continuation`) gains the resolving ability's `kind::ACTIVATED_ABILITY`/`kind::TRIGGERED_ABILITY` frame before `RESOLUTION`/`OBLIGATION`, shifting subsequent 1-based `FRAME`/`PARENT` indices by +1; (3) `Table::Facts` gains any stack-frame facts and shifts `RESOLUTION`/`OBLIGATION` continuation frame indices by +1. `player.zone_counts[Stack]` (`stack_count`) is unchanged (counts card/spell objects in `ZoneManager`). `effect_execution` adds one hashed name, `"finish ability"`, plus a stack reference on the resolving ability's root frame. |
 | Scene graph | `managym/src/scene/mod.rs`, `scene/execution.rs` | Suspended ability-resolution choices include the resolving ability's `stack_node` and `stack_links`, and the completion match gains the `Ability` arm naming its stack row (declare any new word in `scene/words.rs`). |
+| Decision memory | `managym/src/agent/decision_memory.rs:1076-1090`, `docs/observation-and-model.md#whole-game-decision-memory` | `DecisionRecord.response` lists every stack object's source and targets when a choice commits, so a choice made while an ability resolves now names that ability, as it already named a resolving spell. Permanent history: a viewer's live digest differs from the first such record to game end. |
 | Academy / DecisionContext / Snapshots | `managym/src/decision_context.rs`, `experience.rs`, `agent/env/snapshot.rs` | `LegacyHeroObservation.stack_objects`, `decision_context`, and `SnapshotMetadata` (`stack_len`, `active_card_defs`) now reflect the resolving ability during suspended choices; cold/exact `GameSnapshot` restore resumes the exact same instruction with the ability still on the stack. |
 | Heuristic & Search | `managym/src/agent/heuristic/impact.rs`, `priority.rs`, `flow/search.rs`, `flow/selection_sampling.rs` | `priority.rs` only runs at priority (no resolving ability); `selection_sampling::trigger_bindings_mut` already rebinds `remembered` on `stack_objects` alongside `EffectFrame`; `impact.rs` reads `stack_objects` on counter/airbend/stack-target heuristics — Pass 1 checks empirically whether any `bench_search` digest moves. |
 | Pinned v11 pilot | `tests/fixtures/pinned_pilot/v11/game.json`, `tests/model/test_pinned_pilot.py` | Decks are Gray Ogre + Mountain vs. Badgermole Cub + Forest (Badgermole Cub's ETB targets at placement and does not suspend mid-resolution), so the pilot is expected to stay green without re-recording; Pass 1 verifies empirically. |
@@ -142,97 +144,94 @@ The uncorrected candidate ran 175 Academy Commands versus 174 at `8936514ea`. At
 
 ### Pass 4 — Retained spell copies omit original mana
 
-`3d94c7758f` strips mana at `SpellLki.copiable` capture and keeps the total spent on `SpellLki` itself. The directed game counters Giant Growth with Ward above Teach by Example's trigger, untaps the Forest that paid, casts another Giant Growth with the two equivalent Forests grouped, and resolves both the second spell and the retargeted copy. Without the fix the later cast stops at an extra payment prompt. Both directed ward-copy tests passed. The pass verifier from `24d1ce7545` passed 2,640 Rust and 231 Python checks in 214.034 seconds. All 15 frozen semantic-conformance checks passed in 4.804 seconds, so Pass 3's semantic receipt comparison still applies. The release extension rebuilt, the v11 pilot passed in 1.50 seconds, and the public API matched its snapshot.
-
-**Academy finding.** All 174 Commands, their offers and their events match the frozen receipt again. Both frozen tests still fail. The authority comparison found four isolated state changes after commands 52, 65, 70 and 89, with Water Tribe Rallier or Compassionate Healer suspended. The parity test stops at the first, after command 52. The choices at revisions 66 and 71 also expose the resolving Rallier and Healer programs in the authority inventory. Beginning at command 112, all remaining state hashes change because ward's counter retains `SpellLki.copiable` in the canonical state through the end of the game. The terminal state digest moves from `4bd1f083…3b70` to `456f374a…eae8`; the rest of the terminal witness matches. This contradicts the assumption that the extra copy data would disappear at stack release. See `.cache/mtg683/receipts/authored-pass-4-comparison.txt` and `authored-pass-4-pytest.log`.
-
-**Engine Budget.** One fresh C/R/R/C release run on the same M4 Max measured 47,455 → 47,169 steps/s, 47.781 → 44.892 seconds total search, and 1.332 → 1.273 seconds worst reply, with peak RSS below 40 MiB. The 512-game step count moved from 117,146 to 117,373 and the digest from `14376018159429316568` to `4488723744589999549`. Search digests for seeds 1–3 moved to `9149297486612823178`, `16537849100949674145`, and `6394408655987588352`. All timings were within 10%, but the comparison still fails five digest and step-count checks. Timing remains descriptive until the games match. See `.cache/mtg683/receipts/engine-budget-pass-4/compare.txt`.
-
-A diagnostic build excluded every matching ward trigger from copy capture. It moved the step count to 117,147 while still changing the step and search digests. That diagnostic also suppressed captures made on the reference. In step seed 30, It'll Quench Ya! counters Allies at Last before Dragonfly Swarm's ward resolves, so the reference retains the Forest from the original receipt. At choice 61, during payment for Invasion Reinforcements, the reference offers two separate Forest taps while Pass 4 groups them. In step seeds 65 and 96, the first divergence is another waterbend source for Water Tribe Rallier. These cases show offer changes in both directions. See the diagnostic patch and digests under `.cache/mtg683/receipts/ward-capture-*` and the traces in `pass4-boards-*.jsonl`.
-
-A diagnostic that restored the reference's mana receipts and removed only the resolving ward trigger as its resolution began recovered all workload identities exactly, with 117,146 steps, step digest `14376018159429316568`, and the three committed search digests. Ward triggers still waiting on the stack could cause a capture as on the reference. The newly retained targets from ward counters and the mana previously retained when ward was still waiting account for the moved games. The patch and digest outputs are under `.cache/mtg683/receipts/resolving-ward-*`.
+Done in `3d94c7758f`: `SpellLki.copiable` drops the mana receipt; directed ward-copy tests, semantic conformance, pinned pilot and public API passed. Its Academy and Engine Budget comparisons still moved because the copy record outlived the stack (diagnostics under `.cache/mtg683/receipts/{ward-capture,resolving-ward,authored-pass-4}-*`), which Pass 5 fixed.
 
 ### Pass 5 — Copy data ends with the last trigger that names the spell
 
-Started at `eb49e458ae`. Implemented in `55a451fdfc`: share the capture and
-release predicate, clear copy data on the last triggered-ability removal, and
-clear it with all triggers when a turn ends. The directed checks cover Ward
-alone, Teach by Example retaining and using the copy, equivalent Forest
-payments and Sundial clearing the retained copy. The 21-test directed run,
-the cards crate check, pinned v11 pilot and public API check passed.
-The verifier scoped to `eb49e458ae` passed 2,652 Rust and 232 Python tests in
-424.871 seconds. See `.cache/mtg683/receipts/verify-plan-pass-5.log`.
+Done in `55a451fdfc` (attribution `2212213ae7`): `trigger_names_spell` is the
+one capture/release predicate; `remove_stack_ability` and `exile_stack`
+release. Directed checks (Ward alone, Teach by Example copy, equal Forests,
+Sundial), pinned pilot, public API and the verifier at `eb49e458ae` (2,652
+Rust + 232 Python, `.cache/mtg683/receipts/verify-plan-pass-5.log`) passed.
 
-Concept review 3 (`47afebcedb`) traced the Pass 4 drift from command 112 to
-the retained copy data surviving in canonical state and the payment census
-through game end. Releasing it fixed that rules-state drift. Version 42
-already omits the field when empty.
+**Academy.** Rules state, all 174 Commands, offers, events, viewer 1 and the
+terminal witness (`5fd5bab8…1bb8b`) match the base except at the four
+suspended choices (revisions 53, 66, 71, 90) and two inventory rows (Rallier
+at 66, Healer at 71). Live viewer 0 digests also differ at all 122 checkpoints
+from revision 53 to terminal: decision-memory records 23, 27, 32 and 39 gain
+the resolving ability as `response` context. Removing those four references
+reproduces the frozen digests at all 118 non-suspended revisions
+(`authored-pass-5-live-memory.txt`). Staged receipts
+`authored-authority-pass-5-staged.json` and `authored-parity-pass-5.json`
+pass against the new engine; the frozen pins in
+`tests/academy/test_authored_match_{authority,parity}.py` fail until
+re-recorded.
 
-**Academy counterexample.** The four affected checkpoints are revisions 53,
-66, 71 and 90, after Commands 52, 65, 70 and 89. Authority keeps all 174
-Commands, offers, event records and the terminal witness. Its inventory adds
-Water Tribe Rallier's activation at revision 66 and Compassionate Healer's
-trigger at revision 71. Headless and replay viewer digests also move only at
-those four checkpoints. The live viewer 0 digests move at all 122 checkpoints
-from revision 53 through terminal. Academy enables decision memory and records
-the resolving stack entry as part of the opponent's response context when each
-suspended choice commits. Removing just those four references from the
-candidate's projected decision memory reproduces both frozen viewer 0 digests
-at all 118 nonsuspended revisions in that range. Viewer 1, presentation
-tracks and rules state have no persistent drift.
+**Engine Budget.** Paired C/R/R/C on the M4 Max against `8936514ea`: steps/s
+48,677 → 48,767, total search 40.870 → 41.685 s, worst reply 0.993 → 1.029 s
+(all within 10%), peak RSS 35.9 MiB. Steps 117,146 → 117,147; step digest
+`14376018159429316568` → `1676816197134017414`; search seeds 1–3 →
+`5672197869059552103`, `18223045793411486107`, `9481023092729342986`. One
+cause: on the base an expired copy record stayed forever, and the payment
+census treated the lands that paid and the permanents it targeted as
+distinguished. The base plus "ignore expired copy records in the census"
+reproduces all 512 step games and all three search digests; mana alone covers
+step seed 30 and search seed 1, seeds 2–3 also need its nonland targets
+(`engine-budget-pass-5/attribution*.txt`). The baseline reference has since
+moved to `7b6a7834c4` on main; adoption uses this PR's own CI run.
 
-The candidate authority and parity receipts passed against the new engine.
-Keep the frozen pins for review because the comparison exceeded the four
-checkpoints and two inventory rows approved for re-recording. The staged
-receipts and memory check are in `.cache/mtg683/receipts/` as
-`authored-authority-pass-5-staged.json`, `authored-parity-pass-5.json` and
-`authored-pass-5-live-memory.txt`. Review can accept the memory changes with
-the correct scope. The terminal rules hash is unchanged at
-`5fd5bab84293f542699272ab6767d28ebcc1b564d5d75f917b03b56a0391bb8b`.
+### Pass 6 — Decision memory as a stack reader; re-record Academy
 
-**Engine Budget.** The paired C/R/R/C release run on the M4 Max against
-`8936514ea` took 176.11 seconds at 35.9 MiB peak RSS. Steps/s rose from
-48,677 to 48,767, total search rose from 40.870 to 41.685 seconds, and worst
-reply rose from 0.993 to 1.029 seconds. All three timings are within 10%.
-The 512 games take 117,147 steps instead of 117,146. The step digest moves
-from `14376018159429316568` to `1676816197134017414`. Search digests for
-seeds 1–3 move to `5672197869059552103`, `18223045793411486107`, and
-`9481023092729342986`. Samples and comparison are in
-`.cache/mtg683/receipts/engine-budget-pass-5/`.
+Review 4 findings 1–2 (Fix here). No engine change.
 
-The per-game comparison finds one changed step game, seed 30. A control on
-`8936514ea` ignores mana origins from expired copy records only in the
-interchangeability scan. It reproduces all 512 per-game step results and
-search seed 1. The seed 30 witness is the Forest that paid for Allies at
-Last before It'll Quench Ya! countered it under a waiting Ward trigger.
-Ignoring all payment references from expired records adds no matches.
-Ignoring those payment references plus expired targets for nonland
-permanents reproduces every full search digest, including seeds 2 and 3,
-while still counting the departed spell itself and any other target.
-Keep the benchmark baseline pinned for review because dead mana receipts
-account for only part of the change. The scope controls and full digests are
-in `engine-budget-pass-5/attribution*.txt` and `control-*-search.jsonl`.
+1. Docs: add to the stack-residency text in `docs/observation-and-model.md`
+   (whole-game decision memory section) that a record of a choice made while
+   an ability resolves names that ability in `response`, as for a spell. The
+   plan's surface table already carries the row.
+2. Test: extend an existing directed suspended-ability-choice test (Pass 2,
+   e.g. Water Tribe Rallier look-and-select or the Mazemind Tome scry) with
+   decision memory enabled: the committed opponent record's `response` holds
+   the resolving ability's source reference. Breaking the reader (dropping
+   the resolving entry) must fail it.
+3. Re-record the frozen Academy authority and parity receipts from the staged
+   candidates, after confirming they still match the current engine. The PR
+   body lists the three-part accepted difference: rules state at 4 suspended
+   choices; 2 inventory rows; 4 decision-memory records (23, 27, 32, 39) with
+   viewer 0's live digest differing from revision 53 to terminal. Nothing
+   else may differ; if anything does, hold the pins and stop.
+   *(Re-recording frozen evidence: recommended 1a taken headless; marked for
+   `ship-review`. Passed over 1b, keeping the resolving object out of
+   `response`: needs a "which entry is resolving" filter, makes abilities
+   differ from spells, and drops the fact that says why the opponent chose.)*
+4. Engine Budget: after publication, download this PR's `engine-budget`
+   artifact and record it (`uv run scripts/engine_budget.py record --reason
+   "Expired spell copy records no longer distinguish their payments and
+   targets"`), citing the run's deltas in the PR body. *(Recommended 2a taken
+   headless; marked for `ship-review`; 2b brings the CI comparison to a person
+   first.)* This lands at publish, not in the implement step.
+5. Run `tests/academy/test_authored_match_{authority,parity}.py`, the
+   extended directed test, and the pinned pilot.
 
 ## Review targets
 
-For the next `concept-review` (after Pass 5):
-- `SpellLki.copiable` is `None` once no waiting or stacked trigger names the departed spell; capture and release use one predicate; `remove_stack_ability` and `exile_stack` are the only release sites. The Pass 4 ward-plus-Teach test still copies and ends with no copy data; a ward-only counter leaves no copy data after ward's final step.
-- The frozen Academy authority/parity comparison differs from the base only at the four suspended choices and two inventory rows; the receipts are re-recorded with those differences listed (or held with the comparison if anything else differs).
-- One paired release run attributes every moved workload digest to the base's dead-receipt land splitting, and the Engine Budget baseline is updated from it with that cause recorded, with worst reply within 10% on that run.
-- Prior targets (finish-ability token, single exit verb, clone, comments, `resolving_state_trigger` gone, nested-cast targeting, mana-free copy) stay met.
+For the next `concept-review` (after Pass 6):
+- `docs/observation-and-model.md` and the plan's surface table say decision memory records the resolving ability in `response`; a directed test with decision memory on fails if the resolving ability is dropped from the committed record.
+- The frozen Academy authority and parity receipts are re-recorded and pass; their difference from the base is exactly the three-part list (4 suspended choices, 2 inventory rows, 4 decision-memory records), stated in the plan and PR body.
+- Engine Budget adoption is scheduled at publish with the reason "expired spell copy records no longer distinguish their payments and targets", covering both halves (mana receipts and nonland targets); timing within 10% on the CI run.
+- Prior targets (finish-ability token, single exit verb with `trigger_names_spell` release, clone, comments, `resolving_state_trigger` gone, nested-cast targeting, mana-free copy) stay met.
 
 ## Shared mechanisms
 
 **Stack residency during resolution (CR 608.2m/n).** A spell or ability stays in `GameState::stack_objects` until its final step; the root frame's completion (`Spell { object }` / `Ability(id)`) removes exactly that object. Spells already did this; PR #724's `resolving_state_trigger` was the workaround for abilities not doing it, and this Task deletes it. MTG-625 (triggered-ability provenance) loses a second `TriggeredAbilityOnStack` copy to keep in step. Prior art read from source in concept review 2: Forge `MagicStack.resolveStack` peeks the top and removes it in `finishResolving`; XMage `SpellStack.resolve` peeks and `StackAbility.resolve` removes itself after resolving and on fizzle — both match this branch. Phase (`crates/engine/src/game/stack.rs`) pops into `resolving_stack_entry` with a family of side fields (`resolving_stack_object`, `resolving_trigger_firing`, …) cleared in `finish_resolving_stack_entry` — the shape `resolving_state_trigger` began, and a reason to prefer this one. Directed scenario: Pass 2 items 1–2.
 
-## Review notes (concept review 3, built code at `3d94c7758f`)
+## Review notes (concept review 4, built code at `2212213ae7`)
 
-- Residency concepts and all prior targets met; Pass 4's mana-free copy confirmed.
-- Finding 1 (copy data never released) → Pass 5 items 1–3. Passed over: excluding copy data from hash/census (hides rule-readable state), sweeping all entries at empty stack (hot-path walk), capture-only-for-copy-triggers (does not bound lifetime).
-- Finding 2: the four suspended-choice hash changes and two inventory rows are the residency change itself, same as the 64 accepted semantic checkpoints.
-- Finding 3: moved workload digests have two causes; Pass 5 removes (a) newly retained ward targets; (b) the base's dead mana receipt splitting equal lands is a base defect and stays fixed, so digests move once on purpose.
-- Scene and v11 still find the resolving ability by two walks; add one `Game` query if a third reader appears.
-- Speculative, no card known: a delayed trigger naming a departed spell is not counted by capture or release.
+- Rules and code concepts line up; targets 1 and 4 met. `SpellLki.copiable` lifetime now matches the rules (was No in review 3); equal-land census walks only live copy data.
+- Finding 1 (decision memory is an unlisted stack reader) → Pass 6 items 1–3.
+- Finding 2 (Engine Budget cause is expired copy records, both mana and targets) → Pass 5 record + Pass 6 item 4.
+- Finding 3 (trigger owns its copy data) → already in MTG-625's brief; see Deferred.
+- Note: a targeted/modal trigger discarded in `flush_triggers` before placement never passes `remove_stack_ability`; if it named a departed spell, that copy data stays for the game, as on the base. No known card; finding 3 removes it by construction.
+- Scene and v11 find the resolving ability by two walks; add one `Game` query if a third reader appears.
 
 ## Deferred findings
 
