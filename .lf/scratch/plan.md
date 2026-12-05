@@ -190,22 +190,11 @@ Taken headless from the concept review's recommendations (2026-12-04,
 
 ## Review targets
 
-The concept review of the built ledger (`55b15221a8`,
-`.lf/scratch/concept-review.page.html`) found every earlier target met: rule-filed
-tests, no `mechanic`/`fail`/`task`/`why`/`repaired`/`_REV`, one shared
-`ledger_guard.rs`, ignore removal needs no ledger edit, 28 of 71 witnesses
-pre-existing, 18 combat rows from three engines, and all 92 `source_test`
-names found at the pins.
-
-- The Phase rows at 509.3a and 509.3b use `multi-blocking` alongside CR
-  702.19b. The README query covers both fixtures and the contributor rules
-  direct authors to reuse existing slugs.
-- The Abundance scenario keeps `optional-draw-replacement`. The VOW and HOB
-  definitions use mandatory `ReplacementEffect::DrawInstead`, so the
-  optional form is the remaining mechanic.
-- Review option 2a moves the priority setups into `support/game.rs` and the
-  flicker helper into `support/play.rs`. All twelve rules modules use shared
-  support, and `rules/mod.rs` contains module declarations.
+All met. The concept review of `5708818557` (`.lf/scratch/concept-review.page.html`,
+commit `efbd2ab229`) confirmed the three pass-6 targets (`multi-blocking` shared
+across both ledgers and found by the README query; Abundance keeps
+`optional-draw-replacement`; scenario setups live in `support/`) and raised no
+findings for this work. Nothing remains for another pass.
 
 ## Deferred findings
 
@@ -219,10 +208,10 @@ names found at the pins.
   external guard rejects it with a clear message; seven older witnesses carry
   section-only names; the `MTG-` ignore path is unexercised because no scenario
   diverged; upstream re-pins need no machinery while pins are commits.
-- **File Task candidate — CR-ledger `draw-replacement` rows (118.11, 616.2).**
-  The engine has mandatory `DrawInstead`, so those rows may wait on their other
-  slugs or on a narrower draw-replacement form; re-triaging them is outside this
-  ledger.
+- **Drop — CR-ledger `draw-replacement` slug on 118.11 and 616.2.** Mandatory
+  `DrawInstead` may make the slug stale, but each row still waits on its other
+  slug, so no test unlocks; whoever authors those mechanics re-triages via the
+  README query. Not worth a Task.
 - **Outside this work — existing audits in `cr_608_resolution.rs`.** Under
   `--run-ignored only`, the deathtouch audit still fails and the earthbend
   audit now passes.
