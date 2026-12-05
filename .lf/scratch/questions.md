@@ -35,3 +35,19 @@ Keep the four conflicting scratch files scoped to MTG-240. The MTG-228 versions 
 - Battlefield permanent rows are append-only. The card regression starts with a normal cast of Rune of Flight, then permutes the Rune and Hammer rows and the reverse object index without changing their timestamps or attachments. The fixture fails on the base at the flying assertion after re-equip.
 - Copy Artifact and copies with no duration change the object definition directly, so the Copy Artifact probe passed on the base. A fixture spell with an end-of-turn `Effect::BecomeCopy` makes a live layer-1 record and fails the same flying assertion on the base. Keep the copied-static repair for that case and leave the copy record's own timestamp unchanged.
 - Keep both sort keys in a single private `EffectTimestamp`. Applying an effect still passes only its effective timestamp to `NodeContext` and `GrantKey`.
+
+## Python parity
+
+- Keep the single-use Hammer/Rune/Charm scenario beside its test and reuse the
+  command and turn helpers from `tests/fixtures/representation.py`. Editing the
+  shared fixture made the diff verifier select unrelated Rust and Python suites.
+- Wind Drake has printed flying, so the fixture witnesses Hammer removing it
+  and Rune restoring it before Charm resolves. A saved Forest land play on each
+  seat holds a live decision at both checkpoints with native skipping enabled.
+- The experience wire keeps the effect on the affected permanent, not in a new
+  shared field. Check the payload and timestamp there and the shared header,
+  keyword detail and exact target join in v11.
+- The dev CPython 3.13 build and atomic install took 85.60 s. The scoped verifier
+  (`run --base 77c69976d4f110d84d37ceb26ec976c6b0c5da10`) passed all 13 shared
+  transport tests in 1.79 s (2.986 s with warm build and install). The public API
+  check passed in 11.059 s. Ruff and `git diff --check` also passed.
