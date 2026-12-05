@@ -120,18 +120,31 @@ target module for existing coverage, write tests or rows, triage divergences
 2. **Triggers, LKI, SBAs and priority complete** in `4b564176e1`. 18 tested rows (Forge 7, XMage 6, Phase 5), two needs for casting during a library search in untap, ten new tests and five reused card tests. The tested scenarios exposed no engine divergences.
 3. **Layers, copying and attachments complete** in `9e1b410cd2`. 16 tested rows (XMage 9, Phase 6, Forge 1), ten new rules tests and three reused card tests. The ledger now has 52 tested rows. All selected scenarios matched the Comprehensive Rules.
 4. **Casting, costs and targeting complete** in `2ae3fafadc`. 16 tested rows (XMage 7, Phase 6, Forge 3), seven new rules tests and four reused card tests. The ledger now has 68 tested rows. All selected scenarios matched the Comprehensive Rules.
-5. **Replacements + docs + final checks (12–16).** Forge
-   `game/replacement/SimultaneousEntryReplacementTest.java`,
-   `gamesimulationtests/ReplacementHandlerTest.java`; XMage
-   `cards/replacement/{DamageEffectsTest,DrawEffectsTest,DiscardEffectsTest,DoublingSeasonTest,PillarOfFlameTest,FinalityCounterTest}.java`,
-   `cards/rules/{EnterWithCharacteristicsTimingTest,EnterWithCountersCleanupTest}.java`;
-   Phase `tests/integration/{anger_of_the_gods_die_exile,appended_token_batch_replacement_order,abundance_optional_draw_replacement}.rs`,
-   `src/game/enters_with_unless_runtime_tests.rs`. Then the README section
-   (`### External-engine rules scenarios ledger` after `### Comprehensive
-   Rules example ledger`), fmt, clippy, full `rules_tests`, `verify_plan.py
-   run`, `public_api.py check`, and the ignored-witness reproduction.
+5. **Replacements and simultaneous entry complete** in `f35474320d`. Added 15 tested rows (XMage 9, Forge 3, Phase 3) and two needs, backed by eight new rules tests and five reused card witnesses. The selected scenarios exposed no engine divergences.
 
-If engine fixes push the diff past ~5k lines, publish at a pass boundary.
+## Final ledger and verification
+
+83 tested rows reference 71 tests. XMage has 43 tested and one needs, Forge
+19 tested and five needs, and Phase 21 tested and three needs.
+
+| Family in catalog-frequency order | Tested | Rows by rule section |
+|---|---:|---|
+| Combat and keywords | 18 | 119 (1), 508 (5), 509 (1), 510 (2), 702 (9) |
+| Triggers, LKI, SBAs and priority | 18 | 117 (1), 400 (2), 603 (9), 608 (2), 704 (1), 725 (3) |
+| Continuous effects, copying and attachments | 16 | 303 (5), 611 (2), 613 (3), 702 (1), 704 (1), 707 (4) |
+| Casting, costs and targeting | 16 | 106 (1), 601 (6), 608 (1), 702 (4), 716 (4) |
+| Replacements and simultaneous entry | 15 | 122 (1), 614 (13), 615 (1) |
+
+On source `3ece03cdd2`, the pass-start diff verifier passed in 27.276 seconds
+with 351 active rules tests, including both ledger guards, 3 conformance tests
+and 40 vector tests. Formatting, strict Clippy on `rules_tests` with
+`--no-deps`, the public API snapshot, five card witnesses and five context-doc
+tests passed. Dependency-inclusive strict Clippy stopped at seven existing
+warnings in `managym-state`.
+
+There are no `MTG-` ignores in the rules suite. The ignored-only run
+reproduced the pre-existing deathtouch audit failure and passed the
+pre-existing earthbend audit. Neither is a witness in the external ledger.
 
 ## Exclusions
 
@@ -189,9 +202,9 @@ The next concept review passes when:
 - **Drop — optional per-row `rev`.** Only needed if a later pass re-pins.
 - **Drop — audited-file records with method counts.** Machinery for a
   completeness claim nobody uses.
-- **File Task — `#[ignore = "audit proposal: …"]` in `cr_608_resolution.rs`**
-  has no Task; it will show up beside new witnesses under
-  `--run-ignored only`. Outside this work.
+- **Outside this work — existing audits in `cr_608_resolution.rs`.** Under
+  `--run-ignored only`, the deathtouch audit still fails and the earthbend
+  audit now passes.
 
 ## Docs
 
@@ -209,5 +222,5 @@ The next concept review passes when:
     shared `referenced_test` helper when a card test already covers the
     scenario; new tests for mined scenarios still go in
     `tests/rules/cr_<section>_*.rs`.
-  - Pass 5 only needs to verify the README section still matches the
-    implemented guard and example rows.
+  - Pass 5 verified the README examples against the ledger and removed the
+    example's fixed skip count.

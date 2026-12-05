@@ -1,4 +1,4 @@
-at: 2ae3fafadc49199624e7d06ad8427761e576d712
+at: 3ece03cdd26139e24e7dec95b5d6a9ff849bb019
 first:
   - path: managym/README.md
     why: Pinned upstream suites and ledger contributor instructions
@@ -16,24 +16,12 @@ first:
     why: Strike timing and protection against attachments
   - path: managym/tests/rules/cr_603_trigger_examples.rs
     why: Simultaneous entry, delayed returns, and sacrifice triggers
-  - path: managym/tests/rules/cr_608_resolution.rs
-    why: Last known toughness and resolution after declining a mode
-  - path: managym/tests/rules/cr_704_sba.rs
-    why: Trigger ordering after the legend-rule choice
-  - path: managym/tests/rules/cr_725_end_turn.rs
-    why: Death triggers before and during ending the turn
-  - path: managym/tests/rules/cr_117_priority.rs
-    why: Priority after an opponent copies a spell
-  - path: managym/tests/rules/cr_400_identity.rs
-    why: A stacked activation retains its source identity
   - path: managym/tests/rules/cr_613_continuous_effects.rs
     why: Base stats, additive subtypes, and chosen-type effects
   - path: managym/tests/rules/cr_707_copying.rs
-    why: Copiable values and linked permissions after resolution
-  - path: managym/tests/rules/cr_303_enchantments.rs
-    why: Aura entry with and without a valid attachment
+    why: Copiable values and linked cast permissions
   - path: managym/tests/rules/cr_601_casting.rs
     why: Cost taxes, announced X and casting permissions
-  - path: managym/tests/rules/cr_716_adventures.rs
-    why: Legal Adventure faces by timing and sacrifice availability
+  - path: managym/tests/rules/cr_614_replacement.rs
+    why: Entry timing, finality, damage and counters
 hide: []

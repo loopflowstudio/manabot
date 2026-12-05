@@ -36,6 +36,23 @@ with 343 active rules tests, 3 conformance tests and 40 vector tests.
 Two pre-existing rules ignores remain. Pass 5 covers replacements and final
 checks against the complete ledger.
 
+## MTG-754 pass 5
+
+Use a land with a scenario-local Island check, an enchantment that sets
+nonbasic lands to Mountains or animates Forests, and one spell to return both
+graveyard permanents together. Use Pyroclasm with a scenario-local death
+replacement for the Phase mass-damage cases. Reuse Wilt-Leaf Liege, Wolfbat,
+Combustion Technique and the Doubling Season loyalty check. Record Forge's
+Solemnity and Phase's optional Abundance draw as needs.
+
+Pass start `59c8d12362`. The scenario commit is `f35474320d`.
+Clippy found redundant conversions in the earlier first-strike fixture, fixed
+in `3ece03cdd2`. The final verifier receipt covered the pass-start diff in
+27.276 seconds. Strict Clippy with dependencies stops at pre-existing
+`managym-state` warnings. Strict Clippy on the rules target passes with
+`--no-deps`. The deathtouch audit remains a failing pre-existing ignore,
+and the earthbend audit passes when explicitly run.
+
 ---
 
 # MTG-731 decisions and assumptions
