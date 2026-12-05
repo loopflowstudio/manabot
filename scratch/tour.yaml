@@ -1,11 +1,11 @@
-at: 3dbd7fd601fbcd5f4391b91811b5eea621967596
+at: 3fe2dd19fcae397efaed9504c32da4b6222cab4b
 first:
   - path: experiments/reports/tla_scene_scale.md
-    why: Encoder result, cutoff counts and frozen read command
+    why: Encoder result, panel coverage and CPU recovery command
   - path: experiments/recover_scene_scale_deals.py
-    why: Original match keys and verified CPU inputs
+    why: Frozen comparison grid, match keys and write gate
   - path: scratch/plan.md
-    why: Current and frozen replay verification
+    why: Review 11 targets and pass verification
   - path: experiments/tla_scene_scale.py
     why: Paired training, deal admission and cutoff totals
   - path: managym/src/scene/choices.rs
@@ -17,7 +17,7 @@ first:
   - path: manabot/backends/torch/scene_policy.py
     why: Printing forward and collection cache
   - path: tests/eval/test_tla_scene_scale.py
-    why: Guard counts, replay admission and score pooling
+    why: Recovery fingerprint rejection, replay admission and score pooling
 hide:
   - path: scratch/concept-review.page.html
     why: Source of the rendered earlier review

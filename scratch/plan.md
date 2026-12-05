@@ -486,33 +486,34 @@ all in Pass 2l:
 3. The Iroh fixture (`managym/src/scene/tests.rs:124–137`) checks each
    offer's encoded price: {8}{R} printed, {4}{R} granted.
 
-### Pass 2l (next): recover the declared schedule honestly
+### Pass 2l complete
 
-- Delete `FAMILIES` and the subset-size assertion
-  (`recover_scene_scale_deals.py:25–33,70–90`); build outstanding keys from
-  `comparisons`/`grid.matchups` at `e7b6dc71b`, require one key per pairing,
-  subtract admitted deliveries, report missing checkpoints. Derive the
-  report's panel counts (`experiments/reports/tla_scene_scale.md`) from the
-  same per-key admission.
-- Fingerprint gate: write runs refuse unless `process_fingerprints()` matches
-  the recorded extension and source; read-only listing stays open; match
-  keys unchanged.
-- Iroh price assertions in `managym/src/scene/tests.rs`.
-- Checks: a read-only listing contains a missing u100 GRU 40901 native-v4 key
-  and no complete u300 key; total 2,178 (or fewer if recovery ran); the
-  fingerprint gate rejects a zeroed extension digest; the directed Scene Rust
-  test passes.
-- Then, if a CPU host is free (laptop at one worker within the 16 GiB reserve,
-  ≈24 s/pairing, or mini-r2), run recovery in the background; otherwise the
-  report names the host blocker and the count. No paid training.
+- `3fe2dd19fc` derives recovery from the full frozen grid, gates writes on both engine digests, checks both encoded Iroh prices, and reports every panel's pending count.
 
-### Pass 4: Report, verification, cleanup
+`scene-cpu-recovery-pass2l-01` delivered three u100 pairings (`af12e3e27cf1`,
+`6e3a5dc532d5`, `4ca2b0405a31`) in 40.02 s with one laptop worker at USD 0.
+All 12 Command replays passed. Etude's stored receipts name the pinned engine
+and Torch CPU float32. The frozen `endpoint_scores` and recovery listing
+agreed on all 2,175 remaining keys of 3,200, including
+`native-v4-u100-gru@40901` deal 0 (`310ad715fc8d`). Both u300 panels remain
+complete. The u300 encoder result remains 52.25% (50.00–54.49%), packed GRU
+retained. Mini-r2 was occupied. The report lists the remaining work by panel.
 
-- Finish the report (answer, one chart per question, deal bootstrap, digests,
-  receipts, launcher costs once, guards incl. combat unmeasured,
-  recommendation, Done-when 4 "not run" with the VRAM evidence). Confirm
-  rentals deleted, acceptance tests, `public_api.py check`, render
-  `etude report`, delete `scratch/`.
+Pass start `e827faadc0`. The directed Iroh nextest passed (0.182 s, 113.54 s
+including build), three focused Scene scoring and gate tests passed (18.66 s,
+with both digest rejection cases rerun in 7.09 s),
+the public API snapshot matched (2.98 s), and all 52 package-boundary checks
+passed (28.32 s). Ruff and Rust workspace formatting passed. The pass-scoped
+`scripts/verify_plan.py` run passed three conformance and 351 rules tests and
+reached the 270 s local window while compiling all card test targets. The
+remaining verifier checks go to CI.
+
+### Ship-review handoff
+
+Done-when 4 stays "not run". GRU 40902 breached the frozen 11 GiB VRAM guard.
+The report records the incomplete CPU panels and archive receipts. Review
+the outcome before publication and keep the usual cleanup in the delivery
+step.
 
 ## Review targets
 

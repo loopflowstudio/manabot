@@ -1276,6 +1276,14 @@ rules on main. See the active `scratch/plan.md` for the remaining CPU keys.
 The sync onto `762d196508` keeps both the MTG-699 recovery notes and the
 MTG-754 rules ledger notes. The active Scene plan remains in `scratch/plan.md`.
 
+## MTG-699 Pass 2l recovery window
+
+Mini-r2 had an active evaluation and a queue. Use one worker on the laptop
+for a three-pairing recovery chunk while free memory is above the 16 GiB
+reserve. The remaining 2,175 pairings need a sustained CPU window with the
+verified scoring runtime. The Scene plan and tour stay under `scratch/` after
+the sync brought in the MTG-754 notes under `.lf/scratch/`.
+
 ---
 
 # MTG-754 (8cfbd7) decisions and assumptions

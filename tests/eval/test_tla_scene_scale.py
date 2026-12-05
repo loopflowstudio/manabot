@@ -26,7 +26,7 @@ from tests.eval.tla_trial_fixture import schedule
 from tests.fixtures.training_records import recording
 
 
-@pytest.mark.parametrize("field", tuple(recovery.SCORING_RUNTIME))
+@pytest.mark.parametrize("field", ("engine_extension_sha256", "engine_source_sha256"))
 def test_scene_recovery_rejects_wrong_runtime_before_opening_store(
     field: str,
     tmp_path: Path,
