@@ -80,3 +80,19 @@ reserve 30 minutes for startup and 3.5 hours for scoring. Etude quoted
 USD 11.92 for the first wave (about USD 1.70 per arm) against the USD 15.96
 training reservation and USD 20 study ceiling. The quote did not rent another
 machine.
+
+The first submission (`64a6d8e89987`) expired during Git source preparation
+without starting a job or incurring spend. On retry, Etude verified a shared
+source receipt for the identical seven revisions before opening the
+reservation. The refreshed quote was USD 11.83 at 11.8 hours per arm.
+Etude admitted all seven `@40902` runs at `d753675b26cf` and recorded USD 15.96
+committed under the USD 20 ceiling. This was a reservation, not settled spend.
+
+Actual placement differed from the quote. The w160l8 p2/p6 pair landed on
+`colab-g4-s8-1fbbb017ce74`. The w160l12, w256l8, w384l8 p2/p6, and v11
+arms landed on `colab-g4-s8-5424c0e0f69b`. The two isolated program-depth pairs
+remain same-host. Compare warm timing only with the observed occupancy in
+view, and report the cross-host equal-time contrasts as exploratory. At
+21:02 UTC Etude listed the two w160l8 arms in setup and the other five as
+running. The retained output did not yet show a completed CUDA gate, a
+positive-update checkpoint, or a score.
