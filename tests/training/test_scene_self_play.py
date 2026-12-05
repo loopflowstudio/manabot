@@ -34,7 +34,7 @@ from manabot.recipes.builders import gray_ogre_self_play
 from manabot.scene import rows as scene_rows
 from manabot.scene.config import SceneConfig
 from manabot.scene.input import PreparedScene, ProgramTable
-from manabot.scene.rows import PackedScenes, SceneRows, SceneSpace
+from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.training.learning import DampedPolicyLearning, Precision
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, root_match, self_play
 from manabot.training.rollout.collection import close_collector, collect, open_collector
@@ -51,8 +51,8 @@ from manabot.training.updates.targets import compute_batch_targets
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene
-from managym.decision import DecisionFrame
 from managym.recording import GameRecord
+from tests.fixtures.scene_nodes import reordered_opt_rows
 from tests.fixtures.training_records import recording
 from tests.training.test_two_seat_learning import _agent, _collector
 
@@ -98,22 +98,7 @@ def test_scene_publishes_and_resumes_without_learner_milestones(
 
 def _parity_rows() -> tuple[SceneRows, SceneRows]:
     warm = SceneRows.from_scene(_scene(priority_root((), ("Island",))), 64)
-    env = priority_root(("Opt", "Unsummon"), ("Island", "Island", "Hill Giant"))
-    before = _scene(env)
-    opening_offers = DecisionFrame.from_json(env.semantic_decision_frame_json()).offers
-    opt = next(
-        offer["id"]
-        for offer in opening_offers
-        if offer.get("public_commitment") == {"kind": "cast", "card": "Opt"}
-    )
-    env.step(opt)
-    for offer in DecisionFrame.from_json(env.semantic_decision_frame_json()).offers:
-        if offer["verb"] == "pay_cost":
-            env.step(offer["id"])
-            break
-    opening = PackedScenes.from_scenes([before]).row(0)
-    after_cast = PackedScenes.from_scenes([_scene(env)]).row(0)
-    return warm, SceneRows((after_cast, opening) * 8, 64)
+    return warm, reordered_opt_rows()
 
 
 def _parity_policy(size: tla_frontier.SizeLabel) -> ScenePolicy:

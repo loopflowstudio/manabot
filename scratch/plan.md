@@ -79,7 +79,7 @@ eager, chunk-wide preparation stays the one preparer.
   scoring section has the same bytes as at the start of the pass.
 
 - **13** `ffe9fff8aa`/`a23f510afc` froze historical admission at Scene u500
-  and v11 u400 (`comparison_schedule(final_updates=...)`), so a checkpoint
+  and v11 u400, so a checkpoint
   appended after sealing no longer rewrites a row. Regression: resumed Scene
   u505 at 199 s qualifies live while the sealed section stays byte-identical.
   Pass-scoped verifier 240 tests passed (342.67 s); sealed Etude render matched

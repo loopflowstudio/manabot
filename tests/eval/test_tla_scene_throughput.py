@@ -432,10 +432,7 @@ def test_report_uses_sealed_seatings_and_complete_replayed_deals(
     assert new_time_partner is not None and new_time_partner.at["updates"] == 505
 
     view = study.report(source=tmp_path)
-    assert (
-        view.split("\n\n#### Scene vs v11", 1)[0]
-        == sealed.split("\n\n#### Scene vs v11", 1)[0]
-    )
+    assert view == sealed
     assert (
         f"| {first} | Equal time | u400 | u400 | 75.0% (50.0%–100.0%) | 6/0/2 | 8/8/8 |"
         in view

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import argparse
 from collections import defaultdict
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from math import isfinite
@@ -257,18 +257,18 @@ def time_comparison(
 
 
 def comparison_schedule(
-    state: ExperimentState, *, final_updates: Mapping[Family, int] | None = None
+    state: ExperimentState, *, sealed: bool = False
 ) -> Iterator[Comparison]:
     """Use the available history or stop at the sealed run's final raw updates."""
     heuristic = trophy_heuristic("native-v4")
     for seed in SEEDS:
         scene_run = frontier.one_run(state, "scene", seed=seed)
-        v11_run = frontier.one_run(state, "v11", seed=seed)
         scene = raw_checkpoints(
-            scene_run, through_update=final_updates["scene"] if final_updates else None
+            scene_run, through_update=SCENE_CEILING if sealed else None
         )
         v11 = raw_checkpoints(
-            v11_run, through_update=final_updates["v11"] if final_updates else None
+            frontier.one_run(state, "v11", seed=seed),
+            through_update=ENDPOINT if sealed else None,
         )
         by_update = {
             family: {frontier.checkpoint_update(point): point for point in points}
@@ -280,8 +280,7 @@ def comparison_schedule(
                 update,
                 by_update["v11"].get(update),
                 scene,
-                ended=final_updates is not None
-                or (scene_run is not None and scene_run.ended),
+                ended=sealed or (scene_run is not None and scene_run.ended),
             )
             for update in ANCHORS
         ]
@@ -558,10 +557,7 @@ def report(*, source: Path | str | None = None) -> Report | str:
         )
         games = read_deal_games(db, storage, deliveries)
 
-    comparisons = comparison_schedule(
-        state, final_updates={"scene": SCENE_CEILING, "v11": ENDPOINT}
-    )
-    return strength_tables(comparisons, seatings, games)
+    return strength_tables(comparison_schedule(state, sealed=True), seatings, games)
 
 
 def strength_tables(

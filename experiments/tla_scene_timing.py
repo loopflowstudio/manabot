@@ -432,11 +432,11 @@ def timing_summary(rows: Sequence[UpdateRow]) -> TimingSummary:
     ]
     forwards = sum(row["learner_forwards"] for row in rows)
     exposures = sum(row["optimizer_exposures"] for row in rows)
-    allocations = [
+    allocations = (
         int(row["memory/peak_allocated_cuda_bytes"])
         for row in rows
         if "memory/peak_allocated_cuda_bytes" in row
-    ]
+    )
     return {
         "active_ms_per_row": median(active),
         "phase_ms_per_row": {
@@ -450,60 +450,30 @@ def timing_summary(rows: Sequence[UpdateRow]) -> TimingSummary:
         "collected_rows": int(sum(row["rows"] for row in rows)),
         "learner_forwards": int(forwards),
         "optimizer_exposures": int(exposures),
-        "peak_allocated_cuda_bytes": max(allocations) if allocations else None,
+        "peak_allocated_cuda_bytes": max(allocations, default=None),
     }
-
-
-class WorkloadSummary(TypedDict):
-    size: frontier.SizeLabel
-    execution_rows: int
-    minibatch_rows: int | None
-    scorers: dict[Scorer, TimingSummary]
-
-
-def summarize_workloads(
-    readings: Sequence[tuple[Arm, list[UpdateRow]]],
-) -> list[WorkloadSummary]:
-    by_workload: dict[Workload, dict[Scorer, list[UpdateRow]]] = {}
-    for arm, all_rows in readings:
-        warm = all_rows[1:]
-        if warm:
-            by_workload.setdefault(arm.workload, {}).setdefault(arm.scorer, []).extend(
-                warm
-            )
-    return [
-        {
-            "size": size,
-            "execution_rows": execution_rows,
-            "minibatch_rows": minibatch_rows,
-            "scorers": {scorer: timing_summary(rows) for scorer, rows in arms.items()},
-        }
-        for (size, execution_rows, minibatch_rows), arms in by_workload.items()
-    ]
 
 
 def train_timing(config: TimingConfig) -> None:
     import torch
 
     hardware = probe_hardware()
-    mode = "smoke"
     if config.device == "cuda":
         gpu = torch.cuda.get_device_properties(0)
         if gpu.name != "NVIDIA L4":
             raise ValueError(f"this timing job needs an NVIDIA L4, found {gpu.name}")
         hardware["gpu_uuid"] = str(gpu.uuid)
-        mode = "l4"
     readings: list[dict[str, object]] = []
     receipt: dict[str, object] = {
         "host": socket.gethostname(),
         "hardware": hardware,
         "source_commit": source_commit([__file__]),
         "historical_scene_commit": HISTORICAL_REVISION,
-        "mode": mode,
+        "mode": "l4" if config.device == "cuda" else "smoke",
         "readings": readings,
     }
-    matched: dict[Scorer, list[UpdateRow]] = {arm: [] for arm in MATCHED}
-    samples: list[tuple[Arm, list[UpdateRow]]] = []
+    warm_rows: dict[tuple[Workload, Scorer], list[UpdateRow]] = {}
+    workloads: dict[Workload, dict[Scorer, TimingSummary]] = {}
     with (
         track(clocks=["readings"], config=config) as run,
         TemporaryDirectory(prefix="scene-pre-r14-") as historical,
@@ -518,7 +488,6 @@ def train_timing(config: TimingConfig) -> None:
             # Each fresh process has its own warmup. The one-update CPU smoke
             # exercises receipt writing without supplying a warm timing point.
             warm = result["rows"][1:]
-            samples.append((arm, result["rows"]))
             summary = timing_summary(warm) if warm else None
             readings.append(
                 {
@@ -532,16 +501,30 @@ def train_timing(config: TimingConfig) -> None:
                     "warm": summary,
                 }
             )
-            if arm.workload == (frontier.SMALL, 16, None):
-                matched[arm.scorer].extend(warm)
-            receipt["workloads"] = summarize_workloads(samples)
+            if warm:
+                # Each reading reports its own block. The workload pools warm
+                # updates across blocks, so its median weights each update once.
+                pooled = warm_rows.setdefault((arm.workload, arm.scorer), [])
+                pooled.extend(warm)
+                workloads.setdefault(arm.workload, {})[arm.scorer] = timing_summary(
+                    pooled
+                )
+            receipt["workloads"] = [
+                {
+                    "size": size,
+                    "execution_rows": rows,
+                    "minibatch_rows": minibatch,
+                    "scorers": scorers,
+                }
+                for (size, rows, minibatch), scorers in workloads.items()
+            ]
             out.write_text(json.dumps(receipt, indent=2) + "\n")
             metrics = (
                 {"active_ms_per_row": summary["active_ms_per_row"]} if summary else {}
             )
             run.log({"arm": arm.label, **metrics}, readings=index)
         if config.device == "cuda":
-            summaries = {arm: timing_summary(rows) for arm, rows in matched.items()}
+            summaries = workloads[frontier.SMALL, 16, None]
             control = summaries["v11"]["active_ms_per_row"]
             receipt["matched"] = summaries
             receipt["scene_over_v11"] = (
@@ -557,12 +540,11 @@ def train_timing(config: TimingConfig) -> None:
 
 
 def timing_job(revision: str) -> TrainingJob[TimingConfig]:
-    config = TimingConfig()
     return TrainingJob(
         name="timing",
         train=train,
-        config=config,
-        smoke=config.model_copy(update={"device": "cpu"}),
+        config=TimingConfig(),
+        smoke=TimingConfig(device="cpu"),
         seeds=(SEED,),
         repo=str(frontier.ROOT),
         revision=revision,

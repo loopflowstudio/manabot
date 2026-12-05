@@ -521,3 +521,10 @@ fresh-process starts. Keep the compiler's default graph limit.
 Keep the Scene plan and review at `scratch/`. Preserve both sets of shared
 questions, experiment guide entries, and ledger rows, with main's new ledger
 rows followed by the Scene throughput rows.
+
+## MTG-697 compress
+
+The sealed report uses the study’s two recorded endpoints. Live evaluation
+still follows resumed training. A synthetic before-and-after comparison
+matched every partial and final timing receipt across the three CPU smoke
+arms and thirteen CUDA timing arms, including workloads with repeated blocks.

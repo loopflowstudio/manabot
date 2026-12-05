@@ -19,25 +19,24 @@ from manabot.env.observation import step_buffers
 from manabot.scene import input as scene_input
 from manabot.scene.input import program_vocabulary
 from manabot.scene.rows import PackedScenes, SceneRows, SceneSpace
-from manabot.verify.scene_modes import choose, pay
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene
 from managym.format import Constructed
 from managym.recording import GameRecord
-from tests.fixtures.scene_nodes import ask_text, enable_messages, offer_edges, word
+from tests.fixtures.scene_nodes import (
+    ask_text,
+    enable_messages,
+    offer_edges,
+    reordered_opt_rows,
+    word,
+)
 
 
 def test_scene_execution_chunk_batches_projections_and_heads() -> None:
-    env = priority_root(("Opt", "Unsummon"), ("Island", "Island", "Hill Giant"))
-    opening = SceneRows.from_scene(_scene(env), 64)
-    choose(env, "(Opt)")
-    pay(env)
-    scry_pending = SceneRows.from_scene(_scene(env), 64)
-    retained = SceneRows.concatenate((opening, scry_pending))
-    assert len({len(row.nodes) for row in retained.scenes}) == 2
-    assert len(set(retained.action_counts)) == 2
-    rows = retained.select(np.tile([1, 0], 8))
+    rows = reordered_opt_rows()
+    assert len({len(row.nodes) for row in rows.scenes}) == 2
+    assert len(set(rows.action_counts)) == 2
     torch.manual_seed(609)
     policy = ScenePolicy(64, 4, depth=2)
     enable_messages(policy)
