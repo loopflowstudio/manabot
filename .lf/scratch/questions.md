@@ -1,6 +1,6 @@
 # MTG-744 open questions
 
-- **`card_frames` scope on `main` (reversible).** `card_frames` does not exist on `main` (`5f44ebdc48`); it is introduced in MTG-698 (`#742 open`). Taken: fix and verify the shared Scene ops (`pool_programs`, `encode_printings`, `encode_nodes`, `SceneBlock`, `readout`, and `precision.py`) on `main` without backporting `card_frames`; if MTG-698 merges before Pass 3 sync, include both `card_frames=False` and `card_frames=True` in the Pass 3 CUDA gate. Alternative: stack MTG-744 on MTG-698.
+- **`card_frames` scope (superseded).** Card frames are on the merged base (`31a2adc5c3`) and the Blackwell probe showed frames-on failures A+B+C does not fix (160/8/8 0.00253, 160/5/8 0.00317). Both layouts are gated in Pass 3.
 - **Scope of deterministic reductions (reversible; revised after concept review).** Taken: replace only `pool_programs`'s atomic scatter (proven, MTG-699) and measure A/B/C separately; message and readout `index_add` stay because graph-wide `embedding_bag` changes CPU float32 results (residual-first order) and the plan promises bit-exact checkpoints. Alternative passed over: all five sites up front — unattributed and breaks exactness.
 - **Exact CPU reproduction across revisions (needs a person).** Default: required. Relaxing it permits graph-wide fixed-order reductions.
 - **Zero within-mode drift as independent requirement (needs a person).** Default: reported target; decides whether wider reductions become mandatory if Pass 1 shows post-Adam message drift.

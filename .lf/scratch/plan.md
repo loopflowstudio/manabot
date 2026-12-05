@@ -1,178 +1,144 @@
 # MTG-744: Fix eager Scene GRU critic CUDA BF16 collection-vs-learner parity at w160l8
 
-- **Base revision:** `5f44ebdc4834886f0618a8a5c3abe1e1e563fdea` (`main`)
+- **Base revision:** `5f44ebdc4834886f0618a8a5c3abe1e1e563fdea` (`main` at kickoff); frame-aware merge base `31a2adc5c3` (merged at `1cbca20804`). Current `origin/main` `879aee0a37` changes the Torch runtime, `test_scene_self_play.py` and `docs/training.md` (MLX training retired, EMA warmup) — sync before Pass 3 work.
 - **Wave:** `ml-research` (verified playing strength & reliable architectures at declared cost)
-- **Local baseline probe:** `F.embedding_bag(..., mode="sum", include_last_offset=True)` with `sort(stable=True)` + `searchsorted` passed forward, backward, empty-bag, and empty-weight checks on CPU and MPS; current MPS BF16 parity on `main` is `val_err = 0.0` at w64l2 and 160/5/8, so reproduction must be on CUDA.
 
 ---
 
 ## User-visible outcome
 
-Eager `ScenePolicy` with the packed GRU program encoder (`encoder="gru"`, and shared paths used by `"transformer"` and `"separate-gru"`) computes consistent critic values and legal log-probabilities between rollout collection (`CollectionScope` / `SceneInference`) and learner updates (`Learner` / `ScenePolicy.forward_distribution`) under CUDA `bf16` at equal weights — on the small (64/4/2), frontier (160/8/8) and grouped (160/5/8) controls, across printing-cache warmth, learner minibatch composition, and before and after fused Adam updates — without regressing Scene training throughput or breaking existing checkpoints.
+Eager `ScenePolicy` with the packed GRU program encoder (`encoder="gru"`, and shared paths used by `"transformer"` and `"separate-gru"`) computes consistent critic values and legal log-probabilities between rollout collection (`CollectionScope` / `SceneInference`) and learner updates (`Learner` / `ScenePolicy.forward_distribution`) under CUDA `bf16` at equal weights — on the small (64/4/2), frontier (160/8/8) and grouped (160/5/8) controls, **with card frames off and on**, across printing-cache warmth, learner minibatch composition, and before and after fused Adam updates — without regressing Scene training throughput or breaking existing checkpoints.
 
 Downstream Scene training studies (MTG-697, MTG-699, MTG-737, and future Blackwell/L4 runs) stop failing their `0.002` CUDA BF16 collection-vs-learner parity gates intermittently.
 
 ---
 
-## What the concept review taught (pre-implementation, `e85fcf182b`)
+## Named CUDA controls
 
-Review of the kickoff plan at `9f9f55ec8e`; remote `main` `aed6729703` has the same Scene, precision and frontier code. Findings by substance:
-
-- **"w160l8" named two networks.** The frontier recipe (`experiments/tla_frontier.py:386`, `SceneConfig(hidden_dim, num_attention_heads, attention_layers, encoder="gru")`) is **160 / 8 heads / 8 blocks** (MTG-697: 8 of 16 rows failed after Adam, zero error before Adam). The kickoff test used **160 / 5 / 8** (MTG-699 grouped printing encoder: warm path `0.00251` after Adam with an FP32 value MLP already in place). Heads change SDPA width (20→24 vs 32→40), FFN width (`heads * width`), parameters and kernel shapes. A green five-head gate could leave the reported failure intact. Gate on all three named controls (below).
-- **The causal story was over-attributed.** What is proven: ordered program-span pooling (`6bc44f3905`) cut same-preparation critic gaps to `<= 2.38e-7`; cuDNN TF32 off cut warm printing-vector deltas from `1.23e-5` to `<= 1.2e-7` (`021d2f1638`), yet a w64 control still differed by `0.00390625` (one BF16 ULP of the value); MTG-697 (`3ab853d3b6`) saw the same `0.00390625` with printings fixed and TF32 off. Not proven: that graph-message or readout `index_add` causes the failing warm delta (a first block-1 difference on the MTG-699 control does not attribute it). The post-Adam cause in the eight-head trunk is open.
-- **Graph-wide `embedding_bag` breaks the CPU bit-exact promise.** CPU probe: residual `1` + two FP32 messages of `2^-24` gives `1.0` via `index_add`, `1.0000001192092896` when messages are summed first by `embedding_bag`. Message and readout reductions stay on `index_add` unless the failing row points there, and then only with a residual-first, edge-ordered reduction or a recorded decision (Open questions).
-- **The oracle was too kind.** The fixture scores the same ordered sixteen rows (two distinct positions) in both roles; real learner minibatches have different neighbours and sizes, and the fixture discards the final fully-warm response (`tests/training/test_scene_self_play.py:134`).
-- **A cuDNN switch in `apply_matmul_precision` is global.** It also changes v11 BF16 (`packed_gru` in the semantic encoder) and evaluation: `placement.torch_forward_context` (`manabot/backends/torch/placement.py:63`) sets process switches on entry with no restore on exit. Restore belongs to the context that mutates; verify a v11 packed-GRU forward/backward timing control.
-- **Timing needs pairing.** MTG-697's 64-row end-to-end comparison reversed with block order. One update and a 2% margin cannot resolve it.
-- **Checkpoint test is self-referential.** `tests/model/test_scene_checkpoint.py` computes expected scores with the same implementation that reads the file; it cannot prove cross-revision exactness.
-- **Kept:** grouped cuDNN printing encode (per-printing is 26.5× slower, `43ae6465b4`, forward + pooling only); collection cache scoped to `CollectionSession.scope` and renewed after each Adam step (persisting detached vectors would cut printing-encoder gradients); no public Scene option, no per-GRU toggle.
-
-### Named CUDA controls
-
-| Control | Width / heads / depth | SDPA width | MLP hidden | Source |
+| Control | Width / heads / depth | SDPA width | MLP hidden | Init seed |
 |---|---|---|---|---|
-| small | 64 / 4 / 2 | 16 → 24 | 256 | existing regression test |
-| frontier | 160 / 8 / 8 | 20 → 24 | 1280 | MTG-697 eager Blackwell, seed 609 row order (post-cast, opening) |
-| grouped | 160 / 5 / 8 | 32 → 40 | 800 | MTG-699 grouped printing encoder |
+| small | 64 / 4 / 2 | 16 → 24 | 256 | 509 |
+| frontier | 160 / 8 / 8 | 20 → 24 | 1280 | 609 |
+| grouped | 160 / 5 / 8 | 32 → 40 | 800 | 699 |
 
-Record width, heads, depth, row identities and weight digests beside every maximum. Use distinct init seeds.
+Each gated in both card-frame layouts. Record width, heads, depth, layout, step, row identities and weight digests beside every maximum.
 
-### Candidates (measured separately, then combined)
+## What the work has taught
 
-- **A. Ordered program-span pooling** in `pool_programs` (`scene_policy.py:325-330`): fixed-order reduction over the host's existing consecutive spans (`node_offsets` / span order) — no sort where groups are already consecutive. Proven on MTG-699. `encode_printings` / `encode_nodes` text pooling join A only if they share the consecutive-span shape at no extra sort.
-- **B. cuDNN TF32 off for BF16 stages**, owned by the stage precision context (`apply_matmul_precision` + `runtime.scoped`), covering backward; `torch_forward_context` restores what it mutates.
-- **C. FP32 final value MLP**: `self.value(value_input)` under `torch.autocast(device_type, enabled=False)` (`scene_policy.py:472-481`). A post-hoc cast of the BF16 scalar cannot recover lost precision.
-- **D (conditional).** Only if a failing row remains after A+B+C: replay the first divergent op with identical inputs; swap fixed printings, then fixed program states, to separate cache grouping from board execution; widen to message/readout reduction only if the replay points there, preserving residual-first CPU arithmetic.
+**Pre-implementation review (`e85fcf182b`).** "w160l8" named two networks (gate both 160-wide controls); the causal story was over-attributed; graph-wide `embedding_bag` breaks CPU bit-exactness (residual `1` + two `2^-24` messages), so message/readout reductions stay on `index_add`; the oracle must regroup rows and keep the final warm response; precision switches are restored by the context that mutates them; timing must be paired and order-alternated; checkpoint exactness needs a cross-revision fixture. Kept: grouped cuDNN printing encode (per-printing is 26.5× slower), collection cache scoped to `CollectionSession.scope`, no public option.
 
-Passed over: per-printing encoding (26.5× slower); `hand_packed_gru` on CUDA; toggling cuDNN TF32 inside `packed_gru` (backward reads the global flag outside its block).
+**Candidates shipped so far:** A ordered program-span pooling (`ec0fa7e995`), B cuDNN TF32 off scoped to BF16 stages and restored by `runtime.scoped` / `torch_forward_context` (`18acdd2843`), C float32 final critic MLP (`f8acd8e1aa`).
+
+**Blackwell probe (`dfb732b853`, [evidence](mtg-744/blackwell.md), [maxima](mtg-744/blackwell-maxima.tsv)).** Matched weights, 27 comparisons per cell. Frames off: A+B+C passes all three controls (max 0.00177). Frames on: frontier 0.00252527 (3/27 over, worst step 0) and grouped 0.00317407 (4/27 over, worst step 1); small passes (0.00169513). Both maxima are post-cast decision 8, cold cache, five-row learner batch `[13, 3, 8, 1, 15]`. Legal log-prob max 0.000108 across all arms. Repeat drift on A+B+C: 0 for logs, 4.77e-7 for values (base 0.015625). The single arms do not show all three are necessary.
+
+**Concept review 2 (`294ff589d4` vs `31a2adc5c3`, `.lf/scratch/concept-review.html`).** All six earlier review targets met for what they measured. The remaining failure is in `encode_nodes` (`scene_policy.py:357-372`): fixing printings and then program states left the frontier node gap (0.01296616); identical prepared batches removed it. CPU replay of the saved tables: all 17 nodes of decision 8 have identical inputs, kind and destination in both batches; both `index_add` calls have unique destinations for that decision — so it is **not** a scatter-ordering race. What differs is the batch size feeding each per-kind `ProjectionLayer` (object-with-frame rows 216 vs 66, 55 features; player 32 vs 10; turn 16 vs 5) and the norms — i.e. batch-shape-dependent GEMM/LayerNorm kernel selection in BF16. Not yet measured on CUDA. A graph-wide reduction rewrite and a frame-specific precision flag are both poor first experiments.
+
+Upstream change: card frames are on the merged base, so the old exclusion ("frames inherit the fix") is contradicted; both layouts are in scope.
 
 ## Source of truth
 
-- `manabot/backends/torch/scene_policy.py`: Scene forward, `pool_programs` span reduction, FP32 critic MLP.
-- `manabot/backends/torch/precision.py` + `runtime.scoped` + `placement.torch_forward_context`: one owner for BF16 stage switches (matmul and cuDNN TF32), restored on exit including exceptions.
-- `tests/training/test_scene_self_play.py`: the collection-vs-learner oracle.
+- `manabot/backends/torch/scene_policy.py`: Scene forward, `pool_programs` span reduction, `encode_nodes`, float32 critic.
+- `manabot/backends/torch/precision.py` + `runtime.scoped` + `placement.torch_forward_context`: one owner for BF16 stage switches, restored on exit including exceptions.
+- `tests/training/test_scene_self_play.py`: the permanent collection-vs-learner oracle (three controls × layouts, regrouped batches, cache states, steps 0/1/3).
 
 ## Affected surfaces and consumers
 
-- Internal only; nothing in `PUBLIC_MODULES`. `manabot/scene/input.py` changes only if A needs offsets the host doesn't already provide (prefer reuse of `node_offsets` / span order).
-- v11 `ActorCritic` BF16 runs (semantic encoder `packed_gru`) inherit B — needs its own timing control.
-- Evaluation via `placement.torch_forward_context` — gains a restore.
-- Tests: `test_scene_self_play.py` (oracle), `test_precision.py` (switch + restore, nested eval, exceptional exit), `test_scene_programs.py` / `test_scene_faces.py` only if `pool_rows` changes, `test_scene_multiplicity.py:94` stacked-vs-expanded fixture must keep passing, `test_scene_checkpoint.py` plus a cross-revision exactness fixture.
-- Docs (drafted in place): `manabot/backends/README.md` (Torch precision table + CUDA BF16 switch/scoping/Scene note) and `docs/training.md` (`### Reduced precision` `bf16` row). `manabot/README.md` does not state BF16 switch semantics and stays unchanged.
-
-## Absent and error states
-
-- Empty program table / empty spans: span pooling returns zeros with valid autograd (CPU, MPS, CUDA).
-- Zero edges, permuted `text_node` (`shuffle_scene` in `experiments/scene_mode_binding.py`): unchanged while messages stay on `index_add`.
-- CPU / MPS: B is harmless; C disables BF16 autocast on MPS for the value MLP only.
-- Unscoped direct `CollectionSession` / `Learner` callers: tests assert CUDA BF16 stages run inside `runtime.scoped`.
+- Internal only; nothing in `PUBLIC_MODULES`.
+- v11 `ActorCritic` BF16 runs inherit B (v11 packed-GRU control: −2.17% median, faster in all six pairs).
+- Evaluation via `placement.torch_forward_context` gains a restore.
+- Docs: `manabot/backends/README.md` (precision section; lines ~534–538 currently over-promise batch-composition consistency) and `docs/training.md` (`### Reduced precision`).
 
 ## Operational boundary
 
-- **Parity tolerance (CUDA BF16, eager Scene GRU):**
-  - Maximum absolute legal log-probability error: `<= 0.002` (expected `~1e-5`–`5e-5`).
-  - Maximum absolute critic value error: `<= 0.002` on all three named controls, across empty/partial/fully-warm printing caches, a reordered learner minibatch with different neighbours and a short tail, and before and after fused Adam steps (0, 1, 3).
-  - Within-mode drift (repeated forwards at fixed weights) reported separately from cross-mode maxima. Zero within-mode drift stays a target until decided (Open questions).
-- **Throughput boundary (no measurable regression):** on one allocation, warm both base (`5f44ebdc48`) and candidate, alternate their order, synchronize measured phases, compare equal rows with identical work. Report paired times and spread, work counts, and peak device memory for collection and learning; cold startup separately. Include sorting, temporary buffers and autograd in end-to-end time. Controls: Scene frontier + small, and a v11 packed-GRU forward/backward at fixed settings (for B). If spread spans the boundary, record "inconclusive" within the cap.
-- **GPU budget & rental hygiene:**
-  - Total Task GPU spend capped at **USD 1.50** on `bench-rp-pro6000` (short ~5–10 min diagnostic/verification runs only, per Wave GPU packing rules; no solo multi-hour rentals). Confirm rental deletion after every run and record launcher cost receipts.
-- **Local host memory:**
-  - Local CPU/MPS tests use small shapes (`w16`–`w160`, batch 16, single process) well under 2 GiB RSS.
-
----
+- **Parity (CUDA BF16, eager Scene GRU):** legal log-prob and critic value `<= 0.002` on all three controls × both layouts, cold/partial/warm caches, same/five-row/one-row learner batches, Adam steps 0, 1, 3. Within-mode drift reported separately.
+- **Throughput:** paired, order-alternated, warmed, synchronized phase timing on one allocation, with spread and peak memory; ranges spanning zero are "inconclusive". Controls: frontier frames-on (new), small learner, v11 packed GRU. Full-game throughput and process-cold startup are unmeasured and reported as such.
+- **GPU budget:** Task total ≤ USD 1.50 on `bench-rp-pro6000` short runs; spent ≈ USD 0.17 (estimated; settled bill pending). Confirm deletion after each run. Pass 2 launcher home: `.runs/mtg744/launcher`.
+- **Local host:** small shapes, single process, < 2 GiB RSS.
 
 ## Security and privacy
 
-No authentication, credentials, outbound telemetry, untrusted external inputs, or deployment paths are modified. Short Blackwell verification runs use existing Doppler-managed Etude/RunPod credentials via CLI without printing or committing secrets. `lf security-review` is not required.
-
----
+No auth, credentials, telemetry or deployment paths change. Rentals use Doppler-injected Etude/RunPod credentials without printing them. `lf security-review` not required.
 
 ## Exclusions
 
-- **`card_frames=True` schema/feature changes:** `card_frames` is not on `main` (`5f44ebdc48`); it lives on MTG-698 (`#742 open`) and MTG-737. Because our fix operates solely on shared Scene pooling, message reduction, `precision.py`, and critic readout, it is orthogonal to `card_frames` and automatically protects both `card_frames=False` and `card_frames=True` once MTG-698/MTG-737 rebase onto `main`. (If MTG-698 lands before our Pass 3 sync, Pass 3 will include both `card_frames=False` and `card_frames=True` in the parity check.)
-- **Modernizing the Scene Transformer program encoder** (MTG-737), **Inductor `torch.compile` for Scene** (MTG-697), and **MLX Scene backend** (MTG-700; Scene is Torch-only today).
-- **Per-printing encoding** (rejected: 26.5× slower on Blackwell).
-- **Public API changes:** `manabot/scene/*`, `scene_policy.py`, and `precision.py` stay off `PUBLIC_MODULES`.
-
----
+- Scene Transformer modernization (MTG-737), Inductor compile (MTG-697), MLX Scene (MTG-700).
+- Per-printing encoding (26.5× slower).
+- Public API changes; graph-wide message/readout reduction rewrites (would break CPU checkpoint exactness).
+- A card-frame-specific precision flag or any new public Scene option.
 
 ## What goes
 
-- The atomic `index_add` in `pool_programs`.
-- BF16 autocast on the final value MLP.
-- Must survive: `SceneGraph` fields and `shuffle_scene`; checkpoint format and digests; CPU float32 outputs of existing checkpoints bit-for-bit across revisions (default; see Open questions); `float32`/`tf32` switch semantics; `PUBLIC_MODULES` and package boundaries.
+- Atomic `index_add` in `pool_programs` (done), BF16 autocast on the final value MLP (done).
+- Before shipping: the temporary arm runner and copied baseline methods (`.lf/scratch/mtg-744/scene_probe.py`, `scene_blackwell.py`, `base_methods.py.txt`) leave the diff; captures, checksums and receipts stay recorded at the revision that produced them.
+- Must survive: `SceneGraph` fields and `shuffle_scene`; checkpoint format; CPU float32 outputs of existing checkpoints bit-for-bit across revisions (both layouts); `float32`/`tf32` semantics; `PUBLIC_MODULES` and package boundaries.
 
 ## Demo & acceptance check
 
-**Demo (local CPU + MPS):**
+Local:
 ```bash
 uv run --no-sync --extra dev pytest -qs \
-  tests/training/test_scene_self_play.py \
-  tests/training/test_precision.py \
-  tests/model/test_scene_programs.py \
-  tests/model/test_scene_faces.py \
-  tests/model/test_scene_vector.py \
-  tests/model/test_scene_checkpoint.py \
-  tests/model/test_scene_multiplicity.py \
-  tests/test_package_boundaries.py
+  tests/training/test_scene_self_play.py tests/training/test_precision.py \
+  tests/model/test_scene_programs.py tests/model/test_scene_faces.py \
+  tests/model/test_scene_vector.py tests/model/test_scene_checkpoint.py \
+  tests/model/test_scene_multiplicity.py tests/test_package_boundaries.py
 uv run --no-sync python scripts/public_api.py check
 ```
-Expected: all local CPU/MPS tests pass (0 failures) and `public_api.py check` exits 0.
-
-**Acceptance check (CUDA BF16 on Blackwell `bench-rp-pro6000`):**
+CUDA (Blackwell):
 ```bash
 uv run --no-sync --with pytest==9.0.2 python -m pytest -qs \
-  tests/training/test_scene_self_play.py \
-  -k 'train_mode_collection_and_learner_agree and cuda'
+  tests/training/test_scene_self_play.py -k 'train_mode_collection_and_learner_agree and cuda'
 ```
-Expected: passes for small, frontier and grouped controls (and both `card_frames` values if MTG-698 has merged), printing per-control max legal log-prob and value errors with weight digests, alongside paired before/after Blackwell timing.
+Passes for all three controls × both layouts, printing per-control maxima with digests.
 
 ---
 
 ## Passes
 
-### Pass 1 complete: Local parity oracle and candidate implementation
+1. **Done** — local oracle + A/B/C (`cc6d306aa5`, `18acdd2843`, `ec0fa7e995`, `f8acd8e1aa`); [verification](mtg-744/verification.md).
+2. **Done** — matched-weight Blackwell probe + timing + receipts (`dfb732b853`, `294ff589d4`); frames-on counterexamples at 160/8/8 and 160/5/8.
 
-The three-control oracle landed in `cc6d306aa5`, scoped TF32 in `18acdd2843` (B), ordered spans in `ec0fa7e995` (A), and the float32 critic in `f8acd8e1aa` (C). The [local verification](mtg-744/verification.md) records checkpoint exactness and the overlapping-span gradient result.
+### Pass 3 (next): attribute and fix the node-encoding error, then gate
 
-### Pass 2 complete
+Delivers a candidate that clears both frames-on controls; teaches which operation inside `encode_nodes` is batch-shape sensitive.
 
-The [matched-weight Blackwell probe and rental receipt](mtg-744/blackwell.md) (`dfb732b853`) reproduced the base frontier error (0.0078125). A+B+C passed with card frames disabled and failed with them enabled at 160/8/8 (0.00252527) and 160/5/8 (0.00317407). Fixed printings and fixed program states retained the first observed frontier difference at node encoding. Identical prepared batches eliminated it.
+1. Sync onto `origin/main` (`879aee0a37`); carry scoped precision onto the new Torch runtime and self-play test.
+2. One Blackwell run (≤ USD 0.50) using the retained captures (`frontier-frames-1-ABC.pt`, fetch from the Pass 2 Etude run's `out/` via `.runs/mtg744/launcher`): record per-kind `ProjectionLayer` outputs (both linears), `column_norm`, `printed_norm`, `text_norm` streams for decision 8 in the 16-row and 5-row batches; substitute one aligned stream at a time and rescore the whole decision. Recreate the grouped step-1 case from its recorded digest before attributing both failures to one op.
+3. Fix only where substitution removes the failure. Recommended first try: float32 around the per-kind column projection (and/or its norm) under CUDA BF16 autocast, shared weights, CPU arithmetic unchanged. Gate in the same run: all three controls × both layouts, all caches, singleton batch, steps 0/1/3.
+4. Same allocation: paired timing adding a frames-on frontier pair, repeating small learner and v11 controls (fixture currently forces frames off at `scene_probe.py:501`).
+5. Retire the probe from the diff (keep receipts/checksums in `blackwell.md`); keep the regression in `test_scene_self_play.py`.
+6. Repair the cross-revision checkpoint fixture: write with the frame-aware base `31a2adc5c3`, reopen with the candidate, identical native rows, both layouts; keep historical digests and name the native revision that reproduces the old command (`verification.md:23` now fails at `PackedScenes.from_tables`).
+7. Reconcile `manabot/backends/README.md` precision text and `docs/training.md` with the arithmetic actually shipped.
 
-### Pass 3: Finalize tests, docs, and the CUDA gate
+If substitution finds nothing causal in `encode_nodes`, or the fix needs a graph-wide reduction change, stop and block for the exactness decision instead of widening.
 
-Review and realign before finalizing. The frames-on counterexample breaks the
-assumption that A+B+C protects both layouts. Use the retained frontier capture
-to isolate the batch-dependent operation inside node encoding before selecting
-the fix. Keep both frames-on failures in the acceptance gate.
-1. Keep the arms Pass 2 justified and remove temporary probe code. If D was needed, add the narrowest reduction with residual-first CPU arithmetic, or block for the exactness decision.
-2. Retain the local regression tests that cover the selected arms. Check `shuffle_scene` invariance and cross-revision CPU exactness after any follow-up model change.
-3. Reconcile `manabot/backends/README.md` and `docs/training.md` with the selected arms.
-4. Re-run the CUDA gate and paired timing on Blackwell (≤ USD 0.50; Task total ≤ USD 1.50); record final SHA, GPU/Torch/CUDA receipt, maxima per control, timing deltas.
+### Pass 4 (if needed): release check
+
+Local demo suite, public API, package boundaries, final receipts and rental deletion confirmed.
 
 ## Review targets
 
 The next review passes when:
 
-1. The CUDA BF16 oracle names all three controls (64/4/2, 160/8/8, 160/5/8) and records heads and weight digests beside each maximum.
-2. The oracle includes a reordered learner minibatch with different neighbours and a short tail, checks empty/partial/fully-warm caches without discarding the final response, and renews the collection scope after each Adam step.
-3. Blackwell results show base vs A, B, C and A+B+C at matched weights on the frontier control, with a captured failing base row — or an explicit replay locating the remaining divergence.
-4. Every BF16 precision mutation is restored by the context that made it (scoped training, nested evaluation, exceptional exit), tested.
-5. Existing-checkpoint CPU float32 outputs match the base revision bit-for-bit via a cross-revision fixture, or the plan records a person's decision to relax that.
-6. Paired, order-alternated timing reports spread and peak memory for Scene and a v11 packed-GRU control; inconclusive is stated as such.
+1. A Blackwell replay names the operation inside `encode_nodes` whose aligned substitution removes the frames-on critic failure, on both the 160/8/8 step-0 and 160/5/8 step-1 cases.
+2. The shipped candidate passes `<= 0.002` critic and legal log-prob on all three controls × both card-frame layouts, cold/partial/warm caches, same/five-row/one-row batches, steps 0/1/3, with digests recorded — and the permanent test encodes it.
+3. Paired timing on the final candidate includes frames-on frontier, small learner and v11 packed GRU, with spread and peak memory; any consistent slowdown is reported against the no-regression criterion.
+4. A cross-revision CPU checkpoint fixture (frame-aware base writer → candidate reader, both layouts) matches bit-for-bit, with a working reproduction command.
+5. The temporary probe code is gone from the diff; `manabot/backends/README.md` and `docs/training.md` describe only what the gate established; the branch is synced with `origin/main`.
 
 ## Deferred findings
 
-- None yet. (Review finding "persisting detached cache vectors for learning" is a non-change: kept scoped; no action.)
+- Persisting detached cache vectors for learning — Drop: kept scoped (would cut encoder gradients / go stale).
+- Additional seeds per control and a held-out strength panel — Drop for this Task: parity is a fixed-weight execution property; one seed per control establishes the counterexamples.
 
 ## Open questions (for a person; defaults taken)
 
-- **Exact CPU reproduction of existing checkpoints across revisions?** Plan says yes; default preserves it, which keeps message/readout reductions on `index_add`. Relaxing it would allow graph-wide fixed-order reductions.
-- **Zero within-mode drift as an independent requirement** when every cross-mode error meets `0.002`? Default keeps it as a reported target. If Pass 2 shows message-scatter drift after Adam, this decision determines whether D's wider reductions are required.
+- **Exact CPU reproduction of existing checkpoints across revisions?** Default yes; keeps message/readout reductions on `index_add`.
+- **Zero within-mode drift as a separate requirement?** Default: reported, not gated (observed 4.77e-7).
+- **Acceptable cost if the final fix still slows small-model learning in every pair** (Pass 2: +0.65% median, +0.40%..+1.75%)? Default keeps "no measurable regression"; a consistent slowdown is reported for a person to accept, not relaxed silently.
 
 ## Done when
 
-- On CUDA BF16 (Blackwell), eager `ScenePolicy` with `encoder="gru"` passes collection-vs-learner parity (`<= 0.002` critic value and legal log-prob) on the small, frontier (160/8/8) and grouped (160/5/8) controls, across empty/partial/warm caches, a reordered learner minibatch, and before and after fused Adam steps, across multiple seeds; within-mode drift reported.
-- Paired before-and-after CUDA timing shows no measurable regression for Scene and v11 BF16 (or is recorded inconclusive within the cap).
-- All local Scene, precision, checkpoint (including cross-revision exactness), stacking, permutation, public-API and package-boundary checks pass.
-- No orphaned rentals remain; exact GPU receipts and settled/estimated costs are recorded.
+- On CUDA BF16 (Blackwell), eager `ScenePolicy` with `encoder="gru"` passes collection-vs-learner parity (`<= 0.002` critic value and legal log-prob) on small, frontier (160/8/8) and grouped (160/5/8), with card frames off and on, across empty/partial/warm caches, regrouped learner batches, and before/after fused Adam steps; within-mode drift reported.
+- Paired before/after CUDA timing shows no measurable regression for Scene (including frames-on) and v11 BF16, or the slowdown/inconclusive result is recorded within the cap.
+- All local Scene, precision, checkpoint (cross-revision, both layouts), stacking, permutation, public-API and package-boundary checks pass.
+- No orphaned rentals remain; GPU receipts and costs recorded.
