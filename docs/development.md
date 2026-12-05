@@ -520,7 +520,7 @@ PR revision cancels its obsolete run; main and manual runs do not cancel.
 | Integration | `manabot-integration.yml` (one runner per matrix group; Perf report proof and training smoke in `evaluation`) |
 | Academy Integration | `academy-integration.yml` (two matrix groups: world bindings, Elemental admission, replay contracts, drift gates, play, recovery, game records and card art) |
 | Protocol v1 Conformance | Rust, Python and TypeScript experience protocol; Academy drift gates; launcher contracts |
-| Semantic Kernel Conformance | bounded valid-action fuzzing over `semantic-kernel-w17-v6` and ability coverage fuzzing over cataloged Journey into Nyx (`jou`) cards. The log gives the resolution rate, and the coverage gate fails on execution failures. |
+| Semantic Kernel Conformance | bounded valid-action fuzzing over `semantic-kernel-w17-v6`, plus ability coverage fuzzing over Journey into Nyx (`jou`, including reprints) and a deterministic regression canary (`--cards`). The log prints each resolution rate, and both coverage gates fail on execution failures or step timeouts. |
 | Academy UI | `npm test`, `npm run check`, `npm run test:e2e:release`, Academy drift gates |
 | Clean-machine Play | `./scripts/verify-clean-machine` |
 | Engine Budget | `engine-budget.yml` (release `bench_search` and `bench_steps`, candidate against the reference commit of `managym/perf/baseline.json` on one runner) |
@@ -536,10 +536,12 @@ drifted case is written to `target/semantic-conformance/<corpus>/`, which Rust
 Tests uploads on failure; fuzz failures keep exact receipts under
 `target/semantic-conformance/failures/`, and
 [ability coverage fuzzing](../managym/README.md#ability-coverage-fuzzing) writes
-its report to `target/semantic-conformance/ability-coverage.json` and failure
-receipts under `target/semantic-conformance/coverage-failures/`. The conformance
-job uploads both as `semantic-conformance-ability-coverage`, including the
-report on a successful run. Rust Tests runs whenever the conformance job does.
+its `jou` report to `target/semantic-conformance/ability-coverage.json` (failure
+receipts under `target/semantic-conformance/coverage-failures/`) and its
+regression canary report to `target/semantic-conformance/ability-coverage-canary.json`
+(receipts under `target/semantic-conformance/canary-failures/`). The conformance
+job uploads all of them as `semantic-conformance-ability-coverage`, including the
+reports on a successful run. Rust Tests runs whenever the conformance job does.
 
 **Job time.** Pull-request jobs have an 8-minute budget on the ordinary
 Ubuntu runner, measured from job start to job end, so installation and
@@ -624,11 +626,14 @@ job that `.github/ci/select-tests.sh` selects when that file changes; update bot
 when adding a package or consumer.
 
 **Other workflows.** `macos-nightly.yml` reruns both integration suites on
-`macos-latest` nightly. `baseline.yml` trains the CPU test variant nightly on
-seeds 197, 281 and 419 and combines them with `manabot.verify.learning_regression`.
-`card-evaluation.yml` (manual) verifies 1024 native games with
-`manabot.eval.cards verify` (see [evaluation](evaluation.md)).
-`release.yml` is described next.
+`macos-latest` nightly. `ability-coverage-nightly.yml` runs the full-catalog
+debug `semantic_conformance coverage --sets all` sweep nightly (and on manual
+dispatch) on `ubuntu-latest`, uploading its JSON report and any failure
+receipts as `ability-coverage-nightly`. `baseline.yml` trains the CPU test
+variant nightly on seeds 197, 281 and 419 and combines them with
+`manabot.verify.learning_regression`. `card-evaluation.yml` (manual) verifies
+1024 native games with `manabot.eval.cards verify` (see
+[evaluation](evaluation.md)). `release.yml` is described next.
 
 ## Pinned pilots
 

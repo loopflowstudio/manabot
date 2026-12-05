@@ -103,9 +103,9 @@ Both commands exit 0 with `0 failures`, `stopped_at` absent, and `not_run` empty
 ### Pass 4: Wire CI workflows and run full validation
 
 1. **PR gate (`.github/workflows/ci.yml`, `semantic-conformance` job)**:
-   - Keep `coverage --sets jou --seed 24301 --max-commands 128` and add a fast deterministic regression canary step running `coverage --cards m13.krenko_mob_boss,zen.felidar_sovereign,rix.fanatical_firebrand,vow.lantern_of_the_lost` (plus any bugs fixed in Pass 2) with `--seed 24301 --max-commands 128`, writing its own `--report` and `--failure-dir` so the upload keeps both steps' files.
+   - Keep `coverage --sets jou --seed 24301 --max-commands 128` and add a fast deterministic regression canary step running `coverage --cards m13.krenko_mob_boss,zen.felidar_sovereign,rix.fanatical_firebrand,vow.lantern_of_the_lost` (plus any bugs fixed in Pass 2) with `--seed 24301 --max-commands 128`, writing `--report target/semantic-conformance/ability-coverage-canary.json` and `--failure-dir target/semantic-conformance/canary-failures` so the `semantic-conformance-ability-coverage` upload keeps both steps' files.
 2. **Nightly full-catalog sweep (`.github/workflows/ability-coverage-nightly.yml`)**:
-   - Add a scheduled nightly workflow (`cron` + `workflow_dispatch`, `concurrency: cancel-in-progress: false`, `timeout-minutes: 60`) on `ubuntu-latest` that builds and runs debug `coverage --sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000`, prints the summary, and uploads the JSON report and any failure receipts via `actions/upload-artifact@v4`.
+   - Add a scheduled nightly workflow (`cron` + `workflow_dispatch`, `concurrency: cancel-in-progress: false`, `timeout-minutes: 60`) on `ubuntu-latest` that builds and runs debug `coverage --sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000`, prints the summary, and uploads the JSON report and any failure receipts as `ability-coverage-nightly` via `actions/upload-artifact@v4`.
 3. **Final validation**:
    - `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`
    - `actionlint .github/workflows/ci.yml .github/workflows/ability-coverage-nightly.yml`
@@ -120,3 +120,11 @@ Plan review at `b55178c227` (`.lf/scratch/concept-review.page.html`). The first 
 2. No cache of the trigger index exists outside `derived`; `trigger_index()` validation follows `BoardScan`.
 3. `ReferenceCensus` has one lookup path; a directed debug test declines a board of several hundred identical tokens inside the CPU budget; frozen traces and `bench_steps` digests are unchanged.
 4. Every fixture added to `start_for` cites a measured cluster.
+
+## Docs
+
+Updated before implementation:
+
+- `managym/README.md` (`### Ability coverage fuzzing`): added summary output shape, documented reprint-inclusive `--sets` selection (deduplicated per front-face card across comma-separated sets), and moved game-ending resolutions (`Effect::WinGame` / `Effect::LoseGame`, e.g. Felidar Sovereign) from `stacked_never_resolved` to `resolved`. Note: Pass 3 should update the start-state fixture list here if measured clusters add permanents to `start_for`.
+- `docs/development.md` (`## CI`): documented the PR regression canary (`ability-coverage-canary.json`, `canary-failures/`) alongside `jou` in `Semantic Kernel Conformance`, and `ability-coverage-nightly.yml` (artifact `ability-coverage-nightly`) under **Other workflows**.
+- `managym/AGENTS.md` (`## Objects, zones and layers`): updated the `BoardScan` invariant to cover both the raw layer board and trigger index (Pass 1 must validate any already-cached `trigger_index` when opening a `BoardScan` so stale pre-scan caches cannot bypass debug checks).

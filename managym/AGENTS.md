@@ -309,9 +309,10 @@ a stun counter also advances `characteristics`. Route a hot write through a type
 layer, static condition or trigger source reads the field; debug builds
 recompute every cached view and index on read and assert they match, so a
 misclassified accessor fails `cargo test` in debug. A `BoardScan` narrows this
-for the raw layer board only: it validates the board when it begins, and its
-shared borrow excludes writes, so reads inside it skip the repeat. Hold one
-across `&self` code that reads the board per source or per ability. Continuous-effect records
+for the raw layer board and trigger index: it validates the cached views when
+it begins, and its shared borrow excludes writes, so reads inside it skip the
+repeat. Hold one across `&self` code that reads the board or trigger index per
+source, event or ability. Continuous-effect records
 live in `EffectRecords` (indexed by affected object and player); trigger
 sources are looked up per event kind through `TriggerIndex`
 (`flow/triggers.rs`), invalidated by trigger and layer dependencies; departed-object

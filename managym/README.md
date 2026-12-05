@@ -700,11 +700,23 @@ cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance
   --failure-dir target/semantic-conformance/coverage-failures
 ```
 
-Scope selection takes either `--sets all|<csv>` (for example `--sets tla,fdn`)
-or `--cards <csv>` using comma-separated catalog keys (for example
-`--cards tla.water_tribe_rallier,lea.lightning_bolt`), never both. Unknown set
-codes or card keys fail before any game starts. Each selected front-face card
-gets a game seeded from its catalog key and the run seed. Both seats keep
+A passing sweep writes the JSON report and prints its summary:
+
+```text
+coverage: <definitions> definitions, <abilities> abilities (resolved <N>/<M> rated, <S> stacked_never_resolved, <U> never_reached; <A> applied, <P> never_applied), 0 failures
+report: target/semantic-conformance/ability-coverage.json
+played <cases> cases / <commands> commands
+```
+
+Scope selection takes either `--sets all|<csv>` (for example `--sets fdn` or
+`--sets vow,fra,hob,tla,fdn`) or `--cards <csv>` using comma-separated catalog
+keys (for example `--cards m13.krenko_mob_boss,lea.lightning_bolt`), never
+both. A named set selects every catalog card printed in that set, including
+reprints (matching `world::set_cards` and format admission — for example,
+`--sets fdn` includes `m13.krenko_mob_boss`), while `--sets all` sweeps every
+non-fixture card once. Unknown set codes or card keys fail before any game
+starts. Each selected front-face card runs once in a game seeded from its
+catalog key and the run seed. Both seats keep
 their opening hands. The harness moves a copy of the selected card to its
 owner's hand and puts two basic lands of each color onto that player's
 battlefield. The opponent starts with a Forest and two creatures on the
@@ -721,11 +733,12 @@ The definition uses the catalog key when assigned and the registered name
 for a keyless meld result in the full sweep. Each ability has a status:
 
 - **`resolved`** — `resolved > 0` (declining a "may" still resolves under CR
-  608.2d; mana abilities increment `stacked` and `resolved` together).
+  608.2d; mana abilities increment `stacked` and `resolved` together; spells and
+  abilities whose resolving effect ends the game, such as Felidar Sovereign,
+  also count as resolved).
 - **`stacked_never_resolved`** — `stacked > 0` and `resolved == 0` (countered,
-  fizzled or failed intervening "if" triggers). An ability that ends the game
-  before its resolution frame completes can also land here, as with Felidar
-  Sovereign.
+  fizzled, failed intervening "if" triggers, or still on the stack when the
+  command cap hits).
 - **`never_reached`** — `stacked == 0` and `resolved == 0` (start-state or
   generator gaps).
 - **`applied` / `never_applied`** — replacement and prevention effects, which
