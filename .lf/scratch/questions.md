@@ -4,22 +4,30 @@
 
 1. **Hidden opponent hand during restarts (`shuffle_libraries` vs `determinize`) — CLOSED BY ENGINE:**
    - Probed `managym/src/flow/search.rs:561` (`sampling_viewer`) and live `RecordedSnapshotVector`: `RestoreOptions.determinize` is rejected on `decklists="closed"` with `AgentError("decklist closed: player N cannot sample the opponent's hidden cards")`.
-   - **Chosen:** `sibling_branch_mode="independent_shuffle"` using distinct per-sibling `RestoreOptions.shuffle_libraries(seed_i)` seeds drawn from `BatchPlan.rng`, paired with `draw_mode="uniform"` (uniform draw + FIFO eviction) over observable `BoardFilter` roots.
+   - **Chosen:** `SnapshotConfig.shuffle_libraries=True` (each restart gets `RestoreOptions.shuffle_libraries(seed)` with a seed from `BatchPlan.rng`), paired with `signal="uniform"` over observable `BoardFilter` roots.
 2. **Observable midgame & late filter bounds — PROBED & SET:**
    - Live probe confirmed `2 <= full_turn <= 7 and min(life) >= 6 and |life[0] - life[1]| <= 10` passes ~26% of `legal>=3` decisions and `slot_metadata` costs ~1.2% of bare stepping (sub-0.3% when gated behind cheap pre-checks and `max_captures_per_batch`).
-   - **Chosen:** `late-restarts` = `BoardFilter(min_full_turn=6, min_life_at_most=10, combine="any")`; `midgame-restarts` = `BoardFilter(min_full_turn=2, max_full_turn=7, min_life_at_least=6, max_life_diff=10, combine="all")`.
+   - **Chosen:** `late-restarts` = `BoardFilter(min_full_turn=6, max_life_diff=10)`; `midgame-restarts` = `BoardFilter(min_full_turn=2, max_full_turn=7, min_lowest_life=6, max_life_diff=10)`. Every set bound must hold (see concept review, item 12).
 3. **Public API boundary — CONFIRMED:**
    - `uv run python scripts/public_api.py check` passes. All new snapshot, learning, and value-lens types live off `PUBLIC_MODULES`; `manabot/training/rollout/collection.py` changes only internal `_capture_decisions` with zero `__all__` or signature edits.
 
 ## Reversible Headless Choices (easy 1-line config flips)
 
-4. **Restart critic retention scope (`snapshot_critic_scope="all"` vs `"roots"`):**
-   - Existing `tests/training/test_snapshot_rollouts.py:1152-1165` requires default `filter_scope="actor_critic"` to keep dropping zero-actor-weight roots, so retention is opt-in via `DampedPolicyLearning.snapshot_critic_scope: Literal["filtered", "roots", "all"] = "filtered"`.
-   - **Headless choice for Wave 1:** `"all"` (every positive-weight row of a restarted trajectory reaches critic loss with `restart_value_lambda=1.0`, preventing top-25% `|A|` upset-selection bias on non-root restart rows while keeping fresh rows at `filter_scope="actor_critic"`, `value_lambda=0.8` and actor selection unchanged). Flipping `"all"` ↔ `"roots"` is a 1-line config change if we later want to isolate root-only critic retention.
-5. **Keeping `late-restarts` in Wave 1 regardless of Step 0 parent lens:**
-   - **Headless choice:** Run Step 0 Value Lens on `parent-u400` and record the baseline before launching Wave 1, keeping `late-restarts` in Wave 1 as the explicit contrast arm against `midgame-restarts` and `control-a/b` (recording our upfront prediction in `experiments/reports/state_reinjection.md`).
+4. **Snapshot critic scope (`snapshot_critic_scope="all"` on restart arms):**
+   - `tests/training/test_snapshot_rollouts.py:1152-1165` requires the default to keep dropping zero-actor-weight roots, so retention is opt-in: `DampedPolicyLearning.snapshot_critic_scope: Literal["filtered", "all"] = "filtered"`, with `snapshot_value_lambda=1.0` beside it. A roots-only scope is not built; it filters terminal-target rows by `|A|`.
+5. **`late-restarts` stays in Wave 1 as a hypothesis arm (direction, 2026-12-05):**
+   - "do not let low pooled late-game Brier auto-kill late-restarts. The hypothesis of late-restarts is whether pushing late-game V from 'pretty good' to excellent (especially on contested late boards, not blowouts) is the key that unlocks sharper midgame V via bootstrapping on the 80% fresh games."
+   - Piece 1 reports contested late-game GapRMSE/r (`full_turn >= 6`, `15% <= p_pilot <= 85%`) alongside contested midgame (T2–7) and progress deciles. Both restart arms run.
 6. **512-game H2H split across TLA+FDN:**
    - **Headless choice:** 64 TLA + 64 FDN held-out deals × 4 crossed legs = 512 games per checkpoint per opponent (exact 50/50 match to the TLA+FDN training mixture; 256g per set + 512g pooled per checkpoint, 1,536g pooled across `u100`/`u150`/`u200`).
+
+## Concept review choices (headless, reversible)
+
+10. **One restart per root (`group_size=1`) replaces the design's K=4 for Wave 1.** With independent shuffles, a sibling group gives the critic the same summed gradient as single restarts, and gives the actor a root leave-one-out advantage that is mostly draw luck and always clears the filter. K=1 visits four times as many roots per game played. To restore K=4: `group_size=4`, `root_actor_weight=0`; no code. This overturns "Wave 1 holds K=4 fixed" from the round 4 design.
+11. **Uniform sampling is `signal="uniform"`, with the bank evicting the root least recently inserted or drawn** (the existing staleness ordering) rather than strict insertion FIFO. Both are blind to a root's content.
+12. **`late-restarts` filter drops the `or min(life) <= 10` clause and gains `max_life_diff=10`**, so it selects late non-blowout boards and `BoardFilter` needs no any/all mode. Early low-life boards no longer qualify. To restore them, `BoardFilter` needs a disjunction again.
+13. **Fork seeds (`78811`, `78812`) differ from the parent seed (`78801`).** Assumed, not probed: a fork whose clocks restart with the parent's seed would redraw the parent's early deals.
+14. **PR #675 (`experiments/value_calibration.py`, open) owns the Dec 1 rollout decomposition this plan ports into `manabot/eval/value_lens.py`.** Assumed here: MTG-788 builds the library version; when #675 lands, its experiment should call the library instead of keeping a second copy. That conversion is not in this Task.
 
 ## Deferred to Wave 2+ (not built in Increment 1)
 
