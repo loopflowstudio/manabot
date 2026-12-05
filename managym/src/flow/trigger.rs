@@ -66,8 +66,8 @@ pub struct PendingTrigger {
     /// 601.2d); empty while undivided.
     pub target_divisions: Vec<i32>,
     pub requirement_index: usize,
-    /// Definition/controller/presentation facts for that exact source.
-    pub source_lki: Option<ObjectLki>,
+    /// Event-time facts shared by occurrences and forks of this exact source.
+    pub source_lki: Option<Arc<ObjectLki>>,
     pub ability_index: usize,
     pub controller: PlayerId,
     pub id: TriggerId,

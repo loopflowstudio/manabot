@@ -176,7 +176,7 @@ fn unravel() -> CardDefinition {
             spell_effects: vec![
                 Effect::Counter {
                     what: ObjectSelector::Target(TargetSpec::spell()),
-                    exile: false,
+                    exile_if: None,
                 },
                 Effect::If {
                     condition: Condition::compare(

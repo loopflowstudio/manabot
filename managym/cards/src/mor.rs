@@ -36,7 +36,7 @@ fn negate() -> CardDefinition {
                 what: ObjectSelector::Target(TargetSpec::spell_matching(
                     CardPredicate::noncreature(),
                 )),
-                exile: false,
+                exile_if: None,
             }],
             text_box: "Counter target noncreature spell.".into(),
             ..Default::default()
@@ -85,7 +85,6 @@ fn ballyrush_banneret() -> CardDefinition {
                 },
                 condition: Condition::Always,
                 generic: 1.into(),
-                first_on_own_turn: false,
             })],
             text_box: "Kithkin spells and Soldier spells you cast cost {1} less to cast.".into(),
             ..Default::default()

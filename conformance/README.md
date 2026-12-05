@@ -4,7 +4,7 @@ Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
   traces must match the per-case `trace_sha256` in
-  `evidence-skip-empty-combat.json`.
+  `evidence-hob-4-adventures-skip-empty-combat.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
@@ -20,6 +20,17 @@ Current-world (w17) corpora with executable consumers:
 - `public-commitment-parity-w17-v2/` — retained Academy public-commitment
   evidence (`scripts/verify-public-commitment-parity` at its recording revision).
 
+The `hob-4-adventures` receipts bind the catalog with 32 additional Hobbit
+cards. All 14 semantic traces retain their command counts (2,810 total) and
+outcomes, with new trace and terminal state digests. The authored Academy
+match retains its 174 commands, offers, presentation events and winner.
+Its semantic events use the current catalog's definition IDs.
+
+The `hob-4-adventures-skip-empty-combat` receipts capture CR 508.8 on the
+expanded catalog. The authored Academy match preserves its 174 commands,
+chosen offers, presentation events and terminal board. The live, headless
+and persisted replay surfaces agree.
+
 The `hob-2-play-permissions` receipts cover the second Hobbit batch
 (amass, recruit, draw replacements and replacement-triggered reflexive
 abilities) and the shared play permission and hand size programs.
@@ -32,16 +43,6 @@ The `hob-2-play-permissions-ability-resolution` semantic receipt records
 abilities on the stack during suspended resolution. Eleven of its 14 trace
 digests differ from `hob-2-play-permissions`. Command counts, outcomes and
 terminal state hashes match for every case.
-
-The `skip-empty-combat` semantic receipt records CR 508.8. All 14 seeded
-games retain their command counts and outcomes. Their trace digests and
-terminal state hashes reflect the skipped combat steps.
-
-The `skip-empty-combat` authored authority and parity receipts replay the same
-174 Commands and reach the same terminal board and winner. Rules-state digests
-and engine event cursors change at 171 of 175 checkpoints on each Academy live,
-headless and persisted replay surface. Viewer projections, presentation events
-and stale Command rejections match the preceding recording.
 
 The authored Academy authority and parity receipts for `hob-2-play-permissions`
 also capture stack residency. Rules state changes at four suspended choices

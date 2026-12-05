@@ -11,8 +11,8 @@ use managym_state::{
         Ability, Actor, Aggregate, AttackSize, Condition, DelayedEvent, DelayedExpiry,
         DelayedFrequency, Effect, EffectValue, Except, KeywordAction, LibraryEnd, LinkedChooser,
         LinkedExile, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity,
-        PlayerSelector, Scope, SpellTargetFilter, TargetRequirement, TargetSpec, TriggerCondition,
-        TriggerSubject, TurnStep, Whose,
+        PlayerSelector, Scope, SpellTargetFilter, TargetRequirement, TargetSpec, TargetsTogether,
+        TriggerCondition, TriggerSubject, TurnStep, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -840,7 +840,7 @@ fn airbender_ascension() -> CardDefinition {
                                 attacking: false,
                                 under: Some(PlayerSelector::Owner),
                                 with_counter: None,
-                                add_type: None,
+                                entry_modifications: Vec::new(),
                                 linked: None,
                                 attach_to: None,
                             },
@@ -1222,7 +1222,7 @@ fn avatar_destiny() -> CardDefinition {
                             attacking: false,
                             under: Some(PlayerSelector::You),
                             with_counter: None,
-                            add_type: None,
+                            entry_modifications: Vec::new(),
                             linked: None,
                             attach_to: None,
                         }],
@@ -4555,7 +4555,6 @@ fn gran_gran() -> CardDefinition {
             power: Some(1),
             toughness: Some(2),
             statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                first_on_own_turn: false,
                 predicate: CardPredicate::noncreature(),
                 condition: Condition::at_least(lessons_in_your_graveyard(), 3),
                 generic: EffectValue::Fixed(1),
@@ -5380,7 +5379,7 @@ fn itll_quench_ya() -> CardDefinition {
             subtypes: vec!["Lesson".into()],
             spell_effects: vec![Effect::CounterUnlessPays {
                 cost: PaymentCost::Mana(ManaCost::parse("{2}")),
-                exile: false,
+                exile_if: None,
             }],
             targeting: vec![TargetRequirement::one(TargetSpec::spell())],
             text_box: text_box.into(),
@@ -5712,7 +5711,7 @@ fn katara_the_fearless() -> CardDefinition {
             power: Some(3),
             toughness: Some(3),
             statics: vec![StaticAbility::TriggersAdditionalTime(
-                CardPredicate::subtype("Ally"),
+                StaticScope::YouControl(CardPredicate::subtype("Ally")),
             )],
             text_box: text_box.into(),
             ..Default::default()
@@ -6522,16 +6521,21 @@ fn momo_friendly_flier() -> CardDefinition {
             power: Some(1),
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Flying]),
-            statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                first_on_own_turn: true,
-                predicate: CardPredicate {
+            statics: vec![StaticAbility::SpellsCostLess({
+                let predicate = CardPredicate {
                     keyword: Some(Keyword::Flying),
                     none_of: vec![CardPredicate::subtype("Lemur")],
                     card_type: Some(CardType::Creature),
                     ..Default::default()
-                },
-                condition: Condition::Always,
-                generic: EffectValue::Fixed(1),
+                };
+                SpellCostReduction {
+                    condition: Condition::AllOf(vec![
+                        Condition::YourTurn,
+                        Condition::Not(Box::new(Condition::CastThisTurn(predicate.clone()))),
+                    ]),
+                    predicate,
+                    generic: EffectValue::Fixed(1),
+                }
             })],
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
@@ -8103,7 +8107,7 @@ fn secret_tunnel() -> CardDefinition {
                 mana_cost: ManaCost::parse("{4}"),
                 effects: vec![Effect::TargetClause {
                     requirement: TargetRequirement {
-                        shares_creature_type: true,
+                        together: Some(TargetsTogether::ShareCreatureType),
                         min: 2,
                         max: 2,
                         ..TargetRequirement::one(TargetSpec::creature_you_control())
@@ -8416,7 +8420,7 @@ fn sokka_s_haiku() -> CardDefinition {
                     requirement: TargetRequirement::one(TargetSpec::spell()),
                     effects: vec![Effect::Counter {
                         what: ObjectSelector::Target(TargetSpec::spell()),
-                        exile: false,
+                        exile_if: None,
                     }],
                 },
                 Effect::draw_cards(EffectValue::Fixed(1)),
@@ -10299,7 +10303,6 @@ fn uncle_iroh() -> CardDefinition {
             power: Some(4),
             toughness: Some(2),
             statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                first_on_own_turn: false,
                 predicate: CardPredicate {
                     subtype: Some("Lesson".into()),
                     ..Default::default()
@@ -11021,7 +11024,7 @@ fn wolfbat() -> CardDefinition {
                         attacking: false,
                         under: None,
                         with_counter: Some(CounterKind::Finality.into()),
-                        add_type: None,
+                        entry_modifications: Vec::new(),
                         linked: None,
                         attach_to: None,
                     }],
@@ -11279,7 +11282,7 @@ fn zuko_conflicted() -> CardDefinition {
                                 attacking: false,
                                 under: Some(PlayerSelector::EachOpponent),
                                 with_counter: None,
-                                add_type: None,
+                                entry_modifications: Vec::new(),
                                 linked: None,
                                 attach_to: None,
                             },

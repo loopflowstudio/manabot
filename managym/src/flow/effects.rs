@@ -275,12 +275,21 @@ impl Game {
     pub fn maximum_hand_size(&self, player: PlayerId) -> Option<usize> {
         let mut changes = Vec::new();
         self.for_each_functioning_static(Some(player), |source, ability| {
-            let StaticAbility::ControllerHas(modification) = ability else {
+            let StaticAbility::ControllerHas {
+                modification,
+                condition,
+            } = ability
+            else {
                 return;
             };
             let Modification::MaxHandSize(change) = **modification else {
                 return;
             };
+            if condition.as_ref().is_some_and(|condition| {
+                !self.check_source_condition(condition, player, source.object)
+            }) {
+                return;
+            }
             let timestamp = source
                 .permanent
                 .and_then(|id| self.state.permanents[id].as_ref())
@@ -362,9 +371,28 @@ impl Game {
     pub fn player_has(&self, player: PlayerId, modification: &Modification) -> bool {
         self.player_effects(player)
             .any(|effect| &effect.modification == modification)
-            || self.with_layer_board(|board| {
-                board.player_modifications[player.0].contains(modification)
+            || self.static_player_rules(player, modification) > 0
+    }
+
+    /// How many battlefield statics give `player` this rule now: each
+    /// unconditional one, and each conditional one whose source's condition
+    /// holds for that player.
+    pub(super) fn static_player_rules(
+        &self,
+        player: PlayerId,
+        modification: &Modification,
+    ) -> usize {
+        // A condition can read the board again while counting other permanents.
+        let board = self.layer_board();
+        board.player_modifications[player.0]
+            .iter()
+            .filter(|rule| {
+                &rule.modification == modification
+                    && rule.condition.as_ref().is_none_or(|condition| {
+                        self.check_source_condition(condition, player, rule.source)
+                    })
             })
+            .count()
     }
 
     pub(super) fn life_budget(&self, player: PlayerId) -> super::mana::LifeBudget {

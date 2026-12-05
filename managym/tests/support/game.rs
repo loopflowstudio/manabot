@@ -366,25 +366,34 @@ pub fn force_from_library(s: &mut Scenario, player: usize, name: &str) -> Object
 /// Arrange a known prefix on top of player 0's library without generating
 /// unrelated zone-change events. Returns the pinned cards, first on top.
 pub fn pin_top(s: &mut Scenario, names: &[&str]) -> Vec<ObjectId> {
+    pin_library_top(s, 0, names)
+}
+
+/// [`pin_top`] for `player`'s library.
+pub fn pin_library_top(s: &mut Scenario, player: usize, names: &[&str]) -> Vec<ObjectId> {
     let mut objects = Vec::new();
     for name in names {
         let next = s
             .game()
             .state
             .zones
-            .zone_objects(ZoneType::Library, PlayerId(0))
+            .zone_objects(ZoneType::Library, PlayerId(player))
             .iter()
             .copied()
             .find(|id| s.game().state[*id].name == *name && !objects.contains(id))
             .unwrap();
         objects.push(next);
     }
-    s.game_mut().state.players[0].known_library.forget_order();
+    s.game_mut().state.players[player]
+        .known_library
+        .forget_order();
     for object in objects.iter().rev() {
-        s.game_mut()
-            .state
-            .zones
-            .reposition(ZoneType::Library, PlayerId(0), *object, usize::MAX);
+        s.game_mut().state.zones.reposition(
+            ZoneType::Library,
+            PlayerId(player),
+            *object,
+            usize::MAX,
+        );
     }
     objects
 }

@@ -169,7 +169,8 @@ zone change ("then shuffle and put that card on top"). Amounts are
 `put_counters`, `destroy`, `deal_damage`, `gain_life`, `discard`,
 `create_tokens`, `add_mana`, `sacrifice_this`, `may_sacrifice`, `if_you_do`,
 `ObjectSelector::each_you_control`, `chosen`) in card code and write the full
-`Effect::Move { .. }` literal only for `under`, `with_counter` or `linked`.
+`Effect::Move { .. }` literal only for `under`, `with_counter`, `linked` or
+`entry_modifications` (CR 611.2e effects the entrant has as it enters).
 `Counter` reads the clause's exact stack target, which can be a spell or an
 ability. `Destroy` over several objects is one simultaneous event with
 pre-batch trigger sources.

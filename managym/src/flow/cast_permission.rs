@@ -185,7 +185,9 @@ impl PlayPermission<'_> {
     pub(super) fn mana_cost(&self, spell: &PrintedCharacteristics) -> Option<ManaCost> {
         match &self.terms.cost {
             PlayCost::Normal | PlayCost::OwnManaCost => spell.mana_cost.clone(),
-            PlayCost::WithoutPayingManaCost => Some(ManaCost::default()),
+            PlayCost::WithoutPayingManaCost | PlayCost::PayLifeManaValue => {
+                Some(ManaCost::default())
+            }
             PlayCost::Mana(cost) => Some(cost.clone()),
             PlayCost::WaterbendManaValue => Some(self.fixed_cost.cloned().unwrap_or_else(|| {
                 ManaCost::default()
@@ -193,6 +195,17 @@ impl PlayPermission<'_> {
             })),
             PlayCost::Foretell => spell.foretell().cloned(),
         }
+    }
+
+    /// Life the permission charges in place of mana: the cast face's mana
+    /// value, its X counting zero (CR 202.3e).
+    pub(super) fn life_cost(
+        &self,
+        spell: &PrintedCharacteristics,
+    ) -> Option<crate::state::ability::PaymentCost> {
+        let life = spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value);
+        (self.terms.cost == PlayCost::PayLifeManaValue && life > 0)
+            .then(|| crate::state::ability::PaymentCost::Life(u32::from(life)))
     }
 
     pub(super) fn code(&self) -> u8 {

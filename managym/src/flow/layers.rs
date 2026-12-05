@@ -18,8 +18,9 @@ use crate::{
             PropertyValue, Scope, ValueNeeds,
         },
         card::{
-            AbilityGrant, ActivatedAbilityDefinition, CardType, CardTypes, Keyword, Keywords,
-            StateBasedAction, StaticAbility, StaticScope,
+            AbilityGrant, ActivatedAbilityDefinition, ActivationZone, CardType, CardTypes,
+            InheritedAbilitySource, Keyword, Keywords, StateBasedAction, StaticAbility,
+            StaticScope,
         },
         effect::Modification,
         game_object::{
@@ -456,7 +457,7 @@ pub(super) struct EnteringPermanent {
     permanent: Permanent,
     id: PermanentId,
     mana_value: u8,
-    type_grant: Option<super::proposed_event::EntryTypeGrant>,
+    entry_modifications: Option<Arc<super::proposed_event::EntryModifications>>,
     prepared: bool,
     from: Option<ZoneType>,
     meld_partner: Option<CardId>,
@@ -490,7 +491,7 @@ impl EnteringPermanent {
             record,
             mana_value,
             id: PermanentId(game.state.permanents.len()),
-            type_grant: terms.type_grant,
+            entry_modifications: terms.entry_modifications.clone(),
             prepared: terms.prepared,
             from,
             meld_partner: match terms.face {
@@ -517,7 +518,7 @@ impl EnteringPermanent {
     pub(super) fn unmodified_view(&self) -> Option<Arc<Characteristics>> {
         (self.record.statics.is_empty()
             && self.permanent.counters.is_empty()
-            && self.type_grant.is_none())
+            && self.entry_modifications.is_none())
         .then(|| {
             build_seed(
                 self.id,
@@ -814,7 +815,7 @@ impl ReadSet {
         }
     }
 
-    pub(super) fn exiled_abilities(&mut self, predicate: &CardPredicate) {
+    pub(super) fn inherited_abilities(&mut self, predicate: &CardPredicate) {
         self.state.graveyard.any = true;
         self.selector_predicate(predicate, true);
     }
@@ -1116,7 +1117,9 @@ impl SourcePlan {
             layers |= part_layer.bit();
             match operation {
                 Operation::Modify(modification) => reads.modification(modification),
-                Operation::ExiledActivated(predicate) => reads.exiled_abilities(predicate),
+                Operation::InheritedActivated { predicate, .. } => {
+                    reads.inherited_abilities(predicate)
+                }
                 _ => {}
             }
         }
@@ -1342,8 +1345,11 @@ enum Operation<N = EffectValue> {
     Inherit,
     CatalogTrigger(Box<crate::state::ability::Ability>),
     ExemptStateBasedAction(StateBasedAction),
-    /// The activated abilities of matching cards exiled with the source.
-    ExiledActivated(CardPredicate),
+    /// The activated abilities of matching cards in the inherited zone.
+    InheritedActivated {
+        source: InheritedAbilitySource,
+        predicate: CardPredicate,
+    },
 }
 // Intermediate fields that instructions can read or change. State-only reads
 // (zones, counters, mana, printed mana value) cannot change during
@@ -1367,7 +1373,7 @@ impl<N> Operation<N> {
             Self::Inherit
             | Self::CatalogTrigger(_)
             | Self::ExemptStateBasedAction(_)
-            | Self::ExiledActivated(_) => 0,
+            | Self::InheritedActivated { .. } => 0,
             Self::Modify(m) => match m {
                 Modification::Control => CONTROL,
                 Modification::SetName(_) => NAME,
@@ -1698,7 +1704,7 @@ pub(super) fn evaluate_board<T>(
         if !p.counters.is_empty() {
             for (kind, count) in p.counters.iter() {
                 match kind {
-                    CounterKind::PlusOnePlusOne | CounterKind::MinusOneMinusOne => {
+                    kind if kind.modifies_pt() => {
                         has_pt_counters |= count != 0;
                     }
                     _ => {
@@ -1725,15 +1731,22 @@ pub(super) fn evaluate_board<T>(
             }
         }
         if let Some(entry) = input.entry(id) {
-            if let Some(grant) = entry.type_grant {
+            let modifications = entry
+                .entry_modifications
+                .iter()
+                .flat_map(|entry| entry.modifications.iter());
+            for (i, modification) in modifications.enumerate() {
+                let Some(layer) = layer(modification) else {
+                    continue;
+                };
                 let node = DynamicNode::resolved(
                     AbilityOrigin::Effect(p.timestamp),
                     p.object,
                     id,
-                    NodeKey::from_3(slot, usize::MAX, 0),
+                    NodeKey::from_3(slot, usize::MAX, i),
                     p.timestamp,
-                    Layer::Type,
-                    Operation::Modify(Modification::AddTypes(vec![grant.card_type])),
+                    layer,
+                    Operation::Modify(modification.clone()),
                 );
                 active_layers |= node.layers();
                 nodes.push(EvalNode::Dynamic(node));
@@ -1914,6 +1927,22 @@ pub(super) fn evaluate_board<T>(
                         let view = eval.view_mut(id);
                         view.power = view.power.saturating_add(count);
                         view.toughness = view.toughness.saturating_add(count);
+                    }
+                    // Hone counters follow the Equipment even if it loses its abilities.
+                    let hone = permanent.counter_count(CounterKind::Hone);
+                    if hone == 0
+                        || game.is_phased_out(id)
+                        || !eval.view(id).has_subtype("Equipment")
+                    {
+                        continue;
+                    }
+                    if let Some(host) = permanent
+                        .attached_object()
+                        .and_then(|object| game.state.permanent_of(object))
+                        .filter(|host| eval.objects[host.0].is_some())
+                    {
+                        let view = eval.view_mut(host);
+                        view.power = view.power.saturating_add(hone);
                     }
                 }
             }
@@ -3113,10 +3142,12 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             Condition::LandEnteredThisTurn
                 if self.input.arrival().is_some_and(|entry| {
                     entry.permanent.controller == self.controller_of(source)
-                        && (entry.record.types.is_land()
-                            || entry
-                                .type_grant
-                                .is_some_and(|g| g.card_type == CardType::Land))
+                        && entry
+                            .entry_modifications
+                            .as_ref()
+                            .map_or(entry.record.types.is_land(), |modifications| {
+                                modifications.is_land(entry.record.types.is_land())
+                            })
                 }) =>
             {
                 true
@@ -3264,6 +3295,43 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         }
     }
 
+    fn for_each_ability_donor(
+        &self,
+        from: InheritedAbilitySource,
+        source: NodeSource,
+        controller: PlayerId,
+        mut visit: impl FnMut(ZoneType, ObjectId),
+    ) {
+        let game = self.input.game();
+        match from {
+            InheritedAbilitySource::ExiledWithSource => {
+                // An entering appearance has no exile links from its prior zone (CR 400.7).
+                if source
+                    .permanent
+                    .is_some_and(|id| self.input.entry(id).is_some())
+                {
+                    return;
+                }
+                let linked = crate::state::ability::LinkedAbilitySource {
+                    creator: source.object,
+                    set: game.printed_ability_set(source.object),
+                };
+                for donor in game.state.exiled_with(linked) {
+                    visit(ZoneType::Exile, donor);
+                }
+            }
+            InheritedAbilitySource::Graveyard(whose) => {
+                for seat in [PlayerId(0), PlayerId(1)] {
+                    if whose.includes(controller, seat) {
+                        for card in game.state.zone_cards(ZoneType::Graveyard, seat) {
+                            visit(ZoneType::Graveyard, game.state.object_of(card));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fn apply_operation<N>(
         &mut self,
         ctx: NodeContext<'_>,
@@ -3341,21 +3409,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     }
                 }
             }
-            Operation::ExiledActivated(predicate) => {
-                // The projected appearance has no links from its prior zone (CR 400.7).
-                if ctx
-                    .source
-                    .permanent
-                    .is_some_and(|id| self.input.entry(id).is_some())
-                {
-                    return;
-                }
+            Operation::InheritedActivated { source, predicate } => {
                 let game = self.input.game();
-                let host = ctx.source.object;
-                let linked = crate::state::ability::LinkedAbilitySource {
-                    creator: host,
-                    set: game.printed_ability_set(host),
-                };
                 // Fixed mana abilities are activated abilities too (CR 605.1a).
                 let (mut activated, mut mana) = (Vec::new(), Vec::new());
                 {
@@ -3364,22 +3419,36 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         self.predicate_source(predicate, Some(ctx.source)),
                         |object| self.card_pt(object).0,
                     );
-                    for card in game.state.exiled_with(linked).filter(|&card| {
-                        matches(card)
-                            && !game
-                                .state
-                                .card_of(card)
-                                .is_some_and(|id| self.input.departed_zone(ZoneType::Exile, id))
-                    }) {
-                        let face = &game.state[card];
-                        activated.extend(face.activated_abilities.iter().cloned().map(
-                            |mut ability| {
-                                ability.acquired = acquired;
-                                ability
-                            },
-                        ));
-                        mana.extend(face.mana_abilities.iter().cloned());
-                    }
+                    self.for_each_ability_donor(
+                        *source,
+                        ctx.source,
+                        self.controller(id),
+                        |zone, donor| {
+                            if !matches(donor)
+                                || game
+                                    .state
+                                    .card_of(donor)
+                                    .is_some_and(|card| self.input.departed_zone(zone, card))
+                            {
+                                return;
+                            }
+                            let face = &game.state[donor];
+                            let set = acquired.map(|key| key.donated_by(donor));
+                            // Abilities that function only from another zone do
+                            // nothing on the battlefield (CR 113.6).
+                            activated.extend(
+                                face.activated_abilities
+                                    .iter()
+                                    .filter(|ability| ability.zone == ActivationZone::Battlefield)
+                                    .cloned()
+                                    .map(|mut ability| {
+                                        ability.acquired = set;
+                                        ability
+                                    }),
+                            );
+                            mana.extend(face.mana_abilities.iter().cloned());
+                        },
+                    );
                 }
                 if !activated.is_empty() || !mana.is_empty() {
                     let details = self.view_mut(id).details_mut();
@@ -3851,11 +3920,14 @@ fn build_source_plan(
                 Modification::GrantActivated(Box::new(tap_for_mana(Effect::any_color_mana()))),
             );
         }
-        StaticAbility::HasActivatedAbilitiesOfExiled(predicate) => {
+        StaticAbility::HasActivatedAbilitiesOf { source, predicate } => {
             plan.scope = StaticScope::This;
             plan.parts.push((
                 Layer::Ability,
-                Operation::ExiledActivated(predicate.clone()),
+                Operation::InheritedActivated {
+                    source: *source,
+                    predicate: predicate.clone(),
+                },
             ));
         }
         StaticAbility::StateBasedActionDoesntApply { action, scope } => {
