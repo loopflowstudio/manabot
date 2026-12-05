@@ -3,170 +3,178 @@
 <p><strong>Area:</strong> managym's target lifecycle in <code>managym/src/flow/</code> (announcement in
 <code>targeting.rs</code>, copy and retarget in <code>retarget.rs</code>, resolution in <code>resolution.rs</code>) as
 every game runner uses it: training streams, the TLA pilot whose two retained <code>no legal targets</code> failures
-started this Task, and Academy sessions. <strong>Stage:</strong> plan review at <code>2194c249e7</code>; no engine
-code has changed yet. The plan has been edited in place to match this page.</p>
+started this Task, and Academy sessions. <strong>Stage:</strong> built review at <code>00403d46ef</code>, after three
+implementation passes. <strong>Verdict:</strong> iterate once. The single slot accessor landed and is right; one
+caller widened a recipient binding across clauses, so a singular target read inside a per-recipient amount can name
+another clause's target. No authored card reaches it today; the engine now answers the question wrongly for the
+most ordinary two-clause shape there is.</p>
 
 <h2>Domain vs code concepts</h2>
 
 <table>
-<thead><tr><th>Domain (Comprehensive Rules)</th><th>Code today</th><th>Fit</th></tr></thead>
+<thead><tr><th>Domain (Comprehensive Rules)</th><th>Code at HEAD</th><th>Fit</th></tr></thead>
 <tbody>
 <tr><td>A chosen target, the "target" word it answers, and whether it is still legal (CR 608.2b)</td>
-<td><code>ResolutionTarget { target, requirement, legal, … }</code>, illegal slots retained</td>
-<td>Matches. The retained-illegal-slot rule is what keeps positional reads honest.</td></tr>
+<td><code>ResolutionTarget { target, requirement, legal, division, share }</code>, illegal slots retained</td>
+<td>Matches.</td></tr>
 <tr><td>"That target", "those targets", "the second target", "all targets"</td>
-<td>Four selectors (<code>Target</code>, <code>Targets</code>, <code>ClauseTarget</code>, <code>AllTargets</code>),
-each matched by hand in <code>select</code>, <code>resolve_affected</code>, <code>GameValueEnv::property</code>,
-<code>Effect::Counter</code>, <code>excluded_objects</code> and two per-slot amount loops</td>
-<td><strong>Mismatch.</strong> One question, seven hand-written answers; they disagree on which selectors they
-know. The plan's fix 4 patched the stragglers one arm at a time.</td></tr>
+<td><code>EffectFrame::slots(&amp;ObjectSelector)</code> over <code>legal_slots</code>; <code>select</code>,
+<code>resolve_affected</code>, <code>property</code>, <code>Counter</code>, <code>DealDamage</code>,
+<code>PutCounters</code> and <code>PlayerSelector::TargetClause</code> all call it</td>
+<td><strong>Matches now.</strong> Seven hand-written matches became one owner.</td></tr>
+<tr><td>"Its" amount, for each recipient of one instruction (a divided share, CR 601.2d)</td>
+<td><code>GameValueEnv.slot</code>: the recipient, read by <code>TargetDivision</code>, <code>TargetShare</code>
+<em>and</em> by every <code>ObjectSelector::Target(_)</code> property</td>
+<td><strong>Mismatch.</strong> "The recipient" and "the active clause's target" are one thing only when the
+recipient is in the active clause. See below.</td></tr>
 <tr><td>An amount divided among targets at announcement (CR 601.2d, 602.2b)</td>
-<td>Two complete representations: <code>PrintedCharacteristics.division</code> →
-<code>target_shares: Vec&lt;u8&gt;</code> → <code>slot.share</code> → <code>EffectValue::TargetShare</code> (one card,
-spells only), and <code>TargetRequirement.division</code> → <code>target_divisions: Vec&lt;i32&gt;</code> →
-<code>slot.division</code> → <code>EffectValue::TargetDivision</code> (three cards; spells, abilities, triggers)</td>
-<td><strong>Mismatch.</strong> One rule, two types end to end. The plan aligned the second to the first and
-planned a witness matrix for both.</td></tr>
+<td>Two representations kept: spell-level share (Biogenic Upgrade) and clause-level division (three cards)</td>
+<td>Known split, deferred with evidence: re-authoring moved <code>content_digest</code>. Needs a catalog refresh
+a person approves.</td></tr>
 <tr><td>Values a requirement reads while targets are chosen (announced X, the source)</td>
-<td><code>announcement_division_total</code> builds a frame with X and source;
-<code>target_clause_filter</code> builds another with source and X fixed at 0</td>
-<td>Mismatch, small: two constructors for one frame.</td></tr>
+<td><code>EffectFrame::at_announcement(controller, source, x)</code>, used by division totals and
+<code>target_clause_filter</code></td>
+<td>Matches now.</td></tr>
+<tr><td>A permanent becomes the target of a spell when its targets change (CR 115.7d)</td>
+<td><code>publish_targets</code> passes permanents absent from the old slots to
+<code>emit_permanents_targeted</code></td>
+<td>Matches now.</td></tr>
 <tr><td>Ward counters the spell or ability that triggered it (CR 702.21a)</td>
-<td><code>Effect::CounterUnlessPays</code> falls back to <code>frame.context</code> when no targets were chosen</td>
-<td>Acceptable under a catalog guard. Splitting the variant is the direct model but moves catalog tokens.</td></tr>
-<tr><td>A spell cast during resolution is cast while the resolving object is still on the stack (CR 608.2g)</td>
-<td><code>cast_caller</code> on <code>main</code></td>
-<td>Matches since <code>662e9ce96c</code>; the Task adds the missing witnesses.</td></tr>
+<td><code>CounterUnlessPays</code> falls back to <code>frame.context</code> when no targets exist; catalog guard
+forbids a targeted trigger using it</td>
+<td>Acceptable under the guard.</td></tr>
+<tr><td>A spell cast during resolution is cast while the resolving object is on the stack (CR 608.2g)</td>
+<td><code>cast_caller</code> on <code>main</code>; Solstice Revelations witnesses added for ordinary, Flashback
+and exile casts</td>
+<td>Matches; both MTG-259 seeds diagnosed to one root cause.</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: slot reads have no single owner</h2>
+<h2>Review targets</h2>
 
-<p>The Task's sentence is "every target read derives from the slot". The code has no place where that sentence
-lives. Three of the seven readers, as they are on disk:</p>
+<p><code>plan.md</code> carried no <code>## Review targets</code> into this pass; the plan-stage findings stood in
+for them.</p>
 
-<lf-file path="managym/src/flow/resolution.rs" lines="1934-1950"></lf-file>
-<lf-file path="managym/src/flow/resolution.rs" lines="4492-4514"></lf-file>
-<lf-file path="managym/src/flow/resolution.rs" lines="605-612"></lf-file>
+<table>
+<thead><tr><th>Plan-stage finding</th><th>State</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>1. One slot accessor</td><td>Met, one caller wrong</td><td><code>decision.rs</code>
+<code>slots</code>/<code>legal_slots</code>; finding 1 below</td></tr>
+<tr><td>2. Fold share into division</td><td>Gate tripped, deferred</td><td>digest
+<code data-no-check>bd2b23f5…</code> → <code data-no-check>690e772c…</code>; card restored</td></tr>
+<tr><td>3–5. Drop flag, fight rewrite, backtracking</td><td>Met</td><td>none built; guard in
+<code>definitions.rs</code> pins the shapes</td></tr>
+<tr><td>6. One announcement frame</td><td>Met</td><td><code>at_announcement</code>; X threaded through
+<code>target_fits_clause</code> at copy, retarget, resolution</td></tr>
+<tr><td>7. Exact <code>PermanentTargeted</code> on retarget</td><td>Met</td><td><code>retarget.rs</code>
+<code>publish_targets</code></td></tr>
+<tr><td>8. <code>TargetOwner</code> after departure</td><td>Note</td><td>only Clash of Elements; its permanent
+branch already reads LKI</td></tr>
+</tbody>
+</table>
 
-<p><code>property</code> knows only <code>Target</code>; <code>Effect::Counter</code> knows only <code>Target</code>
-for abilities; <code>excluded_objects</code> reads only the first slot. Each is a place where a selector a card may
-legally author silently names nothing or the wrong slot.</p>
+<h2>Biggest mismatch: the recipient binding crossed clauses</h2>
+
+<p>Before this branch only <code>PutCounters</code> over <code>Targets(_)</code> passed a recipient slot to the
+amount, and <code>Targets(_)</code> is always the active clause, so "this recipient" was always one of "the active
+clause's targets". The branch moved <code>DealDamage</code> and <code>PutCounters</code> onto
+<code>frame.slots(what)</code> for all four selectors, including <code>ClauseTarget(i)</code> and
+<code>AllTargets</code>, and kept the unconditional rebinding:</p>
+
+<lf-diff path="managym/src/flow/resolution.rs" lines="602-620">
+<lf-note line="612">Any <code>Target(_)</code> read becomes the recipient, whichever clause the recipient
+belongs to.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/resolution.rs" lines="3160-3186">
+<lf-note line="3167"><code>slot</code> may now come from <code>ClauseTarget(1)</code> while
+<code>active_requirement</code> is 0.</lf-note>
+</lf-diff>
+
+<p>Walked case, the plainest bite: "Target creature you control deals damage equal to its power to target creature
+you don't control", authored as <code>DealDamage { amount: Target(mine).power, what: ClauseTarget(1), by: Target(mine) }</code>.
+A throwaway probe in <code>resolution_tests.rs</code> (run, then removed) built that frame with a 4-power biter in
+clause 0 and a 2-power victim in clause 1:</p>
+
+<pre>assert_eq!(game.effect_value(&amp;amount, &amp;frame), 4);                       // passes
+assert_eq!(game.effect_value_in(&amp;amount, &amp;frame, Some(recipient), ..), 4);  // left: 2, right: 4</pre>
+
+<p>The victim's power is substituted for the biter's. That is the Task's own sentence ("never substituting …
+another target … multi-clause") broken on a surface the branch widened. A scan of
+<code>managym/cards/src</code> finds every authored <code>DealDamage</code>/<code>PutCounters</code> over
+<code>ClauseTarget</code>/<code>AllTargets</code> using a fixed amount (SOM, M20, FDN, DKA, VOW), and the six bite
+cards use <code>TargetCreaturesDealPowerDamageToLastTarget</code>, so no game changes today and the directed suites
+stayed green.</p>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Plan as kicked off (fix 4):</strong> add the missing selector arms to <code>property</code>,
-<code>Counter</code>, <code>excluded_objects</code> and <code>TargetOwner</code> separately, then a witness per arm.
-Seven readers stay seven; the next selector or reader repeats the audit.</p>
+<p><strong>HEAD:</strong> <code>GameValueEnv.slot</code> means "the recipient" for amounts and silently also
+"the target" for every singular property read.</p>
+<pre>if let (ObjectSelector::Target(_), Some(slot)) = (targets, self.slot) {
+    return Some(aggregate.properties(target(slot.target).into_iter()));
+}</pre>
 </slot>
 <slot name="after">
-<p><strong>Proposed (now in the plan):</strong> one accessor owns the answer and every reader calls it.</p>
-<pre>// proposed, on EffectFrame (decision.rs)
-/// The legal announced slots a target selector names; None for any other selector.
-pub fn slots(&amp;self, what: &amp;ObjectSelector) -> Option&lt;impl Iterator&lt;Item = ResolutionTarget&gt; + '_&gt;
-//   Target(_)       → first legal slot of the active clause
-//   Targets(_)      → legal slots of the active clause
-//   ClauseTarget(i) → legal slots of clause i
-//   AllTargets      → every legal slot</pre>
-<p><code>select</code>, <code>resolve_affected</code>, <code>property</code>, <code>Counter</code>,
-<code>excluded_objects</code> and the per-slot amount loops in <code>DealDamage</code> and <code>PutCounters</code>
-become callers. Presence and last-known reads stay at the call site, where the rules differ (CR 608.2h for
-properties, CR 400.7 for moving objects). The <code>DealDamage</code> special case for
-<code>TargetDivision</code> disappears into the shared loop.</p>
+<p><strong>Proposed:</strong> the recipient stands in for <code>Target(_)</code> only when it is one of the
+active clause's slots; otherwise <code>Target(_)</code> keeps its one meaning, the first legal slot of the active
+clause. <code>TargetDivision</code> and <code>TargetShare</code> keep reading the recipient's own amount.</p>
+<pre>// proposed
+if let (ObjectSelector::Target(_), Some(slot)) = (targets, self.slot)
+    &amp;&amp; slot.requirement == frame.active_requirement
+{
+    return Some(aggregate.properties(target(slot.target).into_iter()));
+}</pre>
+<p>One condition and one rules witness. No token, state or size change.</p>
 </slot>
 </lf-component>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. One slot accessor replaces the per-reader selector matches" recommendation="Fix here">
-<p><em>This work.</em> Replaces plan fix 4's four separate patches and fix 3's special case. No token, serialized
-state or size change: it is a method over fields the frame already holds. The plan's witnesses for multi-slot
-<code>Counter</code>, <code>Except::Target</code> and LKI over <code>ClauseTarget</code> stay, as tests of the one
-accessor's callers.</p>
+<lf-component name="decision" id="f1" title="1. A per-recipient amount must not rebind Target(_) across clauses" recommendation="Fix here">
+<p><em>This work.</em> Recorded as the plan's review target. Witnesses: the value read above, and a resolved
+<code>DealDamage</code> over <code>ClauseTarget(1)</code> whose amount is the clause 0 target's power dealing the
+biter's power; the same shape for <code>PutCounters</code>. A within-clause witness keeps the per-recipient read
+(two <code>Targets(_)</code> slots, each reading its own power).</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Divided amounts: fold the share path into the division path" recommendation="Fix here">
-<p><em>This work, gated.</em> Biogenic Upgrade is the only user of <code>PrintedCharacteristics.division</code>,
-<code>target_shares</code>, <code>PendingChoice::DivideAmongTargets</code>, <code>slot.share</code> and
-<code>EffectValue::TargetShare</code>. Re-author it as <code>TargetRequirement { division: Some(3.into()), max: 3, … }</code>
-reading <code>EffectValue::TargetDivision</code>, then delete the share path.</p>
-<lf-file path="managym/src/flow/resolution.rs" lines="1496-1509"></lf-file>
-<p>Walked case: copy a Biogenic Upgrade divided 2/1 and change one target. The division path already carries the
-amounts with the slots through <code>retarget.rs</code>; the share path would need the same proof written twice,
-which is what Pass 2 had planned.</p>
-<p><strong>Challenged constraint:</strong> the kickoff plan promised zero <code>catalog_tokens</code> and
-<code>content_digest</code> drift. This changes one RNA card's program and removes the <code>TargetShare</code> and
-card-level <code>division</code> tokens. The gate in the plan: if <code>tests/model/test_pinned_pilot.py</code>,
-<code>scripts/public_api.py check</code> and the Engine Budget digests hold, fix here; if any moves, stop, leave
-both paths, and record the break as a separate outcome for a person to approve. Recorded in
-<code>.lf/scratch/questions.md</code>.</p>
-<p>Precedent, from memory and not re-read in this pass: Forge and XMage each divide damage and counters through
-one mechanism (<code>DividedAsYouChoose</code>; <code>TargetAmount</code>). Build should confirm against the
-card-batch entry points when it writes the shared-mechanism note.</p>
+<lf-component name="decision" id="f2" title="2. Counter runs a mutation inside an iterator adaptor" recommendation="Drop">
+<p><em>Deferred to ship-review; a readability note.</em> <code>Effect::Counter</code> calls
+<code>self.counter_ability</code> from within <code>filter_map</code> while collecting spells. Behaviour is right
+(abilities leave first, spells batch after; both paths re-check stack presence). A plain loop would say it more
+honestly.</p>
+<lf-diff path="managym/src/flow/resolution.rs" lines="3283-3306"></lf-diff>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. declined_targets flag: no card reaches it" recommendation="Drop">
-<p><em>This work (removal from the plan).</em> All six authored <code>CounterUnlessPays</code> uses are spells
-with one mandatory spell target (It'll Quench Ya!, Icy Reception, Theorix Charm, Confusticate and Bebother, one
-each in VOW and ODY). A spell frame has no <code>context</code>, so the fallback can only fire for Ward. The catalog
-guard the plan already lists (no targeted trigger uses <code>CounterUnlessPays</code>) is the whole fix; a
-serialized frame field for a card nobody authored is machinery without a caller.</p>
-<lf-file path="managym/src/flow/resolution.rs" lines="4116-4125"></lf-file>
+<lf-component name="decision" id="f3" title="3. Divided amounts stay two representations" recommendation="File Task">
+<p><em>Separate outcome; irreversible for stored vocabularies.</em> The gate set at plan review tripped:
+re-authoring Biogenic Upgrade moved its token row (43 → 41) and <code>content_digest</code>, so the card and the
+share path were restored. Folding them needs a catalog refresh a person approves; cost is one card, one
+<code>EffectValue</code> variant, one <code>PendingChoice</code> and a recorded break. Already under
+<code>## Deferred findings</code>.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Fight effect: keep split_last, guard the shape" recommendation="Drop">
-<p><em>This work (removal from the plan).</em> The planned rewrite read the victim from
-<code>active_requirement + 1</code>, a second positional assumption replacing the first. All six users declare
-attackers then exactly one mandatory victim, and slots keep illegal entries precisely so the last slot is always
-the victim (see the <code>ResolutionTarget</code> doc). The guard states that shape: exactly two requirements, the
-second <code>min == max == 1</code>.</p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="5. Relation backtracking: no authored shape dead-ends" recommendation="Drop">
-<p><em>This work (removal from the plan); the search itself is a note.</em> The failing shapes need three
-mandatory <code>DistinctFromEarlier</code> clauses, or a host clause with <code>min ≥ 2</code> before a mandatory
-distinct clause. The four authored users are 1+1 (Markov Retribution, one SOM card), 1+up-to-1+up-to-1 (Arm the
-Cathars) and 1+up-to-2 (an M20 attack trigger); the one-clause lookahead in <code>relations_admit</code> is exact
-for all of them. The guard asserts authored relation lists stay inside what the lookahead proves, so the card that
-first needs the search fails the guard by name and brings the search with it.</p>
-</lf-component>
-
-<lf-component name="decision" id="f6" title="6. Announced X in requirement limits: share the announcement frame" recommendation="Fix here">
-<p><em>This work, small.</em> No authored <code>TargetRequirement.max_mana_value</code> reads X today (the X
-readers are <code>SelectCards</code> and <code>Each</code> selectors, which resolve with the real frame). But
-<code>announcement_division_total</code> and <code>target_clause_filter</code> build the same frame differently,
-and only one binds X. One constructor, used by both, closes the hole without a witness matrix; one unit test over
-a constructed requirement is enough.</p>
-<lf-file path="managym/src/flow/targeting.rs" lines="842-855"></lf-file>
-</lf-component>
-
-<lf-component name="decision" id="f7" title="7. Retarget onto an already-targeted permanent re-emits PermanentTargeted" recommendation="Fix here">
-<p><em>This work.</em> The plan's fix is right (a permanent a spell already targets does not become its target
-again). Share the calculation: announcement dedupes inside <code>emit_permanents_targeted</code>; retarget should
-pass "new targets not in the old slots" to the same function instead of a second filter.</p>
-<lf-file path="managym/src/flow/retarget.rs" lines="360-374"></lf-file>
-</lf-component>
-
-<lf-component name="decision" id="f8" title="8. TargetOwner after the spell left the stack: name the card first" recommendation="Fix here">
-<p><em>This work if reachable.</em> One card uses <code>PlayerSelector::TargetOwner</code>. Build names it and
-the instruction order that loses the owner (counter, then "its owner …"); if no authored order reaches the dead
-read, this becomes a note.</p>
-</lf-component>
-
-<h2>Kept as planned</h2>
+<h2>Checked and sound</h2>
 <ul>
-<li>MTG-259 diagnosis and the Solstice Revelations → It'll Quench Ya! witnesses (ordinary and Flashback). Frozen
-evidence stays untouched.</li>
-<li><code>host_legal</code> in <code>require_target_relations</code>, locked by the Fiery Annihilation and Witness
-the Future witnesses.</li>
-<li>The catalog guard in <code>definitions.rs</code>, now also carrying the shapes from findings 3–5.</li>
-<li>Academy narration stays with MTG-444.</li>
+<li><code>resolve_affected</code> over <code>Target(_)</code> now reads the slot directly;
+<code>affected_target</code> keeps presence for players and <code>permanent_object</code> keeps it for permanents.</li>
+<li><code>Counter</code> over a spell slot no longer pre-checks presence; <code>counter_spells</code> filters on
+<code>spell_on_stack</code>, and <code>counter_ability</code> returns when the ability is gone.</li>
+<li><code>Except::Target</code> excludes every present slot of the active clause.</li>
+<li><code>slots</code> and <code>legal_slots</code> iterate the frame's own vector with no allocation.</li>
+<li>Academy narration and <code>tests/public_api.json</code> are untouched.</li>
+</ul>
+
+<h2>Not verified here</h2>
+<ul>
+<li>Full card, rules and conformance suites and Engine Budget: only directed tests ran locally in passes 1–3;
+left to CI.</li>
+<li>Forge and XMage precedent for the division mechanism is cited in the plan's <code>## Shared mechanisms</code>
+and was not re-read in this pass.</li>
 </ul>
 
 <h2>Notes (speculative, no action)</h2>
 <ul>
-<li>A dedicated Ward effect would remove the <code>frame.context</code> fallback entirely. It moves catalog tokens;
-worth doing at the next approved token refresh, not here.</li>
+<li>A dedicated Ward effect would remove the <code>frame.context</code> fallback; it moves catalog tokens.</li>
 <li><code>ForEachTarget</code> renumbers its child slot to clause 0, so <code>ClauseTarget(i)</code> inside it reads
-nothing. The guard forbids the nesting; no card wants it.</li>
+nothing. The guard forbids the nesting.</li>
 </ul>

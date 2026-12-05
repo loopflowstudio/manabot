@@ -853,132 +853,212 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <p><strong>Area:</strong> managym's target lifecycle in <code>managym/src/flow/</code> (announcement in
 <code>targeting.rs</code>, copy and retarget in <code>retarget.rs</code>, resolution in <code>resolution.rs</code>) as
 every game runner uses it: training streams, the TLA pilot whose two retained <code>no legal targets</code> failures
-started this Task, and Academy sessions. <strong>Stage:</strong> plan review at <code>2194c249e7</code>; no engine
-code has changed yet. The plan has been edited in place to match this page.</p>
+started this Task, and Academy sessions. <strong>Stage:</strong> built review at <code>00403d46ef</code>, after three
+implementation passes. <strong>Verdict:</strong> iterate once. The single slot accessor landed and is right; one
+caller widened a recipient binding across clauses, so a singular target read inside a per-recipient amount can name
+another clause's target. No authored card reaches it today; the engine now answers the question wrongly for the
+most ordinary two-clause shape there is.</p>
 
 <h2>Domain vs code concepts</h2>
 
 <table>
-<thead><tr><th>Domain (Comprehensive Rules)</th><th>Code today</th><th>Fit</th></tr></thead>
+<thead><tr><th>Domain (Comprehensive Rules)</th><th>Code at HEAD</th><th>Fit</th></tr></thead>
 <tbody>
 <tr><td>A chosen target, the "target" word it answers, and whether it is still legal (CR 608.2b)</td>
-<td><code>ResolutionTarget { target, requirement, legal, … }</code>, illegal slots retained</td>
-<td>Matches. The retained-illegal-slot rule is what keeps positional reads honest.</td></tr>
+<td><code>ResolutionTarget { target, requirement, legal, division, share }</code>, illegal slots retained</td>
+<td>Matches.</td></tr>
 <tr><td>"That target", "those targets", "the second target", "all targets"</td>
-<td>Four selectors (<code>Target</code>, <code>Targets</code>, <code>ClauseTarget</code>, <code>AllTargets</code>),
-each matched by hand in <code>select</code>, <code>resolve_affected</code>, <code>GameValueEnv::property</code>,
-<code>Effect::Counter</code>, <code>excluded_objects</code> and two per-slot amount loops</td>
-<td><strong>Mismatch.</strong> One question, seven hand-written answers; they disagree on which selectors they
-know. The plan's fix 4 patched the stragglers one arm at a time.</td></tr>
+<td><code>EffectFrame::slots(&amp;ObjectSelector)</code> over <code>legal_slots</code>; <code>select</code>,
+<code>resolve_affected</code>, <code>property</code>, <code>Counter</code>, <code>DealDamage</code>,
+<code>PutCounters</code> and <code>PlayerSelector::TargetClause</code> all call it</td>
+<td><strong>Matches now.</strong> Seven hand-written matches became one owner.</td></tr>
+<tr><td>"Its" amount, for each recipient of one instruction (a divided share, CR 601.2d)</td>
+<td><code>GameValueEnv.slot</code>: the recipient, read by <code>TargetDivision</code>, <code>TargetShare</code>
+<em>and</em> by every <code>ObjectSelector::Target(_)</code> property</td>
+<td><strong>Mismatch.</strong> "The recipient" and "the active clause's target" are one thing only when the
+recipient is in the active clause. See below.</td></tr>
 <tr><td>An amount divided among targets at announcement (CR 601.2d, 602.2b)</td>
-<td>Two complete representations: <code>PrintedCharacteristics.division</code> →
-<code>target_shares: Vec&lt;u8&gt;</code> → <code>slot.share</code> → <code>EffectValue::TargetShare</code> (one card,
-spells only), and <code>TargetRequirement.division</code> → <code>target_divisions: Vec&lt;i32&gt;</code> →
-<code>slot.division</code> → <code>EffectValue::TargetDivision</code> (three cards; spells, abilities, triggers)</td>
-<td><strong>Mismatch.</strong> One rule, two types end to end. The plan aligned the second to the first and
-planned a witness matrix for both.</td></tr>
+<td>Two representations kept: spell-level share (Biogenic Upgrade) and clause-level division (three cards)</td>
+<td>Known split, deferred with evidence: re-authoring moved <code>content_digest</code>. Needs a catalog refresh
+a person approves.</td></tr>
 <tr><td>Values a requirement reads while targets are chosen (announced X, the source)</td>
-<td><code>announcement_division_total</code> builds a frame with X and source;
-<code>target_clause_filter</code> builds another with source and X fixed at 0</td>
-<td>Mismatch, small: two constructors for one frame.</td></tr>
+<td><code>EffectFrame::at_announcement(controller, source, x)</code>, used by division totals and
+<code>target_clause_filter</code></td>
+<td>Matches now.</td></tr>
+<tr><td>A permanent becomes the target of a spell when its targets change (CR 115.7d)</td>
+<td><code>publish_targets</code> passes permanents absent from the old slots to
+<code>emit_permanents_targeted</code></td>
+<td>Matches now.</td></tr>
 <tr><td>Ward counters the spell or ability that triggered it (CR 702.21a)</td>
-<td><code>Effect::CounterUnlessPays</code> falls back to <code>frame.context</code> when no targets were chosen</td>
-<td>Acceptable under a catalog guard. Splitting the variant is the direct model but moves catalog tokens.</td></tr>
-<tr><td>A spell cast during resolution is cast while the resolving object is still on the stack (CR 608.2g)</td>
-<td><code>cast_caller</code> on <code>main</code></td>
-<td>Matches since <code>662e9ce96c</code>; the Task adds the missing witnesses.</td></tr>
+<td><code>CounterUnlessPays</code> falls back to <code>frame.context</code> when no targets exist; catalog guard
+forbids a targeted trigger using it</td>
+<td>Acceptable under the guard.</td></tr>
+<tr><td>A spell cast during resolution is cast while the resolving object is on the stack (CR 608.2g)</td>
+<td><code>cast_caller</code> on <code>main</code>; Solstice Revelations witnesses added for ordinary, Flashback
+and exile casts</td>
+<td>Matches; both MTG-259 seeds diagnosed to one root cause.</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: slot reads have no single owner</h2>
+<h2>Review targets</h2>
 
-<p>The Task's sentence is "every target read derives from the slot". The code has no place where that sentence
-lives. Three of the seven readers, as they are on disk:</p>
+<p><code>plan.md</code> carried no <code>## Review targets</code> into this pass; the plan-stage findings stood in
+for them.</p>
 
-<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:1934-1950</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1934"><td class="lf-ln lf-ln-single">1934</td><td>        let slots: Option&lt;Vec&lt;ResolutionTarget&gt;&gt; = match what {</td></tr>
-<tr class="lf-code-row" data-line="1935"><td class="lf-ln lf-ln-single">1935</td><td>            ObjectSelector::Targets(_) =&gt; Some(frame.active_targets().collect()),</td></tr>
-<tr class="lf-code-row" data-line="1936"><td class="lf-ln lf-ln-single">1936</td><td>            ObjectSelector::AllTargets =&gt; Some(</td></tr>
-<tr class="lf-code-row" data-line="1937"><td class="lf-ln lf-ln-single">1937</td><td>                frame</td></tr>
-<tr class="lf-code-row" data-line="1938"><td class="lf-ln lf-ln-single">1938</td><td>                    .targets</td></tr>
-<tr class="lf-code-row" data-line="1939"><td class="lf-ln lf-ln-single">1939</td><td>                    .iter()</td></tr>
-<tr class="lf-code-row" data-line="1940"><td class="lf-ln lf-ln-single">1940</td><td>                    .copied()</td></tr>
-<tr class="lf-code-row" data-line="1941"><td class="lf-ln lf-ln-single">1941</td><td>                    .filter(|slot| slot.legal)</td></tr>
-<tr class="lf-code-row" data-line="1942"><td class="lf-ln lf-ln-single">1942</td><td>                    .collect(),</td></tr>
-<tr class="lf-code-row" data-line="1943"><td class="lf-ln lf-ln-single">1943</td><td>            ),</td></tr>
-<tr class="lf-code-row" data-line="1944"><td class="lf-ln lf-ln-single">1944</td><td>            ObjectSelector::ClauseTarget(index) =&gt; Some(</td></tr>
-<tr class="lf-code-row" data-line="1945"><td class="lf-ln lf-ln-single">1945</td><td>                frame</td></tr>
-<tr class="lf-code-row" data-line="1946"><td class="lf-ln lf-ln-single">1946</td><td>                    .targets</td></tr>
-<tr class="lf-code-row" data-line="1947"><td class="lf-ln lf-ln-single">1947</td><td>                    .iter()</td></tr>
-<tr class="lf-code-row" data-line="1948"><td class="lf-ln lf-ln-single">1948</td><td>                    .copied()</td></tr>
-<tr class="lf-code-row" data-line="1949"><td class="lf-ln lf-ln-single">1949</td><td>                    .filter(|slot| slot.requirement == *index &amp;&amp; slot.legal)</td></tr>
-<tr class="lf-code-row" data-line="1950"><td class="lf-ln lf-ln-single">1950</td><td>                    .collect(),</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:4492-4514</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="4492"><td class="lf-ln lf-ln-single">4492</td><td>            ObjectSelector::Target(_) =&gt; self</td></tr>
-<tr class="lf-code-row" data-line="4493"><td class="lf-ln lf-ln-single">4493</td><td>                .present_primary_target(frame)</td></tr>
-<tr class="lf-code-row" data-line="4494"><td class="lf-ln lf-ln-single">4494</td><td>                .and_then(|target| self.target_object(target))</td></tr>
-<tr class="lf-code-row" data-line="4495"><td class="lf-ln lf-ln-single">4495</td><td>                .into_iter()</td></tr>
-<tr class="lf-code-row" data-line="4496"><td class="lf-ln lf-ln-single">4496</td><td>                .collect(),</td></tr>
-<tr class="lf-code-row" data-line="4497"><td class="lf-ln lf-ln-single">4497</td><td>            ObjectSelector::AllTargets =&gt; frame</td></tr>
-<tr class="lf-code-row" data-line="4498"><td class="lf-ln lf-ln-single">4498</td><td>                .targets</td></tr>
-<tr class="lf-code-row" data-line="4499"><td class="lf-ln lf-ln-single">4499</td><td>                .iter()</td></tr>
-<tr class="lf-code-row" data-line="4500"><td class="lf-ln lf-ln-single">4500</td><td>                .filter(|slot| slot.legal &amp;&amp; self.target_is_present(slot.target))</td></tr>
-<tr class="lf-code-row" data-line="4501"><td class="lf-ln lf-ln-single">4501</td><td>                .filter_map(|slot| self.target_object(slot.target))</td></tr>
-<tr class="lf-code-row" data-line="4502"><td class="lf-ln lf-ln-single">4502</td><td>                .collect(),</td></tr>
-<tr class="lf-code-row" data-line="4503"><td class="lf-ln lf-ln-single">4503</td><td>            ObjectSelector::ClauseTarget(index) =&gt; frame</td></tr>
-<tr class="lf-code-row" data-line="4504"><td class="lf-ln lf-ln-single">4504</td><td>                .targets</td></tr>
-<tr class="lf-code-row" data-line="4505"><td class="lf-ln lf-ln-single">4505</td><td>                .iter()</td></tr>
-<tr class="lf-code-row" data-line="4506"><td class="lf-ln lf-ln-single">4506</td><td>                .filter(|slot| slot.requirement == *index &amp;&amp; slot.legal)</td></tr>
-<tr class="lf-code-row" data-line="4507"><td class="lf-ln lf-ln-single">4507</td><td>                .filter(|slot| self.target_is_present(slot.target))</td></tr>
-<tr class="lf-code-row" data-line="4508"><td class="lf-ln lf-ln-single">4508</td><td>                .filter_map(|slot| self.target_object(slot.target))</td></tr>
-<tr class="lf-code-row" data-line="4509"><td class="lf-ln lf-ln-single">4509</td><td>                .collect(),</td></tr>
-<tr class="lf-code-row" data-line="4510"><td class="lf-ln lf-ln-single">4510</td><td>            ObjectSelector::Targets(_) =&gt; frame</td></tr>
-<tr class="lf-code-row" data-line="4511"><td class="lf-ln lf-ln-single">4511</td><td>                .active_targets()</td></tr>
-<tr class="lf-code-row" data-line="4512"><td class="lf-ln lf-ln-single">4512</td><td>                .filter(|slot| self.target_is_present(slot.target))</td></tr>
-<tr class="lf-code-row" data-line="4513"><td class="lf-ln lf-ln-single">4513</td><td>                .filter_map(|slot| self.target_object(slot.target))</td></tr>
-<tr class="lf-code-row" data-line="4514"><td class="lf-ln lf-ln-single">4514</td><td>                .collect(),</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:605-612</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="605"><td class="lf-ln lf-ln-single">605</td><td>            ObjectSelector::Target(_) =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="606"><td class="lf-ln lf-ln-single">606</td><td>                let frame = self.frame?;</td></tr>
-<tr class="lf-code-row" data-line="607"><td class="lf-ln lf-ln-single">607</td><td>                let target = self</td></tr>
-<tr class="lf-code-row" data-line="608"><td class="lf-ln lf-ln-single">608</td><td>                    .slot</td></tr>
-<tr class="lf-code-row" data-line="609"><td class="lf-ln lf-ln-single">609</td><td>                    .map(|slot| slot.target)</td></tr>
-<tr class="lf-code-row" data-line="610"><td class="lf-ln lf-ln-single">610</td><td>                    .or_else(|| frame.primary_target())</td></tr>
-<tr class="lf-code-row" data-line="611"><td class="lf-ln lf-ln-single">611</td><td>                    .and_then(target);</td></tr>
-<tr class="lf-code-row" data-line="612"><td class="lf-ln lf-ln-single">612</td><td>                Some(aggregate.properties(target.into_iter()))</td></tr>
+<table>
+<thead><tr><th>Plan-stage finding</th><th>State</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>1. One slot accessor</td><td>Met, one caller wrong</td><td><code>decision.rs</code>
+<code>slots</code>/<code>legal_slots</code>; finding 1 below</td></tr>
+<tr><td>2. Fold share into division</td><td>Gate tripped, deferred</td><td>digest
+<code data-no-check>bd2b23f5…</code> → <code data-no-check>690e772c…</code>; card restored</td></tr>
+<tr><td>3–5. Drop flag, fight rewrite, backtracking</td><td>Met</td><td>none built; guard in
+<code>definitions.rs</code> pins the shapes</td></tr>
+<tr><td>6. One announcement frame</td><td>Met</td><td><code>at_announcement</code>; X threaded through
+<code>target_fits_clause</code> at copy, retarget, resolution</td></tr>
+<tr><td>7. Exact <code>PermanentTargeted</code> on retarget</td><td>Met</td><td><code>retarget.rs</code>
+<code>publish_targets</code></td></tr>
+<tr><td>8. <code>TargetOwner</code> after departure</td><td>Note</td><td>only Clash of Elements; its permanent
+branch already reads LKI</td></tr>
+</tbody>
+</table>
+
+<h2>Biggest mismatch: the recipient binding crossed clauses</h2>
+
+<p>Before this branch only <code>PutCounters</code> over <code>Targets(_)</code> passed a recipient slot to the
+amount, and <code>Targets(_)</code> is always the active clause, so "this recipient" was always one of "the active
+clause's targets". The branch moved <code>DealDamage</code> and <code>PutCounters</code> onto
+<code>frame.slots(what)</code> for all four selectors, including <code>ClauseTarget(i)</code> and
+<code>AllTargets</code>, and kept the unconditional rebinding:</p>
+
+<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:602-620</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -602,14 +602,20 @@ impl ValueEnv for GameValueEnv&lt;&#39;_&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="602" data-line="602"><td class="lf-ln lf-ln-old">602</td><td class="lf-ln lf-ln-new">602</td><td class="lf-sign"> </td><td>                        .into_iter(),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="603" data-line="603"><td class="lf-ln lf-ln-old">603</td><td class="lf-ln lf-ln-new">603</td><td class="lf-sign"> </td><td>                ),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="604" data-line="604"><td class="lf-ln lf-ln-old">604</td><td class="lf-ln lf-ln-new">604</td><td class="lf-sign"> </td><td>            ),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="605"><td class="lf-ln lf-ln-old">605</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            ObjectSelector::Target(_) =&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="605"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">605</td><td class="lf-sign">+</td><td>            targets @ (ObjectSelector::Target(_)</td></tr>
+<tr class="lf-add lf-code-row" data-line="606"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">606</td><td class="lf-sign">+</td><td>            | ObjectSelector::Targets(_)</td></tr>
+<tr class="lf-add lf-code-row" data-line="607"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">607</td><td class="lf-sign">+</td><td>            | ObjectSelector::ClauseTarget(_)</td></tr>
+<tr class="lf-add lf-code-row" data-line="608"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">608</td><td class="lf-sign">+</td><td>            | ObjectSelector::AllTargets) =&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="606" data-line="609"><td class="lf-ln lf-ln-old">606</td><td class="lf-ln lf-ln-new">609</td><td class="lf-sign"> </td><td>                let frame = self.frame?;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="607"><td class="lf-ln lf-ln-old">607</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                let target = self</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="608"><td class="lf-ln lf-ln-old">608</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    .slot</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="609"><td class="lf-ln lf-ln-old">609</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    .map(|slot| slot.target)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="610"><td class="lf-ln lf-ln-old">610</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    .or_else(|| frame.primary_target())</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="611"><td class="lf-ln lf-ln-old">611</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    .and_then(target);</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="612"><td class="lf-ln lf-ln-old">612</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                Some(aggregate.properties(target.into_iter()))</td></tr>
+<tr class="lf-add lf-code-row" data-line="610"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">610</td><td class="lf-sign">+</td><td>                // A singular read in a per-recipient amount names that recipient.</td></tr>
+<tr class="lf-add lf-code-row" data-line="611"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">611</td><td class="lf-sign">+</td><td>                // Explicit plural and clause reads still aggregate their named slots.</td></tr>
+<tr class="lf-add lf-code-row" data-line="612"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">612</td><td class="lf-sign">+</td><td>                if let (ObjectSelector::Target(_), Some(slot)) = (targets, self.slot) {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Any <code>Target(_)</code> read becomes the recipient, whichever clause the recipient
+belongs to.</td></tr>
+<tr class="lf-add lf-code-row" data-line="613"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">613</td><td class="lf-sign">+</td><td>                    return Some(aggregate.properties(target(slot.target).into_iter()));</td></tr>
+<tr class="lf-add lf-code-row" data-line="614"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">614</td><td class="lf-sign">+</td><td>                }</td></tr>
+<tr class="lf-add lf-code-row" data-line="615"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">615</td><td class="lf-sign">+</td><td>                Some(</td></tr>
+<tr class="lf-add lf-code-row" data-line="616"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">616</td><td class="lf-sign">+</td><td>                    aggregate</td></tr>
+<tr class="lf-add lf-code-row" data-line="617"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">617</td><td class="lf-sign">+</td><td>                        .properties(frame.slots(targets)?.filter_map(|slot| target(slot.target))),</td></tr>
+<tr class="lf-add lf-code-row" data-line="618"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">618</td><td class="lf-sign">+</td><td>                )</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="613" data-line="619"><td class="lf-ln lf-ln-old">613</td><td class="lf-ln lf-ln-new">619</td><td class="lf-sign"> </td><td>            }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="614" data-line="620"><td class="lf-ln lf-ln-old">614</td><td class="lf-ln lf-ln-new">620</td><td class="lf-sign"> </td><td>            ObjectSelector::Paid(how) =&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="615" data-line="621"><td class="lf-ln lf-ln-old">615</td><td class="lf-ln lf-ln-new">621</td><td class="lf-sign"> </td><td>                Some(aggregate.properties(self.frame?.spent.paid_as(*how).filter_map(live_or_lki)))</td></tr>
 </tbody></table></div></div>
 
-<p><code>property</code> knows only <code>Target</code>; <code>Effect::Counter</code> knows only <code>Target</code>
-for abilities; <code>excluded_objects</code> reads only the first slot. Each is a place where a selector a card may
-legally author silently names nothing or the wrong slot.</p>
+<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:3160-3186</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -3162,44 +3145,43 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3162" data-line="3145"><td class="lf-ln lf-ln-old">3162</td><td class="lf-ln lf-ln-new">3145</td><td class="lf-sign"> </td><td>                // &quot;this way&quot;; the batch binding fills in what it committed.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3163" data-line="3146"><td class="lf-ln lf-ln-old">3163</td><td class="lf-ln lf-ln-new">3146</td><td class="lf-sign"> </td><td>                frame.damaged.clear();</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3164" data-line="3147"><td class="lf-ln lf-ln-old">3164</td><td class="lf-ln lf-ln-new">3147</td><td class="lf-sign"> </td><td>                let source = self.damage_source(by.as_ref(), frame);</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3165"><td class="lf-ln lf-ln-old">3165</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                let events: Vec&lt;ProposedEvent&gt; = if matches!(amount, EffectValue::TargetDivision)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3166"><td class="lf-ln lf-ln-old">3166</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    &amp;&amp; matches!(what, ObjectSelector::Targets(_))</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3167"><td class="lf-ln lf-ln-old">3167</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3168"><td class="lf-ln lf-ln-old">3168</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    frame</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3169"><td class="lf-ln lf-ln-old">3169</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        .active_targets()</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3170"><td class="lf-ln lf-ln-old">3170</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        .filter(|slot| self.target_is_present(slot.target))</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3171"><td class="lf-ln lf-ln-old">3171</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        .filter_map(|slot| {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3172"><td class="lf-ln lf-ln-old">3172</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                            let target = match slot.target {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3173"><td class="lf-ln lf-ln-old">3173</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                                Target::Player(player) =&gt; ProposedDamageTarget::Player(player),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3174"><td class="lf-ln lf-ln-old">3174</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                                _ =&gt; ProposedDamageTarget::Object(self.target_object(slot.target)?),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3175"><td class="lf-ln lf-ln-old">3175</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                            };</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3176"><td class="lf-ln lf-ln-old">3176</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                            Some(ProposedEvent::Damage {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3177"><td class="lf-ln lf-ln-old">3177</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                                source,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3178"><td class="lf-ln lf-ln-old">3178</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                                target,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3179"><td class="lf-ln lf-ln-old">3179</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                                amount: slot.division,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3180"><td class="lf-ln lf-ln-old">3180</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                                combat: false,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3181"><td class="lf-ln lf-ln-old">3181</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                            })</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3182"><td class="lf-ln lf-ln-old">3182</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        })</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3183"><td class="lf-ln lf-ln-old">3183</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        .collect()</td></tr>
+<tr class="lf-add lf-code-row" data-line="3160"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3160</td><td class="lf-sign">+</td><td>                let binding = EventBinding::Damage { result: None };</td></tr>
+<tr class="lf-add lf-code-row" data-line="3161"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3161</td><td class="lf-sign">+</td><td>                let batch = if let Some(slots) = frame.slots(what) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="3162"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3162</td><td class="lf-sign">+</td><td>                    self.event_batch(</td></tr>
+<tr class="lf-add lf-code-row" data-line="3163"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3163</td><td class="lf-sign">+</td><td>                        binding,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3164"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3164</td><td class="lf-sign">+</td><td>                        slots.filter_map(|slot| {</td></tr>
+<tr class="lf-add lf-code-row" data-line="3165"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3165</td><td class="lf-sign">+</td><td>                            let affected = self.affected_target(slot.target)?;</td></tr>
+<tr class="lf-add lf-code-row" data-line="3166"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3166</td><td class="lf-sign">+</td><td>                            let amount = self.effect_value_in(</td></tr>
+<tr class="lf-add lf-code-row" data-line="3167"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3167</td><td class="lf-sign">+</td><td>                                amount,</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4"><code>slot</code> may now come from <code>ClauseTarget(1)</code> while
+<code>active_requirement</code> is 0.</td></tr>
+<tr class="lf-add lf-code-row" data-line="3168"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3168</td><td class="lf-sign">+</td><td>                                frame,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3169"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3169</td><td class="lf-sign">+</td><td>                                Some(slot),</td></tr>
+<tr class="lf-add lf-code-row" data-line="3170"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3170</td><td class="lf-sign">+</td><td>                                Asker::Frame(frame),</td></tr>
+<tr class="lf-add lf-code-row" data-line="3171"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3171</td><td class="lf-sign">+</td><td>                            );</td></tr>
+<tr class="lf-add lf-code-row" data-line="3172"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3172</td><td class="lf-sign">+</td><td>                            Some(damage(affected, amount))</td></tr>
+<tr class="lf-add lf-code-row" data-line="3173"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3173</td><td class="lf-sign">+</td><td>                        }),</td></tr>
+<tr class="lf-add lf-code-row" data-line="3174"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3174</td><td class="lf-sign">+</td><td>                    )</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3184" data-line="3175"><td class="lf-ln lf-ln-old">3184</td><td class="lf-ln lf-ln-new">3175</td><td class="lf-sign"> </td><td>                } else {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3185" data-line="3176"><td class="lf-ln lf-ln-old">3185</td><td class="lf-ln lf-ln-new">3176</td><td class="lf-sign"> </td><td>                    let amount = self.effect_value(amount, frame);</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3186"><td class="lf-ln lf-ln-old">3186</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    self.resolve_affected(what, frame)</td></tr>
+<tr class="lf-add lf-code-row" data-line="3177"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3177</td><td class="lf-sign">+</td><td>                    self.event_batch(</td></tr>
+<tr class="lf-add lf-code-row" data-line="3178"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3178</td><td class="lf-sign">+</td><td>                        binding,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3179"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3179</td><td class="lf-sign">+</td><td>                        self.resolve_affected(what, frame)</td></tr>
+<tr class="lf-add lf-code-row" data-line="3180"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3180</td><td class="lf-sign">+</td><td>                            .into_iter()</td></tr>
+<tr class="lf-add lf-code-row" data-line="3181"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3181</td><td class="lf-sign">+</td><td>                            .map(|affected| damage(affected, amount)),</td></tr>
+<tr class="lf-add lf-code-row" data-line="3182"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3182</td><td class="lf-sign">+</td><td>                    )</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3201" data-line="3183"><td class="lf-ln lf-ln-old">3201</td><td class="lf-ln lf-ln-new">3183</td><td class="lf-sign"> </td><td>                };</td></tr>
+<tr class="lf-add lf-code-row" data-line="3184"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3184</td><td class="lf-sign">+</td><td>                frame.batch = Some(batch);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3203" data-line="3185"><td class="lf-ln lf-ln-old">3203</td><td class="lf-ln lf-ln-new">3185</td><td class="lf-sign"> </td><td>                None</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3204" data-line="3186"><td class="lf-ln lf-ln-old">3204</td><td class="lf-ln lf-ln-new">3186</td><td class="lf-sign"> </td><td>            }</td></tr>
+</tbody></table></div></div>
+
+<p>Walked case, the plainest bite: "Target creature you control deals damage equal to its power to target creature
+you don't control", authored as <code>DealDamage { amount: Target(mine).power, what: ClauseTarget(1), by: Target(mine) }</code>.
+A throwaway probe in <code>resolution_tests.rs</code> (run, then removed) built that frame with a 4-power biter in
+clause 0 and a 2-power victim in clause 1:</p>
+
+<pre>assert_eq!(game.effect_value(&amp;amount, &amp;frame), 4);                       // passes
+assert_eq!(game.effect_value_in(&amp;amount, &amp;frame, Some(recipient), ..), 4);  // left: 2, right: 4</pre>
+
+<p>The victim's power is substituted for the biter's. That is the Task's own sentence ("never substituting …
+another target … multi-clause") broken on a surface the branch widened. A scan of
+<code>managym/cards/src</code> finds every authored <code>DealDamage</code>/<code>PutCounters</code> over
+<code>ClauseTarget</code>/<code>AllTargets</code> using a fixed amount (SOM, M20, FDN, DKA, VOW), and the six bite
+cards use <code>TargetCreaturesDealPowerDamageToLastTarget</code>, so no game changes today and the directed suites
+stayed green.</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><strong>Plan as kicked off (fix 4):</strong> add the missing selector arms to <code>property</code>,
-<code>Counter</code>, <code>excluded_objects</code> and <code>TargetOwner</code> separately, then a witness per arm.
-Seven readers stay seven; the next selector or reader repeats the audit.</p>
+<p><strong>HEAD:</strong> <code>GameValueEnv.slot</code> means "the recipient" for amounts and silently also
+"the target" for every singular property read.</p>
+<pre>if let (ObjectSelector::Target(_), Some(slot)) = (targets, self.slot) {
+    return Some(aggregate.properties(target(slot.target).into_iter()));
+}</pre>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><strong>Proposed (now in the plan):</strong> one accessor owns the answer and every reader calls it.</p>
-<pre>// proposed, on EffectFrame (decision.rs)
-/// The legal announced slots a target selector names; None for any other selector.
-pub fn slots(&amp;self, what: &amp;ObjectSelector) -> Option&lt;impl Iterator&lt;Item = ResolutionTarget&gt; + '_&gt;
-//   Target(_)       → first legal slot of the active clause
-//   Targets(_)      → legal slots of the active clause
-//   ClauseTarget(i) → legal slots of clause i
-//   AllTargets      → every legal slot</pre>
-<p><code>select</code>, <code>resolve_affected</code>, <code>property</code>, <code>Counter</code>,
-<code>excluded_objects</code> and the per-slot amount loops in <code>DealDamage</code> and <code>PutCounters</code>
-become callers. Presence and last-known reads stay at the call site, where the rules differ (CR 608.2h for
-properties, CR 400.7 for moving objects). The <code>DealDamage</code> special case for
-<code>TargetDivision</code> disappears into the shared loop.</p>
+<p><strong>Proposed:</strong> the recipient stands in for <code>Target(_)</code> only when it is one of the
+active clause's slots; otherwise <code>Target(_)</code> keeps its one meaning, the first legal slot of the active
+clause. <code>TargetDivision</code> and <code>TargetShare</code> keep reading the recipient's own amount.</p>
+<pre>// proposed
+if let (ObjectSelector::Target(_), Some(slot)) = (targets, self.slot)
+    &amp;&amp; slot.requirement == frame.active_requirement
+{
+    return Some(aggregate.properties(target(slot.target).into_iter()));
+}</pre>
+<p>One condition and one rules witness. No token, state or size change.</p>
 
   </div>
 </div>
@@ -988,16 +1068,16 @@ properties, CR 400.7 for moving objects). The <code>DealDamage</code> special ca
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. One slot accessor replaces the per-reader selector matches</span>
+    <span class="lf-decision-title">1. A per-recipient amount must not rebind Target(_) across clauses</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> Replaces plan fix 4's four separate patches and fix 3's special case. No token, serialized
-state or size change: it is a method over fields the frame already holds. The plan's witnesses for multi-slot
-<code>Counter</code>, <code>Except::Target</code> and LKI over <code>ClauseTarget</code> stay, as tests of the one
-accessor's callers.</p>
+<p><em>This work.</em> Recorded as the plan's review target. Witnesses: the value read above, and a resolved
+<code>DealDamage</code> over <code>ClauseTarget(1)</code> whose amount is the clause 0 target's power dealing the
+biter's power; the same shape for <code>PutCounters</code>. A within-clause witness keeps the per-recipient read
+(two <code>Targets(_)</code> slots, each reading its own power).</p>
 </div>
-  <div data-choice="f1" data-label="1. One slot accessor replaces the per-reader selector matches">
+  <div data-choice="f1" data-label="1. A per-recipient amount must not rebind Target(_) across clauses">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1007,44 +1087,50 @@ accessor's callers.</p>
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. Divided amounts: fold the share path into the division path</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">2. Counter runs a mutation inside an iterator adaptor</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work, gated.</em> Biogenic Upgrade is the only user of <code>PrintedCharacteristics.division</code>,
-<code>target_shares</code>, <code>PendingChoice::DivideAmongTargets</code>, <code>slot.share</code> and
-<code>EffectValue::TargetShare</code>. Re-author it as <code>TargetRequirement { division: Some(3.into()), max: 3, … }</code>
-reading <code>EffectValue::TargetDivision</code>, then delete the share path.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:1496-1509</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1496"><td class="lf-ln lf-ln-single">1496</td><td>                let requirement = stacked.target_clause(index);</td></tr>
-<tr class="lf-code-row" data-line="1497"><td class="lf-ln lf-ln-single">1497</td><td>                ResolutionTarget {</td></tr>
-<tr class="lf-code-row" data-line="1498"><td class="lf-ln lf-ln-single">1498</td><td>                    target: *target,</td></tr>
-<tr class="lf-code-row" data-line="1499"><td class="lf-ln lf-ln-single">1499</td><td>                    share: match stacked {</td></tr>
-<tr class="lf-code-row" data-line="1500"><td class="lf-ln lf-ln-single">1500</td><td>                        StackObject::Spell(spell) =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="1501"><td class="lf-ln lf-ln-single">1501</td><td>                            spell.target_shares.get(index).copied().unwrap_or(0)</td></tr>
-<tr class="lf-code-row" data-line="1502"><td class="lf-ln lf-ln-single">1502</td><td>                        }</td></tr>
-<tr class="lf-code-row" data-line="1503"><td class="lf-ln lf-ln-single">1503</td><td>                        _ =&gt; 0,</td></tr>
-<tr class="lf-code-row" data-line="1504"><td class="lf-ln lf-ln-single">1504</td><td>                    },</td></tr>
-<tr class="lf-code-row" data-line="1505"><td class="lf-ln lf-ln-single">1505</td><td>                    requirement,</td></tr>
-<tr class="lf-code-row" data-line="1506"><td class="lf-ln lf-ln-single">1506</td><td>                    legal: requirements.get(requirement).is_some_and(|req| {</td></tr>
-<tr class="lf-code-row" data-line="1507"><td class="lf-ln lf-ln-single">1507</td><td>                        self.target_fits_clause(*target, req, &amp;targeting, source)</td></tr>
-<tr class="lf-code-row" data-line="1508"><td class="lf-ln lf-ln-single">1508</td><td>                    }),</td></tr>
-<tr class="lf-code-row" data-line="1509"><td class="lf-ln lf-ln-single">1509</td><td>                    division: divisions.get(index).copied().unwrap_or(0),</td></tr>
+<p><em>Deferred to ship-review; a readability note.</em> <code>Effect::Counter</code> calls
+<code>self.counter_ability</code> from within <code>filter_map</code> while collecting spells. Behaviour is right
+(abilities leave first, spells batch after; both paths re-check stack presence). A plain loop would say it more
+honestly.</p>
+<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:3283-3306</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -3299,19 +3281,28 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3299" data-line="3281"><td class="lf-ln lf-ln-old">3299</td><td class="lf-ln lf-ln-new">3281</td><td class="lf-sign"> </td><td>                self.reorder_library_cards(placed, *end, frame)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3300" data-line="3282"><td class="lf-ln lf-ln-old">3300</td><td class="lf-ln lf-ln-new">3282</td><td class="lf-sign"> </td><td>            }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3301" data-line="3283"><td class="lf-ln lf-ln-old">3301</td><td class="lf-ln lf-ln-new">3283</td><td class="lf-sign"> </td><td>            Effect::Counter { what, exile_if } =&gt; {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3302"><td class="lf-ln lf-ln-old">3302</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                if let (ObjectSelector::Target(_), Some(Target::StackAbility(ability))) =</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3303"><td class="lf-ln lf-ln-old">3303</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    (what, self.present_primary_target(frame))</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3304"><td class="lf-ln lf-ln-old">3304</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3305"><td class="lf-ln lf-ln-old">3305</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    self.counter_ability(ability, frame.source());</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3306"><td class="lf-ln lf-ln-old">3306</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    return None;</td></tr>
+<tr class="lf-add lf-code-row" data-line="3284"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3284</td><td class="lf-sign">+</td><td>                let by = frame.source();</td></tr>
+<tr class="lf-add lf-code-row" data-line="3285"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3285</td><td class="lf-sign">+</td><td>                let spells = if let Some(slots) = frame.slots(what) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="3286"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3286</td><td class="lf-sign">+</td><td>                    slots</td></tr>
+<tr class="lf-add lf-code-row" data-line="3287"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3287</td><td class="lf-sign">+</td><td>                        .filter_map(|slot| match slot.target {</td></tr>
+<tr class="lf-add lf-code-row" data-line="3288"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3288</td><td class="lf-sign">+</td><td>                            Target::StackAbility(ability) =&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="3289"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3289</td><td class="lf-sign">+</td><td>                                self.counter_ability(ability, by);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3290"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3290</td><td class="lf-sign">+</td><td>                                None</td></tr>
+<tr class="lf-add lf-code-row" data-line="3291"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3291</td><td class="lf-sign">+</td><td>                            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="3292"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3292</td><td class="lf-sign">+</td><td>                            Target::StackSpell(object) =&gt; Some(object),</td></tr>
+<tr class="lf-add lf-code-row" data-line="3293"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3293</td><td class="lf-sign">+</td><td>                            _ =&gt; None,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3294"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3294</td><td class="lf-sign">+</td><td>                        })</td></tr>
+<tr class="lf-add lf-code-row" data-line="3295"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3295</td><td class="lf-sign">+</td><td>                        .collect()</td></tr>
+<tr class="lf-add lf-code-row" data-line="3296"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3296</td><td class="lf-sign">+</td><td>                } else {</td></tr>
+<tr class="lf-add lf-code-row" data-line="3297"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3297</td><td class="lf-sign">+</td><td>                    self.select(what, frame)</td></tr>
+<tr class="lf-add lf-code-row" data-line="3298"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3298</td><td class="lf-sign">+</td><td>                };</td></tr>
+<tr class="lf-add lf-code-row" data-line="3299"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3299</td><td class="lf-sign">+</td><td>                if !spells.is_empty() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="3300"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3300</td><td class="lf-sign">+</td><td>                    frame.batch = Some(self.counter_spells(spells, by, |object| {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3310" data-line="3301"><td class="lf-ln lf-ln-old">3310</td><td class="lf-ln lf-ln-new">3301</td><td class="lf-sign"> </td><td>                        exile_if.as_ref().is_some_and(|predicate| {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3311" data-line="3302"><td class="lf-ln lf-ln-old">3311</td><td class="lf-ln lf-ln-new">3302</td><td class="lf-sign"> </td><td>                            self.object_matches_predicate(object, predicate, Asker::Frame(frame))</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3312" data-line="3303"><td class="lf-ln lf-ln-old">3312</td><td class="lf-ln lf-ln-new">3303</td><td class="lf-sign"> </td><td>                        })</td></tr>
+<tr class="lf-add lf-code-row" data-line="3304"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3304</td><td class="lf-sign">+</td><td>                    }));</td></tr>
+<tr class="lf-add lf-code-row" data-line="3305"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3305</td><td class="lf-sign">+</td><td>                }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3315" data-line="3306"><td class="lf-ln lf-ln-old">3315</td><td class="lf-ln lf-ln-new">3306</td><td class="lf-sign"> </td><td>                None</td></tr>
 </tbody></table></div></div>
-<p>Walked case: copy a Biogenic Upgrade divided 2/1 and change one target. The division path already carries the
-amounts with the slots through <code>retarget.rs</code>; the share path would need the same proof written twice,
-which is what Pass 2 had planned.</p>
-<p><strong>Challenged constraint:</strong> the kickoff plan promised zero <code>catalog_tokens</code> and
-<code>content_digest</code> drift. This changes one RNA card's program and removes the <code>TargetShare</code> and
-card-level <code>division</code> tokens. The gate in the plan: if <code>tests/model/test_pinned_pilot.py</code>,
-<code>scripts/public_api.py check</code> and the Engine Budget digests hold, fix here; if any moves, stop, leave
-both paths, and record the break as a separate outcome for a person to approve. Recorded in
-<code>.lf/scratch/questions.md</code>.</p>
-<p>Precedent, from memory and not re-read in this pass: Forge and XMage each divide damage and counters through
-one mechanism (<code>DividedAsYouChoose</code>; <code>TargetAmount</code>). Build should confirm against the
-card-batch entry points when it writes the shared-mechanism note.</p>
 </div>
-  <div data-choice="f2" data-label="2. Divided amounts: fold the share path into the division path">
+  <div data-choice="f2" data-label="2. Counter runs a mutation inside an iterator adaptor">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1054,29 +1140,17 @@ card-batch entry points when it writes the shared-mechanism note.</p>
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. declined_targets flag: no card reaches it</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
+    <span class="lf-decision-title">3. Divided amounts stay two representations</span>
+    <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work (removal from the plan).</em> All six authored <code>CounterUnlessPays</code> uses are spells
-with one mandatory spell target (It'll Quench Ya!, Icy Reception, Theorix Charm, Confusticate and Bebother, one
-each in VOW and ODY). A spell frame has no <code>context</code>, so the fallback can only fire for Ward. The catalog
-guard the plan already lists (no targeted trigger uses <code>CounterUnlessPays</code>) is the whole fix; a
-serialized frame field for a card nobody authored is machinery without a caller.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:4116-4125</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="4116"><td class="lf-ln lf-ln-single">4116</td><td>            Effect::CounterUnlessPays { cost, exile_if } =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="4117"><td class="lf-ln lf-ln-single">4117</td><td>                // CounterUnlessPays serves both chosen-target spells (It&#39;ll</td></tr>
-<tr class="lf-code-row" data-line="4118"><td class="lf-ln lf-ln-single">4118</td><td>                // Quench Ya!) and ward&#39;s triggering spell or ability. No</td></tr>
-<tr class="lf-code-row" data-line="4119"><td class="lf-ln lf-ln-single">4119</td><td>                // triggered ability with an optional spell target may use it,</td></tr>
-<tr class="lf-code-row" data-line="4120"><td class="lf-ln lf-ln-single">4120</td><td>                // or declining would counter the triggering spell.</td></tr>
-<tr class="lf-code-row" data-line="4121"><td class="lf-ln lf-ln-single">4121</td><td>                // The spell or ability may already have left the stack (e.g.</td></tr>
-<tr class="lf-code-row" data-line="4122"><td class="lf-ln lf-ln-single">4122</td><td>                // it was countered in response) — the effect does nothing.</td></tr>
-<tr class="lf-code-row" data-line="4123"><td class="lf-ln lf-ln-single">4123</td><td>                let target = frame</td></tr>
-<tr class="lf-code-row" data-line="4124"><td class="lf-ln lf-ln-single">4124</td><td>                    .primary_target()</td></tr>
-<tr class="lf-code-row" data-line="4125"><td class="lf-ln lf-ln-single">4125</td><td>                    .or_else(|| frame.context.filter(|_| frame.targets.is_empty()))?;</td></tr>
-</tbody></table></div></div>
+<p><em>Separate outcome; irreversible for stored vocabularies.</em> The gate set at plan review tripped:
+re-authoring Biogenic Upgrade moved its token row (43 → 41) and <code>content_digest</code>, so the card and the
+share path were restored. Folding them needs a catalog refresh a person approves; cost is one card, one
+<code>EffectValue</code> variant, one <code>PendingChoice</code> and a recorded break. Already under
+<code>## Deferred findings</code>.</p>
 </div>
-  <div data-choice="f3" data-label="3. declined_targets flag: no card reaches it">
+  <div data-choice="f3" data-label="3. Divided amounts stay two representations">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1084,155 +1158,33 @@ serialized frame field for a card nobody authored is machinery without a caller.
 </div>
 
 
-<div class="lf-decision" data-decision-id="f4">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">4. Fight effect: keep split_last, guard the shape</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
-  </div>
-  <div class="lf-decision-body">
-<p><em>This work (removal from the plan).</em> The planned rewrite read the victim from
-<code>active_requirement + 1</code>, a second positional assumption replacing the first. All six users declare
-attackers then exactly one mandatory victim, and slots keep illegal entries precisely so the last slot is always
-the victim (see the <code>ResolutionTarget</code> doc). The guard states that shape: exactly two requirements, the
-second <code>min == max == 1</code>.</p>
-</div>
-  <div data-choice="f4" data-label="4. Fight effect: keep split_last, guard the shape">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f5">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">5. Relation backtracking: no authored shape dead-ends</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
-  </div>
-  <div class="lf-decision-body">
-<p><em>This work (removal from the plan); the search itself is a note.</em> The failing shapes need three
-mandatory <code>DistinctFromEarlier</code> clauses, or a host clause with <code>min ≥ 2</code> before a mandatory
-distinct clause. The four authored users are 1+1 (Markov Retribution, one SOM card), 1+up-to-1+up-to-1 (Arm the
-Cathars) and 1+up-to-2 (an M20 attack trigger); the one-clause lookahead in <code>relations_admit</code> is exact
-for all of them. The guard asserts authored relation lists stay inside what the lookahead proves, so the card that
-first needs the search fails the guard by name and brings the search with it.</p>
-</div>
-  <div data-choice="f5" data-label="5. Relation backtracking: no authored shape dead-ends">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f6">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">6. Announced X in requirement limits: share the announcement frame</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p><em>This work, small.</em> No authored <code>TargetRequirement.max_mana_value</code> reads X today (the X
-readers are <code>SelectCards</code> and <code>Each</code> selectors, which resolve with the real frame). But
-<code>announcement_division_total</code> and <code>target_clause_filter</code> build the same frame differently,
-and only one binds X. One constructor, used by both, closes the hole without a witness matrix; one unit test over
-a constructed requirement is enough.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/targeting.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/targeting.rs:842-855</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="842"><td class="lf-ln lf-ln-single">842</td><td>    fn announcement_division_total(</td></tr>
-<tr class="lf-code-row" data-line="843"><td class="lf-ln lf-ln-single">843</td><td>        &amp;self,</td></tr>
-<tr class="lf-code-row" data-line="844"><td class="lf-ln lf-ln-single">844</td><td>        value: &amp;EffectValue,</td></tr>
-<tr class="lf-code-row" data-line="845"><td class="lf-ln lf-ln-single">845</td><td>        player: PlayerId,</td></tr>
-<tr class="lf-code-row" data-line="846"><td class="lf-ln lf-ln-single">846</td><td>        source: Option&lt;ObjectId&gt;,</td></tr>
-<tr class="lf-code-row" data-line="847"><td class="lf-ln lf-ln-single">847</td><td>        x: i32,</td></tr>
-<tr class="lf-code-row" data-line="848"><td class="lf-ln lf-ln-single">848</td><td>    ) -&gt; i32 {</td></tr>
-<tr class="lf-code-row" data-line="849"><td class="lf-ln lf-ln-single">849</td><td>        let mut frame = EffectFrame::new(player, Vec::new());</td></tr>
-<tr class="lf-code-row" data-line="850"><td class="lf-ln lf-ln-single">850</td><td>        frame.x = x;</td></tr>
-<tr class="lf-code-row" data-line="851"><td class="lf-ln lf-ln-single">851</td><td>        if let Some(source) = source {</td></tr>
-<tr class="lf-code-row" data-line="852"><td class="lf-ln lf-ln-single">852</td><td>            frame.bind_source(Some(source), Some(source));</td></tr>
-<tr class="lf-code-row" data-line="853"><td class="lf-ln lf-ln-single">853</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="854"><td class="lf-ln lf-ln-single">854</td><td>        self.effect_value(value, &amp;frame)</td></tr>
-<tr class="lf-code-row" data-line="855"><td class="lf-ln lf-ln-single">855</td><td>    }</td></tr>
-</tbody></table></div></div>
-</div>
-  <div data-choice="f6" data-label="6. Announced X in requirement limits: share the announcement frame">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f7">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">7. Retarget onto an already-targeted permanent re-emits PermanentTargeted</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p><em>This work.</em> The plan's fix is right (a permanent a spell already targets does not become its target
-again). Share the calculation: announcement dedupes inside <code>emit_permanents_targeted</code>; retarget should
-pass "new targets not in the old slots" to the same function instead of a second filter.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/retarget.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/retarget.rs:360-374</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="360"><td class="lf-ln lf-ln-single">360</td><td>    fn publish_targets(&amp;mut self, object: Target, targets: Vec&lt;Target&gt;) {</td></tr>
-<tr class="lf-code-row" data-line="361"><td class="lf-ln lf-ln-single">361</td><td>        let index = self</td></tr>
-<tr class="lf-code-row" data-line="362"><td class="lf-ln lf-ln-single">362</td><td>            .stack_index_of(object)</td></tr>
-<tr class="lf-code-row" data-line="363"><td class="lf-ln lf-ln-single">363</td><td>            .expect(&quot;retargeted stack object&quot;);</td></tr>
-<tr class="lf-code-row" data-line="364"><td class="lf-ln lf-ln-single">364</td><td>        let controller = self.state.stack_objects[index].controller();</td></tr>
-<tr class="lf-code-row" data-line="365"><td class="lf-ln lf-ln-single">365</td><td>        let slots = self.state.stack_objects[index].targets_mut();</td></tr>
-<tr class="lf-code-row" data-line="366"><td class="lf-ln lf-ln-single">366</td><td>        let targeted: Vec&lt;Target&gt; = targets</td></tr>
-<tr class="lf-code-row" data-line="367"><td class="lf-ln lf-ln-single">367</td><td>            .iter()</td></tr>
-<tr class="lf-code-row" data-line="368"><td class="lf-ln lf-ln-single">368</td><td>            .zip(slots.iter())</td></tr>
-<tr class="lf-code-row" data-line="369"><td class="lf-ln lf-ln-single">369</td><td>            .filter(|(new, old)| new != old)</td></tr>
-<tr class="lf-code-row" data-line="370"><td class="lf-ln lf-ln-single">370</td><td>            .map(|(new, _)| *new)</td></tr>
-<tr class="lf-code-row" data-line="371"><td class="lf-ln lf-ln-single">371</td><td>            .collect();</td></tr>
-<tr class="lf-code-row" data-line="372"><td class="lf-ln lf-ln-single">372</td><td>        slots.copy_from_slice(&amp;targets);</td></tr>
-<tr class="lf-code-row" data-line="373"><td class="lf-ln lf-ln-single">373</td><td>        self.emit_permanents_targeted(&amp;targeted, object, controller);</td></tr>
-<tr class="lf-code-row" data-line="374"><td class="lf-ln lf-ln-single">374</td><td>    }</td></tr>
-</tbody></table></div></div>
-</div>
-  <div data-choice="f7" data-label="7. Retarget onto an already-targeted permanent re-emits PermanentTargeted">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f8">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">8. TargetOwner after the spell left the stack: name the card first</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p><em>This work if reachable.</em> One card uses <code>PlayerSelector::TargetOwner</code>. Build names it and
-the instruction order that loses the owner (counter, then "its owner …"); if no authored order reaches the dead
-read, this becomes a note.</p>
-</div>
-  <div data-choice="f8" data-label="8. TargetOwner after the spell left the stack: name the card first">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<h2>Kept as planned</h2>
+<h2>Checked and sound</h2>
 <ul>
-<li>MTG-259 diagnosis and the Solstice Revelations → It'll Quench Ya! witnesses (ordinary and Flashback). Frozen
-evidence stays untouched.</li>
-<li><code>host_legal</code> in <code>require_target_relations</code>, locked by the Fiery Annihilation and Witness
-the Future witnesses.</li>
-<li>The catalog guard in <code>definitions.rs</code>, now also carrying the shapes from findings 3–5.</li>
-<li>Academy narration stays with MTG-444.</li>
+<li><code>resolve_affected</code> over <code>Target(_)</code> now reads the slot directly;
+<code>affected_target</code> keeps presence for players and <code>permanent_object</code> keeps it for permanents.</li>
+<li><code>Counter</code> over a spell slot no longer pre-checks presence; <code>counter_spells</code> filters on
+<code>spell_on_stack</code>, and <code>counter_ability</code> returns when the ability is gone.</li>
+<li><code>Except::Target</code> excludes every present slot of the active clause.</li>
+<li><code>slots</code> and <code>legal_slots</code> iterate the frame's own vector with no allocation.</li>
+<li>Academy narration and <code>tests/public_api.json</code> are untouched.</li>
+</ul>
+
+<h2>Not verified here</h2>
+<ul>
+<li>Full card, rules and conformance suites and Engine Budget: only directed tests ran locally in passes 1–3;
+left to CI.</li>
+<li>Forge and XMage precedent for the division mechanism is cited in the plan's <code>## Shared mechanisms</code>
+and was not re-read in this pass.</li>
 </ul>
 
 <h2>Notes (speculative, no action)</h2>
 <ul>
-<li>A dedicated Ward effect would remove the <code>frame.context</code> fallback entirely. It moves catalog tokens;
-worth doing at the next approved token refresh, not here.</li>
+<li>A dedicated Ward effect would remove the <code>frame.context</code> fallback; it moves catalog tokens.</li>
 <li><code>ForEachTarget</code> renumbers its child slot to clause 0, so <code>ClauseTarget(i)</code> inside it reads
-nothing. The guard forbids the nesting; no card wants it.</li>
+nothing. The guard forbids the nesting.</li>
 </ul>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-601"},"directory":"/Users/jack/src/manabot.mtg-601-audit-selected-target","base":"ca2349014f67cff32643d36b62d093f92e297360","head":"2194c249e7","path":".lf/scratch/concept-review.html","build_id":"5fd4cca2c720e2ec","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-601"},"directory":"/Users/jack/src/manabot.mtg-601-audit-selected-target","base":"7ecaa35f17803116d69549362cfd89f30cc8e8db","head":"00403d46ef","path":".lf/scratch/concept-review.html","build_id":"2f6a70d4636555bb","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
