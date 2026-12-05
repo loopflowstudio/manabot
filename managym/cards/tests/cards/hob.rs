@@ -8680,7 +8680,6 @@ fn wizards_staff_doubles_dies_damage_after_a_sacrifice() {
 }
 
 #[test]
-#[ignore = "MTG-766: Trigger doubling misses equipment destroyed with its wearer"]
 fn wizards_staff_doubles_dies_damage_when_destroyed_with_its_wearer() {
     check_wizards_staff_dies_damage(true);
 }

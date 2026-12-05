@@ -162,6 +162,11 @@ pub(crate) struct TriggerSourceSnapshot {
     /// hand see the discard (CR 113.6m, 603.10a).
     #[serde(skip)]
     discarded: bool,
+    /// Extra occurrences of the source's triggers, counted on the board the
+    /// snapshot was taken from when that board is gone by the time the
+    /// triggers fire (CR 603.2d, 603.10a). `None`: the current board answers.
+    #[serde(skip)]
+    additional_triggers: Option<usize>,
 }
 
 impl TriggerSourceSnapshot {
@@ -178,6 +183,7 @@ impl From<ObjectLki> for TriggerSourceSnapshot {
             definition: lki.definition_id,
             lki: Some(Arc::new(lki)),
             discarded: false,
+            additional_triggers: None,
         }
     }
 }
@@ -403,6 +409,7 @@ impl TriggerSourceEntry {
                 definition: game.state[self.object].definition_id,
                 lki: None,
                 discarded: false,
+                additional_triggers: None,
             },
         }
     }
@@ -893,7 +900,7 @@ impl Game {
     }
 
     pub(super) fn graveyard_departure_sources(&self) -> Vec<TriggerSourceSnapshot> {
-        self.indexed_sources(EventKinds::of(EventKind::CardsLeftGraveyard))
+        self.snapshot_lookback_sources(EventKinds::of(EventKind::CardsLeftGraveyard))
     }
 
     /// Departures look back to the whole pre-batch battlefield. Entry and
@@ -1801,17 +1808,18 @@ impl Game {
 
     /// Extra occurrences of one of `source`'s triggered abilities: one for
     /// each "triggers an additional time" static whose scope covers the
-    /// source (CR 603.2d), as the source is or last was. An Equipment's
-    /// "equipped creature" still names the creature it was attached to as
-    /// that creature leaves, until state-based actions unattach it (CR
-    /// 603.10a).
+    /// source (CR 603.2d). A look-back snapshot carries its count from the
+    /// board before the event; any other source is counted on the current
+    /// board, where it must still be a permanent.
     fn additional_trigger_times(&self, source: &TriggerSourceSnapshot) -> usize {
         use crate::state::card::StaticAbility;
-        let Some(permanent) = self
-            .lookup_current_permanent(source.object)
-            .ok()
-            .or_else(|| source.lki.as_ref().map(|lki| lki.permanent))
-        else {
+        if let Some(extra) = source.additional_triggers {
+            return extra;
+        }
+        if !self.layer_board().static_kinds.trigger_doubler {
+            return 0;
+        }
+        let Ok(permanent) = self.lookup_current_permanent(source.object) else {
             return 0;
         };
         let mut extra = 0usize;
@@ -2376,11 +2384,24 @@ impl Game {
     /// object's own, so leave-the-battlefield abilities look back in time
     /// (CR 603.6c, 603.10a).
     pub(crate) fn snapshot_trigger_sources(&self) -> Vec<TriggerSourceSnapshot> {
-        self.indexed_sources(
+        self.snapshot_lookback_sources(
             EventKinds::of(EventKind::CardMoved)
                 | EventKinds::of(EventKind::PermanentSacrificed)
                 | EventKinds::of(EventKind::DeathBatch),
         )
+    }
+
+    /// Sources of look-back triggers, each with its extra occurrences counted
+    /// on the board before the event, so a doubler leaving, entering or
+    /// changing in the same event neither adds nor removes one (CR 603.2d,
+    /// 603.10a).
+    fn snapshot_lookback_sources(&self, kinds: EventKinds) -> Vec<TriggerSourceSnapshot> {
+        let _scan = self.board_scan();
+        let mut sources = self.indexed_sources(kinds);
+        for source in &mut sources {
+            source.additional_triggers = Some(self.additional_trigger_times(source));
+        }
+        sources
     }
 
     /// Current snapshots of the indexed objects with an ability of any of
@@ -2489,6 +2510,7 @@ impl Game {
                         definition: card.definition_id,
                         lki: None,
                         discarded: false,
+                        additional_triggers: None,
                     });
                 }
             }
@@ -2509,6 +2531,7 @@ impl Game {
                 definition: card.definition_id,
                 lki: None,
                 discarded: true,
+                additional_triggers: None,
             };
             if let Err(index) = sources.binary_search_by_key(object_id, |source| source.object) {
                 sources.insert(index, source);

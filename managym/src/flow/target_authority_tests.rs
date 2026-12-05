@@ -1398,10 +1398,12 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
     );
 }
 
-/// A departure trigger matches the face the source had when it left play.
+/// A departure trigger keeps the extra occurrences counted on the face the
+/// source had when it left play, through its re-entry as another object.
 #[test]
 fn retained_departure_predicate_uses_departing_copy_after_reentry() {
     use crate::flow::triggers::TriggerSourceSnapshot;
+    use crate::state::ability::{Ability, TriggerCondition, TriggerSubject};
     use crate::state::card::{CardType, StaticAbility};
     let (mut game, bolt, _, Target::Permanent(ogre), Target::Permanent(land)) = fixture() else {
         unreachable!()
@@ -1423,13 +1425,24 @@ fn retained_departure_predicate_uses_departing_copy_after_reentry() {
 
     let template = game.state[grantor].clone();
     game.state[object].become_copy_of(&template, &[]);
-    let source = TriggerSourceSnapshot::from(game.snapshot_current_permanent(object).unwrap());
+    game.state[object].abilities.push(Ability::Triggered {
+        intervening_if: None,
+        condition: TriggerCondition::dies(TriggerSubject::This),
+        effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+    });
+    let source = game
+        .snapshot_trigger_sources()
+        .into_iter()
+        .find(|source| source.object == object)
+        .unwrap();
+    // The land doubles it, and so does the departing copy itself (CR 603.10a).
+    assert_eq!(game.additional_trigger_times(&source), 2);
     let graveyard = game.move_object(object, ZoneType::Graveyard);
-    assert_eq!(game.additional_trigger_times(&source), 1);
+    assert_eq!(game.additional_trigger_times(&source), 2);
     let reentered = game.move_object(graveyard, ZoneType::Battlefield);
     let template = game.state[bolt].clone();
     game.state[reentered].become_copy_of(&template, &[]);
-    assert_eq!(game.additional_trigger_times(&source), 1);
+    assert_eq!(game.additional_trigger_times(&source), 2);
     assert_eq!(game.state.source_base(object).1.name, "Gray Ogre");
     assert!(
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| &game.state[object])).is_err()
