@@ -509,3 +509,86 @@ live attempt and from disk. The public API snapshot matched.
   use it. The test now matches the renderer; dropping the parentheses and
   the "permanent" noun would move those cards' LLM text and is left for a
   text-polish pass.
+
+## MTG-711 Slice 1 (Vivi Ornitier)
+
+- Built `Effect::AddManaCombination { amount, colors }` as a finalized modal
+  output (X+1 explicit splits for two colors) instead of the planned
+  `ManaChoices::Combination` / sequential `Decision::ManaCombination`. It
+  reuses payment feasibility, labels, replay and observation unchanged and
+  adds no new decision kind. Reversible: card-perf can swap in the bounded
+  decision if `vivi-high-power-payment` shows cost. Dropped the planned
+  `restriction` field; no card needs it.
+
+## MTG-711 Slice 2 (Y'shtola Rhul, Genji Glove)
+
+- Kept one owner for the per-turn counts: the active player's
+  `PlayerTurnHistory.{combat_phases, end_steps}` instead of also adding
+  `TurnState.{combat_phases_this_turn, end_steps_this_turn}`. Only the active
+  player's turn has phases, and the history struct already feeds the hash,
+  observation and turn reset.
+- `additional_end_steps` is `u32` (not `u8`) to match the other counts and
+  `ScheduleView`; `TurnState` size growth is within padding-insensitive
+  ceilings (engine lib tests passed).
+
+## MTG-711 Slice 3 (Balthier and Fran)
+
+- Crew provenance reads through `TriggerSubject::CrewedByThis { predicate }`,
+  not the planned `SourceRelation::CrewedBySourceThisTurn`.
+  `SourceRelation::matches` never sees the candidate's object identity, and
+  threading one through every predicate reader would touch layers, card-only
+  matching and spells for a question only trigger subjects ask. The sibling
+  `TriggerSubject::CreatureDamagedByThis` already reads turn history against
+  the exact source. Reversible: promote to a `SourceRelation` if a static or
+  target ever asks "crewed by this".
+- The observation carries the relation per crewer permanent
+  (`PermanentData.crewed_vehicles`, mirroring `damaged_permanents`) rather
+  than a top-level `Observation.crewed_this_turn`; v11 relation kind 12
+  encodes it beside kind 11.
+- The countered-crew case (CR 702.122d) holds by construction (recorded at
+  activation commit) and has no directed test: no catalog card counters an
+  activated ability cheaply in the FIN fixtures. Fold into Slice 7 if one
+  is available.
+
+## Slice 4 (Cargo Ship, Freya Crescent)
+
+- `scripts/refresh_card_fixture.py` hardcodes a personal contact address in its
+  Scryfall User-Agent, so this headless run did not execute it. The three
+  missing `scryfall_cards.json` entries were fetched with a generic client name
+  and inserted with the script's field set. Whether the script should read its
+  contact from an environment variable is open.
+- "Spend this mana only to cast an Equipment spell" uses the existing
+  `CastSubtype("Equipment")`; "an artifact spell" uses
+  `CastSpell(CardPredicate::card_type(Artifact))`, matching Powerstone-era
+  precedent rather than adding `CastCardType`.
+
+## Slice 5 (Blitzball)
+
+- The damage-time snapshot is an `ObjectLki` (`snapshot_current_permanent`)
+  in `TurnState.combat_hit_sources`, not a bare `Arc<Characteristics>`: the
+  departed-object predicate matcher (`matches_departure`) already reads LKI,
+  so "legendary creature as it dealt damage" reuses one matcher. One snapshot
+  per distinct (player, appearance-as-it-was); cleared each turn; hashed in
+  `CanonicalTurn` and pinned in `interchangeable.rs`. It is a plain `Vec`
+  on `TurnState`, not a separate boxed field: empty vectors do not allocate.
+- Observation: `PlayerData.combat_damage_sources: Vec<(Option<i32>, bool)>`
+  on the damaged player (registry key, none face down; legendary then),
+  encoded as fact kind 23 `combat_damage_source` on the player row
+  (`source_definition`, `value`), not the planned relation kind 13: relation
+  rows have no legendary column, while fact rows join a player and a
+  definition already. `earlier_archive_layout` strips the kind with the other
+  unreleased FIN additions. Live sources also keep their per-permanent
+  `combat_damage_to_players`.
+- Not built as directed cases: prevented combat damage (holds by
+  construction: the snapshot is taken only where damage is dealt) and a
+  nonlegendary attacker that later becomes legendary (no FIN-cohort effect
+  grants legendary). Fold into Slice 7 cross-card checks if a card allows it.
+
+- Slice 7: `boosters.tsv` and FIN rows in `reprints.tsv` are still missing for every MTG-711 card (Slices 1–7 never added them; only `ogw.wastes` gained its reprints row, by hand from Scryfall's prints search). The guide's path is `scripts/cards/refresh_printings.py` with a Scryfall Default Cards bulk file after the extension rebuild; it rewrites both files from current Scryfall data, so it can also move unrelated rows. Left for the handoff/review pass to run with the bulk download rather than hand-writing 44 booster rows here.
+
+## Sync onto main (2026-12-05, headless)
+
+- Conflicts were only in the shared `.lf/scratch/` pages; kept this branch's copies, as the earlier `0c91f792e4` restore did. MTG-711's plan lives in `scratch/plan.md`.
+- Slice 7a's `fin.rs` did not compile at `aae87f83f8` (`CardTypes::contains`); fixed to `is_artifact()`. With it compiling, three `artifacts_and_towns` tests fail identically before and after the merge: Capital City and Ring of the Lucii (`missing action` for the activated ability), Pupu UFO (`Treno, Dark City not found`). Next implement pass owns them.
+
+- Slice 7b printings: ran `scripts/cards/refresh_printings.py` with Scryfall Default Cards `default-cards-20261205100631.jsonl.gz` after the extension rebuild. Kept only the `fin.*`/`ogw.*` rows (44 booster rows, 7 reprint rows). The same refresh also rewrote unrelated rows from Scryfall drift (dom/mid/one/rav cards gaining `dbl`/`inr`/`mid` booster sets, `pfra` promo reprints across FRA, `lea.sol_ring`/`eve.bloom_tender` new printings); those were left out to keep this Task scoped. A repo-wide printings refresh can pick them up.

@@ -89,11 +89,18 @@ struct CanonicalTurn<'a> {
     casts: &'a crate::flow::turn::TurnCasts,
     #[serde(skip_serializing_if = "crate::flow::turn::DamageHistory::is_empty")]
     damage_pairs: &'a crate::flow::turn::DamageHistory,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    combat_hit_sources: &'a [crate::flow::turn::CombatHitSource],
     #[serde(
         skip_serializing_if = "Vec::is_empty",
         serialize_with = "crate::state::game_object::exact"
     )]
     attacks_this_turn: &'a Vec<(ObjectId, u32)>,
+    #[serde(
+        skip_serializing_if = "Vec::is_empty",
+        serialize_with = "crate::state::game_object::exact"
+    )]
+    crewed_this_turn: &'a Vec<(ObjectId, ObjectId)>,
 
     history: [crate::flow::turn::PlayerTurnHistory; 2],
     #[serde(
@@ -116,6 +123,8 @@ struct CanonicalTurn<'a> {
     resume_with: Option<PlayerId>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     additional_combats: Vec<crate::flow::turn::AdditionalCombat>,
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    additional_end_steps: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     combat_attackers: Option<crate::state::predicate::CardPredicate>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -138,7 +147,9 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             lands_played: turn.lands_played,
             casts: &turn.casts,
             damage_pairs: &turn.damage_pairs,
+            combat_hit_sources: &turn.combat_hit_sources,
             attacks_this_turn: &turn.attacks_this_turn,
+            crewed_this_turn: &turn.crewed_this_turn,
 
             history: turn.history,
             graveyard_arrivals: turn.graveyard_arrivals.clone(),
@@ -157,6 +168,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             beginning: turn.beginning.as_deref(),
             resume_with: turn.resume_with,
             additional_combats: turn.additional_combats.clone(),
+            additional_end_steps: turn.additional_end_steps,
             combat_attackers: turn.combat_attackers.as_deref().cloned(),
             day_night: turn.day_night,
             current_phase: turn.current_phase,
