@@ -1,6 +1,36 @@
 <h1>MTG-631 QA: pending abilities after their source or target leaves</h1>
 
-<p>I played the branch at <code>039b306943</code> as a debug extension (<code>debug_assert!</code> live) through <code>managym.Env</code>, the way training, the LLM text policy and Academy consume it. I played the same seeded games on the merge base <code>7ecaa35f17</code> and compared every decision. Nothing broke, so no code changed. The one visible difference is the intended one. When a triggered ability's source permanent has died, focus used to point at that card's <em>graveyard</em> appearance, which is a different object. It now names the resolving ability's own stack row.</p>
+<p><strong>Recheck at <code>f896fd83a1</code>.</strong> Since the paired QA below (built at <code>039b306943</code>), no engine source changed: <code>git diff 039b306943..HEAD -- managym/src managym/state managym/cards/src</code> is empty. The later commits only touch tests, docs and the conformance evidence. The earlier debug wheel is still the branch engine, so its 160-game comparison stands. This pass covers the gap it left open: a <em>decision</em> made while an activation whose target has already left is still on the stack.</p>
+
+<h2>Directed walk: two Rioter activations, one graveyard target</h2>
+<p>Debug wheel (<code>debug_assert!</code> live), <code>managym.Env</code> seed 7, Mountain / Boiling Rock Rioter / Gray Ogre decks. At the hero's main-phase priority, <code>edit_game_state</code> placed Rioter, three Ally tokens and two Gray Ogres in graveyards (script: <code>.runs/qa2/rioter.py</code>). Offers were picked by matching the LLM text lines, as an LLM policy would.</p>
+<pre>A0 — Target C8 (Gray Ogre).        (twice: tokens P2 and Rioter pay)
+S1: … Exile target card from a graveyard with this; targets clause 1: C8 (Gray Ogre).
+S2: … Exile target card from a graveyard with this; targets clause 1: C8 (Gray Ogre).
+&gt;&gt; Pass priority
+S1: … Exile target card from a graveyard with this; targets clause 1: unavailable or expired object.
+Legal actions: A0 — Activate ability of P1 (Boiling Rock Rioter); A1 — Pass priority.
+&gt;&gt; Pass priority   → stack empty; C8 in exile once, opponent's Ogre C9 still in its graveyard</pre>
+<table>
+  <tr><th>At every decision (10)</th><th>Result</th></tr>
+  <tr><td><code>validate()</code> on both viewers</td><td>pass</td></tr>
+  <tr><td>Offers whose focus the v11 encoder cannot join</td><td>0</td></tr>
+  <tr><td><code>stack_objects[].targets</code>, two pending</td><td>both viewers <code>[[53],[53]]</code></td></tr>
+  <tr><td>Same, after the top activation exiles the target</td><td>both viewers <code>[[]]</code> (stale join dropped)</td></tr>
+  <tr><td>Second activation</td><td>fizzles (CR 608.2b): nothing else exiled, one exile link</td></tr>
+  <tr><td><code>semantic_decision_frame_json()</code>, <code>_scene(env)</code></td><td>build without error</td></tr>
+</table>
+<p>Scene from Python carries hashed labels only. Reading its structure: while both activations wait, both stack nodes link to the Ogre's node. After the first resolves, Rioter gains an exile link to that node, and the remaining activation's clause no longer points at it. <code>scene::tests::scene_boiling_rock_rioter_departed_graveyard_target_has_no_live_binding</code> asserts the same thing with names.</p>
+<p><strong>Rough edge on the way in:</strong> my first two setups never produced this decision. With one spare payer or one legal target, <code>skip_trivial</code> passes the forced priority and resolves through the departed state. That is correct behavior, but it hides the state from anyone testing by hand. The recipe is now in <code>.lf/qa/engine.md</code>.</p>
+
+<h2>Checks rerun at HEAD</h2>
+<ul>
+  <li>The plan's demo command: 10 engine tests and <code>tla::boiling_rock_rioter_departed_graveyard_target</code>, all pass in debug.</li>
+  <li><code>tests/model/test_scene_permanent_choices.py</code> and <code>tests/semantic/test_text_observation.py</code> (changed by the CI repair and compress): 134 passed.</li>
+</ul>
+
+<h1>Earlier paired QA at <code>039b306943</code> (still current)</h1>
+<p>I played the branch as a debug extension through <code>managym.Env</code>, the way training, the LLM text policy and Academy consume it. I played the same seeded games on the merge base <code>7ecaa35f17</code> and compared every decision. The one visible difference is the intended one. When a triggered ability's source permanent has died, focus used to point at that card's <em>graveyard</em> appearance, which is a different object. It now names the resolving ability's own stack row.</p>
 
 <h2>What was run</h2>
 <ul>
@@ -37,7 +67,7 @@ A12 — Decline / finish the offered choice S1.</pre>
 <h2>What this didn't reach</h2>
 <ul>
   <li>Random play never hit a resolving decision whose source is <em>hidden</em>, such as one moved to the opponent's hand or turned face down, or an unplaced token entrant. The encoder's 0 unmatched across both engines shows that random play also never reached the original unmatched-id bug. Those paths rest on the directed engine tests, which pass.</li>
-  <li>I didn't check whether random Rioter games reached two activations aimed at one graveyard card. <code>tla::boiling_rock_rioter_departed_graveyard_target</code> covers that case directly.</li>
+  <li>The two-activations-at-one-graveyard-card case is now walked directly (above).</li>
   <li>No browser walk: Academy reads typed subjects from the semantic frame, and that frame is byte-identical at every decision.</li>
   <li>Release build, Python/public API checks and the Engine Budget comparison are left to CI, as the plan records.</li>
 </ul>

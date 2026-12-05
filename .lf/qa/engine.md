@@ -244,6 +244,17 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   about 150 s. `GameSnapshot.from_replay_json(env.snapshot().to_replay_json())
   .restore()` with an inherited trigger on the stack should keep
   `state_digest()` through 40 more paired steps.
+- Pending abilities after their target leaves (CR 608.2b): `skip_trivial`
+  resolves straight through the state unless the chooser keeps a real
+  choice. With Boiling Rock Rioter and three `token.ally` tokens on the
+  battlefield and two Gray Ogres in graveyards (`move_to_battlefield` then
+  `move_permanent(id, "graveyard")`), activate twice at the same Ogre and
+  pass once. The hero then holds priority with one activation pending,
+  the spare Ally and the other Ogre keep the offer, and both viewers'
+  `stack_objects[].targets` are empty while the LLM text reads
+  `targets clause 1: unavailable or expired object`. Scene
+  (`managym._managym._scene(env)`) has hashed labels and no word text from
+  Python; rely on `scene::tests` for its joins.
 - `tests/env/test_skip_forced_decisions.py::test_no_runner_turns_skipping_off`
   greps every `.rs`/`.py` line under `managym/src`, `manabot`, `academy`,
   `scripts` and `experiments` for `skip_trivial=false`/`False`, comments
