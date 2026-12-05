@@ -227,21 +227,12 @@ For `card-perf` — potentially expensive boards introduced or exercised by this
 
 Ordered **riskiest primitive first**, sized for ~30–50 minutes of implementation each.
 
-### Slice 1 — Unify inherited activated abilities & CR 607.5 link lifetime (`M12`: 1 card)
+### Slice 1 — done in `546a6ae606` (`M12`, Thranduil, the Elvenking)
 
-- **Cards (1):** `Thranduil, the Elvenking`.
-- **Engine & state changes:**
-  - Replace `StaticAbility::HasActivatedAbilitiesOfExiled(CardPredicate)` with `StaticAbility::HasActivatedAbilitiesOf { source: InheritedAbilitySource, predicate: CardPredicate }` (`ExiledWithSource | Graveyard(Actor)`) and migrate `vow.rs:2336`.
-  - Unify `Operation::ExiledActivated` -> `Operation::InheritedActivated` in `managym/src/flow/layers.rs`, filtering `ability.zone == ActivationZone::Battlefield`, copying `mana_abilities`, recording graveyard `ReadSet` invalidation, and carrying donor `ObjectId` identity on `GrantKey` / `AbilitySet::Acquired`.
-  - Add `sync_acquired_exile_links()` pruning for `AbilitySet::Acquired` links when lost and regained (CR 607.5).
-  - Add `observability.rs`, `ability_description.rs`, and `cards/tokens.rs` support.
-- **Obsolete symbols deleted:** `StaticAbility::HasActivatedAbilitiesOfExiled`, `Operation::ExiledActivated`.
-- **Surfaces touched:** Native state/engine, learning tokens, LLM text, `observability.rs`.
-- **Cache ownership & scaling:** `LayerBoard` invalidates on graveyard moves only when `ReadSet.state.graveyard.any` is set by an active graveyard-inheritance static (`S6`). `sync_acquired_exile_links()` skips immediately when `exile_links` has no `AbilitySet::Acquired` entry.
-- **Verification:**
-  - Card test roots: `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test hob --test vow --test catalog --test observability`
-  - Engine filters: `CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib layers::` and `functioning_abilities::`
-- **Key interactions:** Thranduil + Elf mana/activated abilities in your vs opponent's graveyard; Thranduil + linked exile Elf + `Enchanted River's Grasp` / `Honest Work` ability loss and recovery; Thranduil + legendary Elf ETB draw-2-discard-1.
+`StaticAbility::HasActivatedAbilitiesOf { source: InheritedAbilitySource::{ExiledWithSource, Graveyard(Actor)}, predicate }` and `Operation::InheritedActivated` replace the exiled-only pair; `GrantKey.donor` names each donor card's acquired set (serialized only when set); battlefield-only filter (Patchwork Crawler no longer lists Cobbled Lancer's graveyard draw); `Game::release_lost_acquired_links` at stabilization drops `AbilitySet::Acquired` links whose set the creator no longer has. Checks: `cargo test -p managym-cards --test hob --test vow --test observability --test catalog` and engine lib `layers functioning_abilities token_renames exile_link linked` pass. `verify_plan.py run` deferred to the final slice (needs the dev venv + native rebuild). Findings for later passes:
+- `GrantKey` grew 12 → 24 bytes (`Option<ObjectId>` donor); the `size_of` ceilings hold. Engine Budget in CI decides if the larger acquired abilities cost anything.
+- Once-each-turn/once-per-object activation usage is still keyed by effective ability index (`Permanent::activated_this_turn`), so a graveyard reorder can shift an inherited limited ability's index. Pre-existing for every grant; no HOB card needs it. Recorded in questions.md.
+- Link pruning runs only at stabilization, so a set lost and regained inside one resolution keeps its link; this needs two effects within one resolution.
 
 ### Slice 2 — Unify CR 611.2e entry continuous modifications (`M10`: 2 cards)
 

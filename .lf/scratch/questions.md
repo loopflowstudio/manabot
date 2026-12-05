@@ -429,3 +429,8 @@ MTG-726 versions are in main commit `bb1a42a139`. Eruth retains its draw
 replacement behavior and uses the shared `PlayDuration`. Record the combined
 catalog under `hob-2-play-permissions` using the incoming hash contract,
 preserve main's receipts, and remove the superseded HOB-only receipts.
+
+## MTG-707 slice 1 (reversible)
+
+- **Inherited once-each-turn usage stays index-keyed.** `Permanent::activated_this_turn` and `spent_abilities` index the effective activated list, so a graveyard Elf leaving can shift a later donor's limited ability onto an earlier index. Taken: leave it (pre-existing for every grant, no HOB card has a limited Elf activation). Alternative: key acquired usage by `(GrantKey, donor_ability_index)`.
+- **Acquired-link pruning point.** Taken: `stabilize_before_priority` after `release_resolved_forms`, skipping boards with no live acquired link. Alternative: prune inside every layer rebuild.
