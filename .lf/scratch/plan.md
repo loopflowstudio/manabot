@@ -57,22 +57,31 @@ Module split (reversible): reusable contracts, runner, calibration, statistics a
 
 ## Review targets
 
-The next review passes when, on a branch that contains MTG-693's `inference.py` and batched `managym/search.py`:
+Targets 1–4 and 6 of the first review are met (concept review at `36c73904b9`); keep them passing. The next review passes when:
 
-1. A test-only chooser defined outside the built-ins runs through Etude declaration discovery in a fresh worker process and completes four replay-verified open-deck legs; editing its source file changes the Etude environment identity.
-2. A test plays two live games that differ only in hidden information (same viewer input, same supplied world draws): the chooser receives equivalent `DecisionContext` inputs and picks the same offer with a fixed seed. No chooser receives the live `Env`.
-3. The extracted `flat_mirror` matches the existing incumbent's actions and Command counts on the same saved decisions and seeds; raw priors and signed values match on saved rows.
-4. Calibration on a recorded latency fixture stops on in-band, floor-too-slow and repeated-integer cases, freezes the budget, and the summary shows absolute-target compliance and the in-duel ratio, including a missed rung.
-5. `summarize` builds from the declared schedule: a deal with one failed replay leg appears as missing with its reason, is excluded from the paired estimate, and arms pair by deal key.
-6. `public_api.py check` zero diff; `tests/test_package_boundaries.py` passes.
+1. **Held-record readback.** `summarize` and `calibrate` address an experiment and a held Etude tournament run (not `jobs_for(stage)` regenerated from the current checkout), assemble its recorded matches and environment, and join scores, timings and failures; the stage file supplies only labels, targets and not-yet-manifested work. Check: read the two failed Colab launches `evals-5e5d7c7ea8e3` / `evals-367e8a369d4a` from the current checkout and recover the original Dynamo exception for each of the 96 blocks (not "no delivery"); read the custom-chooser fixture's completed run after changing local scorer identity and recover its four verified legs. `read-screens.py`'s archive/digest substitution then retires. The experiment name is a parameter, so the documented `top2_flat` example reads its own run.
+2. **Paired comparisons in the rendered report.** Comparisons between arms (budget rungs, flat vs tree, raw vs heuristic) call the existing two-arm estimator on shared complete deal keys and print signed difference, whole-deal 95% CI and paired-count / scheduled-count; a small observed panel is labeled preliminary even when 64 were scheduled. Check: the three-deal fixture (low completes 1,2 scoring 0,½; high completes 2,3 scoring ½,1) reports a paired difference of 0 over 1/3 deals, never 25% vs 75%.
+3. **Work diagnostics beside latency.** Summary rows carry depth, leaf ply, root branches, Commands and skip rate next to mean/median/p95 latency on the same complete blocks, plus verified legs per elapsed job hour and the supplying match's actual precision/layout/device.
+4. **One offer contract on every path.** Root encoding, `flat_mirror` rollouts and `mirror_tree`'s fixed layout all use the checkpoint's retained native prefix (`max_actions=64`, `first-legal`), matching `manabot/eval/search_seat.py:106`; Commands keep native offer IDs; the chooser's offers and prior align to retained support and truncations are counted. Check: a reduced native fixture with more offers than the cap gives the same retained support at root and an interior ply for both algorithms, with no `ObservationCapacity`.
+5. **Probe-sized stages.** A stage may submit a prefix of screen deals under its own `pass_id`; `calibrate` requires exact 16-deal screen membership (not merely "no `None` score"). Panel indices come from the stage/experiment (reserve `272..435` usable) and flow into the scorer and reader. Search legs take seats, setup, mana settings and score orientation from `manabot/eval/pairing.py:188` instead of re-deriving them.
+6. `public_api.py check` zero diff; `tests/test_package_boundaries.py` and the focused search tests pass.
+
+## Concept review 2 (36c73904b9), by substance
+
+- Fix here, next pass: held-record reader (T1); renderer pairing (T2); diagnostics (T3); offer contract (T4); one-deal probe stage, exact screen membership, explicit panel indices, `pairing_legs` reuse (T5).
+- **Offer contract — chosen for review.** Measure each pin's saved first-64 prefix on live and simulated decisions (the deployed policy contract). *Passed over:* widening all three paths to every offer — a different deployment needing its own baseline and label. `ship-review` should surface this; the earlier full-support parity receipt covers only ordinary offer counts.
+- **Cite runs as** named held tournament + paired complete-deal count + observed time + interval; failed runs and missed targets stay in the report.
+- **Spend gate.** No full screen until one replay-verified compact-CUDA L4 deal per width exercises raw, flat and tree and yields throughput to size the rest. The Dynamo repair (`7777f9dcf6`) is only CPU-verified. Last read: ~USD 0.05 committed after cleanup; not enough to price confirmation.
+- main (`8bfe753c6d` at review) has newer rules/catalog sources; search and evaluator APIs match the base. Syncing changes engine identity; the held-record reader (T1) is what makes that safe.
 
 ## Passes
 
-1. **Sync and harness, offline.** Built `c2c37963d7` with the replay-checked runner, Etude declarations and calibration/summary CLI, covering review targets 1–6.
-2. **Hosted delivery reader and first placement check.** Built `8a3a624ea2` and recorded the unavailable `mini-r2` slot in `695fbf56b1`. No jobs were submitted on MLX.
-3. **Both initial Colab screens.** Built and submitted from `2d3a0973f2`: w64 `evals-5e5d7c7ea8e3`, w384l8 `evals-367e8a369d4a`. No completed deals at handoff. The first w64 acquisition received HTTP 503; Etude owns both queued requests.
-4. **Calibrate and confirm.** Archive readback fixed in `61892c1735`. The [readback script](search-ladder/read-screens.py) matches both stored environments and all 96 match keys to the scoring revision. Calibrate `flat_mirror` at 0.1/0.5/2.0 s and `mirror_tree` at 0.5 s when delivery supplies the full raw and search arms. Size from measured throughput and remaining budget. Recheck MTG-739 panel exposure, then freeze budgets and confirm on `208..271` against `raw`, with the 0.5 s duel and each raw-vs-heuristic anchor. Keep the calibration placement and worker count. Confirm deletion of any new, unshared rentals and record settled spend.
-5. **Report, publish, ledger.** `summarize` into the report with conclusions, publish `experiments/data/search_ladder/`, append `ledger.tsv`, run the demo checks.
+1. **Sync and harness, offline.** `c2c37963d7`.
+2. **Hosted delivery reader and placement check.** `8a3a624ea2`, `695fbf56b1` (mini-r2 unavailable).
+3. **Initial Colab screens.** `2d3a0973f2` submitted w64 `evals-5e5d7c7ea8e3`, w384l8 `evals-367e8a369d4a`; all 96 blocks failed at leg 0 under Torch Dynamo (no observations). Repair `7777f9dcf6` (CPU Dynamo test). Readback workaround `61892c1735` + `read-screens.py`.
+4. **Reader, pairing and offer contract, then L4 probe (next).** Deliver review targets 1–5 offline in one batch; verify T1 against the two failed launches. Then submit one screen deal per width (`pass_id` probe, deal 192, raw vs `flat_mirror` and `mirror_tree`) on the shared Colab L4 template, one worker, fp32 w64 / bf16 w384l8. Record replays, precision, compiled layout, latency, peak worker memory, verified legs per job hour and slot occupancy. Teaches: whether the CUDA path works and what a full screen costs.
+5. **Screens, calibrate, confirm.** Size from probe throughput and remaining USD 20. Full 16-deal screens; calibrate `flat_mirror` 0.1/0.5/2.0 s and `mirror_tree` 0.5 s; recheck MTG-739 exposure; freeze; confirm on `208..271` vs `raw`, the 0.5 s duel, raw-vs-heuristic anchors. Same placement and worker count as calibration. Record settled spend.
+6. **Report, publish, ledger.** `summarize` into `experiments/reports/search_program.md` with conclusions, publish `experiments/data/search_ladder/`, append `ledger.tsv`, run the demo checks.
 
 ## Pass 1 verification
 

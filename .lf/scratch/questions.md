@@ -254,3 +254,10 @@ Settled design lives in the plan's "Design" section. Open for ship-review:
   layout on both widths. Fix the input that Dynamo guarded in inference mode.
   Treat CPU Dynamo parity as a code check and require a replay-verified L4 deal
   before treating the repair as a working measurement path.
+
+- **Offer contract for the ladder (reversible until scoring; for ship-review).**
+  Both pins save `max_actions=64`, `action_overflow="first-legal"`. Measure
+  that retained prefix on the live root and every simulated ply, as
+  `manabot/eval/search_seat.py:106` does. Passed over: widening root, flat
+  rollouts and tree layout to all offers, which measures a different
+  deployment and needs its own baseline.
