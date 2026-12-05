@@ -1,7 +1,8 @@
 """Paired TLA games with frozen root gates and interior search policies.
 
-Etude seats carry the actual allocation. Both search families evaluate the same frozen model on batched physical
-worlds. Flat rollouts sample one continuation at each ply. The tree expands
+Etude seats carry the actual allocation. Both search families evaluate the same
+frozen model on batched physical worlds. Flat rollouts sample one continuation
+at each ply. The tree expands
 complete sibling groups and backs up the mirror policy at each chooser.
 The game record, decision timings and score travel with each verified deal.
 """
@@ -29,7 +30,7 @@ import numpy as np
 from pydantic import BaseModel, Field
 
 from experiments.search_sweep import CHAMPION_CHECKPOINT, GPU_CHECKPOINT
-from manabot.backends.inference import PolicyEvaluator, load_evaluator, select_device
+from manabot.backends.inference import load_evaluator, select_device
 from manabot.env.match import Match as EngineMatch
 from manabot.eval.tla_trophy_deals import (
     Deal,
@@ -42,6 +43,7 @@ from manabot.infra.artifacts import verify_file
 from manabot.infra.provenance import source_bundle_sha256
 from manabot.model.world import validate_agent_setup
 from manabot.policy.game_input import game_input
+from manabot.policy.inference import InferenceLayout, PolicyEvaluator, V11Policy
 from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path
 from manabot.sim.search.mirror_tree import mirror_tree
 import managym
@@ -120,13 +122,13 @@ def interior_prior(
 
 
 def forward(
-    model: PolicyEvaluator, batch: managym.ObservationBatch
+    model: PolicyEvaluator[V11Policy], batch: managym.ObservationBatch
 ) -> tuple[np.ndarray, np.ndarray]:
-    return model.forward(model.policy.prepare(batch, inference=True))
+    return model.forward(model.prepare(batch))
 
 
 def predict(
-    model: PolicyEvaluator, obs: managym.Observation
+    model: PolicyEvaluator[V11Policy], obs: managym.Observation
 ) -> tuple[FloatArray, float]:
     batch = encode_policy_observations([obs], model.policy.observation_space.layout)
     logits, values = forward(model, batch)
@@ -150,7 +152,7 @@ def flat_choice(
     arm: Arm,
     env: managym.Env,
     prior: FloatArray,
-    model: PolicyEvaluator,
+    model: PolicyEvaluator[V11Policy],
     seed: int,
     check: Callable[[], None],
 ) -> Choice:
@@ -206,7 +208,7 @@ def flat_choice(
 
 def choose(
     arm: Arm,
-    model: PolicyEvaluator,
+    model: PolicyEvaluator[V11Policy],
     env: managym.Env,
     obs: managym.Observation,
     seed: int,
@@ -309,7 +311,10 @@ def play(match: Match[FilteringDeal]) -> Result:
     verify_file(ref.path, ref.artifact.sha256, ref.artifact.size_bytes)
     device = select_device()
     policy = load_evaluator(
-        ref.path, deal.precision, device=device, bucketed_shapes=True, live_tokens=True
+        ref.path,
+        deal.precision,
+        device=device,
+        layout=InferenceLayout.fastest(device, attention_on=True, rows=2),
     )
     if (
         policy.policy.value_semantic != "signed_outcome"

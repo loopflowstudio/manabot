@@ -10,7 +10,7 @@ The earlier MTG-183 mirror search scored 13.2 percentage points above PUCT on 47
 
 ## Method
 
-Every match pairs two search configurations over the **same frozen checkpoint**, the same engine rules, open decklists, and crossed four-game blocks. Each block plays four legs on one held-out TLA deal with shared shuffles and paired draw seeds (by deal seed, native seat, and decision count), swapping both decks and first/second seat across legs. Because no model is trained and decks, seats, and weights are crossed within every block, deck strength, seat order, rules, and learned weights cancel; score differences isolate search-assisted compute from policy-only play (`raw`).
+Every match pairs two configurations using the same frozen checkpoint, engine rules and open decklists. Each block plays four legs on one held-out TLA deal with shared shuffles and paired draw seeds (by deal seed, native seat and decision count). Each configuration plays both decks in both seats. The `raw` arm samples the frozen policy without search.
 
 The primary study used the frozen width-64 policy from training seed 40902 at update 1,000 in float32. The optional wider check used the width-384 policy from seed 65501 at update 800 in bf16 (a separate training recipe, also one seed). All search arms draw physical worlds consistent with the root viewer's hidden information, evaluate acting-view policy and signed outcome estimates, and apply magnetic-mirror updates with α = 0.02, β = 1, and a uniform reference.
 
@@ -35,9 +35,9 @@ All **252 scheduled blocks** across the five Etude runs replayed cleanly (**1,00
 
 ### 1. Full mirror tree versus flat search (direct duels, width 64)
 
-**The full magnetic-mirror tree beat both the incumbent and the plain open-root flat finalist by +8.3 percentage points (28/48, 58.3%; 95% interval +2.1 to +14.6 points), at slightly lower overall mean time and less than half the p95 latency.** In both duels it won 4 of 12 deals 3–1, split 8 deals 2–2, and lost zero deals. Both overall mean-time ratios fell inside the registered 0.90–1.10 band (0.942 vs incumbent, 0.951 vs plain flat), and p95 latency fell by more than half (0.257 s vs 0.629 s against the incumbent; 0.246 s vs 0.581 s against plain flat). Both duels cleared every preregistered width-64 score and latency threshold.
+**The full magnetic-mirror tree beat both the incumbent and the plain open-root flat finalist by +8.3 percentage points (28/48, 58.3%, 95% interval +2.1 to +14.6 points).** In both duels it won 4 of 12 deals 3–1, split 8 deals 2–2, and lost zero deals. The overall mean-time ratios (0.942 and 0.951) and p95 ratios (0.409 and 0.423) cleared the preregistered gates. On the seven quiet blocks, mean-time ratios were 1.211 and 1.134.
 
-**By contrast, changing the flat root gate or adding flat interior filtering produced zero net score separation (+0.0 points, 24/48, 95% interval +0.0 to +0.0) across all three flat-versus-flat duels.** Every deal split 2–2. **Top-2 interior tree pruning lost to the full tree by −4.2 points (22/48, 45.8%; 95% interval −10.4 to +0.0 points)** while taking **10.5% longer** per decision.
+**All three flat-versus-flat duels split 2–2 on every deal.** **Top-2 interior tree pruning scored 22/48 (45.8%, 95% interval 39.6% to 50.0%)** against the full tree and took **10.5% longer** per decision.
 
 | Direct duel (12 fresh deals, 48 games each) | Score | Effect vs parity (95% CI) | Mean s/decision (ratio) | p95 s/decision (ratio) | Verified games/hr |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -102,7 +102,7 @@ Blind-spot opportunities (≥3 legal offers, max prior < 98%, min prior < 1%) ar
 
 Raw policy-only compute across all seven width-384 pairings averaged **0.015 s/decision** (median 0.014 s, p95 0.026 s), so search-assisted compute ran **47–120×** raw on the M1 mini.
 
-## What they support
+## What the results support
 
 - **Supported — multi-ply full mirror tree beats flat rollouts directly at width 64 with much tighter tail latency.** Searching two worlds to ~4 plies with full sibling backup beat both the incumbent and plain open-root depth-12 flat search by +8.3 pp (+2.1 to +14.6 pp) while cutting p95 latency by 36–59% (0.41–0.42× overall, 0.54–0.64× when uncontended).
 - **Supported — hard top-2 interior tree pruning hurts both strength and speed.** Pruning interior nodes to top-2 (or top-1 at ≥98% prior) added +3.14 plies of depth, but dropped score to 45.8% (upper 95% bound 50.0%, ruling out 55%) and raised latency by 10.5% due to narrower per-ply batches.
@@ -119,7 +119,7 @@ Raw policy-only compute across all seven width-384 pairings averaged **0.015 s/d
 
 ## Caveats
 
-- **Host contention on the owned M1 mini (strongest measurement confound).** Five of twelve confirmation blocks ran under heavy background load, slowing multi-threaded flat rollouts more than the tree (contended ratio 0.797–0.845 vs quiet ratio 1.134–1.211). Both seats shared the same games and load within each block, so score outcomes were unaffected, but uncontended mean-time parity for the no-skip tree is not established.
+- **Host contention on the owned M1 mini.** Flat rollouts slowed more than the full tree in the five blocks classified as contended from decision timings. The quiet-block mean ratios (1.134–1.211) exceeded the preregistered range. Both seats played under the same host conditions within a block.
 - **Position shift and skip-rate interaction.** Changing the search changes the positions reached; flat arms skipped 37–77% of decisions depending on deal difficulty, whereas both trees searched 100% of nonforced moves. That asymmetry widens the per-deal mean-time ratio from 0.73× (low-skip deal) to 1.67× (high-skip deal) even when the host is quiet.
 - **Single training seed at confirmation and unmeasured width-384 strength.** Width-64 confirmation reflects deal-sampling variance for one checkpoint (seed 40902, update 1,000), not independent training-seed replication. Width-384 (seed 65501) stopped after initial timing on throughput grounds.
 - **12-deal noise floor and direct-duel versus raw-opponent divergence.** With 12 whole deals (48 games), one flipped leg is 2.1 pp and intervals span 12–17 pp. Why the full tree beat both flat arms by +8.3 pp directly yet scored +2.1 pp against raw (vs incumbent's +6.2 pp) cannot be separated from small-sample noise or opponent-specific interaction on 12 deals.
