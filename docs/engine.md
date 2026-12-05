@@ -1646,14 +1646,16 @@ Targeting restrictions apply when offering and rechecking targets.
 `ObjectSelector::Chosen` and `ObjectSelector::Each` can still select
 permanents with hexproof or protection from the source.
 
-`TargetRequirement` sets the count, dynamic bounds and relations to earlier
-clauses. A minimum of zero offers a decline. Alesha's reanimation trigger
-bounds mana value by her power. The engine checks the bound at announcement
-and resolution using live power, last known battlefield power for a departed
-source, or printed power for a pending spell. An arithmetic expression in
-the bound uses the same property read. For a single target moved directly from
-a graveyard to the battlefield, the ability description includes the bound in
-the move instruction.
+`TargetRequirement` sets the count, dynamic bounds, division, and relations to
+earlier clauses. A minimum of zero offers a decline. Alesha's reanimation
+trigger bounds mana value by her power. The engine reads `max_mana_value`
+at announcement, copying, retargeting, and resolution, using the bound
+`X` and live power, last known battlefield power for a departed source, or
+printed power for a pending spell. An arithmetic expression in the bound uses
+the same property read. The division total is set at announcement and is not
+recalculated at resolution. For a single target moved directly from a graveyard
+to the battlefield, the ability description includes the bound in the move
+instruction.
 
 ```rust
 let spec = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
@@ -1695,6 +1697,49 @@ let clause = Effect::another_target(target, |spec| {
     )]
 });
 ```
+
+Use `TargetRequirement.division` to announce a divided amount (CR 601.2d,
+602.2b). Assign at least one to each chosen target before advancing to the
+next clause or paying costs. Copies retain the allocations in slot order.
+At resolution, `EffectValue::TargetDivision` reads each legal recipient's
+allocation. An illegal target loses its share. Biogenic Upgrade uses the
+spell-level `division` and `TargetShare` for its first instruction, then
+reads each creature's current counter count for doubling.
+[Biogenic Upgrade definition](../managym/cards/src/rna.rs)
+
+| Object selector | Legal announced slots it reads |
+| --- | --- |
+| `Target` | First in the active clause |
+| `Targets` | All in the active clause |
+| `ClauseTarget(i)` | All in clause `i` |
+| `AllTargets` | All across clauses |
+
+A declined or wholly illegal clause selects nothing. `Except::Target`
+excludes every present target of the active clause. Damage and counter
+instructions evaluate their amounts per recipient. In those amounts, a
+singular `Target` property reads the recipient when it belongs to the active
+clause and the clause's first legal slot otherwise.
+
+The `AttachedToEarlier` and `OwnedByEarlier` relations require a legal host
+at resolution (CR 608.2b). If Fiery Annihilation's target creature gains
+hexproof, its attached Equipment also becomes illegal. Witness the Future
+applies the same rule to a player's graveyard cards. Retargeting emits
+`PermanentTargeted` once for each permanent newly targeted by the whole
+spell or ability (CR 115.7d).
+
+The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests/cards/definitions.rs)
+
+- Place `Effect::TargetClause` at the top level of a spell, ability or selected
+  mode. Use explicit clauses for independent targets across selected modes.
+- Use target reads only in programs with target requirements. Keep indexed
+  reads within the placed clauses and outside `ForEachTarget`.
+- Reserve the triggering-context fallback in `CounterUnlessPays` for Ward.
+  A spell or activation using it needs one mandatory stack target.
+- Give `TargetCreaturesDealPowerDamageToLastTarget` two requirements with
+  exactly one target in the second.
+- At most one mandatory later clause may depend on an earlier one.
+  A mandatory `DistinctFromEarlier` clause requires every earlier clause
+  to have a minimum of at most one.
 
 ### Play permissions
 
@@ -2989,10 +3034,12 @@ from the stack stays in `GameState::stack_objects` until its final step
 visible in Academy while the player chooses what to copy. An exact snapshot
 counts the trigger in `stack_len` and resumes at that choice.
 
-A spell cast during resolution can target the ability beneath it (CR 608.2g).
-Finishing the ability removes its exact entry, leaving the spell on the stack
-with a departed target. An ability leaves without resolving if all its targets
-are illegal (CR 608.2b), its intervening “if” is false (CR 603.4), or it is
+A spell cast during resolution can target the resolving spell or ability
+(CR 608.2g). It'll Quench Ya! can target the Solstice Revelations that cast it.
+Solstice Revelations finishes resolving first. The counterspell
+then has no legal target and leaves the stack (CR 608.2b, 608.2m).
+An ability leaves without resolving if all its targets are
+illegal (CR 608.2b), its intervening “if” is false (CR 603.4), or it is
 countered (CR 701.6b). Ending the turn clears even the resolving ability
 (CR 725.1b).
 

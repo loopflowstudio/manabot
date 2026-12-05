@@ -784,6 +784,102 @@ fn counter_ability_counters_an_ability_and_cannot_target_a_spell() {
     )));
 }
 
+#[test]
+fn counter_uses_every_legal_slot_in_the_named_clause() {
+    let (mut game, first, _) = fixture(PlayerId(0));
+    for entry in [
+        Entry::Activated,
+        Entry::Triggered,
+        Entry::Triggered,
+        Entry::Spell,
+    ] {
+        stack(
+            &mut game,
+            entry,
+            PlayerId(1),
+            vec![damage()],
+            vec![Target::Permanent(first)],
+            vec![0],
+        );
+    }
+    let targets: Vec<_> = game
+        .state
+        .stack_objects
+        .iter()
+        .map(StackObject::as_target)
+        .collect();
+    let [unselected_clause, first_ability, second_ability, spell] = targets[..] else {
+        unreachable!();
+    };
+    let spec = TargetSpec::spell_or_ability();
+    stack(
+        &mut game,
+        Entry::Spell,
+        PlayerId(0),
+        vec![
+            clause(spec.clone(), vec![]),
+            Effect::TargetClause {
+                requirement: TargetRequirement::up_to(3, spec),
+                effects: vec![Effect::Counter {
+                    what: ObjectSelector::ClauseTarget(1),
+                    exile_if: None,
+                }],
+            },
+        ],
+        vec![unselected_clause, spell, first_ability, second_ability],
+        vec![0, 1, 1, 1],
+    );
+    game.resolve_top_of_stack();
+    assert_eq!(game.state.stack_objects.len(), 1);
+    assert_eq!(game.state.stack_objects[0].as_target(), unselected_clause);
+}
+
+#[test]
+fn except_target_excludes_the_whole_active_legal_clause_only() {
+    use crate::state::ability::{Except, Scope};
+    let player = PlayerId(0);
+    let (mut game, first, second) = fixture(player);
+    let protected = game
+        .scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+        .unwrap();
+    let other_clause = game
+        .scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+        .unwrap();
+    let spec = TargetSpec::creature();
+    stack(
+        &mut game,
+        Entry::Spell,
+        player,
+        vec![
+            clause(spec.clone(), vec![]),
+            Effect::TargetClause {
+                requirement: TargetRequirement::up_to(3, spec),
+                effects: vec![Effect::deal_damage(
+                    1,
+                    ObjectSelector::Each {
+                        of: Scope::BATTLEFIELD,
+                        predicate: CardPredicate::creature(),
+                        except: Some(Except::Target),
+                        max_mana_value: None,
+                        exact_mana_value: None,
+                    },
+                )],
+            },
+        ],
+        [other_clause, first, protected, second]
+            .map(Target::Permanent)
+            .to_vec(),
+        vec![0, 1, 1, 1],
+    );
+    hexproof(&mut game, protected, true);
+    game.resolve_top_of_stack();
+    assert_eq!(
+        [first, second, protected, other_clause]
+            .map(|id| game.state.permanents[id].as_ref().unwrap().damage),
+        [0, 0, 1, 1],
+    );
+}
+
 /// A spell target spec offers no ability: none is legal for `TargetSpec::spell()`.
 #[test]
 fn counter_spell_cannot_target_an_ability() {
@@ -7413,6 +7509,160 @@ fn effect_value_keeps_target_lki_and_filters_aggregates_by_source_name() {
                 &frame
             ),
             expected + 1
+        );
+    }
+
+    // The departed slot still supplies LKI to its own clause, and an
+    // occupied but illegal slot cannot contribute even when it is live.
+    let illegal = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    frame.targets.extend([
+        ResolutionTarget {
+            target: Target::Permanent(first),
+            requirement: 0,
+            legal: true,
+            share: 0,
+            division: 0,
+        },
+        ResolutionTarget {
+            target: Target::Permanent(first),
+            requirement: 1,
+            legal: true,
+            share: 0,
+            division: 0,
+        },
+        ResolutionTarget {
+            target: Target::Permanent(illegal),
+            requirement: 1,
+            legal: false,
+            share: 0,
+            division: 0,
+        },
+    ]);
+    for (selector, power) in [
+        (ObjectSelector::Target(TargetSpec::creature()), 4),
+        (ObjectSelector::Targets(TargetSpec::creature()), 6),
+        (ObjectSelector::ClauseTarget(1), 2),
+        (ObjectSelector::AllTargets, 8),
+    ] {
+        assert_eq!(
+            game.effect_value(
+                &selector.property(ObjectProperty::Power, Aggregate::Sum),
+                &frame
+            ),
+            power
+        );
+    }
+}
+
+#[test]
+fn per_recipient_amount_keeps_cross_clause_property_and_recipient_shares() {
+    use super::{EffectFrame, ResolutionTarget};
+
+    let player = PlayerId(0);
+    let (mut game, first, second) = fixture(player);
+    game.apply_continuous(
+        None,
+        player,
+        [game.affected_permanent(first).unwrap()],
+        Modification::ModifyPt {
+            power: 2,
+            toughness: 0,
+        },
+        EffectDuration::EndOfTurn,
+    );
+    let mut frame = EffectFrame::new(player, vec![]);
+    frame.targets = [first, second]
+        .into_iter()
+        .enumerate()
+        .map(|(requirement, id)| ResolutionTarget {
+            target: Target::Permanent(id),
+            requirement,
+            legal: true,
+            share: [1, 2][requirement],
+            division: [2, 3][requirement],
+        })
+        .collect();
+    let recipient = Some(frame.targets[1]);
+    let power = ObjectSelector::Target(TargetSpec::creature())
+        .property(ObjectProperty::Power, Aggregate::Sum);
+    for (amount, expected) in [
+        (power, 4),
+        (EffectValue::TargetShare, 2),
+        (EffectValue::TargetDivision, 3),
+    ] {
+        assert_eq!(
+            game.effect_value_in(&amount, &frame, recipient, Asker::Frame(&frame)),
+            expected,
+            "{amount:?}"
+        );
+    }
+}
+
+#[test]
+fn per_recipient_amount_on_resolved_damage_and_counters() {
+    let player = PlayerId(0);
+    let spec = TargetSpec::creature();
+    let power =
+        ObjectSelector::Target(spec.clone()).property(ObjectProperty::Power, Aggregate::Sum);
+    let counter = CounterKind::PlusOnePlusOne;
+    for same_clause in [false, true] {
+        let (mut game, first, second) = fixture(player);
+        // Keep both recipients alive so we can inspect marked damage.
+        for (id, power) in [(first, 2), (second, 0)] {
+            game.apply_continuous(
+                None,
+                player,
+                [game.affected_permanent(id).unwrap()],
+                Modification::ModifyPt {
+                    power,
+                    toughness: 4,
+                },
+                EffectDuration::EndOfTurn,
+            );
+        }
+        let recipient = if same_clause {
+            ObjectSelector::Targets(spec.clone())
+        } else {
+            ObjectSelector::ClauseTarget(1)
+        };
+        let effects = vec![
+            Effect::deal_damage(power.clone(), recipient.clone()),
+            Effect::put_counters(recipient, counter, power.clone()),
+        ];
+        let (program, indices, expected) = if same_clause {
+            (
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(2, spec.clone()),
+                    effects,
+                }],
+                vec![0, 0],
+                [(4, 4), (2, 2)],
+            )
+        } else {
+            (
+                vec![clause(spec.clone(), effects), clause(spec.clone(), vec![])],
+                vec![0, 1],
+                [(0, 0), (4, 4)],
+            )
+        };
+        stack(
+            &mut game,
+            Entry::Spell,
+            player,
+            program,
+            vec![Target::Permanent(first), Target::Permanent(second)],
+            indices,
+        );
+        game.resolve_top_of_stack();
+        assert_eq!(
+            [first, second].map(|id| {
+                let permanent = game.state.permanents[id].as_ref().unwrap();
+                (permanent.damage, permanent.counter_count(counter))
+            }),
+            expected,
+            "same clause: {same_clause}"
         );
     }
 }
