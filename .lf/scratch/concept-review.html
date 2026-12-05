@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-770 concept review (plan): &quot;set&quot; means two things, and two of the Krenko fixes add a second copy of a rule the engine already has</title>
+<title>MTG-770 concept review (built): the sweep&#39;s concepts hold; the PR canary claims to pin four regressions and can fail on one</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,109 +848,151 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-770 concept review (plan): "set" means two things, and two of the Krenko fixes add a second copy of a rule the engine already has</h1>
+<h1>MTG-770 concept review (built): the sweep's concepts hold; the PR canary claims to pin four regressions and can fail on one</h1>
 
-<p><strong>Area taken.</strong> The ability coverage sweep in <code>managym</code> and the three engine paths the
-plan blames for the Krenko, Mob Boss timeout: <code>semantic_conformance coverage</code>
-(<code>conformance/coverage.rs</code>), the declaration queues in <code>CombatState</code>, the
-interchangeability census (<code>flow/interchangeable.rs</code>), debug cache validation
-(<code>flow/statics.rs</code>, <code>flow/triggers.rs</code>) and the CI step. The use it serves: one engine
-developer or the card-coverage operator on a shared laptop, plus one CI job, asking "which printed abilities
-of the cards in this set has the engine ever resolved, and did anything panic or stall on the way."</p>
+<p><strong>Area taken.</strong> The ability coverage sweep in <code>managym</code> as built at
+<code>8c556a13ea</code>: <code>semantic_conformance coverage</code> (<code>conformance/coverage.rs</code>), debug
+validation of the cached layer board and trigger index (<code>flow/game.rs</code>, <code>flow/statics.rs</code>,
+<code>flow/triggers.rs</code>), the interchangeability census (<code>flow/interchangeable.rs</code>), game-ending
+attribution (<code>flow/decision.rs</code>), and the two CI entry points. The use it serves: one engine developer
+or the card-coverage operator on a shared laptop, plus a PR job and a nightly job, asking "which printed
+abilities of the cards in this set has the engine resolved, and did anything panic or stall on the way."</p>
 
-<p><strong>Verdict.</strong> No code exists yet; this reviews the plan at <code>b55178c227</code>. The shape is
-right: fix Krenko, measure, triage, widen the start, wire CI. Three things changed in
-<code>.lf/scratch/plan.md</code>. The sweep now selects a set by its printings, which is what the Task asks
-about and what the rest of the engine means by "set". The token-entry fix reuses <code>BoardScan</code>
-instead of a hand-held cache. The decline fix names a cost target and one lookup, and picks up a third
-quadratic site the plan missed. Nothing irreversible; nothing needs a person.</p>
+<p><strong>Verdict: advance.</strong> All four review targets from the plan review hold, three of them checked by
+running the binary on this commit. The model the plan review asked for is the model in the code: a set is its
+printings, one validation rule covers both cached derivations, the census has one lookup, and each start
+fixture cites a measured cluster. Six findings are below the bar and wait in
+<code>## Deferred findings</code> for <code>ship-review</code>; the first is a two-line fix worth taking there.</p>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
-<thead><tr><th>What a person knows</th><th>What the code has</th><th>Match</th><th>What is wrong</th></tr></thead>
+<thead><tr><th>What a person knows</th><th>What the code has</th><th>Match</th><th>Note</th></tr></thead>
 <tbody>
-<tr><td>The cards in a set (FDN is 588 catalog cards: 145 new, 443 reprints).</td>
-<td><code>ContentPack::cards_printed_in(set)</code>, used by <code>world::set_cards</code>, formats and the Python API. <code>coverage --sets</code> splits the catalog key at the dot instead.</td>
-<td>no</td><td><code>coverage --sets fdn</code> plays 145 cards. Krenko (<code>m13.</code>) and Fanatical Firebrand (<code>rix.</code>) are FDN cards the FDN sweep never sees. Finding 1.</td></tr>
-<tr><td>The resolved-of-rated rate for a set.</td>
-<td>One catalog-wide <code>totals</code> block and the CLI summary line for whatever scope ran.</td>
-<td>partly</td><td>The plan promised a per-set table and named nothing that computes it. With finding 1 fixed, a scoped run is the set's number.</td></tr>
-<tr><td>A write that no cached derivation reads keeps every cache.</td>
-<td><code>TrackedState</code> typed accessors; <code>DerefMut</code> advances all nine counters.</td>
-<td>yes</td><td>The declaration queues and declined lists are such fields and still go through <code>DerefMut</code>. Plan Pass 1.1 moves them. Debug recomputation proves it.</td></tr>
-<tr><td>During an immutable scan, a validated cache is not validated again.</td>
-<td><code>BoardScan</code> covers the layer board. <code>trigger_index()</code> rebuilds and compares on every hit, scan or not.</td>
-<td>partly</td><td>The plan added a third cache, a tuple held in <code>drain_pending_events</code>, to dodge that. Finding 2.</td></tr>
-<tr><td>"An identical creature already declined, so this one declines too."</td>
-<td><code>declined_interchangeable_permanent(candidate, declined)</code>: a full reference census per forced decline, with every declined creature in <code>watch</code>.</td>
-<td>yes, slowly</td><td>The question is right; each answer costs declined × board. Finding 3.</td></tr>
+<tr><td>The cards in a set, reprints included.</td>
+<td><code>inventory</code> selects by <code>ContentPack::cards_printed_in</code>, the same call
+<code>world::set_cards</code> and formats use.</td>
+<td>yes</td><td><code>--sets fdn</code> plays 517 cases including <code>m13.krenko_mob_boss</code>.</td></tr>
+<tr><td>A card's row is a fact about the card, whatever scope asked.</td>
+<td>Each game is seeded from <code>card_seed_key(key)</code> and the run seed.</td>
+<td>yes</td><td>Rows for Krenko and all five <code>jou</code> cards are byte-equal across <code>--sets fdn</code>,
+<code>--sets jou</code> and <code>--cards</code>.</td></tr>
+<tr><td>A cached derivation stays right until something is written.</td>
+<td>Debug <code>TrackedState::writes</code> counts every mutable access; <code>validate_derived</code>
+recomputes the board and trigger index on the first read after a write.</td>
+<td>yes</td><td><code>BoardScan</code> and its 32 <code>board_scan()</code> calls are gone; one rule, no guard to remember. Finding 2
+is how the count is kept.</td></tr>
+<tr><td>Offering the next creature a declaration changes nothing a rule reads.</td>
+<td><code>next_declarer</code> / <code>decline_declarer</code> advance neither a revision nor
+<code>writes</code>.</td>
+<td>yes</td><td>The exemption is a promise in <code>managym/AGENTS.md</code>. A future reader of those lists is
+caught at the next counted write, late rather than never.</td></tr>
+<tr><td>"An identical creature already declined."</td>
+<td><code>ReferenceCensus::mark_object</code> binary-searches one sorted index; <code>WatchList</code> replaces
+<code>push_unique</code>.</td>
+<td>yes</td><td>One lookup path. 999 Goblins double and decline in 0.3 s debug.</td></tr>
 <tr><td>An ability whose resolution ends the game resolved.</td>
-<td><code>run_payment_frame</code> leaves its loop on game over before the frame completes; the sink never hears.</td>
-<td>no</td><td>Plan Pass 2.1 fixes it on the coverage sink. Agreed as planned.</td></tr>
-<tr><td>Where a card's game starts.</td>
-<td><code>start_for</code>: one <code>Start</code> for every card.</td>
-<td>yes</td><td>The plan listed fixtures before measuring, two of which are already there. Finding 4.</td></tr>
+<td><code>run_payment_frame</code> tells the coverage sink when its loop exits on game over.</td>
+<td>yes</td><td>Finding 4 is a narrow case at the edge.</td></tr>
+<tr><td>A regression canary fails when a fixed bug comes back.</td>
+<td>The PR step runs four cards and fails only on an execution failure or step timeout.</td>
+<td>partly</td><td>Only Krenko's bug was a failure of that kind. Finding 1.</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: which cards are "in FDN"</h2>
+<h2>Review targets</h2>
+
+<table>
+<thead><tr><th>Target</th><th>State</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>1. <code>--sets fdn</code> plays Krenko; an unknown set fails before any game; rows identical across
+scopes.</td><td>met</td>
+<td>Ran on <code>8c556a13ea</code>: <code>--sets fdn</code> → 517 definitions, 371/551, 0 failures, Krenko
+present. <code>--sets zzz</code> → <code>unknown set "zzz"</code>, exit 1, no report. Krenko's row from
+<code>--sets fdn</code> equals its row from <code>--cards</code>; all five <code>jou</code> rows equal across
+<code>--sets jou</code>, <code>--sets fdn</code> (where reprinted) and <code>--cards</code>. Unit test
+<code>a_set_selects_its_reprints</code>.</td></tr>
+<tr><td>2. No trigger-index cache outside <code>derived</code>; its validation follows the board's.</td><td>met</td>
+<td>The only stores are <code>DerivedCache::trigger_index</code> (written in <code>trigger_index()</code>,
+cleared in <code>at</code>). Both reads call <code>validate_derived</code>. <code>BoardScan</code> no longer
+exists, so "follows <code>BoardScan</code>" became "shares the write count"; test
+<code>a_stale_board_is_trusted_until_the_next_write</code> covers both.</td></tr>
+<tr><td>3. One census lookup path; several hundred identical tokens decline inside the budget; frozen traces
+and <code>bench_steps</code> unchanged.</td><td>met</td>
+<td><code>mark_object</code> is the single path. <code>m13::krenko_doubles_a_wide_goblin_board_within_the_case_budget</code>
+(999 Goblins). Recorded in the plan: frozen traces 410/410, <code>bench_steps</code> digest
+3012881727928954212 and <code>bench_search</code> seeds 1–3 match <code>managym/perf/baseline.json</code>
+(not rerun in this review).</td></tr>
+<tr><td>4. Every <code>start_for</code> fixture cites a measured cluster.</td><td>met</td>
+<td>Hill Giant: friendly creature ≤177, Equip 34, raid 9. Scroll and Honor: artifact/enchantment target 24.
+The second-spell fixture measured 1→5 of 78 and was dropped. Table in
+<code>.lf/scratch/ability-sweep-report.md</code>.</td></tr>
+</tbody>
+</table>
+
+<h2>Biggest mismatch: what the canary can fail on</h2>
+
+<p>The PR step is commented "cards whose past timeouts or attribution errors the full sweep found" and lists
+four cards. <code>coverage</code> exits non-zero on an execution failure or a step timeout, never on a row's
+status. So:</p>
+
+<table>
+<thead><tr><th>Card</th><th>What the sweep found</th><th>Would the canary fail if it came back?</th><th>What pins it</th></tr></thead>
+<tbody>
+<tr><td><code>m13.krenko_mob_boss</code></td><td>30 s CPU timeout</td><td>yes</td><td>canary, and the m13 test</td></tr>
+<tr><td><code>zen.felidar_sovereign</code></td><td>win counted as never resolved</td><td>no: the row would read
+<code>stacked_never_resolved</code> and the step would pass</td><td><code>a_game_ending_instruction_counts_as_a_resolution</code></td></tr>
+<tr><td><code>rix.fanatical_firebrand</code></td><td>nothing: a correct fizzle</td><td>nothing to come back</td><td>—</td></tr>
+<tr><td><code>vow.lantern_of_the_lost</code></td><td>nothing: a correct fizzle</td><td>nothing to come back</td><td>—</td></tr>
+</tbody>
+</table>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><code>--sets</code> compares the requested code with the prefix of the catalog key, which is the set of first printing.</p>
-<div class="lf-codeblock" data-path="managym/src/conformance/coverage.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/conformance/coverage.rs:80-88</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="80"><td class="lf-ln lf-ln-single">80</td><td>        let printing = pack.definition(front).unwrap();</td></tr>
-<tr class="lf-code-row" data-line="81"><td class="lf-ln lf-ln-single">81</td><td>        let key = printing.key;</td></tr>
-<tr class="lf-code-row" data-line="82"><td class="lf-ln lf-ln-single">82</td><td>        let selection = match scope {</td></tr>
-<tr class="lf-code-row" data-line="83"><td class="lf-ln lf-ln-single">83</td><td>            CoverageScope::Cards(_) =&gt; key,</td></tr>
-<tr class="lf-code-row" data-line="84"><td class="lf-ln lf-ln-single">84</td><td>            CoverageScope::Sets(_) =&gt; key.split_once(&#39;.&#39;).map_or(key, |(set, _)| set),</td></tr>
-<tr class="lf-code-row" data-line="85"><td class="lf-ln lf-ln-single">85</td><td>        };</td></tr>
-<tr class="lf-code-row" data-line="86"><td class="lf-ln lf-ln-single">86</td><td>        if !key.is_empty() {</td></tr>
-<tr class="lf-code-row" data-line="87"><td class="lf-ln lf-ln-single">87</td><td>            available.insert(selection);</td></tr>
-<tr class="lf-code-row" data-line="88"><td class="lf-ln lf-ln-single">88</td><td>        }</td></tr>
+<p>Four cards under a comment that says all four were timeouts or attribution errors.</p>
+<div class="lf-codeblock" data-path=".github/workflows/ci.yml"><div class="lf-codeblock-header"><span class="lf-codeblock-path">.github/workflows/ci.yml:266-274</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="266"><td class="lf-ln lf-ln-single">266</td><td>      # Cards whose past timeouts or attribution errors the full sweep found.</td></tr>
+<tr class="lf-code-row" data-line="267"><td class="lf-ln lf-ln-single">267</td><td>      - name: Run ability coverage regression canary</td></tr>
+<tr class="lf-code-row" data-line="268"><td class="lf-ln lf-ln-single">268</td><td>        if: success() || failure()</td></tr>
+<tr class="lf-code-row" data-line="269"><td class="lf-ln lf-ln-single">269</td><td>        run: |</td></tr>
+<tr class="lf-code-row" data-line="270"><td class="lf-ln lf-ln-single">270</td><td>          cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \</td></tr>
+<tr class="lf-code-row" data-line="271"><td class="lf-ln lf-ln-single">271</td><td>            coverage --cards m13.krenko_mob_boss,zen.felidar_sovereign,rix.fanatical_firebrand,vow.lantern_of_the_lost \</td></tr>
+<tr class="lf-code-row" data-line="272"><td class="lf-ln lf-ln-single">272</td><td>            --seed 24301 --max-commands 128 \</td></tr>
+<tr class="lf-code-row" data-line="273"><td class="lf-ln lf-ln-single">273</td><td>            --report target/semantic-conformance/ability-coverage-canary.json \</td></tr>
+<tr class="lf-code-row" data-line="274"><td class="lf-ln lf-ln-single">274</td><td>            --failure-dir target/semantic-conformance/canary-failures</td></tr>
 </tbody></table></div></div>
-<p>The plan kept this and promised a second "full membership" view in a scratch report, with no tool named to build it.</p>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p>Proposed: <code>--sets fdn</code> selects the keys <code>cards_printed_in("fdn")</code> returns. The index already holds every first printing plus <code>reprints.tsv</code>, and an unknown code is a <code>None</code>.</p>
-<div class="lf-codeblock" data-path="managym/src/cards/content_pack.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/cards/content_pack.rs:176-179</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="176"><td class="lf-ln lf-ln-single">176</td><td>    /// The keys of cards printed in `set`, including reprints.</td></tr>
-<tr class="lf-code-row" data-line="177"><td class="lf-ln lf-ln-single">177</td><td>    pub fn cards_printed_in(&amp;self, set: &amp;str) -&gt; Option&lt;&amp;&#39;static BTreeSet&lt;&amp;&#39;static str&gt;&gt; {</td></tr>
-<tr class="lf-code-row" data-line="178"><td class="lf-ln lf-ln-single">178</td><td>        (self.sets.cards_printed_in)(set)</td></tr>
-<tr class="lf-code-row" data-line="179"><td class="lf-ln lf-ln-single">179</td><td>    }</td></tr>
-</tbody></table></div></div>
-<p>Then <code>coverage --sets vow,fra,hob,tla,fdn</code> is the Standard sweep, and each set's rate is its own run's summary line.</p>
+<p>Say what the step catches. The cheap honest version keeps the list and corrects the claim; the three extra
+cards cost 0.2 s and still exercise game-ending and fizzled frames for panics.</p>
+<pre><code># Fails on a panic, illegal action or step timeout. Krenko once timed out;
+# the other three end the game or fizzle mid-resolution.</code></pre>
 
   </div>
 </div>
 
 
-<p>What this costs. Reprint counts in the catalog today: fdn 443, vow 272, tla 94, fra 43, hob 8, jou 5. The PR
-step <code>--sets jou</code> grows from 4 games to 9, well inside its 15 seconds. A card's row still reads the
-same in every scope, because its game is seeded from its key. <code>--sets all</code> is unchanged. The README
-paragraph on scope selection gains "including reprints". This reverses decision 2 in
-<code>questions.md</code>; the reason recorded there (rows stay scope-invariant) still holds under the new
-selection, so nothing recorded is contradicted.</p>
+<p><strong>Recommendation.</strong> Reword the comment and the "deterministic regression canary" sentence in
+<code>docs/development.md</code> to say the gate is failures and timeouts. Do not add a status assertion to the
+CLI for this: the unit test already pins Felidar, and a per-row expectation file would be a second oracle to
+maintain. Deferred to <code>ship-review</code>; it does not change behavior.</p>
 
-<h2>Findings</h2>
+<h2>Findings and open questions</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Select a set by its printings</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">1. The canary&#39;s comment overstates what it pins</span>
+    <span class="lf-decision-rec">Recommended: This work, at ship-review</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> About ten lines in <code>inventory</code>, one README sentence, one test that
-<code>--sets fdn</code> includes <code>m13.krenko_mob_boss</code>. Without it the Standard triage the Task asks
-for has to be assembled by hand from the all-catalog report and a TSV. Applied to the plan as Pass 1 step 4.</p>
+<p>As above. Two comment lines and one docs sentence. No behavior change.</p>
 </div>
-  <div data-choice="f1" data-label="1. Select a set by its printings">
+  <div data-choice="f1" data-label="1. The canary&#39;s comment overstates what it pins">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -960,48 +1002,34 @@ for has to be assembled by hand from the all-catalog report and a TSV. Applied t
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. One scan rule for cached derivations, not a third cache</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">2. The write count is kept by hand in 49 places</span>
+    <span class="lf-decision-rec">Recommended: Note</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> The layer board already skips its debug recomputation inside a <code>BoardScan</code>:</p>
-<div class="lf-codeblock" data-path="managym/src/flow/statics.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/statics.rs:1180-1190</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1180"><td class="lf-ln lf-ln-single">1180</td><td>            if derived.revisions == revisions {</td></tr>
-<tr class="lf-code-row" data-line="1181"><td class="lf-ln lf-ln-single">1181</td><td>                if let Some(board) = derived.board.as_ref() {</td></tr>
-<tr class="lf-code-row" data-line="1182"><td class="lf-ln lf-ln-single">1182</td><td>                    let board = Arc::clone(board);</td></tr>
-<tr class="lf-code-row" data-line="1183"><td class="lf-ln lf-ln-single">1183</td><td>                    #[cfg(debug_assertions)]</td></tr>
-<tr class="lf-code-row" data-line="1184"><td class="lf-ln lf-ln-single">1184</td><td>                    let should_check = derived.scans.0 == 0;</td></tr>
-<tr class="lf-code-row" data-line="1185"><td class="lf-ln lf-ln-single">1185</td><td>                    drop(derived);</td></tr>
-<tr class="lf-code-row" data-line="1186"><td class="lf-ln lf-ln-single">1186</td><td>                    #[cfg(debug_assertions)]</td></tr>
-<tr class="lf-code-row" data-line="1187"><td class="lf-ln lf-ln-single">1187</td><td>                    if should_check {</td></tr>
-<tr class="lf-code-row" data-line="1188"><td class="lf-ln lf-ln-single">1188</td><td>                        assert_eq!(*board, self.compute_board(None), &quot;stale layer context&quot;);</td></tr>
-<tr class="lf-code-row" data-line="1189"><td class="lf-ln lf-ln-single">1189</td><td>                    }</td></tr>
-<tr class="lf-code-row" data-line="1190"><td class="lf-ln lf-ln-single">1190</td><td>                    return board;</td></tr>
+<p><code>note_write()</code> is the first line of every typed accessor and of <code>DerefMut</code>. Checked
+mechanically: the only <code>&amp;mut self</code> methods without it are the two declared exemptions and the
+private <code>permanent_untracked</code>, which every caller wraps.</p>
+<div class="lf-codeblock" data-path="managym/src/flow/game.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/game.rs:741-751</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="741"><td class="lf-ln lf-ln-single">741</td><td></td></tr>
+<tr class="lf-code-row" data-line="742"><td class="lf-ln lf-ln-single">742</td><td>    #[inline(always)]</td></tr>
+<tr class="lf-code-row" data-line="743"><td class="lf-ln lf-ln-single">743</td><td>    fn note_write(&amp;mut self) {</td></tr>
+<tr class="lf-code-row" data-line="744"><td class="lf-ln lf-ln-single">744</td><td>        #[cfg(debug_assertions)]</td></tr>
+<tr class="lf-code-row" data-line="745"><td class="lf-ln lf-ln-single">745</td><td>        {</td></tr>
+<tr class="lf-code-row" data-line="746"><td class="lf-ln lf-ln-single">746</td><td>            self.writes = self</td></tr>
+<tr class="lf-code-row" data-line="747"><td class="lf-ln lf-ln-single">747</td><td>                .writes</td></tr>
+<tr class="lf-code-row" data-line="748"><td class="lf-ln lf-ln-single">748</td><td>                .checked_add(1)</td></tr>
+<tr class="lf-code-row" data-line="749"><td class="lf-ln lf-ln-single">749</td><td>                .unwrap_or(std::num::NonZeroU32::MIN);</td></tr>
+<tr class="lf-code-row" data-line="750"><td class="lf-ln lf-ln-single">750</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="751"><td class="lf-ln lf-ln-single">751</td><td>    }</td></tr>
 </tbody></table></div></div>
-<p>The trigger index does not:</p>
-<div class="lf-codeblock" data-path="managym/src/flow/triggers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/triggers.rs:2397-2408</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="2397"><td class="lf-ln lf-ln-single">2397</td><td>    fn trigger_index(&amp;self) -&gt; Arc&lt;TriggerIndex&gt; {</td></tr>
-<tr class="lf-code-row" data-line="2398"><td class="lf-ln lf-ln-single">2398</td><td>        let revisions = self.state.revisions();</td></tr>
-<tr class="lf-code-row" data-line="2399"><td class="lf-ln lf-ln-single">2399</td><td>        let cached = self</td></tr>
-<tr class="lf-code-row" data-line="2400"><td class="lf-ln lf-ln-single">2400</td><td>            .derived</td></tr>
-<tr class="lf-code-row" data-line="2401"><td class="lf-ln lf-ln-single">2401</td><td>            .borrow_mut()</td></tr>
-<tr class="lf-code-row" data-line="2402"><td class="lf-ln lf-ln-single">2402</td><td>            .at(revisions)</td></tr>
-<tr class="lf-code-row" data-line="2403"><td class="lf-ln lf-ln-single">2403</td><td>            .trigger_index</td></tr>
-<tr class="lf-code-row" data-line="2404"><td class="lf-ln lf-ln-single">2404</td><td>            .clone();</td></tr>
-<tr class="lf-code-row" data-line="2405"><td class="lf-ln lf-ln-single">2405</td><td>        if let Some(index) = cached {</td></tr>
-<tr class="lf-code-row" data-line="2406"><td class="lf-ln lf-ln-single">2406</td><td>            debug_assert_eq!(*index, self.build_trigger_index(), &quot;stale trigger index&quot;);</td></tr>
-<tr class="lf-code-row" data-line="2407"><td class="lf-ln lf-ln-single">2407</td><td>            return index;</td></tr>
-<tr class="lf-code-row" data-line="2408"><td class="lf-ln lf-ln-single">2408</td><td>        }</td></tr>
-</tbody></table></div></div>
-<p>The plan's fix held <code>(revisions, Arc&lt;TriggerIndex&gt;, bool)</code> across the event loop and refreshed
-it by hand. That is the same key as <code>derived.at(revisions)</code>, kept a second time in one function,
-and the next reader in a loop would need its own copy. Proposed instead: <code>trigger_index()</code> honours
-the scan count the board honours, and <code>drain_pending_events</code> holds a <code>BoardScan</code> over each
-event's read phase. Release builds are untouched either way, so <code>Engine Budget</code> cannot move. The
-sentence in <code>managym/AGENTS.md</code> that says a scan narrows validation "for the raw layer board only"
-changes with it. Applied to the plan as Pass 1 step 3.</p>
+<p>A new accessor that forgets it does not hide a stale cache. Validation is skipped only until the next
+counted write, and every decision makes many. The cost of a miss is a later, less local assertion. A single
+private gate (<code>fn untracked(&amp;mut self) -&gt; &amp;mut GameState</code> that notes the write, with accessors
+reading <code>self.state</code> only through it) would make forgetting a compile-shaped mistake. About 60
+mechanical lines in a hot file other Tasks edit; not worth it for a delayed assertion. <em>Separate outcome,
+only if a miss ever costs someone a debugging session.</em></p>
 </div>
-  <div data-choice="f2" data-label="2. One scan rule for cached derivations, not a third cache">
+  <div data-choice="f2" data-label="2. The write count is kept by hand in 49 places">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1011,47 +1039,17 @@ changes with it. Applied to the plan as Pass 1 step 3.</p>
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. A forced decline should cost one board walk</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">3. Nobody is told when the nightly sweep fails</span>
+    <span class="lf-decision-rec">Recommended: Separate outcome</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> The plan offered two lookups ("sorted slice or HashMap"), a size threshold
-(<code>watch.len() &gt; 16</code>) and an anchor short-circuit, and left the choice to the implementer. Three
-points.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/interchangeable.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/interchangeable.rs:133-143</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="133"><td class="lf-ln lf-ln-single">133</td><td>    fn mark_object(&amp;mut self, object: ObjectId) {</td></tr>
-<tr class="lf-code-row" data-line="134"><td class="lf-ln lf-ln-single">134</td><td>        for (i, &amp;watched) in self.watch.iter().enumerate() {</td></tr>
-<tr class="lf-code-row" data-line="135"><td class="lf-ln lf-ln-single">135</td><td>            if watched == object {</td></tr>
-<tr class="lf-code-row" data-line="136"><td class="lf-ln lf-ln-single">136</td><td>                if i &lt; 64 {</td></tr>
-<tr class="lf-code-row" data-line="137"><td class="lf-ln lf-ln-single">137</td><td>                    self.named_mask |= 1u64 &lt;&lt; i;</td></tr>
-<tr class="lf-code-row" data-line="138"><td class="lf-ln lf-ln-single">138</td><td>                } else {</td></tr>
-<tr class="lf-code-row" data-line="139"><td class="lf-ln lf-ln-single">139</td><td>                    self.overflow[i - 64] = true;</td></tr>
-<tr class="lf-code-row" data-line="140"><td class="lf-ln lf-ln-single">140</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="141"><td class="lf-ln lf-ln-single">141</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="142"><td class="lf-ln lf-ln-single">142</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="143"><td class="lf-ln lf-ln-single">143</td><td>    }</td></tr>
-</tbody></table></div></div>
-<ul>
-<li>The plan missed <code>push_unique</code> (line 2082). It scans <code>watch</code> once per pair, so building
-the watch list for one candidate against N declined creatures is already N² before the census starts. Fixing
-<code>mark_object</code> alone leaves the step cubic.</li>
-<li>One representation at every size: the census owns a sorted <code>(ObjectId, slot)</code> index built once in
-<code>run</code>, and the watch list is deduplicated by the same sort. A threshold is two code paths for one
-question; add it only if release <code>bench_steps</code> moves.</li>
-<li>Drop the short-circuit on "first matching anchor". An anchor that something names (a target, an
-attachment) is not interchangeable with its twin, and a later unnamed anchor can be. Stopping early changes
-which offers fold, which changes action spaces and frozen digests.</li>
-</ul>
-<p>The target the implement pass can check: one forced decline costs one walk of the game plus
-N log N, and a directed debug test declines a board of several hundred identical tokens inside the CPU budget.
-The baseline says profiling the decline step "remains open", so the pass starts with a <code>sample</code> of
-that step and fixes the frames it shows. Applied to the plan as Pass 1 step 2.</p>
-<p><em>Note, not a fix.</em> The engine answers the same question once per token: 1,500 Goblins, 1,499 forced
-declines. <code>interchangeable_with_any_permanent(&amp;[declined], &amp;remaining)</code> could answer all of
-them in one census. It would also remove one-action decisions that runs with trivial skipping off still
-record, so it is a decision-shape change and not this Task's.</p>
+<p><code>ability-coverage-nightly.yml</code> mirrors <code>macos-nightly.yml</code>: a failed scheduled run
+shows red in the Actions tab and notifies whoever last edited the workflow. Card-coverage PRs are gated only on <code>jou</code> and the canary, so the nightly is the first run
+that plays a new card. The receipt is uploaded; the reader is not named. The same gap exists for the macOS
+and baseline nightlies, so the fix belongs to all three (a shared "nightly failed" issue or the coverage
+operator's checklist). <em>Separate outcome, small.</em></p>
 </div>
-  <div data-choice="f3" data-label="3. A forced decline should cost one board walk">
+  <div data-choice="f3" data-label="3. Nobody is told when the nightly sweep fails">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1061,33 +1059,26 @@ record, so it is a decision-shape change and not this Task's.</p>
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">4. Fixtures follow the cluster counts</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">4. Game over before the frame&#39;s first instruction also counts as resolved</span>
+    <span class="lf-decision-rec">Recommended: Note</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work, plan wording only.</em> The opponent already starts with a Forest, Gray Ogre, Wall of Stone and
-Giant Growth in hand, and both graveyards hold a creature, an instant and a sorcery:</p>
-<div class="lf-codeblock" data-path="managym/src/conformance/coverage.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/conformance/coverage.rs:157-170</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="157"><td class="lf-ln lf-ln-single">157</td><td>        0,</td></tr>
-<tr class="lf-code-row" data-line="158"><td class="lf-ln lf-ln-single">158</td><td>        &quot;card under test&quot;,</td></tr>
-<tr class="lf-code-row" data-line="159"><td class="lf-ln lf-ln-single">159</td><td>        target,</td></tr>
-<tr class="lf-code-row" data-line="160"><td class="lf-ln lf-ln-single">160</td><td>        &amp;lands,</td></tr>
-<tr class="lf-code-row" data-line="161"><td class="lf-ln lf-ln-single">161</td><td>        &amp;[&quot;Hill Giant&quot;, &quot;Divination&quot;, &quot;Unsummon&quot;],</td></tr>
-<tr class="lf-code-row" data-line="162"><td class="lf-ln lf-ln-single">162</td><td>    );</td></tr>
-<tr class="lf-code-row" data-line="163"><td class="lf-ln lf-ln-single">163</td><td>    let opponent = deck(</td></tr>
-<tr class="lf-code-row" data-line="164"><td class="lf-ln lf-ln-single">164</td><td>        1,</td></tr>
-<tr class="lf-code-row" data-line="165"><td class="lf-ln lf-ln-single">165</td><td>        &quot;opponent&quot;,</td></tr>
-<tr class="lf-code-row" data-line="166"><td class="lf-ln lf-ln-single">166</td><td>        &quot;Giant Growth&quot;,</td></tr>
-<tr class="lf-code-row" data-line="167"><td class="lf-ln lf-ln-single">167</td><td>        &amp;[&quot;Forest&quot;, &quot;Gray Ogre&quot;, &quot;Wall of Stone&quot;],</td></tr>
-<tr class="lf-code-row" data-line="168"><td class="lf-ln lf-ln-single">168</td><td>        &amp;[&quot;Savannah Lions&quot;, &quot;Divination&quot;, &quot;Unsummon&quot;],</td></tr>
-<tr class="lf-code-row" data-line="169"><td class="lf-ln lf-ln-single">169</td><td>    );</td></tr>
-<tr class="lf-code-row" data-line="170"><td class="lf-ln lf-ln-single">170</td><td>    Start {</td></tr>
+<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/decision.rs:2108-2117</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="2108"><td class="lf-ln lf-ln-single">2108</td><td>            // A chosen permanent belongs to the one instruction that ran.</td></tr>
+<tr class="lf-code-row" data-line="2109"><td class="lf-ln lf-ln-single">2109</td><td>            frame.chosen = None;</td></tr>
+<tr class="lf-code-row" data-line="2110"><td class="lf-ln lf-ln-single">2110</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="2111"><td class="lf-ln lf-ln-single">2111</td><td>        // An instruction ended the game (Felidar Sovereign&#39;s win): the spell</td></tr>
+<tr class="lf-code-row" data-line="2112"><td class="lf-ln lf-ln-single">2112</td><td>        // or ability resolved even though its completion never runs.</td></tr>
+<tr class="lf-code-row" data-line="2113"><td class="lf-ln lf-ln-single">2113</td><td>        if let Some(coverage) = &amp;mut self.ability_coverage {</td></tr>
+<tr class="lf-code-row" data-line="2114"><td class="lf-ln lf-ln-single">2114</td><td>            coverage.resolve(&amp;frame);</td></tr>
+<tr class="lf-code-row" data-line="2115"><td class="lf-ln lf-ln-single">2115</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="2116"><td class="lf-ln lf-ln-single">2116</td><td>        Ok(())</td></tr>
+<tr class="lf-code-row" data-line="2117"><td class="lf-ln lf-ln-single">2117</td><td>    }</td></tr>
 </tbody></table></div></div>
-<p>Pass 3 listed "a second land and a playable instant" for the opponent as new. The plan now says each added
-fixture names the Pass 2 cluster it unlocks and that cluster's row count, and a fixture with no cluster is not
-added. A friendly creature, artifact and enchantment for player 0 remain the likely first three.</p>
+<p>The sink is told whenever the loop exits on game over, including a frame resumed after the game already
+ended. I did not find a caller that enters <code>run_payment_frame</code> with the game already over, and did not prove there is none; the counter is a diagnostic either way. <em>Note.</em></p>
 </div>
-  <div data-choice="f4" data-label="4. Fixtures follow the cluster counts">
+  <div data-choice="f4" data-label="4. Game over before the frame&#39;s first instruction also counts as resolved">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1097,17 +1088,17 @@ added. A friendly creature, artifact and enchantment for player 0 remain the lik
 
 <div class="lf-decision" data-decision-id="f5">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">5. Two coverage steps in one CI job share a report path</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">5. Simultaneous untap has no directed test</span>
+    <span class="lf-decision-rec">Recommended: Note</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work, small.</em> The PR job would run <code>--sets jou</code> and then the <code>--cards</code> canary.
-Both default to <code>target/semantic-conformance/ability-coverage.json</code> in the existing step, and the
-upload keeps one file. The plan now gives the canary its own report and failure directory. With finding 1,
-Krenko and Firebrand could instead ride a set scope, but the canary also pins <code>zen.felidar_sovereign</code>,
-so the explicit list stays.</p>
+<p><code>untap_all_permanents</code> now reads every exemption before any permanent untaps (CR 502.3).
+<code>doesnt_untap</code> reads continuous effects and restrictions on the permanent itself; no catalog card
+makes one permanent's exemption depend on another's tapped state, so no reachable game tells the two orders
+apart and a test would need an invented card. Frozen traces and digests are unchanged. <em>Note; add the
+test with the first card that distinguishes them.</em></p>
 </div>
-  <div data-choice="f5" data-label="5. Two coverage steps in one CI job share a report path">
+  <div data-choice="f5" data-label="5. Simultaneous untap has no directed test">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1115,23 +1106,35 @@ so the explicit list stays.</p>
 </div>
 
 
-<h2>Checked and left as planned</h2>
-<ul>
-<li><strong>Typed accessors for the declaration queues.</strong> This is the existing rule applied to four fields
-nothing derived reads. They stay in the state hash and in serialization, so <code>MATCH_STATE_HASH</code> and
-the frozen traces see the same bytes.</li>
-<li><strong>Nightly full sweep, deterministic PR canary.</strong> Follows <code>macos-nightly.yml</code>. Gating on
-zero failures and not on a rate is right: the rate moves whenever <code>start_for</code> does.</li>
-<li><strong>Game-ending attribution on the coverage sink only.</strong> Keeps <code>card_capture</code> and replay
-digests out of it.</li>
-<li><strong>MTG-765 folded in.</strong> Same defect, unstarted, same files.</li>
-</ul>
+<div class="lf-decision" data-decision-id="f6">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">6. 646 Standard cards are covered by a test that names them, not by a per-ability check</span>
+    <span class="lf-decision-rec">Recommended: Separate outcome</span>
+  </div>
+  <div class="lf-decision-body">
+<p>The triage proved every <code>stacked_never_resolved</code> row and every self-ETB trigger on a card that
+reached the battlefield, and wrote tests for the five cards nothing named. For the remaining
+<code>never_reached</code> rows (653 in Standard after Pass 3) the evidence is "a behavior test names the card".
+The report says so plainly. The honest next lever is the sweep itself, not more triage by hand: a second seed
+per card or a policy that prefers the card under test would turn rows into evidence at no review cost.
+<em>Separate outcome in the coverage Wave; an afternoon to measure whether three seeds move the rate.</em></p>
+</div>
+  <div data-choice="f6" data-label="6. 646 Standard cards are covered by a test that names them, not by a per-ability check">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
 
-<h2>Open questions</h2>
-<p>None that block. One for whoever reads the nightly: a failed scheduled run notifies nobody in particular
-today, the same as the macOS nightly. That is a note about both workflows, not a change here.</p>
+
+<h2>Parallel work</h2>
+
+<p>The branch is level with <code>origin/main</code> (0 commits behind). No <code>board_scan</code> call survives on the branch; the one main added during the Task
+(<code>snapshot_lookback_sources</code>, MTG-766) was removed in <code>74c1891956</code>. A PR that lands a new
+<code>board_scan()</code> call before this one merges will fail to compile at sync, which is the right signal. No open Task edits
+<code>TrackedState</code>'s accessor list in a way this review could see from the checkout.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-770"},"directory":"/Users/jack/src/manabot.28153b-run-the-ability","base":"6dacc9ef703f710cb16b8bd4d7e81c3aed2246ec","head":"b55178c227","path":".lf/scratch/concept-review.html","build_id":"3378956cb09ef120","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-770"},"directory":"/Users/jack/src/manabot.28153b-run-the-ability","base":"6819b1f63e276aabde23dd344063ed66fa6ecc45","head":"8c556a13ea","path":".lf/scratch/concept-review.html","build_id":"bff550ab44ff13f0","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
