@@ -113,6 +113,7 @@ Calibration misses the strata prediction in the opposite direction: with 0–3 u
 | Calibration retry | `d9a80d5ed72314cbc4d62738df6e68489e3b7d3b` | `search_world_sampling/evals-837b52be8046-2` | mini-r2 (owned), succeeded 4/4 | $0.00 |
 | Screen | `54f7935701d25ab2c10d5e1dd3468617213be0ce` | `search_world_sampling/evals-57f6693e4b51` | mini-r2 (owned), succeeded 16/16 | $0.00 |
 | Confirmation | `7761d9986ea562c770668337a0b2b6b4f78218a9` | `search_world_sampling/evals-d4690eaebc2c` | colab-g4-s8 (shared slot), failed 0/32 | ~$0.01 (0.11 CU, shared by 8 runs) |
+| Confirmation retry | `6a3a66870a3c7686e889b21ca5dfed042bb35538` | `search_world_sampling/evals-d4690eaebc2c-2` | colab-g4-s8 (shared slot), queued | pending |
 
 ### Before the prerequisite merges (2026-12-04)
 
@@ -142,4 +143,4 @@ Calibration misses the strata prediction in the opposite direction: with 0–3 u
 
 - **2026-12-05, calibration.** The retry delivered all four blocks on mini-r2 for $0.00. Refresh missed ±10% at four worlds. Two worlds is the closest count from a local CPU timing of the same code, so the screen budgets are strata 16, independent 16, pass 16 and refresh 2. The incumbents stay at flat 16 and tree 4.
 - **2026-12-05, screen and machine.** The screen played all 16 blocks on mini-r2 for $0.00; strata is the finalist. Confirmation moves to a slot of the shared 8-slot Colab G4 (`--rent colab-g4-s8`) instead of the mini-r2 queue, with one worker and `OMP_NUM_THREADS=MKL_NUM_THREADS=1`. Both arms keep 16 worlds. The confirmation's per-decision timing on that machine is the recheck: if strata misses ±10% there, its result is reported without a matched-time claim.
-- **2026-12-05, CUDA compile fix.** Every confirmation match failed on its first compiled CUDA forward: under inference mode, a Dynamo guard on the host-only `bucket_needs` array failed on the frame that created it. No game was scored. The retry runs the same forwards eagerly (`MANABOT_TORCH_COMPILE=0`). The defect is [c59c67](loopflow://manabot/task/c59c67), with this run as its reproducer.
+- **2026-12-05, CUDA compile fix.** Every confirmation match failed on its first compiled CUDA forward: under inference mode, a Dynamo guard on the host-only `bucket_needs` array failed on the frame that created it. No game was scored. The retry runs the same forwards eagerly (`MANABOT_TORCH_COMPILE=0`), with its job cap lowered to USD 14 so the experiment total stays within USD 15. The defect is [c59c67](loopflow://manabot/task/c59c67), with this run as its reproducer.
