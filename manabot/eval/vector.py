@@ -52,7 +52,6 @@ from manabot.eval.agents import (
     checkpoint_digest,
     checkpoint_sampler,
     code_seat,
-    seat_flag,
 )
 from manabot.eval.pairing import (
     PARTICIPANTS,
@@ -228,10 +227,6 @@ def admit_active_match[M: Match](
         name: seat.player_policy if isinstance(seat, NativeHeuristic) else "agent"
         for name, seat in code_seats.items()
     }
-    allow_repeated = {
-        name: seat_flag(player, "allow_deck_repetition")
-        for name, player in checkpoints.items()
-    }
     schedule = pairing_legs(
         match,
         spec,
@@ -242,9 +237,8 @@ def admit_active_match[M: Match](
         choosers: dict[str, Sampler | GameChoice] = {}
         for name in leg.seat_players:
             if name in inputs:
-                inputs[name].admit(
-                    leg.setup, allow_deck_repetition=allow_repeated[name]
-                )
+                # The spec, not the seat, decides whether mirror legs repeat a deck.
+                inputs[name].admit(leg.setup, allow_deck_repetition=True)
             elif isinstance(seat := code_seats[name], CodeSeat):
                 choosers[name] = seat.open_game(leg.player_seeds[name])
         first, second = leg.seat_players

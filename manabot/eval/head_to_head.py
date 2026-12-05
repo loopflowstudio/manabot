@@ -265,7 +265,13 @@ def seat(value: str) -> Player:
         )
     if value in ("random", "scripted_greedy"):
         return Code(name=value)
-    return local_player(Path(value).expanduser())
+    path = Path(value).expanduser()
+    if not path.is_file():
+        raise ValueError(
+            f"{value!r} is neither a checkpoint file nor a code player "
+            "(heuristic, random, scripted_greedy)"
+        )
+    return local_player(path)
 
 
 def read_matchup(value: str) -> AuthoredMatchup | DeckMatchup:
@@ -293,11 +299,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.device is not None:
         # Read by `select_device` in this process and Etude's worker children.
         os.environ["MANABOT_EVAL_DEVICE"] = args.device
-    candidates = [seat(value) for value in args.candidate]
+    if len(set(args.deals)) != len(args.deals):
+        parser.error("--deal-seed values must be unique")
+    try:
+        candidates = [seat(value) for value in args.candidate]
+        opponent = seat(args.opponent)
+    except ValueError as error:
+        parser.error(str(error))
     scores = head_to_head(
         args.out,
         candidates,
-        seat(args.opponent),
+        opponent,
         tuple(args.deals),
         args.matchup,
         mirrors=args.include_mirrors,

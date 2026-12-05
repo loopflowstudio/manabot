@@ -9,6 +9,7 @@ from etude.eval.result import Emit, Result
 from etude.eval.tournament import evaluating
 import pytest
 
+from manabot.env.match import Match as EnvMatch
 from manabot.env.observation import ObservationSpace
 from manabot.eval import head_to_head as h2h
 from manabot.infra.config import ObservationConfig
@@ -82,6 +83,20 @@ def test_code_players_play_mirrors_from_the_cli(
     assert "scripted_greedy: 1/1 deals" in capsys.readouterr().out
     [score] = h2h.head_to_head(
         out, [Code(name="scripted_greedy")], Code(name="random"), (5,), mirrors=True
+    )
+    assert len(score.legs) == 8
+
+
+def test_a_checkpoint_bound_to_its_decks_plays_mirrors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cpu_threads: None
+) -> None:
+    # A trained checkpoint records its exact two decks; mirror legs repeat one.
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
+    setup = EnvMatch(h2h.DEFAULT_MATCHUP.match()).to_rust()
+    fixture_checkpoint(tmp_path, 6, ObservationSpace(ObservationConfig()), setup=setup)
+    candidate = h2h.local_player(tmp_path / "6.safetensors")
+    [score] = h2h.head_to_head(
+        tmp_path / "h2h", [candidate], Code(name="random"), (7,), mirrors=True
     )
     assert len(score.legs) == 8
 
