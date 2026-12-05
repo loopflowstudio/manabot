@@ -129,4 +129,4 @@ through `etude.eval.source.source_commit`; direct `git rev-parse` in a training
 loop cannot identify it. Local `--seconds` passes an ISO-8601 `ETUDE_DEADLINE`;
 continuation targets use `ETUDE_UNTIL_CLOCK` and `ETUDE_UNTIL_VALUE`.
 `etude continue` queues the child in the parent's pool with its rental settings.
-A backend or device config override must be runnable in that pool.
+A device config override must be runnable in that pool.

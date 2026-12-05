@@ -6,7 +6,6 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from manabot.infra.config import (
-    BF16_MIN_HIDDEN_DIM,
     ModelConfig,
     cuda_bf16_model_supported,
 )
@@ -239,31 +238,15 @@ class DampedPolicyLearning(Strict):
 # (manabot.backends.torch.learner).
 Precision = Literal["float32", "tf32", "bf16"]
 TrainingDevice = Literal["cpu", "mps", "cuda"]
-TrainingBackend = Literal["torch", "mlx"]
 
 
 def recommended_training_precision(
     device: TrainingDevice,
     model: ModelConfig,
-    *,
-    backend: TrainingBackend = "torch",
 ) -> Precision:
-    """Choose training precision from backend, device family, and model shape.
-
-    Never selects `"tf32"` (always explicit) and returns `"float32"` on CPU so
-    `SelfPlay.valid_settings` accepts it. Raises `ValueError` for invalid
-    backend/device pairs such as `backend="mlx", device="cuda"`.
-    """
-    if backend not in ("torch", "mlx"):
-        raise ValueError(f"unsupported training backend: {backend!r}")
+    """Use bf16 for compatible CUDA models and float32 on CPU and MPS."""
     if device not in ("cpu", "mps", "cuda"):
         raise ValueError(f"unsupported training device: {device!r}")
-    if backend == "mlx":
-        if device == "cuda":
-            raise ValueError("MLX training does not support CUDA")
-        if device == "mps" and model.hidden_dim >= BF16_MIN_HIDDEN_DIM:
-            return "bf16"
-        return "float32"
     if device == "cuda" and cuda_bf16_model_supported(model):
         return "bf16"
     return "float32"

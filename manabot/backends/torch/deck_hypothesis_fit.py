@@ -307,7 +307,7 @@ def publish_checkpoint(
 
 
 def save_trainer_state(trainer: DeckHypothesisTrainer, folder: Path) -> None:
-    """Export portable cross-backend continuation state into an Etude folder."""
+    """Export portable learner state into an Etude save folder."""
     save_deck_hypothesizer(
         trainer.model,
         folder / BELIEF_WEIGHTS_FILE,
@@ -346,7 +346,7 @@ def save_trainer_state(trainer: DeckHypothesisTrainer, folder: Path) -> None:
 
 
 def restore_trainer_state(trainer: DeckHypothesisTrainer, folder: Path) -> None:
-    """Restore portable cross-backend continuation state from an Etude folder."""
+    """Restore portable learner state from an Etude save folder."""
     weights_path = folder / BELIEF_WEIGHTS_FILE
     meta_path = folder / BELIEF_META_FILE
     opt_path = folder / BELIEF_OPTIMIZER_FILE

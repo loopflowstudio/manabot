@@ -3,6 +3,7 @@
 from copy import deepcopy
 from dataclasses import asdict, replace
 from functools import lru_cache
+from typing import cast
 from unittest.mock import patch
 
 import numpy as np
@@ -28,6 +29,8 @@ from manabot.policy.prepare import (
     OBJECT_KEYS,
     OBJECT_VALIDITY_KEYS,
     AttentionLayout,
+    FactLayout,
+    PackedOptions,
     Prepared,
     prepare,
 )
@@ -200,7 +203,7 @@ def test_prepared_joins_match_admitted_rows(kind: str, bucketed: bool) -> None:
     assert prepared.binding == spec.binding
 
 
-def test_compact_attention_places_live_objects_and_masks_shorter_boards() -> None:
+def test_live_tokens_keep_flat_coordinates_on_unequal_boards() -> None:
     space = ObservationSpace()
     obs = encode_policy_batch(
         space,
@@ -219,35 +222,56 @@ def test_compact_attention_places_live_objects_and_masks_shorter_boards() -> Non
         attention="live_tokens",
         value_token=True,
     )
-    compact = prepared.compact_attention
-    assert compact is not None and prepared.live_index is not None
+    assert prepared.live_index is not None and prepared.live_offsets is not None
     assert all(
         array.flags.c_contiguous
         for array in (
             prepared.relation_rows,
             prepared.name_rows,
             prepared.group_last,
-            compact.batches,
-            compact.slots,
+            prepared.live_index,
+            prepared.live_offsets,
         )
     )
 
     # A value token follows the last object slot, even on the shorter board.
     present = np.pad(prepared.validity, ((0, 0), (0, 1)), constant_values=1)
-    expected = [np.flatnonzero(row) + b * len(row) for b, row in enumerate(present)]
-    longest = max(map(len, expected))
-    assert len(expected[0]) < longest
-    slots = np.full((obs.batch_size, longest), -1)
-    slots[compact.batches, compact.slots] = prepared.live_index
-    np.testing.assert_array_equal(
-        slots,
-        [np.pad(row, (0, longest - len(row)), constant_values=-1) for row in expected],
+    counts = present.astype(bool).sum(axis=1)
+    assert counts[0] < counts[1]
+    np.testing.assert_array_equal(prepared.live_index, np.flatnonzero(present))
+    np.testing.assert_array_equal(prepared.live_offsets, np.r_[0, counts.cumsum()])
+
+
+@pytest.mark.parametrize(
+    ("attention", "facts", "message"),
+    [
+        (cast(AttentionLayout, "packed_groups"), "padded", "unknown attention layout"),
+        ("padded", cast(FactLayout, "live_rows"), "unknown fact layout"),
+    ],
+)
+def test_retired_preparation_layouts_are_rejected(
+    attention: AttentionLayout, facts: FactLayout, message: str
+) -> None:
+    space, obs = _observations(False)
+    plan = (
+        ActorCritic(space, ModelConfig(hidden_dim=8, num_attention_heads=2))
+        ._admission_spec()
+        .packed_input
     )
-    np.testing.assert_array_equal(
-        compact.key_mask, np.where(slots >= 0, 0.0, -np.inf)[:, None, None, :]
+    with pytest.raises(ValueError, match=message):
+        prepare(_spans(obs, space), plan, attention=attention, facts=facts)
+
+    options = PackedOptions(
+        capacities={},
+        remap=None,
+        attention=attention,
+        facts=facts,
+        value_token=False,
+        select_programs=False,
+        belief=None,
     )
-    assert on_device(prepared, "cpu").compact_attention is compact
-    assert prepare(spans, spec.packed_input).compact_attention is None
+    with pytest.raises(ValueError, match=message):
+        plan.native.prepare(obs, options, False)
 
 
 def test_padded_numeric_features_match_dense_readings_at_each_slot() -> None:
@@ -704,7 +728,7 @@ def test_native_transfer_moves_each_slab_once() -> None:
     host = array_fields(prepared, np.ndarray)
     moved, size, copies = transfer(prepared, "mps")
     device = array_fields(moved, torch.Tensor)
-    assert copies == 3  # No packed attention groups in this layout, so no int32 slab.
+    assert copies == 3  # One each for floats, indexes, and masks.
     slabs = {id(array.base): memoryview(array.base).nbytes for array in host.values()}
     assert size == sum(slabs.values())
     assert host.keys() == device.keys()

@@ -45,16 +45,16 @@ It uses the baseline model and horizon-scaled damped policy objective, records
 actual counts through Etude and publishes admitted checkpoints. This is a
 software smoke, not playing-strength evidence.
 
-Local and Elemental default to Torch on CPU. Baseline defaults to Torch on
-CUDA. All five shipped recipes (`local`, `baseline`, `elemental`,
-`belief_policy` and `belief_sampler`) accept `backend="mlx"` on Apple Silicon
-(with `device="mps"` or `"cpu"` for self-play).
-[MLX training and recovery](backends/mlx.md#tracked-training-and-recovery)
+All shipped recipes (`local`, `baseline`, `elemental`, `tla_trophy`,
+`belief_policy`, and `belief_sampler`) train on PyTorch: Local and Elemental
+default to CPU, and Baseline defaults to CUDA.
 
-Torch MPS self-play requires Torch 2.15 or newer. Training monitoring and
-search use CPU. Managed Etude evaluations choose CUDA, MLX, MPS, or CPU.
+Torch MPS self-play requires Torch 2.15 or newer. Training monitoring, local
+scalar evaluation, and search use Torch CPU. Managed Etude evaluations select
+CUDA, MLX (on Apple Silicon Metal for supported v11 checkpoints), MPS, or CPU.
 [Training devices](../docs/training.md#run-training) ·
-[Etude evaluation](../docs/evaluation.md#etude-evaluation)
+[Etude evaluation](../docs/evaluation.md#etude-evaluation) ·
+[MLX Metal evaluation](backends/mlx.md)
 
 The loop logs completed updates and cumulative transitions, writes its full
 resolved configuration and attempt records under
@@ -568,7 +568,7 @@ engine branch, and `closed_flat_mc_scores` pools fixed-world flat Monte Carlo
 win rates per offered root action. The baseline beliefs, `LearnedDeckBelief`,
 `LearnedHandBelief`, and search materialization are Torch-free (NumPy-only);
 loading or fitting an `OpponentDeckHypothesizer` or `OpponentHandPredictor`
-uses the Torch or MLX backend. None of these beliefs establishes a
+uses the Torch backend. None of these beliefs establishes a
 playing-strength claim. Registered search players (`make_player`,
 `LocalUpdatePlayer`) still require open decklists.
 
@@ -688,7 +688,7 @@ root, bind it to the format, and score a closed root:
 ```python
 from pathlib import Path
 
-from manabot.backends import resolve
+from manabot.backends.torch.deck_hypothesis import load_deck_hypothesizer
 from manabot.belief.deck_hypothesis import (
     LearnedDeckBelief,
     read_deck_hypothesizer_metadata,
@@ -698,8 +698,7 @@ from manabot.sim.search.deck_worlds import closed_flat_mc_scores
 path = Path("experiments/data/deck_belief/live_run/opponent-deck-hypothesizer.safetensors")
 meta = read_deck_hypothesizer_metadata(path)  # Torch-free header read
 
-backend = resolve("torch")
-model = backend.deck_hypothesis.load_deck_hypothesizer(path, fmt)
+model = load_deck_hypothesizer(path, fmt)
 belief = LearnedDeckBelief(model, fmt)
 result = closed_flat_mc_scores(game, belief, history, decks=8, rollouts=4, seed=7)
 ```
@@ -722,7 +721,7 @@ the viewer's observation. Rollouts then use the exact sampled hand.
 ```python
 from pathlib import Path
 
-from manabot.backends import resolve
+from manabot.backends.torch.hand_prediction import load_hand_predictor
 from manabot.belief.hand_checkpoint import read_hand_predictor_metadata
 from manabot.belief.hand_prediction import LearnedHandBelief
 from manabot.sim.search.deck_worlds import closed_flat_mc_scores
@@ -730,8 +729,7 @@ from manabot.sim.search.deck_worlds import closed_flat_mc_scores
 hand_path = Path("experiments/data/hand_belief/live_run/opponent-hand-predictor.safetensors")
 hand_meta = read_hand_predictor_metadata(hand_path)  # framework-free header read
 
-backend = resolve("torch")  # or resolve("mlx") on Apple Silicon
-hand_model = backend.hand_prediction.load_hand_predictor(hand_path, device="cpu")
+hand_model = load_hand_predictor(hand_path, device="cpu")
 hands = LearnedHandBelief(hand_model)
 
 result = closed_flat_mc_scores(
@@ -753,8 +751,8 @@ deck retains its pooling weight.
 `read_hand_predictor_metadata` reads the model and observation settings from
 the `opponent-hand-predictor/v1` header without loading a backend.
 `load_hand_predictor` checks the observation schema, column prefixes and
-catalog keys, then caches card programs for serving. Torch and MLX can score
-the same checkpoint. Search records its SHA-256 in `result.hand_belief_identity`.
+catalog keys, then caches card programs for serving. Search records its
+SHA-256 in `result.hand_belief_identity`.
 
 If the checkpoint uses decision memory, enable capture on `managym.Env` and
 match its `decision_memory_include_own` setting. Either `decision_memory=True`
@@ -775,7 +773,7 @@ The predictor's separate AdamW optimizer and private random streams preserve
 the policy, EMA and RL sampling sequence. Metrics use `hand_belief/` and
 `time/hand_belief`. Checkpoints go in `hands/<update>.safetensors`.
 Continuation restores the optimizer, private RNG, journal cursor and replay
-buffer, including decision-memory prefixes, on either backend.
+buffer, including decision-memory prefixes.
 
 To measure held-out exact nats per hidden hand card against the physical deal
 and a shuffled-observation control, or to inspect sampled hands and action
@@ -874,9 +872,8 @@ For the semantic card model, use `ModelConfig(world="world")`. The ordinary
 model joins
 viewer-safe `semantic_cards` transport IDs to complete checked catalog programs,
 including characteristics and referenced definitions; `known_hand` contains
-public definition minima, not hidden hand slots. `known_library` carries exact
-viewer-known definitions and library positions; both Torch and MLX read its
-position-weighted pool. The `decklists` rows hold
+public definition minima, not hidden hand slots. `known_library` carries exact viewer-known definitions and library positions;
+both Torch and MLX Metal evaluation read its position-weighted pool. The `decklists` rows hold
 each known decklist's main, unseen, sideboard and remaining-sideboard counts. Selected compiled checkpoints
 without that semantic input fail admission. Generic uncompiled training keeps
 its existing bounded feature model. These models do not certify strength or
@@ -1325,19 +1322,15 @@ with those packages blocked.
   trimming, host preparation of the `Prepared` batch every backend's forward
   reads, the safetensors checkpoint container and the backend Protocols.
   It imports no array framework ([policy contract](policy/README.md)).
-- `backends/<framework>/`: one folder per array framework with the same core files
-  (`policy.py`, `rl.py`, `learner.py`, `rollout.py`, `arrays.py`,
-  `checkpoint.py`);
-  Optional collection, belief, state and diagnostic capabilities live beside
-  those files and load on access.
-  `backends/torch/` is the reference and `backends/parity.py` checks the others
-  against it ([backends](backends/README.md)).
-  `backends.torch.checkpoint.save_checkpoint` and `load_checkpoint` own policy
-  files: `save_checkpoint` writes the shared container (`.safetensors`), and
-  `load_checkpoint` reads that or a `.pt` file saved by an earlier revision,
-  whose serialized keys keep their meaning.
-  Library code receives a backend and never imports one; experiments,
-  scripts, recipe entry points and the CLI choose it
+- `backends/`: PyTorch (`backends/torch/`) owns training, learner updates,
+  collection, belief/deck/hand models, inference, and checkpoint I/O
+  (`save_checkpoint` writes `.safetensors`; `load_checkpoint` reads `.safetensors`
+  and legacy `.pt`). Apple Silicon MLX (`backends/mlx/`) provides a forward-only
+  Metal evaluation path over `.safetensors` checkpoints
+  ([backends](backends/README.md), [mlx.md](backends/mlx.md)).
+  Training and recipes import `manabot.backends.torch` directly; outside
+  training, simulation, evaluation, belief, and verification library code
+  receives a `BackendPolicy` or loader from a composition root
   ([who chooses a backend](backends/README.md#who-chooses-a-backend)).
 - `model/`: architecture receipts, the checkpoint catalog and world binding.
 - `sim/`: registered players, bounded game execution, replay, native card evidence,
@@ -1351,8 +1344,7 @@ with those packages blocked.
 - `training/updates/`: an update learns from one collected batch. The damped
   policy update (`damped_policy.py`, the default), the PPO control (`ppo.py`)
   and their host-side pieces: numerical health and selection diagnostics.
-  Each takes a backend object or module as its first argument and does its array math
-  through it; recipe entry points select and pass a backend
+  Updates operate directly on PyTorch tensors, `Learner`, and `AdmittedRollout`
   ([training loops](../docs/training-loop.md#the-updates-we-maintain)).
 - `training/loops/`: a loop keeps playing and updating until it is done; a
   one-page example (`minimal.py`).
