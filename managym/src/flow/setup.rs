@@ -187,6 +187,7 @@ impl Game {
             card_capture: None,
             committed_choices: None,
             statistics: None,
+            ability_coverage: None,
             presentation: None,
             public_facts: None,
             capture_drawing: None,

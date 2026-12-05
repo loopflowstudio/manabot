@@ -1,82 +1,37 @@
-<h1>MTG-660 QA: empty combats skip blockers and damage (CR 508.8)</h1>
+<h1>MTG-732 QA: TLA comparison planning, driven as a trial author</h1>
 
-<p>The people this is for: Academy players holding instants (especially with Full control on), and every runner
-(training, search, conformance) that used to get priority windows in Declare blockers and Combat damage after nobody attacked.
-QA rebuilt the release extension from HEAD (<code data-no-check>ee9e16d942</code>, after compress changed <code>tick.rs</code>),
-installed it atomically, and drove the real Python API and the real Academy server in Chromium. The base engine
-(<code data-no-check>23f3098b02</code>) was built in a detached worktree for the before/after and returning-user checks.
-Nothing broke within the change's scope; no code was changed.</p>
+<p>Copied <code>experiments/tla_trial_template.py</code> to a throwaway trial and ran the documented
+trial-author commands on the M4 Max: <code>etude check</code>, <code>etude smoke</code>,
+<code>etude eval</code> rerun, <code>etude report</code>, and the
+<code>docs/experiments.md</code> endpoint-readout snippet. Each scheduling and readout result was
+also compared with the merge-base (<code>89052b7c38</code>) on the same stored runs. No rentals; one
+smoke update (the documented ~3.5 min fixture size).</p>
 
-<h2>1. The demo through the Python API</h2>
-<pre>Env(seed=1, skip_trivial=False), Mountain vs Island, turn 1 steps:
-['BeginningUntap', 'BeginningUpkeep', 'BeginningDraw', 'PrecombatMainStep', 'CombatBegin',
- 'CombatDeclareAttackers', 'CombatEnd', 'PostcombatMainStep', 'EndingEnd']</pre>
-<p>No <code>CombatDeclareBlockers</code>, no <code>CombatDamage</code>.</p>
+<h2>Nothing broke</h2>
+<p>No fixes were needed. Nothing is known broken.</p>
 
-<h2>2. 120 random games with instants, both <code>skip_trivial</code> modes</h2>
-<p>60 seeds of Mountain/Savannah Lions/Lightning Bolt against Plains/Savannah Lions/Razor Rings, random actions. At every decision
-the script read the step and whether any permanent was attacking.</p>
-<pre>decisions in blockers/damage with no attacker seen: [] 0
-skip=False attacked=False reached_blk_or_dmg=False turns=2338
-skip=False attacked=True  reached_blk_or_dmg=True  turns=432
-skip=True  attacked=False reached_blk_or_dmg=False turns=2402
-skip=True  attacked=True  reached_blk_or_dmg=False turns=204   # forced passes skipped as before
-skip=True  attacked=True  reached_blk_or_dmg=True  turns=182</pre>
-<p>Every turn without an attacker skipped both steps; every combat with an attacker still reached them when a choice existed.</p>
+<h2>Scenarios</h2>
+<table>
+<tr><th>Scenario</th><th>Result</th></tr>
+<tr><td>First arrival: <code>etude check</code> on the copy</td><td>ok, 2 runs, $12.00 cap, same text as the docs</td></tr>
+<tr><td><code>etude smoke --keep</code></td><td>train passed in 176.9 s (2 checkpoints); eval scheduled <code>tla-v2-medium-epochs-2-heuristic</code>, 32 matches played in 12.2 s; report drawn. 3 min 11 s total.</td></tr>
+<tr><td>Returning author: <code>etude eval --source &lt;store&gt;</code> rerun</td><td><code>eval tla-v2-medium-epochs-2-heuristic: nothing to play</code> (2.2 s)</td></tr>
+<tr><td><code>etude report --source &lt;store&gt;</code></td><td>Page renders. 322 "which nothing holds" notes for unplayed control seatings, as documented ("about 320"). Visible text identical to the merge-base's page.</td></tr>
+<tr><td>Endpoint-readout snippet from the docs</td><td>8 rows: seed 40901 <code>no-comparable-time</code> (equal-time) / <code>no-final-update</code> (equal-updates); seed 40902 <code>no-training-line</code> (smoke trains one seed).</td></tr>
+<tr><td>Scheduler jobs + readout, branch vs merge-base, same store</td><td>Identical JSON except the heuristic <code>Code</code>'s recorded <code>commit</code> (it records git HEAD).</td></tr>
+<tr><td>Bad input: <code>SMALL</code> preset, unknown <code>tla-v9</code></td><td>Both entry points raise the same <code>ValueError</code> messages as the merge-base.</td></tr>
+</table>
 
-<h2>3. Academy, Full control, nobody attacks</h2>
-<p>Configured launch, hero holding four Lightning Bolts against Passive, auto-pass off. Each priority window has a real choice
-(Cast Lightning Bolt), so Full control stops in every window the engine opens. Six turns, both players' combats:</p>
-<pre>t1 you COMBAT_BEGIN              | To attackers
-t1 you COMBAT_DECLARE_ATTACKERS  | To end of combat
-t1 you COMBAT_END                | To main 2
-t2 opponent COMBAT_BEGIN         | To attackers
-t2 opponent COMBAT_DECLARE_ATTACKERS | To end of combat
-t2 opponent COMBAT_END           | To main 2
-… identical on turns 3–16</pre>
-<lf-component name="before-after">
-  <div slot="before"><p>Base engine, turn 5: the button promised “To end of combat”, then play stopped in Blockers (“To damage”) and again in Damage with nobody attacking.</p><img src="qa/660-base-phantom-blockers.png" alt="Base engine stopping in Declare blockers during an empty combat" width="100%"></div>
-  <div slot="after"><p>Branch, turn 1: Declare attackers → End of combat. The button's “To end of combat” is now true.</p><img src="qa/660-empty-end.png" alt="Branch engine going from Declare attackers to End of combat" width="100%"></div>
-</lf-component>
-
-<h2>4. Academy, real combats still run</h2>
-<p>MTG-475's Plains/Savannah Lions/Razor Rings mirror against Heuristic, seed 3. Hero attacked on turns 5, 7 and 11 through the board
-draft (“Attack with 3/2/1”); Heuristic attacked on turns 10–16. Every attacked combat reached Declare blockers, the block draft
-(“No blocks”), Combat damage and End of combat, and the hero cast Razor Rings in Declare attackers with an attacker.</p>
-<pre>t10 opponent COMBAT_DECLARE_ATTACKERS | To blockers
-t10 opponent COMBAT_DECLARE_BLOCKERS  | draft: No blocks
-t10 opponent COMBAT_DECLARE_BLOCKERS  | To damage
-t10 opponent COMBAT_DAMAGE            | To end of combat
-t10 opponent COMBAT_END               | To main 2</pre>
-<img src="qa/660-real-blockers.png" alt="Declare blockers during a real attack" width="70%">
-
-<h2>5. Returning player: a game saved before the change</h2>
-<p>Played a game on the base engine to turn 6 and left it parked in an empty-combat Declare blockers window (a position that no
-longer exists). Restarted the server on the branch engine with the same traces directory and opened <code>/?game=&lt;id&gt;</code>.</p>
-<pre>{"type":"error","message":"record_diverged: This game no longer plays as recorded at step 23."}</pre>
-<img src="qa/660-resume-refused.png" alt="Resume refused with a link to the replay" width="70%">
-<p>“Open its Replay” opens the recording: positions verified through the first changed window, later boards as recorded,
-“Stopped · saved recording only”. That is the existing handling for any rules change. Games recorded on the branch replay
-<code>complete</code> through the same reader. Older databases copied from other checkouts stop at step 0 with
-<code>ValueError</code>; they were recorded under other rule revisions, so they say nothing about this change.</p>
-<img src="qa/660-replay-old.png" alt="Replay of the pre-change game" width="70%">
-
-<h2>What works now</h2>
+<h2>What this could not reach</h2>
 <ul>
-  <li>Empty combats go Declare attackers → End of combat in the engine, the Python API and Academy, with and without <code>skip_trivial</code> and with Full control.</li>
-  <li>Combats with attackers still run blockers and damage, including the board drafts and instant windows.</li>
-  <li>A game saved before the change refuses to resume with a clear message and still replays.</li>
+<li><b>Control families with real games.</b> Smoke checkpoints (u0, u1) sit on no control grid and have no comparable active time, so the equal-time, equal-updates and anchor families plan nothing. Those paths stay covered by the fixture parity (13 + 36 offline states, 268 + 385 jobs) and the 50 scheduler/endpoint tests, not by a live run. Reaching them for real needs a trained MEDIUM candidate (≥100 updates on an L4), which is a rented run.</li>
+<li><b>Stored trials.</b> No experiment in R2 was scheduled through <code>control_evaluations</code>: the one copy that existed (<code>tla_w384l8_promotion</code>) never got a machine and was deleted.</li>
 </ul>
 
-<h2>Not reached</h2>
+<h2>Rough edges (pre-existing, unchanged by this branch)</h2>
 <ul>
-  <li>An attacker removed from combat during Declare attackers priority (blockers and damage must still run) was not reached in a live game; the directed Rust test covers it.</li>
-  <li>Full Rust debug suite, Academy e2e suites and the Engine Budget run are left to CI, as the plan says.</li>
+<li>The docs' endpoint-readout snippet fails against the shared <code>~/.etude</code> with the locked SDK: <code>launcher.sqlite needs etude &gt;= 0.5.3</code>. Setting <code>ETUDE_HOME</code> to the smoke store works. Recorded in <code>.lf/qa/experiments.md</code>.</li>
+<li>An unplayed trial's report is ~320 warning cards before any curve. Documented behavior, but it buries the page.</li>
 </ul>
 
-<h2>Still wrong, worst first (outside this change)</h2>
-<ol>
-  <li><strong>Academy predicts the next step itself.</strong> <code>academy/ui/src/lib/board/prompt.ts</code> labels the Declare attackers button “To end of combat” whenever no permanent is attacking. After an attacker is removed from combat, the engine now enters Declare blockers while the button still says “To end of combat”. The engine has the right answer (<code>Game::step_after_passes</code>); exposing it in the frame would be a protocol change, so it is noted, not fixed.</li>
-  <li><strong>The primary button truncates “To end of combat”</strong> to “To end of co…” at 1440×900 beside its Space key. It was already shown in empty combats before this change.<br><img src="qa/660-empty-attackers.png" alt="Truncated primary button in Declare attackers" width="70%"></li>
-  <li>The resume refusal counts “step 23” while the replay says “through step 17” for the same game: two different counters for one divergence.</li>
-</ol>
+<p>Drivers and outputs: <code>.runs/qa732/</code> (ignored).</p>

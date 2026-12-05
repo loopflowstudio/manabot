@@ -83,7 +83,7 @@ def test_release_projects_preserve_native_paths_and_runtime_data(
     assert (engine / "managym/decision.py").is_file()
     assert (engine / "content/semantic/current/setups.json").is_file()
     assert not (stage / "manabot/managym/decision.py").exists()
-    assert (stage / "manabot/sim/match.py").is_file()
+    assert (stage / "manabot/sim/replay.py").is_file()
     assert (stage / "manabot/eval/cards.py").is_file()
     assert (stage / "manabot/recipes/baseline.py").is_file()
     assert not (stage / "manabot/arena").exists()

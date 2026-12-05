@@ -225,3 +225,10 @@ Settled design lives in the plan's "Design" section. Open for ship-review:
   doppler run -p manabot -c prd -- uv run --no-sync \
     --with 'etude-sdk[eval,s3]==0.5.3' etude wait --experiment search_ladder
   ```
+
+- **Sync onto `64e7b6478a` (reversible).** Keep MTG-738's active plan,
+  decisions, concept review and tour at the shared scratch paths. MTG-732's
+  versions remain in the incoming parent. Keep main's vectorized evaluation
+  ownership and document the scalar search runner alongside it. Search uses
+  main's device selector and resident cache after removal of
+  `policies_for_match`. Read frozen Colab deliveries at their scoring revision.

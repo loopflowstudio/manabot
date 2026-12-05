@@ -1,4 +1,11 @@
-"""Private native card capture and retained replay evidence; no metric reduction."""
+"""Replay-verified card evidence for one evaluated game, and its wire format.
+
+`LegContext` is what the evaluation runner knew about a leg. The runner writes
+it once to `record.context["evaluation"]` before the record is digested, and
+every reader of a stored game reads it through this model. `GameEvidence` is a
+gzipped blob of Etude's match: the game's record, its replay receipt and the
+cards the replay captured. No metric reduction happens here.
+"""
 
 from __future__ import annotations
 
@@ -8,31 +15,117 @@ from pathlib import Path
 from typing import Literal
 
 from etude.storage import DirectoryStorage
-from pydantic import JsonValue, model_validator
+from pydantic import BaseModel, ConfigDict, JsonValue, model_validator
 
 from manabot.infra.config import MatchConfig
 from manabot.infra.identity import StrictModel, canonical_json, canonical_sha256
-from manabot.sim.evaluation_records import is_record, recorded_metadata
-from manabot.sim.replay import replay_game
+from manabot.sim.replay import ReplayReceipt
 from managym.card_capture import CapturedCards, Seat
 from managym.recording import GameRecord
-from managym.statistics import Reduction
 
 CAPTURE_VERSION = 1
+RECORD_SCHEMA = "managym-game-v1"
+
+type Outcome = Literal[
+    "win_loss", "draw", "crash", "timeout", "truncated", "replay_failed"
+]
+
+
+class LegContext(BaseModel):
+    """The evaluation runner's facts about one leg, stored in its record.
+
+    Keys keep the spelling stored blobs already use. Reading ignores keys a
+    wider, older context carried. `winner` and `terminated` are never written
+    into a record's context; the record's ending supplies them on read
+    (`GameTrace.context`). Retained pre-record traces carry them inline.
+    """
+
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+    match_id: str
+    deal_seed: int
+    leg: int
+    seat_players: tuple[str, str]
+    seat_decks: tuple[str, str] = ("mirror", "mirror")
+    match_hypers: dict[str, JsonValue]
+    observation_hypers: dict[str, JsonValue] | None = None
+    runtime_identities: dict[str, JsonValue] | None = None
+    player_seeds: dict[str, int] | None = None
+    execution_limits: dict[str, float] | None = None
+    execution_seconds: float | None = None
+    failure: str | None = None
+    failed_player_id: str | None = None
+    error_class: str | None = None
+    failure_trace: str | None = None
+    truncated: bool = False
+    termination_reason: str | None = None
+    policy_action_cutoff: dict[str, JsonValue] | None = None
+    winner: Seat | None = None
+    terminated: bool = False
+
+    def stored(self) -> dict[str, JsonValue]:
+        """The JSON written to `record.context["evaluation"]`."""
+        return self.model_dump(
+            mode="json", exclude={"winner", "terminated"}, exclude_none=True
+        )
+
+    @property
+    def outcome(self) -> Outcome:
+        """The leg's outcome before replay; `replay_failed` is the replay's to set."""
+        if self.termination_reason == "timeout":
+            return "timeout"
+        if self.failure:
+            return "crash"
+        if self.truncated:
+            return "truncated"
+        return "win_loss" if self.winner is not None else "draw"
+
+
+def recorded_context(record: GameRecord) -> LegContext:
+    """Read a record's runner context, taking its outcome from the record's ending.
+
+    A runner failure voids the result even after a terminal step. An ending
+    with uncommitted actions and no recorded failure is an unknown outcome.
+    """
+    stored = LegContext.model_validate(record.context["evaluation"])
+    (game,) = record.games
+    end = game.end
+    terminated = stored.failure is None and end is not None and end.status == "complete"
+    failure = stored.failure
+    committed = len(game.actions) if game.committed is None else game.committed
+    if committed < len(game.actions) and failure is None:
+        failure = (
+            f"{record.error_class}: {record.error}"
+            if record.error_class is not None
+            else "execution_outcome_unknown"
+        )
+    return stored.model_copy(
+        update={
+            "terminated": terminated,
+            "winner": end.winner if terminated and end is not None else None,
+            "failure": failure,
+        }
+    )
 
 
 class GameTrace(StrictModel):
-    """Typed view at the existing, extensible arena receipt boundary."""
+    """A stored game: a `GameRecord`, or a retained pre-record Command trace."""
 
     data: dict[str, JsonValue]
 
     @property
-    def metadata(self) -> dict[str, JsonValue]:
-        return recorded_metadata(self.data)
+    def is_record(self) -> bool:
+        return self.data.get("schema") == RECORD_SCHEMA
+
+    @property
+    def context(self) -> LegContext:
+        if self.is_record:
+            return recorded_context(GameRecord.model_validate(self.data))
+        return LegContext.model_validate(self.data)
 
     @property
     def sha256(self) -> str | None:
-        if is_record(self.data):
+        if self.is_record:
             return GameRecord.model_validate(self.data).sha256
         value = self.data.get("game_trace_sha256")
         if value is not None and not isinstance(value, str):
@@ -51,9 +144,7 @@ class GameEvidence(StrictModel):
     seat_decks: tuple[str, str]
     setup: MatchConfig
     winner: Seat | None
-    outcome: Literal[
-        "win_loss", "draw", "crash", "timeout", "truncated", "replay_failed"
-    ]
+    outcome: Outcome
     trace: GameTrace
     trace_sha256: str
     replay: dict[str, int | bool]
@@ -62,39 +153,39 @@ class GameEvidence(StrictModel):
 
     @model_validator(mode="after")
     def bound(self) -> GameEvidence:
-        trace = self.trace.metadata
+        context = self.trace.context
         digest = self.trace.sha256
         unsigned = dict(self.trace.data)
         unsigned.pop("game_trace_sha256", None)
         if digest != self.trace_sha256 or (
-            not is_record(self.trace.data) and canonical_sha256(unsigned) != digest
+            not self.trace.is_record and canonical_sha256(unsigned) != digest
         ):
             raise ValueError("trace digest mismatch")
         if canonical_sha256(self.replay) != self.replay_sha256:
             raise ValueError("replay receipt digest mismatch")
-        runtime = trace.get("runtime_identities")
+        runtime = context.runtime_identities
         if (
-            not isinstance(runtime, dict)
+            runtime is None
             or runtime.get("content_digest") != self.cards.capture.content_digest
         ):
             raise ValueError("captured content differs from retained runtime")
         if (
-            self.game != trace["match_id"]
-            or self.deal != trace["deal_seed"]
-            or self.leg != trace["leg"]
-            or list(self.seat_players) != trace["seat_players"]
-            or self.winner != trace["winner"]
-            or self.setup != MatchConfig.model_validate(trace["match_hypers"])
+            self.game != context.match_id
+            or self.deal != context.deal_seed
+            or self.leg != context.leg
+            or self.seat_players != context.seat_players
+            or self.winner != context.winner
+            or self.setup != MatchConfig.model_validate(context.match_hypers)
         ):
             raise ValueError("evidence differs from trace")
-        if list(self.seat_decks) != trace.get("seat_decks", ["mirror", "mirror"]):
+        if self.seat_decks != context.seat_decks:
             raise ValueError("evidence deck labels differ from trace")
         if self.outcome == "win_loss" and (
             self.winner is None
             or not self.replay.get("passed")
-            or trace.get("failure")
-            or not trace.get("terminated")
-            or trace.get("truncated")
+            or context.failure
+            or not context.terminated
+            or context.truncated
         ):
             raise ValueError("ineligible outcome cannot claim win/loss")
         return self
@@ -107,76 +198,59 @@ class EvidenceRef(StrictModel):
     game: str
 
 
-def capture_verified_game(
-    trace: GameTrace, *, reduction: Reduction | None = None
+def game_evidence(
+    trace: GameTrace, receipt: ReplayReceipt, cards: CapturedCards
 ) -> GameEvidence:
-    data = trace.metadata
-    identities = data.get("runtime_identities")
-    if not isinstance(identities, dict) or not isinstance(
-        identities.get("content_digest"), str
+    """Bind a stored game to the receipt and cards of its verifying replay."""
+    context = trace.context
+    if context.runtime_identities is None or not isinstance(
+        context.runtime_identities.get("content_digest"), str
     ):
         raise ValueError("card capture requires recorded runtime/content identity")
-    receipt, captured = replay_game(trace.data, capture_cards=True, reduction=reduction)
-    if captured is None:
-        raise ValueError("native capture unavailable")
-    failure = data.get("failure")
-    outcome = (
-        "replay_failed"
-        if not receipt.passed
-        else "timeout"
-        if data.get("termination_reason") == "timeout"
-        else "crash"
-        if failure
-        else "truncated"
-        if data.get("truncated")
-        else "win_loss"
-        if data["winner"] is not None
-        else "draw"
-    )
     replay = receipt.to_dict()
-    return GameEvidence.model_validate(
-        dict(
-            game=data["match_id"],
-            deal=data["deal_seed"],
-            leg=data["leg"],
-            seat_players=data["seat_players"],
-            seat_decks=data.get("seat_decks", ["mirror", "mirror"]),
-            setup=data["match_hypers"],
-            winner=data["winner"],
-            outcome=outcome,
-            trace=trace,
-            trace_sha256=trace.sha256,
-            replay=replay,
-            replay_sha256=canonical_sha256(replay),
-            cards=captured,
-        )
+    return GameEvidence(
+        game=context.match_id,
+        deal=context.deal_seed,
+        leg=context.leg,
+        seat_players=context.seat_players,
+        seat_decks=context.seat_decks,
+        setup=MatchConfig.model_validate(context.match_hypers),
+        winner=context.winner,
+        outcome="replay_failed" if not receipt.passed else context.outcome,
+        trace=trace,
+        trace_sha256=trace.sha256,
+        replay=replay,
+        replay_sha256=canonical_sha256(replay),
+        cards=cards,
     )
 
 
 def evidence_key(digest: str) -> str:
-    """Where `retain_evidence` writes the evidence whose bytes have SHA256 `digest`."""
+    """The content-addressed name of the evidence whose bytes have SHA256 `digest`."""
     return f"evidence/{digest}.json.gz"
 
 
-def retain_evidence(directory: Path, evidence: GameEvidence) -> EvidenceRef:
-    """Write a game's evidence once under `directory`, named by its content.
-
-    This hands the replay worker's evidence to the evaluation that played the
-    game; that evaluation returns the bytes to Etude as a blob of its match
-    (`manabot.eval.card_evaluation`), and the file is scratch.
-    """
+def encode_evidence(evidence: GameEvidence) -> tuple[bytes, EvidenceRef]:
+    """Return the blob Etude stores for one game, and the reference naming it."""
     body = gzip.compress(
         canonical_json(evidence.model_dump(mode="json", by_alias=True)), mtime=0
     )
     digest = sha256(body).hexdigest()
-    key = evidence_key(digest)
+    return body, EvidenceRef(
+        path=evidence_key(digest), sha256=digest, bytes=len(body), game=evidence.game
+    )
+
+
+def retain_evidence(directory: Path, evidence: GameEvidence) -> EvidenceRef:
+    """Write a game's evidence once under `directory`, named by its content."""
+    body, reference = encode_evidence(evidence)
     store = DirectoryStorage(directory)
-    if (directory / key).exists():
-        if store.get(key) != body:
+    if (directory / reference.path).exists():
+        if store.get(reference.path) != body:
             raise ValueError("immutable evidence collision")
     else:
-        store.put(key, body)
-    return EvidenceRef(path=key, sha256=digest, bytes=len(body), game=evidence.game)
+        store.put(reference.path, body)
+    return reference
 
 
 def read_evidence(body: bytes, reference: EvidenceRef) -> GameEvidence:

@@ -1,7 +1,7 @@
 # academy
 
 The Academy experience server: authoritative play, presentation, and
-study. The Svelte client in [academy/ui/](../../academy/ui/) renders what this
+replay. The Svelte client in [academy/ui/](../../academy/ui/) renders what this
 package decides; the client never invents rules meaning.
 
 ## Authority model
@@ -33,21 +33,24 @@ pending choice with the same legal offers and permitted information.
 
 - **`server.py`**: FastAPI WebSocket server (`/ws/play`) — live games keyed by
   game id, authoritative game loop, rebuild-from-record resume, viewer-safe
-  observation serialization
+  observation serialization. `observation` and `game_over` frames travel once in
+  `recovery.frame` (`RecoveryEnvelope`); accepted `command_outcome` replies
+  carry `update.frame` and duplicate/rejected replies carry `recovery`.
 - **`play_protocol.py`**: Pydantic models for `/ws/play` requests (`resume`,
   `new_game`, `rematch`, `swap_sides`, `command`, `decision_group_command`,
-  `action`, `pass_turn`, `retry_mirror`, `set_stops`, `show_analysis`,
-  `set_open_hands`)
+  `pass_turn`, `retry_mirror`, `set_stops`, `show_analysis`, `set_open_hands`)
 - **`presentation.py`**: per-viewer semantic presentation projection (moves,
   consequences, causes, rules, and viewer-safe per-event labels) derived from
   the engine's unhashed presentation sink
 - **`curated_pack.py`**: the frozen curated matchup asset pack
-- **`study_protocol.py`**: viewer-safe study artifacts and decision evidence
-- **`study_branch.py`**: source-bound historical forks, native structured
-  execution, typed failure, and consuming exact-return receipts
 - **`trace.py` / `attempts.py`**: viewer-safe trace projection and SQLite game
   store (`ACADEMY_TRACES_DIR/play.sqlite`, default `academy/traces/`).
-  New records have one SQLite authority; legacy JSON remains readable.
+  New records have one SQLite authority storing `events` (each with one
+  `observation` and, for deliberate steps, slim `decision` metadata) plus
+  top-level per-seat `presentation_tracks`. Older SQLite rows with
+  `canonical_replay` upgrade in memory at load in `attempts.py` (and rewrite
+  once in the compact shape on the first save after resume); legacy JSON traces
+  remain read-only.
   `attempt_players` identifies both seats with public IDs, types, recorded
   names, decks and bot versions (the human seat is `"You"`, `human:local`).
   A closed opponent's deck reads `closed` in those rows until the game is
@@ -60,10 +63,12 @@ pending choice with the same legal offers and permitted information.
   or privacy gates. `ACADEMY_PLAY_RECORD_ORIGIN` distinguishes declared automated
   validation from human play; absent provenance is unknown.
   A live game is saved when its match, revision or event count changes, not on
-  every projection, and each event, decision and presentation event is
-  encoded to JSON once (`append_json.py`); the stored bytes are what
-  `json.dumps` of the whole record gives.
-- **`recording.py`**: positions over retained recordings; `record_of(attempt)`
+  every projection. Each event and presentation entry is encoded to compact
+  JSON once (`append_json.py`).
+- **`recording.py`**: sole replay, review and watch position reader
+  (`/api/traces/{id}/recording` and `/api/traces/{id}/positions/{key}` with
+  keys `choice:{i}`, `after:{i}` and `latest`, where `i` is the stored event
+  index). `record_of(attempt)`
   builds the engine's `GameRecord` from a played game's stored seed, setups
   and actions, so a played game is re-executed like any other record.
 - **`analysis.py`**: a policy's reading of a played game's deliberate human
@@ -81,13 +86,10 @@ pending choice with the same legal offers and permitted information.
 
 Academy never imports manabot or Torch, eagerly or lazily. Direct Python factories
 and installed `managym.bots` providers supply playing policies, including manabot's
-trained, greedy and heuristic players. Optional historical replay/advice uses the
-separate `managym.academy.bots` group; when several such extensions are installed,
-the first by entry-point name supplies those legacy capabilities. Built-in play
-and finished replay work without a provider. Study validates the existing
-`ed2` address against the pre-command frame, and validates the played Command
-against its landmark separately. Retained `erd1` addresses still bind the
-recorded offer and Command.
+trained, greedy and heuristic players. Optional historical replay verification
+uses the separate `managym.academy.bots` group; when several such extensions are
+installed, the first by entry-point name supplies that legacy capability.
+Built-in play and finished replay work without a provider.
 
 ## Run it
 
@@ -136,7 +138,7 @@ board, both hands as upright 1:1 ribbons on its bottom and top edges (the
 opponent's as card backs plus rules-revealed cards, or full face-up cards while
 Open hands is on) and a rail holding the stack, the decision and every legal
 offer by number. Off-board offers such as Lessons sit in a board-level tray.
-`yourHand` says how the bottom hand behaves: `"out"` (Play and Study)
+`yourHand` says how the bottom hand behaves: `"out"` (Play)
 keeps it out all the time, in depth the battlefield reserves under your rows,
 and takes drags from it; `"tucked"` (Watch, Review and **See its line**) tucks
 both hands over a fixed two-half battlefield, and the active seat's glides in
@@ -158,9 +160,7 @@ attackers** and **Declare blockers** while creatures are attacking) and
 require a non-mana legal play. See
 [priority stops](../../docs/academy.md#choosing-priority-stops) for defaults,
 stack responses, **Full control** and F6. Recorded policy/search evidence is attached to the
-decision it describes; the live board has no example Advice panel. Replay,
-Watch and Study keep the earlier lane board and choice panel until they move to
-the board. Public mana pools, spending restrictions and chooser-only inspected
+decision it describes. Public mana pools, spending restrictions and chooser-only inspected
 cards come from native observations. Historical frames without those fields say
 details were not recorded.
 
@@ -229,12 +229,8 @@ continuation, so the authored prefix cannot be counted as human play. They are
 runtime fixtures, not curated-deck admission or human usability
 evidence. Start game repeats the selected prefix.
 
-Replay labels recorded actions and automated passes separately. Live, Watch,
-Replay and Study use the same decision renderer. Study executes the exact semantic
-offer on a retained isolated root, then **Return to recorded decision** restores
-its original address/frame/Command.
-Expired roots remain unavailable rather than being reconstructed from the screen;
-resuming a played game rebuilds its Study roots for every recorded decision.
+Replay labels recorded actions and automated passes separately. Live Play,
+Watch and Replay use the same decision renderer.
 
 The rail's **History** lists everything that happened, in order: each move
 with what followed from it indented beneath, and the rule that did it ("died ·
@@ -250,7 +246,7 @@ and say **Board not kept for this step** for earlier ones; Play recordings retai
 per-line `boards` patches for Review (Watch stores none), and recordings made before moves were
 recorded as events read as a flat list. See
 [reading the history](../../docs/academy.md#reading-the-history)
-for controls, exact-subject inspection and Replay/Study behavior.
+for controls, exact-subject inspection and Replay behavior.
 
 Long action lists have an optional **Find an action** filter. See the
 [retained choice positions and local walkthrough](../../docs/academy.md#choice-navigation)
@@ -283,8 +279,8 @@ One-use decision bindings and complete legal-set validation precede native bound
 Commands. The descriptor pins artifact, runner, config and provider identity in
 existing recordings; old checkpoint records and finished replays need no loader.
 The browser renders provider-authored groups and detail lines and precise unavailable reasons;
-missing training counts remain "not recorded". Optional advice/import capabilities
-are separate from policy loading.
+missing training counts remain "not recorded". Optional historical import
+capabilities are separate from policy loading.
 
 An optional `SearchConfig` per bot composes an admitted policy with the
 framework-free `managym.search` owner in Play, Watch and launch APIs
@@ -370,11 +366,11 @@ and an acting-view belief summary, never private sampled hands or branch audits.
 `TraceEvent.bot_decision` records the actual policy/value/search outputs at
 choice time. Traces from the removed compound-decision policies may retain
 conditional root-sequence factors and values; these remain labeled separately
-from native microchoice marginals. Anchors without critics have no value estimate. Watch's acting-view
-inspection endpoint never returns the full mixed canonical replay. Watch defaults
+from native microchoice marginals. Anchors without critics have no value estimate.
+Watch defaults
 to fixed seats (Seat 1 bottom, Seat 2 top) with **Show both hands** on across
-every position: choices read their own `analysis_observation`, consequences read
-`events[i + 1]["analysis_observation"]`, and the final position reads
+every position. A choice reads that event's `opponent_hand`, a consequence reads
+the next event's `opponent_hand`, and the final position reads
 `Trace.final_opponent_hand`. `Recording.read(..., reveal=True)` starts from the
 redacted position board and merges only the hands by seat (`with_both_hands`),
 preserving board orientation and never leaking a later step's `decision_context`
@@ -382,17 +378,9 @@ or inspected cards. Older Watch records without `final_opponent_hand` fall back
 to the acting view at their last position (`can_reveal` false). Completed played
 games (`end_reason == "game_over"`) continue to supply **Show both hands** via
 `ReplayedViews`, while unfinished played games never reveal both hands. Ordinary
-trace reads (`prepare_trace_payload`) strip both `analysis_observation` and
-`final_opponent_hand`, and bot inputs, decision evidence and acting-view history
+position reads expose only the acting board. An allowed reveal overlays the
+other hand on the board. Bot inputs, decision evidence and acting-view history
 retain their acting-view scope.
-
-**Try another line** uses retained Study roots from either acting seat, executes
-one exact semantic Command on an isolated branch, and returns to the recorded
-decision. It does not advance the watched match. Roots and active Watch
-controllers live in server memory; saved inspection remains available after
-idle eviction or a server restart, while a fresh Study fork requires retained
-roots (resuming a played game rebuilds its Study roots). Existing structured
-Study receipts and frozen `erd1` evidence keep their original command bindings.
 
 ## Reading a played game
 
@@ -464,11 +452,13 @@ saved. Key moments are derived in the client from the analysis
 
 Resuming an unfinished game (`resume {"game": <id>}`) uses
 `replay_stored_steps` to drive `env.step` through the stored events (checking
-each step's actor, action and description, feeding a recurrent opponent's
-memory, and cloning a Study root at each recorded decision) without
-re-recording frames or presentation. The server installs the stored events,
-canonical decisions and presentation unchanged, reopens the row with
-`AttemptStore.reopen` (advancing `revision` by 1 so any Command held from
+each step's actor, action and description, and feeding a recurrent opponent's
+memory) without re-recording frames or presentation or cloning per-decision
+roots. Older SQLite rows saved with `canonical_replay` upgrade in memory on
+load in `attempts.py`; the first save after resuming one rewrites the row once
+in the compact format, then appends via `append_json` as usual. The server
+installs the stored events and presentation tracks unchanged, reopens the row
+with `AttemptStore.reopen` (advancing `revision` by 1 so any Command held from
 before the rebuild is stale), advances `_next_prompt_id` past every stored
 prompt id, and calls `_advance()` (so a game stopped during the bot's turn
 receives its reply now), keeping the same game id and a byte-identical stored
@@ -478,13 +468,14 @@ game unfinished); engine divergence refuses with
 
 `new_game {"played_from": {"trace_id", "event"}}` starts a new Play game from
 any of the person's deliberate decisions (`actor` hero, not `auto`) of any
-saved played game, finished or unfinished. It takes the source's setup and seed
-(`setup_draft` plus the seed), replays the opening steps through the Command
-path (`_play_recorded_prefix`) so the new game has its own frames and Command
-ids, persists the prefix once, and continues against a fresh opponent policy.
-`Trace.played_from` names the source and step (written only when set);
-`GameNumbers.played_from` copies the step and the recording index returns it
-with the turn it starts on.
+saved played game, finished or unfinished, without in-memory roots. It takes the
+source's setup and seed (`setup_draft` plus the seed), replays the opening steps
+through the Command path (`_play_recorded_prefix`) so the new game has its own
+frames and Command ids, persists the prefix once, and continues against a fresh
+opponent policy. Watched games, imported game files and opponent decisions are
+not forkable through `played_from`. `Trace.played_from` names the source and
+step (written only when set); `GameNumbers.played_from` copies the step and the
+recording index returns it with the turn it starts on.
 
 ### Swapping sides mid-game
 
@@ -506,12 +497,11 @@ updates active `attempt_players` atomically in `AttemptStore.save`, immediately
 broadcasts the committed flipped board (with `work.state == "running"` and
 active live-analysis policy metadata), then advances if the bot is now to act
 and restarts `LiveAnalysis` for the new seat if live analysis was on. Every
-reader (`ReplayedViews`, `Recording`, `prepare_trace_payload`, `game_numbers`,
+reader (`ReplayedViews`, `Recording`, `game_numbers`,
 `analyse_game`, `agent_line`, `LiveAnalysis`, and `_play_recorded_prefix`)
 resolves the human seat at step `i` through `human_seat_at(trace, i)` in
-`trace.py`. `Recording` and `GET /api/traces/{id}/decisions`
-(`play_decisions_with_addresses`) include all `DecisionSource.CLIENT` decisions
-across both seats and exclude `DecisionSource.POLICY` rows;
+`trace.py`. `Recording` includes all `DecisionSource.CLIENT` decisions
+across both seats and excludes `DecisionSource.POLICY` rows;
 `/api/traces/{id}/recording` exposes `seat_swaps` and `starting_human_seat`.
 Native mana payment and float modes remain on their starting seats.
 
@@ -575,8 +565,8 @@ offer on a hand card holds a ribbon out. The
 client draws `open_hand` in place of top-ribbon card backs only at now
 (`activeCursor === null`) when `open_hand.revision` matches the current frame
 revision; beat playback and history lookback draw that historical board's own
-opponent hand and backs. `ExperienceFrame`, `frame_hash`, `ReplayDecision`,
-`DecisionAddressV2`, step boards, `/api/traces/{id}` and the bot's own engine
+opponent hand and backs. `ExperienceFrame`, `frame_hash`, `RecordedDecision`,
+step boards, `/api/traces/{id}/positions/{key}` and the bot's own engine
 observation never carry `open_hand`. Each deliberate human decision committed
 while on records `TraceEvent.open_hands: true` (omitted when false), and
 `GameNumbers.open_hands` counts those decisions for Review.
@@ -640,11 +630,11 @@ For release-config proofs, set an absolute `ACADEMY_RELEASE_PROOF_DIR` per
 subprocess; both browser artifacts and its trace store live below that directory.
 Finish frontend generation and builds before starting the proof servers.
 
-Changes to persistence or Study addresses require presentation, Study runtime,
-and protocol checks as well as attempt-store checks. SQLite is the trace
-authority; historical JSON is read-only. `ed2` names a pre-command frame;
-Command and offer validation belongs to its landmark. Preserve frozen `erd1`
-evidence and test recorder failure through the WebSocket boundary.
+Changes to persistence, routes, `/ws/play` message types or recording positions
+require presentation, recording, protocol and drift-gate checks
+(`tests/academy/test_academy_drift_gates.py`) as well as attempt-store checks.
+SQLite is the trace authority; historical JSON is read-only. Test recorder
+failure through the WebSocket boundary.
 
 ### Ordering simultaneous triggered abilities
 

@@ -10,7 +10,6 @@ from etude.jobs import EvalJob, ExperimentState
 
 from experiments.eval_throughput import checkpoint_ref
 from experiments.search_ladder import smoke_pairing
-from manabot.eval.agents import resident_policies
 from manabot.eval.search_benchmark import (
     BUILT_IN_CHOOSERS,
     DecisionContext,
@@ -33,7 +32,6 @@ def play(match: Match[SearchDeal]) -> Result:
     return play_search_match(
         match,
         choosers={**BUILT_IN_CHOOSERS, "custom": choose},
-        policies=resident_policies("cpu"),
         pairing=smoke_pairing,
     )
 

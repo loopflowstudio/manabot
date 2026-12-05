@@ -41,12 +41,12 @@ from manabot.policy.spans import (
     batch_layout,
     observation_spans,
 )
-from manabot.verify.representation import shared_effect_root
 from manabot.verify.text_observation import priority_root
 import managym
 from scripts.bench_policy_input import tla_batch
 from tests.fixtures.layouts import layout
 from tests.fixtures.observation_rows import packed_batch
+from tests.fixtures.representation import shared_effect_root
 from tests.model.prepared_routes import device_input
 
 

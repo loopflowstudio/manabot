@@ -791,6 +791,10 @@ fn this_turn_at_least_text(
             "{subject} activated {}",
             amount("a loyalty ability", "loyalty abilities")
         ),
+        TurnCount::EquipActivations => format!(
+            "{subject} activated {}",
+            amount("an equip ability", "equip abilities")
+        ),
         TurnCount::CardsDiscarded => {
             format!("{subject} discarded {}", amount("a card", "cards"))
         }
@@ -2055,6 +2059,7 @@ fn turn_history_description(
         TurnCount::LifeLost => by_player("life lost"),
         TurnCount::DamageTaken => format!("damage dealt {when} to {prefix}{player}"),
         TurnCount::LoyaltyActivations => by_player("loyalty abilities activated"),
+        TurnCount::EquipActivations => by_player("equip abilities activated"),
         TurnCount::CardsDiscarded => by_player("the number of cards discarded"),
         TurnCount::PlusOneCountersPutOnCreatures => {
             by_player("the number of +1/+1 counters put on creatures")
@@ -2818,6 +2823,11 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             selector_description(triggering, what)
         ),
         ShuffleLibrary => "Shuffle your library".into(),
+        ShuffleAndPlace { what, end } => {
+            let what = selector_description(triggering, what);
+            let place = library_placement(&what, *end).replacen("Put", "put", 1);
+            format!("Shuffle your library except {what}, then {place}")
+        }
         Repeat { count, effect } => format!("Repeat {} times: {}", value_description(triggering, count), effects_description_in(triggering, std::slice::from_ref(effect))),
         OnNthResolutionThisTurn { n, effect } => format!("If this is resolution {n} of this ability this turn: {}",effects_description_in(triggering, std::slice::from_ref(effect))),
         Scry { count } => format!("Scry {count}"),

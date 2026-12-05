@@ -11,14 +11,14 @@ from manabot.env.observation import (
 )
 from manabot.infra.config import ObservationConfig
 from manabot.semantic.text_observation import capture_text_decision
-from manabot.verify.representation import (
+import managym
+from tests.current_capacity import capacity_position
+from tests.fixtures.observation_rows import observation_arrays, vector_arrays
+from tests.fixtures.representation import (
     advance_to_next_turn,
     aged_grant_root,
     source_effect_root,
 )
-import managym
-from tests.current_capacity import capacity_position
-from tests.fixtures.observation_rows import observation_arrays, vector_arrays
 
 EFFECTS = managym.observation_layout()["effects"]["columns"]
 

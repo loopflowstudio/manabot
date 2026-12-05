@@ -902,3 +902,31 @@ mod splinter_twin {
         assert_eq!(counters_of(&s, token[0], CounterKind::Time), 3);
     }
 }
+
+/// CR 113.7a: Splinter Twin's granted ability resolves after its source dies
+/// in response, copying the creature's last known information.
+#[test]
+fn splinter_twin_copies_a_creature_killed_in_response() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::card_of,
+        play::{activate, bolt, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Splinter Twin", "Runeclaw Bear", "Lightning Bolt"]);
+    let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    let bear_card = card_of(&s, bear);
+    clear_summoning_sickness(&mut s, bear);
+    let twin = cast(&mut s, "Splinter Twin");
+    assert!(s.choose_target(Target::Permanent(bear)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    activate(&mut s, bear, 0);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    bolt(&mut s, bear);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bear_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, twin), Some(ZoneType::Graveyard));
+    assert_eq!(s.battlefield_permanents_named(0, "Runeclaw Bear").len(), 1);
+}

@@ -58,15 +58,14 @@ eval checkpoint-pairs: 24 new, 0 running, 0 failed, running elemental/evals-1a2b
 Each tournament keeps its own results below that run, keyed by tournament and
 match as before, so reports and `statsdb` queries read them unchanged. The
 run's hour and dollar limits are the sums of its jobs', and `--max-usd` admits
-it as one run. Declare a plain synchronous `play(match)` for one match at a
-time, or `play_batch(matches, emit)` to play a wave of deals through the
+it as one run. Maintained benchmarks declare `play_batch(matches, emit)` calling
+`manabot.eval.batch_play.play_deals` to play waves of deals through the
 vectorized runner and emit each outcome as it finishes. Etude owns the
 persistent worker pool, checkpoint-locality bucketing and retries, and passes
 `ETUDE_EVAL_DEVICE` to each worker. Workers load and cache their own
-checkpoints in `manabot.eval.agents.PolicyCache` (`resident_policies()` for
-batched deals, `scalar_players(match)` for scalar deals), and each experiment
-declares precision on its deals (for example `Deal.precision` in
-`experiments/tla_trophies.py`) rather than on an agent set. The
+checkpoints in `manabot.eval.agents.PolicyCache` (`resident_policies()`), and
+each experiment declares precision on its deals (for example `Deal.precision`
+in `experiments/tla_trophies.py`) rather than on an agent set. The
 [loader](evaluation.md#etude-evaluation) maps `Prepared` rows to float32
 masked logits, while each worker owns host preparation, capacity-bounded
 residency and seeded sampling. New evaluation

@@ -12,6 +12,7 @@
 //! an otherwise equal baseline.
 //! Viewer-safety tests check hidden cards change neither.
 
+use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::permission::{PlayDuration, PlayScope, PlayTerms, StaticPlay};
 
 use crate::support::game::move_card;
@@ -81,17 +82,15 @@ use managym::{
             DelayedFrequency, Effect, EffectValue, Except, KeywordAction, LinkedChooser,
             LinkedExile, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity,
             PlayerSelector, Scope, SpellTargetFilter, SpellTargetQuantifier, TargetRelation,
-            TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
-            Whose,
+            TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep, Whose,
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, AdditionalTriggers,
             BlockRestriction, CardType, EntersUnder, GiftKind, InheritedAbilitySource, InsetSpell,
             Keyword, Keywords, ObjectDefinition, PrintedCharacteristics, Restriction,
-            SacrificeCost, SetCharacteristics, SpellCostReduction, StaticAbility,
-            StaticKeywordGrant, StaticLandType, StaticRestriction, StaticScope,
-            StaticTriggeredGrant, StaticTypeGrant, TargetCostReduction, TriggeredManaAbility,
-            TriggeredManaOutput,
+            SacrificeCost, SetCharacteristics, StaticAbility, StaticKeywordGrant, StaticLandType,
+            StaticRestriction, StaticScope, StaticTriggeredGrant, StaticTypeGrant,
+            TriggeredManaAbility, TriggeredManaOutput,
         },
         mana::{Mana, ManaCost, ManaSpending},
         payment::How,
@@ -1036,6 +1035,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::ExileLinked { .. } => "Effect::ExileLinked",
         Effect::CumulativeUpkeep { .. } => "Effect::CumulativeUpkeep",
         Effect::ShuffleLibrary => "Effect::ShuffleLibrary",
+        Effect::ShuffleAndPlace { .. } => "Effect::ShuffleAndPlace",
         Effect::ShuffleIntoLibrary { .. } => "Effect::ShuffleIntoLibrary",
         Effect::ShuffleGraveyardIntoLibrary => "Effect::ShuffleGraveyardIntoLibrary",
         Effect::OwnerPutsIntoLibrary { .. } => "Effect::OwnerPutsIntoLibrary",
@@ -1066,7 +1066,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 105;
+const EFFECT_VARIANTS: usize = 106;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1346,6 +1346,10 @@ fn effect_witnesses() -> Vec<Effect> {
             each: ManaCost::parse("{1}"),
         },
         Effect::ShuffleLibrary,
+        Effect::shuffle_and_place(
+            ObjectSelector::Selected,
+            managym::state::ability::LibraryEnd::Top,
+        ),
         Effect::ShuffleIntoLibrary {
             player: PlayerSelector::TargetClause(0),
             what: ObjectSelector::ClauseTarget(1),
@@ -2067,8 +2071,8 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "spirit_tokens_cannot_block_or_be_blocked_by_nonspirits",
         ),
-        StaticAbility::SpellsCostLess(_) => witnessed(
-            "StaticAbility::SpellsCostLess",
+        StaticAbility::CostModification(_) => witnessed(
+            "StaticAbility::CostModification",
             Seen::Actions("casts become affordable at the reduced cost"),
             "Gran-Gran",
             "tla",
@@ -2095,13 +2099,6 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "fut",
             "rites_of_flourishing_draws_for_each_player_and_grants_a_land_play",
         ),
-        StaticAbility::ActivatedAbilitiesCostLess { .. } => witnessed(
-            "StaticAbility::ActivatedAbilitiesCostLess",
-            Seen::Actions("the activation becomes affordable at the reduced cost"),
-            "Training Grounds",
-            "roe",
-            "training_grounds_reduces_creature_activations_to_no_less_than_one_mana",
-        ),
         StaticAbility::HexproofFrom(_) => witnessed("StaticAbility::HexproofFrom", Seen::Via("its learning tokens and the legal actions"), "Knight of Grace", "dom", "knights_restrict_opposing_sources_and_count_either_battlefield"),
         StaticAbility::Protection(_) => witnessed("StaticAbility::Protection", Seen::Via("its learning tokens and the legal actions"), "Progenitus", "con", "progenitus_protection_covers_targets_blocks_damage_and_attachments"),
         StaticAbility::ControllerHas { .. } => witnessed("StaticAbility::ControllerHas", Seen::Via("its learning tokens and the legal actions"), "Crystal Barricade", "fdn", "crystal_barricade_gives_its_controller_hexproof"),
@@ -2112,13 +2109,6 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Rending Volley",
             "dtk",
             "rending_volley_targets_white_or_blue_creatures_and_cannot_be_countered",
-        ),
-        StaticAbility::CostsLess { .. } => witnessed(
-            "StaticAbility::CostsLess",
-            Seen::Actions("the cast becomes affordable at the reduced cost"),
-            "Sanguine Indulgence",
-            "m21",
-            "sanguine_indulgence_costs_three_less_after_three_life_gained_this_turn",
         ),
         StaticAbility::FlashIf(_) => witnessed(
             "StaticAbility::FlashIf",
@@ -2179,11 +2169,6 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             Seen::Via("both viewers see the top card only"),
             "Melek, Izzet Paragon", "dgm", "cr_601_3e_melek_and_garruks_horde_adventure_faces",
         ),
-        StaticAbility::LoyaltyAbilitiesCostAdditional(_) => witnessed(
-            "StaticAbility::LoyaltyAbilitiesCostAdditional",
-            Seen::Actions("the loyalty ability becomes affordable at the adjusted cost"),
-            "Carth the Lion", "mh2", "cr_606_5_carth_changes_positive_and_negative_loyalty_costs",
-        ),
         StaticAbility::CantCast { .. } => witnessed(
             "StaticAbility::CantCast",
             Seen::Actions("the cast and its X choices obey the prohibition"),
@@ -2213,13 +2198,6 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "honest_work_turns_the_creature_into_a_humble_merchant",
         ),
-        StaticAbility::CostsLessIfTargets(_) => witnessed(
-            "StaticAbility::CostsLessIfTargets",
-            Seen::Actions("matching targets stay offered at the reduced cost"),
-            "Swampsnare Trap",
-            "tla",
-            "swampsnare_trap_costs_less_onto_a_flier_and_shrinks_its_creature",
-        ),
         StaticAbility::KeywordGrant(_) => witnessed(
             "StaticAbility::KeywordGrant",
             Seen::Via("the granted permanents' keyword columns"),
@@ -2234,22 +2212,8 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "flopsie_counters_your_team_and_limits_big_attackers_to_one_blocker",
         ),
-        StaticAbility::SpellsFromOutsideHandCostLess(_) => witnessed(
-            "StaticAbility::SpellsFromOutsideHandCostLess", Seen::Actions("casts a five-mana Adventure with four mana"),
-            "Bilbo, Thief in the Night", "hob", "bilbo_graveyard_adventure_replacement_owns_the_exile_permission",
-        ),
-        StaticAbility::SpellsCostMore { .. } => witnessed(
-            "StaticAbility::SpellsCostMore", Seen::Actions("the tax applies to a free cast"), "Thalia, the Survivor", "fra", "thalia_taxes_omnipresence_free_casts",
-        ),
         StaticAbility::Prohibit { .. } => witnessed(
             "StaticAbility::Prohibit", Seen::Actions("threshold opens the cast"), "Proft, Sinister Mastermind", "fra", "proft_needs_threshold_to_cast_but_not_to_activate",
-        ),
-        StaticAbility::SpellsCostLessMana(_) => witnessed(
-            "StaticAbility::SpellsCostLessMana",
-            Seen::Actions("casts are offered at the reduced cost"),
-            "Aang, Master of Elements",
-            "tla",
-            "avatar_aang_draws_on_each_bending_and_transforms_after_all_four",
         ),
         StaticAbility::StateBasedActionDoesntApply { .. } => witnessed(
             "StaticAbility::StateBasedActionDoesntApply",
@@ -2295,20 +2259,6 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Platypus-Bear",
             "tla",
             "platypus_bear_mills_two_and_attacks_once_a_lesson_is_in_your_graveyard",
-        ),
-        StaticAbility::EquipTargetingThisCostsLess(_) => witnessed(
-            "StaticAbility::EquipTargetingThisCostsLess",
-            Seen::Actions("equip targets offered at the reduced price, then its payment"),
-            "Dwarven Mauler",
-            "hob",
-            "kili_zero_equip_replaces_life_cost_once_and_mauler_reduces_only_when_targeted",
-        ),
-        StaticAbility::FirstEquipZeroCost { .. } => witnessed(
-            "StaticAbility::FirstEquipZeroCost",
-            Seen::Actions("the payment offers a {0} branch beside the equip cost"),
-            "Kíli the Resourceful",
-            "hob",
-            "kili_zero_equip_replaces_life_cost_once_and_mauler_reduces_only_when_targeted",
         ),
         StaticAbility::AttackTax { .. } => witnessed(
             "StaticAbility::AttackTax",
@@ -2481,24 +2431,16 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::CantAttackOrBlockUnlessYouControlAnother(creature()),
         StaticAbility::BlockRestriction(BlockRestriction::CantBlock(creature())),
         StaticAbility::BlockRestriction(BlockRestriction::CantBeBlockedBy(creature())),
-        StaticAbility::SpellsCostLess(SpellCostReduction {
-            predicate: CardPredicate::default(),
-            condition: Condition::Always,
-            generic: EffectValue::Fixed(1),
-        }),
+        CostModification::reduce(
+            CostSubject::spells(CardPredicate::default()),
+            EffectValue::Fixed(1),
+        )
+        .into(),
         StaticAbility::HexproofFrom(managym::state::card::SourceQuality::Color(Color::Black)),
         StaticAbility::Protection(managym::state::card::SourceQuality::Everything),
         StaticAbility::controller_has(Modification::Hexproof),
         StaticAbility::SpellsCantBeCountered(CardPredicate::instant_or_sorcery()),
         StaticAbility::CantBeCountered,
-        StaticAbility::CostsLess {
-            amount: EffectValue::Fixed(3),
-            condition: Some(Condition::compare(
-                EffectValue::this_turn_count(PlayerSelector::You, TurnCount::LifeGained),
-                managym::state::ability::CompareOp::Ge,
-                3,
-            )),
-        },
         StaticAbility::FlashIf(Condition::YourTurn),
         StaticAbility::Flashback {
             mana: ManaCost::parse("{2}"),
@@ -2509,17 +2451,12 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::SkipStep(TurnStep::Draw),
         StaticAbility::AdditionalLandPlayEachPlayer,
         StaticAbility::CantLoseAndOpponentsCantWin,
-        StaticAbility::ActivatedAbilitiesCostLess {
-            predicate: creature(),
-            generic: 2,
-        },
         StaticAbility::OpponentsCastOnlyFromHand,
         StaticAbility::Ward(PaymentCost::waterbend(4)),
         StaticAbility::Vanishing(3),
         StaticAbility::LookAtLibraryTop,
         StaticAbility::RevealLibraryTop,
         StaticAbility::OpponentsRevealHands,
-        StaticAbility::LoyaltyAbilitiesCostAdditional(1),
         StaticAbility::CantCast {
             who: Actor::Opponent,
             spells: CardPredicate {
@@ -2534,11 +2471,6 @@ fn static_witnesses() -> Vec<StaticAbility> {
             creature_types: vec!["Citizen".into()],
             power: 1,
             toughness: 1,
-        }),
-        StaticAbility::CostsLessIfTargets(TargetCostReduction {
-            per_counter: None,
-            predicate: creature(),
-            generic: 1,
         }),
         StaticAbility::KeywordGrant(StaticKeywordGrant {
             scope: StaticScope::This,
@@ -2558,13 +2490,6 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::StateBasedActionDoesntApply {
             action: managym::state::card::StateBasedAction::ZeroLoyalty,
             scope: StaticScope::YouControl(CardPredicate::default()),
-        },
-        StaticAbility::SpellsFromOutsideHandCostLess(1),
-        StaticAbility::SpellsCostLessMana(ManaCost::parse("{W}{U}{B}{R}{G}")),
-        StaticAbility::SpellsCostMore {
-            who: Actor::Opponent,
-            predicate: CardPredicate::noncreature(),
-            mana: ManaCost::parse("{1}"),
         },
         StaticAbility::Prohibit {
             who: Actor::You,
@@ -2589,10 +2514,6 @@ fn static_witnesses() -> Vec<StaticAbility> {
         },
         StaticAbility::AttackTax {
             cost: ManaCost::parse("{1}"),
-            condition: Some(Condition::HasEnduringStory),
-        },
-        StaticAbility::EquipTargetingThisCostsLess(2),
-        StaticAbility::FirstEquipZeroCost {
             condition: Some(Condition::HasEnduringStory),
         },
         StaticAbility::SuppressEntersTriggers(CardPredicate::creature()),
@@ -7412,14 +7333,56 @@ fn self_entry_adds_to_the_learning_tokens_for_another_nontoken_cat() {
 }
 
 #[test]
+fn every_static_and_cost_variant_covers_the_cost_modification_parts() {
+    let witnesses: &[(&str, &[&str])] = &[
+        ("Allies at Last", &["CostSubject::This"]),
+        (
+            "Aang, Master of Elements",
+            &[
+                "CostSubject::Spells",
+                "CastOrigin::Any",
+                "CostChange::Reduce",
+                "ManaAmount::Mana",
+            ],
+        ),
+        (
+            "Bilbo, Thief in the Night",
+            &["CastOrigin::OutsideHand", "ManaAmount::Generic"],
+        ),
+        ("Training Grounds", &["CostSubject::Activated"]),
+        ("Dwarven Mauler", &["CostTarget::This"]),
+        ("Warrior's Blades", &["CostTarget::Matching"]),
+        ("Thalia, the Survivor", &["CostChange::Increase"]),
+        (
+            "Kíli the Resourceful",
+            &["CostChange::Alternative", "TurnCount::EquipActivations"],
+        ),
+        ("Carth the Lion", &["CostChange::Loyalty"]),
+    ];
+    for (card, expected) in witnesses {
+        let tokens = tokens_of(&card_definition(card));
+        for name in *expected {
+            assert!(
+                tokens.contains(&(TokenKind::Variant, name_value(name))),
+                "{card} lacks {name}"
+            );
+        }
+        assert!(
+            tokens.contains(&(TokenKind::Structure, name_value("CostModification"))),
+            "{card}"
+        );
+    }
+}
+
+#[test]
 fn player_control_card_costs_and_trigger_threshold_reach_learning_tokens() {
     let bracelet = tokens_of(&card_definition("The Dominion Bracelet"));
-    let at = bracelet
-        .iter()
-        .position(|token| *token == (TokenKind::Field, name_value("reduce_by_source_power")))
-        .unwrap();
-    assert_eq!(bracelet[at + 1], (TokenKind::Boolean, 1));
+    assert!(bracelet.contains(&(TokenKind::Field, name_value("cost_modifications"))));
     for variant in [
+        "CostSubject::This",
+        "CostChange::Reduce",
+        "ManaAmount::Generic",
+        "ObjectProperty::Power",
         "PaymentCost::Object",
         "ObjectSelector::Grantor",
         "How::Exiled",

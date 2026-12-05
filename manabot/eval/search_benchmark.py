@@ -33,7 +33,8 @@ from pydantic import Field, JsonValue
 
 from manabot.env.match import Match as EngineMatch
 from manabot.env.observation import ObservationSpace
-from manabot.eval.agents import PolicyCache, policies_for_match
+from manabot.eval.agent_loader import select_device
+from manabot.eval.agents import PolicyCache, resident_policies
 from manabot.eval.pairing import PairingSpec
 from manabot.eval.results import RateInterval, bootstrap_mean_interval
 from manabot.eval.tla_trophy_deals import (
@@ -292,7 +293,10 @@ def play_search_match(
     else:
         raise ValueError("search opponent must be the checkpoint or trophy heuristic")
     candidate = SearchArm.model_validate(first.config)
-    policies = policies if policies is not None else policies_for_match(match)
+    if policies is None:
+        policies = resident_policies(
+            select_device(checkpoints=(first.checkpoint.path,))
+        )
     resident = policies.forward(first.checkpoint, deal.precision)
     space = require_search_space(resident.inputs.space)
     evaluator = resident.active

@@ -47,6 +47,7 @@ def test_discovery_runs_registered_chooser_in_etude_worker(
     from etude.eval.tournament import evaluating
 
     monkeypatch.setenv("MANABOT_TEST_SEARCH_CHECKPOINT", str(checkpoint))
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
     monkeypatch.setenv("ETUDE_HOME", str(tmp_path / "home"))
     source_file = Path(search_benchmark_experiment.__file__)
     state = ExperimentState(experiment="search-fixture")

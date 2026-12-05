@@ -65,11 +65,11 @@ def test_managed_reports_fold_waves_by_worker(tmp_path: Path) -> None:
     warm = BatchReport(1, 7, 7, 0, 2, (5,), 300)
     other = BatchReport(2, 10, 9, 1, 4, (3, 4), 100)
     for i, (worker, report) in enumerate((("0", first), ("0", warm), ("1", other))):
-        wave = ManagedWave(worker, "mlx", report)
+        wave = ManagedWave(worker, "mlx", report, 4 * report.matches)
         (folder / f"{i}.json").write_bytes(adapter.dump_json(wave))
 
-    device, reports = managed_reports(tmp_path, deals=5)
-    assert device == "mlx"
+    device, reports, games = managed_reports(tmp_path, deals=5)
+    assert device == "mlx" and games == 20
     assert reports == [BatchReport(3, 17, 15, 2, 5, (4, 8, 5), 300), other]
     metrics = eval_throughput.vector_metrics(reports, games=20, seconds=18)
     assert metrics["workers"] == 2
@@ -260,33 +260,8 @@ def test_unreadable_checkpoint_is_an_argument_error(
 
 
 @pytest.mark.parametrize(
-    "flag",
-    [
-        ["--slots", "8"],
-        ["--slots", str(eval_throughput.VECTOR_SLOTS)],
-        ["--replay-workers", "1"],
-        ["--replay-workers", str(eval_throughput.REPLAY_WORKERS)],
-    ],
-)
-def test_scalar_runner_rejects_vector_settings(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    flag: list[str],
-) -> None:
-    out = tmp_path / "arm"
-    argv = ["eval_throughput", "--output-dir", str(out), "--device", "cpu"]
-    monkeypatch.setattr("sys.argv", [*argv, "--runner", "scalar", *flag])
-    with pytest.raises(SystemExit):
-        eval_throughput.main()
-    assert "require a vector or managed runner" in capsys.readouterr().err
-    assert not out.exists()
-
-
-@pytest.mark.parametrize(
     ("runner", "count", "message"),
     [
-        ("scalar", 1, "--workers requires --runner vector"),
         ("managed", 2, "--workers requires --runner vector"),
         ("vector", 0, "--workers must be positive"),
         ("vector", -1, "--workers must be positive"),

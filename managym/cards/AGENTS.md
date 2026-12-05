@@ -163,7 +163,8 @@ control"); a verb that depends on which object it hit is an `If` composition,
 and "if you do" is `Condition::Moved` over the frame's latest `Move` or
 `Sacrifice`. Flicker is two `Move`s, the second over `Moved`. A `Move` to the
 library a card is already in, with a stated `library_end`, reorders it without a
-zone change ("then shuffle and put that card on top"). Amounts are
+zone change; "then shuffle and put that card on top" is one
+`Effect::shuffle_and_place` (CR 701.24b). Amounts are
 `EffectValue` (`Fixed(n)` or read at resolution); a verb never has a
 `<Verb>Value` twin. Use the constructors (`Effect::exile`, `return_to_hand`,
 `put_counters`, `destroy`, `deal_damage`, `gain_life`, `discard`,
@@ -216,6 +217,34 @@ for a grant of flashback at the spell's mana cost. Keep resolution-time casts on
 use `Modification::MaxHandSize(MaxHandSize::{Set, Adjust, Unlimited})`, authored
 on permanents via `StaticAbility::ControllerHas` and on effects via continuous
 player records rather than separate static or modification variants.
+
+Build cost modifiers with `CostModification::{increase, reduce,
+reduce_with_floor, alternative, loyalty}`
+(`managym/state/src/cost_modification.rs`). Use `CostSubject::spells(predicate)`,
+`activated(source)` or `equip()` for battlefield statics. Set restrictions
+with `.who(actor)`, `.when(condition)` and `.if_targets(target)`.
+Add a modifier to `statics` with `.into()`. Use
+`CostModification::reduce(CostSubject::This, amount)` for a spell's own
+reduction. Put an activated ability's own
+reduction in `ActivatedAbilityDefinition::cost_modifications` with
+`CostSubject::This`. Gate first-equip alternatives with a `.when(condition)`
+that reads `TurnCount::EquipActivations`.
+Keep CR 601.2h mana spending (`StaticAbility::SpendAnyManaToCast`,
+`PlayTerms.spending`), CR 508.1d attack taxes (`StaticAbility::AttackTax`),
+granted payment keywords (`StaticAbility::SpellsHave`) and
+`ActivationRestrictions::power_up` outside `CostModification`. The catalog
+`definitions` test rejects subject/target/change combinations the CR 601.2f
+pricing fold does not evaluate.
+
+Unconditional static "can't block" abilities use
+`StaticAbility::restriction(scope, Restriction::CantBlock)` (or
+`StaticRestriction` when `unless` is set); duration-limited "can't block" uses
+`Effect::ApplyContinuous` (`Effect::until_end_of_turn(..., Modification::CantBlock)`);
+attacker- or blocker-filtered restrictions use
+`StaticAbility::BlockRestriction(BlockRestriction::CantBlock(predicate))` or
+`BlockRestriction::CantBeBlockedBy(predicate)` with a nonempty `CardPredicate`
+(enforced by `every_block_restriction_has_a_nonempty_predicate` in
+`managym/cards/tests/cards/definitions.rs`).
 
 Fixed mana abilities on a card are additive: multiple fixed productions
 produce all listed colors together. A land that produces one chosen color uses

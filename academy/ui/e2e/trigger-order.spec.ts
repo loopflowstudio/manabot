@@ -18,7 +18,7 @@ async function track(page: Page): Promise<void> {
         super(url, protocols);
         this.addEventListener('message', event => {
           const payload = JSON.parse(String(event.data));
-          const frame = payload.recovery?.frame ?? payload.update?.frame ?? payload.frame;
+          const frame = payload.recovery?.frame ?? payload.update?.frame;
           if (frame) window.__triggerFrame = frame;
         });
       }

@@ -64,27 +64,6 @@ def test_release_stack_authored_match_receipt_is_terminal_and_authoritative() ->
     assert terminal["state_digest"] == decisions[-1]["state"]["after"]
 
 
-def test_compatibility_action_is_counted_as_legacy_fallback(tmp_path):
-    from managym.academy.server import GameSession
-
-    session = GameSession(
-        tmp_path,
-        villain_offer_policy=lambda context: int(context.offers[0]["id"]),
-    )
-    message = session.new_game(
-        {
-            "hero_deck": "ur_lessons",
-            "villain_deck": "gw_allies",
-            "villain_type": "passive",
-            "seed": 0,
-            "auto_pass": False,
-        }
-    )
-    session.hero_action(message["actions"][0]["index"])
-    assert session.authority_fallback_counters["legacy_fixed_action"] == 1
-    assert session.authority_fallback_counters["client_legality"] == 1
-
-
 def test_automatic_source_payments_preserve_strategic_random_stream() -> None:
     fixture = json.loads(
         (

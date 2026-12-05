@@ -13,6 +13,8 @@ mod help;
 mod interchangeable;
 mod preview;
 mod profile;
+use super::ability_coverage::{AbilityKey, AbilityKind};
+use crate::cards::content_pack::default_content_pack;
 pub(crate) use autotapper::{choose_fixed_taps, PaymentProbe, Reluctance, FOLLOWUPS};
 use coupled::{CoupledPayment, HelpedCost, PaymentCandidate};
 pub use preview::PaymentPreview;
@@ -57,7 +59,6 @@ use crate::{
         },
         payment::{How, ManaOrigin, PaymentReceipt, SpentMana, Toward},
         permanent::{CounterKind, EntryChoice},
-        predicate::CardPredicate,
         zone::ZoneType,
     },
 };
@@ -3451,21 +3452,6 @@ impl Game {
             .expect("an announced mana ability has a mana output")
     }
 
-    /// The activation's mana cost as paid now: per-permanent reductions apply
-    /// to its generic part (CR 601.2f, 602.2b). Its purpose already names the
-    /// source (CR 106.6).
-    pub(crate) fn price_activation(
-        &self,
-        controller: PlayerId,
-        cost: &mut ManaCost,
-        reduction_per: Option<&CardPredicate>,
-        source: ObjectId,
-    ) {
-        if let Some(predicate) = reduction_per {
-            *cost = cost.reduced_generic(self.activation_discount(controller, predicate, source));
-        }
-    }
-
     pub(crate) fn capture_priority_mana(&mut self, player: PlayerId) {
         if self
             .card_capture
@@ -3513,7 +3499,6 @@ impl Game {
         sacrifice: Option<PermanentId>,
         help: Help,
     ) -> PaymentModel<'_> {
-        let _scan = self.board_scan();
         let mut model = self.pure_payment_model(player);
         let profile = self.with_layer_board(|board| board.arithmetic);
         model.coupled = CoupledPayment::new(self, player, profile, help, &model.sources);
@@ -3648,7 +3633,6 @@ impl Game {
     /// Every permanent `player` controls as a mana source, before any
     /// reservation: a function of the game alone.
     fn payment_sources(&self, player: PlayerId) -> Vec<ManaSource> {
-        let _scan = self.board_scan();
         let reuse_exhaust = self.exhaust_reuse_available(player);
         let triggers = self.mana_triggers();
         let board = self.layer_board();
@@ -5012,7 +4996,7 @@ impl Game {
         x: u8,
     ) -> bool {
         // A waived equip cost is {0}.
-        if self.equip_cost_waivable(player, ability) {
+        if self.activation_has_free_alternative(player, self.activation_object(source), ability) {
             return true;
         }
         // Price the payment after announcement has closed exhaust reuse.
@@ -5475,6 +5459,20 @@ impl Game {
             ability.mana_cost.clone(),
             &raw.activated_abilities[ability_index],
         ));
+        if self.ability_coverage.is_some() {
+            let key = self.permanent_object(permanent).and_then(|source| {
+                self.coverage_activation(
+                    source,
+                    ability_index,
+                    &raw.activated_abilities[ability_index],
+                )
+            });
+            if let Some(key) = key {
+                self.coverage_sink()
+                    .mana_activations
+                    .insert((permanent, ability_index), key);
+            }
+        }
         self.record_activation_start(player, ability);
         self.state
             .record_activation(permanent, ability_index, ability);
@@ -5725,6 +5723,7 @@ impl Game {
         let Decision::ManaUpfront {
             player,
             permanent,
+            ability_index,
             activation,
             resume,
             ..
@@ -5754,6 +5753,12 @@ impl Game {
             self.emit_ability_activated(player, object);
         }
         let source = self.state.permanents[permanent].as_ref();
+        if let Some(sink) = &mut self.ability_coverage {
+            let key = sink.mana_activations.remove(&(permanent, ability_index));
+            if let (Some(source), Some(key)) = (source, key) {
+                sink.mana_output.insert(source.object, key);
+            }
+        }
         let output = PendingManaOutput {
             player,
             source: source.map(|source| source.object),
@@ -5857,12 +5862,33 @@ impl Game {
         commit_start: Option<usize>,
     ) -> Option<Box<Decision>> {
         let permanent = tap.permanent;
+        let activation = tap.activated_index;
         let produced = tap
             .output
             .unwrap_or_else(|| fixed_output(&self.characteristics(permanent)));
         let source = self
             .permanent_object(permanent)
             .expect("an automatic mana source is on the battlefield");
+        if self.ability_coverage.is_some() {
+            let view = self.layer_view(permanent);
+            if let Some(index) = activation {
+                let key = view
+                    .activated_abilities
+                    .get(index)
+                    .and_then(|ability| self.coverage_activation(source, index, ability));
+                if let Some(key) = key {
+                    self.coverage_sink().mana(key);
+                }
+            } else if let Some(face) = self.coverage_face(source) {
+                let printed = default_content_pack().definition(face).unwrap();
+                let sink = self.coverage_sink();
+                for (index, ability) in printed.mana_abilities.iter().enumerate() {
+                    if view.mana_abilities.contains(ability) {
+                        sink.mana(AbilityKey(face, AbilityKind::Mana, index));
+                    }
+                }
+            }
+        }
         self.tap_permanent(permanent, true);
         self.emit_ability_activated(player, source);
         let origin = self.mana_origin(source);
@@ -5924,11 +5950,17 @@ impl Game {
             let mut triggers = Vec::new();
             for controller in [PlayerId(0), PlayerId(1)] {
                 for source in self.iter_battlefield_permanents(controller) {
-                    for ability in &board.view(source).triggered_mana_abilities {
+                    for (index, ability) in board
+                        .view(source)
+                        .triggered_mana_abilities
+                        .iter()
+                        .enumerate()
+                    {
                         triggers.push(ManaTrigger {
                             source: self.live_permanent(source).object,
                             controller,
                             ability: ability.clone(),
+                            printed_index: Some(index),
                         });
                     }
                 }
@@ -5951,6 +5983,7 @@ impl Game {
             triggers.push(ManaTrigger {
                 source: trigger.source_object(),
                 controller: trigger.controller,
+                printed_index: None,
                 ability: TriggeredManaAbility {
                     who: crate::state::ability::Actor::You,
                     predicate: (**predicate).clone(),
@@ -6024,6 +6057,7 @@ impl Game {
             })
             .map(|trigger| PendingManaBonus {
                 source: trigger.source,
+                printed_index: trigger.printed_index,
                 output: trigger.ability.output,
             })
             .collect()
@@ -6046,7 +6080,19 @@ impl Game {
         let mut pending = bonuses.into_iter();
         while let Some(bonus) = pending.next() {
             let mut choices = bonus.output.alternatives(produced);
+            let coverage = self.ability_coverage.as_ref().and_then(|_| {
+                let face = self.coverage_face(bonus.source)?;
+                let index = bonus.printed_index?;
+                let row = default_content_pack().definition(face)?;
+                row.triggered_mana_abilities
+                    .get(index)
+                    .filter(|ability| ability.output == bonus.output)?;
+                Some(AbilityKey(face, AbilityKind::TriggeredMana, index))
+            });
             if choices.len() > 1 {
+                if let Some(sink) = &mut self.ability_coverage {
+                    sink.mana_bonus = coverage;
+                }
                 return Some(Box::new(Decision::ManaChoice {
                     player,
                     choices,
@@ -6061,6 +6107,9 @@ impl Game {
                 }));
             }
             if let Some(mana) = choices.pop() {
+                if let (Some(sink), Some(key)) = (&mut self.ability_coverage, coverage) {
+                    sink.mana(key);
+                }
                 let origin = self.mana_origin(bonus.source);
                 self.state.mana_pool_mut(player).add(&mana, Some(origin));
             }
@@ -6204,7 +6253,7 @@ impl Game {
                 .iter()
                 .position(|s| s.permanent == permanent)?;
             let source = &model.sources[index];
-            let output = match step {
+            let (output, activated_index) = match step {
                 PaymentStep::Activate(_, ability) => {
                     let (Some(PaymentStep::Spend), Some(PaymentStep::Output(mode))) =
                         (steps.next(), steps.next())
@@ -6215,11 +6264,18 @@ impl Game {
                         .abilities
                         .iter()
                         .find(|a| a.kind == ManaActivationKind::Activated(ability))?;
-                    Some(activation.outputs[mode].clone())
+                    (Some(activation.outputs[mode].clone()), Some(ability))
                 }
-                _ => None,
+                _ => (None, None),
             };
-            taps.push((index, AutomaticTap { permanent, output }));
+            taps.push((
+                index,
+                AutomaticTap {
+                    permanent,
+                    output,
+                    activated_index,
+                },
+            ));
         }
 
         // A search witness may tap a basic or restricted source before finding
@@ -6342,7 +6398,6 @@ impl Game {
     /// land for mana gives none of them up.
     fn source_reluctance(&self, model: &PaymentModel) -> Vec<autotapper::Reluctance> {
         use autotapper::Reluctance;
-        let _scan = self.board_scan();
         self.with_layer_board(|board| {
             model
                 .sources
@@ -6447,9 +6502,8 @@ impl Game {
             cards => (1 << cards) - 1,
         };
         probe.tapping = vec![None; probe.followups.len()];
-        // One validated board for every view; a permanent with no activated
+        // One board for every view; a permanent with no activated
         // ability (a basic land's mana ability is not one) costs nothing more.
-        let _scan = self.board_scan();
         let board = self.layer_board();
         if self.nonmana_priority_locked(player) {
             return probe;
@@ -6763,6 +6817,7 @@ struct ManaTrigger {
     source: ObjectId,
     controller: PlayerId,
     ability: TriggeredManaAbility,
+    printed_index: Option<usize>,
 }
 
 /// Each distinct total the triggered mana abilities `bonuses` can add after a
@@ -6874,6 +6929,7 @@ fn same_spend_effects(a: &Mana, b: &Mana) -> bool {
 struct AutomaticTap {
     permanent: PermanentId,
     output: Option<Mana>,
+    activated_index: Option<usize>,
 }
 
 fn automatic_bonus_choice() -> AgentError {
@@ -6885,6 +6941,7 @@ impl AutomaticTap {
         Self {
             permanent,
             output: None,
+            activated_index: None,
         }
     }
 }
