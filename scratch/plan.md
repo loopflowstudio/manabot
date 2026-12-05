@@ -224,17 +224,13 @@ Findings for later passes:
 `AttackSize::TotalPowerAtLeast(u32)`; `AttackersDeclared` stamped with `total_power` and `earlier_max_power` instead of a `TurnState.attack_batch_powers` log (questions.md); `PlayerTurnHistory.max_attack_batch_power` with v11 turn column 30, six protocol schemas, text observation, `public_api.json`; Desert Were-Worm. `hob::desert_were_worm_triggers_on_first_12_power_attack_only` covers an armed worm after a 5-power combat, the 13-power trigger (untap + combat without a main phase) and no rearm for a new Were-Worm object; it fails with the earlier-max check removed. hob (74), observability (102) and the four protocol schema tests passed.
 Verify: `verify_plan.py --base 297a6092a0 run` was stopped during the engine conformance build (run ended); rerun it, plus `tests/model/test_pinned_pilot.py` for 5a's retired token. Slice 5a's Python tests are still unverified.
 
-### Slice 6 — Entry parity, controlled-name discard, threshold graveyard count & multi-target APNAP player selector (5 cards)
+### Slice 6 — done (`e4ee2714b`)
 
-- **Scope:**
-  - Engine/state: `Parity` / `EntryChoice::Parity` / `EntryChoiceKind::OddOrEven` / `SourceRelation::ChosenParity`, `CardPredicate.same_name_as_controlled: Option<Box<CardPredicate>>` (evaluated in `payment.rs` against live battlefield characteristics), `EffectValue::GraveyardsAtLeast { who, min }` (with `layers.rs` graveyard invalidation), multi-target APNAP `PlayerSelector::TargetClause` in `resolution.rs`, `record_vocabulary.rs`, `ability_description.rs`, `observability.rs`.
-  - Cards (5): **Gollum, Riddle Master**, **Key to the Side-Door**, **Master's Councillors**, **The Master of Lake-town**, **Gleaming Splendor**.
-- **Obsolete symbols deleted:** None (pure addition).
-- **Surfaces changed:** Native state/flow, `Observation` JSON (`PermanentData.chosen`), v11 fact rows (`record_vocabulary.rs`), LLM text, learning tokens, `observability.rs`.
-- **Interactions verified:** Gollum chooses Odd/Even on entry (0 is even, X spells include X on stack), remembers used modes per incarnation across turns, drops the 4th trigger cleanly when modes are exhausted without removing Gollum, and resets on flicker; Key to the Side-Door grants unblockable and gates its draw-2 activation on a legendary hand card sharing an effective name with a controlled legendary permanent; Master's Councillors and The Master of Lake-town both read 0/1/2 threshold graveyards accurately (and Master of Lake-town mills on combat, noncombat, and life-payment loss); Gleaming Splendor makes Treasure on opponent's 2nd draw and draws two target players in APNAP order (respecting single-target hexproof).
-- **Checks:**
-  - `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test hob --test catalog --test observability`
-  - `CARGO_BUILD_JOBS=2 cargo test -p managym-engine --test rules_tests parity`
+`EntryChoiceKind::Parity` / `EntryChoice::Parity(Parity)` + `SourceRelation::ChosenParity` (stack mana value with X; zero even), `chosen_parity` fact kind 22 (archive drops it for earlier writers), `SourceRelation::NamesakeOfLegendaryYouControl` (bound in `with_predicate_source` from the asking source's controller's layered board), `EffectValue::GraveyardsAtLeast { cards }` (read in the shared evaluator; layers watch graveyards), `PlayerSelector::TargetClause` selecting every legal player target in APNAP order; Gollum, Key to the Side-Door, Master's Councillors, The Master of Lake-town, Gleaming Splendor (+ Scryfall fixture rows). hob (78), observability (102), catalog (23), state predicate and engine value/layout lib tests passed.
+Findings for later passes:
+- Plan said `CardPredicate.same_name_as_controlled` and `EffectValue::GraveyardsAtLeast { who, min }`; built a `SourceRelation` and a whole-game count instead (questions.md).
+- Untested edges: life *payment* triggering The Master of Lake-town (test support has no public life-payment helper), Gleaming Splendor with one target gaining hexproof, and a flickered Gollum's fresh parity and mode set. Slice 7 or review should add the payment case with a real life-paying card (Desolation Prowler).
+- `PlayerSelector::TargetClause(_)` still describes as "target player" in ability text.
 
 ### Slice 7 — Composing 26-card HOB 3 tail + final refresh & handoff checks
 

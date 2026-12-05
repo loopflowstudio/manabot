@@ -89,3 +89,22 @@
 - Total power sums each attacker's layered power at declaration; a negative
   total reads 0. Thresholds and the history are `u32`.
 - The text observation says "attacked with up to N total power at once".
+
+## Slice 6 (parity, namesake discard, threshold graveyards, two-player targets)
+
+- "Same name as a legendary permanent you control" is
+  `SourceRelation::NamesakeOfLegendaryYouControl`, not a new
+  `CardPredicate.same_name_as_controlled` field: it relates the candidate to
+  the asking source's controller, like the other source relations, and
+  `PredicateSource.legendary_name_you_control` supplies the board read the
+  way `exiled_name` supplies linked exile. Card-only matching has no source
+  board, so a reader without an asking permanent answers false.
+- `EffectValue::GraveyardsAtLeast { cards }` has no `who`: "each graveyard"
+  always means every player's. It reads the game directly in
+  `read_bound_value`, so every environment answers it.
+- The entry choice kind is `EntryChoiceKind::Parity` (not `OddOrEven`) to
+  match `EntryChoice::Parity`, like the other kind/answer pairs. Offers are
+  "Choose odd" then "Choose even".
+- `TargetClause(n)` now yields every legal player slot of the clause in
+  APNAP order instead of the first one. Every earlier caller used a
+  one-player clause, so their behavior is unchanged.
