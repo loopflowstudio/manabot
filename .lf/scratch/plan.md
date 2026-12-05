@@ -63,22 +63,9 @@ Both suites pass in debug:
 
 ## Passes
 
-### Pass 1: Add directed Diaochan and engine source-targeting regression tests
+### Pass 1: built in `40c4fd7779`
 
-1. In `managym/cards/tests/cards/ptk.rs`, add a directed test (`diaochan_allows_opponent_or_sole_source_to_choose_diaochan`):
-   - **Opponent chooses Diaochan:** Controller activates Diaochan with an opposing Gray Ogre and another friendly Gray Ogre on board; controller chooses the opposing Gray Ogre, opponent chooses `Target::Permanent(diaochan)`; after `settle`, both the opposing Gray Ogre and Diaochan are destroyed (`permanents[diaochan].is_none()`), while the controller's other Gray Ogre survives.
-   - **Sole creature on board:** With only Diaochan on the battlefield, `offers_ability(&mut s, diaochan, 0)` is `true`; controller chooses `Target::Permanent(diaochan)`, opponent chooses `Target::Permanent(diaochan)`, and after `settle` Diaochan is destroyed.
-   - This is the first test where two clauses of one ability choose the same object (CR 115.3: each instance of "target" is chosen independently). If availability or the second offer fails here, that is an engine defect inside this Task's rule: fix it in `managym/src/flow/targeting.rs`, drop the "test-only" boundary above, and validate digests. Never weaken the assertion or add a second creature to make it pass.
-2. In `managym/src/flow/target_authority_tests.rs`, add engine-level regression tests under a shared `activated_ability_source_targeting_*` prefix. Reuse the file's existing pieces: grant the ability with `Modification::GrantActivated` as `chandra_with_granted_ability` does (on a creature source), and read retarget offers with `game.retarget_offer(&Retargeted::Stack(..), &[], true)`. Add no second fixture family:
-   - `activated_ability_source_targeting_honors_another_flag_for_availability_offers_and_resolution`: Grant a targeted activated ability (once with `another: false`, once with `another: true`) to a battlefield creature. When alone, `another: false` is offered, targets itself, and resolves against itself; `another: true` is omitted from priority. Once a second creature enters, `another: true` is offered, excludes its source from `Action::ChooseTarget` offers, rejects choosing its source, and resolves against the second creature.
-   - `activated_ability_source_targeting_honors_another_flag_on_retarget`: Put a targeted activated ability on the stack (once with `another: false`, once with `another: true`) targeting another creature while the source is still on the battlefield, then run `Decision::Retarget` (`retarget.rs`). Confirm `another: false` offers retargeting onto the source permanent while `another: true` excludes the source permanent.
-   - `activated_ability_source_targeting_honors_another_flag_in_graveyard`: Exercise `ActivationZone::Graveyard` targeting a creature card in the controller's graveyard (`another: false` admits the source card itself at announcement time; `another: true` excludes the source card and requires a second creature card in the graveyard). The `another: true` graveyard case is already pinned by `theoretical_necromancer_exiles_itself_and_recovers_another_card` in `managym/cards/tests/cards/fra.rs`, so the new assertions centre on the `another: false` polarity, which no catalog card prints, with one `another: true` contrast on the same fixture.
-3. Validate in debug:
-   - `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`
-   - `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test n_r -E 'test(diaochan)' --test-threads 2`
-   - `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test tla -E 'test(disciple|protectors_sacrifice|north_pole_patrol)' --test-threads 2`
-   - `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter -p managym-engine --lib -E 'test(target_authority_tests)' --test-threads 2`
-   - `uv run --no-sync python scripts/verify_plan.py run` (if dev env is synced; otherwise run the Rust targets above directly plus `cargo clippy`).
+Diaochan self-target test (`ptk.rs`) and three `activated_ability_source_targeting_*` engine tests passed in debug; no engine defect (CR 115.3 double self-target works). Inverting `requirement.another` in `target_clause_filter` fails all three engine tests. `target_authority_tests` (51) and the TLA `another` card tests (4; filter needs `-p managym-cards --test tla`) pass. `verify_plan.py` needs a synced dev venv (not here); local clippy 1.98 fails on untouched `managym-state`/engine lib lints, so lint is deferred to CI.
 
 ## Deferred findings
 
