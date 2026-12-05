@@ -1,148 +1,231 @@
-<h1>MTG-228 concept review: which object an earthbend return finds, and when it fires</h1>
+<h1>MTG-625 concept review: what a triggered-ability occurrence is, and how it says so</h1>
 
-<p><strong>Area:</strong> managym's delayed "when it dies or is exiled" watcher: object identity
-(<code>state/src/zone.rs</code>), the leave-the-battlefield hook (<code>flow/zones.rs</code>) and earthbend's
-resolution (<code>flow/resolution.rs</code>), as every game runner, search fork and Academy session plays it on one
-engine build. <strong>Stage:</strong> built review of two passes; the branch changes tests and one comment.</p>
+<p><strong>Area:</strong> managym's triggered-ability occurrence, from firing (<code>flow/triggers.rs</code>) through the
+waiting list, the stack (<code>state/src/stack_object.rs</code>), copies and the resolving frame
+(<code>flow/resolution.rs</code>), plus the three surfaces that read it: learning tokens, the shared text
+description and the per-turn tallies. One engine build serves training, search forks and Academy, and a frozen
+champion checkpoint reads the tokens. <strong>Stage:</strong> plan review. No production code exists yet; the
+branch holds only <code>plan.md</code> and <code>questions.md</code>.</p>
 
-<p><strong>Verdict: advance.</strong> The domain and code concepts line up on every row this Task touches, and all
-four review targets hold. The one mismatch the plan review claimed was this review's own error: it read CR 700.4 as
-"a creature dies". Pass 2 tested that reading with real cards, watched it break the rules, and left the engine
-alone.</p>
+<p><strong>Verdict: the plan's direction is right, and four of its shapes needed changing before code.</strong>
+All four are applied to <code>.lf/scratch/plan.md</code>. None needs a person: each is an internal Rust type or a
+serialization detail that makes the checkpoint-facing change smaller than the plan proposed.</p>
 
 <h2>Domain concepts against code concepts</h2>
 
 <table>
-  <thead><tr><th>Rules concept</th><th>Code concept</th><th>Match</th></tr></thead>
+  <thead><tr><th>Rules concept</th><th>Code today</th><th>Plan as written</th><th>Match after this review</th></tr></thead>
   <tbody>
     <tr>
-      <td>An object that changes zones is a new object (CR 400.7)</td>
-      <td><code>ObjectId</code> = slot + generation; every move mints generation + 1</td>
+      <td>A triggered ability is an event, an optional intervening "if" and a program (CR 603.1, 603.4)</td>
+      <td><code>Ability::Triggered { condition, intervening_if, effects }</code>; modal choice hidden inside
+        <code>effects</code> as <code>Effect::TriggerModes</code></td>
+      <td><code>program: TriggerProgram { Effects | Modes }</code></td>
+      <td>Yes. Keep the serialized key <code>effects</code> (finding 1)</td>
+    </tr>
+    <tr>
+      <td>Modes are chosen as the ability is put on the stack, never during resolution (CR 603.3c, 700.2b)</td>
+      <td>An <code>unreachable!</code> arm in the resolver</td>
+      <td>Type-excluded: the resolver takes <code>Vec&lt;Effect&gt;</code></td>
       <td>Yes</td>
     </tr>
     <tr>
-      <td>A zone-change trigger finds the object it became, and nothing later (CR 400.7e, 603.6)</td>
-      <td><code>ZoneManager::successor</code>: exactly generation + 1, only while that appearance is still in a
-        zone; <code>departure_arrivals</code> narrows to graveyard or exile</td>
-      <td>Yes, now pinned by three active tests</td>
+      <td>An occurrence is an instance of exactly one ability: printed on its source, acquired from another card
+        (CR 607.5), delayed (CR 603.7) or reflexive (CR 603.12)</td>
+      <td>Five loose fields: <code>ability_index</code>, <code>inline_effects</code>, <code>intervening_if</code>,
+        <code>program: bool</code>, <code>acquired</code></td>
+      <td>Seven loose fields: adds <code>inherited_from</code> and
+        <code>event: Option&lt;Box&lt;TriggerEvent&gt;&gt;</code>, where <code>None</code> means both "printed, read
+        the face" and "reflexive, nothing to read"</td>
+      <td>One carried rule, <code>inline: Option&lt;Box&lt;InlineTrigger&gt;&gt;</code>, whose event is never
+        absent (biggest mismatch)</td>
     </tr>
     <tr>
-      <td>The watcher belongs to one battlefield stint and follows that permanent through characteristic changes
-        (CR 603.7c)</td>
-      <td><code>DelayedTriggerEvent::Leaves { watched }</code>, removed on any departure, with no type check</td>
-      <td>Yes, now pinned by three active tests</td>
+      <td>"This ability" for once-each-turn and Nth-resolution text: one ability of one object, in the set it
+        was printed in or acquired with (CR 607.1, 607.5)</td>
+      <td><code>OnceEachTurnKey = (ObjectId, CardDefId, usize)</code>, printed only</td>
+      <td>A new <code>TriggerResolutionKey</code> for one of the two maps that share the old key</td>
+      <td>Reuse the existing <code>AbilitySet</code> for both maps (finding 2)</td>
     </tr>
     <tr>
-      <td>"Dies": put into a graveyard from the battlefield (CR 700.4), whatever its types</td>
-      <td><code>to_zone == Graveyard</code></td>
-      <td>Yes (the plan review said no, wrongly)</td>
+      <td>A trigger that copies "that spell" uses the spell as it last existed on the stack (CR 608.2h)</td>
+      <td><code>SpellLki.copiable</code>, kept alive by two scans</td>
+      <td>Owned by waiting trigger, stacked trigger and frame</td>
+      <td>Owned by waiting and stacked trigger only; the frame reads its stack object (finding 3)</td>
     </tr>
     <tr>
-      <td>"It" in "return it"</td>
-      <td>The land stands in as the trigger's source and the effect moves <code>ObjectSelector::This</code></td>
-      <td>Works; an overloaded name (note 3)</td>
-    </tr>
-    <tr>
-      <td>Returns "under your control" (CR 701.66a)</td>
-      <td><code>under: Some(PlayerSelector::Owner)</code></td>
-      <td>Differs only for a land its controller does not own (finding 2)</td>
+      <td>Source and controller of an inherited trigger are the object that has it (Koh), not the donor</td>
+      <td>Holds, but the donor leaks from <code>source_lki.inherited_from</code> onto Koh's printed triggers</td>
+      <td>Per-trigger <code>inherited_from</code></td>
+      <td>Yes</td>
     </tr>
   </tbody>
 </table>
 
-<p>The whole mechanism is still these two excerpts, unchanged by the branch:</p>
+<h2>Biggest mismatch: the occurrence's rule is a bag of fields, and the plan adds to the bag</h2>
 
-<lf-file path="managym/state/src/zone.rs" lines="353-356"></lf-file>
-<lf-file path="managym/src/flow/resolution.rs" lines="4796-4806"></lf-file>
+<p>Every reader has to rebuild "which kind of trigger is this" from field combinations. The plan's own reader
+audit spells them out: <code>inline_program.is_none()</code> for printed,
+<code>inherited_from == Some(donor) &amp;&amp; !program</code> for inherited, <code>program == true</code> for a
+continuous-effect program, <code>event == None &amp;&amp; inline_program.is_some()</code> for reflexive. The
+fields that exist today:</p>
 
-<h2>Biggest mismatch: the review's, not the engine's</h2>
+<lf-file path="managym/src/flow/trigger.rs" lines="88-102"></lf-file>
 
-<p>The plan review proposed gating the graveyard branch on <code>lki.was_creature()</code>, borrowing the spelling
-<code>zones.rs</code> uses for "whenever a <em>creature</em> dies" abilities. Those abilities name a creature in their
-own text. Earthbend's trigger names "it", one specific permanent, and CR 603.7c keeps that reference when the
-permanent stops being a creature. Two questions that look alike and are not.</p>
+<p>A carried rule is one thing in the rules: an event, an optional condition and a program. That is the same
+triple as <code>Ability::Triggered</code>, with the event widened to cover abilities that have no printed
+condition.</p>
 
 <lf-component name="before-after">
-  <div slot="before">
-    <p>Proposed by the plan review, tried in Pass 2 and reverted. With it, a Forest earthbent by Badgermole Cub,
-    turned into a plain land by Imprisoned in the Moon and destroyed by Meteor Sword stays in the graveyard: the
-    new test fails at its stack assertion.</p>
-    <pre><code>if (to_zone == ZoneType::Graveyard
-        &amp;&amp; lki.is_some_and(|lki| lki.was_creature()))
-    || (or_exiled &amp;&amp; to_zone == ZoneType::Exile)</code></pre>
-  </div>
-  <div slot="after">
-    <p>What the engine does and keeps doing: the zone alone decides.</p>
-    <lf-file path="managym/src/flow/zones.rs" lines="1693-1700"></lf-file>
-  </div>
+<slot name="before">
+<p><strong>Plan as written</strong> (on <code>PendingTrigger</code> and <code>TriggeredAbilityOnStack</code>)</p>
+<pre>pub inline_program: Option&lt;TriggerProgram&gt;,
+pub intervening_if: Option&lt;Box&lt;Condition&gt;&gt;,
+/// None: printed (read the face), or reflexive (unknown)
+pub event: Option&lt;Box&lt;TriggerEvent&gt;&gt;,
+
+enum TriggerEvent { Condition(TriggerCondition), Delayed }
+enum TriggerRuleEvent&lt;'a&gt; { Condition(&amp;'a _), Delayed, Unknown }</pre>
+<p>Three fields that must agree. <code>event: Some</code> with <code>inline_program: None</code> is
+representable and means nothing. "Unknown" names a state the engine never has: every producer is known.</p>
+</slot>
+<slot name="after">
+<p><strong>Applied to the plan</strong></p>
+<pre>/// None: the rule is slot `ability_index` on the source's face.
+pub inline: Option&lt;Box&lt;InlineTrigger&gt;&gt;,
+
+pub struct InlineTrigger {
+    pub event: TriggerEvent,
+    pub body: TriggerRuleBody,   // intervening_if + program
+}
+enum TriggerEvent {
+    Condition(TriggerCondition), // acquired, cast, replicate
+    Delayed,                     // CR 603.7
+    Reflexive,                   // CR 603.12
+}</pre>
+<p>One field, smaller inline than today (8 bytes replaces 32), and the three description wordings are the three
+variants. <code>with_grant</code> clones the grant's ability into it in one move.</p>
+</slot>
 </lf-component>
 
-<p>The test that holds the line, using only catalog cards and real casts:</p>
+<p>"Reflexive" replaces "Unknown". The brief asks for neutral wording "when trigger timing is unknown"; the
+wording stays neutral (<code>"&lt;Name&gt; — &lt;program&gt;"</code>), but the three producers that reach it
+(<code>Effect::WhenYouDo</code>, the counter-removal "when … removed this way" trigger and the
+<code>ExileIfWouldDie</code> follow-up) are all CR 603.12 reflexive triggers, and Forge
+(<code>ImmediateTrigger</code>) and XMage (<code>ReflexiveTriggeredAbility</code>) both name the kind. Those two
+class names are recalled, not re-read from a checkout in this pass.</p>
 
-<lf-diff path="managym/tests/rules/cr_603_triggers.rs" lines="20-49"></lf-diff>
-
-<h2>Review targets</h2>
-
-<table>
-  <thead><tr><th>Target</th><th>State</th><th>Evidence</th></tr></thead>
-  <tbody>
-    <tr>
-      <td>Every new test's name prefix matches its rule file</td>
-      <td>Met</td>
-      <td>Three <code>cr_400_7e_earthbend_*</code> in <code>cr_400_identity.rs</code>, three
-        <code>cr_603_7c_earthbend_*</code> in <code>cr_603_triggers.rs</code></td>
-    </tr>
-    <tr>
-      <td>The Unsummon branch never claims to kill a non-creature land</td>
-      <td>Met</td>
-      <td>It asserts the watcher list is empty in hand, replays the Forest with <code>Action::PlayLand</code>, then
-        moves it with <code>move_object</code> and asserts an empty stack</td>
-    </tr>
-    <tr>
-      <td>Watcher survives loss of the creature type; exile still returns; a second zone change still breaks the
-        link</td>
-      <td>Met</td>
-      <td>Meteor Sword test; Banisher Priest test; Scavenging Ooze and same-graveyard tests</td>
-    </tr>
-    <tr>
-      <td><code>managym/tests/rules/</code> has zero <code>#[ignore]</code> attributes</td>
-      <td>Met</td>
-      <td><code>grep '#\[ignore'</code> finds only the format string in <code>ledger_guard.rs</code></td>
-    </tr>
-  </tbody>
-</table>
-
-<p>At the original review, the plan's nextest filter ran five tests, all passing. After compression split
-the hand and ability-loss cases, the full debug rules suite ran all six regressions and passed after sync.</p>
+<p>Two fields stay beside <code>inline</code> on purpose. <code>acquired: Option&lt;GrantKey&gt;</code> is read by
+linked-exile pairing well away from this change. <code>program: bool</code> cannot be derived from
+<code>inherited_from</code>: <code>Operation::CatalogTrigger</code> grants are catalog-joined
+(<code>program: false</code>) with no donor definition.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. A creature-only dies check (withdrawn)" recommendation="Drop">
-  <p><strong>This work, closed.</strong> The earlier finding was wrong about CR 700.4. The same condition serves
-  <code>DelayedEvent::Dies</code> ("when that creature dies this turn"), which is right for the same reason: "that
-  creature" names a permanent, not a type requirement.</p>
+<lf-component name="decision" id="f1" title="1. The plan re-tokenizes every triggered ability in the catalog; it only needs to touch the modal ones" recommendation="Fix here">
+<p><em>This work.</em> The token writer emits a field token for every struct field and a variant token for every
+enum variant, and it cannot flatten (maps are unsupported):</p>
+<lf-file path="managym/src/cards/tokens.rs" lines="619-633"></lf-file>
+<p>Renaming the field to <code>program</code> and wrapping the list in <code>TriggerProgram::Effects</code>
+therefore changes the token stream of every card with a triggered ability: <code>effects [ … ]</code> becomes
+<code>program TriggerProgram::Effects [ … ] /TriggerProgram::Effects</code>. That is three names the champion has
+never seen, on most of the catalog. The plan's rename table covers only <code>Effect::TriggerModes</code>, and its
+questions file expects the pinned pilot to move because of Badgermole Cub alone.</p>
+<p>The repository rule is that serialized keys keep their spelling. Applied to the plan: the Rust field is
+<code>program</code>, serialized as <code>effects</code>; <code>TriggerProgram::Effects</code> serializes as the
+bare list; <code>TriggerProgram::Modes</code> serializes as a newtype variant and takes the planned rename from
+<code>Effect::TriggerModes</code>. A projected <code>TriggerRuleBody</code> with no intervening condition and an
+<code>Effects</code> program serializes as the bare list it is today. Non-modal triggers then keep byte-identical
+tokens, so the pilot (no modal trigger, no intervening-if in Badgermole Cub's earthbend return) should pass
+<strong>without a re-record</strong>. That turns the pilot from a fixture to refresh into evidence that the
+refactor preserved behaviour.</p>
+<p>What still changes for a checkpoint: about 27 modal cards lose the one-element list around their modes, and a
+projected trigger with an intervening condition stops pretending to be <code>Effect::If</code>. If the pilot does
+move, the plan now asks for the exact token diff as the reason. The call on whether such a re-record is acceptable
+stays with ship-review (question 1).</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. The return uses the owner, the rules say &quot;your control&quot; (CR 701.66a)" recommendation="File Task">
-  <p><strong>Separate outcome.</strong> Changing <code>under</code> moves serialized <code>DelayedTrigger</code> bytes
-  in every Badgermole Cub game, an Engine Budget and conformance re-recording nobody has approved. It differs from
-  the rules only when a player earthbends a land they control and do not own. Cost: one field, one re-recording.
-  The branch neither adds to nor edits that field.</p>
+<lf-component name="decision" id="f2" title="2. A new key type for one of two maps that share a key, when the type already exists" recommendation="Fix here">
+<p><em>This work.</em> <code>ability_triggers_this_turn</code> (once-each-turn uses) and
+<code>ability_resolutions_this_turn</code> share <code>OnceEachTurnKey</code>. The plan gives the second a new
+<code>TriggerResolutionKey { Printed(ObjectId, CardDefId, usize) | Acquired(ObjectId, GrantClock) }</code> and
+leaves the first on the printed-only tuple. The printed-or-acquired split is already a type, used for linked
+exile:</p>
+<lf-file path="managym/state/src/ability.rs" lines="5441-5464"></lf-file>
+<p>One ability is its set plus its slot. Applied to the plan: a single
+<code>AbilityKey { source: ObjectId, set: AbilitySet, index: usize }</code> keys both maps, and
+<code>OnceEachTurnKey</code> goes.</p>
+<p>Three reachable consequences of the plan's version, all fixed by the shared key:</p>
+<ul>
+  <li><strong>Koh with Earth Kingdom General.</strong> <code>Effect::MayOnceEachTurn</code> reads
+    <code>(source, frame.ability_face?, frame.ability?)</code>. For an inherited trigger <code>ability</code> is
+    <code>None</code> today, so the option is silently never offered. The plan fills the frame with the donor's
+    definition and slot, which keys the use as <em>printed</em> on Koh: the exact collision its own questions file
+    rejects for resolution counts (Koh switching away and back through a new Layer-6 effect).
+    <lf-file path="managym/src/flow/resolution.rs" lines="3446-3447"></lf-file></li>
+  <li><strong>Reflexive triggers inherit the parent's grant.</strong> <code>WhenYouDo</code> copies
+    <code>frame.acquired</code> onto the trigger it creates (needed for linked exile). A key built from
+    <code>acquired.is_some()</code> would count a reflexive trigger's resolution against inherited slot 0.
+    <lf-file path="managym/src/flow/resolution.rs" lines="3430-3444"></lf-file></li>
+  <li><strong>Delayed triggers borrow slot 0.</strong> A delayed or reflexive trigger carries
+    <code>ability_index: 0</code>, so its stack row reports the resolution count of its source's first printed
+    ability. The key is now <code>None</code> unless the occurrence is a printed slot or an inline rule with
+    <code>TriggerEvent::Condition</code>.</li>
+</ul>
+<p><code>EffectFrame.ability_face</code> keeps its one meaning, the face of the source; the plan had it double as
+the donor definition. <code>used_trigger_grants</code> is the acquired half of once-each-turn firing and could
+fold into the same map. It is left alone: the diff does not touch that mechanism and it has its own observation
+count.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Two ways to say &quot;the watched object&quot; in a delayed trigger" recommendation="Drop">
-  <p><strong>Note.</strong> Earthbend makes the land the trigger's source so <code>This</code> walks departure to
-  arrival; <code>CreateDelayedTrigger</code> keeps its object in <code>remembered</code>, whose selector reads live
-  objects only. No implemented card needs "when that creature dies, return it", and unifying them moves trigger
-  bytes.</p>
+<lf-component name="decision" id="f3" title="3. Departed spell data gets a third owner the brief did not ask for" recommendation="Fix here">
+<p><em>This work.</em> The brief says "let pending and stacked triggers own the departed spell's copy data". The
+plan also puts <code>departed_spell</code> on <code>EffectFrame</code>, then needs a fallback to the stacked
+trigger for a spell that leaves <em>during</em> the resolution, so one fact has two homes while the frame runs.
+The stacked ability stays in <code>stack_objects</code> until the frame completes:</p>
+<lf-file path="managym/src/flow/decision.rs" lines="2094-2097"></lf-file>
+<p>Applied to the plan: the frame owns nothing. Copy readers and <code>Decision::OrderSpellCopies</code> reach the
+data through <code>FrameCompletion::Ability(id)</code>. The zone-change write point then has exactly two lists to
+visit.</p>
+<p>One rule added with it: <code>departed_spell</code> travels with <code>context</code>. A reflexive trigger
+takes its parent's <code>context</code>; if that spell is already gone, nothing will write the data later, so the
+producer copies it. No card reaches this today (no reflexive trigger copies the triggering spell), so it is a
+carry rule in the plan and not a test.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Shared earthbend fixture" recommendation="Resolved">
-  <p><code>earthbend_forest</code> lives in <code>support/play.rs</code>, shared by the CR 400 and CR 603 tests.</p>
+<lf-component name="decision" id="f4" title="4. Three shapes for one rule body" recommendation="Fix here">
+<p><em>This work.</em> The plan has <code>Ability::Triggered { condition, intervening_if, program }</code>, a
+borrowed <code>TriggerRule&lt;'a&gt; { event, effects, intervening_if }</code> and an owned
+<code>TriggerRuleBody { intervening_if, program }</code>. The brief asked whether one shape can serve projected
+programs and catalog observations. It can, as long as it is one type and not a look-alike:
+<code>InlineTrigger.body</code>, <code>DelayedEffects</code>, the projection and Scene all hold
+<code>TriggerRuleBody</code>, and <code>TriggerRule&lt;'a&gt;</code> borrows
+<code>program: &amp;TriggerProgram</code> so <code>modes()</code> is a match on the variant instead of a slice
+pattern. <code>Ability::Triggered</code> keeps its own fields: nesting the body would need serde flatten, which
+the token writer rejects.</p>
 </lf-component>
 
-<h2>Not checked</h2>
+<h2>Notes (no change asked)</h2>
 
-<p>No comparison against Phase, Forge or XMage: the branch adds and reshapes no shared mechanism. Engine Budget and
-the broader semantic fuzz run in CI; the plan records the local <code>verify_plan.py</code> run and the fourteen
-frozen replay digests as passing with no baseline regenerated.</p>
+<ol>
+  <li><strong>The event reaches text but not always tokens.</strong> An inherited trigger joins the donor's
+    catalog row, which includes its condition. A continuous-effect program
+    (<code>program: true</code>) projects its body only, so its event shows in the description and nowhere in
+    learning tokens. With <code>InlineTrigger</code> holding the condition, projecting it is a few lines, but it
+    adds tokens to existing checkpoints. <em>Separate outcome</em>, small, needs a pilot decision.</li>
+  <li><strong>Delayed wording is still generic.</strong> <code>TriggerEvent::Delayed</code> could carry the
+    <code>DelayedTriggerEvent</code> and read "at the beginning of the next end step". Outside the brief.</li>
+  <li><strong>Canonical digests move regardless.</strong> <code>inline_effects</code> and
+    <code>intervening_if</code> become one nested <code>inline</code> value on waiting and stacked triggers. The
+    plan already expected a move from the rename; this is the same recording.</li>
+</ol>
+
+<h2>Open questions</h2>
+
+<ol>
+  <li><strong>If the pinned v11 pilot moves after finding 1, is a re-record covered by the brief?</strong> The
+    brief says "account for hashed token names, and run the pinned v11 pilot". The plan treats a re-record with a
+    stated reason as covered. After finding 1 the expected answer is "it does not move"; a move would mean a
+    modal or intervening-if trigger was projected in the recorded game, and the token diff will show which.
+    Irreversible only in the sense that recorded probabilities are evidence; flagged for ship-review.</li>
+</ol>

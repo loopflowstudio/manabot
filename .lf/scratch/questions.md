@@ -24,3 +24,14 @@ Headless kickoff choices (reversible, recorded for ship-review):
 
 6. **Departed spell copy data carried on `PendingTrigger`, `TriggeredAbilityOnStack`, and `EffectFrame`.**
    - Attaching `Option<Arc<CopiableSpell>>` in `zones.rs` when a spell leaves the stack preserves CR 608.2h final targets/choices (unlike capturing at cast time before retargeting) and lets `Decision::OrderSpellCopies` read `suspended.frame.departed_spell` without adding a field to `Decision::OrderSpellCopies`.
+
+## Plan concept review (supersedes parts of 1–6 above)
+
+- **Choice 2/3 narrowed:** the serialized key stays `effects` and `TriggerProgram::Effects` serializes as the bare list, so only modal triggers and intervening-if projections change tokens. Passed over: a derived `program` / `TriggerProgram::Effects` shape, which adds three untrained names to every triggered ability in the catalog.
+- **Choice 4 replaced:** `AbilityKey { source, set: AbilitySet, index }` keys both per-turn maps. Passed over: `TriggerResolutionKey` for resolutions only, which left `MayOnceEachTurn` on a printed key for inherited triggers and duplicated `AbilitySet`.
+- **Choice 5 renamed:** the neutral-wording case is `TriggerEvent::Reflexive` (CR 603.12), not an absent event. The brief's phrase is "when trigger timing is unknown"; every current producer of that case is reflexive. Assumption: no producer exists whose timing is genuinely unknown.
+- **Choice 6 narrowed:** departed spell data lives on waiting and stacked triggers only, as the brief words it; the frame reads its stack object.
+- **Carriers:** `inline: Option<Box<InlineTrigger>>` replaces `inline_effects`, `intervening_if` and the proposed `event`. Canonical digests of waiting/stacked inline triggers move (already expected from the rename).
+
+**Open, for ship-review:** if the pinned v11 pilot still moves, is a re-record covered by the brief's "account for hashed token names, and run the pinned v11 pilot"? Assumed yes when the reason quotes a modal or intervening-if token diff; any other diff is a bug to fix, not record.
+
