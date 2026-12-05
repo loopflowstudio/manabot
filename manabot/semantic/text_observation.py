@@ -544,6 +544,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "CantBlock": "can't block",
         "DoesntUntap": "doesn't untap during its controller's untap step",
         "Saddled": "saddled",
+        "Prepared": "prepared",
         "CantActivateAbilities": "its activated abilities can't be activated",
         "MustBeBlocked": "must be blocked if able",
         "MustBeBlockedByAllAble": "all creatures able to block it do so",

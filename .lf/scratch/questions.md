@@ -230,3 +230,11 @@ Reuse the completed M4 Max search runs after comparing the base and
 candidate engine and semantic trees with their measured revisions.
 Repeat the steps pair and FIN fixtures one at a time (expected peak below
 64 MiB), and sample separate processes for CPU attribution.
+
+## MTG-711 sync onto `7779223640`
+
+Keep the FIN plan, tour and review pages in the shared scratch slots. The
+incoming task reviews remain in main history. Both sides pin the same
+Academy opening choices, so replay the incoming fixtures on the combined
+engine and keep the choices unchanged. Preserve main's frozen conformance
+receipts and replace the three FIN-only receipts with one combined set.

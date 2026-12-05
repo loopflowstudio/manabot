@@ -4,7 +4,7 @@ Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
   traces must match the per-case `trace_sha256` in
-  `evidence-fin-1-core.json`.
+  `evidence-fin-1-core-prepared-phase-in.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing and
   [ability coverage fuzzing](../managym/README.md#ability-coverage-fuzzing)).
@@ -30,12 +30,20 @@ recorded them, with no active verifier script):
 - `public-commitment-parity-w17-v1/` and `public-commitment-parity-w17-v2/` —
   historical Academy public-commitment parity receipts.
 
-The active `fin-1-core` receipts bind the first Final Fantasy cohort and the
-turn-history fields it reads, on top of the `valakut-other-mountains` catalog.
-All 14 semantic cases retain their command counts (2,810 total) and outcomes. The authored
-Academy match retains its 174 Commands and winner, and live, headless and
-persisted replay agree across 1,050 viewer comparisons. Definition IDs move
-with the name-ordered catalog.
+The active `fin-1-core-prepared-phase-in` receipts bind the first Final Fantasy
+cohort and its turn-history fields alongside the creature-type replacement,
+deathtouch, and prepared-spell phase-in fixes. Definition IDs move with the
+name-ordered catalog. All 14 semantic cases retain their 2,810 commands and
+outcomes. The authored Academy match retains its 174 Commands, offers,
+presentation events and winner. Live, headless and persisted replay agree
+across 1,050 viewer comparisons.
+
+The `artifact-creature-types` receipts bind the catalog after The Mechanist,
+Aerial Artisan and Sanguine Statuette gained creature-subtype replacement
+(CR 205.1b). The 14 semantic cases retain their 2,810 commands and outcomes.
+The authored Academy match retains its 174 Commands, offers, presentation
+events and winner, and live, headless and persisted replay agree across
+1,050 viewer comparisons.
 
 The `valakut-other-mountains` receipts bind the catalog after Valakut,
 the Molten Pinnacle counts five Mountains other than the entering one

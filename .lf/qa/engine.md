@@ -43,8 +43,14 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   mana ability's color choice is correct: SBAs wait for priority. Academy's
   game end is a "Game Over" dialog with "Rematch".
   Battlefield permanents are `agent_permanents`, with their own ids (the ones
-  activation offers focus) and an integer `registry_key`; join them to a name
-  through `agent_cards` rows that have the same `registry_key`.
+  activation offers focus) and an integer `registry_key`; `Card` rows carry no
+  name. For names and effect-set state (`creature types set to …`, P/T, type
+  flags), read `capture_text_decision(env).text` from
+  `manabot.semantic.text_observation`: its `P<n> (Name)` lines and `A<n> — …`
+  offers are what an LLM policy sees, so pick actions by matching those lines.
+  `skip_trivial` resolves a lone target itself, so the next offer list may
+  already be priority. `GameStateEdit.create_token(key, player)` places
+  catalog tokens (`token.clue`, `token.thopter_1_1_c_flying`).
 - Policy vocabulary/admission changes (`record_vocabulary.rs`, token kinds,
   `manabot/policy/admission.py`): the consumer is training's catalog policy.
   Check that fresh program keys equal `catalog_tokens()` ∪ `runtime_tokens()`
@@ -193,6 +199,15 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   base wheel unzipped to `.runs/base-site` with `PYTHONPATH` as the control:
   in MTG-486, 100 games took about 2 s per engine, with 625 self-exiles on base
   and 0 after the fix.
+- Deathtouch SBAs (CR 704.5h): use Fynn, the Fangbearer and Bite Down to
+  put 1 damage on a Gray Ogre protected by The Walls of Ba Sing Se. After
+  Disenchant destroys the Walls, the Ogre must still have 1 damage and
+  remain on the battlefield. To isolate fresh deathtouch on a second hit,
+  use a creature whose toughness exceeds both hits combined, as in
+  `cr_704_5h_deathtouch_record_expires_at_the_sba_check`. When pairing
+  runs, hash both seats' `toJSON()` separately from `state_digest()` so a
+  change in internal damage history can be distinguished from a changed
+  decision.
 - Intervening-if triggers that read their triggering object (`Except::Triggering`):
   force the trigger's source, the other permanents and Goblin Firebomb (flash
   artifact, `{7}, {T}, sacrifice: destroy target permanent`) onto the battlefield
@@ -720,3 +735,15 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   seeded random games of those cards (Hill Giant vs Wall of Tears/Llanowar
   Elves, Tetsuko vs Elves) plus the authored setups, hashing `obs.toJSON()`
   against the merge-base extension, reach blockers in ~10% of decisions.
+- Prepared designations and phasing (`Modification::Prepared`, `phase_in`,
+  `remove_prepared_copy`): both seats play 24 basics (6/5/4/5/4), 4 Teferi's
+  Protection and 4 each of Goblin Glasswright, Spellbook Seeker, Studious
+  First-Year, Emergency Phytomedic, Pyre Rhymer, Hallway Heckler and Campus
+  Composer, casting 70% of the time, alternating manual/auto payment. At each
+  decision, for both viewers, a prepared, phased-in permanent has exactly one
+  exile card with a `prepared` cast permission whose `source_permanent_id` is
+  its `id`; a phased-out or unprepared one has none. Also call `ActorCritic.prepare`,
+  `SceneSpace().decision_rows` and `capture_text_decision(env)` on each
+  decision: the text agent's closed tables (`effect_phrase`, delayed-event
+  codes) reject a new record name or code. On a debug wheel, 300 games (about
+  550 prepared phase-ins) took about six minutes with text capture.

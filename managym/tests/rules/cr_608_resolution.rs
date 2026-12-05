@@ -422,34 +422,6 @@ fn audit_earthbend_return_does_not_follow_a_second_zone_change() {
     assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
 }
 
-/// CR 704.5h: surviving a deathtouch SBA check does not keep a destruction
-/// obligation alive until cleanup. The keyword removal is a synthetic fixture.
-#[test]
-#[ignore = "audit proposal: clear deathtouch history after an SBA check"]
-fn audit_deathtouch_does_not_reapply_after_surviving_an_sba_check() {
-    let mut s = Scenario::new(
-        deck_of("Mountain", "Gray Ogre"),
-        deck(&[("Mountain", 40)]),
-        608_705,
-    );
-    s.advance_to_active_step(0, StepKind::Main);
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let permanent = s.game_mut().state.permanents[ogre].as_mut().unwrap();
-    let object = permanent.object;
-    permanent.damage = 1;
-    permanent.deathtouch_damage = true;
-    let indestructible = Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible]));
-    until_end_of_turn(&mut s, ogre, indestructible.clone());
-    s.pass_priority();
-    assert_eq!(zone_of(&s, object), Some(ZoneType::Battlefield));
-    s.game_mut()
-        .state
-        .effects
-        .retain(|effect| effect.modification != indestructible);
-    s.pass_priority();
-    assert_eq!(zone_of(&s, object), Some(ZoneType::Battlefield));
-}
-
 /// CR 608.2b: target legality is checked as resolution starts, not again
 /// after each instruction changes the target's characteristics.
 #[test]

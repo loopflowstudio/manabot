@@ -77,6 +77,64 @@ def test_every_native_continuation_stage_is_admitted() -> None:
     assert native <= _STAGES, sorted(native - _STAGES)
 
 
+def test_prepared_designation_reaches_text() -> None:
+    """The prepared record carries no description, so the text agent
+    renders it by name; an unknown name would fail every later decision."""
+    deck = {"Plains": 6, "Island": 5, "Swamp": 4, "Mountain": 5, "Forest": 4}
+    deck["Goblin Glasswright"] = 16
+    players = [managym.PlayerConfig(name, deck) for name in ("a", "b")]
+    env = managym.Env(seed=100)
+    obs, _ = env.reset(managym.GameSetup(players, mana_payment=("auto", "auto")))
+    rng = random.Random(100)
+    for _ in range(400):
+        viewer = env.observation_for_player(env.current_agent_index())
+        if any(
+            effect.modification == "Prepared"
+            for permanent in viewer.agent_permanents
+            for effect in permanent.effects
+        ):
+            break
+        actions = obs.action_space.actions
+        casts = [
+            i
+            for i, action in enumerate(actions)
+            if action.action_type == managym.ActionEnum.PRIORITY_CAST_SPELL
+        ]
+        obs, *_ = env.step(rng.choice(casts) if casts else rng.randrange(len(actions)))
+    else:
+        pytest.fail("no permanent became prepared")
+    text = capture_text_decision(env).text
+    assert re.search(
+        r"Effect \d+: prepared;.*affects P\d+ \(Goblin Glasswright\)", text
+    )
+
+
+def test_waiting_mana_trigger_reaches_text() -> None:
+    """Molten Tide's "whenever you tap a Mountain for mana" waits as delayed
+    event 9; capture admission must accept it and the text names it."""
+    deck = {"Mountain": 24, "Pyre Rhymer": 16}
+    players = [managym.PlayerConfig(name, deck) for name in ("a", "b")]
+    env = managym.Env(seed=100)
+    obs, _ = env.reset(managym.GameSetup(players, mana_payment=("auto", "auto")))
+    rng = random.Random(100)
+    for _ in range(400):
+        frames = json.loads(obs.continuation_json())
+        if any(frame["kind"] == 10 and frame["decision"] == 9 for frame in frames):
+            break
+        actions = obs.action_space.actions
+        casts = [
+            i
+            for i, action in enumerate(actions)
+            if action.action_type == managym.ActionEnum.PRIORITY_CAST_SPELL
+        ]
+        obs, *_ = env.step(rng.choice(casts) if casts else rng.randrange(len(actions)))
+    else:
+        pytest.fail("Molten Tide's trigger never waited")
+    text = capture_text_decision(env).text
+    assert "waits for its controller to tap a matching permanent for mana" in text
+    assert "Whenever you tap a Mountain land for mana, Add {R}." in text
+
+
 def test_crew_finish_is_visible_next_to_further_taps() -> None:
     env = priority_root((), ("Cultivator's Caravan", "Hill Giant", "Gray Ogre"))
     _choose(env, "Activate ability of")
@@ -1694,8 +1752,7 @@ def test_turn_and_lifetime_history_reaches_text_and_native_rows() -> None:
     assert (
         "This turn: put 2 cards into their graveyard from their library; "
         "scried; surveilled; searched their library; took 3 noncombat damage; "
-        "took 2 combat damage."
-        in decision.text
+        "took 2 combat damage." in decision.text
     )
     observation = _viewer_observation(decision)
     arrays = observation_arrays(ObservationSpace(), observation)
