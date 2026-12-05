@@ -629,3 +629,11 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   villain_deck=DECK)` in the `model_copy` update, and run
   `etude train recipes/<file>.py --experiment <name> --config '{"updates": 6}'`
   with `ETUDE_HOME=$PWD/etude-home` and `OMP_NUM_THREADS=2` (about 1 min on CPU).
+
+- Step progression changes (which steps hold priority): play random seeded
+  games with `skip_trivial` both on and off and, at every decision, read
+  `int(obs.turn.step)` (`StepEnum` values are unhashable) and whether any
+  `obs.agent_permanents`/`opponent_permanents` row is `attacking`. For CR 508.8,
+  60 seeds of `Mountain/Savannah Lions/Lightning Bolt` against
+  `Plains/Savannah Lions/Razor Rings` take seconds in release and cover both
+  empty and real combats.

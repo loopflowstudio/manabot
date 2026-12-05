@@ -6350,39 +6350,31 @@ fn the_lion_turtle_waits_for_three_lessons_to_fight() {
     assert_eq!(*pool(&s), Mana::parse("B"));
     untap(&mut s, turtle);
 
-    s.advance_until(
-        |s| s.action_space().kind == ActionSpaceKind::DeclareAttacker,
-        "attackers".into(),
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert_eq!(
+        s.action_space().kind,
+        ActionSpaceKind::Priority,
+        "can't attack"
     );
-    assert!(!offered_in_combat(&s, turtle), "can't attack");
     s.advance_to_active_step(1, StepKind::DeclareAttackers);
     s.declare_attack();
-    s.advance_until(
-        |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
-        "blockers".into(),
+    s.advance_to_active_step(1, StepKind::DeclareBlockers);
+    assert_eq!(
+        s.action_space().kind,
+        ActionSpaceKind::Priority,
+        "can't block"
     );
-    assert!(!offered_in_combat(&s, turtle), "can't block");
 
     for _ in 0..3 {
         let lesson = library_card(&s, 0, "Waterbending Lesson");
         move_card(&mut s, lesson, ZoneType::Graveyard);
     }
     s.advance_to_active_step(1, StepKind::Main);
-    s.advance_until(
-        |s| s.action_space().kind == ActionSpaceKind::DeclareAttacker,
-        "attackers".into(),
-    );
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
     s.declare_attack();
-    s.advance_until(
-        |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
-        "blockers".into(),
-    );
+    s.advance_to_active_step(1, StepKind::DeclareBlockers);
     assert!(offered_in_combat(&s, turtle), "blocks with three Lessons");
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    s.advance_until(
-        |s| s.action_space().kind == ActionSpaceKind::DeclareAttacker,
-        "attackers".into(),
-    );
     choose(
         &mut s,
         |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == turtle),

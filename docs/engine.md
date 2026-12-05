@@ -189,6 +189,48 @@ show mana value 0 with no cost clause. Drogskol Armaments shows mana value 2 on
 the stack and no mana cost on its definition. Exude Toxin shows `{X}{B}{B}` on
 the stack because the bound definition is Scavenger Regent.
 
+#### Empty combat steps
+
+When no creature was declared as an attacker or put onto the battlefield
+attacking, both players still get priority in `COMBAT_DECLARE_ATTACKERS`
+(CR 508.2). Passing on an empty stack takes them directly to `COMBAT_END`.
+The blockers and damage steps have no triggers or priority windows (CR 508.8).
+Holding a castable Opt makes the remaining windows visible.
+
+```python
+import managym
+
+game = managym.Env(seed=42)
+obs, _ = game.reset([
+    managym.PlayerConfig("Alice", {"Island": 20, "Opt": 20}),
+    managym.PlayerConfig("Bob", {"Mountain": 40}),
+])
+for _ in range(2):  # keep both opening hands
+    obs, _, _, _, _ = game.step(0)
+
+def choose(obs, action_type):
+    index = next(
+        i for i, action in enumerate(obs.action_space.actions)
+        if action.action_type == action_type
+    )
+    return game.step(index)[0]
+
+obs = choose(obs, managym.ActionEnum.PRIORITY_PLAY_LAND)
+step = managym.StepEnum
+for expected in (
+    step.PRECOMBAT_MAIN_STEP, step.COMBAT_BEGIN,
+    step.COMBAT_DECLARE_ATTACKERS, step.COMBAT_END,
+):
+    assert obs.turn.step == expected
+    obs = choose(obs, managym.ActionEnum.PRIORITY_PASS_PRIORITY)
+assert obs.turn.step == step.POSTCOMBAT_MAIN_STEP
+```
+
+If a creature attacked or entered attacking (CR 508.4), blockers and damage
+still run even if every attacker leaves combat before blockers. Each additional
+combat evaluates the rule independently. End-of-combat triggers and expirations
+run in either case.
+
 ### Executing an action
 
 Whatever chose the action, the engine checks it again before anything changes.

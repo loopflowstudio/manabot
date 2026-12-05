@@ -241,8 +241,8 @@ ENGINE_STEP_TO_STOP_STEP = {
     "COMBAT_FIRST_STRIKE_DAMAGE": "combat_damage",
 }
 STOP_SIDES = ("my", "opponent")
-# Combat steps whose stops only hold while at least one creature is attacking,
-# matching Arena and CR 508.8 without altering engine step progression.
+# These stops only hold while a creature is attacking. The engine separately
+# skips declare blockers and combat damage when nobody attacked (CR 508.8).
 ACTIVE_COMBAT_STOP_STEPS = frozenset({"declare_attackers", "declare_blockers"})
 # Arena-style defaults: act in your own main phases, pause in active combat
 # steps when you have a non-mana play, hold instants at the opponent's end
