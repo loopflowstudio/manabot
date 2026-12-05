@@ -429,3 +429,19 @@ MTG-726 versions are in main commit `bb1a42a139`. Eruth retains its draw
 replacement behavior and uses the shared `PlayDuration`. Record the combined
 catalog under `hob-2-play-permissions` using the incoming hash contract,
 preserve main's receipts, and remove the superseded HOB-only receipts.
+
+## MTG-696 evaluator recovery
+
+The Mini reboot cleared the launch checkout in /tmp. Resume the original deal
+schedule from the clean launch commit in ~/src/manabot-mtg696-eval on mini-heart,
+using one Metal worker and the existing Etude records in R2. The retained Mini
+track directory and R2 still contain the pre-reboot results.
+
+The first resumed worker peaked at 10.4 GiB while a second experiment used
+10.4 GiB on the 16 GiB Mini. Etude saved the pass on SIGTERM. Limit reusable
+MLX buffers in this experiment's Metal worker to 128 MiB for the remaining
+deals. The allocator setting lives in the evaluation venv, outside the tracked source.
+
+Use Etude’s latest completed record per deal for the reported score. Preserve
+the original and later scores together for the 216 two-epoch endpoint deals
+repeated before abandoned local records were recovered (Etude Task a3689f).
