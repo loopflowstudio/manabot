@@ -20,6 +20,11 @@ from typing import Any
 
 from manabot.backends import resolve
 from manabot.env.observation import ObservationSpace
+from manabot.eval.admission import (
+    EvaluationError,
+    source_digest,
+    validate_registration_source,
+)
 from manabot.eval.match import play_cell
 from manabot.eval.models import EvaluationKey, MatchRow
 from manabot.eval.rating import bootstrap_population, fit_population
@@ -28,20 +33,14 @@ from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.infra.provenance import (
     REPO_ROOT,
     runtime_fingerprints,
-    source_bundle_sha256,
 )
 from manabot.policy.game_input import PolicySpace
 from manabot.policy.protocol import Backend
 from manabot.sim.guidance import build_registered_player
-from manabot.sim.heuristic import heuristic_source_paths
 from manabot.sim.matchup import SELECTED_SUITE, selected_match
 from manabot.sim.registration import PlayerRegistration
 from manabot.sim.search.runtime import DEFAULT_MAX_PLAYOUT_STEPS
 from managym.bots import DEFAULT_ROLLOUTS_PER_WORLD, DEFAULT_SEARCH_SIMS
-
-
-class EvaluationError(RuntimeError):
-    """The closed arena contract or artifact failed validation."""
 
 
 def load_json(path: Path) -> dict[str, Any]:
@@ -61,10 +60,6 @@ def manifest_digest(manifest: dict[str, Any]) -> str:
     unsigned = dict(manifest)
     unsigned.pop("manifest_sha256", None)
     return canonical_sha256(unsigned)
-
-
-def source_digest(paths: tuple[str, ...] | list[str]) -> str:
-    return source_bundle_sha256([REPO_ROOT / path for path in paths])
 
 
 def evaluation_runtime_fingerprints(
@@ -91,32 +86,6 @@ def evaluation_runtime_fingerprints(
         "torch_threads_per_player": torch.get_num_threads(),
         "inference_device": "cpu",
     }
-
-
-def registration_source_paths(registration: PlayerRegistration) -> list[str]:
-    kind = registration.player_spec["kind"]
-    if kind == "demo_search":
-        return ["managym/bots.py", "manabot/sim/players.py"]
-    if kind in {"scripted_greedy", "random"}:
-        return ["manabot/sim/anchors.py"]
-    if kind == "heuristic":
-        return [str(path.relative_to(REPO_ROOT)) for path in heuristic_source_paths()]
-    if kind == "determinized_puct":
-        return [
-            "manabot/sim/search/flat_mc.py",
-            "manabot/sim/search/puct.py",
-            "manabot/sim/search/branch.py",
-            "managym/src/python/bindings.rs",
-        ]
-    return ["manabot/sim/search/flat_mc.py"]
-
-
-def validate_registration_source(registration: PlayerRegistration) -> None:
-    if registration.runner_kind != "code":
-        return
-    actual = source_digest(registration_source_paths(registration))
-    if registration.source_sha256 != actual:
-        raise EvaluationError(f"source drift for {registration.player_id}: {actual}")
 
 
 def validate_registered_player(
