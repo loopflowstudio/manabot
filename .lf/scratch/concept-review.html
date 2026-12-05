@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-764 concept review: the built change</title>
+<title>MTG-240 concept review: the plan</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,154 +848,99 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-764 concept review: the built change</h1>
+<h1>MTG-240 concept review: the plan</h1>
 
-<p>Area: what a stacked spell's <code>from_prepared</code> flag means, from the engine's <code>SpellOnStack</code> through Observation, v11, Scene, Experience, Academy and LLM text, for one engine whose stack row is published API on the <code>0.3.x</code> line. Reviewed at <code>7f71d7d3aa</code> against the plan review at <code>0994ea683b</code>.</p>
+<p>Area: how one permanent's static abilities, the abilities other effects grant it, and its keyword counters are ordered in layer 6, in <code>managym/src/flow/layers.rs</code>, for one engine whose every observation path reads the same <code>Characteristics</code>. Reviewed at <code data-no-check>c972d9209d</code>, before any code exists.</p>
 
-<p><strong>Result: advance. The code does what the plan review asked, on every surface, and adds no concept.</strong> One overwrite is gone from <code>prepare_copy</code>; the flag now means "is a prepare spell" everywhere it is read, and the cast facts (<code>spent</code>, <code>leave_stack</code>, the <code>SpellCast</code> event) still stay off copies. <code>plan.md</code> has no open review targets and gains none.</p>
+<p><strong>Result: the plan's model is right and now buildable. Three things changed in <code>plan.md</code>: the second sort key is named for the fact it holds, an unlisted behaviour change became a named defect with a real-card test, and an unreachable fix was cut down to its one token.</strong> No public API, wire format or policy input moves.</p>
 
 <h2>Domain vs code concepts</h2>
 
 <table>
-<tr><th>Rules concept</th><th>Code concept</th><th>At <code>HEAD</code></th></tr>
-<tr><td><strong>Prepare spell</strong>: the inset spell of a preparation card on the stack. A copy of one is one (CR 723.3d).</td><td><code>SpellOnStack.from_prepared</code></td><td><strong>Matches.</strong> <code>prepare_copy</code> carries it like <code>profile</code> and <code>kicked</code>, for live, last-known and chained copies.</td></tr>
-<tr><td><strong>Prepared spell</strong> (Codie): a spell you <em>cast</em> from a prepared creature's copy.</td><td><code>TriggerCondition::Prepared</code>, reading the flag only inside <code>GameEvent::SpellCast</code> (<code>triggers.rs:2592</code>)</td><td>Matches. Copies emit no cast event, so Codie does not re-trigger; <code>fra::codie_copies_prepared_spells…</code> holds the stack at <code>[true, true]</code> with one trigger.</td></tr>
-<tr><td>The cast route</td><td><code>CastChoices.from_prepared</code>, also Scene's announce node (<code>scene/choices.rs:167</code>)</td><td>Matches. An announce node is a cast in progress, so the cast fact and the identity agree there.</td></tr>
-<tr><td>A copy was never cast (CR 707.10)</td><td><code>spent</code> cleared, <code>leave_stack</code> reset, no turn cast</td><td>Matches. The SOS witness asserts <code>[(true, 1), (true, 0)]</code> and one cast this turn; Twinned Vision's Fork copy has <code>flashback == false</code>.</td></tr>
-<tr><td>What a viewer is told</td><td>Field docs on six surfaces, LLM text, Academy badge</td><td>Matches. All say "prepare spell"; "prepared spell" survives only on the trigger and its description.</td></tr>
+<tr><th>Rules concept</th><th>Code concept</th><th>State</th></tr>
+<tr><td><strong>Timestamp of a static ability's effect</strong> (CR 613.7a): the later of the object's timestamp and the timestamp of the effect that created the ability.</td><td><code>StaticEntry.timestamp</code>, clamped at the <code>GrantStatic</code> site</td><td><strong>Matches</strong> for granted statics. <strong>Mismatch for copies</strong>: line 1729 lets the copy record's timestamp replace the permanent's, so a re-attach never renews it.</td></tr>
+<tr><td><strong>Relative order kept across a renewal</strong> (CR 613.7a, second sentence): when the object gets a new timestamp, all its statics move together and keep their order.</td><td>Nothing. Ties fall to <code>NodeKey</code>, whose first element is a permanent slot.</td><td><strong>Missing.</strong> The order depends on which storage slot the grantor landed in.</td></tr>
+<tr><td><strong>Timestamp of a counter</strong> (CR 613.7c): when it was put on.</td><td><code>Permanent.keyword_counter_timestamps</code>, with a fallback for counters the permanent entered with</td><td><strong>Mismatch in the fallback</strong>: it reads the renewable <code>timestamp</code> where it means the entry <code>id</code>. No catalog card reaches it.</td></tr>
+<tr><td><strong>When an object acquired an ability</strong> (CR 607.5)</td><td><code>GrantKey.timestamp</code> on granted triggers</td><td><strong>Matches</strong>, and is the same fact the missing tie-break needs.</td></tr>
 </table>
 
-<h2>Biggest mismatch, now closed</h2>
+<h2>Biggest mismatch and recommendation</h2>
+
+<p>The rule has two halves and the code keeps one. The kickoff plan added the second half as a field called <code>relative_timestamp</code>. That name describes its use in a sort; the value is when the object got the ability, which the same function already computes two hundred lines earlier under the word <code>acquired</code>.</p>
+
+<div class="lf-codeblock" data-path="managym/src/flow/layers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/layers.rs:1318-1331</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1318"><td class="lf-ln lf-ln-single">1318</td><td>    fn timestamp_key&lt;&#39;a&gt;(</td></tr>
+<tr class="lf-code-row" data-line="1319"><td class="lf-ln lf-ln-single">1319</td><td>        &amp;&#39;a self,</td></tr>
+<tr class="lf-code-row" data-line="1320"><td class="lf-ln lf-ln-single">1320</td><td>        seeds: &amp;&#39;a [Option&lt;Arc&lt;SourceSeed&gt;&gt;],</td></tr>
+<tr class="lf-code-row" data-line="1321"><td class="lf-ln lf-ln-single">1321</td><td>    ) -&gt; (bool, PublicId, &amp;&#39;a [usize]) {</td></tr>
+<tr class="lf-code-row" data-line="1322"><td class="lf-ln lf-ln-single">1322</td><td>        match self {</td></tr>
+<tr class="lf-code-row" data-line="1323"><td class="lf-ln lf-ln-single">1323</td><td>            Self::Seed {</td></tr>
+<tr class="lf-code-row" data-line="1324"><td class="lf-ln lf-ln-single">1324</td><td>                slot, node_index, ..</td></tr>
+<tr class="lf-code-row" data-line="1325"><td class="lf-ln lf-ln-single">1325</td><td>            } =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="1326"><td class="lf-ln lf-ln-single">1326</td><td>                let s = seed_node(seeds, *slot, *node_index);</td></tr>
+<tr class="lf-code-row" data-line="1327"><td class="lf-ln lf-ln-single">1327</td><td>                (!s.plan.cda, s.timestamp, s.key.as_slice())</td></tr>
+<tr class="lf-code-row" data-line="1328"><td class="lf-ln lf-ln-single">1328</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="1329"><td class="lf-ln lf-ln-single">1329</td><td>            Self::Dynamic(d) =&gt; (!self.cda(seeds), d.timestamp, d.key.as_slice()),</td></tr>
+<tr class="lf-code-row" data-line="1330"><td class="lf-ln lf-ln-single">1330</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="1331"><td class="lf-ln lf-ln-single">1331</td><td>    }</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/src/flow/layers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/layers.rs:3421</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="3421"><td class="lf-ln lf-ln-single">3421</td><td>        let acquired = Some(GrantKey::new(grantor, ctx.timestamp, static_slot));</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/src/flow/layers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/layers.rs:3773-3779</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="3773"><td class="lf-ln lf-ln-single">3773</td><td>                    let key = ctx.key.extended(id.0, ordinal);</td></tr>
+<tr class="lf-code-row" data-line="3774"><td class="lf-ln lf-ln-single">3774</td><td>                    let entry = StaticEntry {</td></tr>
+<tr class="lf-code-row" data-line="3775"><td class="lf-ln lf-ln-single">3775</td><td>                        origin,</td></tr>
+<tr class="lf-code-row" data-line="3776"><td class="lf-ln lf-ln-single">3776</td><td>                        key,</td></tr>
+<tr class="lf-code-row" data-line="3777"><td class="lf-ln lf-ln-single">3777</td><td>                        timestamp: ctx.timestamp.max(self.input.permanent(id).timestamp),</td></tr>
+<tr class="lf-code-row" data-line="3778"><td class="lf-ln lf-ln-single">3778</td><td>                        ability: (**ability).clone(),</td></tr>
+<tr class="lf-code-row" data-line="3779"><td class="lf-ln lf-ln-single">3779</td><td>                    };</td></tr>
+</tbody></table></div></div>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><strong>Base:</strong> the copy path erased a rules identity as if it were a cast fact, and every surface documented the erasure.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/retarget.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/retarget.rs</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -420,9 +420,9 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="420" data-line="420"><td class="lf-ln lf-ln-old">420</td><td class="lf-ln lf-ln-new">420</td><td class="lf-sign"> </td><td>                        .expect(&quot;copiable spell has a face&quot;)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="421" data-line="421"><td class="lf-ln lf-ln-old">421</td><td class="lf-ln lf-ln-new">421</td><td class="lf-sign"> </td><td>                        .apply_copy_exceptions(exceptions);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="422" data-line="422"><td class="lf-ln lf-ln-old">422</td><td class="lf-ln lf-ln-new">422</td><td class="lf-sign"> </td><td>                }</td></tr>
-<tr class="lf-add lf-code-row" data-line="423"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">423</td><td class="lf-sign">+</td><td>                // The copy is still a prepare spell (CR 723.3d), but it was</td></tr>
-<tr class="lf-add lf-code-row" data-line="424"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">424</td><td class="lf-sign">+</td><td>                // never cast (CR 707.10) or subject to flashback&#39;s exit (CR 702.34a).</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="423" data-line="425"><td class="lf-ln lf-ln-old">423</td><td class="lf-ln lf-ln-new">425</td><td class="lf-sign"> </td><td>                spell.spent = spell.spent.without_mana();</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="424"><td class="lf-ln lf-ln-old">424</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                // A stack copy was never cast using the original&#39;s permission.</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="425"><td class="lf-ln lf-ln-old">425</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                spell.from_prepared = false;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="426" data-line="426"><td class="lf-ln lf-ln-old">426</td><td class="lf-ln lf-ln-new">426</td><td class="lf-sign"> </td><td>                spell.leave_stack = crate::state::permission::LeaveStack::Normal;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="427" data-line="427"><td class="lf-ln lf-ln-old">427</td><td class="lf-ln lf-ln-new">427</td><td class="lf-sign"> </td><td>                spell.controller = controller;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="428" data-line="428"><td class="lf-ln lf-ln-old">428</td><td class="lf-ln lf-ln-new">428</td><td class="lf-sign"> </td><td>            }</td></tr>
-</tbody></table></div></div>
+<p><strong>Kickoff plan</strong></p>
+<pre>(!cda, timestamp, relative_timestamp, key)</pre>
+<p>A second timestamp with no stated meaning. A reader has to work out from five assignment sites that it is "the timestamp before clamping".</p>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><strong><code>HEAD</code>:</strong> the three resets left in <code>prepare_copy</code> are exactly the facts of a cast. The identity rides along.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/retarget.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/retarget.rs:416-428</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="416"><td class="lf-ln lf-ln-single">416</td><td>        match &amp;mut stacked {</td></tr>
-<tr class="lf-code-row" data-line="417"><td class="lf-ln lf-ln-single">417</td><td>            StackObject::Spell(spell) =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="418"><td class="lf-ln lf-ln-single">418</td><td>                if !exceptions.is_empty() {</td></tr>
-<tr class="lf-code-row" data-line="419"><td class="lf-ln lf-ln-single">419</td><td>                    face.as_mut()</td></tr>
-<tr class="lf-code-row" data-line="420"><td class="lf-ln lf-ln-single">420</td><td>                        .expect(&quot;copiable spell has a face&quot;)</td></tr>
-<tr class="lf-code-row" data-line="421"><td class="lf-ln lf-ln-single">421</td><td>                        .apply_copy_exceptions(exceptions);</td></tr>
-<tr class="lf-code-row" data-line="422"><td class="lf-ln lf-ln-single">422</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="423"><td class="lf-ln lf-ln-single">423</td><td>                // The copy is still a prepare spell (CR 723.3d), but it was</td></tr>
-<tr class="lf-code-row" data-line="424"><td class="lf-ln lf-ln-single">424</td><td>                // never cast (CR 707.10) or subject to flashback&#39;s exit (CR 702.34a).</td></tr>
-<tr class="lf-code-row" data-line="425"><td class="lf-ln lf-ln-single">425</td><td>                spell.spent = spell.spent.without_mana();</td></tr>
-<tr class="lf-code-row" data-line="426"><td class="lf-ln lf-ln-single">426</td><td>                spell.leave_stack = crate::state::permission::LeaveStack::Normal;</td></tr>
-<tr class="lf-code-row" data-line="427"><td class="lf-ln lf-ln-single">427</td><td>                spell.controller = controller;</td></tr>
-<tr class="lf-code-row" data-line="428"><td class="lf-ln lf-ln-single">428</td><td>            }</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/state/src/stack_object.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/stack_object.rs:13-15</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="13"><td class="lf-ln lf-ln-single">13</td><td>    /// A prepare spell, including copies of a prepare spell (CR 723.3d).</td></tr>
-<tr class="lf-code-row" data-line="14"><td class="lf-ln lf-ln-single">14</td><td>    #[serde(skip_serializing_if = &quot;std::ops::Not::not&quot;)]</td></tr>
-<tr class="lf-code-row" data-line="15"><td class="lf-ln lf-ln-single">15</td><td>    pub from_prepared: bool,</td></tr>
-</tbody></table></div></div>
+<p><strong>Plan now (proposed, not built)</strong></p>
+<pre>(!cda, timestamp, acquired, key)</pre>
+<p><code>timestamp</code> is CR 613.7a's first sentence, <code>acquired</code> its second. Printed: the entry id or copy timestamp. Granted: the granting effect's timestamp. Records and counters: their own timestamp. <code>key</code> only orders one source's statics in definition order.</p>
 
   </div>
 </div>
 
 
-<h2>Shared mechanism check</h2>
+<p>The rule text, since the plan's quote looked too convenient and turned out to be exact:</p>
+<blockquote>613.7a. … If the effect that created the ability has the later timestamp and the object the ability is on receives a new timestamp, each continuous effect generated by static abilities of that object receives a new timestamp as well, but the relative order of those timestamps remains the same. Example: Rune of Flight … Colossus Hammer …</blockquote>
 
-<p>The <code>## Shared mechanisms</code> note in <code>plan.md</code> stands as written: XMage's <code>PrepareTest.copiedPrepareSpellRemainsPrepareSpell</code> is the only precedent with a regression; Forge and Phase have none. The directed test exercises that scenario and two the precedent does not: a copy of a copy (Fork on the first copy, third Treasure) and, in <code>tests/model/test_scene_prepared.py</code>, a copy made from last known information after the original is countered.</p>
-
-<div class="lf-codeblock" data-path="managym/cards/tests/cards/sos.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/sos.rs:764-809</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="764"><td class="lf-ln lf-ln-single">764</td><td>    let copy = only_exiled(&amp;s, &quot;Craft with Pride&quot;);</td></tr>
-<tr class="lf-code-row" data-line="765"><td class="lf-ln lf-ln-single">765</td><td>    cast_card(&amp;mut s, copy);</td></tr>
-<tr class="lf-code-row" data-line="766"><td class="lf-ln lf-ln-single">766</td><td>    resolve_top(&amp;mut s);</td></tr>
-<tr class="lf-code-row" data-line="767"><td class="lf-ln lf-ln-single">767</td><td>    let spells: Vec&lt;_&gt; = s</td></tr>
-<tr class="lf-code-row" data-line="768"><td class="lf-ln lf-ln-single">768</td><td>        .game()</td></tr>
-<tr class="lf-code-row" data-line="769"><td class="lf-ln lf-ln-single">769</td><td>        .state</td></tr>
-<tr class="lf-code-row" data-line="770"><td class="lf-ln lf-ln-single">770</td><td>        .stack_objects</td></tr>
-<tr class="lf-code-row" data-line="771"><td class="lf-ln lf-ln-single">771</td><td>        .iter()</td></tr>
-<tr class="lf-code-row" data-line="772"><td class="lf-ln lf-ln-single">772</td><td>        .map(|stack| {</td></tr>
-<tr class="lf-code-row" data-line="773"><td class="lf-ln lf-ln-single">773</td><td>            let StackObject::Spell(spell) = stack else {</td></tr>
-<tr class="lf-code-row" data-line="774"><td class="lf-ln lf-ln-single">774</td><td>                panic!(&quot;two spells&quot;);</td></tr>
-<tr class="lf-code-row" data-line="775"><td class="lf-ln lf-ln-single">775</td><td>            };</td></tr>
-<tr class="lf-code-row" data-line="776"><td class="lf-ln lf-ln-single">776</td><td>            assert_eq!(s.game().state[spell.object].name, &quot;Craft with Pride&quot;);</td></tr>
-<tr class="lf-code-row" data-line="777"><td class="lf-ln lf-ln-single">777</td><td>            (spell.from_prepared, spell.spent.total())</td></tr>
-<tr class="lf-code-row" data-line="778"><td class="lf-ln lf-ln-single">778</td><td>        })</td></tr>
-<tr class="lf-code-row" data-line="779"><td class="lf-ln lf-ln-single">779</td><td>        .collect();</td></tr>
-<tr class="lf-code-row" data-line="780"><td class="lf-ln lf-ln-single">780</td><td>    assert_eq!(</td></tr>
-<tr class="lf-code-row" data-line="781"><td class="lf-ln lf-ln-single">781</td><td>        spells,</td></tr>
-<tr class="lf-code-row" data-line="782"><td class="lf-ln lf-ln-single">782</td><td>        [(true, 1), (true, 0)],</td></tr>
-<tr class="lf-code-row" data-line="783"><td class="lf-ln lf-ln-single">783</td><td>        &quot;the copy is also a prepare spell, but was not cast&quot;</td></tr>
-<tr class="lf-code-row" data-line="784"><td class="lf-ln lf-ln-single">784</td><td>    );</td></tr>
-<tr class="lf-code-row" data-line="785"><td class="lf-ln lf-ln-single">785</td><td>    assert_eq!(</td></tr>
-<tr class="lf-code-row" data-line="786"><td class="lf-ln lf-ln-single">786</td><td>        s.game()</td></tr>
-<tr class="lf-code-row" data-line="787"><td class="lf-ln lf-ln-single">787</td><td>            .state</td></tr>
-<tr class="lf-code-row" data-line="788"><td class="lf-ln lf-ln-single">788</td><td>            .turn</td></tr>
-<tr class="lf-code-row" data-line="789"><td class="lf-ln lf-ln-single">789</td><td>            .casts_for(PlayerId(0), HistoryTurn::ThisTurn)</td></tr>
-<tr class="lf-code-row" data-line="790"><td class="lf-ln lf-ln-single">790</td><td>            .len(),</td></tr>
-<tr class="lf-code-row" data-line="791"><td class="lf-ln lf-ln-single">791</td><td>        1</td></tr>
-<tr class="lf-code-row" data-line="792"><td class="lf-ln lf-ln-single">792</td><td>    );</td></tr>
-<tr class="lf-code-row" data-line="793"><td class="lf-ln lf-ln-single">793</td><td></td></tr>
-<tr class="lf-code-row" data-line="794"><td class="lf-ln lf-ln-single">794</td><td>    let first_copy = top_spell(&amp;s).object;</td></tr>
-<tr class="lf-code-row" data-line="795"><td class="lf-ln lf-ln-single">795</td><td>    let before_fork = s.snapshot();</td></tr>
-<tr class="lf-code-row" data-line="796"><td class="lf-ln lf-ln-single">796</td><td>    settle(&amp;mut s);</td></tr>
-<tr class="lf-code-row" data-line="797"><td class="lf-ln lf-ln-single">797</td><td>    assert_eq!(s.battlefield_permanents_named(0, &quot;Treasure Token&quot;).len(), 2);</td></tr>
-<tr class="lf-code-row" data-line="798"><td class="lf-ln lf-ln-single">798</td><td></td></tr>
-<tr class="lf-code-row" data-line="799"><td class="lf-ln lf-ln-single">799</td><td>    s.restore(&amp;before_fork);</td></tr>
-<tr class="lf-code-row" data-line="800"><td class="lf-ln lf-ln-single">800</td><td>    cast(&amp;mut s, &quot;Fork&quot;);</td></tr>
-<tr class="lf-code-row" data-line="801"><td class="lf-ln lf-ln-single">801</td><td>    assert!(s.choose_target(Target::StackSpell(first_copy)));</td></tr>
-<tr class="lf-code-row" data-line="802"><td class="lf-ln lf-ln-single">802</td><td>    resolve_top(&amp;mut s);</td></tr>
-<tr class="lf-code-row" data-line="803"><td class="lf-ln lf-ln-single">803</td><td>    let forked = top_spell(&amp;s);</td></tr>
-<tr class="lf-code-row" data-line="804"><td class="lf-ln lf-ln-single">804</td><td>    assert_ne!(forked.object, first_copy);</td></tr>
-<tr class="lf-code-row" data-line="805"><td class="lf-ln lf-ln-single">805</td><td>    assert!(forked.from_prepared);</td></tr>
-<tr class="lf-code-row" data-line="806"><td class="lf-ln lf-ln-single">806</td><td>    assert_eq!(forked.spent.total(), 0);</td></tr>
-<tr class="lf-code-row" data-line="807"><td class="lf-ln lf-ln-single">807</td><td>    settle(&amp;mut s);</td></tr>
-<tr class="lf-code-row" data-line="808"><td class="lf-ln lf-ln-single">808</td><td>    assert_eq!(s.battlefield_permanents_named(0, &quot;Treasure Token&quot;).len(), 3);</td></tr>
-<tr class="lf-code-row" data-line="809"><td class="lf-ln lf-ln-single">809</td><td>}</td></tr>
-</tbody></table></div></div>
-
-<p>Run here at <code>HEAD</code>: <code>sos::copying_a_prepare_spell_preserves_its_rules_identity</code>, <code>fra::codie_copies_prepared_spells…</code>, <code>fra::heartwood_mana_pays_its_prepared_spell…</code> and <code>fra::twinned_vision_draws_two…</code>, 4 passed.</p>
-
-<h2>Every reader of the flag</h2>
-
-<table>
-<tr><th>Reader</th><th>Meaning it needs</th><th>Holds</th></tr>
-<tr><td><code>flow/triggers.rs</code> <code>Prepared</code></td><td>prepared spell, at cast</td><td>Yes: gated on <code>SpellCast</code></td></tr>
-<tr><td><code>flow/ability_coverage.rs</code></td><td>prepare spell</td><td>Yes: a copy counts as <code>AbilityKind::Prepared</code>, as copied Adventures and Omens count under their inset</td></tr>
-<tr><td>Observation, v11 <code>stack::FROM_PREPARED</code>, JSON, Python binding</td><td>prepare spell</td><td>Yes: forwarded, no layout change</td></tr>
-<tr><td>Scene stack node</td><td>prepare spell</td><td>Yes</td></tr>
-<tr><td>Experience <code>StackEntryView</code>, schema, Academy badge</td><td>prepare spell</td><td>Yes: badge reads <code>prepare spell</code>; schema description regenerated</td></tr>
-<tr><td>LLM text</td><td>prepare spell</td><td>Yes: <code>"; prepare spell"</code> on both rows, <code>mana to cast</code> on the original only</td></tr>
-<tr><td><code>flow/interchangeable.rs</code></td><td>ignored (<code>from_prepared: _</code>)</td><td>Unchanged</td></tr>
-</table>
+<p>Reference engines give nothing to copy. Phase clamps the same way (<code>host_timestamp.max(recipient_timestamp)</code>) and sorts ties by <code>(timestamp, controller, source_id)</code>, the same storage-order dependence this Task removes. Forge reads the host card's layer timestamp for every static on it. XMage was not checked.</p>
 
 <h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">The field name reads as a cast fact it no longer is</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
+    <span class="lf-decision-title">1. The copy change was in the plan but not in its list of defects</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Separate outcome, clash with a published name.</em> <code>from_prepared</code> on the stack row means "is a prepare spell"; on <code>CastChoices</code> it still means "this cast uses the preparation grant". A rename breaks the public API, the v11 column, the Scene node and the Experience wire key, so it waits for <code>0.4.0</code>. Already under <code>## Deferred findings</code>.</p>
+<p><em>This work.</em> The kickoff plan rewrote line 1729 to <code>max(copy_timestamp, p.timestamp)</code> as a side effect of threading the new field. That is a rules change with a reachable card: <code>Copy Artifact</code> copying <code>Colossus Hammer</code>. A creature that gained flying from a resolved effect and is then equipped with the copy should lose flying; today the copy's static still applies at the copy record's timestamp, before the grant.</p>
+<div class="lf-codeblock" data-path="managym/src/flow/layers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/layers.rs:1725-1729</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1725"><td class="lf-ln lf-ln-single">1725</td><td>        let (source, copy_timestamp) = match input.entry(id) {</td></tr>
+<tr class="lf-code-row" data-line="1726"><td class="lf-ln lf-ln-single">1726</td><td>            Some(entrant) =&gt; (Cow::Borrowed(&amp;entrant.record), None),</td></tr>
+<tr class="lf-code-row" data-line="1727"><td class="lf-ln lf-ln-single">1727</td><td>            None =&gt; game.copiable_object_with_timestamp(p.object),</td></tr>
+<tr class="lf-code-row" data-line="1728"><td class="lf-ln lf-ln-single">1728</td><td>        };</td></tr>
+<tr class="lf-code-row" data-line="1729"><td class="lf-ln lf-ln-single">1729</td><td>        let timestamp = copy_timestamp.unwrap_or(p.timestamp);</td></tr>
+</tbody></table></div></div>
+<p>The plan now names it as defect 3 with a directed test. I did not run the scenario: if the test is green on the base commit, the plan says to leave the line alone.</p>
 </div>
-  <div data-choice="f1" data-label="The field name reads as a cast fact it no longer is">
+  <div data-choice="f1" data-label="1. The copy change was in the plan but not in its list of defects">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1005,13 +950,14 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">A cast prepare spell and its copy can look identical to a viewer</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
+    <span class="lf-decision-title">2. The entry keyword-counter fix has no card</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Note.</em> Both rows are <code>is_copy</code> and both carry <code>from_prepared</code>; only <code>mana_spent</code> and stack order differ, and a prepare spell cast for no mana loses the first. No current card reads "was cast" off a stacked instant or sorcery. Already under <code>## Deferred findings</code>.</p>
+<p><em>This work, cut down.</em> The only keyword counters are <code>DoubleStrike</code> and <code>Trample</code>. All three cards that place them use <code>Effect::put_counters</code>, which records the timestamp, and none is an Aura or Equipment. The fix is one token (<code>p.timestamp</code> → <code>p.id</code>) and stays with one constructed test. The plan's rule citation was 613.7d; the counter rule is 613.7c.</p>
+<p><em>Note, deferred.</em> After the fix, a re-attached permanent's entry counter applies at a timestamp v11 does not rank. Unreachable today. The first card that needs it should record the counter's timestamp when <code>attach</code> renews the permanent's.</p>
 </div>
-  <div data-choice="f2" data-label="A cast prepare spell and its copy can look identical to a viewer">
+  <div data-choice="f2" data-label="2. The entry keyword-counter fix has no card">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1019,13 +965,58 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </div>
 
 
-<h2>Left to CI</h2>
+<div class="lf-decision" data-decision-id="f3">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">3. Tests must fail before the fix</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>This work.</em> The existing <code>cr_613_7a_rune_keeps_its_flying_grant_after_the_hammer_reattaches</code> passes on the base commit because the Hammer happens to sit in a lower slot than the Rune. A new test with the same shape would also pass and prove nothing. The plan now requires each defect's test to be seen red first.</p>
+</div>
+  <div data-choice="f3" data-label="3. Tests must fail before the fix">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
 
-<ul>
-<li>The full <code>scripts/verify_plan.py</code> run across all 17 card targets, conformance, rules and engine checks.</li>
-</ul>
+
+<div class="lf-decision" data-decision-id="f4">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">4. A grant older than its host: which goes first?</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>This work; reversible.</em> A grantor at T0 and a host entering at T1 tie at T1 from the start, with no renewal involved, and the CR does not order them. With <code>acquired</code> the grant applies first and stays first across renewals. The plan states the choice and asserts it once.</p>
+</div>
+  <div data-choice="f4" data-label="4. A grant older than its host: which goes first?">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="f5">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">5. Face-up, face-down and transform renewals are not modelled</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>Separate outcome, small.</em> <code>Game::attach</code> is the only writer of <code>Permanent.timestamp</code>; CR 613.7f/g name three more. This diff neither adds to nor edits that mechanism. Recorded under deferred findings.</p>
+</div>
+  <div data-choice="f5" data-label="5. Face-up, face-down and transform renewals are not modelled">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<h2>Open questions</h2>
+<p>None that block. Nothing here is irreversible: every change is private to <code>layers.rs</code> plus tests and two doc comments.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-764"},"directory":"/Users/jack/src/manabot.mtg-764-preserve-prepare-spell","base":"8bfe753c6d02f73b9043f9068df0807859a50105","head":"7f71d7d3aa","path":".lf/scratch/concept-review.html","build_id":"20a10b99e83aa30d","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-240"},"directory":"/Users/jack/src/manabot.mtg-240-apply-keyword-grants","base":"53d535a912142a418e1b09eee224be331433db2c","head":"c972d9209d","path":".lf/scratch/concept-review.html","build_id":"e6d3d237fd2a2e4a","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

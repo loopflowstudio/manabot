@@ -7,8 +7,8 @@ Headless kickoff choices (reversible, recorded for ship-review):
    - Probing `layers.rs` still found two real Layer 6 keyword timestamp defects: (a) `GrantStatic` re-attachment tie-breaks on `NodeKey` (which starts with the grantor's `PermanentId` slot), flipping CR 613.7a relative order when `grantor_slot < host_slot`; and (b) entry keyword counters fall back to `p.timestamp` instead of `p.id`, jumping forward if an Aura/Equipment re-attaches. Furthermore, no test covers the MTG-240 `LoseKeywords` counterexample across cleanup or verifies cross-observation parity.
    - Alternative passed over: adding tests only with no `layers.rs` changes. That would leave the CR 613.7a slot-order bug live on real cards (`Colossus Hammer` + `Rune of Flight`).
 
-2. **Add `relative_timestamp: PublicId` to private `layers.rs` node/seed structs rather than changing `NodeKey` layout.**
-   - `coverage_static_source` (`layers.rs:473`) decodes `NodeKey`'s leading `[source, slot, ..]` elements to attribute printed statics. Keeping `NodeKey` intact and adding a 4-byte `relative_timestamp` preserves coverage attribution, zero-allocation inline `NodeKey`, and `GameState` size ceilings.
+2. **Add a second timestamp (`acquired: PublicId`, named in decision 5) to private `layers.rs` node/seed structs rather than changing `NodeKey` layout.**
+   - `coverage_static_source` (`layers.rs:473`) decodes `NodeKey`'s leading `[source, slot, ..]` elements to attribute printed statics. Keeping `NodeKey` intact and adding a 4-byte `acquired` preserves coverage attribution, zero-allocation inline `NodeKey`, and `GameState` size ceilings.
    - Alternative passed over: prefixing `NodeKey` with creation timestamp. That would force `NodeKey::Heap` allocations on ordinary seed statics and complicate `coverage_static_source`.
 
 3. **Keep entry keyword counters out of `Permanent::keyword_counter_timestamps` and fall back to `p.id` in `layers.rs:1783`.**
@@ -18,3 +18,11 @@ Headless kickoff choices (reversible, recorded for ship-review):
 4. **Exercise Python cross-observation parity with real catalog cards (`Colossus Hammer`, `Rune of Flight`, `Emerald Charm`) rather than adding a Python test-only `apply_continuous` binding.**
    - Keeps `managym/__init__.pyi` and `tests/public_api.json` untouched on the `0.3.x` patch line while testing static loss, intervening grant, EOT `LoseKeywords(Flying)`, and cleanup end-to-end across `Observation`, v11 `observation_arrays`, `capture_text_decision`, and `experience_projection`.
    - Alternative passed over: exposing a private binding or fixture helper on `managym._managym`. Unnecessary when real catalog cards construct the exact Layer 6 sequence cleanly.
+
+## Plan review (concept-review, headless)
+
+5. **The second sort key is named `acquired`, not `relative_timestamp`.** It is when the object got the ability, the fact `GrantKey.timestamp` already carries for granted triggers. Private to `layers.rs`; reversible.
+6. **Copied statics that ignore re-attachment are a named defect with a `Copy Artifact` + `Colossus Hammer` test.** The kickoff plan changed line 1729 to `max(copy, p.timestamp)` without listing or testing it. If the directed test is green on the base commit, the change is dropped.
+7. **The entry keyword-counter fix stays as one token though no catalog card reaches it.** Recording the timestamp at `attach` (so v11 can rank it) waits for a card that needs it.
+8. **A grant older than its host applies before the host's printed statics.** CR 613.7a leaves that tie open; Phase and Forge give no precedent. Reversible by flipping one comparison.
+

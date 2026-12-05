@@ -1,67 +1,69 @@
-<h1>MTG-764 concept review: the built change</h1>
+<h1>MTG-240 concept review: the plan</h1>
 
-<p>Area: what a stacked spell's <code>from_prepared</code> flag means, from the engine's <code>SpellOnStack</code> through Observation, v11, Scene, Experience, Academy and LLM text, for one engine whose stack row is published API on the <code>0.3.x</code> line. Reviewed at <code>7f71d7d3aa</code> against the plan review at <code>0994ea683b</code>.</p>
+<p>Area: how one permanent's static abilities, the abilities other effects grant it, and its keyword counters are ordered in layer 6, in <code>managym/src/flow/layers.rs</code>, for one engine whose every observation path reads the same <code>Characteristics</code>. Reviewed at <code data-no-check>c972d9209d</code>, before any code exists.</p>
 
-<p><strong>Result: advance. The code does what the plan review asked, on every surface, and adds no concept.</strong> One overwrite is gone from <code>prepare_copy</code>; the flag now means "is a prepare spell" everywhere it is read, and the cast facts (<code>spent</code>, <code>leave_stack</code>, the <code>SpellCast</code> event) still stay off copies. <code>plan.md</code> has no open review targets and gains none.</p>
+<p><strong>Result: the plan's model is right and now buildable. Three things changed in <code>plan.md</code>: the second sort key is named for the fact it holds, an unlisted behaviour change became a named defect with a real-card test, and an unreachable fix was cut down to its one token.</strong> No public API, wire format or policy input moves.</p>
 
 <h2>Domain vs code concepts</h2>
 
 <table>
-<tr><th>Rules concept</th><th>Code concept</th><th>At <code>HEAD</code></th></tr>
-<tr><td><strong>Prepare spell</strong>: the inset spell of a preparation card on the stack. A copy of one is one (CR 723.3d).</td><td><code>SpellOnStack.from_prepared</code></td><td><strong>Matches.</strong> <code>prepare_copy</code> carries it like <code>profile</code> and <code>kicked</code>, for live, last-known and chained copies.</td></tr>
-<tr><td><strong>Prepared spell</strong> (Codie): a spell you <em>cast</em> from a prepared creature's copy.</td><td><code>TriggerCondition::Prepared</code>, reading the flag only inside <code>GameEvent::SpellCast</code> (<code>triggers.rs:2592</code>)</td><td>Matches. Copies emit no cast event, so Codie does not re-trigger; <code>fra::codie_copies_prepared_spells…</code> holds the stack at <code>[true, true]</code> with one trigger.</td></tr>
-<tr><td>The cast route</td><td><code>CastChoices.from_prepared</code>, also Scene's announce node (<code>scene/choices.rs:167</code>)</td><td>Matches. An announce node is a cast in progress, so the cast fact and the identity agree there.</td></tr>
-<tr><td>A copy was never cast (CR 707.10)</td><td><code>spent</code> cleared, <code>leave_stack</code> reset, no turn cast</td><td>Matches. The SOS witness asserts <code>[(true, 1), (true, 0)]</code> and one cast this turn; Twinned Vision's Fork copy has <code>flashback == false</code>.</td></tr>
-<tr><td>What a viewer is told</td><td>Field docs on six surfaces, LLM text, Academy badge</td><td>Matches. All say "prepare spell"; "prepared spell" survives only on the trigger and its description.</td></tr>
+<tr><th>Rules concept</th><th>Code concept</th><th>State</th></tr>
+<tr><td><strong>Timestamp of a static ability's effect</strong> (CR 613.7a): the later of the object's timestamp and the timestamp of the effect that created the ability.</td><td><code>StaticEntry.timestamp</code>, clamped at the <code>GrantStatic</code> site</td><td><strong>Matches</strong> for granted statics. <strong>Mismatch for copies</strong>: line 1729 lets the copy record's timestamp replace the permanent's, so a re-attach never renews it.</td></tr>
+<tr><td><strong>Relative order kept across a renewal</strong> (CR 613.7a, second sentence): when the object gets a new timestamp, all its statics move together and keep their order.</td><td>Nothing. Ties fall to <code>NodeKey</code>, whose first element is a permanent slot.</td><td><strong>Missing.</strong> The order depends on which storage slot the grantor landed in.</td></tr>
+<tr><td><strong>Timestamp of a counter</strong> (CR 613.7c): when it was put on.</td><td><code>Permanent.keyword_counter_timestamps</code>, with a fallback for counters the permanent entered with</td><td><strong>Mismatch in the fallback</strong>: it reads the renewable <code>timestamp</code> where it means the entry <code>id</code>. No catalog card reaches it.</td></tr>
+<tr><td><strong>When an object acquired an ability</strong> (CR 607.5)</td><td><code>GrantKey.timestamp</code> on granted triggers</td><td><strong>Matches</strong>, and is the same fact the missing tie-break needs.</td></tr>
 </table>
 
-<h2>Biggest mismatch, now closed</h2>
+<h2>Biggest mismatch and recommendation</h2>
+
+<p>The rule has two halves and the code keeps one. The kickoff plan added the second half as a field called <code>relative_timestamp</code>. That name describes its use in a sort; the value is when the object got the ability, which the same function already computes two hundred lines earlier under the word <code>acquired</code>.</p>
+
+<lf-file path="managym/src/flow/layers.rs" lines="1318-1331"></lf-file>
+<lf-file path="managym/src/flow/layers.rs" lines="3421-3421"></lf-file>
+<lf-file path="managym/src/flow/layers.rs" lines="3773-3779"></lf-file>
 
 <lf-component name="before-after">
-<div slot="before">
-<p><strong>Base:</strong> the copy path erased a rules identity as if it were a cast fact, and every surface documented the erasure.</p>
-<lf-diff path="managym/src/flow/retarget.rs" base="origin/main"></lf-diff>
-</div>
-<div slot="after">
-<p><strong><code>HEAD</code>:</strong> the three resets left in <code>prepare_copy</code> are exactly the facts of a cast. The identity rides along.</p>
-<lf-file path="managym/src/flow/retarget.rs" lines="416-428"></lf-file>
-<lf-file path="managym/state/src/stack_object.rs" lines="13-15"></lf-file>
-</div>
+<slot name="before">
+<p><strong>Kickoff plan</strong></p>
+<pre>(!cda, timestamp, relative_timestamp, key)</pre>
+<p>A second timestamp with no stated meaning. A reader has to work out from five assignment sites that it is "the timestamp before clamping".</p>
+</slot>
+<slot name="after">
+<p><strong>Plan now (proposed, not built)</strong></p>
+<pre>(!cda, timestamp, acquired, key)</pre>
+<p><code>timestamp</code> is CR 613.7a's first sentence, <code>acquired</code> its second. Printed: the entry id or copy timestamp. Granted: the granting effect's timestamp. Records and counters: their own timestamp. <code>key</code> only orders one source's statics in definition order.</p>
+</slot>
 </lf-component>
 
-<h2>Shared mechanism check</h2>
+<p>The rule text, since the plan's quote looked too convenient and turned out to be exact:</p>
+<blockquote>613.7a. … If the effect that created the ability has the later timestamp and the object the ability is on receives a new timestamp, each continuous effect generated by static abilities of that object receives a new timestamp as well, but the relative order of those timestamps remains the same. Example: Rune of Flight … Colossus Hammer …</blockquote>
 
-<p>The <code>## Shared mechanisms</code> note in <code>plan.md</code> stands as written: XMage's <code>PrepareTest.copiedPrepareSpellRemainsPrepareSpell</code> is the only precedent with a regression; Forge and Phase have none. The directed test exercises that scenario and two the precedent does not: a copy of a copy (Fork on the first copy, third Treasure) and, in <code>tests/model/test_scene_prepared.py</code>, a copy made from last known information after the original is countered.</p>
-
-<lf-file path="managym/cards/tests/cards/sos.rs" lines="764-809"></lf-file>
-
-<p>Run here at <code>HEAD</code>: <code>sos::copying_a_prepare_spell_preserves_its_rules_identity</code>, <code>fra::codie_copies_prepared_spells…</code>, <code>fra::heartwood_mana_pays_its_prepared_spell…</code> and <code>fra::twinned_vision_draws_two…</code>, 4 passed.</p>
-
-<h2>Every reader of the flag</h2>
-
-<table>
-<tr><th>Reader</th><th>Meaning it needs</th><th>Holds</th></tr>
-<tr><td><code>flow/triggers.rs</code> <code>Prepared</code></td><td>prepared spell, at cast</td><td>Yes: gated on <code>SpellCast</code></td></tr>
-<tr><td><code>flow/ability_coverage.rs</code></td><td>prepare spell</td><td>Yes: a copy counts as <code>AbilityKind::Prepared</code>, as copied Adventures and Omens count under their inset</td></tr>
-<tr><td>Observation, v11 <code>stack::FROM_PREPARED</code>, JSON, Python binding</td><td>prepare spell</td><td>Yes: forwarded, no layout change</td></tr>
-<tr><td>Scene stack node</td><td>prepare spell</td><td>Yes</td></tr>
-<tr><td>Experience <code>StackEntryView</code>, schema, Academy badge</td><td>prepare spell</td><td>Yes: badge reads <code>prepare spell</code>; schema description regenerated</td></tr>
-<tr><td>LLM text</td><td>prepare spell</td><td>Yes: <code>"; prepare spell"</code> on both rows, <code>mana to cast</code> on the original only</td></tr>
-<tr><td><code>flow/interchangeable.rs</code></td><td>ignored (<code>from_prepared: _</code>)</td><td>Unchanged</td></tr>
-</table>
+<p>Reference engines give nothing to copy. Phase clamps the same way (<code>host_timestamp.max(recipient_timestamp)</code>) and sorts ties by <code>(timestamp, controller, source_id)</code>, the same storage-order dependence this Task removes. Forge reads the host card's layer timestamp for every static on it. XMage was not checked.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="The field name reads as a cast fact it no longer is" recommendation="Drop">
-<p><em>Separate outcome, clash with a published name.</em> <code>from_prepared</code> on the stack row means "is a prepare spell"; on <code>CastChoices</code> it still means "this cast uses the preparation grant". A rename breaks the public API, the v11 column, the Scene node and the Experience wire key, so it waits for <code>0.4.0</code>. Already under <code>## Deferred findings</code>.</p>
+<lf-component name="decision" id="f1" title="1. The copy change was in the plan but not in its list of defects" recommendation="Fix here">
+<p><em>This work.</em> The kickoff plan rewrote line 1729 to <code>max(copy_timestamp, p.timestamp)</code> as a side effect of threading the new field. That is a rules change with a reachable card: <code>Copy Artifact</code> copying <code>Colossus Hammer</code>. A creature that gained flying from a resolved effect and is then equipped with the copy should lose flying; today the copy's static still applies at the copy record's timestamp, before the grant.</p>
+<lf-file path="managym/src/flow/layers.rs" lines="1725-1729"></lf-file>
+<p>The plan now names it as defect 3 with a directed test. I did not run the scenario: if the test is green on the base commit, the plan says to leave the line alone.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="A cast prepare spell and its copy can look identical to a viewer" recommendation="Drop">
-<p><em>Note.</em> Both rows are <code>is_copy</code> and both carry <code>from_prepared</code>; only <code>mana_spent</code> and stack order differ, and a prepare spell cast for no mana loses the first. No current card reads "was cast" off a stacked instant or sorcery. Already under <code>## Deferred findings</code>.</p>
+<lf-component name="decision" id="f2" title="2. The entry keyword-counter fix has no card" recommendation="Fix here">
+<p><em>This work, cut down.</em> The only keyword counters are <code>DoubleStrike</code> and <code>Trample</code>. All three cards that place them use <code>Effect::put_counters</code>, which records the timestamp, and none is an Aura or Equipment. The fix is one token (<code>p.timestamp</code> → <code>p.id</code>) and stays with one constructed test. The plan's rule citation was 613.7d; the counter rule is 613.7c.</p>
+<p><em>Note, deferred.</em> After the fix, a re-attached permanent's entry counter applies at a timestamp v11 does not rank. Unreachable today. The first card that needs it should record the counter's timestamp when <code>attach</code> renews the permanent's.</p>
 </lf-component>
 
-<h2>Left to CI</h2>
+<lf-component name="decision" id="f3" title="3. Tests must fail before the fix" recommendation="Fix here">
+<p><em>This work.</em> The existing <code>cr_613_7a_rune_keeps_its_flying_grant_after_the_hammer_reattaches</code> passes on the base commit because the Hammer happens to sit in a lower slot than the Rune. A new test with the same shape would also pass and prove nothing. The plan now requires each defect's test to be seen red first.</p>
+</lf-component>
 
-<ul>
-<li>The full <code>scripts/verify_plan.py</code> run across all 17 card targets, conformance, rules and engine checks.</li>
-</ul>
+<lf-component name="decision" id="f4" title="4. A grant older than its host: which goes first?" recommendation="Fix here">
+<p><em>This work; reversible.</em> A grantor at T0 and a host entering at T1 tie at T1 from the start, with no renewal involved, and the CR does not order them. With <code>acquired</code> the grant applies first and stays first across renewals. The plan states the choice and asserts it once.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Face-up, face-down and transform renewals are not modelled" recommendation="Drop">
+<p><em>Separate outcome, small.</em> <code>Game::attach</code> is the only writer of <code>Permanent.timestamp</code>; CR 613.7f/g name three more. This diff neither adds to nor edits that mechanism. Recorded under deferred findings.</p>
+</lf-component>
+
+<h2>Open questions</h2>
+<p>None that block. Nothing here is irreversible: every change is private to <code>layers.rs</code> plus tests and two doc comments.</p>
