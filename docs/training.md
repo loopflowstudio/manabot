@@ -660,6 +660,12 @@ evaluation output with its own clock. The selection rule is
 
 ### Schedules and clocks
 
+Set `learning.ema_warmup=True` to ramp the decay of an enabled EMA.
+With `n` completed outer updates, the next blend retains
+`min(learning.ema, (1 + n) / (10 + n))` of the previous average.
+The first blend retains at most 10%. Both backends use the saved update
+count on resume. The default `False` uses the configured flat decay.
+
 The target (`updates`, or `--until updates=N` on a new, resumed or continued run) says where
 training stops and nothing else. Rates are set by the learning record, so the
 updates a run has already made are the same whatever target it is later given:

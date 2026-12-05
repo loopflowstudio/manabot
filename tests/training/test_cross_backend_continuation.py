@@ -157,7 +157,19 @@ def test_cross_backend_safe_stop(
     tmp_path: Path, settings: loop.SelfPlay, writer: str, reader: str
 ) -> None:
     pytest.importorskip("mlx.core")
-    stop_after(tmp_path, settings, resolve(writer), 2)
+    settings = settings.model_copy(
+        update={
+            "learning": settings.learning.model_copy(
+                update={"ema": 0.24, "ema_warmup": True}
+            )
+        }
+    )
+    writer_backend = resolve(writer)
+    with patch.object(
+        writer_backend.learner, "update_ema", wraps=writer_backend.learner.update_ema
+    ) as blend:
+        stop_after(tmp_path, settings, writer_backend, 2)
+        assert [c.args[2] for c in blend.call_args_list] == [0.1, 2 / 11]
     saved = latest(tmp_path)
     arrays, header = read_safetensors(saved.path / "learner.safetensors")
     milestone = tmp_path / "out/policies/00000002-ema.safetensors"
@@ -197,8 +209,14 @@ def test_cross_backend_safe_stop(
         }
         same_arrays(actual, arrays)
 
-    with inspect_first_update(inspect):
+    with (
+        inspect_first_update(inspect),
+        patch.object(
+            backend.learner, "update_ema", wraps=backend.learner.update_ema
+        ) as blend,
+    ):
         final = train(tmp_path, settings, backend, updates=4, resume=True)
+    assert [c.args[2] for c in blend.call_args_list] == [0.24, 0.24]
     assert final.name == "00000004-ema.safetensors" and final.is_file()
     assert file_sha256(milestone) == digest
     assert (

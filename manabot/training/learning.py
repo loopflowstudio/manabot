@@ -55,6 +55,7 @@ class Learning(Strict):
     epochs: int = Field(default=4, ge=1)
     minibatches: int = Field(default=4, ge=1)
     ema: float | None = Field(default=None, ge=0, lt=1)
+    ema_warmup: bool = False
 
 
 class IterationSchedule(Strict):
@@ -187,6 +188,7 @@ class DampedPolicyLearning(Strict):
     minibatch_rows: int | None = Field(default=None, ge=1, strict=True)
     epochs: int = Field(default=1, ge=1)
     ema: float | None = Field(default=0.999, ge=0, lt=1)
+    ema_warmup: bool = False
     iteration_schedule: IterationSchedule | None = None
     decision_schedule: LearnerDecisionSchedule | None = None
 
