@@ -93,3 +93,8 @@ uv run --no-sync python -m pytest tests/verify/test_shared_effect_transport.py
 
 - After a re-attach, an entry keyword counter applies at `p.id`, which v11 no longer ranks (`timestamp_ranks` reads the renewed timestamp and only mapped counter timestamps). No catalog card puts a keyword counter on an entering attachment, so nothing observable changes today. The first such card should record the counter in `keyword_counter_timestamps` when `attach` renews the timestamp, in that card's Task.
 - `Game::attach` is the only writer of `Permanent.timestamp`; CR 613.7f/g renewals (turning face up or down, transforming) are not modelled. This diff does not touch that mechanism.
+
+## Docs
+
+- `docs/engine.md` (`### Layer 6 keyword timestamps`)
+- `managym/README.md` (`### Types and abilities during entry`)

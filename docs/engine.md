@@ -1881,6 +1881,55 @@ Inspired Idea adjusts a finite limit by −3, and Proft's Eidetic Memory makes
 it unlimited. A later setting establishes a new finite limit. The engine
 clamps the final finite result at zero.
 
+### Layer 6 keyword timestamps
+
+`Game::characteristics` evaluates every Layer 6 keyword grant, keyword removal,
+and ability loss in dependency (CR 613.8) and timestamp (CR 613.7) order.
+Resolved continuous-effect records stay uncoalesced in `EffectRecords`, so an
+expiring removal reveals earlier grants without losing their order.
+
+```rust
+// 1. Colossus Hammer equips a creature (T1):
+//    StaticAbility -> Modification::LoseKeywords(Keywords::of(&[Keyword::Flying]))
+// 2. Rune of Flight enchants Colossus Hammer (T2):
+//    Modification::GrantStatic("Equipped creature has flying")
+// 3. Emerald Charm mode 3 resolves on the creature (T3):
+//    Effect::ApplyContinuous {
+//        modification: Modification::LoseKeywords(Keywords::of(&[Keyword::Flying])),
+//        duration: EffectDuration::EndOfTurn,
+//        ..
+//    }
+```
+
+In this sequence, the creature does not have flying during the turn: the
+Hammer removes flying at T1, the Rune's granted static restores it at T2, and
+Emerald Charm removes it at T3. At cleanup, Emerald Charm's end-of-turn record
+expires while the earlier effects remain, so the creature regains flying.
+Re-attaching the enchanted Hammer to a second creature renews the Hammer's
+timestamp (CR 613.7e), advancing both the Hammer's printed ability and the
+Rune's granted ability together while keeping the Rune's grant after the
+Hammer's removal (CR 613.7a), regardless of internal permanent slot order.
+
+| Layer 6 source | Effective timestamp | Tie-break order when effective timestamps match |
+| --- | --- | --- |
+| Resolved continuous effect (`AddKeywords`, `LoseKeywords`, `LoseAllAbilities`, `LoseNonManaAbilities`) | Resolution timestamp | Creation order (distinct per record) |
+| Printed or copied static ability | Later of the copy effect's timestamp (if copied) and `Permanent.timestamp` (entry `Permanent.id`, renewed on attach per CR 613.7e) | When the object acquired the ability (the copy effect's timestamp or `Permanent.id`), then definition order on that source |
+| Granted static ability (`Modification::GrantStatic`) | Later of the granting effect's timestamp and the host permanent's effective timestamp | Granting effect's timestamp, preserving printed-vs-granted and multi-grant order across host re-attachments. If a grantor is older than its host so their effective timestamps tie from entry, the older-acquired grant applies before the host's printed statics and keeps that order across renewals |
+| Keyword counter | Timestamp recorded in `Permanent.keyword_counter_timestamps` when placed or renewed (CR 613.7c), or `Permanent.id` when the permanent entered with the counter | Counter kind (distinct per permanent) |
+
+All viewers and projections—`Game::characteristics`, `Observation` and
+`ObservationJson` (`PermanentData.keywords`), v11 policy input, Scene,
+`permanent_details`, text observations, and `experience_projection`—read the
+same layered effective keywords while retaining active continuous-effect
+records uncoalesced with their timestamps.
+
+Two limits apply today: `Game::attach` is the only writer of
+`Permanent.timestamp` (CR 613.7f/g renewals such as turning face up/down or
+transforming are not modeled), and after an attachment renews its timestamp,
+an entry keyword counter still evaluates at `Permanent.id` while v11 timestamp
+ranking reads the renewed permanent timestamp and explicit
+`keyword_counter_timestamps` entries.
+
 ### Activated abilities in Scene
 
 At priority, an activation offer points to its permanent or card and carries its
