@@ -51,6 +51,19 @@ Before scoring, a one-world width-64 check on the seed-42 turn-three fixture gav
 
 2026-12-05 06:17 UTC — Etude admitted width-384 timing on `rp-l40s-s6-83c21c387e3f` while the Mini was occupied. The worker verified the 106,746,778-byte update-800 checkpoint and the 17,321,701-byte pool corpus before setup.
 
+### Width-64 common-position timing
+
+On mini-r2 (Apple M1, MLX fp32), vector S2 reduced mean decision time by **10.1%**, missing the predicted 25% reduction. The serial and vector searches agreed on all 178 choices, probe sizes, split counts and simulated Command counts. Their largest absolute Q difference across 206 paired offers was 5.96 × 10⁻⁸. Default vector S2 took 4.25 times Quick's mean decision time and 11.00 times the full tree's.
+
+| Search | Mean s | Median s | p95 s | Skipped / 178 | Simulated Commands/s | Forward rows/call |
+|---|---:|---:|---:|---:|---:|---:|
+| Serial S2 | 0.270 | 0.0039 | 1.137 | 112 | 3,235 | 47.6 |
+| Vector S2 | 0.243 | 0.0038 | 0.985 | 112 | 3,597 | 47.6 |
+| Quick flat | 0.057 | 0.0039 | 0.174 | 106 | 3,116 | 31.0 |
+| Full mirror | 0.022 | 0.0039 | 0.072 | 112 | 1,909 | 17.4 |
+
+The width-64 timing run finished all four deals and 16 replay-verified games for **USD 0.00** on the owned Mini. All 712 timed choices and 2,702 played decisions had finite latency and prior readings. All replay digests matched the archived bytes. Fetch the measurements and game records with `uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-2e687ef85508.zip`.
+
 ### Width-384 common-position timing
 
 The four scheduled deals produced 16 replay-verified raw-versus-raw games and 190 common timing roots on the L40S. Vector S2 took 95.3% of serial S2's mean decision time. They agreed on every selected offer, probe size, split count and simulated Command count. All 278 paired offer values agreed exactly. Default vector S2 took 3.08 times Quick's mean time and 7.09 times the full tree's. These roots measure decision cost. The games against raw measure strength and throughput separately.
