@@ -1,49 +1,56 @@
-<h1>MTG-683 concept review 3: the retained spell copy has no end</h1>
+<h1>MTG-683 concept review 4: the concepts line up; two held receipts have one cause each</h1>
 
-<p><strong>Area taken.</strong> How the engine represents "this spell or ability is resolving" and what the
-readers of the stack do with it, with the whole branch in it against its base. This pass looks hardest at the
-one reader the branch's evidence keeps pointing to: the copy data kept for a spell that left the stack while
-a trigger still names it (<code>SpellLki.copiable</code>). The use is training, search and Academy games on
-<code>managym</code>, where a ward counter is an ordinary event.</p>
+<p><strong>Area taken.</strong> How the engine represents "this spell or ability is resolving", and every
+reader of the stack, with the whole branch in it against its base. This pass looks hardest at what Pass 5
+built (the end of a departed spell's copy data) and at the two comparisons Pass 5 held back: the frozen
+Academy receipts and the Engine Budget baseline. The use is training, search and Academy games on
+<code>managym</code>, where a ward counter and a mid-resolution choice are ordinary events.</p>
 
-<p><strong>Verdict.</strong> The residency concept is right and stays met. Pass 4 fixed what the kept copy
-<em>holds</em> (no mana). What is still wrong is how long it is kept: nothing in the engine ever removes it.
-Review 2 said it "is released at the next empty-stack priority". That was wrong; no such release exists.
-The record lives in canonical state, and in the payment census, until the game ends. One write in the
-ability exit verb this branch already built gives it the lifetime the rules give it, and should return the
-Academy receipts to the base everywhere except the four suspended choices (finding 1).</p>
+<p><strong>Verdict.</strong> The rules concepts and the code concepts now line up. Pass 5 gave the copy data
+the lifetime the rules give it. The two held comparisons are not open design problems. Each was held because
+a review target was worded narrower than what the change does:</p>
+<ul>
+<li>Academy: a fifth reader of the stack, whole-game decision memory, was never on the plan's list. It
+records the stack at each choice, so it now names the resolving ability, exactly as it already names a
+resolving spell (finding 1).</li>
+<li>Engine Budget: every moved digest is reproduced on the base by ignoring expired copy records. That is
+one cause. The target named only its mana half (finding 2).</li>
+</ul>
 
 <p>I read code, the plan and the receipts under <code>.cache/mtg683/receipts/</code>. I ran no tests or
-benchmarks.</p>
+benchmarks; test results quoted here are the plan's records.</p>
 
 <h2>Review targets</h2>
 
 <table>
 <thead><tr><th>Target</th><th>Met?</th><th>What I saw</th></tr></thead>
 <tbody>
-<tr><td>1. <code>SpellLki.copiable</code> holds a spell with no mana in <code>spent</code>; a ward-plus-waiting-copy
-test shows the copy is made and later Forest offers are grouped</td>
+<tr><td>1. <code>SpellLki.copiable</code> is <code>None</code> once no waiting or stacked trigger names the
+departed spell; one predicate for capture and release; <code>remove_stack_ability</code> and
+<code>exile_stack</code> are the only release sites; both directed tests</td>
 <td><strong>Yes</strong></td>
-<td>Capture strips mana (below). <code>ward_counter_preserves_the_copy_and_groups_later_forest_payments</code>
-counters Giant Growth with ward above Teach by Example's trigger, untaps the Forest that paid, and casts a
-second Giant Growth under manual payment: it reaches priority with no payment prompt, and Gray Ogre ends
-8/8, so the copy was made. Recorded passing at <code data-no-check>3d94c7758f</code>; not rerun.</td></tr>
-<tr><td>2. Decide the lifetime of copy data for the countered spell in <code>flow/zones.rs</code> and
-<code>state/hash.rs</code></td>
-<td><strong>Decided here, not built</strong></td>
-<td>Finding 1: the copy data lasts exactly as long as a waiting or stacked trigger names the spell. No
-change to <code>hash.rs</code>; the field already disappears from the canonical form when empty. The four
-suspended-choice hashes and two program inventory rows are the residency change itself and should be
-accepted (finding 2).</td></tr>
-<tr><td>3. Timings descriptive; review the two capture behaviors before changing the Engine Budget
-baseline</td>
-<td><strong>Reviewed</strong></td>
-<td>Finding 3. One of the two behaviors goes away with finding 1. The other is a base defect the fix
-removes, so the workload digests will move once, on purpose, with a named cause.</td></tr>
-<tr><td>4. The six earlier targets stay met</td>
+<td><code>trigger_names_spell</code> is the one predicate (below). The ward-only test ends with
+<code>copiable.is_none()</code>; the ward-plus-Teach test asserts it is present after ward, cleared by
+Sundial of the Infinite, and gone after Teach's copy resolves with Gray Ogre 8/8. One path does not release,
+a trigger dropped at placement; no known card reaches it (note 1).</td></tr>
+<tr><td>2. The Academy comparison differs only at the four suspended choices and two inventory rows;
+receipts re-recorded or held</td>
+<td><strong>Held, correctly; the scope was incomplete</strong></td>
+<td>Rules state, Commands, offers, events, viewer 1 and the terminal witness differ only as expected. Live
+viewer 0 digests differ at all 122 checkpoints from revision 53 on, because four decision-memory records
+gained a reference to the resolving ability. Removing those four references reproduces the frozen digests
+at all 118 non-suspended revisions. Finding 1.</td></tr>
+<tr><td>3. One paired run attributes every moved workload digest to the base's dead-receipt land splitting;
+baseline updated; worst reply within 10%</td>
+<td><strong>Attributed, to a wider cause; baseline not updated</strong></td>
+<td>Timings are within 10% (worst reply 0.993 → 1.029 s). The <code>dead-copy</code> control on the base
+reproduces all 512 step games and all three search digests. Mana receipts alone explain step seed 30 and
+search seed 1; seeds 2 and 3 also need the expired record's nonland targets. Finding 2.</td></tr>
+<tr><td>4. Prior targets stay met</td>
 <td><strong>Yes</strong></td>
-<td>Code since review 2 is four lines in <code>zones.rs</code> and one card test. Nothing touched the
-completion token, the exit verb, the clone, the comments, the removed field or nested-cast targeting.</td></tr>
+<td>After the sync with main: <code>finish ability</code> is still emitted and registered, the four exits
+still call <code>remove_stack_ability</code>, and <code>resolving_state_trigger</code> appears nowhere in
+<code>managym/</code> or <code>docs/</code>.</td></tr>
 </tbody>
 </table>
 
@@ -63,214 +70,140 @@ completion token, the exit verb, the clone, the comments, the removed field or n
 <td>Unplaced triggers and <code>stack_objects</code></td><td><strong>Yes</strong></td></tr>
 <tr><td>A viewer can tell which stack row is resolving</td>
 <td>v11 <code>finish ability</code> + stack reference; Scene holder → ability edge</td><td><strong>Yes</strong></td></tr>
-<tr><td>What a departed spell was: controller, mana value, mana spent, colors (CR 608.2h)</td>
-<td><code>SpellLki</code> in <code>GameState::spell_lki</code>, kept for the game</td>
-<td><strong>Yes</strong>. Small, fixed, and history is its meaning.</td></tr>
-<tr><td>"Copy that spell" still works after the spell left, <em>while the trigger that says so exists</em></td>
-<td><code>SpellLki.copiable</code>: created when a waiting or stacked trigger names the departing spell;
-never removed</td>
-<td><strong>No</strong>. The rule ties the data to the trigger. The code ties it to the history map, so it
-outlives every trigger that could read it (finding 1).</td></tr>
+<tr><td>What a departed spell was (CR 608.2h)</td>
+<td><code>SpellLki</code>, kept for the game</td><td><strong>Yes</strong></td></tr>
+<tr><td>"Copy that spell" works after the spell left, while a trigger that says so exists</td>
+<td><code>SpellLki.copiable</code>, captured and released by <code>trigger_names_spell</code></td>
+<td><strong>Yes</strong> (was No in review 3)</td></tr>
 <tr><td>Two equal untapped lands are the same choice when paying</td>
-<td><code>interchangeable.rs</code> marks whatever a kept copy refers to. Mana sources are gone after Pass 4;
-its targets and other cost contributions are still walked, for the rest of the game</td>
-<td><strong>Mostly</strong>. Right while a trigger can still copy. Wrong after.</td></tr>
-<tr><td>Same position, same digest</td>
-<td>A game where ward countered a spell hashes differently from the base from that point to the end</td>
-<td><strong>No</strong>, for the same reason. The 64 semantic checkpoints and four Academy suspended
-choices are the intended difference.</td></tr>
+<td><code>interchangeable.rs</code> walks live copy data only, because only live copy data exists</td>
+<td><strong>Yes</strong> (was Mostly)</td></tr>
+<tr><td>What was on the stack when the opponent made a choice</td>
+<td><code>DecisionRecord.response</code>: every stack object's source and targets at the choice</td>
+<td><strong>Yes in code, missing from the plan and docs.</strong> It now includes the resolving ability.
+Nothing in the plan's surface table, the Done-when list or <code>docs/observation-and-model.md</code> says
+so (finding 1).</td></tr>
 </tbody>
 </table>
 
-<h2>The biggest mismatch: one record, two lifetimes</h2>
+<h2>What Pass 5 built</h2>
 
-<p><code>spell_lki</code> is a per-game history: one entry per spell that has left the stack, written in one
-place and never removed. That is right for the plain facts. The copy data sits inside the same entry and so
-inherits "forever":</p>
+<p>The exit verb releases the copy data with the last trigger that names the spell, and capture uses the
+same predicate:</p>
 
-<lf-file path="managym/state/src/stack_object.rs" lines="66-80"></lf-file>
+<lf-diff path="managym/src/flow/zones.rs" lines="910-942"></lf-diff>
 
-<p>It is created under a condition about triggers, which is the rule (the branch's Pass 4 lines included):</p>
+<p>Normal path: ward counters a spell with nothing else waiting; the data lasts through ward's own
+resolution and goes at its final step. Copy path: Teach by Example's trigger still names the spell after
+ward leaves, so the data stays until Teach's trigger leaves. End the turn: no trigger survives, so
+<code>exile_stack</code> clears every entry. All three are in the directed tests.</p>
 
-<lf-diff path="managym/src/flow/zones.rs" lines="1266-1288"></lf-diff>
+<h2>The biggest mismatch: a reader of the stack the plan never listed</h2>
 
-<p>and there is no matching condition anywhere for its end. Every later payment census still walks it:</p>
+<p>Decision memory records, for each committed opponent choice, what was on the stack:</p>
 
-<lf-file path="managym/src/flow/interchangeable.rs" lines="358-362"></lf-file>
+<lf-file path="managym/src/agent/decision_memory.rs" lines="1076-1090"></lf-file>
 
-<p>Walk the common case. Dragonfly Swarm's ward trigger resolves and counters Allies at Last. The ward
-trigger is on the stack, it names the spell, so the copy data is kept. Correct so far. The ward trigger
-finishes and leaves. Nothing can read the copy data now: its only readers are a copy effect and a viewer's
-last-known facts, and both start from a trigger or frame that names the spell. But it is still in the
-canonical state, so every state hash from Academy command 112 to the end differs from the base
-(<code data-no-check>4bd1f083…3b70</code> → <code data-no-check>456f374a…eae8</code>, all 174 Commands and
-events equal), and its targets stay "referred to" for payment folding. The base has the same defect for a
-waiting trigger that outlives its spell; there it also kept the mana, which is why the reference offers two
-separate Forest taps in step seed 30 forever after It'll Quench Ya! counters under a waiting ward trigger.</p>
-
-<p><strong>The simpler rule.</strong> Copy data exists exactly while a waiting or stacked trigger names the
-departed spell. The start already says that. Say the same at the end, in the one place an ability leaves
-the stack:</p>
+<p>Walk two choices from viewer 0's seat. The opponent's Water Tribe Rallier ability resolves and asks them
+to look at cards and pick one. On the base, the record of that pick had an empty <code>response</code>: the
+ability had been popped, so the viewer's history said "the opponent picked a card" with no cause. On this
+branch the record names Water Tribe Rallier. If the same pick came from a resolving sorcery, both builds
+already named the sorcery. So this is the Task's rule reaching one more reader, and the new record is the
+truer one. It is permanent history, which is why viewer 0's digest differs at every later checkpoint, not
+only at the four suspended ones.</p>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Built</strong></p>
-<pre>pub(crate) fn remove_stack_ability(&amp;mut self, id: PublicId)
-    -> Option&lt;StackObject&gt;
-{
-    let target = Target::StackAbility(id);
-    let index = self.state.stack_objects.iter()
-        .rposition(|object| object.as_target() == target)?;
-    Some(self.state.stack_objects_mut().remove(index))
-}</pre>
-<p>The trigger leaves; the copy data it was kept for stays until the game ends.</p>
+<p><strong>Accepted difference list in the plan</strong></p>
+<ul>
+<li>Rules state at 4 suspended choices (revisions 53, 66, 71, 90)</li>
+<li>2 authority inventory rows (Rallier at 66, Healer at 71)</li>
+</ul>
+<p>The comparison found more than this, so the frozen receipts were held.</p>
 </slot>
 <slot name="after">
-<p><strong>Recommended</strong> (proposed, not built)</p>
-<pre>pub(crate) fn remove_stack_ability(&amp;mut self, id: PublicId)
-    -> Option&lt;StackObject&gt;
-{
-    let target = Target::StackAbility(id);
-    let index = self.state.stack_objects.iter()
-        .rposition(|object| object.as_target() == target)?;
-    let removed = self.state.stack_objects_mut().remove(index);
-    if let StackObject::TriggeredAbility(trigger) = &amp;removed {
-        self.release_spell_copy(trigger.context);
-    }
-    Some(removed)
-}
-
-/// Copy data lasts while a waiting or stacked trigger names the
-/// departed spell; this is the end of that span.
-fn release_spell_copy(&amp;mut self, context: Option&lt;Target&gt;) {
-    let Some(Target::StackSpell(object)) = context else { return };
-    if self.names_departed_spell(context) { return }   // shared with capture
-    if let Some(lki) = self.state.spell_lki_mut().get_mut(&amp;object) {
-        lki.copiable = None;
-    }
-}</pre>
-<p><code>names_departed_spell</code> is the existing capture condition, lifted so start and end use one
-predicate. <code>exile_stack</code> (CR 725.1b) calls the release for each trigger it drops.</p>
+<p><strong>Recommended list</strong> (proposed)</p>
+<ul>
+<li>Rules state at 4 suspended choices</li>
+<li>2 authority inventory rows</li>
+<li>4 decision-memory records (23, 27, 32, 39) each gain the resolving ability as response context;
+viewer 0's live digest therefore differs from revision 53 to terminal</li>
+</ul>
+<p>Nothing else differs. Re-record both receipts against this list.</p>
 </slot>
 </lf-component>
 
-<p><strong>Normal path.</strong> Ward counters a spell with nothing else waiting: copy data is kept through
-the ward trigger's own resolution and dropped at its final step. The state after equals the base's.</p>
-<p><strong>Copy still works.</strong> Ward counters Giant Growth above Teach by Example's trigger. Ward
-leaves; Teach's trigger still names the spell, so the data stays. Teach resolves, copies, leaves; the data
-goes. The Pass 4 test already walks this and should pass unchanged. Add one assertion at its end: the
-entry's <code>copiable</code> is <code>None</code>.</p>
-<p><strong>A trigger that counters and then copies.</strong> The data is there for its whole resolution,
-because the trigger is on the stack for its whole resolution. This is the case that rules out "skip the
-resolving trigger", and it only works because of this Task.</p>
-<p><strong>Counterexample kept.</strong> A waiting trigger dropped without ever being placed. The one
-engine site is <code>Effect::EndTheTurn</code>, which clears <code>pending_triggers</code> just before
-<code>exile_stack</code>. After both, no trigger exists at all, so end-the-turn can simply clear every
-entry's copy data once; that is rare enough that walking the map there costs nothing.</p>
-
-<p><strong>Passed over.</strong></p>
-<ul>
-<li><em>Put the copy data on the trigger</em> (<code>TriggeredAbilityOnStack</code> and
-<code>PendingTrigger</code> hold the <code>Arc</code>), so the lifetime is the trigger's by construction and
-there is nothing to release. This is the truest shape. It changes <code>TriggeredAbilityOnStack</code>,
-which MTG-625 is about to reshape, and moves the two readers. Recommend it be considered inside MTG-625,
-not here.</li>
-<li><em>Capture only for triggers whose effects can copy</em> (review 2's 1b, the plan's "reopen at
-review"). It shortens nothing: a copy trigger's data would still last forever. With a real end, the broader
-capture costs one <code>Arc</code> for the length of a ward resolution. Drop 1b.</li>
-<li><em>Leave the data, exclude it from the hash and the census.</em> Hides state a rule can read while a
-trigger is waiting. Wrong.</li>
-<li><em>Sweep all entries at an empty stack.</em> Walks a map that grows all game on a hot path, for the
-same result.</li>
-</ul>
+<p><strong>Passed over.</strong> Leaving the resolving object out of <code>response</code>, on the reading
+that a choice inside a resolution is not a "response" to it. That would need a "which entry is resolving"
+filter in decision memory, would make abilities differ from spells again, and would delete the one fact
+that says why the opponent was choosing. The field name is a little loose for this case; it was already
+loose for spells and is a serialized key, so it stays.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. End the retained spell copy when its last naming trigger leaves" recommendation="Fix here">
-<p><strong>This work.</strong> The branch's rule is "a resolving ability is on the stack for every reader".
-This reader is the one where that rule changed exact replays to the end of the game, and the branch built
-the single exit verb the fix belongs in. One shared predicate for start and end, one release call in
-<code>remove_stack_ability</code> and <code>exile_stack</code>, one assertion added to the Pass 4 test, and
-the stale comment in <code>interchangeable.rs</code> ("history except live <code>copiable</code>") becomes
-true. Then replay the two frozen Academy checks. Expected, not measured: digests from command 112 on return
-to the frozen receipt, leaving only the four suspended choices.</p>
+<lf-component name="decision" id="f1" title="1. Decision memory is a stack reader: say so, test it, re-record Academy" recommendation="Fix here">
+<p><strong>This work.</strong> Three small things, no engine change:</p>
+<ul>
+<li>Add decision memory to the plan's affected surfaces and to the stack-residency paragraph in
+<code>docs/observation-and-model.md</code>: a record of a choice made while an ability resolves names that
+ability, as it does a spell.</li>
+<li>Add one assertion to an existing directed suspended-choice test with decision memory on: the committed
+record's <code>response</code> holds the resolving ability's source. Today only the frozen Academy replay
+would notice this reader breaking.</li>
+<li>Re-record the Academy authority and parity receipts with the three-part list above in the PR. The
+staged receipts already pass against the new engine. Re-recording frozen evidence is a person's call at
+ship review; the recommendation is to do it.</li>
+</ul>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Accept the four suspended-choice hashes and two inventory rows as the residency change" recommendation="Fix here">
-<p><strong>This work, evidence only.</strong> After commands 52, 65, 70 and 89 a Water Tribe Rallier or
-Compassionate Healer ability is suspended for a choice and is now on the stack; the state hash differs there
-and converges at the next choice. The authority inventory at revisions 66 and 71 gains the resolving
-Rallier and Healer programs because they are now visible. These are the same change as the 64 semantic
-checkpoints already accepted. Once finding 1 leaves them as the only differences, re-record the Academy
-authority and parity receipts and say so in the PR. Re-recording frozen evidence is a decision for a person
-at ship review; the recommendation is to do it.</p>
+<lf-component name="decision" id="f2" title="2. Adopt the Engine Budget baseline: the cause is expired copy records, not only their mana" recommendation="Fix here">
+<p><strong>This work, evidence only.</strong> On the base, a departed spell's copy record stayed forever and
+the payment census treated everything it referred to as distinguished: the lands that paid and the
+permanents it targeted. The branch ends the record, so both stop. The <code>dead-copy</code> control (base
+plus "ignore expired copy records in the census") matches the candidate on all 512 step games and all three
+search digests, so nothing else moved the games. The target said "dead-receipt land splitting", which is
+half of that one cause; the plan held the baseline for that reason alone. Record the new baseline from the
+PR's CI run with the reason "expired spell copy records no longer distinguish their payments and targets",
+and state both halves in the plan. Timing is within 10% on the paired run. Adopting a baseline is a
+person's call at ship review; the recommendation is to do it.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Adopt the Engine Budget baseline once, after finding 1, with the cause named" recommendation="Fix here">
-<p><strong>This work, measurement only.</strong> Pass 4's diagnostics split the moved games into two
-causes. (a) Targets newly retained after a ward trigger's own counter: finding 1 removes this, since the
-data ends with the ward trigger. (b) On the reference, a spell countered under a <em>waiting</em> ward
-trigger kept its mana receipt forever and split equal Forests for the rest of the game; the branch groups
-them. (b) is a base defect, and the fix for it is Pass 4 plus finding 1, so the step count and the four
-digests will not return to the committed values and should not. Run one paired release run after finding
-1. If every moved game is one where a spell left the stack under a waiting trigger, adopt the new baseline
-with that sentence beside it and judge worst reply from that run. If games move for another reason, name it
-first. The Pass 1 figure of +20.7% compared different games and should not be quoted.</p>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="4. Correct the plan's record of review 2" recommendation="Fix here">
-<p><strong>This work, two lines in the plan.</strong> Review 2 stated the kept record "is released at the
-next empty-stack priority". No release exists; Pass 4 found that the hard way. The plan's deferred finding
-"capture only for a trigger that can copy (1b), reopen at review" is answered here: drop it, for the reason
-under "Passed over".</p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="5. Let the trigger own its copy data" recommendation="File Task">
-<p><strong>Separate outcome, inside MTG-625.</strong> Triggered-ability provenance is being reshaped
-there, and "what this trigger remembers about the spell that caused it" is provenance. Moving the
-<code>Arc&lt;CopiableSpell&gt;</code> onto the trigger deletes the release from finding 1, the capture
-condition's stack scan, and the <code>copiable</code> field from <code>SpellLki</code>. It needs both
-readers (<code>retarget.rs</code>, <code>effect_execution.rs</code>) moved and a canonical-form change, so
-it does not belong in a rules-fidelity PR that is otherwise done. Add it to MTG-625's brief; no new Task.</p>
+<lf-component name="decision" id="f3" title="3. Let the trigger own its copy data" recommendation="File Task">
+<p><strong>Separate outcome, already in MTG-625's brief.</strong> Unchanged from review 3. Note 1 below is
+one more reason: with the data on the trigger there is no release to miss.</p>
 </lf-component>
 
 <h2>Notes (no fix asked)</h2>
 
 <ul>
-<li>Scene and v11 still find the resolving ability by two different walks. Unchanged from review 2; give
-<code>Game</code> one query if a third reader appears.</li>
-<li>While copy data is live, viewers get the departed spell's X, kicker, modes and targets as last-known
-facts. With finding 1 that span is the trigger's, which is when the facts matter.</li>
-<li><code>spell_lki</code> itself grows by one small entry per spell for the whole game and is part of
-every clone and hash. Not touched by this branch; an <code>engine-performance</code> question if a
-footprint run ever points at it.</li>
-<li>Speculative: a delayed trigger that names a departed spell is not counted by capture or release, so it
-cannot copy a spell that left. No card in the pool is known to need it.</li>
+<li><strong>1. Speculative: a trigger dropped at placement.</strong> A waiting trigger with no legal target
+or mode is discarded in <code>flush_triggers</code> without reaching the stack, so it never passes through
+<code>remove_stack_ability</code>. If it named a spell that left the stack while it waited, that spell's
+copy data would stay for the game, as on the base. It needs a targeted or modal trigger naming a spell that
+departs before the trigger is placed. I know of no card in the pool that does this, and the cost is the old
+behavior for one record. Not worth a third release site; finding 3 removes it by construction.</li>
+<li>Scene and v11 still find the resolving ability by two different walks. Give <code>Game</code> one query
+if a third reader appears.</li>
+<li><code>spell_lki</code> grows by one small entry per spell for the game. An
+<code>engine-performance</code> question if a footprint run points at it.</li>
 </ul>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Lifetime of the retained spell copy">
-<p>1. When should a departed spell's copy data end (finding 1)?</p>
-<button data-value="a">1a. When the last waiting or stacked trigger naming it leaves, in the exit verb (recommended)</button>
-<button data-value="b">1b. Move it onto the trigger now, in this PR</button>
-<button data-value="c">1c. Leave it for the game; re-record every receipt after a ward counter</button>
+<div data-choice="q1" data-label="1. Academy receipts">
+<p>1. Re-record the frozen Academy authority and parity receipts against the three-part list (finding 1)?</p>
+<button data-value="a">1a. Yes, in this PR, with the list in the PR body (recommended)</button>
+<button data-value="b">1b. Keep the resolving object out of decision memory and re-record the two-part list</button>
+<button data-value="c">1c. Hold the PR and decide separately</button>
 </div>
 
-<div data-choice="q2" data-label="2. Academy receipts">
-<p>2. Once only the four suspended choices and two inventory rows differ, re-record the frozen Academy
-authority and parity receipts (finding 2)?</p>
-<button data-value="a">2a. Yes, in this PR, with the differences listed (recommended)</button>
-<button data-value="b">2b. No; hold the PR and decide separately</button>
+<div data-choice="q2" data-label="2. Engine Budget baseline">
+<p>2. Adopt the new baseline from the PR's CI run with expired copy records as the recorded cause
+(finding 2)?</p>
+<button data-value="a">2a. Yes (recommended)</button>
+<button data-value="b">2b. Bring the CI comparison to a person before recording</button>
 </div>
 
-<div data-choice="q3" data-label="3. Engine Budget baseline">
-<p>3. The workload digests will move because equal lands are no longer split by a dead spell's receipt
-(finding 3). Adopt a new baseline from one paired run after finding 1?</p>
-<button data-value="a">3a. Yes, if every moved game is attributed to that cause (recommended)</button>
-<button data-value="b">3b. Bring the run to a person before adopting anything</button>
-</div>
-
-<div data-question="q4" data-label="4. Anything this review read wrongly">
+<div data-question="q3" data-label="3. Anything this review read wrongly">
 <textarea></textarea>
 </div>
