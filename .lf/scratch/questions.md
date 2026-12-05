@@ -1506,3 +1506,30 @@ and preserve both sets of decision notes. The HOB 3 originals remain in main
 at `7bd946a171`. Keep HOB 3's payment-provenance schema additions in the live
 Experience v1 schema and keep the five superseded schemas retired. Retain main's
 new frozen conformance receipts.
+
+
+The subsequent sync with `762d196508` brought in the external rules
+scenario tests and their ledger. Keep both sets of notes and the Academy
+QA at its working paths. The upstream review pages remain at that revision.
+Keep earlier QA screenshots that this review does not replace.
+
+After compression, resuming at a saved human decision makes no Python
+engine clone. The resume test refuses any clone during that call and still
+compares the frame, native state digest and stored trace history.
+
+The synced 0.3.2 extension passed the public API check. Svelte check,
+the static build, 520 Vitest tests, seven Watch, Replay, import and swap
+Chromium tests, and the checkout Python and CLI replay smoke passed.
+All 14 resume tests passed with the updated assertion. The full browser
+matrix and isolated release-wheel smokes remain for CI.
+The wider Python run passed 306 checks, including the public package
+boundaries, CI selection, compatibility deadlines and recording contracts.
+Its only two failures were the stale clone assertion in the two resume
+variants fixed above. The checked authored-match parity and authority
+receipts also passed after rebuilding the 0.3.2 extension.
+The new rules ledger referenced a deleted compound-offer test. Its Forge
+508.1d case now points to the surviving grouped combat test, which rejects
+attacking with the optional Gray Ogre alone and accepts declaring both
+creatures. The final scoped nextest run passed 381 tests with two skipped,
+covering Experience v1, rules, interchangeability and semantic conformance.
+The final focused Python run passed all 13 checks.

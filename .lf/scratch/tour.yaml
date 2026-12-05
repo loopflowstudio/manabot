@@ -1,28 +1,32 @@
-at: f4afca819ad60b507b818f3425224c2564394373
+at: 30f140f13e47f014e45aa9d97c765a16f9db72f6
 first:
+  - path: docs/academy.md
+    why: Replay, resume and which decisions a player can fork
   - path: protocol/experience-protocol-v1.md
     why: Follow one submitted offer through acceptance and recovery
-  - path: docs/academy.md
-    why: Which recorded decisions a player can fork
   - path: managym/src/agent/decision_surface.rs
     why: Action order and frozen object candidate addresses
   - path: managym/src/decision.rs
     why: Fingerprints and revision-bound command execution
-  - path: managym/academy/play_protocol.py
-    why: The request union parsed on the socket
-  - path: managym/academy/server.py
-    why: Published decisions drive previews, commands and trace writes
-  - path: academy/ui/src/lib/socket.svelte.ts
-    why: Recovery reconciles the pending submission
   - path: managym/academy/trace.py
     why: One board per event and two viewer tracks
   - path: managym/academy/attempts.py
     why: Older SQLite rows upgrade during reads
   - path: managym/academy/recording.py
     why: Reconstruct recorded positions from the acting seat
+  - path: managym/academy/play_protocol.py
+    why: The request union parsed on the socket
+  - path: managym/academy/server.py
+    why: Published decisions drive previews, commands and trace writes
+  - path: academy/ui/src/lib/socket.svelte.ts
+    why: Recovery reconciles the pending submission
   - path: conformance/authority_probe.py
     why: Checkpoint capture for frozen parity receipts
+  - path: managym/tests/fixtures/external_scenarios.jsonl
+    why: Forge attack requirement points to grouped combat coverage
+  - path: tests/academy/test_resume.py
+    why: Resume restores the pending decision without cloning
   - path: tests/academy/test_academy_drift_gates.py
-    why: Match browser calls to routes and request types
+    why: Match browser paths and request types to server contracts
   - path: .github/workflows/ci.yml
     why: Run drift checks on Academy changes
