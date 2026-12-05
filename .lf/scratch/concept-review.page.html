@@ -1,6 +1,14 @@
-<h1>MTG-711 card review: do FIN's five new rules concepts match what a player tracks?</h1>
-<p><strong>Area:</strong> the five shared mechanisms this batch adds for 44 FIN cards, reviewed against base <code>9e8e89dcc3</code> at <code>af3dd04764</code>: Vivi's combination mana, Y'shtola's and Genji Glove's per-turn occurrences and additional end step, Balthier and Fran's crew history, Cargo Ship's and Freya's spending restrictions, and Blitzball's legendary-combat-hit condition. These are traced through rules types, turn state, the hash, folding, and the observation and v11 rows. The use case is self-play and Academy games in which these cards meet ordinary Standard boards. The remaining 37 cards compose existing types and add no concepts.</p>
-<p>No plan review targets exist; this is the first card review of MTG-711. Bottom line: four of the five mechanisms line up. One fix belongs here: Blitzball's combat-hit record writes a second copy of a fact that <code>DamageHistory</code> already records.</p>
+<h1>MTG-711 card review 2: do FIN's five new rules concepts match what a player tracks?</h1>
+<p><strong>Area:</strong> the five shared mechanisms this batch adds for 44 FIN cards, reviewed against base <code>5feea24c69</code> at <code>5bb0ed1d63</code>: Vivi's combination mana, Y'shtola's and Genji Glove's per-turn occurrences and additional end step, Balthier and Fran's crew history, Cargo Ship's and Freya's spending restrictions, and Blitzball's legendary-combat-hit condition. These are traced through rules types, turn state, the hash, folding, and the observation and v11 rows. The use case is self-play and Academy games in which these cards meet ordinary Standard boards. The remaining 37 cards compose existing types and add no concepts.</p>
+<p>The pass runs again because Slice 8 (<code>299776394d</code>) changed a rules type: <code>DamageHistory</code> lost its combat-player rows. <strong>Bottom line:</strong> all five mechanisms now line up, and all four review targets are met. One nit remains: a doc comment on <code>TurnState.damage_pairs</code> still describes the deleted rows.</p>
+
+<h2>Review targets (from concept review 1, <code>f800a750e0</code>)</h2>
+<ol>
+<li><strong>Met.</strong> <code>DamageRecipient</code> and <code>record_combat_player</code> are gone. <code>rg "CombatPlayer\(" managym/src managym/state/src</code> finds nothing. <code>DamagePair</code> is now <code>(ObjectId, ObjectId)</code>, with the same serialized shape for rows between permanents.</li>
+<li><strong>Met.</strong> Both <code>combat_damage_to_players</code> readers (the permanent row and the activated-ability stack row) and <code>Scope::DamagedBySourceInCombat</code> call <code>TurnState::combat_players</code>, which filters <code>combat_hit_sources</code> by exact object and returns players sorted and deduplicated, in seat order as before. The diff verifier passed on the slice commit, including card roots and rules.</li>
+<li><strong>Met.</strong> <code>fin::blitzball_taps_for_any_color_and_draws_only_after_a_legendary_combat_hit</code> asserts that Freya's row shows <code>[1]</code>. She then moves to the graveyard and back. The returned permanent differs from the original and has no <code>combat_damage_to_players</code> (CR 400.7), and Blitzball still offers its draw.</li>
+<li><strong>Met.</strong> <code>hash.rs:93</code> carries one <code>combat_hit_sources</code> field, and <code>interchangeable.rs:491</code> has one walk. The diff verifier passed on <code>299776394d</code> from <code>34963e73a5</code>.</li>
+</ol>
 
 <h2>Concepts</h2>
 <table><thead><tr><th>What a player tracks</th><th>Code concept</th><th>Aligned?</th></tr></thead><tbody>
@@ -9,42 +17,36 @@
 <tr><td>"There is an additional end step after this step"</td><td><code>Effect::AdditionalEndStep</code> → <code>TurnState.additional_end_steps</code>, cleared by <code>start_cleanup</code> (CR 725.1d)</td><td>Yes. It sits beside <code>additional_combats</code> in the schedule, and Academy's <code>ScheduleView</code> shows both. A count is enough because end steps carry no attacker limit.</td></tr>
 <tr><td>"Whenever a Vehicle crewed by Balthier and Fran this turn attacks"</td><td><code>TurnState.crewed_this_turn</code> exact pairs + <code>TriggerSubject::CrewedByThis { predicate }</code>; observed as <code>PermanentData.crewed_vehicles</code> / relation kind 12</td><td>Yes. Crew is recorded when the cost is paid (CR 702.122d), and either object loses the link when it leaves and returns (CR 400.7). See note N2 on the sibling <code>CreatureDamagedByThis</code>.</td></tr>
 <tr><td>"Spend this mana only on artifact spells/abilities" / "…Equipment spells and equip abilities"</td><td><code>SpendingObject.types</code> replaces <code>creature: bool</code>; <code>SpendPredicate::{ActivateCardType, ActivateEquip}</code></td><td>Yes. It unifies the existing types instead of adding another boolean. Resolving payments still refuse restricted mana.</td></tr>
-<tr><td>"If an opponent was dealt combat damage by a legendary creature this turn" (Blitzball)</td><td><code>Condition::DealtCombatDamageBy</code> reads <code>TurnState.combat_hit_sources</code>, while <code>DamageHistory</code> separately keeps <code>CombatPlayer</code> rows for the same hit</td><td><strong>No: one event under two records.</strong> Each combat hit on a player is written twice by the same branch of <code>damage.rs</code>: once by object id into <code>damage_pairs</code> and once as a snapshot into <code>combat_hit_sources</code>. Each copy has its own hash field and folding walk, and each feeds a different observation field.</td></tr>
+<tr><td>"If an opponent was dealt combat damage by a legendary creature this turn" (Blitzball); "creatures that dealt combat damage to a player"</td><td><code>TurnState.combat_hit_sources</code> (one <code>ObjectLki</code> snapshot per distinct hit) read by <code>Condition::DealtCombatDamageBy</code>, <code>TurnState::combat_players</code> (observation and <code>Scope::DamagedBySourceInCombat</code>) and <code>PlayerData.combat_damage_sources</code></td><td>Yes. One combat hit is now one record. The snapshot keeps damage-time characteristics (CR 608.2h) and the exact object (CR 400.7), so "was it legendary" and "which appearance" are answered by the same row. <code>DamageHistory</code> means one thing: damage from one permanent to another.</td></tr>
 </tbody></table>
 
-<h2>Biggest mismatch: one combat hit, two records</h2>
-<p>When an unblocked attacker deals damage to a player, a player remembers one thing: "that creature hit me." The branch writes that fact twice:</p>
-<lf-diff path="managym/src/flow/damage.rs" lines="146-160"></lf-diff>
-<p>The existing <code>DamageHistory</code> row type <code>DamageRecipient::CombatPlayer</code> has one reader: the observation's <code>PermanentData.combat_damage_to_players</code> and the matching stack-object field. Each new <code>CombatHitSource</code> holds an <code>ObjectLki</code>, and every snapshot records its exact object, so the snapshot list already answers <code>combat_players(source)</code>:</p>
-<lf-file path="managym/src/flow/turn.rs" lines="322-352"></lf-file>
-<lf-diff path="managym/src/flow/turn.rs" lines="510-514"></lf-diff>
-
+<h2>Former mismatch, now closed: one combat hit, one record</h2>
+<p>Review 1 found each combat hit on a player written twice, once into <code>damage_pairs</code> and once into <code>combat_hit_sources</code>, with two hash fields and two folding walks. Slice 8 folded the first copy into the second:</p>
 <lf-component name="before-after">
-<slot name="before"><h3>Now: two writes, two hash fields, two folding walks</h3>
+<slot name="before"><h3>Base of review 1</h3>
 <ul>
-<li><code>damage_pairs</code>: <code>(source, CombatPlayer(player))</code> sorted pairs. Its only reader is the observation.</li>
-<li><code>combat_hit_sources</code>: <code>(player, ObjectLki)</code> deduplicated by full snapshot equality. It is read by <code>DealtCombatDamageBy</code> and <code>PlayerData.combat_damage_sources</code>.</li>
-<li><code>DamageRecipient</code> mixes two kinds of recipient, so <code>recipients()</code> and <code>visit_objects()</code> must skip player rows.</li>
+<li><code>damage.rs</code> called <code>record_combat_player</code> and <code>record_combat_hit_source</code> on the same branch.</li>
+<li><code>DamageRecipient::{Permanent, CombatPlayer}</code> made <code>recipients()</code> and <code>visit_objects()</code> skip player rows.</li>
 </ul></slot>
-<slot name="after"><h3>Proposed: one combat-hit record</h3>
+<slot name="after"><h3>HEAD</h3>
 <ul>
-<li>Delete <code>DamageRecipient::CombatPlayer</code>, <code>record_combat_player</code> and the enum. <code>DamageHistory</code> then holds only damage from one permanent to another, as <code>damaged_permanents</code> and <code>CreatureDamagedByThis</code> read it.</li>
-<li><code>TurnState::combat_players(source)</code> filters <code>combat_hit_sources</code> by <code>hit.source</code>'s object and deduplicates players. Each source usually has zero to four hits, and only the observation reads it.</li>
-<li>Remove the parallel hash and folding fields for player rows. Match-state hashes already move on this branch because of the Slice 2 counters.</li>
+<li>One write: <code>record_combat_hit_source</code>, with a <code>debug_assert!</code> that a combat source always has a battlefield snapshot (CR 510.1).</li>
+<li><code>DamagePair(ObjectId, ObjectId)</code>, and a single <code>TurnState::combat_players</code> reader.</li>
 </ul></slot>
 </lf-component>
-<p><em>Passed over:</em> putting the snapshot onto <code>DamagePair</code>. That would place an <code>ObjectLki</code> on every hit between permanents, including Pyroclasm-sized hits, for a fact only player hits need.</p>
+<lf-diff path="managym/src/flow/turn.rs" lines="312-372"></lf-diff>
+<lf-diff path="managym/src/flow/turn.rs" lines="554-572"></lf-diff>
+<p><strong>Cost on the hot path:</strong> the observation now calls <code>combat_players</code> once for each permanent and scans <code>combat_hit_sources</code>. That list holds one row per distinct hit this turn, usually zero to four, and collecting an empty iterator does not allocate. The cost is no higher than the old binary-searched slice of <code>damage_pairs</code>, which also had to be built for every attacker.</p>
 
-<lf-component name="decision" id="f1" title="Fold DamageHistory's combat-player rows into combat_hit_sources" recommendation="Fix here">
-<p><strong>Reproduction:</strong> a Gray Ogre attacks unblocked. Afterward, <code>turn.damage_pairs</code> holds <code>(ogre, CombatPlayer(1))</code>, and <code>turn.combat_hit_sources</code> holds <code>{player: 1, source: ogre LKI}</code>. Both are hashed: <code>hash.rs:91,93</code>. Both are walked for folding: <code>interchangeable.rs</code> <code>visit_objects</code> and line 491.</p>
-<p><strong>Directed test to keep:</strong> <code>fin::blitzball_*</code> and the existing <code>combat_damage_to_players</code> observation tests. Add one assertion: the attacker leaves after hitting, a new appearance returns, and <code>combat_damage_to_players</code> is empty for that appearance (CR 400.7). The current code passes because the record is keyed by object, and the folded version must keep that behavior.</p>
-<p><strong>Files:</strong> <code>managym/src/flow/turn.rs</code> (<code>DamageHistory</code>, <code>DamageRecipient</code>), <code>managym/src/flow/damage.rs</code>, <code>managym/src/agent/observation.rs</code> (two <code>combat_players</code> readers), <code>managym/src/state/hash.rs</code>, <code>managym/src/flow/interchangeable.rs</code>.</p>
+<lf-component name="decision" id="f1" title="Correct the stale doc comment on TurnState.damage_pairs" recommendation="Fix here">
+<p><code>turn.rs:477</code> still reads "Positive damage to permanents and combat damage to players this turn." Since Slice 8, <code>damage_pairs</code> holds only damage between permanents, and combat damage to players lives in <code>combat_hit_sources</code>. The <code>DamagePair</code> doc already says so. Similarly, the <code>record_combat_hit_source</code> doc (<code>game.rs:1013</code>) says "history conditions read it", but the observation and <code>Scope::DamagedBySourceInCombat</code> now read it too.</p>
+<lf-file path="managym/src/flow/turn.rs" lines="476-483"></lf-file>
+<p><strong>Fix:</strong> change the comment to "Positive damage one permanent dealt another this turn; combat damage to players is <code>combat_hit_sources</code>", and drop "history conditions" from the <code>game.rs</code> doc. This changes comments only, so no test is needed.</p>
 </lf-component>
 
 <h2>Cross-consumer checks</h2>
 <ul>
-<li><strong>Freshness:</strong> the diff verifier passed on <code>a79efc1f92</code>. <code>HEAD</code> changes only <code>scratch/plan.md</code>, so I did not rerun the card roots, rules, conformance or engine filters.</li>
-<li><strong>Rerun here:</strong> <code>uv run --no-sync python scripts/public_api.py check</code> reported that the public API matches. <code>tests/model/test_pinned_pilot.py</code> passed.</li>
+<li><strong>Freshness:</strong> the diff verifier passed on <code>299776394d</code> (conformance, rules, card roots, engine lib, Python). The handoff on <code>2656228332</code> rebuilt the release extension from <code>299776394d</code> and passed handoff checks 1 to 5: text, input scales, pinned pilot, layout and archive, and <code>scripts/public_api.py check</code> with its contract test. It also re-recorded the frozen <code>fin-1-core</code> semantic and authored-match receipts, with commands and winners unchanged. <code>HEAD</code> changes only <code>scratch/plan.md</code> since then, so nothing was rerun here.</li>
 <li><strong>Academy:</strong> <code>crewed_vehicles</code>, <code>combat_damage_sources</code>, <code>combat_phases</code>/<code>end_steps</code> and <code>additional_end_steps</code> appear only in <code>academy/ui/src/lib/types.ts</code>. No board component renders the sibling fields <code>combat_damage_to_players</code>, <code>damaged_permanents</code> or <code>additional_combats</code> either. The batch adds no mark or badge to check in a rendered board.</li>
 <li><strong>Spending order:</strong> Cargo Ship's and Freya's mana use the existing restricted-class <code>PaymentModel</code> path. The new code adds only predicates, not a new spending order.</li>
 <li><strong>Three-engine fit:</strong> crew pairs match Phase's <code>CrewHistoryPair</code> incarnation pinning. The combat-hit snapshot matches XMage's <code>BlitzballWatcher</code>, which checks legendary status when damage is dealt. Occurrence counts follow Phase's started-steps tally, so skipped phases never count.</li>
@@ -59,5 +61,5 @@
 
 <h2>Questions</h2>
 <ol>
-<li>Fold finding f1 into this Task (recommended), or keep both records and accept the duplicate hash and folding fields?</li>
+<li>None open. Review 1's question on f1 was settled by building Slice 8. The comment fix above is small enough to make while landing.</li>
 </ol>
