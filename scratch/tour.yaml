@@ -1,7 +1,9 @@
-at: b244381421c98d5be2ac43d657189053a80cf876
+at: 75884cd375bf909d3aab3d4926b9a4dd34f37cb8
 first:
   - path: scratch/plan.md
     why: The 48-card cohort, six shared mechanisms and verification
+  - path: managym/README.md
+    why: When lands share a payment offer
   - path: managym/state/src/card.rs
     why: Attack tax, equip pricing and parity entry choice types
   - path: managym/state/src/ability.rs
@@ -11,9 +13,9 @@ first:
   - path: managym/src/flow/enduring_story.rs
     why: Controller flags skip story checks on ordinary boards
   - path: managym/cards/tests/cards/stx.rs
-    why: Ward and spell copying expose the Forest payment regression
+    why: Ward counters the original and preserves the copy
   - path: managym/src/flow/interchangeable.rs
-    why: Which retained receipts distinguish mana sources
+    why: Which live trigger rules distinguish mana sources
   - path: managym/src/flow/combat_actions.rs
     why: Only newly declared attackers need the attack-tax board lookup
   - path: managym/src/flow/mana.rs

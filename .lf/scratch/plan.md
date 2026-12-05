@@ -1,3 +1,5 @@
+MTG-705 — `75884cd375` fixed the ward payment and verified Smaug’s Treasure provenance. Next, measure Bolg’s sacrifice-candidate scan against all 28 outcomes in the [HOB plan](../../scratch/plan.md#profile-backed-optimization-slices).
+
 # MTG-736: Register EntryChoice::Number and enforce exhaustive runtime program vocabulary checks
 
 ## User-visible outcome

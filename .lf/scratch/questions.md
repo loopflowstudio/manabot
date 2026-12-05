@@ -862,3 +862,11 @@ Keep the HOB 3 concept review at its shared path and the HOB 3 plan in
 retain the MTG-736 plan and concept review, respectively. Before the next
 HOB performance pass, review the [ward payment counterexample](../../scratch/plan.md#payment-choice-counterexample-from-the-sync)
 recorded after `09bbf83285` skipped player collection on boards without storied.
+
+## MTG-705 ward receipt comparison
+
+Use the synced pass start `0f24a05d42` for the verifier and paired release
+runs. It includes the runtime vocabulary sync. Compare HOB work rows and
+checkpoint captures with the preceding Storied pass. A resolving trigger
+keeps its stack entry until completion, so its rule supplies the same
+mana-source read during a suspended choice.

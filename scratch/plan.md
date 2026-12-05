@@ -281,7 +281,8 @@ rollout samples.
 - **Selected mana costs** — done in `6fae952a6b`. Bolg executes any offered sacrifice with one witness search at all three sizes.
 - **Activation target availability** — done in `71b0680ffc`. Both equipment boards check 5 / 9 / 17 targets when offering priority at sizes 4 / 8 / 16.
 - **Storied reconciliation** — `09bbf83285` cut retired instructions by 0.091% for games and 0.185% for search. All 51 HOB checkpoint captures matched.
-- **Return to review.** The synced ward/copy test contradicts the payment-receipt census assumption in Slice 3a. Reconcile this payment choice before another performance pass.
+- **Ward and mana provenance** — `75884cd375` groups Forests while Teach by Example waits and distinguishes the paying Forest through Smaug’s resolution.
+- **Next pass — Bolg sacrifice candidates.** Measure resolving the asking source once per ordered scan in `managym/src/flow/mana.rs` and `managym/src/flow/statics.rs`. Compare all 28 sacrifice outcomes and witnesses at 4 / 8 / 16 Goblins.
 
 Expected peak RSS for these local release benchmarks is under 64 MiB per process.
 After each slice, run the directed rules checks in debug with cache
@@ -566,6 +567,46 @@ release checks. Bolg's 755 / 1,566 / 3,802 payment states at a fixed 28
 simulations remain the profiled large-board follow-up. Measure the
 sacrifice scan against all 28 existing outcomes before accepting a gain.
 General layer construction and rollout work stay with `engine-performance`.
+
+### Ward payment and Treasure provenance
+
+The pass started at `0f24a05d42`, after the runtime vocabulary sync. In
+`75884cd375` the reference census visits a departed spell’s mana origins
+when a pending, placing, stacked or resolving trigger reads them. It uses
+the trigger’s intervening condition and the effects of its selected modes.
+A resolving trigger stays on the stack through its final instruction.
+
+The ward fixture reached priority immediately after the second Growth’s target
+choice. The original copy then resolved, leaving the Ogre 8/8. In the Smaug
+fixture, two tapped Forests had paid for different spells. Countering the
+Treasure-funded Runeclaw Bear left its Forest distinct until Smaug drew
+the card, then the Forests grouped. The modal, payment and layer checks
+also passed (five directed tests in 125.39 s including compilation).
+The settled-spell interchangeability regression passed in 3.29 s and the
+debug HOB benchmark self-test passed at all three sizes in 47.99 s.
+
+The pass verifier completed in 392.975 s. It passed 3 conformance tests,
+304 rules tests, 2,380 card tests and 40 vector engine tests, rebuilt the
+CPython 3.13 extension and passed 234 Python tests.
+
+The default locked release binaries ran twice per commit on the same M4 Max
+in control/candidate/candidate/control order. The table reports process-wide
+retired instructions from `/usr/bin/time -l`.
+
+| Workload | Control runs | Candidate runs | Change in mean |
+|---|---:|---:|---:|
+| 512 games | 37,320,051,727 / 37,302,582,754 | 37,228,102,021 / 37,205,848,519 | −0.253% |
+| Three-seed search | 673,311,873,909 / 673,594,794,445 | 671,964,929,386 / 671,951,836,763 | −0.222% |
+
+All four Engine Budget digests matched. Games took 117,147 steps and search
+preserved all 120 action counts, three full score digests and simulation totals
+with zero curated cap hits. Across the six HOB recipes at sizes 4, 8 and 16,
+all 402 work rows and the combined digest matched the preceding Storied pass.
+All 51 checkpoint captures were byte-identical (SHA-256
+`438952fc8df50428cc1c15952e2f60795640a9e5753df962ef4b846a3b78d369`).
+The board run took 1.36 s and peaked at 44.4 MiB RSS. Bolg still expanded
+755 / 1,566 / 3,802 payment states at a fixed 28 simulations per priority
+reply.
 
 ---
 
