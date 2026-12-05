@@ -1,21 +1,21 @@
-at: 43ae86a4a81bd73bbabbc4eaa61abc10a1a00210
+at: 560fc482354e74b6116f9b7acdefa38d75d360c8
 first:
-  - path: managym/tests/rules/cr_400_identity.rs
-    why: Competing returns and second moves expose stale appearances
-  - path: managym/tests/rules/cr_603_triggers.rs
-    why: Characteristic changes preserve the watcher, bouncing consumes it
-  - path: managym/tests/rules/cr_608_resolution.rs
-    why: Retire the ignored probe these cases replace
-  - path: managym/tests/support/play.rs
-    why: Share Badgermole Cub's cast and target selection
-  - path: managym/src/flow/effects.rs
-    why: Correct the Earthbend citation without changing behavior
+  - path: docs/engine.md
+    why: Rules for timestamp renewal and effect expiry
+  - path: managym/src/flow/layers.rs
+    why: Effective timestamps and acquisition order drive the fold
+  - path: managym/tests/rules/cr_613_continuous_effects.rs
+    why: Directed regressions for reattachment, copying, counters, and cleanup
+  - path: managym/cards/tests/cards/khm.rs
+    why: Real Hammer and Rune in both slot orders
+  - path: tests/verify/test_shared_effect_transport.py
+    why: Both viewers agree across v11, experience, and text
+  - path: managym/src/scene/tests.rs
+    why: Scene loses and restores flying at effect expiry
   - path: .lf/scratch/qa.page.html
-    why: Compare live returns with Rioter's response
+    why: Academy replay and the paired-game evidence
 hide:
   - path: .lf/scratch/concept-review.html
     why: Compiled copy of the concept review source
   - path: .lf/scratch/qa.html
     why: Compiled copy of the QA source
-  - path: .lf/scratch/ship-review.html
-    why: Compiled copy of the ship review source
