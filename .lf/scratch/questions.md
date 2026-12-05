@@ -25,3 +25,5 @@ Headless kickoff choices (reversible, recorded for ship-review):
 7. **Use a scenario clone to try the Fork continuation.** The external Craft with Pride scenario checks that the original and copy make two Treasures. Cloning at priority also lets the test verify that copying the copy makes a third. Snapshot serialization has its own tests.
 
 8. **Check a fresh replay without rewriting older recordings.** `from_prepared` is part of the canonical state digest, so a replay saved under the old rules can diverge if its final state contains a copied prepare spell or retains its last-known state. The replay format and check stay unchanged.
+
+9. **Keep the root review files scoped to MTG-764 after the mirror-search merge.** MTG-740's tour and calibration choices remain in its main commit, and its experiment and search changes enter this branch unchanged.
