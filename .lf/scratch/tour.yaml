@@ -1,36 +1,23 @@
-at: 076ce28c45c03fafa524d61fd745752e72365b28
+at: a38cbd485d5251c5cf65144a287f32767fe8fbee
 first:
   - path: docs/engine.md
-    why: Which block triggers fire for each route
-  - path: managym/README.md
-  - path: managym/src/flow/event.rs
-    why: One row names both combatants and their transitions
-  - path: managym/src/flow/combat.rs
-    why: Assign blockers and retain blocking after attackers leave
+    why: The three can't-block types and when each applies
+  - path: managym/state/src/card.rs
+    why: StaticAbility::restriction, the short spelling
+  - path: managym/cards/src/vow.rs
+    why: Three regressed Crimson Vow creatures migrated
   - path: managym/src/flow/combat_actions.rs
-    why: Validate effect assignments, mark blockerless attackers, look up live attacker
-  - path: managym/src/flow/tick.rs
-    why: Emit declared pairs in combat order
-  - path: managym/src/flow/proposed_event.rs
-    why: Resolve entering blockers on the completed battlefield
-  - path: managym/src/flow/zones.rs
-  - path: managym/src/flow/triggers.rs
-    why: Bind each matching combatant and its controller
-  - path: managym/src/agent/observation.rs
-    why: Show the live attacker for each blocker
-  - path: managym/src/agent/decision_memory.rs
-  - path: managym/src/scene/mod.rs
-    why: Reflect blocking and entering-blocking in Scene
-  - path: managym/src/scene/nodes.rs
-  - path: managym/src/scene/replacements.rs
-  - path: managym/src/state/hash.rs
-    why: Hash orphaned blockers when present
-  - path: managym/tests/rules/cr_509_blockers.rs
-    why: Verify trigger counts, bindings, reassignment and damage
-  - path: managym/src/scene/tests.rs
-    why: Check combat links after an attacker leaves
-  - path: .lf/scratch/qa.page.html
-    why: Printed-card outcomes and seeded observation comparisons
+    why: First-seen dedup of block prohibition sources
+  - path: managym/cards/tests/cards/definitions.rs
+    why: Catalog guard against empty block predicates
+  - path: managym/tests/support/cards.rs
+    why: Shared can't-block test helpers
 hide:
-  - path: .lf/scratch/qa.html
-    why: Compiled copy of the QA page
+  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-cant-block-static.json
+    why: New receipt; only digests moved
+  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-cant-block-static.json
+  - path: conformance/semantic-kernel-w17-v6/evidence-cant-block-static.json
+  - path: managym/academy/fixtures/
+    why: Refreshed opening digests, labels unchanged
+  - path: .lf/scratch/
+    why: Task working notes and QA pages
