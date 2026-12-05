@@ -1,7 +1,7 @@
-at: a8fa5f199c79327c3aa73277bcf7958d0ee6c7c1
+at: 9c90af7133ed4a099b4136e77021df2f3371fc73
 first:
   - path: experiments/reports/tla_scene_encoder_2x2.md
-    why: Frozen scoring rule and verified Blackwell endpoint
+    why: Frozen scoring rule and verified training and early scores
   - path: docs/engine.md
     why: What the caster sees for a selected route
   - path: managym/src/flow/play.rs

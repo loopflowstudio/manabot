@@ -280,6 +280,7 @@ Then run the corrected cohort to u300 and do Pass 4 scoring.
 - **Scoring preflight and readout complete** in `e96655c514` and `cab64ef478`. Both frozen panels passed preflight, all eight corrected workers delivered u100, and one timing-artifact deal per format passed four Command replays on CPU. The readout consumes the sealed local score track and the corrected R2 training deliveries.
 - `8f854666be` pairs early frames and endpoint FDN score differences by deal seed before bootstrapping. The three directed readout tests passed in 5.85 seconds. The diff verifier selected no local checks for the two scratch scripts from pass start `837d7238b0`.
 - **Corrected training endpoint complete** in `a8fa5f199c`. The terminal readout verified all eight u300 runs, 80,360 readable games, both sets of checkpoint digests and the equal-time choices. The eight guard receipts passed. Etude deleted the Blackwell at 08:19 UTC. The 08:20 UTC estimate was USD 5.35 against USD 20. From `837d7238b0`, the scoped verifier passed 234 tests in 128.244 seconds. The terminal readout ran in 115.45 seconds.
+- **Update-200 TLA scoring complete** in `9c90af7133`. Both Etude deliveries together contain 1,024 deals and 4,096 valid Command-replayed legs. The paired frames effects against `native-v4` were −0.20 points for GRU and +0.98 for Transformer. The early readout ran in 62.77 seconds.
 - From `bb99c3cf52`, the scoped verifier passed 234 tests in 46.624 seconds,
   including the dev extension build. Two readout tests passed in 6.95 seconds.
   The live R2 readout took 36.20 seconds and saw metrics through updates
@@ -288,10 +289,16 @@ Then run the corrected cohort to u300 and do Pass 4 scoring.
   previous receipts and CI.
 - Finish the frozen scoring panels and check the settled Etude spend. Use the
   engine and catalog from `4a110290c2` for the `cast-pricing` checkpoints.
-  The corpora are present and the first early panel has sealed results.
+  The corpora and complete update-200 TLA panel are present.
   Resume from the existing track with the command in
   `experiments/reports/tla_scene_encoder_2x2.md`, then run the readout on the
   scorer's host and track.
+
+  Etude's in-pass pending set keys on match identity. The equal-update TLA
+  and FDN panels share 972 match keys across separate environments. Once
+  the TLA deliveries finish, run another scoring pass for the remaining FDN
+  matches. The readout joins on environment and match identity and requires
+  valid FDN evidence for the promotion decision.
 
   ```sh
   study_dir="$PWD/.runs/tla-scene-encoder-2x2"

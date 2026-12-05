@@ -78,6 +78,65 @@ def test_replayed_deals_and_missing_legs(
     assert issue(failed)["status"] == "failed"
 
 
+def test_identical_match_key_uses_its_own_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ETUDE_HOME", str(tmp_path / "home"))
+    track = tmp_path / "track"
+    first, second, seed, deal = (
+        "tf-base",
+        "gru-base",
+        study.SEEDS[0],
+        study.TLA_DEALS[0],
+    )
+    stages = ("equal-update", "fdn")
+    jobs = []
+    for stage in stages:
+        tag = study.comparison_tag(stage, first, second, seed)
+        seating = Seating(
+            name=study.seating_name(tag, deal),
+            tags=(tag,),
+            players=(Code(name=first), Code(name=second)),
+            config=deal,
+            games=1,
+        )
+        benchmark = Benchmark(
+            name=f"{study.STUDY}-{stage}",
+            environment=Environment(name=stage, files="a" * 64),
+            seatings=(seating,),
+        )
+        jobs.append(EvalJob(tournament=benchmark, play_batch=study.play_tla))
+
+    tla, fdn = (job.tournament for job in jobs)
+    assert isinstance(tla, Benchmark) and isinstance(fdn, Benchmark)
+    (match,) = tla.seatings[0].matches()
+    (fdn_match,) = fdn.seatings[0].matches()
+    assert match.key == fdn_match.key
+    with evaluating(
+        tla, experiment=readout["EXPERIMENT"], directory=track, matches=[match]
+    ) as active:
+        active.store(match, deal_result(match, (1, 1, 1, 1), tmp_path / "blobs"))
+
+    monkeypatch.setattr(study, "eval_jobs", lambda _: jobs)
+    state = ExperimentState(readout["EXPERIMENT"])
+    scores, issues = readout["evidence_scores"](state, track)
+    assert scores == {("equal-update", first, second, seed): {deal.seed: 1.0}}
+    assert issues[fdn.seatings[0].name]["status"] == "missing"
+
+    with evaluating(
+        fdn, experiment=readout["EXPERIMENT"], directory=track, matches=[fdn_match]
+    ) as active:
+        active.store(
+            fdn_match, deal_result(fdn_match, (0, 0, 0, 0), tmp_path / "blobs")
+        )
+    scores, issues = readout["evidence_scores"](state, track)
+    assert not issues
+    assert scores == {
+        ("equal-update", first, second, seed): {deal.seed: 1.0},
+        ("fdn", first, second, seed): {deal.seed: 0.0},
+    }
+
+
 def test_paired_promotion_requires_both_seeds_and_fdn() -> None:
     incumbent, *challengers = study.ARM_NAMES
     scores = {
