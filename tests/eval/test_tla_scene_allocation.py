@@ -200,9 +200,9 @@ def test_scoring_keeps_capped_milestones_and_pins_fdn_separately(
             {
                 "stage": "fdn-top",
                 "rationale": "Pin the two Scene finalists and the standing control",
+                "finalists": list(study.SCENES)[:2],
                 "checkpoints": {
-                    arm: timed[arm].artifact.sha256
-                    for arm in (*tuple(study.SCENES)[:2], study.CONTROL)
+                    arm: record.artifact.sha256 for arm, record in timed.items()
                 },
             }
         )
@@ -239,3 +239,102 @@ def test_scoring_keeps_capped_milestones_and_pins_fdn_separately(
         assert job.play_batch is not None and not job.environment
         expected_source = job.inputs[0].sha256
         job.play_batch(tuple(job.tournament.seatings[0].matches()), lambda _: None)
+
+
+@pytest.mark.experiment_data(POOLS, FDN_POOLS)
+def test_failed_arms_require_an_explicit_partial_scoring_roster(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "scoring.json"
+    monkeypatch.setattr(study, "SCORING_SELECTION", path)
+    full = closed_cohort()
+    excluded = {"scene-w160l8-p6", "scene-w256l8-p4", "scene-w384l8-p6-m4"}
+    kept = {run.launch: run.address for run in full.runs if run.launch not in excluded}
+    state = replace(
+        full,
+        runs=tuple(
+            replace(run, state="failed", checkpoints=Checkpoints())
+            if run.launch in excluded
+            else run
+            for run in full.runs
+        ),
+    )
+    (primary,) = study.eval_jobs(full)
+    assert not study.eval_jobs(state)
+    for stage in ("equal-update", "trajectory-native", "fdn-top"):
+        path.write_text(json.dumps({"stage": stage}))
+        assert not study.eval_jobs(state)
+
+    path.write_text(json.dumps({"runs": kept}))
+    (partial,) = study.eval_jobs(state)
+    assert partial.name.endswith("-partial-equal-time")
+    assert len(partial.tournament.seatings) == 10 * 64
+    assert partial.tournament.environment == primary.tournament.environment
+    keys = {
+        match.key for seat in primary.tournament.seatings for match in seat.matches()
+    }
+    assert all(
+        {f"omits-{arm}" for arm in excluded} <= set(seat.tags)
+        and all(match.key in keys for match in seat.matches())
+        for seat in partial.tournament.seatings
+    )
+    assert "Partial allocation screen" in capsys.readouterr().out
+
+    path.write_text(json.dumps({"stage": "equal-update", "runs": kept}))
+    (updated,) = study.eval_jobs(state)
+    assert len(updated.tournament.seatings) == 10 * 64
+    timed = study.equal_time(study.trained_checkpoints(state, kept))
+    fdn = {
+        "stage": "fdn-top",
+        "runs": kept,
+        "finalists": list(kept)[:2],
+        "rationale": "The two highest scoring Scene arms in the partial TLA screen",
+        "checkpoints": {arm: record.artifact.sha256 for arm, record in timed.items()},
+    }
+    path.write_text(json.dumps(fdn))
+    (transfer,) = study.eval_jobs(state)
+    assert transfer.name.endswith("-partial-fdn-top")
+    fn = list(kept)[2]
+    fdn["checkpoints"][fn] = "0" * 64
+    path.write_text(json.dumps(fdn))
+    with pytest.raises(ValueError, match="every scored TLA"):
+        study.eval_jobs(state)
+
+
+@pytest.mark.experiment_data(POOLS)
+def test_scoring_pins_a_retry_without_splicing_old_learner_milestones(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "scoring.json"
+    monkeypatch.setattr(study, "SCORING_SELECTION", path)
+    full = closed_cohort()
+    original = full.runs[0]
+    retry = replace(
+        original, name=f"{original.name}-retry", line=f"{original.line}-retry"
+    )
+    retry = replace(
+        retry,
+        checkpoints=Checkpoints(
+            record.model_copy(update={"run": retry.name, "line": retry.line})
+            for record in original.checkpoints
+            if record.at["updates"] == 200
+        ),
+    )
+    state = replace(full, runs=(*full.runs, retry))
+    with pytest.raises(ValueError, match="pin its exact address"):
+        study.eval_jobs(state)
+    kept = {run.launch: run.address for run in full.runs} | {
+        retry.launch: retry.address
+    }
+    lines = study.trained_checkpoints(state, kept)
+    assert set(lines[retry.launch]) == {200}
+    assert lines[retry.launch][200].run == retry.name
+    path.write_text(json.dumps({"runs": kept, "stage": "equal-update"}))
+    (job,) = study.eval_jobs(state)
+    assert job.name.endswith("allocation-equal-update")
+    assert len(job.tournament.seatings) == 28 * 64
+    assert all(
+        match.players[0].checkpoint.at["updates"] == 200
+        for seat in job.tournament.seatings
+        for match in seat.matches()
+    )

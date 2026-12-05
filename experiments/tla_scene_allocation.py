@@ -18,7 +18,7 @@ from etude.eval.result import Emit
 from etude.jobs import EvalJob, ExperimentState, TrainingJob
 from etude.report import Report, Series
 from etude.spec import Variable
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from experiments import tla_scene_encoder_2x2, tla_scene_object_stats
 from experiments.tla_scene_encoder_2x2 import fdn_input
@@ -380,17 +380,26 @@ def play_fdn(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
 
 
 def trained_checkpoints(
-    state: ExperimentState,
+    state: ExperimentState, selected_runs: dict[str, str] | None = None
 ) -> dict[str, dict[int, CheckpointRecord]]:
+    roster = (
+        ARMS
+        if selected_runs is None
+        else tuple(arm for arm in ARMS if arm in selected_runs)
+    )
     runs = {}
     for run in state.runs:
-        if run.launch not in ARMS or run.seed != SEED:
+        if run.launch not in roster or run.seed != SEED:
+            continue
+        if selected_runs is not None and run.address != selected_runs[run.launch]:
             continue
         if run.launch in runs:
-            raise ValueError(f"multiple cohort runs for {run.launch}@{SEED}")
+            raise ValueError(
+                f"ambiguous run for {run.launch}@{SEED}; pin its exact address in runs"
+            )
         runs[run.launch] = run
     # Do not admit a moving endpoint. A capped, stopped run retains its milestones.
-    if set(runs) != set(ARMS) or any(
+    if set(runs) != set(roster) or any(
         run.state in {"queued", "running"} for run in runs.values()
     ):
         return {}
@@ -404,7 +413,7 @@ def trained_checkpoints(
             and record.at.get("updates", 0) > 0
             and record.at.get("training_seconds", 0) > 0
         }
-        for arm in ARMS
+        for arm in roster
     }
 
 
@@ -476,53 +485,78 @@ def endpoint_seatings(
 class ScoringSelection(BaseModel):
     """Choose one stage per quote without changing scored match identities."""
 
+    model_config = ConfigDict(extra="forbid")
+
     stage: Literal["equal-time", "equal-update", "trajectory-native", "fdn-top"] = (
         "equal-time"
     )
     checkpoints: dict[str, str] = Field(default_factory=dict)
+    finalists: tuple[str, ...] = ()
+    runs: dict[str, str] | None = None
     rationale: str = ""
     max_hours: float = Field(default=3.5, gt=0)
     max_usd: Decimal = Field(default=SCORING_USD, gt=0)
+
+    @model_validator(mode="after")
+    def validate_roster(self) -> "ScoringSelection":
+        if self.runs is not None and (
+            CONTROL not in self.runs
+            or len(self.runs) < 2
+            or not self.runs.keys() <= set(ARMS)
+            or any(not address.strip() for address in self.runs.values())
+        ):
+            raise ValueError("runs must pin v11 and at least one named Scene arm")
+        return self
 
 
 def fdn_finalists(
     selection: ScoringSelection,
     equal_time_records: dict[str, CheckpointRecord],
 ) -> dict[str, CheckpointRecord]:
-    hashes = selection.checkpoints
+    finalists = set(selection.finalists)
+    hashes = {arm: record.artifact.sha256 for arm, record in equal_time_records.items()}
     if (
         not selection.rationale.strip()
-        or CONTROL not in hashes
-        or len(hashes) not in (3, 4)
-        or any(
-            arm not in equal_time_records
-            or equal_time_records[arm].artifact.sha256 != digest
-            for arm, digest in hashes.items()
-        )
+        or len(finalists) != len(selection.finalists)
+        or len(finalists) not in (2, 3)
+        or not finalists <= (hashes.keys() - {CONTROL})
+        or hashes != selection.checkpoints
     ):
         raise ValueError(
-            "FDN needs v11 and two or three Scene arms pinned to their TLA equal-time digests"
+            "FDN needs two or three Scene finalists and every scored TLA equal-time cohort digest"
         )
-    return {arm: equal_time_records[arm] for arm in hashes}
+    return {
+        arm: record
+        for arm, record in equal_time_records.items()
+        if arm == CONTROL or arm in finalists
+    }
 
 
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     from experiments.tla_scene_allocation import play_fdn, play_tla
 
-    lines = trained_checkpoints(state)
-    if not any(lines.values()):
-        return []
-    certify_tla_panel()
     selection = (
         ScoringSelection.model_validate_json(SCORING_SELECTION.read_bytes())
         if SCORING_SELECTION.exists()
         else ScoringSelection()
     )
+    lines = trained_checkpoints(state, selection.runs)
+    if not lines or not all(lines.values()):
+        return []
+    missing = tuple(arm for arm in ARMS if arm not in lines)
+    if missing:
+        print(
+            f"Partial allocation screen: {', '.join(lines)}; contrasts with {', '.join(missing)} unavailable"
+        )
+    certify_tla_panel()
     stage = selection.stage
     fdn = stage == "fdn-top"
     match stage:
         case "equal-time":
-            seats = endpoint_seatings(stage, equal_time(lines), TLA_DEALS)
+            timed = equal_time(lines)
+            if timed.keys() != lines.keys():
+                return []
+            seats = endpoint_seatings(stage, timed, TLA_DEALS)
         case "equal-update":
             seats = endpoint_seatings(stage, equal_update(lines), TLA_DEALS)
         case "trajectory-native":
@@ -540,9 +574,10 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                 )
             ]
         case "fdn-top":
-            seats = endpoint_seatings(
-                stage, fdn_finalists(selection, equal_time(lines)), FDN_DEALS
-            )
+            timed = equal_time(lines)
+            if timed.keys() != lines.keys():
+                return []
+            seats = endpoint_seatings(stage, fdn_finalists(selection, timed), FDN_DEALS)
     if not seats:
         return []
     source = fdn_input() if fdn else tla_trophy.corpus_input()
@@ -572,9 +607,18 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             play_batch=play_fdn if fdn else play_tla,
             workers=1,
             tournament=Benchmark(
-                name=f"{TLA_ARENA}-{stage}",
+                name=f"{TLA_ARENA}{'-partial' if missing else ''}-{stage}",
                 environment=environment,
-                seatings=tuple(seats),
+                seatings=tuple(
+                    seat.model_copy(
+                        update={
+                            "tags": (*seat.tags, *(f"omits-{arm}" for arm in missing))
+                        }
+                    )
+                    if missing
+                    else seat
+                    for seat in seats
+                ),
             ),
             inputs=(source,),
             setup=machine_setup(" --extra artifacts --extra evaluation"),
