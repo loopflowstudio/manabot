@@ -442,3 +442,27 @@ Keep the HOB 2 review files at their shared paths and the MTG-705 plan in
 `scratch/plan.md`. Both batches use main's existing red Dwarf token. HOB 2's
 death abilities use the shared single-permanent trigger. The coverage review
 ledger retains both batches' removals.
+
+## MTG-696 evaluator recovery
+
+The Mini reboot cleared the launch checkout in /tmp. Resume the original deal
+schedule from the clean launch commit in ~/src/manabot-mtg696-eval on mini-heart,
+using one Metal worker and the existing Etude records in R2. The retained Mini
+track directory and R2 still contain the pre-reboot results.
+
+The first resumed worker peaked at 10.4 GiB while a second experiment used
+10.4 GiB on the 16 GiB Mini. Etude saved the pass on SIGTERM. Limit reusable
+MLX buffers in this experiment's Metal worker to 128 MiB for the remaining
+deals. The allocator setting lives in the evaluation venv, outside the tracked source.
+
+Use Etude’s latest completed record per deal for the reported score. Preserve
+the original and later scores together for the 216 two-epoch endpoint deals
+repeated before abandoned local records were recovered (Etude Task a3689f).
+
+- Headless experiment-review (2026-12-04, pass 1) advanced MTG-696 without a
+  human reply. The report answers its question in plain words up front, is
+  labeled exploratory (one seed, shared L40S), and keeps the incumbent
+  (1 epoch, baseline rate) on the evidence. Ledger rows 85–87 mark two epochs
+  as inconclusive and four epochs and 3×–4× rates as rejected. Jack Heart has
+  not reviewed this. Ship-review should check whether "rejected" is too strong
+  for the one-seed 4× arm, which stopped at u107 after an OOM.
