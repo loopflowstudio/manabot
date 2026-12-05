@@ -1,269 +1,174 @@
-# MTG-733: Make Torch the sole training backend and keep MLX inference-only for fast Mac evals
+# MTG-731: Use one trajectory boundary representation for learner credit
 
-Direction: "as of right now, mlx training is not really actually super important (mps is fine), but i do value fast evals on macs."
+Direction: Resolve same-viewer trajectory boundaries and viewer bootstrap indexes once at learner admission in original `[T, E]` decision row order, then drive scalar GAE, categorical returns, terminal-distance diagnostics, snapshot sibling credit, and offline credit-assignment probes from that single representation while deleting duplicate shape-dependent bootstrap and tail paths from the learner.
+
+Note: MTG-733 (`8dff6fcdab`) merged on `main`, so Torch is the sole training backend and MLX is inference-only. MTG-691 separately owns whether exact quota earns promotion.
 
 ## User-visible outcome
 
-- **Training authors and recipe operators** work in one statically typed PyTorch training stack (`torch.Tensor`, `torch.device`, `Learner`, `AdmittedRollout`) with no `UpdateBackend` / `SelfPlayBackend` protocol indirection, no `Learner.loss(closure)` wrapper, no `backend` parameter threaded through updates/loops/recipes, and no parallel MLX training or cross-backend parity harness to keep in sync. Every future training change lands once in Torch; a model change lands in Torch and, if it should evaluate on Metal, also in the MLX forward (a classification test forces that decision for every new `ModelConfig` field).
-- **Mac evaluation users** keep fast Apple Silicon Metal evaluation (`float32` and `bf16` from `hidden_dim >= 160`, two-worker default, cached catalog programs) through `manabot/eval/agent_loader.py` (`mlx_logits` / `PolicyCache` / `eval/workers.py` / `eval/vector.py` / `experiments/eval_throughput.py`) backed by a lean, forward-only `manabot/backends/mlx/` package over `.safetensors` checkpoints.
-- **External library consumers** see zero change to the published `manabot` and `managym` APIs (`scripts/public_api.py check` passes with zero recorded breaks).
-- **Local scalar CPU evaluation (`manabot/eval/local.py`)** runs strictly on Torch CPU (one thread) without `--backend mlx`.
-- **The compiled-versus-eager CUDA check stays rerunnable**: `manabot/backends/torch/capture.py` owns the captured update (`capture`, `minibatches`, `Targets`, `Settings`), so `experiments/tla_compile.py`'s `v3-parity-rerun` job can be repeated after a Torch upgrade or forward change; only the Torch-versus-MLX comparison goes.
-- **A checkpoint MLX cannot score falls back instead of crashing**: auto-selection skips MLX for any checkpoint outside the MLX forward's supported `ModelConfig` set (Scene included) and an explicit `--device mlx` names the unsupported field.
+- **Learner and credit-clock contributors** work with one internal boundary object (`TrajectoryBoundaries`) resolved once per batch at learner admission (`AdmittedRows.boundaries`). Adding a credit clock, return estimator, or trajectory diagnostic requires no branching on rectangular `[T, E]` vs packed `[N, 1]` `TrajectorySpan` layouts.
+- **Public library consumers and transport callers** see zero breaking changes: `RolloutBatch` (`as_trajectories`, `trajectory_spans`, `concatenate`, `bootstrap_indexes`, `segment_ends`, `bootstrapped_tail_fraction`) and `AdmittedRollout` (`admit_rows`, `rows`, `minibatches`, `next_observation`, `next_observations`, `bootstrap_inputs`, `legal`, `evidence`) retain their exact `0.3.x` contracts, shapes, indexing, and floating-point behavior.
+- **Complete-game training updates** skip the previously wasted critic forward pass on the unused reset observation in `next_obs` when no trajectory ends at a cut.
 
-**Done when:**
-- The codebase is ~10,000+ net lines smaller (projected ~12,700–13,300 net lines) across `manabot/`, `managym/src/policy_input/`, `scripts/`, `docs/`, and `tests/`.
-- Fast Mac evaluation through `manabot/eval/agent_loader.py` (`mlx_logits` / `PolicyCache`) passes forward `float32` and `bfloat16` parity against Torch across supported v11 architectures (including GRU and transformer decision memory, QK-RMSNorm, exclusive attention, FiLM, stream norms, value token, attention readout, WDL critic, recent events, hashed records, and belief inputs), and all managed-eval suites (`tests/eval/test_etude_agents.py`, `tests/eval/test_eval_throughput.py`, `tests/eval/test_vector_eval.py`, `tests/eval/test_eval_workers.py`) pass on Apple Silicon with `--extra mlx`.
-- Torch CPU and MPS self-play training (`manabot/recipes/local.py`), warm-fork continuation, portable Torch cross-device continuation (`torch:cpu` / `torch:mps` / `torch:cuda`), `scripts/public_api.py check`, Rust `policy_input` tests, and all preserved package-boundary tests pass.
+## Demo and acceptance check
 
-## Demo & acceptance check
+Headless acceptance command (runs public API contract, external consumer, package boundaries, all affected training/eval suites, new cross-mode parity and bounded optimizer update tests, and verifies strictly smaller production code):
 
-**Demo (fast Mac Metal eval + Torch-only local training):**
-```bash
-# 1. MLX Metal fast eval parity (float32 + bf16, with & without GRU memory) and managed eval suites
-uv run --extra dev --extra evaluation --extra mlx python -m pytest \
-  tests/model/test_mlx_backend.py \
-  tests/eval/test_etude_agents.py \
-  tests/eval/test_eval_throughput.py \
-  tests/eval/test_vector_eval.py \
-  tests/eval/test_eval_workers.py -q
-
-# 2. Torch self-play training smoke (CPU) + continuation, warm-fork, readback, and recipe tests
-ETUDE_TRACK_DIR="$(mktemp -d)" uv run etude train manabot/recipes/local.py --experiment mtg733-smoke
-uv run --extra dev --extra artifacts --extra evaluation python -m pytest \
-  tests/training/test_torch_continuation.py \
-  tests/training/test_warm_fork.py \
-  tests/training/test_learner_readback.py \
-  tests/training/test_portable_adam.py \
-  tests/training/test_recipe_etude.py \
-  tests/training/test_self_play_loop.py \
-  tests/training/test_tla_trophy_recipe.py -q
-
-# 3. Contracts, boundaries, native policy_input, and size check
-uv run python scripts/public_api.py check
-uv run --extra dev --extra mlx python -m pytest \
-  tests/test_package_boundaries.py \
+```sh
+uv run --no-sync python scripts/public_api.py check && \
+uv run --no-sync python -m pytest \
   tests/test_public_api_contract.py \
-  tests/model/test_prepare_rows.py \
-  tests/eval/test_evaluation_policy_inputs.py \
-  tests/eval/test_local_evaluation.py -q
-cargo test --locked --manifest-path managym/Cargo.toml -p managym --features python --lib policy_input
-cargo check --manifest-path managym/Cargo.toml -p managym --features python
-uv run --extra dev ruff check manabot tests scripts
-git diff --stat origin/main
+  tests/infra/test_external_consumer.py \
+  tests/test_package_boundaries.py \
+  tests/training/test_returns.py \
+  tests/training/test_trajectory_boundaries.py \
+  tests/training/test_rollout_transport.py \
+  tests/training/test_batch_closure.py \
+  tests/training/test_two_seat_learning.py \
+  tests/training/test_credit_assignment.py \
+  tests/training/test_snapshot_rollouts.py \
+  tests/training/test_rl_objectives.py \
+  tests/training/test_ataraxos_gradients.py \
+  tests/training/test_learning_pieces.py \
+  tests/training/test_memory_execution_rows.py \
+  tests/training/test_memory_prefix_storage.py \
+  tests/training/test_learner_readback.py \
+  tests/training/test_collection.py \
+  tests/training/test_game_errors.py \
+  tests/eval/test_credit_assignment_probe.py -q && \
+uv run --no-sync ruff check manabot/ tests/ scripts/ && \
+git diff --stat origin/main -- manabot/
 ```
 
 Expected result:
-- Every pytest, cargo, and ruff command exits 0 with zero MLX-skipped regressions on Apple Silicon (`mlx 0.32.4`, Metal available, verified locally).
-- `scripts/public_api.py check` prints `public API matches tests/public_api.json`.
-- `git diff --stat origin/main` shows >10,000 net lines deleted.
+- `public API matches tests/public_api.json` (zero diff in `tests/public_api.json`).
+- All tests pass, including decision-aligned parity (targets, selected rows, `selection_groups`, `bootstrapped_tail_fraction`, `value_scale`, credit clocks, RNG draw order, minibatches) and one bounded optimizer update for complete games, one-seat exact quota (rectangular vs `.as_trajectories()`), two-seat exact quota, and snapshot cuts (including sibling root groups), across scalar (PPO + damped) and categorical WDL (damped) value heads.
+- `git diff --stat origin/main -- manabot/` shows a net negative line count (production code strictly smaller).
 
 ## Source of truth
 
-- **Portable policy checkpoints**: `manabot/policy/checkpoint.py` (framework-free `.safetensors` reader/writer, canonical parameter names, `world_binding`, `input_readings`). Both Torch and MLX inference load this container.
-- **Host input preparation**: `manabot/policy/prepare.py` + `managym/src/policy_input/` (producing `Prepared[np.ndarray]` with `AttentionLayout` in `{"padded", "used_columns", "bucketed_columns", "live_tokens"}` and `FactLayout` in `{"padded", "used_columns", "bucketed_live_rows"}`).
-- **Torch training**: `manabot/backends/torch/` (`policy.py`, `learner.py`, `rl.py`, `arrays.py`, `rollout.py`, `collection.py`, `state.py`, `runtime.py`, `checkpoint.py`, `belief*.py`, `deck_hypothesis*.py`, `hand_prediction*.py`, `scene_policy.py`) called directly by `manabot/training/` and `manabot/recipes/`.
-- **MLX Metal inference**: `manabot/backends/mlx/` (trimmed forward-only files), loaded through `manabot/backends/inference.py::load_evaluator` after `select_device(checkpoints=)`. Registered evaluation (`eval/agent_loader.py`, workers, vector), Academy and sweep search (`sim/policy_provider.py`) all use it; search reads the critic through `evaluate`, scoring reads logits. Still inference-only.
+`TrajectoryBoundaries` in `manabot/policy/returns.py` (pure NumPy, framework-free), constructed once per rollout batch by `resolve_boundaries(batch)` in `manabot/training/rollout/admission.py` and attached as `AdmittedRows.boundaries`.
+
+```python
+@dataclass(frozen=True)
+class TrajectoryBoundaries:
+    ends: NDArray[np.bool_]             # [T, E] real terminal flags (batch.dones)
+    bootstrap_indexes: NDArray[np.intp] # [T, E] >= 0 at cuts (indexes batch.next_obs), -1 elsewhere
+    cuts: NDArray[np.bool_]             # [T, E] bootstrap_indexes >= 0
+    boundaries: NDArray[np.bool_]       # [T, E] ends | cuts (boundaries[-1] is always all True)
+    end_steps: NDArray[np.int64]        # [T, E] nearest row >= t with boundaries[row, e] == True
+```
+
+Invariants enforced once by `trajectory_boundaries(ends, bootstrap_indexes=None, *, bootstrap_count=None)`:
+- `ends` is nonempty 2D `[T, E]` boolean.
+- When `bootstrap_indexes is None`, implied rectangular cuts place `bootstrap_indexes[-1, e] = e` on every column where `not ends[-1, e]` and `-1` everywhere else.
+- When `bootstrap_indexes` is provided, it has shape `[T, E]`, signed integer dtype, and values `>= -1`.
+- No row is both terminal and cut: `not (ends & cuts).any()`.
+- Every column's final row ends a trajectory: `(ends[-1] | cuts[-1]).all()`.
+- When `bootstrap_count` is provided, `not cuts.any() or (bootstrap_indexes[cuts] < bootstrap_count).all()`.
+- `end_steps` is computed once by reverse running minimum over `boundaries`, giving every consumer:
+  - `terminal_distances()`: `np.where(np.take_along_axis(ends, end_steps, axis=0), end_steps - steps, -1)` (0 on terminals, positive distance to observed terminal, -1 on censored/cut trajectories).
+  - `reverse_waves()`: `(end_steps - steps).ravel()` sorted stably into waves from trajectory ends backward.
+  - `bootstrapped_tail_fraction`: `cuts_count / (cuts_count + ends_count)`.
+  - Snapshot sibling root endpoint lookup for row `start` in col `0`: `end = int(end_steps[start, 0])`, `cut = int(bootstrap_indexes[end, 0])`.
+
+### De-risking findings informing this design
+
+1. **Float32 parity in `categorical_lambda_returns` (`manabot/policy/returns.py:194-195`, `tests/training/test_returns.py:112`)**:
+   A direct probe confirmed that for `trace_lambda = 0.8` in float32, `(1 - lam) * p + lam * p` differs from `p` by `2.98e-8` (1 ULP) on 4 of the 5 `TRAJECTORIES` fixtures, and `test_outcome_targets_are_bit_identical_to_the_row_recursion` requires exact `torch.equal`. Using the single formula `targets[cuts] = (1 - trace_lambda) * prediction + trace_lambda * prediction` uniformly for every cut preserves bit-identical parity on rectangular batches and makes packed and rectangular cuts produce bit-identical targets without branching.
+2. **Public API contract (`scripts/public_api.py:169-199`, `tests/public_api.json:198-246,860-1007`)**:
+   - `RolloutBatch` publishes `bootstrap_indexes()`, `segment_ends()`, `bootstrapped_tail_fraction()`, `as_trajectories()`, `trajectory_spans`, and `concatenate()`. All remain intact on `RolloutBatch`; `segment_ends()` and `bootstrapped_tail_fraction()` delegate to `trajectory_boundaries(...)` with no behavior change.
+   - `scripts/public_api.py` walks `vars(base)` along `AdmittedRollout.__mro__` (including `AdmittedRows`). Non-underscore methods/properties would alter `tests/public_api.json`, whereas plain instance attributes set in `AdmittedRows.__init__` (like `self.agent`, `self.batch`, and now `self.boundaries`) do not. Keeping `self.boundaries` as an instance attribute keeps `tests/public_api.json` unchanged on `0.3.x`.
+3. **Package boundary enforcement (`tests/test_package_boundaries.py`)**:
+   - `manabot/policy/returns.py` is pure NumPy (framework-free) and is already in `_GENERIC_ALLOWED` for `manabot/backends/torch/rl.py`.
+   - `manabot/training/rollout/` and `manabot/eval/credit_assignment_probe.py` must import without Torch; importing `TrajectoryBoundaries` from `manabot.policy.returns` preserves both boundaries.
+   - Cross-module imports in `manabot/` cannot start with `_` (`test_shared_manabot_imports_use_public_names`); all exported helpers (`TrajectoryBoundaries`, `trajectory_boundaries`, `resolve_boundaries`) use public names.
+4. **Bootstrap test fixtures (`tests/training/test_memory_execution_rows.py:104-127`, `tests/training/test_memory_prefix_storage.py:249-254`, `tests/training/test_rl_objectives.py:27-59`)**:
+   - `test_memory_execution_rows.py` calls `bootstrap_predictions` with `dones = [[True, True, False, True, True]]` (1 live column out of 5) and `bootstrap_rows=2` to verify chunking over `next_obs`. Keeping `bootstrap_indexes` indexing directly into `batch.next_obs` (no compaction) preserves `bootstrap_rows` chunking and external `next_observations()` indexing.
+   - `test_memory_prefix_storage.py` constructs a terminal-only batch (`dones[-1] == True`) with `len(next_done) == 3` for a 1-column batch. Validating `bootstrap_indexes[cuts] < len(next_done)` only where `cuts` is True admits this cleanly without special cases.
+   - `test_rl_objectives.py` uses `TinyPolicy` (which has no `.config` attribute) and `TinyRollout` (a fake `AdmittedRollout`) on an all-terminal batch. `bootstrap_predictions` must resolve critic width safely (`getattr(getattr(policy, "config", None), "value_kind", None) == "categorical_wdl"`) when short-circuiting on `not admitted.boundaries.cuts.any()`, and `TinyRollout.__init__` sets `self.boundaries = resolve_boundaries(batch)`.
+5. **Snapshot sibling root identity validation (`tests/training/test_snapshot_rollouts.py:827`)**:
+   `test_grouped_ppo_discounts_root_viewer_cuts_and_validates_identity` mutates `span.seat` on `batch.trajectories` without changing observations and expects `ValueError("...snapshot ID and seat")`. `grouped_roots(batch)` therefore keeps validating `(snapshot_id, span.seat)` against `batch.trajectories`, while returning `list[list[int]]` (root row indexes) so `replace_root_targets` reads endpoints and cut indexes solely from `TrajectoryBoundaries`.
+
+### Choices made for review (headless kickoff)
+
+1. **`AdmittedRows.boundaries` instance attribute** (passed over: adding a public `@property` or method on `AdmittedRollout`, which would add to `tests/public_api.json` on the `0.3.x` patch line).
+2. **Remove `bootstrap_indexes=` from internal `transition_gae` / `categorical_lambda_returns` and `segment_ends=` from `terminal_distances` / `selection_diagnostics`**, accepting `ends: ArrayLike | TrajectoryBoundaries` (or `Tensor | TrajectoryBoundaries` in `rl.py`) so simple rectangular callers (`minimal.py`, docs, unit tests) keep working unchanged while all cut-aware callers pass `TrajectoryBoundaries` (passed over: retaining both `TrajectoryBoundaries` and `bootstrap_indexes=`/`segment_ends=` side by side).
+3. **Uniform `(1 - trace_lambda) * p + trace_lambda * p` on all cuts in `categorical_lambda_returns`** (passed over: keeping a separate `if rectangular` branch for a 1-ULP difference).
+4. **Skip `bootstrap_predictions` only when `not admitted.boundaries.cuts.any()`** without compacting rectangular `next_obs` when cuts exist (passed over: adding a separate compacted live-bootstrap iterator on `AdmittedRows`, which would introduce a second `next_obs` coordinate space and break `test_memory_execution_rows.py`'s `bootstrap_rows=2` chunking coverage).
 
 ## Affected surfaces and consumers
 
-### 1. Metal inference and device selection
-
-MLX loads fixed weights from portable v11 checkpoints, casts and encodes the
-catalog once, then scores host-prepared decisions. The forward keeps padded
-attention, column selection, GRU and transformer memory, and the critic. The
-value token still enters object attention. Scoring returns float32 logits
-without the critic; search calls `evaluate` for logits and value.
-
-`select_device(checkpoints=...)` uses the seated checkpoint headers when
-considering MLX. Unsupported checkpoints fall through to MPS or CPU, and an
-explicit MLX selection gives the refusal reason. Scalar local evaluation and
-the credit-assignment probe use Torch. Managed evaluation retains Metal bf16
-and the two-worker default.
-
-### 3. `manabot/training/`, `manabot/recipes/`, `manabot/backends/torch/`, `manabot/policy/protocol.py`
-- Delete `manabot/training/updates/backend.py` and `manabot/training/state/backend.py`.
-- `manabot/policy/protocol.py`: delete `BackendLearner`; move `Targets` and `Settings` to `manabot/backends/torch/capture.py`. Keep `BackendName`, `Precision`, `InferenceResult`, `InferenceScope`, `BackendPolicy`, `PolicyLoader`, `CheckpointReader`, `Backend`, `SimulationBackend`, `SeededPolicyLoader`.
-- `manabot/backends/torch/learner.py`: delete `Learner.loss`, `Learner.gradients`, `Learner.parameters` (parity-only; `Learner` is not in `PUBLIC_MODULES`).
-- `manabot/backends/torch/checkpoint.py`: delete `TorchBackend.load`, `TorchBackend.parameter_layout`, `TorchBackend.gradient_layout` (parity-only; `PUBLIC_MODULES` only exports `load_checkpoint` and `save_checkpoint`).
-- `manabot/backends/torch/state.py`: move `IncidentCapture` dataclass here (replacing `training/state/backend.py`), narrow `capture_incident` error parameter to `NumericalError`, and change `load_adam(...) -> None` (previously always returned `0`).
-- `manabot/training/updates/{objective,decision_weights,health,selection,bootstrap,targets,damped_policy,ppo}.py`:
-  - Import `torch` (`Tensor`) and `manabot.backends.torch.{arrays,learner,rl,rollout}` directly; drop `UpdateBackend` / `LossTerms` / `Array = Any` / `backend` arguments; restore concrete `torch.Tensor` / `torch.device` / `Learner` / `AdmittedRollout` types.
-  - Inline minibatch forward + loss directly in `damped_policy.py` and `ppo.py`, removing the `_objective` closure and `learner.loss(_objective)` indirection.
-  - **De-risk finding (generic learning boundary)**: `tests/test_package_boundaries.py:test_generic_learning_pieces_import_without_the_player` imports `manabot.backends.torch.learner`, which imports `manabot.training.updates.health`, with `manabot.training.rollout.*`, `manabot.backends.torch.rollout`, and `manabot.backends.torch.policy` blocked. Keep `AdmittedRollout`, `PackedActions`, and `ActorCritic` under `if TYPE_CHECKING:` in `health.py`, `objective.py`, and `decision_weights.py` so importing `learner.py` remains player-free.
-- `manabot/training/state/{continuation,learner_checkpoint,incidents,policy_sources,training_setup}.py` and `manabot/training/loops/self_play.py`:
-  - Import `manabot.backends.torch.*` directly; drop `default_backend()`, `require_continuation()`, and `backend` arguments throughout `self_play.py` (`self_play`, `fresh_iteration`, `create`, `step`, `publish`, `write_milestone`, `update_step`, `update_batch`, `self_play_games`, `device_settings`, `resume_training`, `deck_trainer`, `hand_trainer`, `teacher_policy`, `load_policy_input`) and `training/state/*`.
-  - Retire `"mlx"` from valid `sampling_domain` values in `continuation.py` (keep `{"torch:cpu", "torch:mps", "torch:cuda"}` for portable Torch cross-device saves and deterministic `run/sampling_reseeded=1`). Remove `adam_steps_aligned` from `RestoredContinuation` and `self_play.py`.
-  - Retain `"execution/backend": "torch"` in `self_play.py` logged rows and run records so historical dashboards and `tests/training/test_mini_backend_measurements.py` remain compatible.
-  - Keep `admit_save_format` refusing both legacy `learner.pt` and pre-portable `training.safetensors` with clear error messages.
-- `manabot/training/rollout/selection_data.py`: replace `SelectionBackend` with direct Torch checkpoint/predictor loading or a minimal local protocol; keep `manabot/training/rollout/numerics.py` (78L) intact so `PUBLIC_MODULES` (`open_collector(..., numerics=...)`) and fake-collector unit tests keep working cleanly.
-- `manabot/training/learning.py`: delete `TrainingBackend`; simplify `recommended_training_precision(device: TrainingDevice, model: ModelConfig) -> Precision` to Torch-only (bf16 on aligned CUDA, float32 on CPU and MPS).
-  - **De-risk finding**: `experiments/tla_aligned_bf16.py:349` (exercised by `tests/training/test_tla_trophy_recipe.py:92`) calls `recommended_training_precision(config.device, resolved_model, backend="torch")`. Update that one call to drop `backend="torch"`, leaving the experiment's settings, arms, and reports unchanged.
-- `manabot/recipes/{builders,local,baseline,elemental,tla_trophy,belief_policy,belief_sampler}.py`:
-  - Remove `SelfPlayRecipe.backend` and `backend_runs_on_device` validator from `builders.py`.
-  - Remove `backend` field from `BeliefConfig` in `belief_sampler.py` and `validate_numerics`/`backend` check in `elemental.py`.
-  - Call `manabot.backends.torch.runtime.admit_execution` and `self_play` directly without `resolve(config.backend)`.
-- `manabot/belief/demo.py` and `manabot/verify/{record_coverage,decision_profile}.py` use the framework-free `FreshPolicies` contract in `manabot/policy/protocol.py`. `BeliefDemoBackend` and `VerificationBackend` stay local to their consumers. Library modules stay free of backend imports, including under `TYPE_CHECKING`.
-- `scripts/inspect_batch.py`, `scripts/measure_history_off.py`: update `compute_batch_targets` and `update_damped_iteration` calls to drop the removed first `backend` argument.
-
-### 4. Preparation layouts in Rust (`managym/src/policy_input/`) and Python (`manabot/policy/`)
-- **De-risk finding**: verified via repository-wide grep that `"packed_groups"` / `PackedAttention` and `"live_rows"` were used exclusively by MLX learner compaction, and `CompactAttention` (`compact_attention`) was used exclusively by MLX `live_tokens=True`. Fast Mac eval (`manabot/eval/agents.py:prepare_batch`) uses default `attention="padded"`, `facts="padded"`, `include_programs=False`; Torch MPS uses `facts="bucketed_live_rows"` and `attention="bucketed_columns"`; Torch CUDA `live_tokens` reads `live_index` and `live_offsets` (never `compact_attention`).
-- `managym/src/policy_input/slabs.rs`: delete `CompactAttention` struct and `Prepared.compact_attention`.
-- `managym/src/policy_input/projection/attention.rs`: delete `CompactAttention` construction in `"live_tokens"` (avoiding wasted host work on CUDA `live_tokens` batches), remove `"packed_groups"` match arm, and delete `fn pack_attention`.
-- `managym/src/policy_input/projection/records.rs` and `projection.rs`: remove `"live_rows"` match arm (keep `"padded"`, `"used_columns"`, `"bucketed_live_rows"`).
-- `managym/src/python/policy_input_bindings.rs`: delete `CompactAttentionBuffers` and unused `Slab::Floats(Vec<f32>)`; return the 6-element `PreparedBuffers` tuple. (Private `_policy_input` / `_PreparedBuffer` are not in `managym/__init__.pyi`, so public API is unaffected.)
-- `manabot/policy/prepare.py` and `manabot/policy/batching.py`: delete `CompactAttention`, `PackedAttention`, `V11Prepared.compact_attention`, `V11Prepared.packed_attention`; narrow `AttentionLayout` and `FactLayout`; unpack 6 elements from `plan.native.prepare(...)`.
-
-### 5. Boundary tests and CI
-- `tests/test_package_boundaries.py`:
-  - Remove `test_updates_take_the_backend_as_an_argument` and `test_mlx_choice_inspection_without_torch` (+ `exercise_choice_inspection`).
-  - Remove `manabot/backends/parity.py` from `_TORCH_NOT_YET_MOVED`, and exclude `manabot/training/` and `manabot/recipes/` alongside `manabot/backends/torch/` in `test_only_listed_modules_import_torch_outside_its_backend` and `test_only_composition_roots_choose_a_backend` (removing training/recipe entries from `_BACKEND_ENTRYPOINTS` and `_TORCH_LOOPS`).
-  - Remove `_ROLLOUT_IMPORTS` and `training.updates.{ppo,damped_policy}` from `_TORCH_FREE_IMPORTS` in `test_imports_without_torch`, keeping `manabot.sim.search.sampling`, `manabot.sim.search.deck_worlds`, and all `manabot.belief.*` Torch-free modules.
-  - **Preserve**: `test_evaluation_child_modules_import_without_array_framework`, `test_policy_contract_imports_no_array_framework`, `test_only_the_mlx_backend_imports_mlx`, `test_backends_never_import_each_other`, `test_simulation_never_imports_training`, `test_generic_learning_pieces_import_only_themselves`, `test_generic_learning_pieces_import_without_the_player`, `test_importing_the_resolver_loads_no_framework`, `test_backend_resolver_selects_configured_backends_and_names_missing_extras`.
-- `.github/workflows/manabot-integration.yml`:
-  - **De-risk finding**: lines 82 and 93 explicitly reference `tests/training/test_cross_backend_continuation.py`. Replace with `tests/training/test_torch_continuation.py` (which retains the 3 pure-Torch continuation tests from that file).
+- **`manabot/policy/returns.py`**: Owns `TrajectoryBoundaries`, `trajectory_boundaries`, `_resolve_boundaries`, single-path `terminal_distances`, `reverse_waves`, `transition_gae`, `categorical_lambda_returns`, `counter_decay`.
+- **`manabot/backends/torch/rl.py`**: `transition_gae` and `categorical_lambda_returns` accept `ends: Tensor | TrajectoryBoundaries` (dropping `bootstrap_indexes` and avoiding GPU round-trips for `dones` when given `TrajectoryBoundaries`).
+- **`manabot/training/rollout/admission.py`**: Adds `resolve_boundaries(batch)` and sets `self.boundaries = resolve_boundaries(batch)` in `AdmittedRows.__init__`.
+- **`manabot/training/rollout/collection.py`**: Retains all published `RolloutBatch` methods and fields; delegates `segment_ends()` and `bootstrapped_tail_fraction()` to `trajectory_boundaries(...)`.
+- **`manabot/training/updates/bootstrap.py`**: Short-circuits on `not admitted.boundaries.cuts.any()`.
+- **`manabot/training/updates/targets.py`**: Uses `admitted.boundaries` for scalar GAE, categorical returns, and `replace_root_targets`; `grouped_roots` returns `list[list[int]]`.
+- **`manabot/training/updates/selection.py`**: `selection_diagnostics` drops `segment_ends` and accepts `ends: ArrayLike | TrajectoryBoundaries`.
+- **`manabot/training/updates/ppo.py` & `manabot/training/updates/damped_policy.py`**: Pass `admitted.boundaries` to `selection_diagnostics` and read `admitted.boundaries.bootstrapped_tail_fraction`.
+- **`manabot/eval/credit_assignment_probe.py` & `scripts/credit_assignment_probe.py`**: `CreditRows` carries `boundaries: TrajectoryBoundaries` instead of separate `dones` + `bootstrap_indexes`, and `filter_replay` reads `boundaries.boundaries`, `boundaries.terminal_distances()`, and `boundaries.bootstrapped_tail_fraction`.
+- **Unchanged public surfaces**: `manabot/backends/torch/rollout.py` (`AdmittedRollout` public methods), `manabot/training/loops/minimal.py`, `tests/public_api.json`, `manabot/backends/mlx/*`.
 
 ## Absent and error states
 
-- **Missing `mlx` extra on macOS/Linux**: `resolve("mlx")` raises `ImportError` naming `'mlx'` extra (`uv sync --extra mlx`); `agent_loader.mlx_available()` catches `ImportError`/`RuntimeError` and returns `False`, so `select_device()` falls back to `mps` or `cpu`.
-- **Checkpoint MLX cannot score requested on `mlx`** (Scene, or a `ModelConfig` field outside the MLX forward's supported set off its default): explicit `--device mlx` and `mlx_logits` raise `ValueError` naming Scene or the field; auto-selection falls to MPS.
-- **Unsupported eval precision**: `tf32` on `mlx` raises `ValueError("precision tf32 requires CUDA")`; unknown precision raises `ValueError` before loading weights; `bf16` without Metal raises `ValueError("precision bf16 requires MLX with Metal support")`.
-- **Retired `backend="mlx"` in recipe config**: `SelfPlayRecipe` and `BeliefConfig` use `extra="forbid"` (`Strict`/`RunSettings`), so `--config '{"backend": "mlx"}'` is rejected cleanly at config validation before opening any Etude run.
-- **Retired `"mlx"` continuation save**: format admission rejects it before constructing the learner and points to a fresh run warm-started from the published policy checkpoint. Pre-portable `training.safetensors` and `learner.pt` keep their dedicated refusals.
-- **Retired prepare layouts**: `prepare(..., attention="packed_groups")` and `prepare(..., facts="live_rows")` raise `ValueError("unknown attention layout ...")` / `ValueError("unknown fact layout ...")` in both Python and Rust.
-- **Incompatible checkpoint parameters on MLX load**: `mlx.checkpoint.assemble` checks `set(parameters) ^ set(expected)` and shapes, raising `KeyError`/`ValueError` naming any mismatch before allocating weights.
+- **No cuts (`not boundaries.cuts.any()`, e.g., complete games or all-terminal snapshot spans)**: `bootstrap_predictions` returns empty `(0, width)` tensor on `learner.device`; `transition_gae` and `categorical_lambda_returns` index empty `cuts` safely; `bootstrapped_tail_fraction` is `0.0`; all `terminal_distances()` are `>= 0`.
+- **All cuts (`not boundaries.ends.any()`, e.g., horizon-cut snapshot batch)**: `bootstrapped_tail_fraction` is `1.0`; all `terminal_distances()` are `-1` (`"censored"`).
+- **Invalid boundary arrays**: `trajectory_boundaries` raises `ValueError` on non-2D or empty `ends`, mismatched `bootstrap_indexes` shape or non-signed-integer dtype, index `< -1` or `>= bootstrap_count`, a row marked both terminal and cut, or a column whose final row is neither terminal nor cut.
+- **Invalid rectangular `next_value` / `bootstrap` length**: Direct callers passing raw `ends` ndarray with `next_value.size != E` or `bootstrap.shape != (E, 3)` still raise `ValueError`.
+- **Invalid branch groups**: `grouped_roots` still raises `ValueError` if explicit `trajectories`, `is_root_decision`, or `snapshot_id` are missing, if a group has no root, or if sibling roots disagree on `(snapshot_id, seat)`.
 
 ## Operational boundary
 
-- **Fast Mac eval latency & memory**: `mlx_logits` casts weights once to `bfloat16` (for `hidden_dim >= 160`) or `float32`, caches catalog programs once on Metal via `prepare_inference()`, skips unused critic computation in `evaluate_logits()`, and calls `mx.clear_cache()` on `PolicyCache` eviction. No regression to the 2-worker MLX bf16 throughput path.
-- **CUDA `live_tokens` host overhead**: removing `CompactAttention` eliminates unused `batches`/`slots`/`key_mask` allocations on every CUDA `live_tokens` preparation call.
-- **CI 8-minute job budget**: deleting ~5,000 lines of MLX/parity tests reduces CI execution time; keeping `test_torch_continuation.py` sequential preserves deterministic CPU thread isolation.
-- **Local memory budget**: all local validation runs use small test fixtures (`hidden_dim <= 64`, 2 streams) well under 2 GiB RSS on the 128 GiB M4 Max.
-
-## Security and privacy
-
-This change deletes dead backend code and simplifies internal training/inference types; it does not touch authentication, credentials, secrets, outbound telemetry, hosted index fetching, or deployment pipelines. `lf security-review` is not needed before delivery.
+- **No added compute or memory**: `end_steps` is computed once per batch at admission (`O(T * E)` vectorized NumPy reverse accumulate) instead of being recomputed 3–5 times per update across GAE, categorical returns, and selection diagnostics.
+- **No GPU syncs or round-trips**: `batch.dones` is no longer transferred to device and copied back to host in `targets.py` -> `rl.py`; all boundary arrays stay on host CPU.
+- **Local testing stays bounded**: all verification runs small CPU fixtures (`<= 4` streams, small `hidden_dim=8/16`), well under laptop RAM and CI time limits.
 
 ## Exclusions
 
-- **Frozen historical experiments**: `experiments/mini_baseline_backends.py`, `experiments/tla_teacher_actor_rows.py`, and historical experiment reports under `experiments/reports/` stay untouched as frozen evidence. The maintained `experiments/eval_throughput.py` CLI and worker receipt use checkpoint-aware device selection. Remove the redundant `backend="torch"` kwarg in `experiments/tla_aligned_bf16.py` so `tests/training/test_tla_trophy_recipe.py` can keep testing its settings.
-- **Pure RL math relocation**: moving `manabot/policy/returns.py` and `captured_observations.py` out of `manabot/policy/` is unblocked by this change and left for a separate Task.
-- **Open PR merges**: PR #736 (`MTG-693`), PR #738 (`torch.compile`), PR #706/#708/#722 (credit clocks), PR #727 (cast-timing telemetry), PR #742/#743 (Scene), PR #536 (Rotisserie drafters) are not pulled in here (#738 landed on `main` as 4c92fda1b4 and is synced). MLX keeps only the #736 surface with callers here (F1).
-- **External issue cleanup**: closing obsolete `MTG-562` is a tracker action outside this PR.
+- No changes to collection scheduling, RNG draw order, minibatch ordering, credit-clock definitions, or exact-quota promotion policy (MTG-691).
+- No changes to MLX inference (`manabot/backends/mlx/`).
+- No changes to the `0.3.x` published API (`tests/public_api.json`) or `RolloutBatch` transport/serialization layout.
+- No GPU experiments or Etude training runs (pure learner refactoring).
 
-## What goes (and what survives)
+## What goes
 
-### Files deleted (25 files)
-- **MLX training-only (10)**: `manabot/backends/mlx/{rl,learner,optimizer,collection,rollout,runtime,state,belief_fit,deck_hypothesis_fit,hand_prediction_fit}.py`
-- **MLX belief/search models (3)**: `manabot/backends/mlx/{belief,deck_hypothesis,hand_prediction}.py`
-- **Parity / profiling (2)**: `manabot/backends/parity.py` (its ~30-line `minibatches` moves to `torch/capture.py` first), `scripts/profile_mlx_learner.py`. `manabot/backends/torch/capture.py` and a trimmed `tests/model/test_backend_capture.py` (capture-replay and `check_parity` tests) survive (concept review 2, finding 1).
-- **Training backend protocols (2)**: `manabot/training/updates/backend.py`, `manabot/training/state/backend.py`
-- **Tests (9)**: `tests/training/test_cross_backend_continuation.py` (replaced by lean Torch-only `tests/training/test_torch_continuation.py`), `tests/training/test_mlx_collection_readback.py`, `tests/training/test_mlx_compiled_adam.py`, `tests/training/test_mlx_continuation.py`, `tests/training/test_mlx_workflow.py`, `tests/training/test_update_backend_protocols.py` (2 Torch prefetch tests moved to `tests/training/test_learner_readback.py`), `tests/training/test_update_backends.py` (Torch-unique nonfinite-advantage & actor-filtered-penalty tests moved to `tests/training/test_learner.py`), `tests/training/backend_fixtures.py`, `tests/bench/test_mlx_learner_profile.py`
+- `bootstrap_cuts` in `manabot/policy/returns.py`.
+- Duplicate `if bootstrap_indexes is None:` / `else:` branches and `bootstrap_indexes` parameter in `manabot/policy/returns.py` (`transition_gae`, `categorical_lambda_returns`) and `manabot/backends/torch/rl.py`.
+- Duplicate `if segment_ends is None:` branching and `segment_ends` parameter in `manabot/policy/returns.py` (`terminal_distances`) and `manabot/training/updates/selection.py` (`selection_diagnostics`).
+- Duplicate shape-dependent `batch.bootstrap_indexes()`, `batch.segment_ends()`, `batch.bootstrapped_tail_fraction()` calls and `from_numpy(batch.dones, device)` round-trip in `manabot/training/updates/{targets,ppo,damped_policy}.py`.
+- Duplicate `TrajectorySpan` endpoint/bootstrap-index traversal in `manabot/training/updates/targets.py` (`replace_root_targets`).
+- Duplicate `cuts` / `bootstrapped_tail_fraction` reconstruction in `manabot/eval/credit_assignment_probe.py`.
+- Duplicate shape-branching loops in `RolloutBatch.segment_ends()` and `RolloutBatch.bootstrapped_tail_fraction()`.
+- Stale "both backends" / "either learner" docstrings in touched files.
 
-### Symbols & layouts removed
-- `manabot/policy/protocol.py`: `BackendLearner` (`Targets` and `Settings` move to `manabot/backends/torch/capture.py`)
-- `manabot/backends/torch/learner.py`: `Learner.loss`, `Learner.gradients`, `Learner.parameters`
-- `manabot/backends/torch/checkpoint.py`: `TorchBackend.load`, `TorchBackend.parameter_layout`, `TorchBackend.gradient_layout`
-- `manabot/backends/__init__.py`: `local_cpu_backend`
-- `manabot/eval/local.py`: `--backend` CLI flag; `backend_name` threading across `eval/{local,evaluation,match}.py` and `sim/{match,native_game}.py`
-- `manabot/training/learning.py`: `TrainingBackend`, `recommended_training_precision(..., backend=...)`
-- `manabot/recipes/builders.py`: `SelfPlayRecipe.backend`, `backend_runs_on_device`
-- `manabot/training/state/continuation.py` & `self_play.py`: `"mlx"` `sampling_domain`, `adam_steps_aligned`
-- `manabot/policy/prepare.py` & `managym/src/policy_input/*`: `CompactAttention`, `PackedAttention`, `attention="packed_groups"`, `facts="live_rows"`, `Slab::Floats`
-
-### Must survive
-- Portable `.safetensors` checkpoint contract (`manabot/policy/checkpoint.py`) and Torch legacy `.pt` loader + `manabot.backends.convert`.
-- Torch cross-device continuation (`learner.safetensors`, `sampling.safetensors` for `torch:cpu`/`torch:mps`/`torch:cuda`, deterministic `run/sampling_reseeded=1`) and warm-fork learner milestones (`NNNNNNNN-learner.safetensors`).
-- Optional `mlx` dependency extra in `pyproject.toml`.
-- Fast Mac Metal eval (`manabot/eval/agent_loader.py`, `agents.py`, `batch_play.py`, `vector.py`, `workers.py`, `experiments/eval_throughput.py`).
-- All 15 `PUBLIC_MODULES` and `managym/__init__.pyi` / `managym/format.pyi` unchanged.
-- Preserved package-boundary tests and the rescued Torch continuation, prefetch, and update-edge tests.
-- `manabot/backends/torch/capture.py` (writer + `minibatches` reader + `Targets`/`Settings`) and `experiments/tla_compile.py`'s three declared jobs; the frozen run and receipt identities of that experiment.
-
-## Concept reviews
-
-Reviews 1–3 settled F1/F3 (narrow `MLXBackend`, checkpoint-aware fallback, MLX-save refusal), R2-1..3 (capture in `torch/capture.py`, `select_device(checkpoints=)`, two-answer `ModelConfig` test) and R3-1 (aligned-bf16 learner scope); all built.
-
-**Review 4 (built branch at `3de3db556c`, `.lf/scratch/concept-review.page.html`).** All five review-3 targets met. Training is Torch all the way down. What remains is the word "backend": a person chooses a device (`cuda|mlx|mps|cpu`), the code also has `resolve("torch"|"mlx")` whose arms no caller swaps.
-
-- **R4-1 Metal is a device, not a backend.** Review says Fix here: delete `MLXBackend`, the MLX overload/arm of `resolve` and its `precision` parameter; `load_evaluator` calls `backends.mlx.checkpoint.load_policy(path, precision=)` directly; `mlx_available()` probes `mlx.core` lazily via a function in `backends/mlx/checkpoint.py` (keeps `test_only_the_mlx_backend_imports_mlx` as is); drop the `resolve("mlx")` doc blocks (`backends/mlx.md`, `backends/README.md:118`) and the MLX half of the resolver test. ~60 lines. **Not scheduled: it answers open question 2 ("retired or paused"), the fence over the 2026-11-12 multi-backend direction a person set.** Kept for `ship-review` as the first decision; if answered "retired" it is one short pass.
-- **R4-2 `TorchBackend` properties with no caller.** Fixed in pass E. Removed `arrays`, `learner`, `state`, `rollout`, `deck_hypothesis`, `deck_hypothesis_fit`, `hand_prediction`, `hand_prediction_fit`, `belief_fit`, `name`, and `rl`. Tests and docs use direct imports for those Torch operations. `runtime`, `belief`, `collection` and the loaders keep callers.
-- **R4-3 `PolicyFactory`/`FreshPolicies` defined three times.** Fixed in pass E. `belief/demo.py`, `verify/decision_profile.py` and `verify/record_coverage.py` import `FreshPolicies` from `manabot/policy/protocol.py`.
-- **R4-4 Remove "backend" from `manabot/`** (~25 `resolve("torch")` sites, `TorchBackend`, `BACKEND`, `BackendName`, `Backend`, `SimulationBackend`, `SeededPolicyLoader`, `CheckpointReader`, the local Protocols, recipes' leftover `backend=` keywords incl. `recipes/belief_sampler.py` passing a Torch module). File Task — see Deferred.
-- **Review 5 (at `b289129706`, 12,298 net lines removed outside scratch).** All three review-4 targets met; nothing new to build. About fifteen test lines still reach surviving members through `resolve("torch")`/`BACKEND` (four belief tests, `tests/model/test_checkpoint_binding.py:272`, `tests/academy/test_policy_runtime.py:144`); they mirror library callers and leave with R4-4. The scratch `ship-review.page.html` predates review 4 and lacks question 1; `ship-review` regenerates it.
-- Notes, no change: `bench_learner` patching the loop's `Learner` is intended; `"backend": "torch"` / `"execution/backend"` are serialized keys and keep their spelling.
-
-### Open questions (in `questions.md`; for `ship-review`)
-1. **Multi-backend layout: retired or paused?** (was Q2; review 4 Q1). Recommended: retired, take R4-1 here (cheap to undo now; the expensive part — MLX training and the training protocols — is already deleted). Fence kept because the layout was a person's direction. Alternatives: keep the seam and decide with R4-4's Task; or "paused" and do not file R4-4.
-2. **PR #736 (MTG-693) order.** Headless choice: this Task lands first; #736 rebases onto the trimmed MLX package.
-3. **Compiled-vs-eager capture check.** Headless choice: rerunnable in `torch/capture.py`. Alternative: one-time gate, delete capture (freeze `4cd8e2b30fd3` holds it).
-4. **Scene on Metal.** MPS fallback now; MLX Scene forward later? Doesn't change this Task.
-5. **Aligned-bf16 bench arms runnable at HEAD.** Headless choice: yes, via `bench_learner`. Alternative: pin to `19cf5408d24b`.
-
-## Review targets
-
-All met (review 5, `.lf/scratch/concept-review.page.html`, at `b289129706`): `TorchBackend` keeps only members with callers; `FreshPolicies`/`PolicyFactory` are defined once in `policy/protocol.py`; R4-1 stands unbuilt as `ship-review`'s first question with its recommendation, and no doc presents `resolve("mlx")` as the future direction. No build pass remains; the outer loop advances to `ship-review`.
-
-## Deferred findings
-
-- **R4-4 Remove "backend" from `manabot/`** (supersedes review-1 F2 second half). File Task, dependency PR #736 (it rewrites `BackendPolicy` and adds `PolicyEvaluator[BackendPolicy]` in the same files). Review 4 recommends filing now rather than waiting on question 1; filing is `ship-review`'s call. ~25 call sites, one pass.
-- **Frozen experiments no longer run at `main`.** Drop (frozen evidence): `experiments/tla_teacher_actor_rows.py:216` passes `backend=resolve("torch")` to `self_play` and names the deleted `training/state/backend.py`; `experiments/mini_baseline_backends.py` builds `BaselineConfig(backend=...)`. Report tests pass. One line in ship-review so nobody expects to relaunch them.
+Surviving behavior and data: all `RolloutBatch` / `AdmittedRollout` published methods, exact float32 return and GAE numerics, credit-clock decay, RLOO sibling root targets, `TinyRollout` rule tests, `bootstrap_rows` chunking, and `tests/public_api.json`.
 
 ## Passes
 
-- Docs written first in `87f999e25f`; they describe the finished state, so the branch cannot ship in part.
-- F3 checkpoint-aware device selection — `719285c340` (303 tests passed in 174.6 s from `e5fb897a72`, incl. Apple GPU float32/bf16; public API, Ruff clean).
-- Synced `main` 4c92fda1b4 (MTG-689 default Inductor `torch.compile`): pass B's `Learner` edits keep its compile cache and `eager_forward()` paths.
+### Pass 1 — Unified `TrajectoryBoundaries` in `returns.py`, `rl.py`, `admission.py`, and `collection.py` (de-risks float parity & API contracts)
+- Add `TrajectoryBoundaries`, `trajectory_boundaries`, and `_resolve_boundaries` in `manabot/policy/returns.py`; delete `bootstrap_cuts` and the dual rectangular/explicit branches in `terminal_distances`, `reverse_waves`, `transition_gae`, and `categorical_lambda_returns`.
+- Update `manabot/backends/torch/rl.py` to accept `ends: Tensor | TrajectoryBoundaries` and drop `bootstrap_indexes`.
+- Add `resolve_boundaries(batch)` and `self.boundaries` in `manabot/training/rollout/admission.py`; delegate `RolloutBatch.segment_ends()` and `RolloutBatch.bootstrapped_tail_fraction()` in `manabot/training/rollout/collection.py`.
+- Update direct boundary callers in `tests/training/test_returns.py` and `tests/training/test_rollout_transport.py`.
+- **Shows**: bit-identical float32 row-recursion parity (`test_returns.py`), intact `0.3.x` public API (`scripts/public_api.py check`), and Torch-free rollout/policy boundaries (`test_package_boundaries.py`).
 
-- Pass A removed MLX training and the cross-backend parity harness, kept Torch update capture, and consolidated checkpoint-aware selection in `9dd21d8a709788c1b198fe5bcc75536eff90014b`. The verifier passed from `aec3beea59` in 395.366 s (642 Python passes, 2 skips, 344 Rust passes). The vector and worker fixtures, public API check, Ruff, all three Etude compile declarations and a Torch-free Metal bf16 smoke check also passed.
+### Pass 2 — Migrate learner updates (`bootstrap`, `targets`, `selection`, `ppo`, `damped_policy`) and `credit_assignment_probe`
+- Short-circuit `bootstrap_predictions` on `not admitted.boundaries.cuts.any()`.
+- Switch `targets.py` (scalar GAE, categorical returns, `grouped_roots`, `replace_root_targets`), `selection.py` (`selection_diagnostics`), `ppo.py`, `damped_policy.py`, and `credit_assignment_probe.py` (`CreditRows`, `filter_replay`, `scripts/credit_assignment_probe.py`) to consume `TrajectoryBoundaries` directly; delete `segment_ends` and duplicate tail/cut code.
+- Update affected unit test helpers (`TinyRollout` in `test_rl_objectives.py`, `grouped_roots` assertion in `test_rollout_transport.py`, `CreditRows` calls in `test_credit_assignment_probe.py`).
+- **Shows**: all existing training, snapshot, two-seat, exact-quota, memory-execution, external-consumer, and credit-probe tests pass with zero shape-dependent learner branches left.
 
-- Pass B converted updates and save admission in `fdeb8f41de` (verifier 785 passed, 3 skipped in 241.139 s from `13acc28972`, directed checks 106 passed in 82.41 s). `c2eca005df` converted the loop, state and maintained callers, deleted `training/state/backend.py`, and scoped the aligned-bf16 learner settings. The verifier ran from `14d25f5b4a` with 536 passes in 305.012 s. The remaining directed experiment, readback, portable Adam, Scene, historical measurements and baseline report tests had 89 passes and 3 skips in 190.77 s. The bench wrote its SDPA receipt and update-1 policy in 15.71 s. The local Etude smoke wrote its update-2 policy and save in 10.92 s. Batch inspection and a one-update CPU history-off case passed, along with the public API snapshot, Ruff, and five context-doc checks (0.06 s). Hardware CUDA checks defer to CI.
+### Pass 3 — Cross-mode parity & bounded optimizer verification, docs cleanup, and diff check
+- Add `tests/training/test_trajectory_boundaries.py` verifying:
+  - `TrajectoryBoundaries` validation and layout invariance (rectangular vs `.as_trajectories()` packed).
+  - Decision-aligned targets, selected rows, `selection_groups`, `bootstrapped_tail_fraction`, `value_scale`, credit clocks, RNG draw order, minibatches, and one bounded optimizer update for complete games, one-seat exact quota, two-seat exact quota, and snapshot cuts (including sibling root groups), for both scalar (PPO + damped) and categorical WDL (damped) value heads.
+  - Complete-game bootstrap forward skip and `bootstrap_rows` chunking retention.
+- Update concise references in `manabot/policy/README.md`, run `ruff check`, `scripts/public_api.py check`, the full acceptance pytest suite, and verify `git diff --stat origin/main -- manabot/` is net negative.
 
-- Pass C removed the retired layouts and their native buffers in `9ec4b81bfe`. The verifier from `0e23c0b285` atomically rebuilt the dev extension and passed 258 Python and 345 Rust tests in 169.976 s. The native policy-input unit test passed in 104.27 s including compilation. The bindings check passed in 24.58 s. The 66 directed tests passed in 75.23 s, including Metal float32 and bf16 parity. The public API check passed in 2.03 s. Changed-file Ruff and Rust formatting checks passed. The acceptance command now enables the `python` feature that exposes the Rust policy-input unit test.
+## Done when
 
-- Pass D matched the docs to the implementation in `e0bf77de5c`, removed the
-  deleted MLX belief module from the local search implementation digest, and
-  added live recent-event and belief rows to Metal parity. The broad Ruff
-  check also required one inherited import-order correction.
-  - The diff verifier from `f8009374f7` rebuilt the dev extension and passed
-    239 tests in 22.461 s, including the expanded Metal parity fixture.
-    The five-file evaluation group passed 122 tests in 196.85 s with no
-    skips on MLX 0.32.4 with Metal.
-  - The two-deal `w160l8` quickstart used two MLX bf16 workers and verified all
-    eight game replays in both standalone vector and managed Etude mode
-    (5.96 s and 9.29 s end to end).
-  - Torch 2.15 local training wrote raw policy and learner saves after two
-    CPU updates and one MPS update (13.45 s and 8.31 s). A live CPU save
-    resumed on MPS at update 2 with `run/sampling_reseeded=1` in 6.67 s.
-    The directed training group passed 94 tests in 103.97 s. Two CUDA-only
-    readback cases and the real CUDA parity rerun remain for CI.
-  - Contracts, context docs, native preparation, local evaluation and search
-    passed 163 tests in 71.00 s. The public API snapshot matched in 1.63 s.
-    The Rust policy-input test and bindings check passed in 83.37 s and
-    15.58 s. Ruff passed in 0.14 s and `git diff --check` passed.
-  - The diff against `origin/main` outside `.lf/scratch` removes 12,829 net
-    lines. The reading order is in `.lf/scratch/tour.yaml`.
-
-- Pass E trimmed `TorchBackend` and shared the fresh-policy protocols in
-  `045cffd611`. The diff verifier from `de9338d82c` passed 413 tests in
-  122.374 s. Seat balance, record coverage and belief agent tests passed
-  36 tests in 103.58 s. Public API and changed-file Ruff checks passed in
-  2.40 s and 0.11 s. The decision-profile, record-coverage and belief-demo
-  CLI smoke passed in 9.47 s.
-
-- Compression at `25435434e2` removes another 123 net lines outside scratch,
-  bringing the branch reduction to 12,421. Metal float32 and bf16 logits and
-  values passed parity on all four model fixtures. Focused CPU and MPS tests
-  covered bootstrapping, actor selection, gradients, update capture, teacher
-  reuse and portable Adam. The first run had two stale fixture constructions
-  after the mask became a derived property. Both corrected cases and the
-  multi-epoch controls passed. Device selection, context docs, the public API
-  snapshot, changed-file Ruff and formatting checks passed.
-
-- Publication review synced `aed6729703` from `main`. Metal parity, Etude
-  agent selection, the throughput CLI and the package and API contracts
-  passed 140 tests. Torch continuation, warm forks, MPS training, capture
-  replay and native preparation passed 88 tests. The public API check,
-  Ruff, changed Rust formatting and `git diff --check` passed. Workspace
-  Rust formatting flags `managym/src/agent/env/snapshot.rs` on the base.
-  Real CUDA execution and compiled-versus-eager parity remain unverified.
+- Learner targets, bootstrap prediction, selection diagnostics, snapshot sibling credit, and credit-assignment probes all consume `TrajectoryBoundaries` resolved once at admission in original `[T, E]` decision order.
+- Duplicate shape-dependent bootstrap and tail paths are deleted from the learner and host return estimators, and the net production diff under `manabot/` is smaller than before.
+- Decision-aligned targets, selected rows, metrics, credit-clock behavior, RNG draw order, minibatches, and one bounded optimizer update are verified for complete games, one- and two-seat exact quotas, and snapshot cuts with both scalar and categorical WDL value heads.
+- Public API (`scripts/public_api.py check`), external consumer (`tests/infra/test_external_consumer.py`), rollout transport (`tests/training/test_rollout_transport.py`), and package boundary (`tests/test_package_boundaries.py`) checks all pass cleanly.
