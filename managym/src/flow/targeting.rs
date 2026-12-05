@@ -582,15 +582,11 @@ impl Game {
         let requirements = targeting.ability.target_requirements();
         let clause = requirements.get(targets.clause)?;
         let can_decline = targets.current_count() >= context.minimum(clause);
-        let legal = self.clause_candidates(context, &requirements, targets, false, |targets| {
-            targets.collect::<Vec<_>>()
-        });
-        Some(target_actions(
-            context.chooser(clause),
-            legal,
-            can_decline,
-            Vec::new(),
-        ))
+        Some(
+            self.clause_candidates(context, &requirements, targets, false, |legal| {
+                target_actions(context.chooser(clause), legal, can_decline, Vec::new())
+            }),
+        )
     }
 
     pub(super) fn advance_target_selection(
@@ -1009,18 +1005,15 @@ impl Game {
         }
     }
 
-    /// Begin sequential amount assignment for `slots` summing to `total`,
-    /// auto-assigning when no real choice exists (0 targets, 1 target, or
-    /// every target forced to 1).
+    /// Begin sequential amount assignment for the clause's chosen `slots`
+    /// summing to `total`, auto-assigning when no real choice exists (1 target
+    /// or every target forced to 1).
     fn begin_division(
         &mut self,
         slots: Vec<usize>,
         total: i32,
         mut parent: DivisionParent,
     ) -> Result<(), AgentError> {
-        if slots.is_empty() {
-            return self.finish_division_parent(parent);
-        }
         let chosen_len = parent.chosen().len();
         let divisions = parent.divisions_mut();
         if divisions.len() < chosen_len {
