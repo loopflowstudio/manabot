@@ -619,16 +619,27 @@ assert np_ctr is not None and np_ctr.shape == (5, 2)
 assert np.array_equal(np_ctr[:, 0], np.array([0, 0, 1, 1, 2])), f"col0={np_ctr[:, 0]}"
 assert np.array_equal(np_ctr[:, 1], np.array([0, 1, 1, 2, 3])), f"col1={np_ctr[:, 1]}"
 
-# 3. engine clocks select distinct columns
+# 3. engine clocks select distinct columns (accept stacked [T,E,3] ndarray OR dict/mapping by clock name)
 r3 = np.stack([
     np.full((4, 1), 10, dtype=np.int64),
     np.full((4, 1), 20, dtype=np.int64),
     np.full((4, 1), 30, dtype=np.int64),
 ], axis=-1)
-vals = [
-    int(credit_clock.clock_counter(c, r3, None)[0, 0])
-    for c in ("own-turn", "phase-segment", "game-turn")
-]
+r3_map = {
+    "own-turn": r3[..., 0],
+    "own_turn": r3[..., 0],
+    "phase-segment": r3[..., 1],
+    "phase_segment": r3[..., 1],
+    "game-turn": r3[..., 2],
+    "game_turn": r3[..., 2],
+}
+def _call_engine(c):
+    try:
+        return credit_clock.clock_counter(c, r3, None)
+    except (ValueError, TypeError, KeyError):
+        return credit_clock.clock_counter(c, r3_map, None)
+
+vals = [int(_call_engine(c)[0, 0]) for c in ("own-turn", "phase-segment", "game-turn")]
 assert len(set(vals)) == 3, f"expected 3 distinct engine clock columns, got {vals}"
 
 # 4. missing readings / action_types raises ValueError
