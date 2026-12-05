@@ -38,6 +38,8 @@ if TYPE_CHECKING:
     from manabot.backends.torch.rollout import AdmittedRollout
     from manabot.backends.torch.scene_policy import ScenePolicy
     from manabot.policy.prepare import Prepared
+    from manabot.scene.config import SceneConfig
+    from manabot.scene.rows import SceneSpace
     from manabot.training.learning import Precision
     from manabot.training.rollout.actions import ActionRows
 
@@ -165,6 +167,10 @@ def historical_scorer(directory: Path) -> Iterator[ModuleType]:
         old_input = load_source(
             "manabot.scene._pre_r14_input", directory / source, stack
         )
+        # The checkpoint writer reads the catalog and layout separately. The
+        # pinned vocabulary contains its catalog and only supports the v1 layout.
+        old_input.Vocabulary.catalog = property(lambda vocabulary: vocabulary)
+        old_input.Vocabulary.card_frames = False
         # The historical scorer imports this name. All installed callers keep
         # their existing bindings, and the normal import is restored immediately.
         name = installed_input.__name__
@@ -185,17 +191,27 @@ def use_historical_scorer(directory: Path) -> Iterator[None]:
     """Use the two frozen files for complete updates in one benchmark process."""
     from manabot.backends.torch import checkpoint, collection, runtime
 
-    with (
-        historical_scorer(directory) as legacy,
-        patch.object(runtime, "ScenePolicy", legacy.ScenePolicy),
-        patch.object(checkpoint, "ScenePolicy", legacy.ScenePolicy),
-        patch.multiple(
-            collection,
-            ScenePolicy=legacy.ScenePolicy,
-            SceneInference=legacy.SceneInference,
-        ),
-    ):
-        yield
+    with historical_scorer(directory) as legacy:
+
+        def create_policy(space: SceneSpace, config: SceneConfig) -> ScenePolicy:
+            return legacy.ScenePolicy(
+                config.width,
+                config.heads,
+                depth=config.depth,
+                encoder=config.encoder,
+                space=space,
+            )
+
+        with (
+            patch.object(runtime, "create_scene_policy", create_policy),
+            patch.object(checkpoint, "ScenePolicy", legacy.ScenePolicy),
+            patch.multiple(
+                collection,
+                ScenePolicy=legacy.ScenePolicy,
+                SceneInference=legacy.SceneInference,
+            ),
+        ):
+            yield
 
 
 def weight_digest(agent: "ScenePolicy | ActorCritic") -> str:

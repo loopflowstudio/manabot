@@ -462,5 +462,6 @@ main's new ledger rows, preserving the existing row order.
 ## MTG-697 publish sync
 
 Main owns the shared `scratch/` paths. The Scene publication plan and tour
-are in `.lf/scratch/mtg-697-review/`. Use the recorded v1 layout for timing
-and exercise both layouts in the packed preparation and self-play tests.
+are in `.lf/scratch/mtg-697-review/`, with their original versions in
+`589be020fc`. Use the recorded v1 layout for timing and exercise both
+layouts in the packed preparation and self-play tests.
