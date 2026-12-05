@@ -494,6 +494,12 @@ def test_entry_order_bindings_commit_both_copies_together() -> None:
             if p.characteristics.name == voice
         ]
 
+    def color_prompt(game: managym.Env) -> _Scene:
+        space = game.decision_observation().action_space
+        assert not space.focus
+        assert all(not offer.focus for offer in space.actions)
+        return score_entry(game, voice, "Color")
+
     (original,) = voices(env)
     native = env.decision_observation().action_space
     assert not native.focus
@@ -534,18 +540,12 @@ def test_entry_order_bindings_commit_both_copies_together() -> None:
     for first in position.actions:
         branch = env.clone_env()
         branch.step(first)
-        native = branch.decision_observation().action_space
-        assert not native.focus
-        assert all(not offer.focus for offer in native.actions)
-        first_prompt = score_entry(branch, voice, "Color")
+        first_prompt = color_prompt(branch)
         for action, color, next_action in ((3, "Red", 4), (4, "Green", 3)):
             fork = branch.clone_env()
             fork.step(offer_edges(first_prompt)[action].offered)
             assert [p.id for p in voices(fork)] == [original.id]
-            native = fork.decision_observation().action_space
-            assert not native.focus
-            assert all(not offer.focus for offer in native.actions)
-            second_prompt = score_entry(fork, voice, "Color")
+            second_prompt = color_prompt(fork)
             (selected,) = [
                 edge.target
                 for edge in second_prompt.edges

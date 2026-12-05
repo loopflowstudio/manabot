@@ -104,3 +104,7 @@ Plan review (concept-review, before code):
       wheel, and passed 369 Python tests. Receipt at `.cache/verify-plan.json`.
       The catalog check, Rust formatting and `git diff --check` also passed.
       Full CI on the corrected PR head is left to delivery.
+
+16. Keep the Voice of All color-prompt check local to the two unplaced
+    token copies. Other entry prompts can focus a visible card.
+    The focused Scene test passed both entrant orders and both color orders.

@@ -421,22 +421,15 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   while the opponent is casting or activating. Rust tests in
   `managym/tests/rules/hypothesize_decklist.rs` cover `InfeasibleHypothesis`
   and `SamplingExhausted` with foretell and retained selections.
-- Action focus and departed sources (`VisibleObjects`, `source_focus`,
-  suspended decisions): hand-built visible-id sets miss legitimate rows
-  (looked-at cards, sideboard `candidate_id`, stack `object_id`), so use the
-  policy encoder as the oracle: `manabot.verify.choice_inputs.encode(obs,
-  ObservationSpace())` and require `spans.tables["action_focus"].records`
-  `>= 0` over each offer's focus length. Build debug wheels of the branch and
-  its merge base (separate `CARGO_TARGET_DIR`; warm about 1–2 min each), play
-  the same seeded random games on both (authored setups, five-color FDN+TLA,
-  a Boiling Rock Rioter/Bake into a Pie deck) and record per decision the
-  focus lists, the observation JSON with focus stripped, and
-  `env.semantic_decision_frame_json()` (what Academy navigates). Replay every
-  moved-focus key and classify old and new ids by zone and by whether the
-  stack row's `source_permanent_id` is still on the battlefield. 160 games
-  (40,671 decisions) ran in about 30 s per engine. Run through
-  `uv run --no-sync python -I`, prepending the wheel site and checkout to
-  `sys.path` in that order.
+- For suspended decisions, use `manabot.verify.choice_inputs.encode(obs,
+  ObservationSpace())` to check that each offer's `action_focus` records are
+  nonnegative up to its focus length. The encoder includes looked-at cards,
+  sideboard candidates and stack objects. Compare the same seeded decisions
+  on branch and base debug wheels. Record focus IDs, the observation JSON
+  with focus removed, and `env.semantic_decision_frame_json()`. At each
+  changed focus, check the source's zone and the ability's stack row.
+  Run each wheel with `uv run --no-sync python -I` and put the extracted
+  site directory first on `sys.path`, followed by the checkout.
 - Continuation frames and effect-execution tokens (`agent/effect_execution.rs`,
   `agent/continuation.rs`, `decision_context.rs`): the readers are the policy
   encoder, `capture_decision` → `manabot.semantic.text_observation.render_decision`
