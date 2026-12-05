@@ -4,7 +4,7 @@ Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
   traces must match the per-case `trace_sha256` in
-  `evidence-unified-cost-modifications.json`.
+  `evidence-valakut-other-mountains.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing and
   [ability coverage fuzzing](../managym/README.md#ability-coverage-fuzzing)).
@@ -30,7 +30,15 @@ recorded them, with no active verifier script):
 - `public-commitment-parity-w17-v1/` and `public-commitment-parity-w17-v2/` —
   historical Academy public-commitment parity receipts.
 
-The active `unified-cost-modifications` receipts bind the catalog after spell
+The active `valakut-other-mountains` receipts bind the catalog after Valakut,
+the Molten Pinnacle counts five Mountains other than the entering one
+(CR 603.4). Only the catalog digest and the state and trace hashes that
+include it moved. The 14 semantic cases retain their 2,810 commands and
+outcomes. The authored Academy match retains its 174 Commands, offers,
+presentation events and winner, and live, headless and persisted replay
+agree across 1,050 viewer comparisons.
+
+The `unified-cost-modifications` receipts bind the catalog after spell
 and activation costs moved to `CostModification`, on top of the
 `cant-block-static` catalog. Match-state hash version 42
 includes the catalog digest, so the catalog change moves the recorded state
