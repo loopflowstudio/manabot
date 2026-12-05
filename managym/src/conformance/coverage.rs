@@ -50,7 +50,6 @@ struct Definition {
 fn inventory(scope: CoverageScope<'_>) -> Result<Vec<Definition>, String> {
     let pack = default_content_pack();
     let mut definitions = Vec::new();
-    let mut available = BTreeSet::new();
     let (all, input, label, example) = match scope {
         CoverageScope::Sets(input) => (
             input == "all",
@@ -65,7 +64,20 @@ fn inventory(scope: CoverageScope<'_>) -> Result<Vec<Definition>, String> {
             "catalog keys such as lea.lightning_bolt",
         ),
     };
-    let requested: BTreeSet<_> = input.split(',').collect();
+    let unknown = |name: &str| format!("unknown {label} {name:?} (expected {example})");
+    let requested: BTreeSet<_> = input.split(',').map(str::trim).collect();
+    let selected = match scope {
+        CoverageScope::Cards(_) => requested.clone(),
+        // A set is every card printed in it, reprints included.
+        CoverageScope::Sets(_) if !all => {
+            let mut printed = BTreeSet::new();
+            for set in &requested {
+                printed.extend(pack.cards_printed_in(set).ok_or_else(|| unknown(set))?);
+            }
+            printed
+        }
+        CoverageScope::Sets(_) => BTreeSet::new(),
+    };
     for (id, row) in pack.rows() {
         let face = match row.kind {
             DefinitionKind::Card => Face::Front,
@@ -79,14 +91,7 @@ fn inventory(scope: CoverageScope<'_>) -> Result<Vec<Definition>, String> {
         let front = pack.card_of_face(id);
         let printing = pack.definition(front).unwrap();
         let key = printing.key;
-        let selection = match scope {
-            CoverageScope::Cards(_) => key,
-            CoverageScope::Sets(_) => key.split_once('.').map_or(key, |(set, _)| set),
-        };
-        if !key.is_empty() {
-            available.insert(selection);
-        }
-        if all || (!key.is_empty() && requested.contains(selection)) {
+        if all || (!key.is_empty() && selected.contains(key)) {
             definitions.push(Definition {
                 id,
                 key: if key.is_empty() {
@@ -100,9 +105,10 @@ fn inventory(scope: CoverageScope<'_>) -> Result<Vec<Definition>, String> {
             });
         }
     }
-    if !all {
-        if let Some(unknown) = requested.difference(&available).next() {
-            return Err(format!("unknown {label} {unknown:?} (expected {example})"));
+    if let CoverageScope::Cards(_) = scope {
+        let found: BTreeSet<_> = definitions.iter().map(|row| row.key).collect();
+        if let Some(missing) = requested.difference(&found).next() {
+            return Err(unknown(missing));
         }
     }
     Ok(definitions)
@@ -152,19 +158,31 @@ fn start_for(target: &str) -> Start {
         }));
         PlayerConfig::new(label, cards).submit_to_world()
     };
-    let lands = BASIC_LANDS.repeat(2);
+    // A ready Hill Giant gives the card under test a creature to equip,
+    // sacrifice, tap or attack beside. The opponent's Waterbending Scroll and
+    // Honor of the Pure are an artifact and an enchantment to target; they
+    // barely act, since the Scroll only draws and Honor pumps only white
+    // creatures.
+    let mut battlefield = BASIC_LANDS.repeat(2);
+    battlefield.push("Hill Giant");
     let player = deck(
         0,
         "card under test",
         target,
-        &lands,
+        &battlefield,
         &["Hill Giant", "Divination", "Unsummon"],
     );
     let opponent = deck(
         1,
         "opponent",
         "Giant Growth",
-        &["Forest", "Gray Ogre", "Wall of Stone"],
+        &[
+            "Forest",
+            "Gray Ogre",
+            "Wall of Stone",
+            "Waterbending Scroll",
+            "Honor of the Pure",
+        ],
         &["Savannah Lions", "Divination", "Unsummon"],
     );
     Start {
@@ -731,5 +749,24 @@ mod tests {
             assert!(!row.key.is_empty());
         }
         assert!(inventory(CoverageScope::Cards("lea.lightning_bolt,")).is_err());
+    }
+
+    #[test]
+    fn a_set_selects_its_reprints() {
+        let keys = |scope| {
+            inventory(scope)
+                .unwrap()
+                .into_iter()
+                .map(|row| row.key)
+                .collect::<BTreeSet<_>>()
+        };
+        let fdn = keys(CoverageScope::Sets("fdn"));
+        assert!(fdn.contains("m13.krenko_mob_boss"));
+        assert!(fdn.iter().any(|key| key.starts_with("fdn.")));
+        let standard = keys(CoverageScope::Sets("fdn,vow"));
+        assert!(standard.is_superset(&fdn));
+        assert_eq!(keys(CoverageScope::Sets("fdn, vow")), standard);
+        assert!(inventory(CoverageScope::Sets("zzz")).is_err());
+        assert!(inventory(CoverageScope::Sets("fdn,")).is_err());
     }
 }

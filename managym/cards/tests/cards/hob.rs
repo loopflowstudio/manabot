@@ -8862,3 +8862,41 @@ fn woodland_weavemaster_offers_elf_activations_and_pays_for_one() {
         1
     );
 }
+
+/// The Mountain-king's Return chapter II returns a small creature card from
+/// its controller's graveyard to the battlefield.
+#[test]
+fn the_mountain_kings_return_chapter_two_reanimates_a_small_creature() {
+    use crate::support::game::{plant_in_graveyard, set_counters};
+    let mut s = five_color_setup(&["The Mountain-king's Return", "Gray Ogre"]);
+    let saga = s.force_permanent_on_battlefield(0, "The Mountain-king's Return");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    set_counters(&mut s, saga, CounterKind::Lore, 1);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
+
+/// Great Gilded Boat recruits whenever its controller attacks.
+#[test]
+fn great_gilded_boat_recruits_when_you_attack() {
+    use crate::support::{
+        game::{clear_summoning_sickness, pin_top},
+        play::attack_with,
+    };
+    let mut s = five_color_setup(&["Great Gilded Boat", "Hill Giant", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Great Gilded Boat");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, giant);
+    pin_top(&mut s, &["Gray Ogre"]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, giant);
+    discard_named(&mut s, "Gray Ogre");
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Human Soldier Token")
+            .len(),
+        1
+    );
+}
