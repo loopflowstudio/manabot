@@ -61,12 +61,8 @@ import managym
 SEEDS = (73701, 73702)
 ENDPOINT = 300
 SMOKE_UPDATES = 10
-# Raw checkpoints in frames-on arm order. The report records Blackwell parity,
-# timing, and the packed-cost projection behind these pins.
-GRID_SMOKE_CHECKPOINTS: tuple[str, str] | None = (
-    "3a0910d384264a22d674820d248cb69972633c644953d25041d62c3bf1ae3e02",
-    "61b964362701453d8c650dae98bba1f11d0e583049cf12f3bbcba530780c149f",
-)
+# Raw checkpoints in frames-on arm order, filled after the new timing and parity gate.
+GRID_SMOKE_CHECKPOINTS: tuple[str, str] | None = None
 ARMS: tuple[tuple[str, Encoder, bool], ...] = (
     ("gru-base", "gru", False),
     ("gru-frames", "gru", True),
@@ -80,6 +76,9 @@ FDN_ARENA = f"{STUDY}-fdn"
 FDN_INPUT_NAME = "fdn-pools.json"
 TLA_DEALS = tuple(held_out_deal(index) for index in PANEL)
 ARM_NAMES = tuple(name for name, _, _ in ARMS)
+COHORT = "cast-pricing"
+COHORT_JOBS = {f"{arm}-{COHORT}": arm for arm in ARM_NAMES}
+SMOKE_JOBS = tuple(f"{arm}-{COHORT}-smoke" for arm, _, frames in ARMS if frames)
 PRIMARY_EDGES = (
     ("tf-base", "gru-base"),
     ("tf-frames", "gru-frames"),
@@ -98,7 +97,7 @@ COMPARISONS = {
 
 CUDA_GATE = """\
 uv run --no-sync python -c 'import torch; assert torch.cuda.is_available() and torch.cuda.is_bf16_supported(); assert torch.cuda.get_device_capability() == (12, 0), torch.cuda.get_device_name()'
-uv run --no-sync --with pytest==9.0.2 python -m pytest -qs tests/training/test_scene_self_play.py -k 'train_mode_collection_and_learner_agree and cuda'
+uv run --no-sync --with pytest==9.0.2 python -m pytest -qs tests/training/test_scene_self_play.py -k blackwell_scene_study_parity
 """
 
 
@@ -212,10 +211,9 @@ def grid_admitted(state: ExperimentState) -> bool:
         and receipt.at.get("updates") == SMOKE_UPDATES
         and receipt.at.get("training_seconds", 0) > 0
     }
-    smoke_names = (f"{name}-smoke" for name, _, frames in ARMS if frames)
     return all(
         receipt in receipts
-        for receipt in zip(smoke_names, GRID_SMOKE_CHECKPOINTS, strict=True)
+        for receipt in zip(SMOKE_JOBS, GRID_SMOKE_CHECKPOINTS, strict=True)
     )
 
 
@@ -226,9 +224,10 @@ def training_jobs(
     setup = machine_setup(" --extra artifacts")
     grid = grid_admitted(state)
     jobs = []
-    for name, encoder, frames in ARMS:
+    for arm, encoder, frames in ARMS:
         if not frames and not grid:
             continue
+        name = f"{arm}-{COHORT}"
         config = Config(encoder=encoder, card_frames=frames)
         local = config.model_copy(
             update={
@@ -260,7 +259,7 @@ def training_jobs(
         )
         if grid:
             jobs.append(job)
-        if frames:
+        elif frames:
             # Time both encoder families with the more expensive frame layout.
             jobs.append(
                 job.model_copy(
@@ -305,11 +304,12 @@ def held_out_panel() -> tuple[Deal, ...]:
 def seed_checkpoints(state: ExperimentState, seed: int) -> dict[str, Checkpoints]:
     checkpoints = {}
     for run in state.runs:
-        if run.launch not in ARM_NAMES or run.seed != seed:
+        arm = COHORT_JOBS.get(run.launch)
+        if arm is None or run.seed != seed:
             continue
-        if run.launch in checkpoints:
+        if arm in checkpoints:
             raise ValueError(f"multiple runs for {run.launch}@{seed}")
-        checkpoints[run.launch] = run.checkpoints
+        checkpoints[arm] = run.checkpoints
     return checkpoints
 
 

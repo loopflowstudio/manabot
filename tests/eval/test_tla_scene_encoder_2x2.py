@@ -31,7 +31,7 @@ def test_training_grid_requires_reviewed_blackwell_smokes(
 ) -> None:
     path = tla_trophy.ROOT / "experiments/tla_scene_encoder_2x2.py"
     experiment = path.stem
-    smoke_names = {"gru-frames-smoke", "tf-frames-smoke"}
+    smoke_names = set(study.SMOKE_JOBS)
     empty = ExperimentState(experiment)
     fresh = read_training_jobs(path, state=empty)
     assert {request.job.name for request in fresh} == smoke_names
@@ -40,7 +40,7 @@ def test_training_grid_requires_reviewed_blackwell_smokes(
     seed = study.SEEDS[0]
     digests = ("a" * 64, "b" * 64)
     runs = []
-    for name, sha256 in zip(sorted(smoke_names), digests, strict=True):
+    for name, sha256 in zip(study.SMOKE_JOBS, digests, strict=True):
         run = TrainingRunSummary.queued(f"{name}@{seed}", experiment, name, seed)
         checkpoint = CheckpointRecord(
             run=run.name,
@@ -80,14 +80,16 @@ def test_training_grid_requires_reviewed_blackwell_smokes(
     # A recheck can coexist with a previous receipt for the same job and seed.
     earlier = replace(
         runs[0],
-        name=f"gru-frames-smoke-earlier@{seed}",
+        name=f"{study.SMOKE_JOBS[0]}-earlier@{seed}",
         checkpoints=Checkpoints(
             [
-                runs[0].checkpoints[0].model_copy(
+                runs[0]
+                .checkpoints[0]
+                .model_copy(
                     update={
-                        "artifact": runs[0].checkpoints[0].artifact.model_copy(
-                            update={"sha256": "c" * 64}
-                        )
+                        "artifact": runs[0]
+                        .checkpoints[0]
+                        .artifact.model_copy(update={"sha256": "c" * 64})
                     }
                 )
             ]
@@ -98,14 +100,8 @@ def test_training_grid_requires_reviewed_blackwell_smokes(
         state=replace(qualified, runs=(*runs, earlier)),
         function=study.training_jobs,
     )
-    smoke = {
-        request.job.name: request for request in requests if "smoke" in request.job.name
-    }
-    assert set(smoke) == {"gru-frames-smoke", "tf-frames-smoke"}
-
-    grid = [request for request in requests if request.job.name not in smoke]
-    assert {(request.job.name, request.seed) for request in grid} == {
-        (arm, seed) for arm, _, _ in study.ARMS for seed in study.SEEDS
+    assert {(request.job.name, request.seed) for request in requests} == {
+        (job, seed) for job in study.COHORT_JOBS for seed in study.SEEDS
     }
     baseline = study.settings(study.Config())
     learning = baseline.learning
@@ -124,11 +120,10 @@ def test_training_grid_requires_reviewed_blackwell_smokes(
         job = request.job
         assert job.config is not None
         config = study.Config.model_validate_json(job.config)
-        is_smoke = job.name in smoke
-        encoder, frames = by_arm[job.name.removesuffix("-smoke")]
+        encoder, frames = by_arm[study.COHORT_JOBS[job.name]]
         assert (config.encoder, config.card_frames) == (encoder, frames)
-        assert config.updates == (study.SMOKE_UPDATES if is_smoke else study.ENDPOINT)
-        assert config.checkpoint_every == (study.SMOKE_UPDATES if is_smoke else 50)
+        assert config.updates == study.ENDPOINT
+        assert config.checkpoint_every == 50
         assert tuple(job.inputs) == (tla_trophy.corpus_input(),)
         resolved = study.settings(config)
         assert resolved.scene is not None
@@ -161,14 +156,15 @@ def test_evaluation_shares_one_time_budget_across_all_comparisons(
     runs = []
     for seed in study.SEEDS:
         for index, (arm, _, _) in enumerate(study.ARMS):
-            name = f"{arm}@{seed}"
+            job = f"{arm}-{study.COHORT}"
+            name = f"{job}@{seed}"
             # At the common budget, each challenger has reached update 200.
             extra_seconds = study.ENDPOINT - 220 + index if index else 0
             checkpoints = Checkpoints(
                 CheckpointRecord(
                     run=name,
                     experiment=experiment,
-                    policy=PolicyKey(job=arm, seed=seed),
+                    policy=PolicyKey(job=job, seed=seed),
                     ordinal=ordinal,
                     at={
                         "updates": update,
@@ -186,12 +182,17 @@ def test_evaluation_shares_one_time_budget_across_all_comparisons(
             )
             runs.append(
                 replace(
-                    TrainingRunSummary.queued(name, experiment, arm, seed),
+                    TrainingRunSummary.queued(name, experiment, job, seed),
                     state="finished",
                     checkpoints=checkpoints,
                 )
             )
-    state = ExperimentState(experiment, runs=tuple(runs))
+    prior = replace(
+        TrainingRunSummary.queued("gru-base@73701", experiment, "gru-base", 73701),
+        state="finished",
+        checkpoints=runs[0].checkpoints,
+    )
+    state = ExperimentState(experiment, runs=(prior, *runs))
     timed = study.comparison_seatings(state, "equal-time")
     assert len(timed) == 2 * 10 * 64
     assert Counter(seating.tags[0] for seating in timed) == {
@@ -220,8 +221,8 @@ def test_evaluation_shares_one_time_budget_across_all_comparisons(
             assert checkpoints.setdefault(key, player.checkpoint) == player.checkpoint
     assert heuristic_checkpoints == duel_checkpoints
     updates = {
-        arm: {duel_checkpoints[arm, seed].at["updates"] for seed in study.SEEDS}
-        for arm in study.ARM_NAMES
+        arm: {duel_checkpoints[job, seed].at["updates"] for seed in study.SEEDS}
+        for job, arm in study.COHORT_JOBS.items()
     }
     assert updates == {
         "gru-base": {study.ENDPOINT},
