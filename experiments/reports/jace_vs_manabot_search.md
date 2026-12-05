@@ -41,6 +41,8 @@ Both seats in every match share the exact same frozen checkpoint, open decklists
 3. **Matched-cost calibration (deals 28–31):** Hold the selected mirror opponent fixed and time Jace S2 at `1, 2, 4, 8, 16` worlds on the common raw positions to pick the whole world count with mean decision time inside `[0.90, 1.10]` of the opponent.
 4. **Fresh confirmation (deals 64–87, 24 deals / 96 games per duel):** Run default S2 vs Quick and vs the selected opponent, matched S2 vs the selected opponent, and both matched arms vs sampled play, using 10,000 whole-deal bootstrap resamples (seed 756) for 95% intervals.
 
+The width-384 screen played only against sampled policy, so it did not rank mirror opponents head-to-head. The planned width-384 follow-up carries over loose flat, the opponent selected on width 64, for one matched-cost direct duel. It does not replicate the full width-64 confirmation panel.
+
 - **Learned skill vs deck strength and seat order:** Both seats use the exact same frozen checkpoint weights, and every deal crosses both held-out TLA decks across both seats in four legs.
 - **Rules changes and exposure:** Within each run, all compared arms share the same engine sources, pool corpus, and frozen checkpoint; no training occurred.
 - **Policy-only vs search-assisted compute:** Sampled policy uses one forward pass per decision (`0.004 s` width 64; `0.028–0.029 s` width 384). Every search arm is reported with its mean, median, and p95 decision latency, simulated Commands per second, and verified games per worker-hour beside its game score.
