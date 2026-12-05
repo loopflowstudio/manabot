@@ -529,7 +529,10 @@ def main() -> None:
     import torch
 
     path = args.checkpoint
-    checkpoint = read_container(path) if path is not None else None
+    try:
+        checkpoint = read_container(path) if path is not None else None
+    except ValueError as error:
+        parser.error(f"--checkpoint {path}: {error}")
 
     out.mkdir(parents=True)
     os.environ["ETUDE_OUTPUT_DIR"] = str(out)

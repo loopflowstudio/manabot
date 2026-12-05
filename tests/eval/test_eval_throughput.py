@@ -233,6 +233,32 @@ def test_unsupported_explicit_precision_leaves_no_output_directory(
     assert not out.exists()
 
 
+def test_unreadable_checkpoint_is_an_argument_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "refused"
+    checkpoint = tmp_path / "policy.safetensors"
+    checkpoint.write_bytes(b"not a policy")
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
+    monkeypatch.setattr(eval_throughput, "corpus_path", lambda: checkpoint)
+    monkeypatch.setattr(eval_throughput, "verified_corpus_sha256", lambda deals: "")
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "eval_throughput",
+            "--output-dir",
+            str(out),
+            "--checkpoint",
+            str(checkpoint),
+        ],
+    )
+    with pytest.raises(SystemExit) as error:
+        eval_throughput.main()
+    assert error.value.code == 2
+    assert f"--checkpoint {checkpoint}:" in capsys.readouterr().err
+    assert not out.exists()
+
+
 @pytest.mark.parametrize(
     "flag",
     [
