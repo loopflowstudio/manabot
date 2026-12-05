@@ -1,4 +1,16 @@
 {
+  "A Realm Reborn": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{G}{G}",
+    "name": "A Realm Reborn",
+    "oracle_text": "Other permanents you control have \"{T}: Add one mana of any color.\"",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
   "Aang and La, Ocean's Fury": {
     "colors": [],
     "keywords": [
@@ -1216,6 +1228,24 @@
     "toughness": "2",
     "type_line": "Creature — Squirrel Raccoon"
   },
+  "Balamb T-Rexaur": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Landcycling",
+      "Trample",
+      "Forestcycling",
+      "Typecycling",
+      "Cycling"
+    ],
+    "mana_cost": "{4}{G}{G}",
+    "name": "Balamb T-Rexaur",
+    "oracle_text": "Trample\nWhen this creature enters, you gain 3 life.\nForestcycling {2} ({2}, Discard this card: Search your library for a Forest card, reveal it, put it into your hand, then shuffle.)",
+    "power": "6",
+    "toughness": "6",
+    "type_line": "Creature — Dinosaur"
+  },
   "Ball Lightning": {
     "colors": [
       "R"
@@ -1680,6 +1710,18 @@
     "power": null,
     "toughness": null,
     "type_line": "Artifact"
+  },
+  "Blitzball Shot": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}",
+    "name": "Blitzball Shot",
+    "oracle_text": "Target creature gets +3/+3 and gains trample until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
   },
   "Bloodchief Ascension": {
     "colors": [
@@ -2699,6 +2741,18 @@
     "power": "1",
     "toughness": "4",
     "type_line": "Legendary Artifact Creature — Book Construct"
+  },
+  "Coeurl": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Coeurl",
+    "oracle_text": "{1}{W}, {T}: Tap target nonenchantment creature.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Cat Beast"
   },
   "Combustion Man": {
     "colors": [
@@ -3827,6 +3881,20 @@
     "toughness": "1",
     "type_line": "Creature — Human Shaman"
   },
+  "Dragoon's Wyvern": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{2}{U}",
+    "name": "Dragoon's Wyvern",
+    "oracle_text": "Flying\nWhen this creature enters, create a 1/1 colorless Hero creature token.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Drake"
+  },
   "Drake Hatcher": {
     "colors": [
       "U"
@@ -4041,6 +4109,18 @@
     "power": null,
     "toughness": null,
     "type_line": "Sorcery"
+  },
+  "Dwarven Castle Guard": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Dwarven Castle Guard",
+    "oracle_text": "When this creature dies, create a 1/1 colorless Hero creature token.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Dwarf Soldier"
   },
   "Dwarven Reinforcements": {
     "name": "Dwarven Reinforcements",
@@ -6494,6 +6574,18 @@
     "toughness": "3",
     "type_line": "Legendary Creature — Halfling Horror"
   },
+  "Goobbue Gardener": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}",
+    "name": "Goobbue Gardener",
+    "oracle_text": "{T}: Add {G}.",
+    "power": "1",
+    "toughness": "3",
+    "type_line": "Creature — Plant Beast"
+  },
   "Good-Fortune Unicorn": {
     "colors": [
       "G",
@@ -6922,6 +7014,18 @@
     "toughness": "1",
     "type_line": "Creature — Elf Artificer"
   },
+  "Hecteyes": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}",
+    "name": "Hecteyes",
+    "oracle_text": "When this creature enters, each opponent discards a card.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Ooze Horror"
+  },
   "Hedron Archive": {
     "colors": [],
     "keywords": [],
@@ -7168,6 +7272,25 @@
     "oracle_text": "",
     "power": "3",
     "toughness": "3",
+    "type_line": "Creature — Giant"
+  },
+  "Hill Gigas": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Mountaincycling",
+      "Landcycling",
+      "Haste",
+      "Trample",
+      "Typecycling",
+      "Cycling"
+    ],
+    "mana_cost": "{4}{R}{R}",
+    "name": "Hill Gigas",
+    "oracle_text": "Trample, haste\nMountaincycling {2} ({2}, Discard this card: Search your library for a Mountain card, reveal it, put it into your hand, then shuffle.)",
+    "power": "5",
+    "toughness": "4",
     "type_line": "Creature — Giant"
   },
   "Hinterland Sanctifier": {
@@ -8904,6 +9027,18 @@
     "toughness": null,
     "type_line": "Sorcery"
   },
+  "Magic Damper": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{U}",
+    "name": "Magic Damper",
+    "oracle_text": "Target creature you control gets +1/+1 and gains hexproof until end of turn. Untap it.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
   "Magnigoth Sentry": {
     "colors": [
       "G"
@@ -8970,6 +9105,24 @@
     "power": null,
     "toughness": null,
     "type_line": "Instant"
+  },
+  "Malboro": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Landcycling",
+      "Bad Breath",
+      "Typecycling",
+      "Cycling",
+      "Swampcycling"
+    ],
+    "mana_cost": "{4}{B}{B}",
+    "name": "Malboro",
+    "oracle_text": "Bad Breath — When this creature enters, each opponent discards a card, loses 2 life, and exiles the top three cards of their library.\nSwampcycling {2} ({2}, Discard this card: Search your library for a Swamp card, reveal it, put it into your hand, then shuffle.)",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Plant Horror"
   },
   "Man-o'-War": {
     "colors": [
@@ -9585,6 +9738,18 @@
     "toughness": "3",
     "type_line": "Legendary Creature — Human Hero"
   },
+  "Moogles' Valor": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{W}{W}",
+    "name": "Moogles' Valor",
+    "oracle_text": "For each creature you control, create a 1/2 white Moogle creature token with lifelink. Then creatures you control gain indestructible until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
   "Mortify": {
     "colors": [
       "B",
@@ -10035,6 +10200,18 @@
     "power": "2",
     "toughness": "1",
     "type_line": "Creature — Otter Bird"
+  },
+  "Overkill": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}",
+    "name": "Overkill",
+    "oracle_text": "Target creature gets -0/-9999 until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
   },
   "Overrun": {
     "colors": [
@@ -11586,6 +11763,21 @@
     "toughness": "7",
     "type_line": "Creature — Elk Cat"
   },
+  "Sabotender": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Reach",
+      "Landfall"
+    ],
+    "mana_cost": "{1}{R}",
+    "name": "Sabotender",
+    "oracle_text": "Reach\nLandfall — Whenever a land you control enters, this creature deals 1 damage to each opponent.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Plant"
+  },
   "Sagu Wildling": {
     "colors": [
       "G"
@@ -12008,6 +12200,18 @@
     "toughness": "4",
     "type_line": "Creature — Human Wizard"
   },
+  "Sephiroth's Intervention": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{B}",
+    "name": "Sephiroth's Intervention",
+    "oracle_text": "Destroy target creature. You gain 2 life.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
   "Serpent of the Pass": {
     "colors": [
       "U"
@@ -12084,6 +12288,20 @@
     "colors": [
       "G"
     ]
+  },
+  "Shinra Reinforcements": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Mill"
+    ],
+    "mana_cost": "{2}{B}",
+    "name": "Shinra Reinforcements",
+    "oracle_text": "When this creature enters, mill three cards and you gain 3 life. (To mill three cards, put the top three cards of your library into your graveyard.)",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Creature — Human Soldier"
   },
   "Shipwreck Dowser": {
     "colors": [
@@ -13673,6 +13891,18 @@
     "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Create two 1/1 white Ally creature tokens.\nII — Search your library for a Mountain or Cave card, reveal it, put it into your hand, then shuffle.\nIII — Earthbend 3. (Target land you control becomes a 0/0 creature with haste that's still a land. Put three +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped.)",
     "type_line": "Enchantment — Saga"
   },
+  "The Crystal's Chosen": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{5}{W}{W}",
+    "name": "The Crystal's Chosen",
+    "oracle_text": "Create four 1/1 colorless Hero creature tokens. Then put a +1/+1 counter on each creature you control.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
   "The Dominion Bracelet": {
     "colors": [],
     "keywords": [
@@ -14602,6 +14832,18 @@
     "toughness": "1",
     "type_line": "Creature — Rat"
   },
+  "Ultima": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{W}{W}",
+    "name": "Ultima",
+    "oracle_text": "Destroy all artifacts and creatures. End the turn. (Exile all spells and abilities from the stack, including this card. The player whose turn it is discards down to their maximum hand size. Damage wears off, and \"this turn\" and \"until end of turn\" effects end.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
   "Uncharted Haven": {
     "colors": [],
     "keywords": [],
@@ -14654,6 +14896,21 @@
     "power": null,
     "toughness": null,
     "type_line": "Sorcery"
+  },
+  "Undercity Dire Rat": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Treasure",
+      "Rat Tail"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "Undercity Dire Rat",
+    "oracle_text": "Rat Tail — When this creature dies, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Rat"
   },
   "Undying Malice": {
     "colors": [

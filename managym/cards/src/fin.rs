@@ -9,8 +9,8 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
-        Keyword, Keywords, MeldResultDefinition, PrintedCharacteristics, SpellCostReduction,
-        StaticAbility, StaticKeywordGrant, StaticScope,
+        Keyword, Keywords, ManaAbility, MeldResultDefinition, PrintedCharacteristics,
+        SpellCostReduction, StaticAbility, StaticKeywordGrant, StaticScope,
     },
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction, SpendPredicate},
@@ -35,6 +35,25 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         cargo_ship(),
         freya_crescent(),
         blitzball(),
+        coeurl(),
+        the_crystals_chosen(),
+        dwarven_castle_guard(),
+        moogles_valor(),
+        ultima(),
+        dragoons_wyvern(),
+        magic_damper(),
+        hecteyes(),
+        malboro(),
+        overkill(),
+        sephiroths_intervention(),
+        shinra_reinforcements(),
+        undercity_dire_rat(),
+        hill_gigas(),
+        sabotender(),
+        balamb_t_rexaur(),
+        blitzball_shot(),
+        goobbue_gardener(),
+        a_realm_reborn(),
     ]
 }
 
@@ -722,4 +741,479 @@ fn relms_sketching() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+fn creature_card(
+    key: &'static str,
+    scryfall_id: &'static str,
+    printed: PrintedCharacteristics,
+) -> CardDefinition {
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed: PrintedCharacteristics {
+            types: CardTypes::new([CardType::Creature]),
+            ..printed
+        },
+        ..Default::default()
+    }
+}
+
+fn spell_card(
+    key: &'static str,
+    scryfall_id: &'static str,
+    card_type: CardType,
+    printed: PrintedCharacteristics,
+) -> CardDefinition {
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed: PrintedCharacteristics {
+            types: CardTypes::new([card_type]),
+            ..printed
+        },
+        ..Default::default()
+    }
+}
+
+fn subtypes(names: &[&str]) -> Vec<String> {
+    names.iter().map(|&name| name.into()).collect()
+}
+
+fn dies_trigger(effects: Vec<Effect>) -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::dies(TriggerSubject::This),
+        intervening_if: None,
+        effects,
+    }
+}
+
+fn each_opponent(effects: Vec<Effect>) -> Effect {
+    Effect::ForPlayer {
+        player: PlayerSelector::EachOpponent,
+        effects,
+    }
+}
+
+fn coeurl() -> CardDefinition {
+    creature_card(
+        "fin.coeurl",
+        "7604b534-5480-42fa-bc36-bbae730f8582",
+        PrintedCharacteristics {
+            name: "Coeurl".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            subtypes: subtypes(&["Cat", "Beast"]),
+            power: Some(2),
+            toughness: Some(2),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                mana_cost: ManaCost::parse("{1}{W}"),
+                effects: vec![Effect::tap(ObjectSelector::Target(TargetSpec::permanent(
+                    CardPredicate::creature()
+                        .and_not(CardPredicate::card_type(CardType::Enchantment)),
+                )))],
+                ..Default::default()
+            }],
+            text_box: "{1}{W}, {T}: Tap target nonenchantment creature.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn the_crystals_chosen() -> CardDefinition {
+    let text_box = "Create four 1/1 colorless Hero creature tokens. Then put a +1/+1 counter on each creature you control.";
+    spell_card(
+        "fin.the_crystals_chosen",
+        "d4df4373-0ee6-44e3-81c6-0881c070014c",
+        CardType::Sorcery,
+        PrintedCharacteristics {
+            name: "The Crystal's Chosen".into(),
+            mana_cost: Some(ManaCost::parse("{5}{W}{W}")),
+            spell_effects: vec![
+                Effect::create_tokens("token.hero", 4),
+                Effect::put_counters(
+                    ObjectSelector::each_you_control(CardPredicate::creature()),
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                ),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn dwarven_castle_guard() -> CardDefinition {
+    creature_card(
+        "fin.dwarven_castle_guard",
+        "e17c0d27-e88d-4ba9-acbb-3f916cee3d7e",
+        PrintedCharacteristics {
+            name: "Dwarven Castle Guard".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            subtypes: subtypes(&["Dwarf", "Soldier"]),
+            power: Some(2),
+            toughness: Some(1),
+            abilities: vec![dies_trigger(vec![Effect::create_tokens("token.hero", 1)])],
+            text_box: "When this creature dies, create a 1/1 colorless Hero creature token.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn moogles_valor() -> CardDefinition {
+    let text_box = "For each creature you control, create a 1/2 white Moogle creature token with lifelink. Then creatures you control gain indestructible until end of turn.";
+    let yours = || ObjectSelector::each_you_control(CardPredicate::creature());
+    spell_card(
+        "fin.moogles_valor",
+        "caa838a7-60a9-4791-af5b-194f7574c4c8",
+        CardType::Instant,
+        PrintedCharacteristics {
+            name: "Moogles' Valor".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}{W}")),
+            spell_effects: vec![
+                Effect::create_tokens("token.moogle", yours().count()),
+                Effect::until_end_of_turn(
+                    yours(),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+                ),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn ultima() -> CardDefinition {
+    let text_box = "Destroy all artifacts and creatures. End the turn. (Exile all spells and abilities from the stack, including this card. The player whose turn it is discards down to their maximum hand size. Damage wears off, and \"this turn\" and \"until end of turn\" effects end.)";
+    spell_card(
+        "fin.ultima",
+        "39504a0e-f63f-4907-afd7-c4492f6b8a3b",
+        CardType::Sorcery,
+        PrintedCharacteristics {
+            name: "Ultima".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}{W}")),
+            spell_effects: vec![
+                Effect::destroy(ObjectSelector::each(
+                    Scope::BATTLEFIELD,
+                    CardPredicate {
+                        card_types_any: vec![CardType::Artifact, CardType::Creature],
+                        ..Default::default()
+                    },
+                )),
+                Effect::EndTheTurn,
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn dragoons_wyvern() -> CardDefinition {
+    let text_box = "Flying\nWhen this creature enters, create a 1/1 colorless Hero creature token.";
+    creature_card(
+        "fin.dragoons_wyvern",
+        "d92bce20-308e-4841-aaf8-8e20698292e7",
+        PrintedCharacteristics {
+            name: "Dragoon's Wyvern".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            subtypes: subtypes(&["Drake"]),
+            power: Some(2),
+            toughness: Some(1),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::enters(vec![Effect::create_tokens(
+                "token.hero",
+                1,
+            )])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn magic_damper() -> CardDefinition {
+    let text_box =
+        "Target creature you control gets +1/+1 and gains hexproof until end of turn. Untap it.";
+    let target = || ObjectSelector::Target(TargetSpec::creature_you_control());
+    let mut spell_effects =
+        Effect::pump_and_grant_until_end_of_turn(target(), 1, 1, Keyword::Hexproof);
+    spell_effects.push(Effect::untap(target()));
+    spell_card(
+        "fin.magic_damper",
+        "44921b2e-5938-4f63-92b9-0b719a2f8c68",
+        CardType::Instant,
+        PrintedCharacteristics {
+            name: "Magic Damper".into(),
+            mana_cost: Some(ManaCost::parse("{U}")),
+            spell_effects,
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn hecteyes() -> CardDefinition {
+    creature_card(
+        "fin.hecteyes",
+        "8680d052-c07b-4d9b-bda9-b5f69f44f424",
+        PrintedCharacteristics {
+            name: "Hecteyes".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            subtypes: subtypes(&["Ooze", "Horror"]),
+            power: Some(1),
+            toughness: Some(1),
+            abilities: vec![Ability::enters(vec![each_opponent(
+                vec![Effect::discard()],
+            )])],
+            text_box: "When this creature enters, each opponent discards a card.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn malboro() -> CardDefinition {
+    let text_box = "Bad Breath — When this creature enters, each opponent discards a card, loses 2 life, and exiles the top three cards of their library.\nSwampcycling {2} ({2}, Discard this card: Search your library for a Swamp card, reveal it, put it into your hand, then shuffle.)";
+    creature_card(
+        "fin.malboro",
+        "e46d8048-03ce-4e07-ba24-f41ba6140a4e",
+        PrintedCharacteristics {
+            name: "Malboro".into(),
+            mana_cost: Some(ManaCost::parse("{4}{B}{B}")),
+            subtypes: subtypes(&["Plant", "Horror"]),
+            power: Some(4),
+            toughness: Some(4),
+            abilities: vec![Ability::enters(vec![
+                each_opponent(vec![Effect::discard()]),
+                Effect::LoseLife {
+                    player: PlayerSelector::EachOpponent,
+                    amount: 2.into(),
+                },
+                each_opponent(vec![Effect::exile(ObjectSelector::LibraryTop(Box::new(
+                    EffectValue::Fixed(3),
+                )))]),
+            ])],
+            activated_abilities: vec![ActivatedAbilityDefinition::typecycling(
+                ManaCost::parse("{2}"),
+                CardPredicate::subtype("Swamp"),
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn overkill() -> CardDefinition {
+    spell_card(
+        "fin.overkill",
+        "ae075e71-d33d-4d6c-b4a5-0b47dd6fd196",
+        CardType::Instant,
+        PrintedCharacteristics {
+            name: "Overkill".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            spell_effects: vec![Effect::until_end_of_turn(
+                ObjectSelector::Target(TargetSpec::creature()),
+                Modification::pump(0, -9999),
+            )],
+            text_box: "Target creature gets -0/-9999 until end of turn.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn sephiroths_intervention() -> CardDefinition {
+    spell_card(
+        "fin.sephiroths_intervention",
+        "cf7df82f-937a-443f-813f-2bcc6944c5c0",
+        CardType::Instant,
+        PrintedCharacteristics {
+            name: "Sephiroth's Intervention".into(),
+            mana_cost: Some(ManaCost::parse("{3}{B}")),
+            spell_effects: vec![
+                Effect::destroy(ObjectSelector::Target(TargetSpec::creature())),
+                Effect::gain_life(2),
+            ],
+            text_box: "Destroy target creature. You gain 2 life.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn shinra_reinforcements() -> CardDefinition {
+    let text_box = "When this creature enters, mill three cards and you gain 3 life. (To mill three cards, put the top three cards of your library into your graveyard.)";
+    creature_card(
+        "fin.shinra_reinforcements",
+        "7367b257-1a8c-4593-a307-7116e36e0342",
+        PrintedCharacteristics {
+            name: "Shinra Reinforcements".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            subtypes: subtypes(&["Human", "Soldier"]),
+            power: Some(2),
+            toughness: Some(3),
+            abilities: vec![Ability::enters(vec![
+                Effect::MillCards {
+                    count: EffectValue::Fixed(3),
+                    target: None,
+                    player: None,
+                },
+                Effect::gain_life(3),
+            ])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn undercity_dire_rat() -> CardDefinition {
+    let text_box = "Rat Tail — When this creature dies, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")";
+    creature_card(
+        "fin.undercity_dire_rat",
+        "274788f4-fbf3-4a15-bdc0-f513a2fde30d",
+        PrintedCharacteristics {
+            name: "Undercity Dire Rat".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            subtypes: subtypes(&["Rat"]),
+            power: Some(2),
+            toughness: Some(2),
+            abilities: vec![dies_trigger(vec![Effect::create_tokens(
+                "token.treasure",
+                1,
+            )])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn hill_gigas() -> CardDefinition {
+    let text_box = "Trample, haste\nMountaincycling {2} ({2}, Discard this card: Search your library for a Mountain card, reveal it, put it into your hand, then shuffle.)";
+    creature_card(
+        "fin.hill_gigas",
+        "2a8b3e1e-5c10-4360-ac1c-83b2e026278c",
+        PrintedCharacteristics {
+            name: "Hill Gigas".into(),
+            mana_cost: Some(ManaCost::parse("{4}{R}{R}")),
+            subtypes: subtypes(&["Giant"]),
+            power: Some(5),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Trample, Keyword::Haste]),
+            activated_abilities: vec![ActivatedAbilityDefinition::typecycling(
+                ManaCost::parse("{2}"),
+                CardPredicate::subtype("Mountain"),
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn sabotender() -> CardDefinition {
+    let text_box = "Reach\nLandfall — Whenever a land you control enters, this creature deals 1 damage to each opponent.";
+    creature_card(
+        "fin.sabotender",
+        "12df1295-8b08-4c8e-bac9-55b4f514c0be",
+        PrintedCharacteristics {
+            name: "Sabotender".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            subtypes: subtypes(&["Plant"]),
+            power: Some(2),
+            toughness: Some(1),
+            keywords: Keywords::of(&[Keyword::Reach]),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate::card_type(CardType::Land)),
+                vec![Effect::DealDamageToPlayer {
+                    player: PlayerSelector::EachOpponent,
+                    amount: 1.into(),
+                    by: None,
+                }],
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn balamb_t_rexaur() -> CardDefinition {
+    let text_box = "Trample\nWhen this creature enters, you gain 3 life.\nForestcycling {2} ({2}, Discard this card: Search your library for a Forest card, reveal it, put it into your hand, then shuffle.)";
+    creature_card(
+        "fin.balamb_t_rexaur",
+        "e5857b1b-73bc-458e-b26b-7ed8bef785f3",
+        PrintedCharacteristics {
+            name: "Balamb T-Rexaur".into(),
+            mana_cost: Some(ManaCost::parse("{4}{G}{G}")),
+            subtypes: subtypes(&["Dinosaur"]),
+            power: Some(6),
+            toughness: Some(6),
+            keywords: Keywords::of(&[Keyword::Trample]),
+            abilities: vec![Ability::enters(vec![Effect::gain_life(3)])],
+            activated_abilities: vec![ActivatedAbilityDefinition::typecycling(
+                ManaCost::parse("{2}"),
+                CardPredicate::subtype("Forest"),
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn blitzball_shot() -> CardDefinition {
+    spell_card(
+        "fin.blitzball_shot",
+        "ec8ab637-3d7d-4712-9f83-8920f808f715",
+        CardType::Instant,
+        PrintedCharacteristics {
+            name: "Blitzball Shot".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            spell_effects: Effect::pump_and_grant_until_end_of_turn(
+                ObjectSelector::Target(TargetSpec::creature()),
+                3,
+                3,
+                Keyword::Trample,
+            ),
+            text_box: "Target creature gets +3/+3 and gains trample until end of turn.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn goobbue_gardener() -> CardDefinition {
+    creature_card(
+        "fin.goobbue_gardener",
+        "b7c3544a-5dd5-423e-8a40-ac4803db8adc",
+        PrintedCharacteristics {
+            name: "Goobbue Gardener".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            subtypes: subtypes(&["Plant", "Beast"]),
+            power: Some(1),
+            toughness: Some(3),
+            mana_abilities: vec![ManaAbility {
+                mana: Mana::parse("G"),
+            }],
+            text_box: "{T}: Add {G}.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn a_realm_reborn() -> CardDefinition {
+    let tap_any_color = ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![Effect::any_color_mana()],
+        ..Default::default()
+    };
+    spell_card(
+        "fin.a_realm_reborn",
+        "d1af74e4-38d5-44b5-85e1-4d13f6970453",
+        CardType::Enchantment,
+        PrintedCharacteristics {
+            name: "A Realm Reborn".into(),
+            mana_cost: Some(ManaCost::parse("{4}{G}{G}")),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::OtherYouControl(CardPredicate::permanent()),
+                None,
+                vec![Modification::GrantActivated(Box::new(tap_any_color))],
+            )],
+            text_box: "Other permanents you control have \"{T}: Add one mana of any color.\""
+                .into(),
+            ..Default::default()
+        },
+    )
 }

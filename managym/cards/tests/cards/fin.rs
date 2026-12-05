@@ -1724,3 +1724,429 @@ fn blitzball_ignores_noncombat_nonlegendary_and_controller_damage() {
             if *permanent == ball)
     }));
 }
+
+mod core_and_mana {
+    use super::ready;
+    use crate::support::{
+        cards::{assert_creature_tokens, assert_targeted_pump},
+        game::{
+            clear_summoning_sickness, five_color_setup, move_from_library, set_counters,
+            until_end_of_turn, Scenario,
+        },
+        inspect::{counters_of, hand, keywords, permanent, zone_of},
+        play::{
+            activate, activate_card, bolt, cast, choose, enter_and_settle, offers_ability,
+            pass_until, play_land, resolve_top, settle, spend_colorless, tap_for_mana,
+        },
+    };
+    use managym::{
+        agent::{
+            action::{Action, ActionSpaceKind},
+            observation::Observation,
+            observation_encoder::ObservationEncoderConfig,
+            observation_rows::InputRows,
+        },
+        flow::turn::StepKind,
+        state::{
+            card::{CardType, Keyword, Keywords},
+            effect::Modification,
+            game_object::{ObjectId, PermanentId, PlayerId, Target},
+            mana::{Color, Mana},
+            permanent::CounterKind,
+            player::ManaFloats,
+            zone::ZoneType,
+        },
+    };
+
+    fn indestructible(s: &mut Scenario, id: PermanentId) {
+        until_end_of_turn(
+            s,
+            id,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+        );
+    }
+
+    #[test]
+    fn coeurl_taps_a_creature_but_not_a_layered_enchantment_creature() {
+        let mut s = five_color_setup(&["Coeurl", "Gray Ogre", "Hill Giant"]);
+        let coeurl = ready(&mut s, 0, "Coeurl");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        until_end_of_turn(
+            &mut s,
+            giant,
+            Modification::AddTypes(vec![CardType::Enchantment]),
+        );
+        activate(&mut s, coeurl, 0);
+        assert!(!s.choose_target(Target::Permanent(giant)), "an enchantment");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(permanent(&s, ogre).tapped);
+        assert!(permanent(&s, coeurl).tapped);
+        assert!(!permanent(&s, giant).tapped);
+    }
+
+    #[test]
+    fn the_crystals_chosen_counters_its_new_heroes_and_only_your_creatures() {
+        let mut s = five_color_setup(&["The Crystal's Chosen", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "The Crystal's Chosen");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_creature_tokens(&s, "Hero", 4, (2, 2), &[], &[]);
+        for hero in s.battlefield_permanents_named(0, "Hero Token") {
+            assert_eq!(counters_of(&s, hero, CounterKind::PlusOnePlusOne), 1);
+        }
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(counters_of(&s, theirs, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    #[test]
+    fn dwarven_castle_guard_and_undercity_dire_rat_leave_a_hero_and_a_treasure() {
+        let mut s = five_color_setup(&[
+            "Dwarven Castle Guard",
+            "Undercity Dire Rat",
+            "Lightning Bolt",
+        ]);
+        let guard = s.force_permanent_on_battlefield(0, "Dwarven Castle Guard");
+        let rat = s.force_permanent_on_battlefield(0, "Undercity Dire Rat");
+        bolt(&mut s, guard);
+        settle(&mut s);
+        bolt(&mut s, rat);
+        settle(&mut s);
+        assert_creature_tokens(&s, "Hero", 1, (1, 1), &[], &[]);
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    }
+
+    #[test]
+    fn dragoons_wyvern_flies_and_brings_a_hero() {
+        let mut s = five_color_setup(&["Dragoon's Wyvern"]);
+        let wyvern = enter_and_settle(&mut s, "Dragoon's Wyvern");
+        let wyvern = s.game().state.permanent_of(wyvern).unwrap();
+        assert!(keywords(&s, wyvern).has(Keyword::Flying));
+        assert_creature_tokens(&s, "Hero", 1, (1, 1), &[], &[]);
+    }
+
+    #[test]
+    fn moogles_valor_makes_a_moogle_per_creature_then_everything_survives() {
+        let mut s = five_color_setup(&[
+            "Moogles' Valor",
+            "Gray Ogre",
+            "Hill Giant",
+            "Lightning Bolt",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Moogles' Valor");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        // The Moogles exist when indestructible is granted, so they have it.
+        assert_creature_tokens(
+            &s,
+            "Moogle",
+            2,
+            (1, 2),
+            &[Color::White],
+            &[Keyword::Lifelink, Keyword::Indestructible],
+        );
+        assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+        assert!(!keywords(&s, theirs).has(Keyword::Indestructible));
+        bolt(&mut s, ogre);
+        settle(&mut s);
+        assert!(s.game().state.permanents[ogre].is_some(), "indestructible");
+        s.advance_to_active_step(1, StepKind::Main);
+        assert!(!keywords(&s, ogre).has(Keyword::Indestructible));
+    }
+
+    #[test]
+    fn ultima_destroys_artifacts_and_creatures_then_ends_the_turn() {
+        let mut s = five_color_setup(&[
+            "Ultima",
+            "Dwarven Castle Guard",
+            "Undercity Dire Rat",
+            "Sol Ring",
+            "Gray Ogre",
+        ]);
+        let objects: Vec<ObjectId> = [
+            s.force_permanent_on_battlefield(0, "Dwarven Castle Guard"),
+            s.force_permanent_on_battlefield(0, "Undercity Dire Rat"),
+            s.force_permanent_on_battlefield(0, "Sol Ring"),
+            s.force_permanent_on_battlefield(1, "Gray Ogre"),
+        ]
+        .map(|id| permanent(&s, id).object)
+        .into();
+        let plains = s.force_permanent_on_battlefield(0, "Plains");
+        s.game_mut().state.turn.additional_end_steps = 1;
+        let turn = s.game().state.turn.turn_number;
+        let ultima = cast(&mut s, "Ultima");
+        spend_colorless(&mut s);
+        let ultima = crate::support::inspect::now(&s, ultima);
+        resolve_top(&mut s);
+        for object in objects {
+            assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+        }
+        assert!(s.game().state.permanents[plains].is_some(), "lands stay");
+        assert_eq!(zone_of(&s, ultima), Some(ZoneType::Exile));
+        // Dies triggers from Ultima's own resolution are discarded with the
+        // rest of the stack (CR 725.1a), and the extra end step is gone.
+        assert!(s.battlefield_permanents_named(0, "Hero Token").is_empty());
+        assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+        assert_eq!(s.game().state.turn.additional_end_steps, 0);
+        settle(&mut s);
+        assert_eq!(s.game().state.turn.turn_number, turn + 1);
+        assert_eq!(s.active_player(), 1);
+    }
+
+    #[test]
+    fn magic_damper_pumps_shrouds_and_untaps_even_through_a_stun_counter() {
+        let mut s = five_color_setup(&["Magic Damper", "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        for id in [ogre, giant] {
+            s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+        }
+        set_counters(&mut s, giant, CounterKind::Stun, 1);
+
+        cast(&mut s, "Magic Damper");
+        assert!(!s.choose_target(Target::Permanent(theirs)), "yours only");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+        assert!(keywords(&s, ogre).has(Keyword::Hexproof));
+        assert!(!permanent(&s, ogre).tapped);
+
+        // The stun counter replaces the untap (CR 122.1d); the pump and
+        // hexproof already applied stay.
+        cast(&mut s, "Magic Damper");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert!(permanent(&s, giant).tapped);
+        assert_eq!(counters_of(&s, giant, CounterKind::Stun), 0);
+        assert_eq!(s.game().characteristics(giant).pt(), (4, 4));
+        assert!(keywords(&s, giant).has(Keyword::Hexproof));
+    }
+
+    #[test]
+    fn hecteyes_and_malboro_make_each_opponent_discard() {
+        let mut s = five_color_setup(&["Hecteyes", "Malboro", "Gray Ogre", "Hill Giant"]);
+        s.force_card_in_hand(1, "Gray Ogre");
+        s.force_card_in_hand(1, "Hill Giant");
+        enter_and_settle(&mut s, "Hecteyes");
+        assert_eq!(s.zone_size(1, ZoneType::Hand), 1);
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), 1);
+
+        let library = s.zone_size(1, ZoneType::Library);
+        enter_and_settle(&mut s, "Malboro");
+        assert_eq!(s.zone_size(1, ZoneType::Hand), 0);
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), 2);
+        assert_eq!(s.life(1), 18);
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 3);
+        assert_eq!(s.zone_size(1, ZoneType::Library), library - 3);
+        assert_eq!(s.life(0), 20);
+    }
+
+    #[test]
+    fn overkill_keeps_its_exact_toughness_change_and_kills_through_indestructible() {
+        let mut s = five_color_setup(&["Overkill", "Gray Ogre", "Hill Giant"]);
+        // A large enough boost keeps the target alive to observe -9999.
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        until_end_of_turn(&mut s, ogre, Modification::pump(0, 10_000));
+        cast(&mut s, "Overkill");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(ogre).pt(), (2, 3));
+        let seen = Observation::for_player(s.game(), PlayerId(0));
+        assert!(seen
+            .shared_effects
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .any(|shared| shared.effect.modification == "ModifyPt"
+                && shared.effect.toughness == Some(-9999)));
+        InputRows::read(&seen, &ObservationEncoderConfig::default()).unwrap();
+
+        // Indestructible does not stop zero toughness (CR 704.5f).
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let giant_object = permanent(&s, giant).object;
+        indestructible(&mut s, giant);
+        cast(&mut s, "Overkill");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, giant_object), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn sephiroths_intervention_gains_life_even_when_the_creature_survives() {
+        let mut s = five_color_setup(&["Sephiroth's Intervention", "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_object = permanent(&s, ogre).object;
+        cast(&mut s, "Sephiroth's Intervention");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Graveyard));
+        assert_eq!(s.life(0), 22);
+
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        indestructible(&mut s, giant);
+        cast(&mut s, "Sephiroth's Intervention");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(s.game().state.permanents[giant].is_some());
+        assert_eq!(s.life(0), 24);
+    }
+
+    #[test]
+    fn shinra_reinforcements_mills_three_and_gains_three() {
+        let mut s = five_color_setup(&["Shinra Reinforcements"]);
+        let graveyard = s.zone_size(0, ZoneType::Graveyard);
+        enter_and_settle(&mut s, "Shinra Reinforcements");
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 3);
+        assert_eq!(s.life(0), 23);
+    }
+
+    #[test]
+    fn sabotender_pings_each_opponent_on_your_landfall_only() {
+        let mut s = five_color_setup(&["Sabotender"]);
+        let sabotender = s.force_permanent_on_battlefield(0, "Sabotender");
+        assert!(keywords(&s, sabotender).has(Keyword::Reach));
+        play_land(&mut s, "Forest");
+        settle(&mut s);
+        assert_eq!(s.life(1), 19);
+        crate::support::game::put_onto_battlefield(&mut s, 1, "Forest");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        settle(&mut s);
+        assert_eq!(s.life(1), 19, "an opponent's land");
+        assert_eq!(s.life(0), 20);
+    }
+
+    #[test]
+    fn balamb_t_rexaur_gains_three_and_tramples() {
+        let mut s = five_color_setup(&["Balamb T-Rexaur", "Hill Gigas"]);
+        let rexaur = enter_and_settle(&mut s, "Balamb T-Rexaur");
+        let rexaur = s.game().state.permanent_of(rexaur).unwrap();
+        assert_eq!(s.life(0), 23);
+        assert_eq!(keywords(&s, rexaur), Keywords::of(&[Keyword::Trample]));
+        let gigas = s.force_permanent_on_battlefield(0, "Hill Gigas");
+        assert_eq!(
+            keywords(&s, gigas),
+            Keywords::of(&[Keyword::Trample, Keyword::Haste])
+        );
+    }
+
+    /// Landcycling (CR 702.29e) costs {2} and discarding the card, and finds
+    /// only cards of the named land subtype.
+    #[test]
+    fn fin_landcyclers_find_their_basic_type() {
+        for (name, subtype) in [
+            ("Malboro", "Swamp"),
+            ("Hill Gigas", "Mountain"),
+            ("Balamb T-Rexaur", "Forest"),
+        ] {
+            let mut s = five_color_setup(&[name]);
+            s.set_player_mana_pool(0, "2");
+            let object = move_from_library(&mut s, 0, name, ZoneType::Hand);
+            let index = s.game().state[object]
+                .activated_abilities
+                .iter()
+                .position(|ability| ability.discards_source())
+                .unwrap();
+            activate_card(&mut s, object, index);
+            assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard), "{name}");
+            pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+            let offered: Vec<ObjectId> = s
+                .action_space()
+                .actions
+                .iter()
+                .filter_map(|a| match a {
+                    Action::SelectCard { object, .. } => Some(*object),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(offered.len(), 16, "{name}: every {subtype}");
+            assert!(offered
+                .iter()
+                .all(|c| s.game().state[*c].subtypes.iter().any(|t| t == subtype)));
+            choose(
+                &mut s,
+                |a| matches!(a, Action::SelectCard { object, .. } if *object == offered[0]),
+            );
+            assert_eq!(zone_of(&s, offered[0]), Some(ZoneType::Hand), "{name}");
+            assert_eq!(hand(&s, 0).len(), 1);
+        }
+    }
+
+    #[test]
+    fn blitzball_shot_pumps_and_grants_trample() {
+        assert_targeted_pump(
+            "Blitzball Shot",
+            "Gray Ogre",
+            0,
+            (5, 5),
+            &[Keyword::Trample],
+            0,
+            0,
+        );
+    }
+
+    #[test]
+    fn goobbue_gardener_taps_for_green() {
+        let mut s = five_color_setup(&["Goobbue Gardener"]);
+        s.set_player_mana_pool(0, "");
+        s.game_mut().mana_floats[0] = ManaFloats::All;
+        let goobbue = s.force_permanent_on_battlefield(0, "Goobbue Gardener");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(s.game().characteristics(goobbue).pt(), (1, 3));
+        clear_summoning_sickness(&mut s, goobbue);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        tap_for_mana(&mut s, goobbue);
+        let pool = &s.game().state.players[0].mana_pool;
+        assert_eq!(pool.total(), 1);
+        assert_eq!(pool.mana(), &Mana::parse("G"));
+    }
+
+    /// Lands, noncreature artifacts and creatures without summoning sickness
+    /// tap for any color; the Realm itself and a sick creature do not.
+    #[test]
+    fn a_realm_reborn_grants_any_color_to_other_permanents() {
+        let mut s = five_color_setup(&["A Realm Reborn", "Sol Ring", "Gray Ogre"]);
+        s.set_player_mana_pool(0, "");
+        s.game_mut().mana_floats[0] = ManaFloats::All;
+        let realm = s.force_permanent_on_battlefield(0, "A Realm Reborn");
+        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let granted = |s: &Scenario, id: PermanentId| {
+            s.game().characteristics(id).activated_abilities.len() - 1
+        };
+        assert!(s
+            .game()
+            .characteristics(realm)
+            .activated_abilities
+            .is_empty());
+        assert!(s
+            .game()
+            .characteristics(theirs)
+            .activated_abilities
+            .is_empty());
+        let ring_index = granted(&s, ring);
+        assert!(offers_ability(&mut s, ring, ring_index), "no sickness rule");
+        let ogre_index = granted(&s, ogre);
+        assert!(!offers_ability(&mut s, ogre, ogre_index), "summoning sick");
+        clear_summoning_sickness(&mut s, ogre);
+        assert!(offers_ability(&mut s, ogre, ogre_index));
+
+        // Settling takes the first offered color.
+        activate(&mut s, ogre, ogre_index);
+        settle(&mut s);
+        assert!(permanent(&s, ogre).tapped);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+    }
+}
