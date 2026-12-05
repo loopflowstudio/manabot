@@ -78,3 +78,29 @@ Plan review (concept-review, before code):
     - `Engine Budget` passed (`steps throughput` 29,188.6/s vs 30,341.1/s ref = -3.8%, matching `main`'s -3.9% from PR #787; `search total` 74.254 s vs 71.554 s = +3.8%; `search worst reply` 1.745 s vs 1.693 s = +3.1%; all 6 digests identical).
     - Filed grouped follow-up Task `MTG-789` (`engine` wave) covering `questions.md` 5 and deferred finding 2 (single-meaning resolving-ability focus + unifying `ChooseTrigger` / `OrderReplacement` raw `action_focus` IDs). Dropped deferred findings 1, 3, and 4.
     - Iterating back to build (Pass 4 in `plan.md`) to repair the four CI failures exposed by run `47568481830`: `lea::cr_707_8a_token_created_as_clone_cannot_acquire_a_second_face_at_entry`, `test_entry_order_bindings_commit_both_copies_together`, `frozen_elemental_163` (exact `final_state_hash` preserved, trace moved on departed-source focus), and `test_restored_retarget_assignment_binds_viewer_frames` (Teach by Example delayed-trigger focus moved in `native-decision-context-v1` `frame_hash`). Keeping empty focus `[]` for unplaced token entrants (recorded as open question Q1 on `ship-review.page.html`).
+
+15. **Pass 4 CI repair (`035522e980`, base `6f912b207c`).**
+    - Keep raw focus empty for unplaced tokens. The Clone Legion witness
+      still proves that the token cannot acquire a second face. The Scene
+      witness still binds two distinct unplaced Voice of All nodes and
+      verifies simultaneous entry with both chosen colors.
+    - Record a new named receipt within the same corpus. The manifest,
+      schema, catalog and Phase matrix did not change, and the prior
+      Final Fantasy receipt stays byte-identical. The merge-base and
+      candidate trace probes in `.cache/mtg631-pass4/` differ only in the
+      action-space digest after command 76. Eyetwitch’s Learn focus moves
+      from source ID 11 to stack ability ID 146. The frozen case retains
+      all 120 commands, state checkpoints, event boundaries and outcome.
+      Staged `semantic_conformance record` regenerated 14 cases with 2,810
+      commands and 15 Phase rows. Only the `elemental-163` trace hash moved
+      (`39201c07` to `72b0ec49`).
+    - Both Retarget orderings retain identical payloads except for the
+      keep offer's focus. The raw action-space focus and that offer both
+      move from the departed Teach by Example (154) to its delayed trigger
+      (377). The retained frame hash moves from `fbc61b26` to `eb558b8d`.
+    - `uv run --no-sync python scripts/verify_plan.py run --base
+      6f912b207c7ca1a9c0ec6e6237dee25c369fd6ad` passed in 217.971 s.
+      The verifier ran 462 debug Rust tests, rebuilt the CPython 3.13 dev
+      wheel, and passed 369 Python tests. Receipt at `.cache/verify-plan.json`.
+      The catalog check, Rust formatting and `git diff --check` also passed.
+      Full CI on the corrected PR head is left to delivery.
