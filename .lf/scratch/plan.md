@@ -67,6 +67,7 @@ Open for ship-review (no code change in this loop): decision 2 (sibling credit: 
 - **Passes 1 and 2 are implemented in `d9b692199c`.** The boundary type, estimators, learner updates, sibling credit, probe and transport readers share the representation.
 - **Pass 3 is implemented in `e6039e4ffb`.** Boundary validation, decision-aligned packing, diagnostics, bootstrap chunking and minibatch order are exercised through bounded PPO and damped updates.
 - **Pass 4 is implemented in `084ed8652b`.** The learning rule owns the empty bootstrap width, and the estimators and probe distinguish terminal rows from trajectory endpoints in their names. Reviewed at `ecb1b3e6cc`: all targets met; production Python diff under `manabot/` is +207/−216.
+- **Compress pass.** Snapshot grouping validates identity and hands root row indexes to scoring. WDL siblings read their frozen endpoint targets directly. Both estimators walk backward from endpoints without sorting rows by distance. The 127 focused return, rollout transport, learner and snapshot tests passed in 29.40 seconds.
 - **Next: ship-review.** Decide questions 1 and 2 on `concept-review.page.html`; no further implementation pass planned.
 
 ### Evidence from passes 1 and 2
@@ -128,4 +129,4 @@ Collection scheduling, RNG order, minibatch order, credit-clock definitions, exa
 - **File Task (0.4.0): one published batch-boundary reader** (finding 6). `RolloutBatch.bootstrap_indexes()` / `segment_ends()` return `None` without explicit spans, so outside callers still branch on layout, and nothing in the repo calls them after this work. Publish one reader (the `trajectory_boundaries` function or a `RolloutBatch` method) and deprecate the two methods. Waits because it adds a published name and the type should settle internally first.
 - **Drop: remove the reset observation from complete-game `next_obs`.** Transport layout change; the skipped forward pass already removes its cost.
 - **Drop: compact dead fixed-horizon bootstrap columns.** Adds a second `next_obs` coordinate space for a layout current recipes do not use.
-- **Drop: cache `reverse_waves`.** Stable argsort over ~50k ints per estimator call; not worth a field.
+- **Drop: cache `reverse_waves`.** The backward walk keeps only the current wave.

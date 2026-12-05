@@ -80,7 +80,8 @@ class BatchTargets:
             )
 
 
-def grouped_roots(batch: RolloutBatch) -> list[list[TrajectorySpan]]:
+def grouped_roots(batch: RolloutBatch) -> list[list[int]]:
+    """Root decision rows for each group of same-seat snapshot siblings."""
     ids = batch.branch_group_id
     if ids is None or not (ids >= 0).any():
         return []
@@ -107,44 +108,39 @@ def grouped_roots(batch: RolloutBatch) -> list[list[TrajectorySpan]]:
             raise ValueError(
                 f"branch group {group} roots must share a snapshot ID and seat"
             )
-    return [roots for roots in groups.values() if len(roots) > 1]
+    return [[s.start for s in roots] for roots in groups.values() if len(roots) > 1]
 
 
 def replace_root_targets(
-    groups: list[list[TrajectorySpan]],
+    roots: list[int],
     boundaries: TrajectoryBoundaries,
     rewards: np.ndarray,
-    bootstrap: np.ndarray,
+    next_value: np.ndarray,
     gamma: float,
     advantages: np.ndarray,
     targets: np.ndarray,
 ) -> None:
     """Write RLOO advantages and sibling-mean targets into root rows in place."""
-    categorical = targets.ndim == 3
-    for roots in groups:
-        outcomes = np.empty((len(roots), 3 if categorical else 1), np.float64)
-        for outcome, span in zip(outcomes, roots, strict=True):
-            end = boundaries.last_step[span.start, 0]
+    end_steps = boundaries.last_step[roots, 0]
+    if targets.ndim == 3:
+        # Each endpoint already holds its one-hot outcome or frozen distribution.
+        outcomes = targets[end_steps, 0].astype(np.float64)
+        returns = outcomes[:, 2] - outcomes[:, 0]
+        targets[roots, 0] = outcomes.mean(axis=0)
+    else:
+        returns = np.empty(len(roots), np.float64)
+        for i, (start, end) in enumerate(zip(roots, end_steps, strict=True)):
             index = boundaries.bootstrap_indexes[end, 0]
-            if categorical:
-                if index < 0:
-                    outcome.fill(0)
-                    outcome[int(rewards[end, 0]) + 1] = 1
-                else:
-                    outcome[:] = bootstrap[index]
+            value = 0.0 if index < 0 else float(next_value[index])
+            path = rewards[start : end + 1, 0]
+            if gamma == 1:
+                value += path.sum(dtype=np.float64)
             else:
-                value = 0.0 if index < 0 else float(bootstrap[index])
-                path = rewards[span.start : end + 1, 0]
-                if gamma == 1:
-                    value += path.sum(dtype=np.float64)
-                else:
-                    for reward in path[::-1]:
-                        value = float(reward) + gamma * value
-                outcome[0] = value
-        rows = [s.start for s in roots]
-        returns = outcomes[:, 2] - outcomes[:, 0] if categorical else outcomes[:, 0]
-        advantages[rows, 0] = returns - (returns.sum() - returns) / (len(rows) - 1)
-        targets[rows, 0] = outcomes.mean(axis=0)
+                for reward in path[::-1]:
+                    value = float(reward) + gamma * value
+            returns[i] = value
+        targets[roots, 0] = returns.mean()
+    advantages[roots, 0] = returns - (returns.sum() - returns) / (len(roots) - 1)
 
 
 def batch_signals(
@@ -268,26 +264,24 @@ def compute_batch_targets(
                 counter=value_counter,
             )
         else:
-            bootstrap = next_value = to_numpy(raw.squeeze(-1))
+            next_value = to_numpy(raw.squeeze(-1))
             _, host_targets = gae(learning.value_lambda, counter=value_counter)
         host_advantages, _ = gae(learning.policy_lambda, counter=policy_counter)
         selection_advantages = None
         if selection_lambda is not None:
             selection_advantages, _ = gae(selection_lambda, counter=selection_counter)
-        groups = grouped_roots(batch)
-        if groups:
+        for roots in grouped_roots(batch):
             replace_root_targets(
-                groups,
+                roots,
                 boundaries,
                 batch.rewards,
-                bootstrap,
+                next_value,
                 gamma,
                 host_advantages,
                 host_targets,
             )
             if selection_advantages is not None:
                 # Both traces rank grouped roots by the same leave-one-out return.
-                roots = [span.start for group in groups for span in group]
                 selection_advantages[roots] = host_advantages[roots]
         advantages = from_numpy(host_advantages, device)
         value_targets = from_numpy(host_targets, device)

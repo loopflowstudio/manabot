@@ -144,31 +144,18 @@ restore the full action width.
   # boundaries.bootstrapped_tail_fraction: 0.5
   ```
 
-  `TrajectoryBoundaries(terminals, bootstrap_indexes)` is the single boundary
-  representation for scalar GAE, categorical WDL returns, snapshot sibling
-  returns, terminal-distance diagnostics and offline credit probes. `terminals` is nonempty 2D bool;
-  `bootstrap_indexes` is a same-shaped signed integer array indexing frozen
-  bootstrap rows (`next_value` / `bootstrap`) at cuts and `-1` elsewhere.
-  Construction validates that no row is both terminal and cut and that every
-  column's final row is one or the other, then derives `cuts`, `last` and
-  `last_step`. `terminal_distances()` returns transitions to an observed
-  terminal (`0` on terminals, `-1` on cut trajectories), `reverse_waves()`
-  yields `(steps, columns)` from trajectory endpoints backward, and
-  `bootstrapped_tail_fraction` is `cuts / (cuts + terminals)`. Both estimators
-  accept an optional `counter` array from `credit_clock.clock_counter` for
-  non-decision trace decay.
+  Each trajectory ends at a terminal reward or at a cut. At a cut,
+  `bootstrap_indexes` identifies the frozen observation of the same viewer.
+  It is `-1` elsewhere. For column-wise rollouts, `of_columns(terminals)`
+  assigns each open column its own bootstrap index. Both estimators accept a
+  `counter` from `credit_clock.clock_counter` to decay the trace on another clock.
 
-  Use `trajectory_boundaries(batch)` (`manabot.training.rollout.collection`)
-  to resolve a `RolloutBatch` once in its original `[T, E]` row order across
-  rectangular and packed `TrajectorySpan` layouts; `compute_batch_targets`
-  stores it on `BatchTargets.boundaries` and skips the bootstrap critic
-  forward pass when `not boundaries.cuts.any()`. For standalone column-wise
-  trajectories, `TrajectoryBoundaries.of_columns(terminals)` maps each open
-  column's final row to cut `e`. `categorical_lambda_returns` assigns the
-  exact bootstrap distribution at every cut row. Torch's `rl.transition_gae`
-  and `rl.categorical_lambda_returns` wrap these estimators via `of_columns`;
-  Torch's device-side advantage selection matches `quantile` and `selection_mask`
-  bit for bit.
+  For a collected rollout, `trajectory_boundaries(batch)` in
+  `manabot.training.rollout.collection` resolves endpoints in decision order.
+  The learner shares `BatchTargets.boundaries` across estimators, snapshot
+  sibling credit and diagnostics. Each categorical endpoint holds its one-hot
+  outcome or exact frozen distribution. A batch containing only completed
+  trajectories skips the bootstrap critic forward pass.
 - `protocol.py` defines host policy inference, checkpoint readers and loaders,
   and backend contracts (`Backend`, `BackendPolicy`, `PolicyLoader`,
   `CheckpointReader`, `SimulationBackend`, `SeededPolicyLoader`). Values are `[B]`.

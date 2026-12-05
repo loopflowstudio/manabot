@@ -191,10 +191,6 @@ def test_credit_drives_the_update_in_rollout_order(layout: Layout, rule: Rule) -
         assert {
             s.seat for s in batch.trajectory_spans if s.bootstrap_index is not None
         } == {0, 1}
-    elif layout == "snapshot":
-        (roots,) = grouped_roots(batch)
-        assert len(roots) == 2
-        assert all(s.bootstrap_index is not None for s in roots)
     learner = Learner(agent, "cpu", minibatch_rows=2, bootstrap_rows=2)
     learning = learning_rule(rule)
     rng = np.random.default_rng(54)
@@ -239,6 +235,11 @@ def test_credit_drives_the_update_in_rollout_order(layout: Layout, rule: Rule) -
         else:
             result = damped_policy.update_damped_iteration(learner, batch, learning, 1)
     (targets,) = used_targets
+    if layout == "snapshot":
+        (roots,) = grouped_roots(batch)
+        assert len(roots) == 2
+        ends = targets.boundaries.last_step[roots, 0]
+        assert targets.boundaries.cuts[ends, 0].all()
     retained = targets.retained
     assert 0 < result["retained"] <= batch.actions.size
     assert result["optimizer_exposures"] == result["retained"]

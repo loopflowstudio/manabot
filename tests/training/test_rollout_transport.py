@@ -551,7 +551,7 @@ def test_concatenate_snapshot_trajectories(
         1,
         -1,
     ]
-    assert [[s.start for s in group] for group in grouped_roots(merged)] == [
+    assert grouped_roots(merged) == [
         [0, 1],
         [3, 4],
         [6, 7],

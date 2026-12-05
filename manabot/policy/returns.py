@@ -73,12 +73,12 @@ class TrajectoryBoundaries:
 
     def reverse_waves(self) -> Iterator[tuple[NDArray[np.intp], NDArray[np.intp]]]:
         """Yield (time, column) rows from each trajectory's endpoint backward."""
-        distances = (self.last_step - np.arange(len(self.last))[:, None]).ravel()
-        steps, columns = np.unravel_index(
-            np.argsort(distances, kind="stable"), self.last.shape
-        )
-        bounds = np.cumsum(np.bincount(distances))[:-1]
-        return zip(np.split(steps, bounds), np.split(columns, bounds), strict=True)
+        steps, columns = np.nonzero(self.last)
+        while steps.size:
+            yield steps, columns
+            previous = steps - 1
+            continues = (steps > 0) & ~self.last[previous, columns]
+            steps, columns = previous[continues], columns[continues]
 
     @property
     def bootstrapped_tail_fraction(self) -> float:
