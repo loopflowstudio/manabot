@@ -71382,6 +71382,14 @@
    "sha256": "c4f6cc8d7c3a66bb3ad32460bf34563e1308a377c0d0b78ba03d443bf11b700c",
    "bytes": 367086
   },
+  "experiments/data/search_tree_architecture/cuda-initial.json": {
+   "sha256": "ada069833ee92c3cea4ea8a19c7d1367168d2de549b8c266aada41d8ff16b7d7",
+   "bytes": 3414
+  },
+  "experiments/data/search_tree_architecture/cuda-initial.zip": {
+   "sha256": "1b8d8ed3466da92f994a597d3aad8d307120547b635b3f6a5c79b3fff9699d5b",
+   "bytes": 1065185
+  },
   "experiments/data/search_tree_architecture/initial-failure.zip": {
    "sha256": "ec2f99171ff13ac43232708746150a7308a5a3e6121beb5f0571b8165e9a3203",
    "bytes": 3472
