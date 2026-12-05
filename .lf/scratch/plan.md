@@ -79,9 +79,10 @@ Targets 1–4 and 6 of the first review are met (concept review at `36c73904b9`)
 1. **Sync and harness, offline.** `c2c37963d7`.
 2. **Hosted delivery reader and placement check.** `8a3a624ea2`, `695fbf56b1` (mini-r2 unavailable).
 3. **Initial Colab screens.** `2d3a0973f2` submitted w64 `evals-5e5d7c7ea8e3`, w384l8 `evals-367e8a369d4a`; all 96 blocks failed at leg 0 under Torch Dynamo (no observations). Repair `7777f9dcf6` (CPU Dynamo test). Readback workaround `61892c1735` + `read-screens.py`.
-4. **Held readback, offer parity and CUDA replay.** `8f40c2038e`, `c26589bc77`: all 96 old failures recovered, 24/24 new legs verified, and the [probe report](../../experiments/reports/search_program.md#cuda-replay-probes) sizes the first screens.
-5. **Screens, calibrate, confirm (in progress).** `bd32393fa3` prepared and quoted both three-hour full screens. Etude accepted `.lf/scratch/search-ladder/{w64,w384l8}-calibration-1.json` on `colab-l4-4x-s2` as `evals-dd2becd563ac` and `evals-e13eba5198d3` respectively, 48 new deal blocks and USD 1.50 reserved per group; USD 3.12 of USD 20 committed at admission. Wait for and read those held deliveries, then calibrate `flat_mirror` 0.1/0.5/2.0 s and `mirror_tree` 0.5 s. Reprice the 2.0 s rung using full-screen decision counts before follow-up reservations; the w64 probe incurred 634–672 search-seat decisions per deal, not 372. Recheck MTG-739 exposure; freeze; confirm on `208..271` vs `raw`, the 0.5 s duel, and raw-vs-heuristic anchors. Keep one worker per group and the same scoring environment from the first full screen through confirmation. Record settled spend.
-6. **Report, publish, ledger.** `summarize` into `experiments/reports/search_program.md` with conclusions, publish `experiments/data/search_ladder/`, append `ledger.tsv`, run the demo checks.
+4. **Held readback, offer parity and CUDA replay.** `8f40c2038e`, `c26589bc77`, `bd32393fa3`: all 96 old failures recovered, 24/24 probe legs verified, and the first full screens sized and quoted.
+5. **First full calibration screens.** `7fc73ec36a`: `evals-dd2becd563ac` and `evals-e13eba5198d3` delivered 384/384 verified legs, w64 flat-32 froze by mean at 0.10 s with a p95 miss, and [screen evidence](../../experiments/reports/search_program.md#first-full-calibration-screens) repriced both high rungs and informed the next proposals.
+6. **Finish calibration and confirm (next).** Check scoring environment parity after sync and submit `.lf/scratch/search-ladder/{w64,w384l8}-calibration-2.json` on `colab-l4-4x-s2` with one worker per group. Etude quoted 32 and 64 new deal blocks at upper limits of 2.5 h / USD 1.30 and 4 h / USD 2.00 respectively. Neither was submitted. Read the initial grouped run and the relevant new member run for each target in `calibrate`, then measure the remaining integer proposals on the same screen until budgets freeze. At 2.0 s the 64-deal estimates are 13.20 h for w64 and 11.91 h for w384l8, before provisioning. Recheck MTG-739 exposure, price all frozen confirmation arms together, then confirm on `208..271` vs `raw`, the 0.5 s duel, and raw-vs-heuristic anchors. Keep the execution settings from the first full screen and record launcher spend under USD 20.
+7. **Report, publish, ledger.** `summarize` into `experiments/reports/search_program.md` with conclusions, publish `experiments/data/search_ladder/`, append `ledger.tsv`, run the demo checks.
 
 ## Pass 1 verification
 
@@ -183,3 +184,14 @@ Details settled while writing the docs:
   `uv run --no-sync python scripts/verify_plan.py run --base 77fb122dfaf9839521a796047c312969d7ae93f6`
   passed in 66.574 s, including the dev extension build and 235 Python checks
   in 56.36 s. No calibration budget was measured or frozen.
+
+## First full calibration verification
+
+- Base `bd32393fa3bc13ae992c67da147f7a143d2ba17f`. The diff verifier
+  passed in 97.113 s, including the dev extension and 235 Python checks in
+  81.18 s. The public API snapshot matched.
+- Read both complete held schedules from R2, ran all eight target
+  calibrations, and verified the two new stages kept their
+  held environment identities, one worker and 16 deals per comparison.
+  Etude confirmed the first rental was deleted, with about USD 0.32
+  committed against USD 20. No confirmation or strength result exists yet.

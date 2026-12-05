@@ -1,7 +1,9 @@
-at: 77fb122dfaf9839521a796047c312969d7ae93f6
+at: 7fc73ec36acfaedb38ed43afe74d87bb33d22004
 first:
   - path: experiments/reports/search_program.md
-    why: Question, frozen panels, budget, and deployment evidence
+    why: Replayed screens, calibration budgets, and projected rental windows
+  - path: .lf/scratch/search-ladder/
+    why: Frozen probe and screen declarations
   - path: docs/evaluation.md
     why: Chooser registration and held-run workflow
   - path: experiments/search_ladder.py
@@ -14,8 +16,6 @@ first:
     why: Use the same fixed action layout in trees
   - path: tests/eval/test_search_benchmark.py
     why: Changed scorer, paired estimates, exact panels, over-cap fixtures
-  - path: .lf/scratch/search-ladder/
-    why: Frozen probe and screen declarations
   - path: tests/model/test_torch_compile.py
     why: Reproduce the original Dynamo failure on CPU
 hide: []
