@@ -97,6 +97,17 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "/Effect::AttachSourceTo",
         Some("/Effect::Attach"),
     ),
+    // Inherited activated abilities name the zone their donors are in.
+    (
+        Variant,
+        "StaticAbility::HasActivatedAbilitiesOfExiled",
+        Some("StaticAbility::HasActivatedAbilitiesOf"),
+    ),
+    (
+        Structure,
+        "/StaticAbility::HasActivatedAbilitiesOfExiled",
+        Some("/StaticAbility::HasActivatedAbilitiesOf"),
+    ),
     // Every library placement is an `Effect::Move` to a `LibraryEnd`;
     // "second from the top" is `LibraryEnd::FromTop(2)`.
     (Variant, "Effect::PlaceTargetInLibrary", None),

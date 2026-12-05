@@ -18,9 +18,10 @@ use managym_state::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
         BlockRestriction, CardDefinition, CardType, CardTypes, CombatRule, DamageRecipient,
         DamageSource, DamageTransform, EntersUnder, EntryChoiceKind, EntryCopyScope, EntryScope,
-        GraveyardMover, InsetSpell, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
-        Redirect, ReplacementEffect, Restriction, SacrificeCost, SourceQuality, SpellCostReduction,
-        StaticAbility, StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope,
+        GraveyardMover, InheritedAbilitySource, InsetSpell, Keyword, Keywords, ManaAbility,
+        PrintedCharacteristics, Redirect, ReplacementEffect, Restriction, SacrificeCost,
+        SourceQuality, SpellCostReduction, StaticAbility, StaticContinuous, StaticKeywordGrant,
+        StaticRestriction, StaticScope,
     },
     effect::{CopyException, EffectDuration, MaxHandSize, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaExpiry, ManaRestriction, ManaSpending},
@@ -2333,9 +2334,10 @@ fn patchwork_crawler() -> CardDefinition {
                 ],
                 ..Default::default()
             }],
-            statics: vec![StaticAbility::HasActivatedAbilitiesOfExiled(
-                CardPredicate::creature(),
-            )],
+            statics: vec![StaticAbility::HasActivatedAbilitiesOf {
+                source: InheritedAbilitySource::ExiledWithSource,
+                predicate: CardPredicate::creature(),
+            }],
             ..creature(
                 "Patchwork Crawler",
                 "{1}{U}",

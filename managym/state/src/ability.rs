@@ -5199,7 +5199,10 @@ pub enum AbilityOrigin {
 
 /// Identifies one Layer-6 acquiring effect (CR 607.5). Abilities acquired
 /// together through the same effect share a `GrantKey`; a later grant or a new
-/// `HasAbilitiesOfSource` choice carries a distinct timestamp.
+/// `HasAbilitiesOfSource` choice carries a distinct timestamp. An effect
+/// that gives the abilities of several cards acquires each card's abilities
+/// as its own set, named by that card's appearance (`donor`), so a card that
+/// leaves its zone and returns donates a new set.
 ///
 /// Stores slots as `Option<NonZeroU32>` (`slot + 1`) so `GrantKey` stays
 /// compact inline on `EffectFrame` and stack carriers.
@@ -5208,6 +5211,7 @@ pub struct GrantKey {
     grantor_plus_one: Option<std::num::NonZeroU32>,
     pub timestamp: crate::game_object::PublicId,
     static_slot_plus_one: Option<std::num::NonZeroU32>,
+    pub donor: Option<ObjectId>,
 }
 
 impl GrantKey {
@@ -5227,6 +5231,15 @@ impl GrantKey {
             grantor_plus_one: grantor.map(|id| encode(id.0)),
             timestamp,
             static_slot_plus_one: static_slot.map(encode),
+            donor: None,
+        }
+    }
+
+    /// The set of abilities this effect acquires from one donor card.
+    pub fn donated_by(self, donor: ObjectId) -> Self {
+        Self {
+            donor: Some(donor),
+            ..self
         }
     }
 
@@ -5243,10 +5256,14 @@ impl GrantKey {
 impl serde::Serialize for GrantKey {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
-        let mut s = serializer.serialize_struct("GrantKey", 3)?;
+        let mut s = serializer.serialize_struct("GrantKey", 4)?;
         s.serialize_field("grantor", &self.grantor())?;
         s.serialize_field("timestamp", &self.timestamp)?;
         s.serialize_field("static_slot", &self.static_slot())?;
+        match self.donor {
+            Some(donor) => s.serialize_field("donor", &crate::game_object::Exact(&donor))?,
+            None => s.skip_field("donor")?,
+        }
         s.end()
     }
 }

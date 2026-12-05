@@ -86,8 +86,8 @@ impl BoardArithmeticProfile {
                 reads.predicate(predicate);
                 profile.writes_non_pt = true;
             }
-            HasActivatedAbilitiesOfExiled(predicate) => {
-                reads.exiled_abilities(predicate);
+            HasActivatedAbilitiesOf { predicate, .. } => {
+                reads.inherited_abilities(predicate);
                 profile.writes_non_pt = true;
             }
             AttachedHas(ability) => {

@@ -1671,6 +1671,15 @@ pub enum EntersUnder {
     EnchantedPlayer,
 }
 
+/// Where a static ability finds the cards whose activated abilities it has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum InheritedAbilitySource {
+    /// The cards this object's linked abilities exiled (CR 607.2a).
+    ExiledWithSource,
+    /// The cards in the graveyards of these players (CR 404).
+    Graveyard(crate::ability::Actor),
+}
+
 /// A static ability (CR 604), interpreted by the rules engine.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum StaticAbility {
@@ -1693,10 +1702,14 @@ pub enum StaticAbility {
     /// Each matching permanent you control has "{T}: Add one mana of any
     /// color."
     GrantsAnyColorManaAbility(CardPredicate),
-    /// "This has all activated abilities of all [matching] cards exiled with
-    /// it": the cards its linked abilities exiled (CR 607.2a), read in layer
-    /// 6 at this ability's timestamp.
-    HasActivatedAbilitiesOfExiled(CardPredicate),
+    /// "This has all activated abilities of all [matching] cards [in a zone]",
+    /// read in layer 6 at this ability's timestamp (CR 613.1f). Only the
+    /// abilities that function on the battlefield apply; each donor card's
+    /// abilities are acquired together as one set (CR 607.5).
+    HasActivatedAbilitiesOf {
+        source: InheritedAbilitySource,
+        predicate: CardPredicate,
+    },
     /// "This creature can't be blocked as long as [condition]."
     CantBeBlockedIf(Condition),
     /// "Players can't gain life."

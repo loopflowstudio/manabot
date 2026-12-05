@@ -10,9 +10,9 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, BlockRestriction, CardDefinition, CardType,
-        CardTypes, EntryChoiceKind, InsetSpell, Keyword, Keywords, PrintedCharacteristics,
-        ReplacementEffect, SacrificeCost, StaticAbility, StaticContinuous, StaticScope,
-        TargetCostReduction,
+        CardTypes, EntryChoiceKind, InheritedAbilitySource, InsetSpell, Keyword, Keywords,
+        PrintedCharacteristics, ReplacementEffect, SacrificeCost, StaticAbility, StaticContinuous,
+        StaticScope, TargetCostReduction,
     },
     effect::{EffectDuration, Modification},
     mana::{Mana, ManaCost},
@@ -53,6 +53,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         most_decrepit_old_bird(),
         my_precious(),
         thranduil_sindarin_liege(),
+        thranduil_the_elvenking(),
         laketown_mariners(),
         gollum_silent_slinker(),
         gloin_the_mighty(),
@@ -721,6 +722,37 @@ fn thranduil_sindarin_liege() -> CardDefinition {
                 effects: vec![Effect::create_tokens("token.elf", 1)],
             }],
             inset: Some(InsetSpell::Adventure(inset.into())),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn thranduil_the_elvenking() -> CardDefinition {
+    let text_box = "Thranduil has all activated abilities of all Elf cards in your graveyard.\nWhenever another legendary Elf you control enters, draw two cards, then discard a card.";
+    CardDefinition {
+        key: "hob.thranduil_the_elvenking",
+        scryfall_id: "fe2fe8fa-3b99-44c1-bab9-922e5c864952",
+        printed: PrintedCharacteristics {
+            name: "Thranduil, the Elvenking".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}{G}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Elf".into(), "Noble".into()],
+            supertypes: vec!["Legendary".into()],
+            power: Some(5),
+            toughness: Some(6),
+            text_box: text_box.into(),
+            statics: vec![StaticAbility::HasActivatedAbilitiesOf {
+                source: InheritedAbilitySource::Graveyard(Actor::You),
+                predicate: CardPredicate::subtype("Elf"),
+            }],
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::another_you_control(CardPredicate {
+                    supertype: Some("legendary".into()),
+                    ..CardPredicate::subtype("Elf")
+                }),
+                vec![Effect::draw_cards(2.into()), Effect::discard()],
+            )],
             ..Default::default()
         },
         ..Default::default()

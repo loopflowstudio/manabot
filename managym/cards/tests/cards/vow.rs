@@ -7527,13 +7527,11 @@ fn discarded_zombies_feed_dying_to_serve_and_patchwork_crawler() {
     activate(&mut s, crawler, 0);
     let lancer_in_graveyard = now(&s, lancer);
     drive(&mut s, Target::GraveyardCard(lancer_in_graveyard));
-    let listed = s.game().characteristics(crawler).activated_abilities.len();
-    for index in own..listed {
-        assert!(
-            !play::offers_ability(&mut s, crawler, index),
-            "a graveyard-only ability"
-        );
-    }
+    assert_eq!(
+        s.game().characteristics(crawler).activated_abilities.len(),
+        own,
+        "a graveyard-only ability does nothing on the battlefield"
+    );
 
     let second = plant_in_graveyard(&mut s, 0, "Selhoff Entomber");
     activate(&mut s, crawler, 0);

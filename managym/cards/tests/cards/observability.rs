@@ -86,10 +86,10 @@ use managym::{
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, BlockRestriction,
-            CardType, EntersUnder, InsetSpell, Keyword, Keywords, ObjectDefinition,
-            PrintedCharacteristics, Restriction, SacrificeCost, SetCharacteristics,
-            SpellCostReduction, StaticAbility, StaticKeywordGrant, StaticLandType,
-            StaticRestriction, StaticScope, StaticTriggeredGrant, StaticTypeGrant,
+            CardType, EntersUnder, InheritedAbilitySource, InsetSpell, Keyword, Keywords,
+            ObjectDefinition, PrintedCharacteristics, Restriction, SacrificeCost,
+            SetCharacteristics, SpellCostReduction, StaticAbility, StaticKeywordGrant,
+            StaticLandType, StaticRestriction, StaticScope, StaticTriggeredGrant, StaticTypeGrant,
             TargetCostReduction, TriggeredManaAbility, TriggeredManaOutput,
         },
         mana::{Mana, ManaCost, ManaSpending},
@@ -1986,12 +1986,25 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "guide_grants_tap_mana_with_sickness_and_removes_it_on_departure",
         ),
-        StaticAbility::HasActivatedAbilitiesOfExiled(_) => witnessed(
-            "StaticAbility::HasActivatedAbilitiesOfExiled",
+        StaticAbility::HasActivatedAbilitiesOf {
+            source: InheritedAbilitySource::ExiledWithSource,
+            ..
+        } => witnessed(
+            "StaticAbility::HasActivatedAbilitiesOf",
             Seen::Actions("abilities of exiled creature cards are offered"),
             "Patchwork Crawler",
             "vow",
             "patchwork_crawler_has_the_abilities_of_creature_cards_it_exiled",
+        ),
+        StaticAbility::HasActivatedAbilitiesOf {
+            source: InheritedAbilitySource::Graveyard(_),
+            ..
+        } => witnessed(
+            "StaticAbility::HasActivatedAbilitiesOf",
+            Seen::Actions("abilities of Elf cards in your graveyard are offered"),
+            "Thranduil, the Elvenking",
+            "hob",
+            "thranduil_graveyard_elf_abilities_owner_zone_and_lost_regained_links",
         ),
         StaticAbility::CantBeBlockedIf(_) => witnessed(
             "StaticAbility::CantBeBlockedIf",
@@ -2401,7 +2414,14 @@ fn static_witnesses() -> Vec<StaticAbility> {
         ))),
         StaticAbility::CastSpellsAsThoughFlash(CardPredicate::default()),
         StaticAbility::GrantsAnyColorManaAbility(creature()),
-        StaticAbility::HasActivatedAbilitiesOfExiled(creature()),
+        StaticAbility::HasActivatedAbilitiesOf {
+            source: InheritedAbilitySource::ExiledWithSource,
+            predicate: creature(),
+        },
+        StaticAbility::HasActivatedAbilitiesOf {
+            source: InheritedAbilitySource::Graveyard(Actor::You),
+            predicate: CardPredicate::subtype("Elf"),
+        },
         StaticAbility::CantBeBlockedIf(Condition::YourTurn),
         StaticAbility::PlayersCantGainLife,
         StaticAbility::CantAttackOrBlockUnlessYouControlAnother(creature()),

@@ -127,7 +127,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::SpellsCantBeCountered(_)
         | StaticAbility::CastSpellsAsThoughFlash(_)
         | StaticAbility::GrantsAnyColorManaAbility(_)
-        | StaticAbility::HasActivatedAbilitiesOfExiled(_)
+        | StaticAbility::HasActivatedAbilitiesOf { .. }
         | StaticAbility::CantBeBlockedIf(_)
         | StaticAbility::PlayersCantGainLife
         | StaticAbility::CantAttackOrBlockUnlessYouControlAnother(_)

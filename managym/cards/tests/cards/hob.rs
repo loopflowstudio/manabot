@@ -4382,3 +4382,119 @@ fn grey_dog_treasure_lookout_death_recruit_and_spear_rummage() {
     settle(&mut s);
     assert_eq!(hand(&s, 0).len(), 2);
 }
+
+/// CR 613.1f, 607.5: Thranduil has the battlefield activated abilities of
+/// Elf cards in its controller's graveyard (not an opponent's graveyard, a
+/// non-Elf card or an Elf on the battlefield), and "this creature" in them
+/// is Thranduil. Each donor card's abilities form their own acquired set: a
+/// link made by that set ends when the donor leaves the graveyard or when
+/// Thranduil loses its abilities, so a regained set is a new one.
+#[test]
+fn thranduil_graveyard_elf_abilities_owner_zone_and_lost_regained_links() {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_unfunded_setup, move_card, plant_in_graveyard,
+            until_end_of_turn,
+        },
+        play::tap_for_mana,
+    };
+    use managym::{
+        flow::trigger::ExileLink,
+        state::{ability::AbilitySet, effect::Modification, zone::ZoneType},
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Thranduil, the Elvenking",
+        "Viridian Joiner",
+        "Elvish Archdruid",
+        "Shivan Dragon",
+    ]);
+    let thranduil = s.force_permanent_on_battlefield(0, "Thranduil, the Elvenking");
+    clear_summoning_sickness(&mut s, thranduil);
+    // Both players pass: the next step's priority stabilizes the board.
+    let next_step = |s: &mut crate::support::game::Scenario| {
+        let step = s.game().state.turn.current_step_kind();
+        while s.game().state.turn.current_step_kind() == step {
+            s.pass_priority();
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    };
+    let inherited = |s: &crate::support::game::Scenario| {
+        s.game()
+            .characteristics(thranduil)
+            .activated_abilities
+            .iter()
+            .map(|ability| ability.acquired.expect("acquired set"))
+            .collect::<Vec<_>>()
+    };
+
+    let dragon = plant_in_graveyard(&mut s, 0, "Shivan Dragon");
+    plant_in_graveyard(&mut s, 1, "Viridian Joiner");
+    s.force_permanent_on_battlefield(0, "Elvish Archdruid");
+    assert!(inherited(&s).is_empty(), "no Elf card in your graveyard");
+
+    let joiner = plant_in_graveyard(&mut s, 0, "Viridian Joiner");
+    let keys = inherited(&s);
+    assert_eq!(keys.len(), 1);
+    assert_eq!(keys[0].donor, Some(joiner));
+
+    // "{T}: Add {G} equal to this creature's power" reads Thranduil, which
+    // Elvish Archdruid makes 6/7.
+    assert_eq!(s.game().characteristics(thranduil).pt(), (6, 7));
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    tap_for_mana(&mut s, thranduil);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 6);
+
+    let exiled = move_card(&mut s, dragon, ZoneType::Exile);
+    let source = s.game().permanent_object(thranduil).unwrap();
+    let link = |key| ExileLink {
+        source,
+        ability_set: AbilitySet::Acquired(key),
+        exiled_object: exiled,
+        returns: false,
+    };
+    let first = link(keys[0]);
+    s.game_mut().state.exile_links.push(first);
+    next_step(&mut s);
+    assert_eq!(
+        s.game().state.exile_links.len(),
+        1,
+        "the set is still there"
+    );
+
+    // The donor leaves the graveyard and returns as a new object: a new set.
+    let away = move_card(&mut s, joiner, ZoneType::Exile);
+    let joiner = move_card(&mut s, away, ZoneType::Graveyard);
+    let keys = inherited(&s);
+    assert_eq!(keys.len(), 1);
+    assert_eq!(keys[0].donor, Some(joiner));
+    next_step(&mut s);
+    assert!(s.game().state.exile_links.is_empty());
+
+    // Losing all abilities ends the current set's link too.
+    let second = link(keys[0]);
+    s.game_mut().state.exile_links.push(second);
+    until_end_of_turn(&mut s, thranduil, Modification::LoseAllAbilities);
+    assert!(inherited(&s).is_empty());
+    next_step(&mut s);
+    assert!(s.game().state.exile_links.is_empty());
+}
+
+/// Thranduil's draw-two-then-discard triggers on another legendary Elf you
+/// control entering, not a nonlegendary Elf.
+#[test]
+fn thranduil_loots_when_another_legendary_elf_enters() {
+    use crate::support::{game::five_color_unfunded_setup, inspect::hand};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Thranduil, the Elvenking",
+        "Thranduil, Sindarin Liege",
+        "Llanowar Elves",
+    ]);
+    s.force_permanent_on_battlefield(0, "Thranduil, the Elvenking");
+    enter_and_settle(&mut s, "Llanowar Elves");
+    assert!(hand(&s, 0).is_empty());
+    enter_and_settle(&mut s, "Thranduil, Sindarin Liege");
+    assert_eq!(hand(&s, 0).len(), 1, "drew two, discarded one");
+}
