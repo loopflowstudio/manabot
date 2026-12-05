@@ -1,37 +1,58 @@
-<h1>MTG-732 QA: TLA comparison planning, driven as a trial author</h1>
+<h1>MTG-767 QA: The Mechanist and Sanguine Statuette replace creature types</h1>
 
-<p>Copied <code>experiments/tla_trial_template.py</code> to a throwaway trial and ran the documented
-trial-author commands on the M4 Max: <code>etude check</code>, <code>etude smoke</code>,
-<code>etude eval</code> rerun, <code>etude report</code>, and the
-<code>docs/experiments.md</code> endpoint-readout snippet. Each scheduling and readout result was
-also compared with the merge-base (<code>89052b7c38</code>) on the same stored runs. No rentals; one
-smoke update (the documented ~3.5 min fixture size).</p>
+<p>Built a release wheel of the branch at <code>7c37c7eef7</code> into <code>.runs/qa767/</code>.
+Then played real <code>managym.Env</code> games and read each permanent the way an LLM policy reads it,
+through <code>capture_text_decision(env).text</code>. Every action went through the listed offers.
+No mocks or internal setters were used. <code>GameStateEdit</code> set up the board.</p>
 
-<h2>Nothing broke</h2>
-<p>No fixes were needed. Nothing is known broken.</p>
-
-<h2>Scenarios</h2>
+<h2>Directed scenarios</h2>
 <table>
-<tr><th>Scenario</th><th>Result</th></tr>
-<tr><td>First arrival: <code>etude check</code> on the copy</td><td>ok, 2 runs, $12.00 cap, same text as the docs</td></tr>
-<tr><td><code>etude smoke --keep</code></td><td>train passed in 176.9 s (2 checkpoints); eval scheduled <code>tla-v2-medium-epochs-2-heuristic</code>, 32 matches played in 12.2 s; report drawn. 3 min 11 s total.</td></tr>
-<tr><td>Returning author: <code>etude eval --source &lt;store&gt;</code> rerun</td><td><code>eval tla-v2-medium-epochs-2-heuristic: nothing to play</code> (2.2 s)</td></tr>
-<tr><td><code>etude report --source &lt;store&gt;</code></td><td>Page renders. 322 "which nothing holds" notes for unplayed control seatings, as documented ("about 320"). Visible text identical to the merge-base's page.</td></tr>
-<tr><td>Endpoint-readout snippet from the docs</td><td>8 rows: seed 40901 <code>no-comparable-time</code> (equal-time) / <code>no-final-update</code> (equal-updates); seed 40902 <code>no-training-line</code> (smoke trains one seed).</td></tr>
-<tr><td>Scheduler jobs + readout, branch vs merge-base, same store</td><td>Identical JSON except the heuristic <code>Code</code>'s recorded <code>commit</code> (it records git HEAD).</td></tr>
-<tr><td>Bad input: <code>SMALL</code> preset, unknown <code>tla-v9</code></td><td>Both entry points raise the same <code>ValueError</code> messages as the merge-base.</td></tr>
+<tr><th>Scenario</th><th>Before</th><th>After resolution</th><th>Next turn</th></tr>
+<tr><td>Mechanist targets a Thopter token</td><td>1/1 artifact creature, flying</td>
+<td>3/1, flying, <code>creature types set to Construct</code> (Thopter gone)</td>
+<td>1/1 Thopter again, no override</td></tr>
+<tr><td>Mechanist targets a Clue token</td><td>0/0 noncreature artifact</td>
+<td>3/1 artifact creature, flying, <code>animated yes</code>, <code>creature types set to Construct</code></td>
+<td>Noncreature artifact Clue again</td></tr>
+<tr><td>Animated Clue keeps its Clue ability</td><td colspan="3">After resolution, the offer list still contains
+<code>Activate ability of P2 (Clue Token)</code>. Taking it sacrificed the Clue.</td></tr>
+<tr><td>Sanguine Statuette, Blood sacrificed, mode 1</td><td>0/0 noncreature artifact</td>
+<td>3/3, haste, <code>creature types set to Vampire</code></td><td>—</td></tr>
 </table>
 
-<h2>What this could not reach</h2>
+<p>Stack label for the Mechanist ability:</p>
+<pre>S1: activated ability [D8]; controller You; source P1 (The Mechanist, Aerial Artisan); Target artifact token you control becomes a creature in addition to its other types until end of turn. Target artifact token you control has base power and toughness 3/1 until end of turn. Target artifact token you control becomes Construct until end of turn. Target artifact token you control gains flying until end of turn; ability 1; targets clause 1: P2 (Clue Token).</pre>
+
+<h2>Random games</h2>
+<p>200 seeded games, seeds 20000–20199, with Island 9, Mountain 9, and four each of The Mechanist, Sanguine Statuette
+and Relm's Sketching on both sides. The script rendered the text at every decision and took a random offer.
+All 200 games finished, with no exceptions or panics, in 197 s at host load about 78.
+Relm's Sketching makes token copies of the Statuette, which The Mechanist can then target.</p>
+<table>
+<tr><th>Permanent</th><th>Override seen</th><th>Decisions</th></tr>
+<tr><td>Sanguine Statuette</td><td>Vampire</td><td>10,244</td></tr>
+<tr><td>Sanguine Statuette (token copy)</td><td>Construct</td><td>7,623</td></tr>
+<tr><td>Clue Token</td><td>Construct</td><td>1,224</td></tr>
+<tr><td>Blood Token</td><td>Construct</td><td>269</td></tr>
+</table>
+
+<h2>Other checks</h2>
 <ul>
-<li><b>Control families with real games.</b> Smoke checkpoints (u0, u1) sit on no control grid and have no comparable active time, so the equal-time, equal-updates and anchor families plan nothing. Those paths stay covered by the fixture parity (13 + 36 offline states, 268 + 385 jobs) and the 50 scheduler/endpoint tests, not by a live run. Reaching them for real needs a trained MEDIUM candidate (≥100 updates on an L4), which is a rented run.</li>
-<li><b>Stored trials.</b> No experiment in R2 was scheduled through <code>control_evaluations</code>: the one copy that existed (<code>tla_w384l8_promotion</code>) never got a machine and was deleted.</li>
+<li>The release <code>.so</code> was copied atomically into <code>managym/</code>.
+The checked-in one was a debug build from before the compress pass.
+Academy choice navigation, drift gates, and authored-match authority and parity tests passed (18 tests).</li>
+<li><code>MATCH_STATE_HASH_VERSION</code> is unchanged, so no Academy fixture replay was needed beyond the implement step's refresh.</li>
 </ul>
 
-<h2>Rough edges (pre-existing, unchanged by this branch)</h2>
-<ul>
-<li>The docs' endpoint-readout snippet fails against the shared <code>~/.etude</code> with the locked SDK: <code>launcher.sqlite needs etude &gt;= 0.5.3</code>. Setting <code>ETUDE_HOME</code> to the smoke store works. Recorded in <code>.lf/qa/experiments.md</code>.</li>
-<li>An unplayed trial's report is ~320 warning cards before any curve. Documented behavior, but it buries the page.</li>
-</ul>
+<h2>Fixes</h2>
+<p>No product fixes were needed. <code>.lf/qa/engine.md</code> had told readers to join permanents to names
+through <code>agent_cards</code>, but <code>Card</code> has no name field. The guide now points to the text rendering
+and the forced-target trap. While testing, a script expected a target prompt and instead
+activated the Clue's ability.</p>
 
-<p>Drivers and outputs: <code>.runs/qa732/</code> (ignored).</p>
+<h2>Not reached</h2>
+<ul>
+<li>Academy's browser table does not show <code>creature_types</code>.
+This was already deferred in the plan as a separate UI change, so I did not check it in a browser.</li>
+<li>Strict Clippy and release-profile lint remain for CI, as the plan says.</li>
+</ul>
