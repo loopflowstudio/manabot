@@ -200,3 +200,38 @@ fn cr_510_1c_elvish_regrower_damage_split() {
     }
     assert_ne!(first_blockers[0], first_blockers[1]);
 }
+
+/// CR 510.2 / 704.5a — Combat damage and lifelink life gain happen together,
+/// so a defender at 3 life who takes 3 while gaining 1 survives at 1.
+#[test]
+fn cr_510_2_lifelink_gain_and_combat_damage_are_checked_together() {
+    use crate::support::play::{attack_with_group, choose};
+    use managym::agent::action::{Action, ActionSpaceKind};
+
+    let mut s = Scenario::new(
+        deck(&[("Mountain", 30), ("Hill Giant", 5), ("Runeclaw Bear", 5)]),
+        deck(&[("Plains", 35), ("Healer's Hawk", 5)]),
+        5102,
+    );
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    let hawk = s.force_permanent_on_battlefield(1, "Healer's Hawk");
+    clear_summoning_sickness(&mut s, giant);
+    clear_summoning_sickness(&mut s, bear);
+    s.game_mut().state.players[1].life = 3;
+
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[giant, bear]);
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+        "blockers".into(),
+    );
+    choose(&mut s, |a| {
+        matches!(a, Action::DeclareBlocker { blocker, attacker: Some(attacker), .. }
+            if *blocker == hawk && *attacker == bear)
+    });
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+
+    assert!(!s.game().is_game_over());
+    assert_eq!(s.life(1), 1);
+}

@@ -1886,6 +1886,47 @@ points the entry prompt at the token about to enter, shows whether it enters
 tapped, and links each attack offer to its defending player or permanent.
 After entry, the token's attack link points to the chosen defender.
 
+### Blocking restrictions
+
+Three types separate unconditional static prohibitions, duration-limited
+effects, and attacker-specific restrictions (CR 509.1b).
+
+```rust
+// Falkenrath Forebear: "This creature can't block."
+StaticAbility::restriction(StaticScope::This, Restriction::CantBlock)
+
+// Blood Hypnotist's trigger: "Target creature can't block this turn."
+Effect::until_end_of_turn(
+    ObjectSelector::Target(TargetSpec::creature()),
+    Modification::CantBlock,
+)
+
+// Wanderlight Spirit: "This creature can block only creatures with flying."
+StaticAbility::BlockRestriction(BlockRestriction::CantBlock(
+    CardPredicate::excluding(CardPredicate::keyword(Keyword::Flying)),
+))
+```
+
+In this setup, Falkenrath Forebear is excluded from `eligible_blockers` and
+reports `PermanentRestriction::CantBlock` (`source: None`, shown as Academy's
+`Can't block` chip). Losing its abilities in Layer 6 restores its ability to
+block (CR 113.2a). Blood Hypnotist's target cannot block until cleanup and
+reports `PermanentRestriction::CantBlock` while the continuous effect lasts.
+Wanderlight Spirit remains an eligible blocker, omits the unconditional
+`CantBlock` chip, and is rejected only against nonflying attackers.
+
+| Meaning | Authoring form | Eligibility & permanent details |
+| --- | --- | --- |
+| Unconditional static "can't block" | `StaticAbility::restriction(scope, Restriction::CantBlock)` (or `StaticRestriction { ..., unless: Some(...) }`) | Evaluated in the layer board; excludes from `eligible_blockers` and reports `PermanentRestriction::CantBlock` (`source: None` for own static, source name for external statics such as Void Winnower). |
+| Duration-limited "can't block [duration]" | `Effect::ApplyContinuous` with `Modification::CantBlock` | Shares the unconditional prohibition path until its `EffectDuration` expires; deduplicated per permanent in `permanent_details` so an own static plus `Modification::CantBlock` emits one own `CantBlock` entry without hiding external sources. |
+| Attacker-specific "can't block [predicate]" | `StaticAbility::BlockRestriction(BlockRestriction::CantBlock(predicate))` with a nonempty `CardPredicate` | Checked per attacker–blocker pair only; leaves `eligible_blockers` and `PermanentRestriction::CantBlock` unchanged. |
+
+The catalog test rejects empty `CardPredicate::default()` in both
+`BlockRestriction::CantBlock` and `BlockRestriction::CantBeBlockedBy`. Use
+`StaticAbility::restriction(scope, Restriction::CantBlock)` for unconditional
+"can't block" and `StaticAbility::restriction(scope, Restriction::CantBeBlocked)`
+for unconditional "can't be blocked".
+
 ### Block triggers and effect-added blockers
 
 After the blocker declaration completes, effects can change combat through

@@ -538,6 +538,13 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   Useful real-game cards: Watery Grasp and Path to Redemption (Auras that name
   themselves as a restriction source), Tiger-Dillo (own conditional
   restriction), Sokka with Ty Lee (granted Menace/Prowess named in Inspect).
+  Printed "can't block": 12 each Swamp, Mountain, Falkenrath Forebear, Blood
+  Hypnotist and Vampire Interloper against `60 Plains`, `--opponent passive
+  --seed 3`. Playing a land and then casting each turn puts all three on the
+  battlefield by turn 13. Battlefield cards are
+  `[data-testid=board-card]:not([data-testid=hand-ribbon] *)`. Same-name
+  cards stack, so hover with `force: true`. Opponent playback has no offers,
+  so press Space until offers appear.
 - Swap sides (Play → Settings → This game, `[data-testid=swap-sides]`): a
   policy launched from `etude train manabot/recipes/local.py` needs
   `--deck ur_lessons --opponent-deck gw_allies` (otherwise `setup.invalid`).
