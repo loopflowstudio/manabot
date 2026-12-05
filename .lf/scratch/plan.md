@@ -62,25 +62,9 @@ All selected Rust catalog, observability, and card behavior tests pass in debug,
 
 Baseline on `1613d437bd`: pinned pilot + champion vocabulary 2 passed (12.5 s). Constructor, seven migrated sites, first-seen dedup, JSON-walk catalog guard (`every_block_restriction_has_a_nonempty_predicate` + `rejects_an_empty_block_restriction_predicate`) and directed tests landed; 22 directed card tests and 60 `rules_tests` cr_509/cr_613 pass in debug; both dedup tests fail with dedup removed. Non-adjacent dedup is `bfz::void_winnower_beside_a_creature_that_cant_block_reports_each_source_once` (Interloper, MV 2). Volt-Charged Berserker asserts the static and `permanent_details`; its blocker exclusion relies on the shared path the Forebear/Soulcaller/Hypnotist block walks cover. Shared helpers `cant_block_sources` / `blocks_against` live in `managym/tests/support/cards.rs`. Local clippy 0.1.98 fails on pre-existing lints outside this diff (none in it); CI has no clippy job.
 
-### Pass 2 — Extension rebuild, checkpoint/pilot verification, and catalog-dependent fixture refresh
+### Pass 2 — done in `b371e16d91` (fixtures) and `9dad207a06` (receipts)
 
-1. **Rebuild and atomically install** the CPython 3.13 extension from `managym/` (`uv run --project .. --extra play maturin build --release -i ../.venv/bin/python -m Cargo.toml -o target/wheels`).
-2. **Post-change learning tokens & checkpoint compatibility:**
-   - `uv run --no-sync pytest tests/model/test_pinned_pilot.py tests/model/test_checkpoint_binding.py tests/semantic/test_static_ability_tokens.py tests/model/test_record_coverage.py tests/model/test_input_scales.py -q`
-   - `uv run --no-sync pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q`
-   - `uv run --no-sync python scripts/public_api.py check`
-   Confirm the pinned pilot and champion checkpoint vocabulary pass identically with zero `token_renames.rs` changes and zero `pinned_pilot.py record` churn.
-3. **Refresh Academy opening fixtures:**
-   - Run `uv run --no-sync python scripts/refresh_academy_fixtures.py` (verifies every recorded offer label matches before writing new `manifest_digest` / `state_digest`).
-   - Verify with `uv run --no-sync pytest tests/academy/test_learn_setup.py tests/academy/test_choice_navigation.py tests/academy/test_academy_drift_gates.py -q`.
-4. **Record new conformance receipt trio (`cant-block-static`), preserving prior frozen receipts:**
-   - Stage a copy of `conformance/semantic-kernel-w17-v6/{manifest.json,phase-matrix.json}`, run `cargo run --manifest-path managym/Cargo.toml --bin semantic_conformance -- record --root <staged-dir>`, copy its `evidence.json` to `conformance/semantic-kernel-w17-v6/evidence-cant-block-static.json`, and verify all 14 cases keep identical command counts (2,810 total) and outcomes. Update `managym/tests/semantic_conformance_tests.rs` to pin `evidence-cant-block-static.json`.
-   - Point `conformance/authored_match_receipt.py` at `conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-cant-block-static.json` and run `uv run --no-sync python scripts/generate_authored_match_receipt.py`; verify 174 commands and identical offers/events/winner.
-   - Update `conformance/authored_match_parity.py` (`RECEIPT_PATH`, `AUTHORITY_SHA256`, `TERMINAL_STATE`) for `conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-cant-block-static.json`, run `uv run --no-sync python -m conformance.authored_match_parity write` and `verify` (confirming `RUL5_PARITY_OK`, 1,050 viewer checks, zero divergence), and document the active receipt in `conformance/README.md`.
-5. **Final verification:**
-   - Run `(cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 --test semantic_conformance_tests)`
-   - Run `uv run --no-sync pytest tests/academy/test_authored_match_authority.py tests/academy/test_authored_match_parity.py -q`
-   - Run `uv run --no-sync python scripts/verify_plan.py run`
+cp313 extension rebuilt and installed atomically. Post-change: pinned pilot, checkpoint binding, static-ability tokens, record coverage and input scales 81 passed (30.5 s) with no `token_renames.rs` or pinned-pilot churn; text-observation label tests 14 passed; `public_api.py check` matches. Five Academy opening fixtures refreshed (digest-only, labels unchanged); learn-setup/choice-navigation/drift gates 24 passed. `cant-block-static` trio recorded: 14 semantic cases keep 2,810 commands and terminal outcomes (only trace/state/content digests moved); authored match keeps 174 decisions (only state/content digests moved); parity `RUL5_PARITY_OK` 1,050 viewers, divergence none. `semantic_conformance_tests` 20 passed; authority/parity pytest 7 passed. `verify_plan.py run --base 1613d437bd` passed in 217 s (5 nextest groups, dev maturin build, 235 pytest).
 
 ## Docs
 
