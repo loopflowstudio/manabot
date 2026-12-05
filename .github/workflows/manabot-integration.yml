@@ -79,7 +79,7 @@ jobs:
         run: |
           uv run pytest -n logical --durations=20 \
             tests/training/ tests/infra/test_external_consumer.py \
-            --ignore=tests/training/test_cross_backend_continuation.py \
+            --ignore=tests/training/test_torch_continuation.py \
             --ignore=tests/training/test_monitor_evaluation.py \
             --ignore=tests/training/test_game_errors.py \
             --ignore=tests/training/test_training_game_journals.py \
@@ -90,7 +90,7 @@ jobs:
             --ignore=tests/training/test_etude_evaluation.py \
             --ignore=tests/training/test_head_to_head.py \
             --ignore=tests/training/test_elemental_uniform.py
-          uv run pytest -q tests/training/test_cross_backend_continuation.py
+          uv run pytest -q tests/training/test_torch_continuation.py
 
       - name: Experiment runner, monitoring and verification tests
         if: matrix.group == 'experiment'

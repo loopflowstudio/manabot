@@ -6,7 +6,6 @@ import numpy as np
 import pytest
 import torch
 
-import manabot.backends.torch as torch_backend
 from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
@@ -267,7 +266,6 @@ def test_move_learning_consumes_complete_seat_trajectories(
     batch = collect(collector, agent, 1)
     trainer = Learner(agent, "cpu", minibatch_rows=collector.num_envs)
     result = update_damped_iteration(
-        torch_backend,
         trainer,
         batch,
         DampedPolicyLearning(
