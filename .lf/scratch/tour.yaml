@@ -1,4 +1,4 @@
-at: 8a3a624ea2cb4e710adcad957b53c9fa091f19ec
+at: 2d3a0973f2ecb30a7295d10b5f3960f92609cfbc
 first:
   - path: experiments/reports/search_program.md
     why: Frozen question, budget, panels and leaderboard
@@ -8,6 +8,8 @@ first:
     why: Viewer-only inputs, crossed play, replay and paired estimates
   - path: experiments/search_ladder.py
     why: Deployment pins, stage declarations and the CLI
+  - path: .lf/scratch/search-ladder/
+    why: Exact CUDA screen declarations and reservation bounds
   - path: tests/eval/search_benchmark_experiment.py
     why: Registered chooser resolved in a fresh Etude worker
   - path: tests/eval/test_search_benchmark.py

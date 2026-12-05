@@ -70,7 +70,7 @@ The next review passes when, on a branch that contains MTG-693's `inference.py` 
 
 1. **Sync and harness, offline.** Built `c2c37963d7` with the replay-checked runner, Etude declarations and calibration/summary CLI, covering review targets 1–6.
 2. **Hosted delivery reader and first placement check.** Built `8a3a624ea2` and recorded the unavailable `mini-r2` slot in `695fbf56b1`. No jobs were submitted on MLX.
-3. **Both initial Colab screens.** Quote and launch `search-ladder/w64-screen.json` and `search-ladder/w384l8-screen.json`, keeping one worker per job and the USD 20 aggregate limit. Use early verified delivery for the throughput probe.
+3. **Both initial Colab screens.** Built and submitted from `2d3a0973f2`: w64 `evals-5e5d7c7ea8e3`, w384l8 `evals-367e8a369d4a`. No completed deals at handoff. The first w64 acquisition received HTTP 503; Etude owns both queued requests.
 4. **Calibrate and confirm.** Read both screens at their scoring revision. Calibrate `flat_mirror` at 0.1/0.5/2.0 s and `mirror_tree` at 0.5 s. Size from measured throughput and remaining budget. Recheck MTG-739 panel exposure, then freeze budgets and confirm on `208..271` against `raw`, with the 0.5 s duel and each raw-vs-heuristic anchor. Keep the calibration placement and worker count. Confirm deletion of any new, unshared rentals and record settled spend.
 5. **Report, publish, ledger.** `summarize` into the report with conclusions, publish `experiments/data/search_ladder/`, append `ledger.tsv`, run the demo checks.
 
@@ -86,6 +86,18 @@ The next review passes when, on a branch that contains MTG-693's `inference.py` 
 
 - `8a3a624ea2` lets `summarize` and `calibrate` read Etude bucket URIs. On the live R2 prefix, `summarize` reported all 48 w64 screen blocks missing and `calibrate` identified the missing raw baseline. Etude 0.5.3 accepted the USD 20 study cap with USD 0.00 committed, and declined the owned `mini-r2` placement. No MTG-738 run was submitted. MTG-739 had only its queued calibration and an empty R2 delivery prefix.
 - Starting revision `bc1b43474d`. `uv run --no-sync python scripts/verify_plan.py run --base bc1b43474d4047f4e50089ee9a511e6682e040bf` passed in 514.752 s, including the 0.3.2 dev extension build and 240 Python checks in 119.90 s. The public API snapshot and both targeted Ruff checks passed.
+
+## Colab screen verification
+
+- Starting revision `695fbf56b1`. `uv run --no-sync python scripts/verify_plan.py run --base 695fbf56b1498811a83f8e47ec5235ec946500bd` passed in 143.362 s, including 242 tests in 133.50 s. Package boundaries and untracked experiment data passed (53 tests in 119.34 s). The public API snapshot and targeted Ruff checks passed.
+- Before submission, both pinned checkpoint digests verified locally. On the first real screen deal, each checkpoint loaded in CPU fp32, admitted the open-deck game, and returned a valid signed value and legal flat and tree actions. This checks checkpoint and engine admission, not CUDA timing or bf16 parity.
+- The w64 and w384l8 stages each declare 48 deal blocks over the same 16 screen deals. The grouped launcher limits are 6 h / USD 3.00 and 9 h / USD 4.50. These are reservations, not charges. All budgets, checkpoint bytes and match keys are pinned by `2d3a0973f2` and the two stage files.
+- Next use `etude wait --experiment search_ladder` and read each stage via
+  `summarize --stage .lf/scratch/search-ladder/<deployment>-screen.json --input r2://manabot/jobs/search_ladder`.
+  Use early verified delivery for the throughput probe, then run `calibrate`
+  from the same source revision as the screen. A sync can change the engine
+  fingerprint and cannot read old results by regenerating match keys.
+  Recheck the launcher limit and actual placement before reserving follow-ups.
 
 ## Exclusions
 

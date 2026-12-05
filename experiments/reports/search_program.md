@@ -37,10 +37,11 @@ seats raw against the versioned trophy heuristic as a strength anchor. Deals
 leaderboard.
 
 MTG-739 also uses screen deals 200–203 for calibration and has declared a
-conditional confirmation on 240–271 or 240–263. On December 5 at 06:42 UTC,
-Etude listed only its calibration delivery `search_world_sampling/evals-837b52be8046`,
-queued for `mini-r2` with no games played. Record exposure again before scoring
-and use the reserve panel for any later promotion based on both studies.
+conditional confirmation on 240–271 or 240–263. On December 5 at 16:29 UTC,
+its delivery store had four completed calibration blocks and one failed
+calibration block. No confirmation blocks were delivered. Record exposure again
+before scoring and use the reserve panel for any later promotion based on both
+studies.
 
 Time each decision from before root preparation through legal action selection,
 including skips, world draws, and synchronous leaf inference. Replay each of
@@ -71,10 +72,22 @@ scheduled deal blocks, and Etude declined placement because the `mini-r2`
 pool had no free machine. The `search_ladder` delivery store held zero runs.
 No budget had been frozen and there was no ladder spend or deployment score.
 
-On December 5 at 16:18 UTC, placement changed to existing `colab-l4-4x-s2`
-leases for both deployments before any delivery. Both use one evaluator
-worker per job. The w64 checkpoint keeps fp32 and moves from MLX to CUDA.
-Calibration and confirmation must use the same placement class and worker count.
+On December 5 at 16:18 UTC, placement changed to `colab-l4-4x-s2` for both
+deployments before any delivery. Both use one evaluator worker per job. The
+w64 checkpoint keeps fp32 and moves from MLX to CUDA. Neither existing lease
+had a usable slot by submission. The immediate w64 launch hit the scheduler
+lock, so both screens were submitted to Etude's queue at `2d3a0973f2`.
+
+| Screen | Etude run | Job window | Reservation |
+| --- | --- | ---: | ---: |
+| w64 | `search_ladder/evals-5e5d7c7ea8e3` | 6 h | USD 3.00 |
+| w384l8 | `search_ladder/evals-367e8a369d4a` | 9 h | USD 4.50 |
+
+At 16:32 UTC, w64 was requesting a machine after Colab refused its first
+assignment with HTTP 503. w384l8 was queued for a slot. Neither run had
+delivered a deal. Etude showed USD 7.50 committed against USD 20. These
+reservations do not establish final spend. Calibration and confirmation must
+use the same placement class and worker count.
 
 ## Research roadmap
 

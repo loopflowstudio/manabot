@@ -209,24 +209,19 @@ Settled design lives in the plan's "Design" section. Open for ship-review:
   calibration and has declared a conditional confirmation subset of 240–271.
   Recheck completed exposure before MTG-738 confirmation and annotate it in
   the report.
-- **Pass 2 placement.** Keep the specified owned `mini-r2` and its one-worker
-  MLX configuration. The quote found the worker occupied by
-  `tla_batch_closure/evals-4cacefcbb257` with MTG-756, MTG-739 and MTG-740
-  queued. Preserve the measured hardware by waiting for a slot. The workspace
-  SDK stays locked at 0.5.1; use a 0.5.3 uv overlay for the launcher database.
-  Once the slot is available, the preflight command below can launch the
-  initial screen by dropping `--quote`. Etude stored the cumulative USD 20
-  ceiling with USD 0.00 committed.
-
-  ```sh
-  doppler run -p manabot -c prd -- uv run --no-sync \
-    --with 'etude-sdk[eval,s3]==0.5.3' etude launch experiments/search_ladder.py \
-    --pool mini-r2 --source r2://manabot/jobs/search_ladder --quote
-  ```
-
-- **Colab placement.** Use existing `colab-l4-4x-s2` slots for both screens.
+- **Colab placement.** Use `colab-l4-4x-s2` for both screens.
   Keep one worker and retain fp32 for w64 and bf16 for w384l8. Start with the
   declared budgets 32 and 128 and use the first delivered deals as the
   throughput probe. Bound the grouped screen windows at six and nine hours,
-  respectively. The stage files under `search-ladder/` reproduce the match
-  keys. Read the actual lease and cost admission before any follow-up.
+  respectively. When the quoted free slots were no longer usable and
+  immediate launch hit the scheduler lock, submit through Etude's queue on
+  the same template. Read the actual lease and cost admission before any
+  follow-up. Do not submit duplicates while either request is live.
+
+  The workspace SDK stays locked at 0.5.1. Use a 0.5.3 uv overlay for this
+  server's launcher database:
+
+  ```sh
+  doppler run -p manabot -c prd -- uv run --no-sync \
+    --with 'etude-sdk[eval,s3]==0.5.3' etude wait --experiment search_ladder
+  ```
