@@ -33,8 +33,8 @@ RECEIPT_PATH = (
     ROOT
     / "conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-hob-3-event-history-ability-resolution.json"
 )
-AUTHORITY_SHA256 = "552f5c2594a075f169a2b58948bde8960472a94fd1ce158814edfc9892083a83"
-TERMINAL_STATE = "f60381d7520a9307f27a445f4921829afd8ec1378a6e3e0d9011a7e6efef26bc"
+AUTHORITY_SHA256 = "99b103f541b3d9b1d691bc5d7b0cb24d693fef6823f4658edb32ec39ae75a51e"
+TERMINAL_STATE = "dbdd054056a6e399b9729662dcc1e9c107419d9e58a6ff2c581122c2d859b91a"
 
 COMMAND_COUNT = 174
 

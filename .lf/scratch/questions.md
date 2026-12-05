@@ -976,3 +976,11 @@ content files. Sample the candidate separately from the instruction runs.
 For the MTG-705 compress pass, use the active HOB plan and tour under
 `scratch/` as the review scope. The shared Loopflow tour still described
 MTG-731. Point it at the HOB diff for this handoff.
+
+## MTG-705 publication review
+
+Keep the existing attack declaration order. Check the full outstanding tax
+after each proposed attack, including attacks on an untaxed planeswalker.
+Use a fork to verify completion when a restriction requires a later attack.
+Uncover the Moon-Letters follows CR 118.12 and the ruling for Sanctum of Calm
+Waters. Choosing to draw zero still commits the discard.

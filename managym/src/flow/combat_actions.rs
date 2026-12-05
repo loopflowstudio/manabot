@@ -326,14 +326,16 @@ impl Game {
     /// Whether the active player could still pay every attack tax if
     /// `attacker` also attacked `target` (CR 508.1h). A creature without
     /// vigilance taps as it attacks (CR 508.1f), before costs are paid, so it
-    /// can't tap for mana toward its own tax.
+    /// can't tap for mana toward the declaration's taxes.
     pub(crate) fn attack_affordable(&self, attacker: PermanentId, target: AttackTarget) -> bool {
-        let Some(tax) = self.attack_tax(target) else {
+        if !self.layer_board().static_kinds.attack_tax {
             return true;
+        }
+        let owed = match (self.declared_attack_tax(), self.attack_tax(target)) {
+            (Some(declared), Some(tax)) => declared.plus(&tax),
+            (Some(cost), None) | (None, Some(cost)) => cost,
+            (None, None) => return true,
         };
-        let owed = self
-            .declared_attack_tax()
-            .map_or_else(|| tax.clone(), |declared| declared.plus(&tax));
         let player = self.live_permanent(attacker).controller;
         let taps = !self
             .characteristics(attacker)
@@ -343,6 +345,65 @@ impl Game {
             crate::flow::payment::CostPermissionContext::from_help(Default::default())
                 .with_reserved_tap(taps.then_some(attacker));
         self.payable_with_help(player, &self.pooled_mana(player), &owed, permissions)
+    }
+
+    /// A tax can make a required future attack or a lone attacker's partner
+    /// unpayable. Test the remaining declaration on a fork before allowing
+    /// a choice that could leave no legal way to finish.
+    pub(crate) fn leaves_payable_attack_declaration(
+        &self,
+        attacker: PermanentId,
+        target: Option<AttackTarget>,
+    ) -> bool {
+        let Some(combat) = &self.state.combat else {
+            return true;
+        };
+        if combat.attackers_to_declare.is_empty() || !self.layer_board().static_kinds.attack_tax {
+            return true;
+        }
+        let declared = &combat.attack_targets[combat.already_attacking..];
+        let lone = match (declared, target) {
+            ([], Some(_)) => Some(attacker),
+            ([(partner, _)], None) => Some(*partner),
+            _ => None,
+        };
+        let needs_partner =
+            lone.is_some_and(|id| self.has_restriction(id, Restriction::CantAttackAlone));
+        let opponent = AttackTarget::Player(self.non_active_player());
+        let owes_tax = target == Some(opponent)
+            || declared.iter().any(|&(_, target)| target == Some(opponent));
+        let needs_untaxed_attack = owes_tax
+            && combat
+                .attackers_to_declare
+                .iter()
+                .any(|&id| self.must_attack(id))
+            && self.untaxed_attack_exists();
+        if (!needs_partner && !needs_untaxed_attack) || self.attack_tax(opponent).is_none() {
+            return true;
+        }
+
+        let mut draft = self.clone();
+        if draft.declare_attacker(attacker, target).is_err() {
+            return false;
+        }
+        let next = draft
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .attackers_to_declare
+            .pop()
+            .expect("an attacker is still to declare");
+        let obligation = draft.attack_obligation(next);
+        (obligation != AttackObligation::MustAttack
+            && draft.leaves_payable_attack_declaration(next, None))
+            || (obligation != AttackObligation::CantAttack
+                && draft
+                    .declaration_targets(draft.active_player())
+                    .any(|defender| {
+                        draft.attack_affordable(next, defender)
+                            && draft.leaves_payable_attack_declaration(next, Some(defender))
+                    }))
     }
 
     /// CR 508.1h: once every creature has answered, the active player pays

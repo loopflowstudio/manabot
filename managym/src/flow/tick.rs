@@ -620,8 +620,9 @@ impl Game {
     ) -> ActionSpace {
         let obligation = self.attack_obligation(attacker);
         let must_attack = obligation == AttackObligation::MustAttack;
+        let can_decline = !must_attack && self.leaves_payable_attack_declaration(attacker, None);
         let suppress_attack = obligation == AttackObligation::CantAttack
-            || (!must_attack && self.declined_interchangeable_attacker(attacker));
+            || (can_decline && self.declined_interchangeable_attacker(attacker));
         let actions = if suppress_attack {
             vec![Action::DeclareAttacker {
                 player: active,
@@ -629,14 +630,15 @@ impl Game {
                 attack: None,
             }]
         } else {
-            let mut targets = self
-                .declaration_targets(active)
-                .filter(|&target| self.attack_affordable(attacker, target));
+            let mut targets = self.declaration_targets(active).filter(|&target| {
+                self.attack_affordable(attacker, target)
+                    && self.leaves_payable_attack_declaration(attacker, Some(target))
+            });
             targets
                 .next()
                 .map(Some)
                 .into_iter()
-                .chain((!must_attack).then_some(None))
+                .chain(can_decline.then_some(None))
                 .chain(targets.map(Some))
                 .map(|attack| Action::DeclareAttacker {
                     player: active,

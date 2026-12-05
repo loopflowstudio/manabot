@@ -4897,13 +4897,9 @@ fn uncover_the_moon_letters() -> CardDefinition {
                         ObjectSelector::Triggering
                             .property(ObjectProperty::ManaSpent, Aggregate::Sum),
                     ),
-                    Effect::If {
-                        condition: Condition::at_least(EffectValue::CardsDrawnThisWay, 1),
-                        then: vec![Effect::Discard {
-                            what: ObjectSelector::You,
-                            count: 2,
-                        }],
-                        otherwise: vec![],
+                    Effect::Discard {
+                        what: ObjectSelector::You,
+                        count: 2,
                     },
                 ],
                 vec![],

@@ -23,11 +23,14 @@ Current-world (w17) corpora with executable consumers:
 The active `hob-3-event-history-ability-resolution` receipts bind the third
 Hobbit batch (storied, attack taxes, mana provenance, equip pricing,
 activation and counter triggers, parity choices) with abilities remaining
-on the stack through resolution. Compared with the HOB 3 recording before
-stack residency, 11 of 14 semantic traces change. Per-case command counts
-(2,810 total), outcomes and terminal hashes match. Academy retains all 174
-Commands and records the resolving stack entry at revisions 53, 66, 71 and
-90 across live, headless and replay.
+on the stack through resolution. In the first combined recording, stack
+residency changed 11 of 14 trace digests while preserving command counts,
+outcomes and terminal hashes. Correcting Uncover the Moon-Letters then
+changed the catalog digest and the state hashes derived from it. Comparing
+the two combined recordings preserved all 2,810 Commands and their offers,
+events and outcomes. Academy retains all 174 Commands and records the
+resolving stack entry at revisions 53, 66, 71 and 90 across live, headless
+and replay.
 
 The retained `hob-2-play-permissions` receipts cover the second Hobbit batch
 (amass, recruit, draw replacements and replacement-triggered reflexive

@@ -4648,6 +4648,7 @@ mod attack_tax {
             "Gray Ogre",
             "Juggernaut",
             "Llanowar Elves",
+            "Militia Rallier",
         ]);
         s.force_permanent_on_battlefield(1, dain);
         s.game_mut().state.players[1].enduring_story = story;
@@ -4840,6 +4841,88 @@ fn dain_tax_cant_be_paid_by_the_attacker_tapping_for_mana() {
         vec![None],
         "a lone Elves has no affordable attack"
     );
+}
+
+#[test]
+fn dain_tax_stays_payable_when_another_attacker_targets_a_planeswalker() {
+    use managym::flow::combat::AttackTarget;
+
+    for spare_land in [false, true] {
+        let mut s = dain_board(true);
+        attack_tax::attacker(&mut s, "Llanowar Elves");
+        attack_tax::attacker(&mut s, "Gray Ogre");
+        let walker = attack_tax::walker(&mut s);
+        let walker = Some(AttackTarget::Permanent(
+            s.game().permanent_object(walker).unwrap(),
+        ));
+        if spare_land {
+            s.force_permanent_on_battlefield(0, "Plains");
+        }
+        attack_tax::to_declaration(&mut s);
+        attack_tax::declare(&mut s, attack_tax::PLAYER);
+
+        let offers = attack_tax::offers(&s);
+        assert!(offers.contains(&None));
+        assert_eq!(offers.contains(&walker), spare_land);
+        attack_tax::declare(&mut s, if spare_land { walker } else { None });
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        s.step_action(0);
+        assert_eq!(
+            attack_tax::attackers(&s).len(),
+            if spare_land { 2 } else { 1 }
+        );
+    }
+}
+
+#[test]
+fn dain_tax_checks_that_a_creature_that_cant_attack_alone_can_afford_a_partner() {
+    let mut s = dain_board(true);
+    attack_tax::attacker(&mut s, "Gray Ogre");
+    attack_tax::attacker(&mut s, "Militia Rallier");
+    s.force_permanent_on_battlefield(0, "Plains");
+    attack_tax::to_declaration(&mut s);
+    assert_eq!(attack_tax::offers(&s), vec![None]);
+    attack_tax::declare(&mut s, None);
+    assert_eq!(attack_tax::offers(&s), vec![attack_tax::PLAYER, None]);
+    attack_tax::declare(&mut s, attack_tax::PLAYER);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    s.step_action(0);
+    assert_eq!(attack_tax::attackers(&s).len(), 1);
+}
+
+#[test]
+fn dain_tax_preserves_a_later_required_attack_on_a_planeswalker() {
+    use crate::support::game::until_end_of_turn;
+    use managym::{
+        flow::combat::AttackTarget,
+        state::{
+            card::{Restriction, StaticAbility, StaticRestriction, StaticScope},
+            effect::Modification,
+        },
+    };
+
+    let mut s = dain_board(true);
+    let elves = attack_tax::attacker(&mut s, "Llanowar Elves");
+    until_end_of_turn(
+        &mut s,
+        elves,
+        Modification::GrantStatic(Box::new(StaticAbility::Restriction(StaticRestriction {
+            kind: Restriction::AttacksEachCombat,
+            scope: StaticScope::This,
+            unless: None,
+        }))),
+    );
+    attack_tax::attacker(&mut s, "Gray Ogre");
+    let walker = attack_tax::walker(&mut s);
+    let walker = Some(AttackTarget::Permanent(
+        s.game().permanent_object(walker).unwrap(),
+    ));
+    attack_tax::to_declaration(&mut s);
+    assert_eq!(attack_tax::offers(&s), vec![walker, None]);
+    attack_tax::declare(&mut s, None);
+    assert_eq!(attack_tax::offers(&s), vec![walker]);
+    attack_tax::declare(&mut s, walker);
+    assert_eq!(attack_tax::attackers(&s), vec![elves]);
 }
 
 mod treasure_provenance {
@@ -5981,6 +6064,40 @@ fn uncover_draws_mana_spent_and_the_second_draw_pays_off() {
     settle(&mut s);
     assert_eq!(counters(&s, apothecary), 2, "its own and Bard's counter");
     assert!(keywords(&s, apothecary).has(Keyword::Lifelink));
+}
+
+#[test]
+fn uncover_discards_on_acceptance_even_when_no_mana_was_spent() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::hand,
+        play::{cast_card, choose_mode},
+    };
+
+    for accept in [false, true] {
+        let mut s = five_color_unfunded_setup(&[
+            "Uncover the Moon-Letters",
+            "Omniscience",
+            "Lightning Bolt",
+            "Gray Ogre",
+        ]);
+        s.force_permanent_on_battlefield(0, "Uncover the Moon-Letters");
+        s.force_permanent_on_battlefield(0, "Omniscience");
+        for _ in 0..3 {
+            force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        let cards = hand(&s, 0).len();
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        step_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, usize::from(!accept));
+        settle(&mut s);
+
+        assert_eq!(s.game().state.turn.history[0].cards_drawn, 0);
+        assert_eq!(hand(&s, 0).len(), cards - if accept { 2 } else { 0 });
+        s.assert_life(1, 17);
+    }
 }
 
 /// The Lord of the Eagles costs {X} less for flyers' total power.

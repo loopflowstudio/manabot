@@ -477,10 +477,9 @@ live attempt and from disk. The public API snapshot matched.
 
 ## Slice 7 (26 composing cards, ledger)
 
-- Uncover the Moon-Letters is a two-mode choice at resolution (draw X and
-  discard two, or nothing). The discard keys on `CardsDrawnThisWay >= 1`,
-  so choosing to draw with X = 0 discards nothing. Review should confirm
-  that reading of "If you do" for a zero-card draw.
+- Uncover the Moon-Letters offers a two-mode choice at resolution. Accepting
+  draws X and discards two even at X = 0. CR 118.12 and the ruling for Sanctum
+  of Calm Waters establish the zero-draw case.
 - Desolation of Smaug adds its four mana as four sequential one-color
   choices (`Effect::Repeat` of `Effect::one_mana_of_any_color`), not one
   70-mode choice. The TLA helper moved to that state constructor.

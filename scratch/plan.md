@@ -3,7 +3,7 @@
 Part of the *The Hobbit* (`HOB`) closure (MTG-702, roadmap Stage 1, order 2).
 Reconciled on 2026-12-04 against `main` (`cae2b0cf2`), `.lf/wave/coverage/research/standard-2026-11/sets/hob.jsonl`, `sets/hob.md`, Scryfall Oracle text + first-printing metadata, and the Wizards *The Hobbit* Release Notes and Update Bulletin.
 
-All 48 cards are HOB first printings (`reprint: false`), authored in `managym/cards/src/hob.rs` with directed behavior tests in `managym/cards/tests/cards/hob.rs`. Two new tokens are added to `managym/cards/src/tokens.rs`: `token.dwarf_2_2_r` (2/2 red Dwarf, `thob` `9fcb3a3f-c0d4-43d4-8549-826a38bfa27d`) and `token.bear_2_2_g` (2/2 green Bear, `tc15` `c879d4a6-cef5-48f1-8c08-f5b59ec850de` — distinct from existing 4/4 `token.bear`). Existing `token.treasure` and 1/1 white `token.human_soldier` are reused unchanged.
+All 48 cards are HOB first printings (`reprint: false`), authored in `managym/cards/src/hob.rs` with directed behavior tests in `managym/cards/tests/cards/hob.rs`. `managym/cards/src/tokens.rs` adds `token.bear_2_2_g` (2/2 green Bear, `tc15` `c879d4a6-cef5-48f1-8c08-f5b59ec850de`). The cards reuse the existing red Dwarf, Treasure and 1/1 white Human Soldier tokens.
 
 ---
 
@@ -21,7 +21,7 @@ Every card was checked directly against `managym/state/src/`, `managym/src/flow/
 - **Blue (3):**
   - **Lakeshore Apothecary** (`hob.lakeshore_apothecary`, `abfbb255-a39b-4df5-bfb6-5298584e89f0`) — `Keyword::Vigilance` + `TriggerCondition::Draws { who: Actor::You, nth: Some(2) }` → `+1/+1` counter on `This`.
   - **The Lord of the Eagles** (`hob.the_lord_of_the_eagles`, `fa0554fc-9448-4ae2-8712-4f4f7af3c7b4`) — `Flash`, `Flying` + `StaticAbility::CostsLess { amount: ObjectSelector::each_you_control(flying creature).property(Power, Sum), condition: None }` (`play.rs:871` locks the generic reduction at CR 601.2f before payment, preserving reduction if a flyer is sacrificed while paying).
-  - **Uncover the Moon-Letters** (`hob.uncover_the_moon_letters`, `79edf5f6-f6b6-4271-bd2a-14a980f30616`) — `TriggerCondition::casts(Actor::You, CardPredicate::noncreature())` + optional `Effect::Modal` choosing either `[Effect::draw_cards(ObjectSelector::Triggering.property(ObjectProperty::ManaSpent, Aggregate::Sum)), Effect::If { condition: Condition::at_least(EffectValue::CardsDrawnThisWay, 1), then: [Effect::discard(2)], otherwise: [] }]` or decline (`resolution.rs:836` reads `SpellLki`'s actual mana spent, distinguishing cost reductions, taxes, and free/alternative casts; X = 0 draws nothing and skips discard).
+  - **Uncover the Moon-Letters** (`hob.uncover_the_moon_letters`, `79edf5f6-f6b6-4271-bd2a-14a980f30616`) — `TriggerCondition::casts(Actor::You, CardPredicate::noncreature())` and a resolution choice to draw based on `SpellLki`'s actual mana spent and discard two, or decline. Accepting at X = 0 still requires the discard (CR 118.12).
 - **Black (5):**
   - **Desolation Prowler** (`hob.desolation_prowler`, `63c87009-ff1b-44b9-88b1-e26219094c67`) — `PaymentCost::Life(2)` + `ActivationRestrictions::once_each_turn()` → `+2/+2` until EOT on `This`.
   - **Dreaded Bat-Cloud** (`hob.dreaded_bat_cloud`, `67d52db5-597e-46d5-af39-c3a2de107d30`) — `Flying`, `Deathtouch` + `StaticAbility::CostsLess { amount: 3, condition: Some(Condition::at_least(TurnHistory(EachPlayer, CreaturesDied), 1)) }` (exile replacements never increment `creatures_died`).
@@ -940,18 +940,30 @@ Findings:
 
 ## Review targets
 
-All met by pass 8 (`95c5feb196`), checked in code at realign: `TargetClause` doc comment (`managym/state/src/ability.rs:1348`) names every legal player target in APNAP order; `ability_description.rs` reads "each target player" only for multi-player clauses (lib test `player_clauses_with_several_targets_read_each_target_player`); `hob::paying_life_for_desolation_prowler_mills_to_the_master_of_laketown` exists. Concept review 1 raised no other `Fix here` finding. Next step is `ship-review`, which decides finding 1 (below) and the Uncover X = 0 reading.
+All met by pass 8 (`95c5feb196`), checked in code at realign: `TargetClause` doc comment (`managym/state/src/ability.rs:1348`) names every legal player target in APNAP order; `ability_description.rs` reads "each target player" only for multi-player clauses (lib test `player_clauses_with_several_targets_read_each_target_player`); `hob::paying_life_for_desolation_prowler_mills_to_the_master_of_laketown` exists. Ship review decides finding 1 below.
 
 ## Deferred findings
 
 - **File Task — fold one-color mana restrictions (review finding 1).** `Effect::AddOneColorManaValue` has both `creature_purposes` (chosen creature type) and `restriction` (fixed, added in Slice 3a for Woodland Weavemaster); `materialize_one_color_mana` keeps the chosen-type one when both are set. No card sets both. Work: add chosen-subtype `SpendPredicate`s bound to the source's `EntryChoice::CreatureType` at materialization, delete `CreatureManaPurpose`, migrate the chosen-type cards, record the token rename, pinned-pilot check, fresh Academy fixture. Reason: moves learning tokens of existing chosen-type cards, needing pinned-pilot drift approval this Task lacks. Passed over: a mutually exclusive enum on the effect (same token change, keeps a second restriction vocabulary). `ship-review` decides.
 - **Drop (note) — review notes N1–N5:** `cycling`/`equip` flags could be an enum; Kíli's `{0}` chosen at payment not announcement (no card observes it); loyalty activations emit two events; `PermanentsDied` vs `DeathBatch` naming; `PutsCountersOn { kind: None }` fires once per kind. None changes play in the catalog.
-- **Drop (note) — Uncover the Moon-Letters with X = 0** draws nothing and discards nothing ("if you do" keys on cards drawn). Kept; `ship-review` may confirm.
 - **Drop (note) — untested edges:** Gleaming Splendor with one hexproof target, a flickered Gollum's fresh parity, a countered Queen of Dale recruit under Necrodominance, Uncover's mana-spent reading under cost reduction, the four undirected `hob_tapped_dual` sacrifice targets.
 - **Not verified here:** Dáin tax and storied badges on a rendered Academy board; the `test_observation_batch_archive.py` "pre-storied" parameter (needs main's schema hash from a main-built extension); HOB `bench_states` recipes for the six stress shapes (`card-perf`).
 - **Plan location.** This Task's plan is `scratch/plan.md`; `.lf/scratch/plan.md` is MTG-706's (HOB 2) plan inherited through the HOB 2 merge from `main`. Leave it; delete both scratch trees in the pre-land commit as usual.
 
 ## Handoff check log
+
+### Publication review
+
+Dáin's declaration offers preserve mana for the full tax across mixed
+defenders and verify that a required later attacker can still join. The
+three directed cases cover an untaxed planeswalker, Militia Rallier's
+partner and a mandatory attack. The zero-mana Uncover the Moon-Letters
+test uses a spell cast through Omniscience to check both answers.
+
+The corrected catalog changes the state hashes in all 14 semantic traces.
+The 2,810 Commands, offers, events and outcomes matched when compared
+field by field. The Academy fixtures replayed their recorded offers and
+the updated authority retained 174 Commands across 1,050 viewer comparisons.
 
 ### Compress handoff
 
