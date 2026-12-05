@@ -383,8 +383,8 @@ Settled design lives in the plan's "Design" section. Open for ship-review:
   timing to a G4 raw baseline under workers=1 and one native search thread.
   Passed over: reusing the L4 raw screen with G4 candidates (saves one raw
   screen, changes the ruler). Budget priority if USD 20 runs short: 0.50 s
-  tree-vs-flat duel and both vs raw per width, then raw-vs-trophy anchors,
-  then the 2.0 s rungs repriced from G4.
+  tree-vs-flat duel and both standard anchors per width, then reprice the
+  other rungs from G4.
 - **Report drops threshold predictions (realign after review 3).**
   `search_program.md` stated "≥5 pp" and "≥55%" predictions with
   rule-out/unresolved verdicts; the Done-when and wave direction say no
@@ -412,13 +412,20 @@ Settled design lives in the plan's "Design" section. Open for ship-review:
   tests only. The fresh native rebuild, worker discovery and full diff
   verifier remain with CI.
 
+- **Default both anchor seatings (reversible).** Omitted `opponent` means raw
+  and native-v4 in every panel. Explicit opponents are for direct duels or
+  a deliberate one-opponent diagnostic. Compare scores on the intersection
+  of complete deals and leave unmatched results in individual rows. Read
+  historical raw-only runs without a stage file to show only held evidence.
+
 - **Use one shared deal within each G4 probe (reversible).** w64 uses
   position 192 (seed 41092) and flat-32. w384l8 uses position 204
   (seed 41104) for all three comparisons, including the flat-20 retry of
   the L4 failure case on a new placement. Start tree at 128 for both widths.
   These are timing probes, not calibrations. Each width declares one worker,
-  one native search thread, and three 0.5 h / USD 0.40 comparison windows.
-  The windows sum to 1.5 h / USD 1.20 per width before the live Etude quote.
+  one native search thread, and six 0.5 h / USD 0.40 comparison windows
+  with both anchors. They sum to 3 h / USD 2.40 per width before the live
+  Etude quote.
 
   When `mini-heart` is reachable, start with `etude limits` and
   `etude status --experiment search_ladder` using the 0.5.3 launcher client.

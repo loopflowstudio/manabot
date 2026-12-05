@@ -16,6 +16,7 @@ These are **two deployment curves**, not a width effect: checkpoint, seed, updat
 **Done when:**
 - A non-built-in chooser, registered in a few dozen lines, runs through Etude discovery in a fresh worker, plays four replay-verified crossed legs, calibrates against a target latency and appears in the standard leaderboard tables with paired whole-deal 95% CIs, without a custom Etude runner.
 - `experiments/search_ladder.py` discovers through `etude.controller.declarations.read_experiment`, runs offline `smoke` / `summarize`, and stays off the published API (`uv run python scripts/public_api.py check` zero diff).
+- The default ladder seats each candidate against raw and native-v4 and reports both 95% intervals on the same complete deals.
 - `experiments/reports/search_program.md` holds (a) questions, method, confounds and the **USD 20** cap committed before any scored run (no pre-registered verdicts or thresholds; decide after the data against the incumbent); (b) leaderboard and roadmap linking MTG-720/739/740/641; (c) both deployment curves and a matched-time `flat_mirror` vs `mirror_tree` duel with Etude run IDs, hardware/layout, calibration audits and launcher spend under USD 20; (d) conclusions, including inconclusive ones.
 - `experiments/ledger.tsv` records the finding; data under `experiments/data/search_ladder/` is published via `manabot.data publish` (`tests/infra/test_experiment_data_untracked.py` passes).
 
@@ -50,7 +51,7 @@ recorded in `e76cfa1d25`.
 - **Deal panels.** The standing TLA control schedules `held_out_deal` indices `0..159` (endpoints, `manabot/eval/tla_control.py:61`) and `160..191` (anchors); `tla_trophies_colab`, `tla_learning_utilization`, `fdn_vs_fdn_tla` also use `32..159`. New panels: **screen `192..207`** (16 deals), **confirm `208..271`** (64 deals), reserve `272..435`. Every deal uses open decklists explicitly (`held_out_pairing` builds `decklists="closed"`, `manabot/eval/tla_trophy_deals.py:104`) and all four crossed legs. The report records prior exposure: confirm is fresh for this study; a later challenger designed with leaderboard outcomes gets a fresh panel from the reserve for promotion, and may reuse the published panel only for comparison with past results.
 - **Records.** Decision rows, four terminal play receipts and Command records live under one match. The report starts from the held schedule and attaches its own deliveries in the recorded environment, shows missing reasons, and retries the same deal under the same keys; deliberate remeasurements get distinct keys (`pass_id` in the tournament/seating key, never in deal seeds). Only complete four-leg blocks enter estimates; arms pair by common deal key.
 - **Statistics.** Bootstrap (2,000 resamples, seed 738, shared indices across arms) the per-deal candidate score in a direct duel, or the per-deal difference vs a common opponent. 256 games ≈ ±6.1 pp half-width in the independent balanced case; within-deal covariance moves it either way. Inconclusive is a valid verdict; a 48-deal panel is labeled preliminary.
-- **Strength anchor.** `raw` vs the versioned `trophy_heuristic` on the same confirm deals for both checkpoints (cheap: no search). Without it, claims are limited to relative search strength.
+- **Strength anchors.** Raw and native-v4 are the default opponents for each candidate, including raw itself, on the same screen and confirmation panels. The two scores share the intersection of replay-complete deals. Only raw-opponent results set the budget.
 - **Placement and cost.** One placement class and one native search thread count per series, fixed from raw baseline through confirmation and recorded in the scheduled environment (review 3). New runs: shared Colab G4 (`colab-g4-s8`) or mini-r2, workers=1, threads=1, max_hours ≤ 16; never bespoke templates, never local benchmarks. One resident evaluator per worker, shared by both seats. Price from a replay-verified G4 probe (verified legs per elapsed job hour, peak memory, absolute latency), then size each reservation from remaining spend under the cumulative USD 20. Reference: at 372 hero decisions/deal, one 16-deal pass at 2.0 s is 3.31 worker-hours before opponent play and replay. If a 2.0 s rung does not fit, run 48 deals (preliminary) or drop it and say so.
 
 Module split (reversible): reusable contracts, runner, calibration, statistics and schedule builders in `manabot/eval/search_benchmark.py` (no `__all__`, no `manabot.backends.*`/torch/mlx imports); `experiments/search_ladder.py` holds checkpoint pins, panels, the name table and Markdown. Per-match `play(match)` with in-decision batching, not `manabot/eval/vector.py` cross-game pooling.
@@ -135,10 +136,9 @@ and API/boundary checks. Keep them passing. The next review passes when:
   directly 28/48 (58.3%) on a preliminary 12-deal w64 panel while common-raw
   favored flat by 4.2 pp (tree−flat 95% CI −12.5 to +4.2 pp). Full mirror tree
   is the challenger; flat stays the reference in every comparison. If USD 20
-  cannot cover every rung, priority is: 0.50 s tree-vs-flat duel plus both
-  against raw on the same fresh deals at each width, then raw-vs-trophy
-  anchors, then 2.0 s rungs repriced from the G4 screen (a missing rung is
-  labeled with its quote). A search-arm-vs-trophy claim needs those seatings.
+  cannot cover every rung, prioritize the 0.50 s tree-vs-flat duel and both
+  standard anchors on the same fresh deals at each width, then the other
+  rungs repriced from the G4 screen. Label a missing rung with its quote.
 - **Deal 41104 (w384l8 flat-20, L4).** The failure alone does not support
   raising the timeout or blaming compilation. Probe position 204 at w384 flat-20
   on G4 before quoting a full panel; success validates G4 only.
@@ -163,21 +163,22 @@ and API/boundary checks. Keep them passing. The next review passes when:
    evidence and shared flat computation (`e15714ab5d`); physically scoped
    Etude retries that preserve an original failure even when the member name
    repeats (`1307fd441a`).
-10. **Next: G4 probes and screens (remote).** Both `*-g4-probe.json` stages
-    under `.lf/scratch/search-ladder/` pass in-process Etude discovery (0.28 s,
-    no matches played; pass base `c0b823f607`). The launcher on `mini-heart`
-    timed out over SSH on spend, status and the w64 quote. Nothing was
-    submitted and no current spend, allocation or G4 replay was verified.
-    Once Etude is reachable, refresh the USD 20 commitment and follow the
-    quote and queue commands in `questions.md`. Freeze the synced scorer for
-    both widths. Require all four legs per comparison, including w384l8
-    flat-20 on seed 41104, then use verified legs per job hour and peak
-    memory to price an exact 16-deal G4 raw + flat + tree screen per width.
-11. **Calibrate and confirm.** Iterate screen proposals; freeze budgets. Recheck
+10. G4 probe declarations (`b621492f4c`) and default raw/native-v4 anchors with shared-deal CLI reports (`51878d6ec7`).
+11. **Next: G4 probes and screens (remote).** Both `*-g4-probe.json` stages
+    under `.lf/scratch/search-ladder/` discover six matches each on their
+    respective probe deals. `etude status --experiment search_ladder` still
+    times out over SSH to `mini-heart`. Neither probe has been submitted,
+    and no current commitment, allocation or G4 replay was verified.
+    Once reachable, refresh the USD 20 commitment and follow the quote and
+    queue commands in `questions.md`. Freeze one synced scorer for both widths.
+    Require four legs per matchup, including w384l8 flat-20 on seed 41104,
+    then price exact 16-deal G4 screens using verified legs per job hour and
+    peak memory.
+12. **Calibrate and confirm.** Iterate screen proposals; freeze budgets. Recheck
     MTG-739 exposure on 240–271 and choose the confirm panel (or reserve indices)
     before reading any confirmation score. Run the priority list above within
     the remaining USD 20.
-12. **Report, publish, ledger.** `summarize` into
+13. **Report, publish, ledger.** `summarize` into
     `experiments/reports/search_program.md` with conclusions (inconclusive is
     valid), publish `experiments/data/search_ladder/`, append
     `experiments/ledger.tsv`, run the demo checks.
@@ -216,6 +217,13 @@ and API/boundary checks. Keep them passing. The next review passes when:
   times 0.2348, 0.2421 and 0.3488 s. Read the terminal worker receipt and held
   blocks from the bucket after the launcher SSH timeout. This is L4 evidence,
   not G4 calibration. Refresh the launcher commitment before any new rental.
+- Dual anchors (base `9c03486c9d`): 8 focused tests (15.8 s), then 3 final CLI
+  and package-boundary tests (13.2 s), Ruff and public API (6.2 s) passed. The
+  replay fixture completed both anchor seatings. The stored CLI fixture used
+  15/16 shared deals and ignored missing heuristic evidence during calibration.
+  Both G4 stage files passed offline discovery (2.3 s, no matches played).
+  The full pass verifier selects a native rebuild and worker discovery, deferred
+  to CI under the low-load constraint.
 
 ## Exclusions
 
