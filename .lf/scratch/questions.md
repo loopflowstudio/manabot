@@ -10,9 +10,9 @@ Historical MTG-605 notes remain in commit `6dacc9ef70` and `.lf/scratch/coverage
    - Instead: `.github/workflows/ci.yml` keeps a deterministic <15 s PR check (`--sets jou` plus a `--cards` canary pinning `m13.krenko_mob_boss` and fixed regressions), while `.github/workflows/ability-coverage-nightly.yml` (mirroring `macos-nightly.yml`) runs the full debug `coverage --sets all` sweep every night on `main` and on `workflow_dispatch`.
    - Reversible: both workflow files are standalone edits.
 
-2. **Standard-set reporting includes both first-printing partition and full reprint membership.**
+2. **A set is its printings, reprints included.**
    - `coverage --sets <set>` partitions cards by first-printing key prefix (`key.split_once('.')`), where `fdn` has 145 first-printing cards. Via `reprints.tsv` / `world::set_cards`, `fdn` contains 443 additional reprints (including `m13.krenko_mob_boss` and `rix.fanatical_firebrand`).
-   - Keep `coverage --sets` semantics unchanged so `coverage` report rows stay scope-invariant, and report both views in `.lf/scratch/ability-sweep-report.md` while triaging `never_reached` across full Standard membership (first-printings + reprints) for `vow`, `fra`, `hob`, `tla`, and `fdn`.
+   - Reversed in concept review: `coverage --sets <set>` selects by `ContentPack::cards_printed_in` (reprints included), the meaning `world::set_cards` and formats already use. Rows stay scope-invariant because each game is seeded from its card key. A scoped run is then the set's report; no second view is assembled by hand. Reversible: about ten lines in `inventory`.
 
 3. **Krenko timeout fix also covers `MTG-765`.**
    - `MTG-765` is currently unstarted in `engine` and describes the exact Krenko debug CPU timeout that `28153b` requires fixing. Fix the underlying `TrackedState` revision invalidation, `ReferenceCensus` linear watch scan, and `drain_pending_events` debug validation directly here rather than deferring it.

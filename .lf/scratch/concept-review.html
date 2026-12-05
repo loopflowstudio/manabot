@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-758 concept review: the built census, at c8bd886379</title>
+<title>MTG-770 concept review (plan): &quot;set&quot; means two things, and two of the Krenko fixes add a second copy of a rule the engine already has</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,143 +848,109 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-758 concept review: the built census, at <code>c8bd886379</code></h1>
+<h1>MTG-770 concept review (plan): "set" means two things, and two of the Krenko fixes add a second copy of a rule the engine already has</h1>
 
-<p><strong>Area taken.</strong> The external-engine scenario ledger
-(<code>managym/tests/fixtures/external_scenarios.jsonl</code>, 92 rows grown to 529), its offline guard,
-<code>scripts/external_census.py</code>, the ported witnesses in 37 card test files and five
-<code>tests/rules</code> modules, and the README section that teaches all of it. The use: one maintainer or a
-headless run on one checkout, offline at test time, who ports a scenario, later fixes a filed divergence, or
-lands a card batch and asks which upstream tests that batch brought into scope.</p>
+<p><strong>Area taken.</strong> The ability coverage sweep in <code>managym</code> and the three engine paths the
+plan blames for the Krenko, Mob Boss timeout: <code>semantic_conformance coverage</code>
+(<code>conformance/coverage.rs</code>), the declaration queues in <code>CombatState</code>, the
+interchangeability census (<code>flow/interchangeable.rs</code>), debug cache validation
+(<code>flow/statics.rs</code>, <code>flow/triggers.rs</code>) and the CI step. The use it serves: one engine
+developer or the card-coverage operator on a shared laptop, plus one CI job, asking "which printed abilities
+of the cards in this set has the engine ever resolved, and did anything panic or stall on the way."</p>
 
-<p><strong>Verdict.</strong> Domain and code concepts line up. The branch touches no engine, state, card
-definition, observation, Command or decision shape (47 files, all tests, ledger, one script and two READMEs),
-so there is no rules mechanism to compare against Phase, Forge and XMage. The plan has no
-<code>## Review targets</code>; none is added. Three small findings wait for ship-review.</p>
+<p><strong>Verdict.</strong> No code exists yet; this reviews the plan at <code>b55178c227</code>. The shape is
+right: fix Krenko, measure, triage, widen the start, wire CI. Three things changed in
+<code>.lf/scratch/plan.md</code>. The sweep now selects a set by its printings, which is what the Task asks
+about and what the rest of the engine means by "set". The token-entry fix reuses <code>BoardScan</code>
+instead of a hand-held cache. The decline fix names a cost target and one lookup, and picks up a third
+quadratic site the plan missed. Nothing irreversible; nothing needs a person.</p>
 
-<h2>What this pass checked, and what it saw</h2>
+<h2>Do the concepts line up?</h2>
 
 <table>
-<thead><tr><th>Check</th><th>Result</th></tr></thead>
+<thead><tr><th>What a person knows</th><th>What the code has</th><th>Match</th><th>What is wrong</th></tr></thead>
 <tbody>
-<tr><td><code>uv run --no-project python scripts/external_census.py</code></td>
-<td>Exit 0. 92 files, 391 tests (XMage 301, Forge 90), 0 missing rows; 281 tested, 59 needs, 51 out of
-scope.</td></tr>
-<tr><td>Every XMage and Forge row (508) names a file and an <code>@Test</code> method that exist at the
-pins</td>
-<td>0 bad rows, checked with the script's own parser. This includes the 114 curated topic rows in 59 files
-that the census does not enumerate.</td></tr>
-<tr><td>No <code>needs</code> slug names a card the catalog already has</td>
-<td>0 hits across 63 distinct slugs.</td></tr>
-<tr><td>Out-of-scope reasons</td>
-<td>Exactly two values: <code>multiplayer</code> (16) and <code>upstream engine internals</code> (37).</td></tr>
-<tr><td>A witness shared by five upstream methods is a faithful port, not a loose reuse</td>
-<td><code>hob::bolg_counts_damage_actually_dealt_over_lethal</code> is a five-case table matching XMage's
-<code>BolgOfTheNorthTest</code> case for case (excess 3, boosted 6, indestructible 4, prevented 0, exact
-lethal 0), with the sixth method in its own test.</td></tr>
-<tr><td>Forge rules scenarios about unauthored cards (Humility, Blood Moon)</td>
-<td>Use the rules suite's existing <code>witness</code>/<code>layer_fixture</code> pattern and assert the
-layer result before, during and after. That is a rules witness, not a weakened card test.</td></tr>
+<tr><td>The cards in a set (FDN is 588 catalog cards: 145 new, 443 reprints).</td>
+<td><code>ContentPack::cards_printed_in(set)</code>, used by <code>world::set_cards</code>, formats and the Python API. <code>coverage --sets</code> splits the catalog key at the dot instead.</td>
+<td>no</td><td><code>coverage --sets fdn</code> plays 145 cards. Krenko (<code>m13.</code>) and Fanatical Firebrand (<code>rix.</code>) are FDN cards the FDN sweep never sees. Finding 1.</td></tr>
+<tr><td>The resolved-of-rated rate for a set.</td>
+<td>One catalog-wide <code>totals</code> block and the CLI summary line for whatever scope ran.</td>
+<td>partly</td><td>The plan promised a per-set table and named nothing that computes it. With finding 1 fixed, a scoped run is the set's number.</td></tr>
+<tr><td>A write that no cached derivation reads keeps every cache.</td>
+<td><code>TrackedState</code> typed accessors; <code>DerefMut</code> advances all nine counters.</td>
+<td>yes</td><td>The declaration queues and declined lists are such fields and still go through <code>DerefMut</code>. Plan Pass 1.1 moves them. Debug recomputation proves it.</td></tr>
+<tr><td>During an immutable scan, a validated cache is not validated again.</td>
+<td><code>BoardScan</code> covers the layer board. <code>trigger_index()</code> rebuilds and compares on every hit, scan or not.</td>
+<td>partly</td><td>The plan added a third cache, a tuple held in <code>drain_pending_events</code>, to dodge that. Finding 2.</td></tr>
+<tr><td>"An identical creature already declined, so this one declines too."</td>
+<td><code>declined_interchangeable_permanent(candidate, declined)</code>: a full reference census per forced decline, with every declined creature in <code>watch</code>.</td>
+<td>yes, slowly</td><td>The question is right; each answer costs declined × board. Finding 3.</td></tr>
+<tr><td>An ability whose resolution ends the game resolved.</td>
+<td><code>run_payment_frame</code> leaves its loop on game over before the frame completes; the sink never hears.</td>
+<td>no</td><td>Plan Pass 2.1 fixes it on the coverage sink. Agreed as planned.</td></tr>
+<tr><td>Where a card's game starts.</td>
+<td><code>start_for</code>: one <code>Start</code> for every card.</td>
+<td>yes</td><td>The plan listed fixtures before measuring, two of which are already there. Finding 4.</td></tr>
 </tbody>
 </table>
 
-<h2>Domain concepts against the code</h2>
-
-<table>
-<thead><tr><th>Domain concept</th><th>Where it lives</th><th>Fit</th></tr></thead>
-<tbody>
-<tr><td>An upstream test</td><td>One JSONL row, unique on engine, file and method</td><td>Matches.</td></tr>
-<tr><td>The managym test that proves it</td>
-<td><code>cards::&lt;set&gt;::&lt;fn&gt;</code> or <code>rules::&lt;module&gt;::&lt;fn&gt;</code>, resolved by
-<code>ledger_guard.rs</code></td><td>Matches. Several rows may share a table-driven test.</td></tr>
-<tr><td>A known divergence</td>
-<td>Faithful failing test with <code>#[ignore = "MTG-&lt;n&gt;: …"]</code>; five of them, one Task per root
-cause (MTG-763, 764, 766, 767, 768)</td><td>Matches.</td></tr>
-<tr><td>Not a two-player rules scenario</td>
-<td><code>out-of-scope</code> with the CR ledger's reason vocabulary; the panic arm is gone</td>
-<td>Matches. This was the plan review's first mismatch.</td></tr>
-<tr><td>"Every" test of a catalog card</td>
-<td><code>scripts/external_census.py</code>, which exits nonzero on any unrecorded method</td>
-<td>Matches for the direction it checks. See the finding below for the other direction.</td></tr>
-<tr><td>Blocked until someone authors a mechanic or card</td>
-<td><code>needs</code> slugs</td>
-<td>Matches today. Nothing notices when the blocker lands.</td></tr>
-</tbody>
-</table>
-
-<h2>Biggest remaining mismatch: the census looks one way</h2>
-
-<p>The census answers "which upstream tests have no row". A ledger kept across card batches also goes stale
-the other way, and the script already holds everything needed to say so: the catalog's card names, the pinned
-sources and the rows.</p>
-
-<div class="lf-codeblock" data-path="scripts/external_census.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">scripts/external_census.py:232-247</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="232"><td class="lf-ln lf-ln-single">232</td><td>            raise ValueError(f&quot;Duplicate ledger row: {&#39; &#39;.join(key)}&quot;)</td></tr>
-<tr class="lf-code-row" data-line="233"><td class="lf-ln lf-ln-single">233</td><td>        rows[key] = row[&quot;status&quot;]</td></tr>
-<tr class="lf-code-row" data-line="234"><td class="lf-ln lf-ln-single">234</td><td></td></tr>
-<tr class="lf-code-row" data-line="235"><td class="lf-ln lf-ln-single">235</td><td>    files = {(engine, path) for engine, path, _ in tests}</td></tr>
-<tr class="lf-code-row" data-line="236"><td class="lf-ln lf-ln-single">236</td><td>    counts = Counter(engine for engine, _, _ in tests)</td></tr>
-<tr class="lf-code-row" data-line="237"><td class="lf-ln lf-ln-single">237</td><td>    missing = tests - rows.keys()</td></tr>
-<tr class="lf-code-row" data-line="238"><td class="lf-ln lf-ln-single">238</td><td>    statuses = Counter(rows[key] for key in tests &amp; rows.keys())</td></tr>
-<tr class="lf-code-row" data-line="239"><td class="lf-ln lf-ln-single">239</td><td>    dedicated = set(subjects.values())</td></tr>
-<tr class="lf-code-row" data-line="240"><td class="lf-ln lf-ln-single">240</td><td>    playable_or_missing = {</td></tr>
-<tr class="lf-code-row" data-line="241"><td class="lf-ln lf-ln-single">241</td><td>        subjects[key[1]]</td></tr>
-<tr class="lf-code-row" data-line="242"><td class="lf-ln lf-ln-single">242</td><td>        for key in tests</td></tr>
-<tr class="lf-code-row" data-line="243"><td class="lf-ln lf-ln-single">243</td><td>        if key[1] in subjects and rows.get(key) != &quot;out-of-scope&quot;</td></tr>
-<tr class="lf-code-row" data-line="244"><td class="lf-ln lf-ln-single">244</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="245"><td class="lf-ln lf-ln-single">245</td><td>    print(f&quot;catalog: {len(owners)} non-basic cards&quot;)</td></tr>
-<tr class="lf-code-row" data-line="246"><td class="lf-ln lf-ln-single">246</td><td>    print(</td></tr>
-<tr class="lf-code-row" data-line="247"><td class="lf-ln lf-ln-single">247</td><td>        f&quot;whole-file scope: {len(files)} files, {len(tests)} tests&quot;</td></tr>
-</tbody></table></div></div>
+<h2>Biggest mismatch: which cards are "in FDN"</h2>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><strong>At HEAD</strong></p>
-<ul>
-<li>A batch authors Phantasmal Image. Its row still says
-<code>"needs":["phantasmal-image"]</code>; the census prints <code>missing ledger rows: 0</code> and exits
-0. The scenario stays unported until someone greps for it.</li>
-<li>A row's <code>source_test</code> is mistyped, or the pin moves and a method is renamed. The census
-reports the real method as missing and leaves the dead row in place. For a curated topic row it reports
-nothing.</li>
-</ul>
+<p><code>--sets</code> compares the requested code with the prefix of the catalog key, which is the set of first printing.</p>
+<div class="lf-codeblock" data-path="managym/src/conformance/coverage.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/conformance/coverage.rs:80-88</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="80"><td class="lf-ln lf-ln-single">80</td><td>        let printing = pack.definition(front).unwrap();</td></tr>
+<tr class="lf-code-row" data-line="81"><td class="lf-ln lf-ln-single">81</td><td>        let key = printing.key;</td></tr>
+<tr class="lf-code-row" data-line="82"><td class="lf-ln lf-ln-single">82</td><td>        let selection = match scope {</td></tr>
+<tr class="lf-code-row" data-line="83"><td class="lf-ln lf-ln-single">83</td><td>            CoverageScope::Cards(_) =&gt; key,</td></tr>
+<tr class="lf-code-row" data-line="84"><td class="lf-ln lf-ln-single">84</td><td>            CoverageScope::Sets(_) =&gt; key.split_once(&#39;.&#39;).map_or(key, |(set, _)| set),</td></tr>
+<tr class="lf-code-row" data-line="85"><td class="lf-ln lf-ln-single">85</td><td>        };</td></tr>
+<tr class="lf-code-row" data-line="86"><td class="lf-ln lf-ln-single">86</td><td>        if !key.is_empty() {</td></tr>
+<tr class="lf-code-row" data-line="87"><td class="lf-ln lf-ln-single">87</td><td>            available.insert(selection);</td></tr>
+<tr class="lf-code-row" data-line="88"><td class="lf-ln lf-ln-single">88</td><td>        }</td></tr>
+</tbody></table></div></div>
+<p>The plan kept this and promised a second "full membership" view in a scratch report, with no tool named to build it.</p>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><strong>Recommended</strong></p>
-<ul>
-<li>Print each <code>needs</code> row whose slug is now a catalog card name, under the same nonzero exit.
-One set lookup through the existing <code>name_key</code>.</li>
-<li>Print each XMage or Forge row whose file or method is absent at the pin. One call to the existing
-<code>java_tests</code> per file.</li>
-<li>Both lists are empty today, so nothing else changes.</li>
-</ul>
+<p>Proposed: <code>--sets fdn</code> selects the keys <code>cards_printed_in("fdn")</code> returns. The index already holds every first printing plus <code>reprints.tsv</code>, and an unknown code is a <code>None</code>.</p>
+<div class="lf-codeblock" data-path="managym/src/cards/content_pack.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/cards/content_pack.rs:176-179</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="176"><td class="lf-ln lf-ln-single">176</td><td>    /// The keys of cards printed in `set`, including reprints.</td></tr>
+<tr class="lf-code-row" data-line="177"><td class="lf-ln lf-ln-single">177</td><td>    pub fn cards_printed_in(&amp;self, set: &amp;str) -&gt; Option&lt;&amp;&#39;static BTreeSet&lt;&amp;&#39;static str&gt;&gt; {</td></tr>
+<tr class="lf-code-row" data-line="178"><td class="lf-ln lf-ln-single">178</td><td>        (self.sets.cards_printed_in)(set)</td></tr>
+<tr class="lf-code-row" data-line="179"><td class="lf-ln lf-ln-single">179</td><td>    }</td></tr>
+</tbody></table></div></div>
+<p>Then <code>coverage --sets vow,fra,hob,tla,fdn</code> is the Standard sweep, and each set's rate is its own run's summary line.</p>
 
   </div>
 </div>
 
 
-<p>Roughly twenty lines of Python and two test cases. It does not block the outcome (the ledger is correct at
-HEAD), so it is a deferred finding with a "fix here" recommendation.</p>
+<p>What this costs. Reprint counts in the catalog today: fdn 443, vow 272, tla 94, fra 43, hob 8, jou 5. The PR
+step <code>--sets jou</code> grows from 4 games to 9, well inside its 15 seconds. A card's row still reads the
+same in every scope, because its game is seeded from its key. <code>--sets all</code> is unchanged. The README
+paragraph on scope selection gains "including reprints". This reverses decision 2 in
+<code>questions.md</code>; the reason recorded there (rows stay scope-invariant) still holds under the new
+selection, so nothing recorded is contradicted.</p>
 
 <h2>Findings</h2>
 
-<div class="lf-decision" data-decision-id="b1">
+<div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Census also reports rows that have gone stale</span>
+    <span class="lf-decision-title">1. Select a set by its printings</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work, deferred to ship-review.</em> About twenty lines in <code>scripts/external_census.py</code>
-plus tests in <code>tests/infra/test_external_census.py</code>. Closes the loop the README promises ("after
-adding a card batch, run the census"): today that run finds new upstream files but not rows the batch
-unblocked.</p>
+<p><em>This work.</em> About ten lines in <code>inventory</code>, one README sentence, one test that
+<code>--sets fdn</code> includes <code>m13.krenko_mob_boss</code>. Without it the Standard triage the Task asks
+for has to be assembled by hand from the all-catalog report and a TSV. Applied to the plan as Pass 1 step 4.</p>
 </div>
-  <div data-choice="b1" data-label="Census also reports rows that have gone stale">
+  <div data-choice="f1" data-label="1. Select a set by its printings">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -992,25 +958,50 @@ unblocked.</p>
 </div>
 
 
-<div class="lf-decision" data-decision-id="b2">
+<div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Report and README show the numbers the script prints</span>
+    <span class="lf-decision-title">2. One scan rule for cached derivations, not a third cache</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work, deferred to ship-review.</em> Three small gaps between prose and output.</p>
-<ul>
-<li>The headline "135 / 1,838 (7.3%)" is the kickoff's hand count including topic methods. The script
-prints 71 dedicated-file cards (3.9%) and cannot derive 135. The PR should lead with the checked number and
-label the other as an estimate.</li>
-<li>The script prints "dedicated XMage subjects with only out-of-scope rows: 4". The final report omits it,
-though the plan asked for that line.</li>
-<li>The report never says how many divergences were fixed here. The answer is zero: no file under
-<code>managym/src</code> or <code>managym/cards/src</code> changed.</li>
-<li>The README's sample output shows three of the script's six lines.</li>
-</ul>
+<p><em>This work.</em> The layer board already skips its debug recomputation inside a <code>BoardScan</code>:</p>
+<div class="lf-codeblock" data-path="managym/src/flow/statics.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/statics.rs:1180-1190</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1180"><td class="lf-ln lf-ln-single">1180</td><td>            if derived.revisions == revisions {</td></tr>
+<tr class="lf-code-row" data-line="1181"><td class="lf-ln lf-ln-single">1181</td><td>                if let Some(board) = derived.board.as_ref() {</td></tr>
+<tr class="lf-code-row" data-line="1182"><td class="lf-ln lf-ln-single">1182</td><td>                    let board = Arc::clone(board);</td></tr>
+<tr class="lf-code-row" data-line="1183"><td class="lf-ln lf-ln-single">1183</td><td>                    #[cfg(debug_assertions)]</td></tr>
+<tr class="lf-code-row" data-line="1184"><td class="lf-ln lf-ln-single">1184</td><td>                    let should_check = derived.scans.0 == 0;</td></tr>
+<tr class="lf-code-row" data-line="1185"><td class="lf-ln lf-ln-single">1185</td><td>                    drop(derived);</td></tr>
+<tr class="lf-code-row" data-line="1186"><td class="lf-ln lf-ln-single">1186</td><td>                    #[cfg(debug_assertions)]</td></tr>
+<tr class="lf-code-row" data-line="1187"><td class="lf-ln lf-ln-single">1187</td><td>                    if should_check {</td></tr>
+<tr class="lf-code-row" data-line="1188"><td class="lf-ln lf-ln-single">1188</td><td>                        assert_eq!(*board, self.compute_board(None), &quot;stale layer context&quot;);</td></tr>
+<tr class="lf-code-row" data-line="1189"><td class="lf-ln lf-ln-single">1189</td><td>                    }</td></tr>
+<tr class="lf-code-row" data-line="1190"><td class="lf-ln lf-ln-single">1190</td><td>                    return board;</td></tr>
+</tbody></table></div></div>
+<p>The trigger index does not:</p>
+<div class="lf-codeblock" data-path="managym/src/flow/triggers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/triggers.rs:2397-2408</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="2397"><td class="lf-ln lf-ln-single">2397</td><td>    fn trigger_index(&amp;self) -&gt; Arc&lt;TriggerIndex&gt; {</td></tr>
+<tr class="lf-code-row" data-line="2398"><td class="lf-ln lf-ln-single">2398</td><td>        let revisions = self.state.revisions();</td></tr>
+<tr class="lf-code-row" data-line="2399"><td class="lf-ln lf-ln-single">2399</td><td>        let cached = self</td></tr>
+<tr class="lf-code-row" data-line="2400"><td class="lf-ln lf-ln-single">2400</td><td>            .derived</td></tr>
+<tr class="lf-code-row" data-line="2401"><td class="lf-ln lf-ln-single">2401</td><td>            .borrow_mut()</td></tr>
+<tr class="lf-code-row" data-line="2402"><td class="lf-ln lf-ln-single">2402</td><td>            .at(revisions)</td></tr>
+<tr class="lf-code-row" data-line="2403"><td class="lf-ln lf-ln-single">2403</td><td>            .trigger_index</td></tr>
+<tr class="lf-code-row" data-line="2404"><td class="lf-ln lf-ln-single">2404</td><td>            .clone();</td></tr>
+<tr class="lf-code-row" data-line="2405"><td class="lf-ln lf-ln-single">2405</td><td>        if let Some(index) = cached {</td></tr>
+<tr class="lf-code-row" data-line="2406"><td class="lf-ln lf-ln-single">2406</td><td>            debug_assert_eq!(*index, self.build_trigger_index(), &quot;stale trigger index&quot;);</td></tr>
+<tr class="lf-code-row" data-line="2407"><td class="lf-ln lf-ln-single">2407</td><td>            return index;</td></tr>
+<tr class="lf-code-row" data-line="2408"><td class="lf-ln lf-ln-single">2408</td><td>        }</td></tr>
+</tbody></table></div></div>
+<p>The plan's fix held <code>(revisions, Arc&lt;TriggerIndex&gt;, bool)</code> across the event loop and refreshed
+it by hand. That is the same key as <code>derived.at(revisions)</code>, kept a second time in one function,
+and the next reader in a loop would need its own copy. Proposed instead: <code>trigger_index()</code> honours
+the scan count the board honours, and <code>drain_pending_events</code> holds a <code>BoardScan</code> over each
+event's read phase. Release builds are untouched either way, so <code>Engine Budget</code> cannot move. The
+sentence in <code>managym/AGENTS.md</code> that says a scan narrows validation "for the raw layer board only"
+changes with it. Applied to the plan as Pass 1 step 3.</p>
 </div>
-  <div data-choice="b2" data-label="Report and README show the numbers the script prints">
+  <div data-choice="f2" data-label="2. One scan rule for cached derivations, not a third cache">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1018,19 +1009,49 @@ though the plan asked for that line.</li>
 </div>
 
 
-<div class="lf-decision" data-decision-id="b3">
+<div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Three needs slugs overlap a neighbour</span>
-    <span class="lf-decision-rec">Recommended: Note</span>
+    <span class="lf-decision-title">3. A forced decline should cost one board walk</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Note.</em> <code>optional-draw-replacement</code> sits beside the CR ledger's
-<code>draw-replacement</code>; <code>player-must-attack</code> beside <code>goad</code>;
-<code>poison-counters</code> beside the CR ledger's <code>toxic</code> and <code>infect</code>. Each pair
-names a different rule, so merging would lose information. Worth one look when the first of them is
-authored.</p>
+<p><em>This work.</em> The plan offered two lookups ("sorted slice or HashMap"), a size threshold
+(<code>watch.len() &gt; 16</code>) and an anchor short-circuit, and left the choice to the implementer. Three
+points.</p>
+<div class="lf-codeblock" data-path="managym/src/flow/interchangeable.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/interchangeable.rs:133-143</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="133"><td class="lf-ln lf-ln-single">133</td><td>    fn mark_object(&amp;mut self, object: ObjectId) {</td></tr>
+<tr class="lf-code-row" data-line="134"><td class="lf-ln lf-ln-single">134</td><td>        for (i, &amp;watched) in self.watch.iter().enumerate() {</td></tr>
+<tr class="lf-code-row" data-line="135"><td class="lf-ln lf-ln-single">135</td><td>            if watched == object {</td></tr>
+<tr class="lf-code-row" data-line="136"><td class="lf-ln lf-ln-single">136</td><td>                if i &lt; 64 {</td></tr>
+<tr class="lf-code-row" data-line="137"><td class="lf-ln lf-ln-single">137</td><td>                    self.named_mask |= 1u64 &lt;&lt; i;</td></tr>
+<tr class="lf-code-row" data-line="138"><td class="lf-ln lf-ln-single">138</td><td>                } else {</td></tr>
+<tr class="lf-code-row" data-line="139"><td class="lf-ln lf-ln-single">139</td><td>                    self.overflow[i - 64] = true;</td></tr>
+<tr class="lf-code-row" data-line="140"><td class="lf-ln lf-ln-single">140</td><td>                }</td></tr>
+<tr class="lf-code-row" data-line="141"><td class="lf-ln lf-ln-single">141</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="142"><td class="lf-ln lf-ln-single">142</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="143"><td class="lf-ln lf-ln-single">143</td><td>    }</td></tr>
+</tbody></table></div></div>
+<ul>
+<li>The plan missed <code>push_unique</code> (line 2082). It scans <code>watch</code> once per pair, so building
+the watch list for one candidate against N declined creatures is already N² before the census starts. Fixing
+<code>mark_object</code> alone leaves the step cubic.</li>
+<li>One representation at every size: the census owns a sorted <code>(ObjectId, slot)</code> index built once in
+<code>run</code>, and the watch list is deduplicated by the same sort. A threshold is two code paths for one
+question; add it only if release <code>bench_steps</code> moves.</li>
+<li>Drop the short-circuit on "first matching anchor". An anchor that something names (a target, an
+attachment) is not interchangeable with its twin, and a later unnamed anchor can be. Stopping early changes
+which offers fold, which changes action spaces and frozen digests.</li>
+</ul>
+<p>The target the implement pass can check: one forced decline costs one walk of the game plus
+N log N, and a directed debug test declines a board of several hundred identical tokens inside the CPU budget.
+The baseline says profiling the decline step "remains open", so the pass starts with a <code>sample</code> of
+that step and fixes the frames it shows. Applied to the plan as Pass 1 step 2.</p>
+<p><em>Note, not a fix.</em> The engine answers the same question once per token: 1,500 Goblins, 1,499 forced
+declines. <code>interchangeable_with_any_permanent(&amp;[declined], &amp;remaining)</code> could answer all of
+them in one census. It would also remove one-action decisions that runs with trivial skipping off still
+record, so it is a decision-shape change and not this Task's.</p>
 </div>
-  <div data-choice="b3" data-label="Three needs slugs overlap a neighbour">
+  <div data-choice="f3" data-label="3. A forced decline should cost one board walk">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1038,28 +1059,79 @@ authored.</p>
 </div>
 
 
-<h2>Open question, carried from the plan review</h2>
-
-<div data-choice="q1" data-label="1. How MTG-758 lands">
-<p>1. The diff outside scratch is 47 files, +6,078 / −132, past the 5k line where a PR is called bad. It is
-all test code and ledger rows, with no production change, and every pass left the ledger valid. Ship-review
-decides.</p>
-<button data-value="a">1a. One PR (recommended: nothing in it can break a caller, and a split would publish a census that fails until the last part lands)</button>
-<button data-value="b">1b. Split by upstream source (XMage, then Forge)</button>
+<div class="lf-decision" data-decision-id="f4">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">4. Fixtures follow the cluster counts</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>This work, plan wording only.</em> The opponent already starts with a Forest, Gray Ogre, Wall of Stone and
+Giant Growth in hand, and both graveyards hold a creature, an instant and a sorcery:</p>
+<div class="lf-codeblock" data-path="managym/src/conformance/coverage.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/conformance/coverage.rs:157-170</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="157"><td class="lf-ln lf-ln-single">157</td><td>        0,</td></tr>
+<tr class="lf-code-row" data-line="158"><td class="lf-ln lf-ln-single">158</td><td>        &quot;card under test&quot;,</td></tr>
+<tr class="lf-code-row" data-line="159"><td class="lf-ln lf-ln-single">159</td><td>        target,</td></tr>
+<tr class="lf-code-row" data-line="160"><td class="lf-ln lf-ln-single">160</td><td>        &amp;lands,</td></tr>
+<tr class="lf-code-row" data-line="161"><td class="lf-ln lf-ln-single">161</td><td>        &amp;[&quot;Hill Giant&quot;, &quot;Divination&quot;, &quot;Unsummon&quot;],</td></tr>
+<tr class="lf-code-row" data-line="162"><td class="lf-ln lf-ln-single">162</td><td>    );</td></tr>
+<tr class="lf-code-row" data-line="163"><td class="lf-ln lf-ln-single">163</td><td>    let opponent = deck(</td></tr>
+<tr class="lf-code-row" data-line="164"><td class="lf-ln lf-ln-single">164</td><td>        1,</td></tr>
+<tr class="lf-code-row" data-line="165"><td class="lf-ln lf-ln-single">165</td><td>        &quot;opponent&quot;,</td></tr>
+<tr class="lf-code-row" data-line="166"><td class="lf-ln lf-ln-single">166</td><td>        &quot;Giant Growth&quot;,</td></tr>
+<tr class="lf-code-row" data-line="167"><td class="lf-ln lf-ln-single">167</td><td>        &amp;[&quot;Forest&quot;, &quot;Gray Ogre&quot;, &quot;Wall of Stone&quot;],</td></tr>
+<tr class="lf-code-row" data-line="168"><td class="lf-ln lf-ln-single">168</td><td>        &amp;[&quot;Savannah Lions&quot;, &quot;Divination&quot;, &quot;Unsummon&quot;],</td></tr>
+<tr class="lf-code-row" data-line="169"><td class="lf-ln lf-ln-single">169</td><td>    );</td></tr>
+<tr class="lf-code-row" data-line="170"><td class="lf-ln lf-ln-single">170</td><td>    Start {</td></tr>
+</tbody></table></div></div>
+<p>Pass 3 listed "a second land and a playable instant" for the opponent as new. The plan now says each added
+fixture names the Pass 2 cluster it unlocks and that cluster's row count, and a fixture with no cluster is not
+added. A friendly creature, artifact and enchantment for player 0 remain the likely first three.</p>
+</div>
+  <div data-choice="f4" data-label="4. Fixtures follow the cluster counts">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
 </div>
 
-<h2>Notes</h2>
 
+<div class="lf-decision" data-decision-id="f5">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">5. Two coverage steps in one CI job share a report path</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>This work, small.</em> The PR job would run <code>--sets jou</code> and then the <code>--cards</code> canary.
+Both default to <code>target/semantic-conformance/ability-coverage.json</code> in the existing step, and the
+upload keeps one file. The plan now gives the canary its own report and failure directory. With finding 1,
+Krenko and Firebrand could instead ride a set scope, but the canary also pins <code>zen.felidar_sovereign</code>,
+so the explicit list stays.</p>
+</div>
+  <div data-choice="f5" data-label="5. Two coverage steps in one CI job share a report path">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<h2>Checked and left as planned</h2>
 <ul>
-<li>Topic card-subject rows remain a judged selection, as the README says. The census proves "every" for 92
-whole files and for nothing else; the report should keep that sentence.</li>
-<li>Two expected outcomes follow the Comprehensive Rules over XMage (Altered Ego under CR 107.3m, Muldrotha's
-choice at casting). Both are recorded in the plan and belong in the PR body.</li>
-<li>Not re-run in this pass: the Rust suites. The final acceptance at <code>8fa5f00669</code> ran them and
-only scratch changed after it.</li>
+<li><strong>Typed accessors for the declaration queues.</strong> This is the existing rule applied to four fields
+nothing derived reads. They stay in the state hash and in serialization, so <code>MATCH_STATE_HASH</code> and
+the frozen traces see the same bytes.</li>
+<li><strong>Nightly full sweep, deterministic PR canary.</strong> Follows <code>macos-nightly.yml</code>. Gating on
+zero failures and not on a rate is right: the rate moves whenever <code>start_for</code> does.</li>
+<li><strong>Game-ending attribution on the coverage sink only.</strong> Keeps <code>card_capture</code> and replay
+digests out of it.</li>
+<li><strong>MTG-765 folded in.</strong> Same defect, unstarted, same files.</li>
 </ul>
+
+<h2>Open questions</h2>
+<p>None that block. One for whoever reads the nightly: a failed scheduled run notifies nobody in particular
+today, the same as the macOS nightly. That is a note about both workflows, not a change here.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-758"},"directory":"/Users/jack/src/manabot.ba5c84-run-every-xmage","base":"9e8e89dcc336ad9f519f174ffff8990ca700b72e","head":"c8bd886379","path":".lf/scratch/concept-review.html","build_id":"6f750daad499c083","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-770"},"directory":"/Users/jack/src/manabot.28153b-run-the-ability","base":"6dacc9ef703f710cb16b8bd4d7e81c3aed2246ec","head":"b55178c227","path":".lf/scratch/concept-review.html","build_id":"3378956cb09ef120","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
