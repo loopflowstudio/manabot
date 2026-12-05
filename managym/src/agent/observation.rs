@@ -567,8 +567,7 @@ pub struct StackObjectData {
     pub granted_keywords: Option<KeywordData>,
     /// Whether a spell's kicker cost was paid (CR 702.33).
     pub kicked: bool,
-    /// A spell cast from a prepared copy (a "prepared spell"); its stack
-    /// copies are not.
+    /// A prepare spell, including copies of a prepare spell.
     pub from_prepared: bool,
     /// A spell cast with flashback, exiled when it leaves the stack
     /// (CR 702.34a); its stack copies are not.

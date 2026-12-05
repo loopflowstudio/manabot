@@ -729,17 +729,19 @@ fn prepared_designation_remakes_the_current_inset_when_phasing_in() {
 }
 
 #[test]
-#[ignore = "MTG-764: spell copies lose prepare-spell identity"]
 fn copying_a_prepare_spell_preserves_its_rules_identity() {
-    use crate::support::play::resolve_top;
+    use crate::support::{
+        inspect::top_spell,
+        play::{cast, resolve_top},
+    };
     use managym::state::{
-        ability::{Ability, Actor, Effect, TriggerCondition},
+        ability::{Ability, Actor, Effect, HistoryTurn, TriggerCondition},
         card::CardType,
         predicate::CardPredicate,
         stack_object::StackObject,
     };
 
-    let mut s = response_priority_setup(&["Goblin Glasswright"]);
+    let mut s = response_priority_setup(&["Goblin Glasswright", "Fork"]);
     let source = s.force_permanent_on_battlefield(0, "Mountain");
     let source = card_of(&s, source);
     inject_ability(
@@ -772,10 +774,36 @@ fn copying_a_prepare_spell_preserves_its_rules_identity() {
                 panic!("two spells");
             };
             assert_eq!(s.game().state[spell.object].name, "Craft with Pride");
-            spell.from_prepared
+            (spell.from_prepared, spell.spent.total())
         })
         .collect();
+    assert_eq!(
+        spells,
+        [(true, 1), (true, 0)],
+        "the copy is also a prepare spell, but was not cast"
+    );
+    assert_eq!(
+        s.game()
+            .state
+            .turn
+            .casts_for(PlayerId(0), HistoryTurn::ThisTurn)
+            .len(),
+        1
+    );
+
+    let first_copy = top_spell(&s).object;
+    let before_fork = s.snapshot();
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
-    assert_eq!(spells, [true, true], "the copy is also a prepare spell");
+
+    s.restore(&before_fork);
+    cast(&mut s, "Fork");
+    assert!(s.choose_target(Target::StackSpell(first_copy)));
+    resolve_top(&mut s);
+    let forked = top_spell(&s);
+    assert_ne!(forked.object, first_copy);
+    assert!(forked.from_prepared);
+    assert_eq!(forked.spent.total(), 0);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 3);
 }

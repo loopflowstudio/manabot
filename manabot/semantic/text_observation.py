@@ -1565,7 +1565,7 @@ class _Renderer:
             if item.kicked:
                 details.append(self.taken_cost(item.source_card_registry_key).taken)
             if item.from_prepared:
-                details.append("cast from a prepared copy")
+                details.append("prepare spell")
             if item.flashback:
                 details.append("cast with flashback (exiled as it leaves the stack)")
             if targets:

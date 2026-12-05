@@ -919,9 +919,8 @@ def test_steel_hellkite_announces_x_and_shows_its_combat_hit_on_the_stack() -> N
         assert row[column("stack", "combat_damage_to_me")] == (viewer == 1)
 
 
-def test_a_prepared_spell_is_told_apart_from_its_copy() -> None:
-    """Codie copies a spell cast from a prepared copy. The text and Academy's
-    stack entries name the prepared original; the copy is not one."""
+def test_prepare_spell_identity_does_not_imply_mana_was_spent_to_cast() -> None:
+    """Text and Academy show two prepare spells, but only the original spent mana."""
     env = priority_root(
         ("Konstrari Improviser",),
         ("Forest",) * 3 + ("Mountain",) * 3 + ("Codie, Ravenous Codex",),
@@ -940,9 +939,11 @@ def test_a_prepared_spell_is_told_apart_from_its_copy() -> None:
     stack = text.split("Stack (native order, top to bottom):\n", 1)[1].split("\n\n")[0]
     tethers = [line for line in stack.splitlines() if "(Soul Tether)" in line]
     assert len(tethers) == 2
-    assert ["cast from a prepared copy" in line for line in tethers] == [False, True]
+    assert all("; prepare spell" in line for line in tethers)
+    assert ["mana to cast" in line for line in tethers] == [False, True]
     entries = decision_surface_view(env, 0)["stack_objects"]
-    assert [entry.get("from_prepared", False) for entry in entries] == [False, True]
+    assert [entry["from_prepared"] for entry in entries] == [True, True]
+    assert [entry.get("mana_spent", 0) for entry in entries] == [0, 3]
 
 
 def test_a_taken_optional_cost_is_named_for_what_the_card_offers() -> None:
@@ -1415,7 +1416,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "x": "X =",
         "granted_keywords": "granted keywords",
         "kicked": "kicked",
-        "from_prepared": "cast from a prepared copy",
+        "from_prepared": "prepare spell",
         "flashback": "cast with flashback",
     },
     managym.PlayerTurnHistory: {
