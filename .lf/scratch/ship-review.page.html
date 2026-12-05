@@ -1,201 +1,483 @@
-<h1>MTG-240 ship review: Apply keyword grants and removals in layer timestamp order</h1>
+<h1>MTG-711 ship review: Make 44 Final Fantasy cards playable (core, mana, and scheduled effects)</h1>
 
-<p><strong>Status (headless ship-review).</strong> Implemented across <code>7798d1545d</code>, <code>3411731691</code>, and <code>958e5a94ca</code> (the last fixing the granted-static copy-timestamp mismatch found in concept review), compressed in <code>9cce2bdb9c</code>, QA-verified across 200 paired games and Academy replay in <code>f246dfe16a</code>, and published in <a href="https://github.com/loopflowstudio/manabot/pull/797">PR #797</a> at <code>8efcee3491</code> against merge base <code>0ceae02f9d</code>. All CI checks — including <code>Engine Budget</code>, <code>Rust Tests</code>, <code>Python Unit Tests</code>, and <code>Protocol v1 Conformance</code> — passed. The three related outside findings are bundled into one follow-up Task <code data-no-check>b8dfab</code> in wave <code>engine</code> (pending Linear sync).</p>
+<p><strong>Status (headless ship-review, pass 2 &rarr; advance to delivery).</strong> All 44 promised cards
+(43 new <code>fin.*</code> printings plus <code>ogw.wastes</code>, and <code>token.hero</code> /
+<code>token.moogle</code>) and all five shared rules mechanisms are built, concept-reviewed twice
+(<code>f800a750e0</code>, <code>b634fec473</code>), performance-tuned across Slices 9 and 12&ndash;16,
+compressed (<code>941ba3f14d</code>), synced onto <code>main</code> at <code>0ceae02f9d</code>
+(<code>57193b0551</code>), and published in
+<a href="https://github.com/loopflowstudio/manabot/pull/787">PR #787</a>.</p>
 
-<h2>What changes for the person</h2>
-
-<p><strong>Layer 6</strong> is the stage of Magic's continuous-effect pipeline (CR 613.1f) where permanents gain or lose abilities and keywords. Within a layer, independent effects apply in <strong>timestamp order</strong> (CR 613.7): newer effects overwrite older ones. When an Equipment or Aura reattaches to a new permanent, it gets a new timestamp (CR 613.7e), moving its printed and granted static abilities forward together while keeping the order in which it acquired them (CR 613.7a).</p>
-
-<p>Commit <code>423dd2fcde</code> (MTG-244) already moved Layer 6 evaluation into <code>managym/src/flow/layers.rs</code>, resolving the original <code>statics.rs</code> keyword-coalescing bug. MTG-240 fixes three residual timestamp-order defects found during verification and pins cross-projection parity:</p>
-
+<p><strong>What changed since ship-review pass 1 (<code>6808b78c77</code>):</strong></p>
 <ul>
-  <li><strong>Attachment renewal tie-breaks by acquisition order, not storage slot.</strong> Previously, when Colossus Hammer re-equipped after Rune of Flight enchanted it, both statics shared the Hammer's renewed timestamp and fell back to <code>NodeKey</code> (which starts with the grantor's slot index). A Rune in a lower permanent slot sorted ahead of the Hammer's printed removal and silently failed to restore flying.</li>
-  <li><strong>Live copy effects and granted statics do not bleed timestamps into each other.</strong> A temporary copy of Colossus Hammer now renews its copied statics when it equips (<code>max(host.timestamp, copy_timestamp)</code>), while a granted static (like Rune of Flight on an Equipment that temporarily becomes a copy of Goldvein Pick) stays anchored to the host permanent's own timestamp rather than jumping to the copy's timestamp.</li>
-  <li><strong>Entry keyword counters keep their entry timestamp across reattachment.</strong> A keyword counter placed at entry uses <code>Permanent.id</code> rather than <code>Permanent.timestamp</code>, so reattaching does not make an older counter supersede a later removal.</li>
-  <li><strong>Every projection agrees across cleanup.</strong> <code>Observation</code>, v11 policy arrays (the published tensor format), Scene (the graph policy view), LLM text, permanent details, and the Academy experience projection all drop flying when Emerald Charm's end-of-turn removal resolves and restore it at cleanup while leaving the Hammer and Rune active.</li>
+  <li><strong>All four pass-1 CI failures are fixed:</strong> Slice 10 (<code>4f39a9b073</code>) removed
+  <em>Wastes</em> from the 5-card Limited basic land station (<code>format::basics()</code>, MTR 7.3) while
+  keeping it <code>unlimited</code> in Constructed (CR 100.2a), excluded step-progression counters
+  (<code>combat_phases</code>, <code>end_steps</code>) from <code>PublicBoard::same_position</code> while still
+  cutting on <code>additional_end_steps</code>, and stabilized <code>test_scene_multiplicity.py</code> in
+  float64 (pass 1 already fixed <code>test_native_observation_contract.py</code>&rsquo;s 21 trailing
+  <code>agent_player</code> columns). The full CI + Release packages run on <code>67d23fcc9e</code>
+  (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47542057757">CI 47542057757</a>,
+  <a href="https://github.com/loopflowstudio/manabot/actions/runs/47542057727">Release 47542057727</a>)
+  was 100% green, including <code>Rust Tests</code>, <code>Integration (training / model / experiment)</code>,
+  and <code>Engine Budget</code>.</li>
+  <li><strong>Mana payment search tuned on large global-grant boards (Slices 12&ndash;16):</strong>
+  Probing <code>blitzball-legendary-combat-and-realm-reborn</code> cut size-16 full-recipe retired instructions
+  by <strong>45%</strong> (3.08e9 &rarr; 1.69e9), postcombat payment witness calls by 55% (36,631 &rarr; 16,557),
+  per-cost source visits by 88% (527,764 &rarr; 61,768), exact-key rehashes by 44% (22,057 &rarr; 12,390), and
+  whole-payment source visits by 96% (540,258 &rarr; 21,796), while preserving every witness digest and all 420
+  ordered transitions in both battlefield layouts. Remaining payment-search scaling as boards double is tracked in
+  <strong>MTG-783</strong> (<code>coverage</code> wave); catalog-growth overhead in untouched games stays tracked
+  in <strong>MTG-776</strong> (<code>engine</code> wave).</li>
+  <li><strong>Synced onto <code>main</code> (<code>0ceae02f9d</code>) and refreshed receipts:</strong>
+  Combined <code>fin-1-core-prepared-phase-in</code> conformance receipts and refreshed Academy opening fixtures
+  preserve all 14 semantic cases / 2,810 commands, all 174 authored-match Commands and winner across 1,050 viewer
+  comparisons, and all Academy offer labels. CI on <code>937a2a9e48</code>
+  (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47559758961">run 47559758961</a>) is currently
+  in progress with zero failures so far; remaining jobs (including <code>Engine Budget</code> and
+  <code>Release packages</code>) are left to CI / <code>land</code>.</li>
 </ul>
 
-<p>Real QA output from seed 20001 after Colossus Hammer re-equipped onto Gray Ogre while carrying Rune of Flight (<code>capture_text_decision</code> and <code>managym academy replay</code>):</p>
+<h2>1. What was built</h2>
 
-<pre><code>P10 (Gray Ogre) … power/toughness 13/13 … effective keywords flying</code></pre>
+<p>With this branch, <code>managym.set_cards(["fin"])</code> exposes <strong>57 playable Final Fantasy
+cards</strong> (50 <code>fin.*</code> definitions&mdash;7 prior plus 43 new&mdash;and 7 indexed reprints,
+including the newly authored colorless basic land <em>Wastes</em> in
+<a href="managym/cards/src/ogw.rs">ogw.rs</a>), plus two new tokens (<code>token.hero</code> 1/1 colorless
+Hero and <code>token.moogle</code> 1/2 white lifelink Moogle in
+<a href="managym/cards/src/tokens.rs">tokens.rs</a>). Thirty-seven cards compose existing native rules types
+directly; seven cards land five reusable rules mechanisms:</p>
 
-<img src="qa-academy-ogre.png" alt="Academy replay showing Gray Ogre at 13/13 with Flying badge and Rune-less Hammer Wind Drake at 12/12 without Flying" style="max-width:100%">
+<ul>
+  <li><strong>Variable multi-color combination mana (<em>Vivi Ornitier</em>):</strong>
+  <code>Effect::AddManaCombination</code> produces X mana in any combination of <code>{U}</code> and/or
+  <code>{R}</code>, where X is Vivi&rsquo;s current power (clamped at 0). At priority and during spell payment,
+  feasible color multisets are offered through existing <code>ManaChoice</code> offers (<code>{U}{R}</code> and
+  <code>{R}{U}</code> fold into one choice), once per turn during your own turn.</li>
+  <li><strong>First-of-turn occurrence counts &amp; additional end steps (<em>Y&rsquo;shtola Rhul</em>,
+  <em>Genji Glove</em>, <em>Ultima</em>):</strong> Turn history counts how many combat phases and end steps
+  actually <em>began</em> this turn (CR 500.11: skipped steps never count), powering
+  <strong>intervening &ldquo;if&rdquo;</strong> clauses (CR 603.4, checked both on trigger and on resolution)
+  for first combat and first end step. <em>Y&rsquo;shtola</em> schedules an extra end step via
+  <code>Effect::AdditionalEndStep</code> (firing delayed end-step triggers such as <em>The Fire Crystal</em>&rsquo;s
+  sacrifice); <em>Ultima</em>&rsquo;s <code>EndTheTurn</code> clears any scheduled extra end steps on cleanup
+  (CR 725.1d).</li>
+  <li><strong>Exact-incarnation turn crew provenance (<em>Balthier and Fran</em>):</strong>
+  <code>TurnState.crewed_this_turn</code> records <code>(crewer, vehicle)</code> battlefield appearance pairs
+  when the crew cost is paid (CR 702.122d: still counts if the crew ability is countered). Leaving and returning
+  mints a new object identity (CR 400.7), so a blinked or bounced Vehicle loses its crew link even if re-crewed
+  by another creature. The engine&rsquo;s <strong>interchangeability</strong> folder (which collapses identical
+  objects into one choice) keeps Balthier-crewed Vehicles distinct from other Vehicles.</li>
+  <li><strong>Typed activation spending restrictions (<em>Cargo Ship</em>, <em>Freya Crescent</em>):</strong>
+  <code>SpendingObject.types</code> replaces the old <code>creature: bool</code> snapshot flag, and
+  <code>SpendingContext::Activate.equip</code> tags equip abilities (CR 702.6a). Restricted mana can now require
+  an artifact source&rsquo;s activated ability (<em>Cargo Ship</em>) or specifically an equip ability
+  (<em>Freya Crescent</em>), while resolving costs (such as ward) still refuse restricted mana.</li>
+  <li><strong>Damage-time combat hit source snapshots (<em>Blitzball</em>):</strong> When a creature deals
+  positive combat damage to a player, the engine records one <strong>LKI</strong> (last known information,
+  CR 608.2h) snapshot of the attacker in <code>TurnState.combat_hit_sources</code>.
+  <code>Condition::DealtCombatDamageBy</code> checks what the attacker was <em>when it dealt damage</em>, so
+  a legendary attacker that dies or loses legendary status still unlocks <em>Blitzball</em>&rsquo;s draw, while
+  noncombat damage (like <em>Vivi</em>&rsquo;s ping) or a creature that becomes legendary later does not.
+  Slice 8 folded the previous duplicate combat-player damage log into this single record.</li>
+  <li><strong>Bounded mana payment search (<em>A Realm Reborn</em> + multi-source boards):</strong>
+  During mana payment <strong>witness</strong> search (constructing a concrete legal sequence of taps and spends
+  to prove a cost is payable), free taps now reserve and try their outputs in a single transition, exact-state
+  tables reserve up to the equivalence-classification threshold once the first bucket fills, and both per-cost
+  and whole-payment supply bounds scan in reverse and stop as soon as accumulated usable and net mana cover the
+  pending debt&mdash;without changing the order in which concrete payment witnesses are built.</li>
+</ul>
 
-<p>Try the targeted Layer 6 regressions in debug (with <code>debug_assert!</code> active) and the cross-projection Python parity check:</p>
+<p><strong>How to try it:</strong>
+<code data-no-check>CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 --manifest-path managym/Cargo.toml -p managym-cards --test fin</code></p>
 
-<pre><code>cd managym &amp;&amp; CARGO_BUILD_JOBS=2 cargo nextest run --locked --profile ci --ignore-default-filter --test-threads 2 -E 'test(cr_613_7) | test(scene_shows_intervening_flying_grant)'
-uv run python -m pytest tests/verify/test_shared_effect_transport.py -k test_flying_loss_and_cleanup_agree_across_projections</code></pre>
+<p><strong>Real output</strong> from the live CPython 3.13 extension on <code>937a2a9e48</code>:</p>
+<pre><code data-no-check>$ uv run --no-sync python -c "import managym; fin = managym.set_cards(['fin']); fin_own = [c for c in fin if c['key'].startswith('fin.')]; reprints = [c['key'] for c in fin if not c['key'].startswith('fin.')]; print(f'Total FIN set cards: {len(fin)} ({len(fin_own)} fin.* definitions + {len(reprints)} reprints: {sorted(reprints)})')"
+Total FIN set cards: 57 (50 fin.* definitions + 7 reprints: ['lea.forest', 'lea.island', 'lea.mountain', 'lea.plains', 'lea.swamp', 'ody.syncopate', 'ogw.wastes'])</code></pre>
 
-<h2>How it works</h2>
+<p>Real player-facing text observation rendered via <code>manabot.semantic.text_observation.capture_text_decision</code>
+for a Turn 1 main-phase FIN deck:</p>
+<pre><code data-no-check>Bound public card definitions:
+D1 — Balthier and Fran. Legendary Creature; cost {1}{R}{G}; power/toughness 4/3; subtypes Human, Rabbit; keywords reach; ...
+  Whenever a Vehicle crewed by Balthier and Fran this turn attacks, if it's the first combat phase of the turn, you may pay {1}{R}{G}. If you do, after this phase, there is an additional combat phase.
+D2 — Blitzball. Artifact; cost {3}; ...
+  GOOOOAAAALLL! — {T}, Sacrifice this artifact: Draw two cards. Activate only if an opponent was dealt combat damage by a legendary creature this turn.
+D3 — Cargo Ship. Artifact; cost {1}{U}; power/toughness 2/3; subtypes Vehicle; keywords flying, vigilance; ...
+  {T}: Add {C}. Spend this mana only to cast an artifact spell or activate an ability of an artifact source.
+D7 — Vivi Ornitier. Legendary Creature; cost {1}{U}{R}; power/toughness 0/3; subtypes Wizard; ...
+  {0}: Add X mana in any combination of {U} and/or {R}, where X is Vivi Ornitier's power. Activate only during your turn and only once each turn.
+D8 — Wastes. basic Land; no mana cost; ... Rules: {T}: Add {C}.
+D9 — Y'shtola Rhul. Legendary Creature; cost {4}{U}{U}; power/toughness 3/5; subtypes Cat, Druid; ...
+  At the beginning of your end step, exile target creature you control, then return it to the battlefield under its owner's control. Then if it's the first end step of the turn, there is an additional end step after this step.</code></pre>
 
-<p>A private <code>EffectTimestamp</code> value pairs an ability's <strong>effective timestamp</strong> (<code>object.max(acquired)</code>, used to order against unrelated effects and passed downstream to <code>NodeContext</code> and <code>GrantKey</code>) with its <strong>acquisition timestamp</strong> (<code>acquired</code>, used to break ties when an object's timestamp renews, ahead of <code>NodeKey</code>). Definition-derived statics on one permanent share the timestamp stored on their cached <code>SourceSeed</code> (the per-permanent layer plan); granted statics, emblems, counters, and resolved records hold theirs on <code>DynamicNode</code>.</p>
+<h3>Engine Budget &amp; hot-path performance diagnosis</h3>
 
-<lf-diff path="managym/src/flow/layers.rs" lines="205-227">
-  <lf-note line="208">Derived <code>Ord</code> compares <code>effective</code> first, then <code>acquired</code>. Keeping this separate from <code>NodeKey</code> preserves inline key storage and <code>coverage_static_source</code> attribution.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/layers.rs" lines="1332-1346">
-  <lf-note line="1342">Definition-derived statics read <code>seed.timestamp</code> once from the owning <code>SourceSeed</code>; <code>SeedNode</code> no longer duplicates <code>origin</code> or <code>timestamp</code>.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/layers.rs" lines="1740-1803">
-  <lf-note line="1744">Live copy statics take <code>max(p.timestamp, copy_timestamp)</code> so re-equipping a temporary Hammer copy renews its copied removal without mutating the layer-1 copy record's own timestamp.</lf-note>
-  <lf-note line="1798">Entry keyword counters have no entry in <code>keyword_counter_timestamps</code>; falling back to <code>p.id</code> prevents reattachment from jumping them past later removals.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/layers.rs" lines="3794-3815">
-  <lf-note line="3809">Granted statics pass <code>host.timestamp</code> (the permanent's own timestamp), not the host seed's copy-clamped effective timestamp, so a later copy effect on the host cannot push an older grant past an intervening removal.</lf-note>
-</lf-diff>
-
-<h3>Documented timestamp contract</h3>
-
-<p>Future Layer 6 and timestamp-renewal work builds on the table added to <code>docs/engine.md</code>:</p>
-
-<lf-diff path="docs/engine.md" lines="1884-1915"></lf-diff>
-
-<h3>Regression coverage added</h3>
-
-<table>
-  <thead>
-    <tr><th>Test</th><th>File</th><th>What it pins</th></tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><code>cr_613_7a_rune_keeps_its_flying_grant_in_a_lower_slot</code></td>
-      <td><code>managym/cards/tests/cards/khm.rs</code></td>
-      <td>Real Colossus Hammer + Rune of Flight with inverted permanent slots; flying survives re-equip.</td>
-    </tr>
-    <tr>
-      <td><code>cr_613_7a_hammer_renewal_preserves_older_and_newer_granted_statics</code></td>
-      <td><code>managym/tests/rules/cr_613_continuous_effects.rs</code></td>
-      <td>Grants older and newer than the Hammer keep acquisition order across renewal even in reversed slots.</td>
-    </tr>
-    <tr>
-      <td><code>cr_613_7a_granted_static_keeps_its_timestamp_when_host_becomes_a_copy</code></td>
-      <td><code>managym/tests/rules/cr_613_continuous_effects.rs</code></td>
-      <td>Hammer + Rune + Emerald Charm + temporary Goldvein Pick copy keeps flying off until cleanup.</td>
-    </tr>
-    <tr>
-      <td><code>cr_613_7e_a_live_copy_renews_the_copied_hammers_statics_on_attach</code></td>
-      <td><code>managym/tests/rules/cr_613_continuous_effects.rs</code></td>
-      <td>Temporary Hammer copy renews copied removal on equip while copy record keeps its acquisition timestamp.</td>
-    </tr>
-    <tr>
-      <td><code>cr_613_7c_entry_keyword_counter_keeps_its_timestamp_on_attach</code></td>
-      <td><code>managym/tests/rules/cr_613_continuous_effects.rs</code></td>
-      <td>Implicit entry Trample counter stays behind an indefinite removal after equip renewal.</td>
-    </tr>
-    <tr>
-      <td><code>cr_613_7_hexproof_grant_does_not_restore_the_lost_source_restriction</code></td>
-      <td><code>managym/tests/rules/cr_613_continuous_effects.rs</code></td>
-      <td>Losing hexproof strips Knight of Malice's hexproof-from-white permanently; later plain hexproof does not revive it.</td>
-    </tr>
-    <tr>
-      <td><code>cr_613_7_keyword_loss_expires_without_hiding_the_intervening_grant</code></td>
-      <td><code>managym/tests/rules/cr_613_continuous_effects.rs</code></td>
-      <td>Indefinite loss → indefinite grant → EOT loss restores flying at cleanup in <code>Observation</code>, JSON round-trip, v11, and <code>permanent_details</code>.</td>
-    </tr>
-    <tr>
-      <td><code>scene_shows_intervening_flying_grant_when_the_later_removal_expires</code></td>
-      <td><code>managym/src/scene/tests.rs</code></td>
-      <td>Scene node frame keywords, effective-characteristics program, and effect edges match across cleanup.</td>
-    </tr>
-    <tr>
-      <td><code>test_flying_loss_and_cleanup_agree_across_projections</code></td>
-      <td><code>tests/verify/test_shared_effect_transport.py</code></td>
-      <td>Real Hammer / Rune / Emerald Charm with native trivial skipping on; both viewers agree across <code>Observation</code>, v11, text, and experience projection.</td>
-    </tr>
-  </tbody>
-</table>
-
-<h2>Engine performance impact (<code>Engine Budget</code>)</h2>
-
-<p><strong>Verdict: <code>PASS: within the recorded budget</code>, zero digest changes, and ~0.0% net delta attributable to this PR.</strong></p>
-
-<p>In CI (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47557522938/job/145791119476">run 47557522938</a>, artifact <code>engine-budget</code> ID 15948474466), the candidate (<code>8efcee3491</code>) is paired against baseline reference <code>142f2748d</code> on the same runner. Because 23 commits touching <code>managym/</code> landed on <code>main</code> between <code>142f2748d</code> and our merge base <code>0ceae02f9d</code> (including catalog additions tracked separately in MTG-776), comparing against merge base <code>0ceae02f9d</code>'s own paired CI run (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47551997277/job/145773637552">run 47551997277</a>) isolates this PR's contribution:</p>
+<p>This diff touches <code>managym/</code>. The latest completed CI paired <strong>Engine Budget</strong> run
+(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47542057757">run 47542057757</a>, artifact
+<code data-no-check>15941953454</code>, GitHub-hosted AMD EPYC 7763 4 vCPU, release, comparing
+<code>67d23fcc9e</code>&mdash;Slices 1&ndash;10 and 12&ndash;14&mdash;against CI&rsquo;s baseline
+<code>142f2748d6</code>) passed alongside local M4 Max retired-instruction measurements of the full branch
+through Slice 16 (<code>2aaaee4031</code>) against branch base <code>7779223640</code>. The final CI
+<code>Engine Budget</code> run for <code>937a2a9e48</code>
+(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47559758961">run 47559758961</a>) is currently
+in progress and deferred to CI / <code>land</code>.</p>
 
 <table>
   <thead>
     <tr>
       <th>Metric</th>
-      <th>Merge base <code>0ceae02f9d</code> vs <code>142f2748d</code></th>
-      <th>PR #797 <code>8efcee3491</code> vs <code>142f2748d</code></th>
-      <th>Net PR delta</th>
+      <th>CI ref (<code>142f2748d6</code>)</th>
+      <th>CI cand (<code>67d23fcc9e</code>)</th>
+      <th>CI &Delta;</th>
+      <th>M4 Max Slice 16 vs base (<code>7779223640</code>)</th>
+      <th>Digest / trajectory</th>
     </tr>
   </thead>
   <tbody>
     <tr>
-      <td><code>steps throughput</code> (512 games, 115,897 steps)</td>
-      <td>24,051.3/s &rarr; 23,370.6/s (&minus;2.83%)</td>
-      <td>30,005.8/s &rarr; 29,108.8/s (&minus;2.99%)</td>
-      <td>&minus;0.16% (noise)</td>
+      <td><code>bench_steps</code> (512 games, 115,897 steps)</td>
+      <td>16,373.0 steps/s</td>
+      <td>15,474.5 steps/s</td>
+      <td><strong>&minus;5.49%</strong> (ok)</td>
+      <td><strong>+1.43%</strong> instructions (35.94e9 vs 35.43e9; was +8.2% before Slice 9)</td>
+      <td><code data-no-check>3012881727928954212</code> (identical)</td>
     </tr>
     <tr>
-      <td><code>search total</code> (3 seeds, 22,272 sims)</td>
-      <td>89.921 s &rarr; 93.662 s (+4.16%)</td>
-      <td>71.964 s &rarr; 74.906 s (+4.09%)</td>
-      <td>&minus;0.07% (noise)</td>
+      <td><code>bench_search</code> total (3 seeds)</td>
+      <td>133.703 s</td>
+      <td>137.978 s</td>
+      <td><strong>+3.20%</strong> (ok)</td>
+      <td><strong>+0.76%</strong> instructions (661.94e9 vs 656.97e9; was +13.4% before Slice 9)</td>
+      <td>All 3 seeds identical (8,448 / 7,168 / 6,656 sims)</td>
     </tr>
     <tr>
-      <td><code>search worst reply</code></td>
-      <td>2.154 s &rarr; 2.206 s (+2.41%)</td>
-      <td>1.709 s &rarr; 1.753 s (+2.57%)</td>
-      <td>+0.16% (noise)</td>
+      <td><code>bench_search</code> seed 1</td>
+      <td>58.163 s (worst 3.176 s)</td>
+      <td>60.032 s (worst 3.232 s)</td>
+      <td>+3.21% / +1.76%</td>
+      <td>&mdash;</td>
+      <td><code data-no-check>16887867001761502607</code> (identical)</td>
     </tr>
     <tr>
-      <td>Digests (search seeds 1–3 &amp; steps)</td>
-      <td>All 4 identical</td>
-      <td>All 4 identical</td>
-      <td>0 trajectory shifts</td>
+      <td><code>bench_search</code> seed 2</td>
+      <td>34.858 s (worst 1.890 s)</td>
+      <td>35.797 s (worst 1.925 s)</td>
+      <td>+2.69% / +1.84%</td>
+      <td>&mdash;</td>
+      <td><code data-no-check>4762082723140902459</code> (identical)</td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> seed 3</td>
+      <td>40.682 s (worst 2.209 s)</td>
+      <td>42.149 s (worst 2.321 s)</td>
+      <td>+3.61% / +5.09%</td>
+      <td>&mdash;</td>
+      <td><code data-no-check>5016026495055840944</code> (identical)</td>
     </tr>
   </tbody>
 </table>
 
-<p><strong>Per-seed breakdown from CI artifact <code>engine-budget</code> (run 47557522938):</strong></p>
+<h4>FIN stress-board payment-search tuning (Slices 12&ndash;16, M4 Max release <code>bench_states</code>)</h4>
+<p>On <code>blitzball-legendary-combat-and-realm-reborn</code> (where <em>A Realm Reborn</em> grants every
+noncreature permanent a 5-color tap ability), five measured slices reduced full-recipe retired instructions on
+size-16 boards by <strong>45%</strong> while keeping all 279 FIN work rows, all 6 witness digests, and all 420
+ordered transitions per layout byte-identical:</p>
 
 <table>
   <thead>
-    <tr><th>Seed</th><th>Simulations</th><th>Ref total / worst</th><th>Cand total / worst</th><th>Delta (vs <code>142f2748d</code>)</th><th>Digest</th></tr>
+    <tr>
+      <th>Slice (commit)</th>
+      <th>Change</th>
+      <th>Size 4 / 8 / 16 recipe &Delta;</th>
+      <th>Key counter (size 16 postcombat)</th>
+    </tr>
   </thead>
   <tbody>
-    <tr><td>Seed 1</td><td>8,448</td><td>31.354 s / 1.709 s</td><td>32.572 s / 1.753 s</td><td>+3.88% / +2.54%</td><td><code>16887867001761502607</code> (unchanged)</td></tr>
-    <tr><td>Seed 2</td><td>7,168</td><td>18.789 s / 1.018 s</td><td>19.576 s / 1.050 s</td><td>+4.19% / +3.16%</td><td><code>4762082723140902459</code> (unchanged)</td></tr>
-    <tr><td>Seed 3</td><td>6,656</td><td>21.821 s / 1.188 s</td><td>22.758 s / 1.251 s</td><td>+4.29% / +5.37%</td><td><code>5016026495055840944</code> (unchanged)</td></tr>
+    <tr>
+      <td>Slice 11 (reverted)</td>
+      <td>Skip witness construction on 5-color affordability</td>
+      <td>&minus;55.4% (rejected)</td>
+      <td>Changed all 6 requested-witness digests; reverted</td>
+    </tr>
+    <tr>
+      <td>Slice 12 (<code>ac7d593615</code>)</td>
+      <td>Reserve free taps and try outputs in one transition</td>
+      <td>&minus;22.0% / &minus;14.4% / &minus;19.8%</td>
+      <td>Witness calls 36,631 &rarr; 16,557</td>
+    </tr>
+    <tr>
+      <td>Slice 13 (<code>5f2e7f6d0d</code>)</td>
+      <td>Early-exit per-cost <code>cost_coverable</code> scan</td>
+      <td>&minus;0.47% / &minus;3.87% / &minus;7.50%</td>
+      <td>Per-cost source visits 527,764 &rarr; 303,255</td>
+    </tr>
+    <tr>
+      <td>Slice 14 (<code>4ffa2b078d</code>)</td>
+      <td>Reverse scan order in <code>cost_coverable</code></td>
+      <td>&minus;1.86% / &minus;4.84% / &minus;9.68%</td>
+      <td>Per-cost source visits 303,255 &rarr; 61,768 (Towns-first: 53,292)</td>
+    </tr>
+    <tr>
+      <td>Slice 15 (<code>3c701bb8c4</code>)</td>
+      <td>Reserve exact visited table up to 16 on first fill</td>
+      <td>+0.27% B / &minus;1.25&ndash;1.55% / &minus;1.14&ndash;1.15%</td>
+      <td>Exact keys rehashed 22,057 &rarr; 12,390</td>
+    </tr>
+    <tr>
+      <td>Slice 16 (<code>2aaaee4031</code>)</td>
+      <td>Reverse early-exit whole-payment <code>source_bounds</code></td>
+      <td>&minus;5.17% / &minus;9.29% / &minus;17.00%</td>
+      <td>Whole-payment source visits 540,258 &rarr; 21,796 (Towns-first: 17,564); size-16 total 3.08e9 &rarr; 1.69e9</td>
+    </tr>
   </tbody>
 </table>
 
-<p><strong>Hot-path and allocation analysis:</strong></p>
 <ul>
-  <li><strong>Zero trajectory shift and zero extra work:</strong> all four Engine Budget digests match, local release <code>bench_states</code> matched merge base <code>0ceae02f9d</code> on the closing digest and all 54 work rows (peak RSS 44 MiB), and 200 paired QA games (31,658 decisions) matched merge base byte-for-byte.</li>
-  <li><strong>Struct layout and allocations:</strong> <code>EffectTimestamp</code> adds 4 bytes to <code>SourceSeed</code> and <code>DynamicNode</code>, while compression removed both <code>origin</code> and <code>timestamp</code> from every inline <code>SeedNode</code> inside <code>SourceSeed.nodes</code> and removed <code>timestamp</code> from temporary <code>StaticEntry</code>. <code>GameState</code> size is untouched, no new heap allocations or <code>NodeKey::Heap</code> spills were introduced, and <code>GrantStatic</code> now fetches <code>self.input.permanent(id)</code> once instead of three times.</li>
-  <li><strong>Tie-break cost:</strong> <code>EvalNode::timestamp_key</code> compares <code>acquired</code> only when two nodes share an identical <code>effective</code> timestamp (rare outside renewed attachments).</li>
+  <li><strong>Zero trajectory shift:</strong> All four curated deterministic digests, all 120 search
+  <code>action_counts</code>, simulation totals (8,448 / 7,168 / 6,656), and <code>score_digest_blake3</code>
+  values match identically.</li>
+  <li><strong>Separating CI&rsquo;s &minus;5.5% / +3.2% from FIN 1&rsquo;s +1.43% / +0.76%:</strong>
+  CI&rsquo;s reference <code>142f2748d6</code> sits behind multiple intervening <code>main</code> commits
+  (HOB 2/3, targeting, <code>CostModification</code>, trigger doublers, library reveals, Valakut, TLA updates).
+  FIN 1&rsquo;s own overhead against its branch base <code>7779223640</code> is +1.43% instructions on
+  <code>bench_steps</code> and +0.76% on <code>bench_search</code> (Slice 9 fixed the original +8.2% / +13.4%
+  <code>TrackedState::DerefMut</code> step-start cache invalidation; Slice 6&rsquo;s 19 catalog-only cards
+  accounted for ~1.1% via inlining/allocator layout drift, tracked in <strong>MTG-776</strong>).</li>
+  <li><strong>Remaining Blitzball scaling (MTG-783):</strong> Doubling the Blitzball board from 8 to 16 now costs
+  2.19&times; full-recipe instructions (down from 2.39&times;), with postcombat search still expanding
+  6,457 &rarr; 15,620 states for 7 offers and 28 fixed simulations. Filed as <strong>MTG-783</strong> in the
+  <code>coverage</code> wave.</li>
 </ul>
 
-<h2>Trade-offs &amp; security</h2>
+<h2>2. How it works</h2>
+
+<h3>Vivi&rsquo;s combination mana and shared cycling</h3>
+<p><code>Effect::AddManaCombination</code> resolves X at finalization time into canonical non-decreasing
+<code>Mana</code> modes, reusing existing payment feasibility filtering, labels, and replay with zero new
+<code>ActionSpaceKind</code>. Plain <code>ActivatedAbilityDefinition::cycling</code> shares its hand-discard
+builder with <code>typecycling</code>:</p>
+<lf-diff path="managym/state/src/card.rs" lines="905-946">
+  <lf-note line="911">Clamps negative power to 0 (CR 107.1b) and generates multisets in non-decreasing color order so {U}{R} and {R}{U} are one mode.</lf-note>
+</lf-diff>
+<lf-diff path="managym/state/src/card.rs" lines="1005-1035"></lf-diff>
+
+<h3>Bounded mana payment search (Slices 12&ndash;16 + compress)</h3>
+<p><code>PaymentModel</code> computes remaining gross usable and net new demand once per state, scans sources in
+reverse so early-reserved sources are skipped first, stops as soon as both bounds cover the debt, reserves
+exact-state hash capacity on first fill, and handles bare free taps in a single witness transition while
+recording the exact executable <code>Spend</code> + <code>Output</code> steps:</p>
+<lf-diff path="managym/src/flow/mana.rs" lines="927-941"></lf-diff>
+<lf-diff path="managym/src/flow/mana.rs" lines="1713-1725">
+  <lf-note line="1717">Reserves directly to the 16-state equivalence-classification threshold once the first exact bucket fills.</lf-note>
+</lf-diff>
+<lf-diff path="managym/src/flow/mana.rs" lines="2050-2068">
+  <lf-note line="2064">Reverse iteration reaches unreserved sources first; capture_priority_mana passes enough = |_, _| false to scan the whole board.</lf-note>
+</lf-diff>
+<lf-diff path="managym/src/flow/mana.rs" lines="2431-2454">
+  <lf-note line="2434">Preserves exact printed mode order and zero-fee Spend step so witness digests stay byte-identical.</lf-note>
+</lf-diff>
+
+<h3>Step-start occurrence counts without invalidating layer caches</h3>
+<p>Slice 9 replaced the broad <code>TrackedState::DerefMut</code> write with <code>turn_history_mut</code>
+only at the two steps that have occurrence conditions, keeping layer boards and trigger indices intact on every
+other step:</p>
+<lf-diff path="managym/src/flow/tick.rs" lines="349-362">
+  <lf-note line="354">turn_history_mut bumps only revisions.history; ReadSet::condition declares history for Condition::FirstOfTurn.</lf-note>
+</lf-diff>
+
+<h3>One combat-hit record and exact-incarnation crew pairs</h3>
+<p><code>TurnState</code> stores permanent-to-permanent <code>damage_pairs</code> separately from
+player combat hits (<code>combat_hit_sources</code>, captured as <code>ObjectLki</code> at damage time in
+<code>damage.rs</code>) and exact <code>(crewer, vehicle)</code> pairs in <code>crewed_this_turn</code>.
+<code>TurnState::combat_players</code> serves both observation rows and <code>Scope::DamagedBySourceInCombat</code>:</p>
+<lf-diff path="managym/src/flow/turn.rs" lines="477-503"></lf-diff>
+<lf-diff path="managym/src/flow/turn.rs" lines="558-573"></lf-diff>
+<lf-diff path="managym/src/flow/damage.rs" lines="146-165">
+  <lf-note line="151">Only battlefield creatures deal combat damage (CR 510.1), so snapshot_current_permanent is always Some in debug.</lf-note>
+</lf-diff>
+
+<h3>Typed activation spending restrictions</h3>
+<p><code>SpendingObject.types: CardTypes</code> replaces <code>creature: bool</code> and shares one
+<code>Arc&lt;SpendingObject&gt;</code> across all activated abilities on a permanent, varying only the
+<code>equip: bool</code> flag on <code>SpendingContext::Activate</code>:</p>
+<lf-diff path="managym/state/src/mana.rs" lines="183-208"></lf-diff>
+<lf-diff path="managym/state/src/mana.rs" lines="576-604"></lf-diff>
+
+<h3>Slice 10 format legality and cross-step pass folding</h3>
+<p><code>format::basics()</code> now represents the MTR 7.3 5-card basic land station (non-snow basic lands with
+a basic land type) while <code>unlimited</code> keeps Wastes unlimited in Constructed when legal (CR 100.2a).
+<code>PublicBoard::same_position</code> folds step-progression counters (<code>combat_phases</code>,
+<code>end_steps</code>) across empty pass sequences while still cutting a new board on scheduled
+<code>additional_end_steps</code>:</p>
+<lf-diff path="managym/src/format/mod.rs" lines="52-68">
+  <lf-note line="60">Shares subtype::is_basic_land_type with PropertyValue::basic_land_types; never a name allowlist.</lf-note>
+</lf-diff>
+<lf-diff path="managym/src/agent/public_facts.rs" lines="70-98"></lf-diff>
+
+<h3>v11 policy input and backward-compatible archive reading</h3>
+<p>Crew relations append as relation kind <code>12</code> beside damage relations (kind <code>11</code>).
+Combat-hit sources emit as ordinal-id fact kind <code>23</code> (<code>CombatDamageSource</code>) on the
+damaged player row, with <code>Fact.source_definition</code> separated from effect provenance. Earlier v11
+archives strip all five FIN additions in <code>earlier_archive_layout</code>:</p>
+<lf-diff path="managym/src/agent/observation_encoder.rs" lines="550-568"></lf-diff>
+<lf-diff path="managym/src/agent/observation_encoder.rs" lines="1000-1030"></lf-diff>
+<lf-diff path="managym/src/python/observation_batch/archive.rs" lines="123-160"></lf-diff>
+
+<h2>3. Key data structures and APIs</h2>
+
+<table>
+  <thead>
+    <tr><th>Layer</th><th>Type / surface</th><th>Shape &amp; semantics</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Rules IR (<code>managym-state</code>)</td>
+      <td><code>Effect::AddManaCombination</code>, <code>Effect::AdditionalEndStep</code>, <code>TurnOccurrence</code>, <code>Condition::FirstOfTurn</code>, <code>Condition::DealtCombatDamageBy</code>, <code>TriggerSubject::CrewedByThis</code></td>
+      <td>Native rules variants; all reach catalog tokens, <code>ability_description.rs</code>, <code>record_vocabulary.rs</code>, and exhaustive <code>observability.rs</code> witnesses.</td>
+    </tr>
+    <tr>
+      <td>Mana pricing &amp; search (<code>managym-state</code>, <code>managym-engine</code>)</td>
+      <td><code>SpendingObject.types: CardTypes</code>, <code>SpendingContext::Activate { zone, source, equip }</code>, <code>SpendPredicate::{ActivateCardType(CardType), ActivateEquip}</code>, <code>OutputSupply</code>, <code>PaymentDemand</code></td>
+      <td>Internal pricing snapshot shared per permanent via <code>Arc&lt;SpendingObject&gt;</code>; pooled restricted mana describes itself via <code>ManaRestriction::describe()</code>. Payment bounds unify fixed and activated supply under <code>OutputSupply</code>.</td>
+    </tr>
+    <tr>
+      <td>Turn state (<code>managym-engine</code>)</td>
+      <td><code>PlayerTurnHistory.{combat_phases, end_steps}</code>, <code>TurnState.{additional_end_steps, crewed_this_turn, combat_hit_sources}</code>, <code>DamageHistory</code></td>
+      <td>Counts live once on active player&rsquo;s history; <code>DamageHistory</code> stores only permanent-to-permanent <code>DamagePair(ObjectId, ObjectId)</code>; <code>combat_hit_sources</code> stores distinct <code>CombatHitSource { player, source: ObjectLki }</code> entries hashed in <code>CanonicalTurn</code> and pinned in <code>interchangeable.rs</code>.</td>
+    </tr>
+    <tr>
+      <td>Deck format legality (<code>managym-engine</code>)</td>
+      <td><code>format::basics()</code>, <code>format::unlimited</code>, <code>subtype::is_basic_land_type</code></td>
+      <td><code>basics()</code> returns non-snow basic lands with a basic land type (MTR 7.3 station); <code>unlimited</code> includes every basic land including <em>Wastes</em> (CR 100.2a) plus printed unlimited-copy cards.</td>
+    </tr>
+    <tr>
+      <td>Public Python &amp; Academy wire</td>
+      <td><code>Player.{additional_end_steps, combat_damage_sources}</code>, <code>PlayerTurnHistory.{combat_phases, end_steps}</code>, <code>Permanent.crewed_vehicles</code>, <code>ScheduleView.additional_end_steps</code></td>
+      <td>Exposed in <code>managym/__init__.pyi</code>, <code>managym/format.pyi</code>, <code>tests/public_api.json</code>, <code>protocol/experience-v1.schema.json</code>, <code>academy/ui/src/lib/types.ts</code>, and <code>manabot/semantic/text_observation.py</code>.</td>
+    </tr>
+    <tr>
+      <td>Policy input <strong>v11</strong> (fixed-schema tensor layout)</td>
+      <td><code>player::ADDITIONAL_END_STEPS</code> (col 79; width 104&rarr;105), <code>turn_state::{COMBAT_PHASES, END_STEPS}</code> (cols 31&ndash;32; width 39&rarr;41), relation kind <code>12</code> (crewed Vehicle), fact kind <code>23</code> (<code>combat_damage_source</code>, ordinal-id in <code>manabot/policy/prepare.py</code>)</td>
+      <td>Append-only additions; <code>earlier_archive_layout</code> strips all five for pre-FIN v11 archives. Existing v11 checkpoints keep reading their trained columns/widths; checkpoints pinned to an older content manifest may reject the updated catalog digest.</td>
+    </tr>
+    <tr>
+      <td>Conformance receipts</td>
+      <td><code>conformance/semantic-kernel-w17-v6/evidence-fin-1-core-prepared-phase-in.json</code>, <code>conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-fin-1-core-prepared-phase-in.json</code>, <code>conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-fin-1-core-prepared-phase-in.json</code></td>
+      <td>Refreshed on top of <code>0ceae02f9d</code>; semantic corpus keeps 14 cases / 2,810 commands and outcomes, authored match keeps 174 Commands and winner, live/headless/persisted replay agree across 1,050 viewer comparisons. Earlier receipts remain frozen.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>4. Trade-offs and invariants going forward</h2>
 
 <ul>
-  <li><strong>Repair residual defects instead of closing MTG-240 as superseded by MTG-244 (<code>423dd2fcde</code>).</strong> Closing with tests alone would have left the CR 613.7a slot-order inversion live on Colossus Hammer + Rune of Flight.</li>
-  <li><strong>Separate <code>EffectTimestamp</code> rather than prefixing <code>NodeKey</code>.</strong> Keeps <code>coverage_static_source</code> decoding intact and avoids forcing <code>NodeKey::Heap</code> allocations on ordinary seed statics. Private to <code>layers.rs</code>; reversible.</li>
-  <li><strong>Keep entry keyword counters implicit (<code>unwrap_or(p.id)</code>) instead of populating <code>Permanent.keyword_counter_timestamps</code> at entry.</strong> Avoids changing v11 <code>FactKind::KeywordCounterTimestamp</code> fact counts on existing catalog cards while fixing reattachment drift.</li>
-  <li><strong>Older grantor precedes host's printed statics on renewal.</strong> CR 613.7a leaves the tie between a grant acquired from an older source and the host's own printed statics open; Phase and Forge give no precedent. Reversible by flipping one comparison in <code>EffectTimestamp</code>.</li>
-  <li><strong>Real catalog cards for Python parity instead of a test-only binding.</strong> Uses Colossus Hammer, Rune of Flight, and Emerald Charm so <code>managym/__init__.pyi</code> and <code>tests/public_api.json</code> stay untouched on the <code>0.3.x</code> patch line.</li>
-  <li><strong>Security &amp; privacy:</strong> Pure rules-layer ordering inside <code>layers.rs</code> plus tests and docs. No public API, wire schema, network surface, or hidden-information boundary changed; both viewers observe identical effective keywords across all projections. <code>lf security-review</code> is not needed.</li>
+  <li><strong>Flat combination modes over a new decision kind (settled default):</strong>
+  <code>materialize_mana_combination</code> expands Vivi&rsquo;s power X into X+1 <code>ManaChoice</code> modes
+  (17 at power 16; payment filters to feasible splits only). Passed over adding a bounded sequential
+  <code>Decision::ManaCombination</code> because two-color boards stay linear in <code>bench_states</code> and
+  reusing <code>ManaChoice</code> avoids a new decision protocol. Revisit only if a 3+&ndash;color combination
+  mana card arrives or real games hit policy action-cap truncation.</li>
+  <li><strong>Preserve exact payment-witness order over affordability shortcuts (settled default):</strong>
+  Slice 11&rsquo;s 5-color tap shortcut cut Blitzball search instructions by 55% but bypassed requested witnesses
+  and changed all six witness digests, so it was reverted. Slices 12&ndash;16 recovered 45% on size-16 boards
+  while keeping witness order and digests identical. <em>Invariant:</em> supply-bound early exits may scan in
+  reverse, but <code>PaymentModel::witness</code> must still try sources and modes in original order, and
+  <code>capture_priority_mana</code> must keep scanning the full board (<code>enough = |_, _| false</code>).</li>
+  <li><strong>Single-owner turn occurrence counts (settled default):</strong> Stored once on the active
+  player&rsquo;s <code>PlayerTurnHistory</code> and written via <code>TrackedState::turn_history_mut</code>
+  only at <code>BeginningOfCombat</code> and <code>End</code>. <em>Invariant:</em> never write step-start
+  counters through <code>TrackedState::DerefMut</code>, or every step in every game drops the layer board
+  and trigger index (+6&ndash;13% regression). <code>PublicBoard::same_position</code> folds
+  <code>combat_phases</code> and <code>end_steps</code> across empty pass runs while cutting on
+  <code>additional_end_steps</code>.</li>
+  <li><strong><code>format::basics()</code> is the MTR 7.3 basic land station (behavior changed on purpose):</strong>
+  <em>Wastes</em> is no longer returned by <code>basics()</code> (which would admit unlimited free Wastes in
+  Limited outside a pool and inject Wastes into non-FIN/OGW formats); it stays in <code>unlimited</code> for
+  Constructed copy limits when legal in the format (CR 100.2a). See Question 1.</li>
+  <li><strong><code>TriggerSubject::CrewedByThis</code> over <code>SourceRelation</code> (settled default):</strong>
+  Only trigger subjects ask &ldquo;crewed by this permanent this turn&rdquo;; threading candidate object IDs
+  through every predicate reader in layers/spells was passed over. Crew pairs are recorded at cost-payment
+  commit (CR 702.122d) and bound to exact <code>ObjectId</code> incarnations (CR 400.7).</li>
+  <li><strong><code>ObjectLki</code> snapshot + player fact kind 23 for combat hits (settled default):</strong>
+  Reuses existing <code>lki_matches_predicate</code> and folds former <code>DamageRecipient::CombatPlayer</code>
+  duplicates into one source of truth (<code>TurnState.combat_hit_sources</code>). <em>Invariant:</em> every
+  combat damage source is on the battlefield (CR 510.1, <code>debug_assert!</code>ed in <code>damage.rs</code>),
+  and <code>Fact.source_definition</code> stays separate from effect provenance so duration-0 facts never drop
+  keyword-counter timestamps.</li>
+  <li><strong>Card-pack digest &amp; Academy fixtures:</strong> Adding 44 cards shifts name-ordered definition IDs
+  and <code>ContentPack</code> digest (moving match-state hashes). Five Academy opening fixtures were refreshed
+  with identical offer labels.</li>
+  <li><strong>Security &amp; boundary check:</strong> No auth, credentials, outbound telemetry, untrusted network
+  parsing, or deployment configuration changed in this PR. <code>scripts/refresh_card_fixture.py</code> (which
+  hardcodes a personal contact in its Scryfall User-Agent) was intentionally left untouched; no
+  <code>lf security-review</code> is needed.</li>
 </ul>
 
-<h2>Outside findings</h2>
+<h2>5. Findings</h2>
 
-<p>The three deferred items from <code>plan.md</code> and concept review all belong to the same timestamp-renewal boundary. Rather than filing three small tickets, they are bundled into one follow-up Task in wave <code>engine</code>: <code data-no-check>b8dfab</code> — <em>"Renew Permanent.timestamp on face changes and transforms (CR 613.7f/g) and align observation timestamps"</em> (saved locally; pending Linear sync).</p>
-
-<lf-component name="decision" id="f1" title="1. Face-up, face-down, and transform timestamp renewals (CR 613.7f/g)" recommendation="File Task">
-  <p><strong>Filed in grouped Task <code data-no-check>b8dfab</code> (wave <code>engine</code>).</strong> <code>Game::attach</code> in <code>managym/src/flow/resolution.rs</code> is currently the only writer of <code>Permanent.timestamp</code>. Turning a permanent face up or face down (CR 613.7f) and transforming a double-faced permanent (CR 613.7g, <code>managym/src/flow/zones.rs::commit_transforms</code>) affect live catalog cards (manifested permanents and Innistrad Werewolves) and are outside MTG-240's Layer 6 attachment scope. <code>docs/engine.md</code> states the current limit.</p>
+<lf-component name="decision" id="f1" title="Investigate catalog-growth overhead (~1.1% bench_steps per ~20 cards in untouched games)" recommendation="File Task">
+<p>Slice 6 (<code>bf7de09710</code>, 19 colored FIN cards + 2 tokens, zero engine changes) added +1.1% retired
+instructions on curated games containing zero FIN cards, with profiles showing inlining shifts
+(<code>Game::characteristics</code>, <code>object_pt</code>) and extra allocator <code>madvise</code> rather than
+a catalog scan. With ~298 more FIN cards ahead, this compounds across batches.
+<strong>Already filed as Task MTG-776 in the <code>engine</code> wave.</strong></p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. v11 cannot rank an entry keyword counter after its permanent's timestamp renews" recommendation="File Task">
-  <p><strong>Bundled into Task <code data-no-check>b8dfab</code>.</strong> <code>layers.rs</code> falls back to <code>Permanent.id</code> for implicit entry keyword counters, while <code>managym/src/agent/observation_encoder.rs</code> only ranks <code>Permanent.timestamp</code> and explicit <code>Permanent.keyword_counter_timestamps</code> entries. No catalog card enters as an attachment with a keyword counter today, but renewing <code>Permanent.timestamp</code> on face changes or transforms will make creatures entering with keyword counters hit this path — preserving implicit entry timestamps in <code>keyword_counter_timestamps</code> on renewal solves both together.</p>
+<lf-component name="decision" id="f2" title="Make mana payment search grow linearly with board size on global-grant boards" recommendation="File Task">
+<p>Slices 12&ndash;16 cut size-16 <code>blitzball-legendary-combat-and-realm-reborn</code> instructions by 45%
+(3.08e9 &rarr; 1.69e9) and lowered the 8 &rarr; 16 growth ratio from 2.39&times; to 2.19&times;, but postcombat
+search still expands 6,457 &rarr; 15,620 payment states for the same 7 offers and 28 fixed simulations.
+<code>managym/examples/bench_states/fin.rs</code> provides the checked-in reproduction.
+<strong>Already filed as Task MTG-783 in the <code>coverage</code> wave.</strong></p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. CopyData observation timestamp falls back to permanent.timestamp instead of permanent.id" recommendation="File Task">
-  <p><strong>Bundled into Task <code data-no-check>b8dfab</code>.</strong> <code>managym/src/agent/observation.rs</code> line 1976 builds <code>CopyData</code> with <code>copy_timestamp.unwrap_or(permanent.timestamp)</code> while <code>layers.rs</code> line 1744 uses <code>copy_timestamp.unwrap_or(p.id)</code> for the same ability-acquisition fact. Leaving it untouched kept observed values unchanged in MTG-240; aligning it belongs with the CR 613.7f/g renewal follow-up.</p>
+<lf-component name="decision" id="f3" title="Vivi flat combination width at absurd power (concept review N1)" recommendation="Drop">
+<p>At power P with priority floats enabled, Vivi offers P+1 modes (17 at power 16; payment filters to feasible
+splits). Only absurd power above the 64-slot policy action cap or a future 3+&ndash;color combination card would
+require sequential <code>Decision::ManaCombination</code>. <code>bench_states</code> confirmed
+<code>vivi-high-power-payment</code> is linear. Keep flat modes until a multi-color combination card arrives.</p>
 </lf-component>
 
-<p><strong>Open questions:</strong> None blocking. All choices are reversible and private to <code>layers.rs</code>; the one design tie (older grantor vs host printed statics on renewal) is documented in <code>docs/engine.md</code> and flips in one comparison if a ruling ever calls for it.</p>
+<lf-component name="decision" id="f4" title="Speculative abstractions: TriggerSubject::ByThisThisTurn (N2) and typed combat_damage_sources (N3)" recommendation="Drop">
+<p><code>N2</code>: Only two &ldquo;&hellip;by this this turn&rdquo; trigger subjects exist
+(<code>CreatureDamagedByThis</code> and <code>CrewedByThis</code>), already grouped at
+<code>triggers.rs:3464</code>; generalize when a third arrives. <code>N3</code>:
+<code>combat_damage_sources</code> pairs <code>(definition, legendary)</code> for Blitzball today; expand to a
+shown type line only when a future card checks another subtype/type at combat-damage time.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="Repo-wide printings drift, refresh_card_fixture.py contact, and construction-only edge tests" recommendation="Drop">
+<p>Three low-priority leftovers kept outside MTG-711: (a) unrelated Scryfall drift in <code>boosters.tsv</code> /
+<code>reprints.tsv</code> across older sets (already covered by <code>MTG-729</code>); (b)
+<code>scripts/refresh_card_fixture.py</code> hardcoding a personal contact in its Scryfall User-Agent (skipped in
+headless runs; see Question 2); and (c) three edge cases that hold by construction without a FIN 1 catalog
+enabler&mdash;countered crew ability (CR 702.122d), prevented combat damage / nonlegendary becoming legendary
+for Blitzball, and off-battlefield artifact cycling.</p>
+</lf-component>
+
+<h2>6. Questions (still open for Jack Heart)</h2>
+
+<ol>
+  <li><strong>Basic land station contract for <code>managym::format::basics()</code> (shipped in Slice 10):</strong>
+    <ul>
+      <li><strong>1a (default shipped):</strong> Restrict <code>format::basics()</code> to non-snow
+      basic lands with a basic land type (Plains, Island, Swamp, Mountain, Forest per MTR 7.3), keeping all basic
+      lands including <em>Wastes</em> in <code>unlimited</code> for Constructed copy limits when legal in the
+      format. <em>Effect:</em> Matches MTR 7.3, prevents Limited decks from pulling free Wastes outside their
+      pool, and avoids a second basic-land concept in <code>managym.format</code>.</li>
+      <li><strong>1b:</strong> Keep <code>basics()</code> as &ldquo;all basic lands&rdquo; and add a separate
+      <code>station_basics()</code> mask for Limited / <code>include_basics</code>. <em>Effect:</em> Preserves
+      <code>basics()[wastes] == True</code> for Python callers, at the cost of a second basic-land concept in
+      <code>managym.format</code>.</li>
+    </ul>
+  </li>
+  <li><strong>Scryfall User-Agent in <code>scripts/refresh_card_fixture.py</code>:</strong>
+    <ul>
+      <li><strong>2a (default):</strong> Leave as-is (headless runs fetch via generic client name and leave the
+      script untouched).</li>
+      <li><strong>2b:</strong> Read the contact string from an environment variable (e.g.
+      <code>SCRYFALL_USER_AGENT</code>) in a small follow-up so headless card batches can run the script directly
+      without touching a personal address.</li>
+    </ul>
+  </li>
+</ol>

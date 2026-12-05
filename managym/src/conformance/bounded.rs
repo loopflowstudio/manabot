@@ -17,7 +17,7 @@ use super::{
     OPTIMIZED_ID, REFERENCE_ID,
 };
 use crate::{
-    agent::action::Action,
+    agent::action::{Action, ActionSpace},
     cards::content_pack::default_content_pack,
     flow::{
         ability_coverage::{AbilityCounts, CoverageKey},
@@ -25,7 +25,7 @@ use crate::{
         search::mix_seed,
         state_edit::GameStateEdit,
     },
-    state::player::PlayerConfig,
+    state::{game_object::PlayerId, permanent::CounterKind, player::PlayerConfig},
 };
 
 const FAILURE_SCHEMA_VERSION: u32 = 3;
@@ -35,6 +35,16 @@ pub const DEFAULT_CASE_TIMEOUT_MS: u64 = 30_000;
 pub struct Start {
     pub decks: Vec<PlayerConfig>,
     pub edits: Vec<GameStateEdit>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub post_counters: Vec<PermanentCounters>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PermanentCounters {
+    pub player: usize,
+    pub name: String,
+    pub counter: CounterKind,
+    pub count: i32,
 }
 
 impl Start {
@@ -42,6 +52,7 @@ impl Start {
         Ok(Self {
             decks: player_configs(orientation)?,
             edits: Vec::new(),
+            post_counters: Vec::new(),
         })
     }
 
@@ -50,7 +61,7 @@ impl Start {
             return ConformancePair::from_configs(self.decks.clone(), seed).map(Execution::Paired);
         }
         let mut game = Game::new(self.decks.clone(), seed, true);
-        if !self.edits.is_empty() {
+        if !self.edits.is_empty() || !self.post_counters.is_empty() {
             while game.state.opening().is_some() {
                 let space = game
                     .action_space()
@@ -68,6 +79,29 @@ impl Start {
                 game.step(index).map_err(|error| error.to_string())?;
             }
             game.edit_game_state(&self.edits)
+                .map_err(|error| error.to_string())?;
+        }
+        if !self.post_counters.is_empty() {
+            let mut edits = Vec::new();
+            for counters in &self.post_counters {
+                let first = edits.len();
+                edits.extend(game.state.permanents.iter().flatten().filter_map(|row| {
+                    (row.controller == PlayerId(counters.player)
+                        && game.state[row.object].name == counters.name)
+                        .then_some(GameStateEdit::SetCounters {
+                            permanent: row.id.0 as i32,
+                            counter: counters.counter,
+                            count: counters.count,
+                        })
+                }));
+                if edits.len() == first {
+                    return Err(format!(
+                        "post_counters: player {} controls no permanent named {:?}",
+                        counters.player, counters.name
+                    ));
+                }
+            }
+            game.edit_game_state(&edits)
                 .map_err(|error| error.to_string())?;
         }
         game.ability_coverage = Some(Box::default());
@@ -239,9 +273,14 @@ fn step_timing(step: usize, elapsed: Duration) -> String {
     )
 }
 
+pub(super) enum Actions<'a> {
+    Choose(&'a mut dyn FnMut(&Game, &ActionSpace, &mut ChaCha8Rng) -> Option<usize>),
+    Replay(&'a [Value]),
+}
+
 pub(super) fn run_case(
     case: Case,
-    tape: Option<&[Value]>,
+    mut actions: Actions<'_>,
     clock: impl Fn() -> Duration + Sync,
     on_timeout: impl Fn(&FailureReceipt, Duration) -> Result<String, String> + Sync,
     mut after_step: impl FnMut(&mut Execution),
@@ -300,10 +339,10 @@ pub(super) fn run_case(
                 progress.receipt.last_matching_checkpoint = Some(initial);
             }
             let mut rng = ChaCha8Rng::seed_from_u64(case.choice_seed);
-            for step in 0..tape.map_or(case.max_commands, <[Value]>::len) {
+            for step in 0..case.max_commands {
                 let game = execution.game();
                 if game.is_game_over() {
-                    if tape.is_some() {
+                    if matches!(&actions, Actions::Replay(tape) if step < tape.len()) {
                         return Err(format!("game ended before recorded action at step {step}"));
                     }
                     break;
@@ -314,13 +353,18 @@ pub(super) fn run_case(
                 if space.actions.is_empty() {
                     return Err("game reached a nonterminal empty action space".into());
                 }
-                let (index, action) = match tape {
-                    Some(tape) => {
-                        let action = &tape[step];
+                let (index, action) = match &mut actions {
+                    Actions::Replay(tape) => {
+                        // Check the next decision even if the failure left no action to record.
+                        let Some(action) = tape.get(step) else {
+                            break;
+                        };
                         (semantic_action_index(game, action)?, action.clone())
                     }
-                    None => {
-                        let index = rng.gen_range(0..space.actions.len());
+                    Actions::Choose(choose) => {
+                        let Some(index) = choose(game, space, &mut rng) else {
+                            break;
+                        };
                         (index, selected_action(game, index)?.2)
                     }
                 };
@@ -375,6 +419,10 @@ pub(super) fn run_case(
     })
 }
 
+fn choose_uniform(_: &Game, space: &ActionSpace, rng: &mut ChaCha8Rng) -> Option<usize> {
+    Some(rng.gen_range(0..space.actions.len()))
+}
+
 pub fn fuzz(
     seed: u64,
     cases: usize,
@@ -412,7 +460,7 @@ pub fn fuzz(
         };
         let outcome = run_case(
             case,
-            None,
+            Actions::Choose(&mut choose_uniform),
             case_clock,
             |receipt, _| Err(fail(receipt)),
             |_| {},
@@ -432,7 +480,7 @@ pub(super) fn replay_failure_receipt(
     replay_failure_with(path, receipt, case_clock, |_| {})
 }
 
-fn replay_failure_with(
+pub(super) fn replay_failure_with(
     path: &Path,
     receipt: &FailureReceipt,
     clock: impl Fn() -> Duration + Sync,
@@ -454,14 +502,15 @@ fn replay_failure_with(
     if !(1..=2_000).contains(&case.max_commands)
         || case.case_timeout_ms == 0
         || receipt.action_tape.len() > case.max_commands
-        || (case.reference.is_some() && !case.start.edits.is_empty())
+        || (case.reference.is_some()
+            && (!case.start.edits.is_empty() || !case.start.post_counters.is_empty()))
     {
         return Err("invalid failure receipt bounds or start".into());
     }
     let timeout = receipt.error == timeout_error(case.case_timeout_ms);
     let outcome = run_case(
         case.clone(),
-        timeout.then_some(receipt.action_tape.as_slice()),
+        Actions::Replay(&receipt.action_tape),
         clock,
         |observed, elapsed| {
             if !timeout {
@@ -510,8 +559,66 @@ mod tests {
                 .map(|name| PlayerConfig::new(name, [("Forest".into(), 24)].into()))
                 .collect(),
             edits: Vec::new(),
+            post_counters: Vec::new(),
         };
         Case::new(start, 24301, 0, 1, timeout_ms, false)
+    }
+
+    #[test]
+    fn start_counts_are_applied_to_each_matching_permanent_after_moves() {
+        let mut start = probe(DEFAULT_CASE_TIMEOUT_MS).start;
+        for player in [0, 0, 1] {
+            start.edits.push(GameStateEdit::MoveToBattlefield {
+                player,
+                name: "Forest".into(),
+                zone: None,
+                controller: None,
+                ready: true,
+                tapped: false,
+                attached_to: None,
+            });
+        }
+        let old = serde_json::to_value(&start).unwrap();
+        assert!(old.get("post_counters").is_none());
+        assert_eq!(start, serde_json::from_value(old).unwrap());
+
+        start.post_counters.push(PermanentCounters {
+            player: 0,
+            name: "Forest".into(),
+            counter: CounterKind::PlusOnePlusOne,
+            count: 3,
+        });
+        let receipt = FailureReceipt::new(Case::new(
+            start.clone(),
+            24301,
+            0,
+            1,
+            DEFAULT_CASE_TIMEOUT_MS,
+            false,
+        ));
+        let restored: FailureReceipt =
+            serde_json::from_value(serde_json::to_value(receipt).unwrap()).unwrap();
+        let execution = restored
+            .case
+            .start
+            .build(restored.case.game_seed, false)
+            .unwrap();
+        let counts = execution
+            .game()
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .map(|row| row.counter_count(CounterKind::PlusOnePlusOne))
+            .collect::<Vec<_>>();
+        assert_eq!(counts, [3, 3, 0]);
+
+        start.post_counters[0].name = "Island".into();
+        assert!(start
+            .build(24301, false)
+            .err()
+            .unwrap()
+            .contains("controls no permanent named"));
     }
 
     #[test]
@@ -540,7 +647,7 @@ mod tests {
             let label = format!("case-{index:04}");
             let outcome = run_case(
                 probe(DEFAULT_CASE_TIMEOUT_MS),
-                None,
+                Actions::Choose(&mut choose_uniform),
                 case_clock,
                 |receipt, _| Err(receipt.persist_failure(&root, &label)),
                 fault,
@@ -576,7 +683,7 @@ mod tests {
         };
         let receipt = run_case(
             case,
-            None,
+            Actions::Choose(&mut choose_uniform),
             case_clock,
             |_, _| Err("unexpected timeout".into()),
             fault,
@@ -591,6 +698,45 @@ mod tests {
                 .unwrap()
                 .contains("panic: paired replay control")
         );
+    }
+
+    #[test]
+    fn stuck_game_replays_after_the_last_recorded_action() {
+        for (remove_space, expected) in [
+            (true, "game has no active action space"),
+            (false, "game reached a nonterminal empty action space"),
+        ] {
+            let mut case = probe(DEFAULT_CASE_TIMEOUT_MS);
+            case.max_commands = 2;
+            let fault = |execution: &mut Execution| {
+                let Execution::Native(game) = execution else {
+                    unreachable!()
+                };
+                if remove_space {
+                    game.clear_published_decision();
+                } else {
+                    game.action_space_mut().unwrap().actions.clear();
+                }
+            };
+            let receipt = run_case(
+                case,
+                Actions::Choose(&mut choose_uniform),
+                case_clock,
+                |_, _| Err("unexpected timeout".into()),
+                fault,
+            )
+            .failure
+            .unwrap();
+            assert_eq!(receipt.error, expected);
+            assert_eq!(receipt.action_tape.len(), 1);
+            let json = serde_json::to_value(&receipt).unwrap();
+            assert_eq!(json["schema_version"], 3);
+            let receipt: FailureReceipt = serde_json::from_value(json).unwrap();
+            assert_eq!(
+                replay_failure_with(Path::new("stuck.json"), &receipt, case_clock, fault).unwrap(),
+                format!("reproduced failure at step 0: {expected}")
+            );
+        }
     }
 
     #[test]
@@ -614,7 +760,7 @@ mod tests {
             let mut steps = 0;
             run_case(
                 case,
-                None,
+                Actions::Choose(&mut choose_uniform),
                 clock,
                 |receipt, _| Err(receipt.persist_failure(&root, "case-0000")),
                 |_| {
@@ -675,7 +821,7 @@ mod tests {
     fn watchdog_allows_wall_time_without_budget_clock_progress() {
         let outcome = run_case(
             probe(10),
-            None,
+            Actions::Choose(&mut choose_uniform),
             || Duration::ZERO,
             |_, _| Err("unexpected timeout while the CPU clock was stationary".into()),
             |_| thread::sleep(Duration::from_millis(40)),

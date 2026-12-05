@@ -8,16 +8,21 @@ Read when the change touches the `semantic_conformance` CLI (`coverage`, `fuzz`,
   directly from a directory under `.runs/`. `semantic_conformance --help` lists
   every command's options.
 - Quick journeys: `coverage --cards tla.water_tribe_rallier,lea.lightning_bolt`
-  (0.5 s), `--sets jou` plus CI's four-card canary (about 1 s each) and `--sets tla` (278 cases,
-  about 60 s, 55 MB peak RSS) and `--sets all` (1,843 cases, about 85 s,
-  55 MB). `--sets` includes reprints. Run the same command twice and compare reports
-  without `elapsed_ms` to check determinism. Compare a card's row from `--cards`
-  with the same row from `--sets` to check scope stability.
-- Force a failure without load: `--case-timeout-ms 1` makes the first card time
-  out during setup. That writes a receipt, a partial report with `stopped_at`
-  and `not_run`, and exits 1. `replay <receipt>` prints `reproduced timeout at
-  step 0`. Resume with `--cards "$(jq -r '.not_run | join(",")' r.json)"`; the
-  resumed rows equal the full run's.
+  (0.2 s), `--sets jou` plus CI's four-card canary (about 0.3 s each),
+  `--sets tla` (286 cases, about 13 s, 54 MB peak RSS) and `--sets all`
+  (1,843 cases, about 90 s, 54 MB). Run `--sets all` at a second seed too; the
+  selector's heuristics were tuned at 24301. `--sets` includes reprints.
+  Compare repeated reports without `elapsed_ms` to check determinism. Compare
+  front and back rows from `--cards` and `--sets` to check scope stability.
+- The injected-clock test `coverage_watchdog_writes_completed_cases_and_the_stopped_card`
+  checks partial reports and receipts without load. For manual QA,
+  `--case-timeout-ms 1` timed out during setup on the M4 Max. On a timeout
+  the CLI exits 1 and writes a receipt and a report with `stopped_at` and
+  `not_run`. Run `replay <receipt>` to see whether the timeout reproduces.
+  Rerun the stopped card and remaining cards with `--cards` at the original
+  seed and cap and a normal timeout. For a `start.post_counters` replay probe,
+  add a counter entry with `jq`. An absent permanent name must fail during
+  setup, and a paired `reference` receipt with counters must be refused.
 - A reused `--failure-dir` keeps receipts from earlier runs. Trust the report's
   `failures` list, not the directory listing.
 - `check --root conformance/semantic-kernel-w17-v6` reports all 14 cases as
@@ -32,7 +37,3 @@ Read when the change touches the `semantic_conformance` CLI (`coverage`, `fuzz`,
   `game.ability_coverage = Some(Box::default())`, cast, then print `counts`.
   Restore the file afterwards. Test decks need cards in the lib test pack;
   `Duress` works, `Raise Dead` does not.
-- Every card under test gets a deck of basics. Its graveyard cards are not
-  castable, so the hero has nothing to pay for unless the card is itself a
-  spell. Land mana abilities, including basics, Guildgates and Temples, read
-  `never_reached` because of that start, not because counting fails.

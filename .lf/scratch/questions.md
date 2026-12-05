@@ -201,3 +201,19 @@ Headless kickoff choices (reversible, recorded for ship-review):
 - The final two-job nextest build passed all 74 selected Rust tests. It
   covered CR 603, match-state hashing, Koh, Cityscape Leveler, Ward,
   Olivia's suspended state trigger, selected modes and departed spell copies.
+
+## Publish sync
+
+- Keep this Task's plan and review pages at the shared scratch paths for the
+  next Graph step. The incoming Final Fantasy notes remain on main at
+  `7ecaa35f17`.
+- Re-record only this branch's proposed `trigger-identity` witnesses on the
+  combined catalog. The Final Fantasy receipts on main remain frozen. Comparing
+  to those receipts found no changes to the 14 semantic cases' 2,810 commands,
+  outcomes or 15 Phase rows, or to the authored match's 174 Commands, offers,
+  events, terminal board and winner. Live, headless and persisted replay
+  agreed across 1,050 viewer comparisons. The navigation frames and recorded
+  demo Commands were retained.
+- The merged code passed 263 directed Rust checks, including the Final
+  Fantasy cohort, and 66 Python checks including Academy, checkpoint binding,
+  pinned v11 and the public API contract. Engine Budget stays on the PR check.

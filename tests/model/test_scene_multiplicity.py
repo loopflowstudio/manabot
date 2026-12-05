@@ -9,6 +9,7 @@ import torch
 from manabot.backends.torch.scene_policy import ScenePolicy, multiplicity_keys
 from manabot.env.observation import ObservationSpace, column
 from manabot.policy.spans import ObservationSelection
+from manabot.scene.input import prepare
 from manabot.scene.rows import PackedScenes
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose
@@ -161,10 +162,24 @@ def test_native_stacks_expand_to_same_logits_value_and_gradients(
     )
 
     torch.manual_seed(609)
-    policy = ScenePolicy(32, 4, depth=2, card_frames=card_frames).eval()
+    # float64: a ReLU input within float32 rounding of its kink would split the
+    # two gradients however the catalog's size shifts the initial weights.
+    policy = ScenePolicy(32, 4, depth=2, card_frames=card_frames).eval().double()
     enable_messages(policy)
-    stacked, separate = policy.prepare_many([packed.row(0), expanded.row(0)])
+
+    def tensor(array: np.ndarray) -> torch.Tensor:
+        dtype = torch.float64 if np.issubdtype(array.dtype, np.floating) else None
+        return torch.as_tensor(array, dtype=dtype)
+
+    stacked, separate = prepare(
+        [packed.row(0), expanded.row(0)],
+        policy.vocabulary,
+        tensor,
+        encoder=policy.config.encoder,
+        prepare_cards=True,
+    )
     scores = policy.forward_many([stacked, separate])
+    assert scores[0][0].dtype == torch.float64
     torch.testing.assert_close(*scores, atol=2e-6, rtol=1e-5)
     torch.testing.assert_close(policy(stacked), scores[0], atol=2e-6, rtol=1e-5)
     object_kind = list(dict(scene.columns(card_frames))).index(

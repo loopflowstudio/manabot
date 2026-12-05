@@ -399,6 +399,10 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(f"activated {count} equip abilit{'y' if count == 1 else 'ies'}")
     if power := history.max_attack_batch_power:
         parts.append(f"attacked with up to {power} total power at once")
+    if count := history.combat_phases:
+        parts.append(f"began {count} combat phase{'' if count == 1 else 's'}")
+    if count := history.end_steps:
+        parts.append(f"began {count} end step{'' if count == 1 else 's'}")
     if count := history.loyalty_abilities_activated:
         parts.append(f"activated {count} loyalty abilit{'y' if count == 1 else 'ies'}")
     if count := history.cards_discarded:
@@ -1048,6 +1052,16 @@ class _Renderer:
             for source, kind in player.spent_graveyard_types:
                 grantor = self.names.get(source, f"departed permanent {source}")
                 lines.append(f"Used {grantor}'s {kind} graveyard play this turn.")
+            for definition, legendary in player.combat_damage_sources:
+                source = (
+                    self.definition(definition)
+                    if definition is not None
+                    else "a face-down creature"
+                )
+                lines.append(
+                    f"Dealt combat damage this turn by {source}"
+                    f" ({'legendary' if legendary else 'nonlegendary'} then)."
+                )
             if player.hand_only_until is not None:
                 lines.append(
                     "Can cast spells only from hand, overriding permissions to cast "
@@ -1077,6 +1091,11 @@ class _Renderer:
             if player.additional_combats:
                 lines.append(
                     f"Has {player.additional_combats} additional combat phase(s) "
+                    "still to come this turn."
+                )
+            if player.additional_end_steps:
+                lines.append(
+                    f"Has {player.additional_end_steps} additional end step(s) "
                     "still to come this turn."
                 )
             if state.shared_effects is None:
@@ -1320,6 +1339,8 @@ class _Renderer:
             parts.append(f"dealt combat damage to seat {seat} this turn")
         for target in permanent.damaged_permanents:
             parts.append(f"dealt damage to {self.name(target)} this turn")
+        for vehicle in permanent.crewed_vehicles:
+            parts.append(f"crewed {self.name(vehicle)} this turn")
         if permanent.dealt_damage_this_turn:
             parts.append("dealt damage this turn")
         if permanent.copy is not None:

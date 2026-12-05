@@ -6,7 +6,7 @@
 use std::{collections::BTreeSet, sync::Arc};
 
 use crate::{
-    card::{CardType, Keyword, PrintedCharacteristics},
+    card::{CardType, CardTypes, Keyword, PrintedCharacteristics},
     game_object::ObjectKind,
     payment::{ManaOrigin, SpentMana},
     predicate::CardPredicate,
@@ -183,6 +183,11 @@ pub enum SpendPredicate {
     CastCreatureSubtype(String),
     CastSpell(CardPredicate),
     ActivateCreatureSubtype(String),
+    /// Activating an ability of a source with this card type ("an ability
+    /// of an artifact source").
+    ActivateCardType(CardType),
+    /// Activating an equip ability (CR 702.6a), whatever its source.
+    ActivateEquip,
 }
 
 impl SpendPredicate {
@@ -192,8 +197,12 @@ impl SpendPredicate {
                 spell.0.types.is_creature() && spell.0.has_subtype(name)
             }
             (Self::ActivateCreatureSubtype(name), SpendingContext::Activate { source, .. }) => {
-                source.creature && source.has_subtype(name)
+                source.types.is_creature() && source.has_subtype(name)
             }
+            (Self::ActivateCardType(kind), SpendingContext::Activate { source, .. }) => {
+                source.types.types.contains(kind)
+            }
+            (Self::ActivateEquip, SpendingContext::Activate { equip, .. }) => *equip,
             (Self::CastSpell(predicate), SpendingContext::Cast { spell, .. }) => {
                 predicate.matches_printed_spell(&spell.0, ObjectKind::Card, None)
             }
@@ -401,6 +410,11 @@ impl ManaRestriction {
                 SpendPredicate::ActivateCreatureSubtype(s) => {
                     parts.push(format!("abilities of {s} creature sources"))
                 }
+                SpendPredicate::ActivateCardType(kind) => parts.push(format!(
+                    "abilities of {} sources",
+                    format!("{kind:?}").to_lowercase()
+                )),
+                SpendPredicate::ActivateEquip => parts.push("equip abilities".into()),
                 _ => {}
             }
         }
@@ -562,19 +576,18 @@ impl ManaClass {
     }
 }
 
-/// An activation's source as its cost is priced: the subtypes the
-/// `ActivateSubtype` predicate reads. A snapshot shared by the cost's clones,
-/// witnesses and forks; it never follows the live object.
+/// An activation's source as its cost is priced: the card types and
+/// subtypes the activation predicates read. A snapshot shared by the cost's
+/// clones, witnesses and forks; it never follows the live object.
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct SpendingObject {
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub creature: bool,
+    pub types: CardTypes,
     /// Sorted and deduplicated.
     pub subtypes: Vec<String>,
     /// It has all creature types (CR 205.3m) beyond those listed.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub all_creature_types: bool,
-    /// A hash of `subtypes`, computed once: payment search hashes costs in
+    /// A hash of the types and subtypes, computed once: payment search hashes costs in
     /// every visited state.
     #[serde(skip)]
     digest: u64,
@@ -582,8 +595,8 @@ pub struct SpendingObject {
 
 impl PartialEq for SpendingObject {
     fn eq(&self, other: &Self) -> bool {
-        self.creature == other.creature
-            && self.digest == other.digest
+        self.digest == other.digest
+            && self.types == other.types
             && self.all_creature_types == other.all_creature_types
             && self.subtypes == other.subtypes
     }
@@ -601,7 +614,7 @@ impl SpendingObject {
     pub fn new<'a>(
         subtypes: impl IntoIterator<Item = &'a str>,
         all_creature_types: bool,
-        creature: bool,
+        types: &CardTypes,
     ) -> Arc<Self> {
         use std::hash::{Hash, Hasher};
         let mut subtypes = subtypes.into_iter().map(String::from).collect::<Vec<_>>();
@@ -610,9 +623,9 @@ impl SpendingObject {
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         subtypes.hash(&mut hasher);
         all_creature_types.hash(&mut hasher);
-        creature.hash(&mut hasher);
+        types.types.hash(&mut hasher);
         Arc::new(Self {
-            creature,
+            types: types.clone(),
             subtypes,
             all_creature_types,
             digest: hasher.finish(),
@@ -628,13 +641,18 @@ impl SpendingObject {
 
     /// Whether this snapshot names exactly these subtypes (in any order, with
     /// repeats), so a rebuilt view can keep sharing it without allocating.
-    pub fn describes(&self, subtypes: &[String], all_creature_types: bool, creature: bool) -> bool {
+    pub fn describes(
+        &self,
+        subtypes: &[String],
+        all_creature_types: bool,
+        types: &CardTypes,
+    ) -> bool {
         let distinct = subtypes
             .iter()
             .enumerate()
             .filter(|(i, name)| !subtypes[..*i].contains(name))
             .count();
-        creature == self.creature
+        *types == self.types
             && all_creature_types == self.all_creature_types
             && distinct == self.subtypes.len()
             && subtypes
@@ -698,6 +716,9 @@ pub enum SpendingContext {
     Activate {
         zone: ZoneType,
         source: Arc<SpendingObject>,
+        /// The ability is an equip ability (CR 702.6a).
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        equip: bool,
     },
 }
 
@@ -721,7 +742,8 @@ impl SpendingContext {
     pub fn ability<'a>(subtypes: impl IntoIterator<Item = &'a str>) -> Self {
         Self::Activate {
             zone: ZoneType::Battlefield,
-            source: SpendingObject::new(subtypes, false, false),
+            source: SpendingObject::new(subtypes, false, &CardTypes::default()),
+            equip: false,
         }
     }
 

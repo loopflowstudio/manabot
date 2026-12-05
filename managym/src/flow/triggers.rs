@@ -3330,6 +3330,23 @@ impl Game {
                     )
             }
             TriggerSubject::This => is_source,
+            TriggerSubject::CrewedByThis { predicate } => {
+                let object = departed.unwrap_or(moved_object);
+                source_was_on_battlefield
+                    && self.state.turn.crewed_by(source_object, object)
+                    && lki.map_or_else(
+                        || {
+                            self.object_matches_predicate(
+                                moved_object,
+                                predicate,
+                                Asker::Source(source_object),
+                            )
+                        },
+                        |lki| {
+                            self.lki_matches_predicate(lki, predicate, Asker::Source(source_object))
+                        },
+                    )
+            }
             TriggerSubject::Matching {
                 whose,
                 predicate,
@@ -3431,7 +3448,9 @@ impl Game {
                         )
                     }
             }
-            TriggerSubject::Attached | TriggerSubject::CreatureDamagedByThis => self
+            TriggerSubject::Attached
+            | TriggerSubject::CreatureDamagedByThis
+            | TriggerSubject::CrewedByThis { .. } => self
                 .state
                 .permanent_of(damage_source)
                 .is_some_and(|permanent| {
@@ -3508,6 +3527,14 @@ impl Game {
                     )
             }
             TriggerSubject::This => permanent.object == source_object,
+            TriggerSubject::CrewedByThis { predicate } => {
+                self.state.turn.crewed_by(source_object, permanent.object)
+                    && self.permanent_matches_predicate(
+                        permanent_id,
+                        predicate,
+                        Asker::Source(source_object),
+                    )
+            }
             TriggerSubject::Attached => {
                 self.state
                     .permanent_of(source_object)

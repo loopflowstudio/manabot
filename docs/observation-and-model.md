@@ -744,8 +744,9 @@ Triggered ability continuation frames (`WAITING_TRIGGER`, `PLACING_TRIGGER`,
 `TRIGGERED_ABILITY` and `RESOLUTION`) populate `inherited_from` from the
 trigger or frame's own donor definition (never from `source_lki`, so a source's
 own printed triggers stay `None`). Waiting, placing and stacked frames
-project `trigger_damage` from the trigger's own event condition. `Permanent.ability_resolutions` reports per-turn
-counts for printed ability slots on that permanent's face, while
+project `trigger_damage` from the trigger's own event condition.
+`Permanent.ability_resolutions` reports per-turn counts for printed ability
+slots on that permanent's face, while
 `StackObject.ability_resolutions` reports the count for that stack entry's
 `AbilityKey` (printed face or acquired grant plus slot) and `0` for delayed or
 reflexive triggers. When waiting, placing, stacked, delayed or Scene trigger
@@ -770,7 +771,12 @@ including an ability whose cost is still being paid. The
 702.6a) put on the stack this turn; the first one may be free under Kíli the
 Resourceful. The `max_attack_batch_power` column holds the greatest total power
 a seat has declared as attackers at once this turn, so a policy can tell whether
-Desert Were-Worm's first 12-power attack has already happened. The model appends each seat's
+Desert Were-Worm's first 12-power attack has already happened. The
+`combat_phases` and `end_steps` columns count the combat phases and end steps
+begun during that seat's turn; skipped ones never begin (CR 500.11). With the
+`additional_end_steps` player column beside `additional_combats`, they show
+whether Genji Glove's and Y'shtola Rhul's first-of-turn conditions still
+hold. The model appends each seat's
 `player_turn_state` row to its player row and each `card_turn_state` value to
 its card row before embedding them.
 

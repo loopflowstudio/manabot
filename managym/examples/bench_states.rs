@@ -4,6 +4,8 @@
 //! JSON lines retain deterministic work beside the median of three timings.
 //! `--allocations` instead counts one operation per row, without timing it;
 //! setup and forks remain outside the counted region.
+#[path = "bench_states/fin.rs"]
+mod fin;
 #[path = "bench_states/hob.rs"]
 mod hob;
 #[path = "bench_states/hob_history.rs"]
@@ -174,6 +176,7 @@ fn states() -> impl Iterator<Item = (&'static str, &'static str)> {
     STATES
         .iter()
         .chain(spg::STATES)
+        .chain(fin::STATES)
         .chain(hob_history::STATES)
         .copied()
 }
@@ -368,6 +371,7 @@ fn recipe(name: &str, size: usize) -> Recipe {
         | "kaya-tokens"
         | "dollhouse-constructs" => vow::seats(name, size, &mut seats),
         name if spg::contains(name) => spg::seats(name, size, &mut seats),
+        name if fin::contains(name) => fin::seats(name, size, &mut seats),
         "blood-payment" | "forebear-graveyard" => {
             seats[0].add("Restless Bloodseeker", 1);
             seats[0].add("Swamp", 1);
@@ -1244,6 +1248,7 @@ fn build(recipe: &Recipe) -> Env {
     if matches!(
         recipe.state.as_str(),
         "bolgs-company-goblin-payment"
+            | "vivi-high-power-payment"
             | "float-origins"
             | "mixed-pools"
             | "paradise-druid-taps"
@@ -1663,6 +1668,9 @@ fn build(recipe: &Recipe) -> Env {
     hob_history::prepare(recipe, &mut env);
     vow::prepare(recipe, &mut env);
     spg::prepare(recipe, &mut env);
+    if fin::contains(&recipe.state) {
+        fin::prepare(recipe, &mut env);
+    }
     env.scenario_refresh().unwrap();
     env
 }
@@ -2094,6 +2102,10 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
         }
         name if spg::contains(name) => {
             result.extend(spg::checkpoints(recipe, root));
+            return result;
+        }
+        name if fin::contains(name) => {
+            result.extend(fin::checkpoints(recipe, root));
             return result;
         }
         "karn-twobrid" => {
@@ -3283,6 +3295,13 @@ mod tests {
     #[test]
     fn spg_stress_shapes_reach_their_choices_at_every_size() {
         for &(name, _) in spg::STATES {
+            assert_choices_at_every_size(name);
+        }
+    }
+
+    #[test]
+    fn fin_stress_shapes_reach_their_choices_at_every_size() {
+        for &(name, _) in fin::STATES {
             assert_choices_at_every_size(name);
         }
     }

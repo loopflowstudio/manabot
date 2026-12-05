@@ -30,20 +30,28 @@ recorded them, with no active verifier script):
 - `public-commitment-parity-w17-v1/` and `public-commitment-parity-w17-v2/` —
   historical Academy public-commitment parity receipts.
 
-The active `trigger-identity` receipts bind the catalog after modal
-trigger programs moved to `TriggerProgram::Modes`. The match-state witness
-also reflects the trigger's own event, acquired slot identity and departed
-spell copy choices. All 14 cases retain their 2,810 commands and outcomes.
+The active `trigger-identity` receipts record the catalog and rules-state
+changes after modal triggers moved to `TriggerProgram::Modes` and trigger
+occurrences began retaining their own event, acquired slot and departed-spell
+copy choices. The 14 semantic cases retain their 2,810 commands and outcomes.
 The authored Academy match retains its 174 Commands, offers, events and
-winner. Only the rules-state witnesses move, with live, headless and
-persisted replay still agreeing across 1,050 viewer comparisons.
+winner, and live, headless and persisted replay still agree across 1,050
+viewer comparisons.
 
-The `artifact-creature-types` receipts bind the catalog after The
-Mechanist, Aerial Artisan and Sanguine Statuette gained creature-subtype
-replacement (CR 205.1b). The 14 semantic cases retain their 2,810 commands
-and outcomes. The authored Academy match retains its 174 Commands, offers,
-presentation events and winner, and live, headless and persisted replay
-agree across 1,050 viewer comparisons.
+The `fin-1-core-prepared-phase-in` receipts bind the first Final Fantasy
+cohort and its turn-history fields alongside the creature-type replacement,
+deathtouch, and prepared-spell phase-in fixes. Definition IDs move with the
+name-ordered catalog. All 14 semantic cases retain their 2,810 commands and
+outcomes. The authored Academy match retains its 174 Commands, offers,
+presentation events and winner. Live, headless and persisted replay agree
+across 1,050 viewer comparisons.
+
+The `artifact-creature-types` receipts bind the catalog after The Mechanist,
+Aerial Artisan and Sanguine Statuette gained creature-subtype replacement
+(CR 205.1b). The 14 semantic cases retain their 2,810 commands and outcomes.
+The authored Academy match retains its 174 Commands, offers, presentation
+events and winner, and live, headless and persisted replay agree across
+1,050 viewer comparisons.
 
 The `valakut-other-mountains` receipts bind the catalog after Valakut,
 the Molten Pinnacle counts five Mountains other than the entering one
