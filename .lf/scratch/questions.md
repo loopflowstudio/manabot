@@ -26,3 +26,6 @@ Headless kickoff choices (reversible, recorded for ship-review):
 7. **The entry keyword-counter fix stays as one token though no catalog card reaches it.** Recording the timestamp at `attach` (so v11 can rank it) waits for a card that needs it.
 8. **A grant older than its host applies before the host's printed statics.** CR 613.7a leaves that tie open; Phase and Forge give no precedent. Reversible by flipping one comparison.
 
+## Sync with main
+
+Keep the four conflicting scratch files scoped to MTG-240. The MTG-228 versions remain in main at `0ceae02f9d`. Its Earthbend regressions and shared QA notes merge unchanged.

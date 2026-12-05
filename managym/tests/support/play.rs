@@ -559,6 +559,18 @@ pub fn cast(s: &mut Scenario, name: &str) -> ObjectId {
     now(s, actual)
 }
 
+pub fn earthbend_forest(s: &mut Scenario) -> PermanentId {
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    cast(s, "Badgermole Cub");
+    spend_colorless(s);
+    pass_until(s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(forest)));
+    settle(s);
+    assert!(s.game().characteristics(forest).is_animated);
+    assert_eq!(s.game().state.delayed_triggers.len(), 1);
+    forest
+}
+
 pub fn cast_clone_as(s: &mut Scenario, creature: PermanentId) -> ObjectId {
     let clone = cast(s, "Clone");
     spend_colorless(s);

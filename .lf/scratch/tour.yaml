@@ -1,33 +1,21 @@
-at: 36b2b13692cb2037a8f3792aacd1bf9836a8e575
+at: 43ae86a4a81bd73bbabbc4eaa61abc10a1a00210
 first:
-  - path: docs/engine.md
-    why: Explain what copies retain and what casting adds
-  - path: managym/state/src/stack_object.rs
-    why: Define prepare-spell identity on the existing stack field
-  - path: managym/src/flow/retarget.rs
-    why: Preserve identity while clearing paid mana and flashback
-  - path: managym/state/src/ability.rs
-    why: Keep Codie’s prepared-spell check at cast time
-  - path: academy/ui/src/lib/board/view.ts
-    why: Show prepare-spell identity alongside the separate flashback badge
-  - path: manabot/semantic/text_observation.py
-    why: Label copies without implying a cast
-  - path: managym/cards/tests/cards/sos.rs
-    why: Restore the XMage scenario and copy the copy
-  - path: managym/cards/tests/cards/fra.rs
-    why: Check Codie, paid mana, encoding, and flashback
-  - path: tests/model/test_scene_prepared.py
-    why: Verify Codie’s copy after the original is countered
-  - path: tests/semantic/test_text_observation.py
-    why: Check the labels and mana in both projections
+  - path: managym/tests/rules/cr_400_identity.rs
+    why: Competing returns and second moves expose stale appearances
+  - path: managym/tests/rules/cr_603_triggers.rs
+    why: Characteristic changes preserve the watcher, bouncing consumes it
+  - path: managym/tests/rules/cr_608_resolution.rs
+    why: Retire the ignored probe these cases replace
+  - path: managym/tests/support/play.rs
+    why: Share Badgermole Cub's cast and target selection
+  - path: managym/src/flow/effects.rs
+    why: Correct the Earthbend citation without changing behavior
   - path: .lf/scratch/qa.page.html
-    why: Show Craft with Pride in Academy replay
-  - path: protocol/experience-v1.schema.json
-    why: Document the same wire key’s corrected meaning
+    why: Compare live returns with Rioter's response
 hide:
   - path: .lf/scratch/concept-review.html
-    why: Compiled duplicate of the concept review
+    why: Compiled copy of the concept review source
   - path: .lf/scratch/qa.html
-    why: Compiled duplicate of the QA page
+    why: Compiled copy of the QA source
   - path: .lf/scratch/ship-review.html
-    why: Compiled duplicate of the ship review
+    why: Compiled copy of the ship review source
