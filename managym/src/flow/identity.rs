@@ -184,16 +184,31 @@ impl Game {
             .unwrap_or_else(|| self.unnamed_label(object).to_owned())
     }
 
-    /// Snapshot the current battlefield object for triggers and LKI.
+    /// Snapshot the battlefield facts needed to collect triggers.
     pub(crate) fn snapshot_current_permanent(&self, object: ObjectId) -> Option<ObjectLki> {
+        self.snapshot_permanent(object, false)
+    }
+
+    /// Capture copiable values alongside battlefield facts before any move in
+    /// the batch can end a copy effect (CR 603.10a, 608.2h).
+    pub(super) fn snapshot_departing_permanent(&self, object: ObjectId) -> Option<ObjectLki> {
+        self.snapshot_permanent(object, true)
+    }
+
+    fn snapshot_permanent(&self, object: ObjectId, departing: bool) -> Option<ObjectLki> {
         let permanent_id = self.lookup_current_permanent(object).ok()?;
         let permanent = self.state.permanents[permanent_id].as_ref()?;
         let definition = self.copiable_object(object);
+        let copiable = if departing {
+            default_content_pack().retain_copiable_values(&definition)
+        } else {
+            None
+        };
         // LKI records whether activations exist. Their prices and mana outputs
         // are only needed when using the abilities.
         let characteristics = self.layer_view(permanent_id);
         Some(ObjectLki {
-            copiable: None,
+            copiable,
             transforms: permanent.transforms,
             inherited_from: self.inherited_definition_id(permanent_id),
             granted_abilities: characteristics.granted_triggers(&definition).into(),

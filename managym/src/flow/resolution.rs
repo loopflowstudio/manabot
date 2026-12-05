@@ -4476,15 +4476,11 @@ impl Game {
             CastFrom::Cascade => {
                 // CR 702.85a / CR 608.2h: if the spell with cascade left the stack
                 // before the trigger resolves, use its last known mana value there.
-                let source_value = i32::from(frame.source().map_or(0, |object_id| {
-                    self.spell_info(object_id)
-                        .map(|spell| spell.mana_value)
-                        .or_else(|| {
-                            self.object_lki(object_id)
-                                .map(|lki| lki.battlefield.mana_value)
-                        })
-                        .unwrap_or_else(|| self.object_mana_value(object_id))
-                }));
+                let source_value = i32::from(
+                    frame
+                        .source()
+                        .map_or(0, |object| self.object_mana_value(object)),
+                );
                 let (exiled, hit) = self.exile_until(player, |game, top| {
                     !game.state[top].types.is_land()
                         && i32::from(game.object_mana_value(top)) < source_value
@@ -5285,7 +5281,7 @@ impl Game {
     /// The object's mana value: a transformed permanent's front face
     /// (CR 712.8e), a melded permanent's two cards together (CR 712.8g), 0
     /// face down (CR 708.2), and a spell on the stack counts its announced X
-    /// (CR 202.3e).
+    /// (CR 202.3e). A departed appearance keeps its own mana value (CR 608.2h).
     pub(crate) fn object_mana_value(&self, object: ObjectId) -> u8 {
         if let Some(second) = self.state.zones.melded_card(object) {
             let first = self.state.card_of(object).expect("melded primary card");
@@ -5295,7 +5291,22 @@ impl Game {
         // faces, so its cost is the copied mana cost. Reading it in place
         // avoids materializing the copiable object on this hot path.
         let Ok(appearance) = self.state.object(object) else {
-            return self.state.entry_object(object).mana_value_with_x(0);
+            // Quiet removal can leave a departed token as its slot's latest generation.
+            if let Some(lki) = self.object_lki(object) {
+                return lki.battlefield.mana_value;
+            }
+            if let Some(spell) = self.state.spell_lki.get(&object) {
+                return spell.mana_value;
+            }
+            if self.state.zones.is_latest(object) {
+                return self.state.entry_object(object).mana_value_with_x(0);
+            }
+            return self
+                .state
+                .objects
+                .retained_base(object)
+                .and_then(|(_, printed)| printed.mana_cost.as_ref())
+                .map_or(0, |cost| cost.mana_value);
         };
         let cost = match self.state.effects.copy_on(object) {
             Some((values, _)) => values.definition.printed.mana_cost.as_ref(),

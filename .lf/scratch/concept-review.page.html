@@ -1,141 +1,82 @@
-<h1>MTG-601 concept review: which announced slot does an instruction read?</h1>
+<h1>MTG-631 concept review: after compress and the CI repair</h1>
 
-<p><strong>Area:</strong> managym's target lifecycle in <code>managym/src/flow/</code> (announcement in
-<code>targeting.rs</code>, copy and retarget in <code>retarget.rs</code>, resolution in <code>resolution.rs</code>) as
-every game runner uses it: training streams, the TLA pilot whose two retained <code>no legal targets</code> failures
-started this Task, and Academy sessions. <strong>Stage:</strong> built review at <code>dae7f494a0</code>, after four
-implementation passes. <strong>Verdict:</strong> advance. The one review target from the previous pass is met:
-a singular target read inside a per-recipient amount stays on the active clause, and the recipient stands in only
-when it belongs to that clause. Nothing new reaches the review-target bar.</p>
+<p>Area: what a mid-resolution decision points at (<code>ActionSpace.focus</code>, <code>ActionOption.focus</code>) and what the engine remembers about an object that has left its zone (<code>ObjectLki</code>, <code>SpellLki</code>, retained base), for one engine whose v11 observation, Scene projection, decision memory and native heuristic all read the published chooser's seat. Reviewed at <code data-no-check>7c935a14e6</code> against <code>origin/main</code>. The previous review covered <code data-no-check>9ae9e3a6d2</code>; since then compress reshaped the focus readers and Pass 4 repaired four CI failures.</p>
 
-<h2>Domain vs code concepts</h2>
+<p><strong>Result: advance. Compress closed the remaining ownership split: the chooser's <code>VisibleObjects</code> is now the one thing focus is read through. Pass 4 changed tests and one receipt, no engine code. Nothing found blocks the outcome. The plan has no open review targets.</strong></p>
+
+<h2>What the work since the last review set out to do, and what happened</h2>
 
 <table>
-<thead><tr><th>Domain (Comprehensive Rules)</th><th>Code at HEAD</th><th>Fit</th></tr></thead>
-<tbody>
-<tr><td>A chosen target, the "target" word it answers, and whether it is still legal (CR 608.2b)</td>
-<td><code>ResolutionTarget { target, requirement, legal, division, share }</code>, illegal slots retained</td>
-<td>Matches.</td></tr>
-<tr><td>"That target", "those targets", "the second target", "all targets"</td>
-<td><code>EffectFrame::slots(&amp;ObjectSelector)</code> over <code>legal_slots</code>; <code>select</code>,
-<code>resolve_affected</code>, <code>property</code>, <code>Counter</code>, <code>DealDamage</code>,
-<code>PutCounters</code> and <code>PlayerSelector::TargetClause</code> all call it</td>
-<td><strong>Matches now.</strong> Seven hand-written matches became one owner.</td></tr>
-<tr><td>"Its" amount, for each recipient of one instruction (a divided share, CR 601.2d)</td>
-<td><code>GameValueEnv.slot</code>: the recipient. <code>TargetDivision</code> and <code>TargetShare</code> read
-its allocation; <code>ObjectSelector::Target(_)</code> reads it only when
-<code>slot.requirement == frame.active_requirement</code></td>
-<td><strong>Matches now.</strong> "The recipient" and "the active clause's target" are separate facts that
-coincide inside one clause.</td></tr>
-<tr><td>An amount divided among targets at announcement (CR 601.2d, 602.2b)</td>
-<td>Two representations kept: spell-level share (Biogenic Upgrade) and clause-level division (three cards)</td>
-<td>Known split, deferred with evidence: re-authoring moved <code>content_digest</code>. Needs a catalog refresh
-a person approves.</td></tr>
-<tr><td>Values a requirement reads while targets are chosen (announced X, the source)</td>
-<td><code>EffectFrame::at_announcement(controller, source, x)</code>, used by division totals and
-<code>target_clause_filter</code></td>
-<td>Matches now.</td></tr>
-<tr><td>A permanent becomes the target of a spell when its targets change (CR 115.7d)</td>
-<td><code>publish_targets</code> passes permanents absent from the old slots to
-<code>emit_permanents_targeted</code></td>
-<td>Matches now.</td></tr>
-<tr><td>Ward counters the spell or ability that triggered it (CR 702.21a)</td>
-<td><code>CounterUnlessPays</code> falls back to <code>frame.context</code> when no targets exist; catalog guard
-forbids a targeted trigger using it</td>
-<td>Acceptable under the guard.</td></tr>
-<tr><td>A spell cast during resolution is cast while the resolving object is on the stack (CR 608.2g)</td>
-<td><code>cast_caller</code> on <code>main</code>; Solstice Revelations witnesses added for ordinary, Flashback
-and exile casts</td>
-<td>Matches; both MTG-259 seeds diagnosed to one root cause.</td></tr>
-</tbody>
+<tr><th>Intent</th><th>Result</th><th>Evidence</th></tr>
+<tr><td>Compress: one chooser view across all focus reads</td><td>Done</td><td><code>Game::visible_focus_id</code> and <code>Game::decision_source_focus</code> are gone from <code>flow/identity.rs</code>. <code>VisibleObjects::focus_id</code> and <code>source_focus</code> replace them, and <code>Observation::action_focus</code> takes the view instead of deriving a chooser per arm.</td></tr>
+<tr><td>Compress: name the announcement's subject once</td><td>Done</td><td><code>PendingChoice::focus_object</code> replaces an 85-line inline match. Same arms, same results.</td></tr>
+<tr><td>Pass 4: repair four CI failures without engine edits</td><td>Done locally</td><td>Clone token and Voice of All tests now assert empty focus for an unplaced token entrant. <code>elemental-163</code> has a new named receipt; only the checkpoint after command 76 moved (Eyetwitch 11 to its Learn trigger 146). Both Retarget orders focus Teach by Example's delayed trigger.</td></tr>
+<tr><td>Ship-review: decide the four deferred findings</td><td>Done</td><td>Findings 1, 3, 4 dropped. Finding 2 and <code>questions.md</code> 5 filed together as MTG-789.</td></tr>
 </table>
 
-<h2>Review targets</h2>
+<p>Re-run here at HEAD: the plan's demo command. Ten engine tests and the Rioter card test pass in debug. Still missing: full CI on PR #799 at this head (all jobs pending when read), including the release Engine Budget comparison. The Pass 4 verifier receipt (462 Rust, 369 Python tests) is recorded in <code>questions.md</code> 15 and was not repeated.</p>
 
-<p>The previous pass recorded one target with three checks. All hold at <code>16e4444c65</code>; the implement
-pass removed the section from <code>plan.md</code>.</p>
+<h2>Domain concepts and code concepts</h2>
 
 <table>
-<thead><tr><th>Check</th><th>State</th><th>Evidence</th></tr></thead>
-<tbody>
-<tr><td>4-power clause 0 target, 2-power clause 1 recipient: <code>Target.power</code> reads 4</td><td>Met</td>
-<td><code>per_recipient_amount_keeps_cross_clause_property_and_recipient_shares</code>; the same loop pins
-<code>TargetShare</code> = 2 and <code>TargetDivision</code> = 3 on the recipient</td></tr>
-<tr><td>Resolved <code>DealDamage</code> and <code>PutCounters</code> over <code>ClauseTarget(1)</code> give
-4</td><td>Met</td><td><code>per_recipient_amount_on_resolved_damage_and_counters</code>, cross-clause arm:
-<code>[(0, 0), (4, 4)]</code></td></tr>
-<tr><td>Two <code>Targets(_)</code> slots of one clause each read their own power</td><td>Met</td>
-<td>same test, same-clause arm: <code>[(4, 4), (2, 2)]</code></td></tr>
-</tbody>
+<tr><th>Domain</th><th>Code at HEAD</th><th>Fit</th></tr>
+<tr><td>What the chooser can see</td><td><code>VisibleObjects</code> for the published chooser; <code>focus_id</code> asks <code>reference</code> before naming an id</td><td>Matches, and now has a single owner. Every caller passes the chooser's view: <code>Observation::new</code> (<code>agent_player</code> is <code>space.player</code>), <code>for_player</code> (actions exposed only to <code>space.player</code>), offer subjects (returns early for any other viewer), decision memory and exposure capture.</td></tr>
+<tr><td>An ability on the stack exists apart from its source (CR 113.7a)</td><td><code>source_focus</code> falls back to <code>resolving_abilities().next_back()</code></td><td>Matches, with the known loose edge: the row is the enclosing resolution, not always the asking frame's own ability. Dropped at ship-review; no card reaches it.</td></tr>
+<tr><td>What an announcement step is about</td><td><code>PendingChoice::focus_object</code></td><td>Matches. It lives in <code>agent/observation.rs</code> as an <code>impl</code> on a <code>flow</code> type; that is where its only caller is, and it reads nothing private.</td></tr>
+<tr><td>How a permanent was before a simultaneous event (CR 603.10a)</td><td><code>snapshot_departing_permanent</code></td><td>Unchanged since the last review. Matches.</td></tr>
+<tr><td>A departed object's mana value (CR 608.2h, 712.8e, 202.3e)</td><td><code>object_mana_value</code></td><td>Compress reordered the departed branch to read LKI first; same answers, witnesses pass.</td></tr>
+<tr><td>A departed graveyard target (CR 608.2b)</td><td>Unchanged runtime; card and Scene witnesses</td><td>Matches.</td></tr>
+<tr><td>A frozen conformance receipt</td><td><code>evidence-pending-ability-focus.json</code> beside the untouched <code>evidence-fin-1-core-prepared-phase-in.json</code></td><td>Matches the repository rule: old evidence keeps its bytes, the active consumer points at a new named receipt, and the README says exactly which checkpoint moved.</td></tr>
 </table>
 
-<p>Both tests and the LKI witness were rerun in this pass and pass. The plan records that both reproduced 2
-instead of 4 before the fix.</p>
+<h2>Biggest mismatch and recommendation</h2>
 
-<h2>Biggest mismatch, now closed: the recipient binding crossed clauses</h2>
+<p>The owner is right now. The view that knows what the chooser sees also answers "which row does this decision point at":</p>
 
-<p>Passes 1–2 moved <code>DealDamage</code> and <code>PutCounters</code> onto per-slot amounts for
-<code>ClauseTarget(i)</code> and <code>AllTargets</code>, which let a recipient from another clause answer a
-singular <code>Target(_)</code> read: the victim's power for the biter's. No authored card reached it (every
-authored cross-clause damage or counter amount is fixed), so catalog identity did not move.</p>
+<lf-file path="managym/src/agent/continuation.rs" lines="441-455"></lf-file>
+
+<lf-diff path="managym/src/flow/decision.rs" lines="2312-2318"></lf-diff>
+
+<p>The one mismatch left is the one already filed. Inside <code>action_focus</code>, two arms still name a visible row by the id <code>reference</code> returns, while every other arm uses <code>focus_id</code>.</p>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong><code>a5d1928c68</code>:</strong> <code>GameValueEnv.slot</code> meant "the recipient" for amounts and
-also "the target" for every singular property read.</p>
-<pre>if let (ObjectSelector::Target(_), Some(slot)) = (targets, self.slot) {
-    return Some(aggregate.properties(target(slot.target).into_iter()));
-}</pre>
+<p><strong>At HEAD</strong></p>
+<pre>ChooseTrigger, OrderReplacement option:
+  visible.reference(source).object   // permanent id
+entry choices, source focus:
+  visible.focus_id(object)           // observed object id</pre>
+<p>Both ids index one v11 row, so encoded focus is right. Raw <code>Observation</code> carries whichever the arm picked.</p>
 </slot>
 <slot name="after">
-<p><strong>HEAD:</strong> the recipient stands in for <code>Target(_)</code> only inside the active clause.</p>
-<lf-file path="managym/src/flow/resolution.rs" lines="606-621"></lf-file>
+<p><strong>Proposed in MTG-789, not built</strong></p>
+<pre>every arm:
+  visible.focus_id(object)</pre>
+<p>Moves raw focus ids on trigger-order and replacement-order options, so it needs the same pilot-break approval as naming the ability row on every resolving decision. One recording for both.</p>
 </slot>
 </lf-component>
 
-<p><code>self.slot</code> has exactly this one property reader; the allocation readers are unchanged.
-<code>docs/engine.md</code> states the rule beside the target-selector fallbacks.</p>
+<lf-file path="managym/src/agent/observation.rs" lines="2751-2760"></lf-file>
 
-<h2>Findings</h2>
+<h2>Shared mechanisms</h2>
 
-<lf-component name="decision" id="f1" title="1. Counter runs a mutation inside an iterator adaptor" recommendation="Drop">
-<p><em>Deferred to ship-review; a readability note.</em> <code>Effect::Counter</code> calls
-<code>self.counter_ability</code> from within <code>filter_map</code> while collecting spells. Behaviour is right
-(abilities leave first, spells batch after; both paths re-check stack presence). A plain loop would say it more
-honestly.</p>
-<lf-diff path="managym/src/flow/resolution.rs" lines="3283-3306"></lf-diff>
+<p>No rules mechanism was added or reshaped since the last review. The copiable-facts and mana-value notes in <code>plan.md</code> were checked against Phase, Forge and XMage then and still describe the code. Focus fallback is an observation rule with no precedent in those engines to compare.</p>
+
+<h2>Findings and open questions</h2>
+
+<lf-component name="decision" id="d1" title="1. An unplaced token entrant has empty focus" recommendation="Drop">
+<p><em>Note; open question Q1 on the ship-review page.</em> Pass 4 made two tests assert this instead of an id that had no row. Falling back to the creating ability's stack row would be new behavior and would move more receipts. It belongs with MTG-789's decision about what focus means on a resolving decision, not here.</p>
+<lf-file path="managym/src/flow/decision.rs" lines="2852-2861"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Divided amounts stay two representations" recommendation="File Task">
-<p><em>Separate outcome; irreversible for stored vocabularies.</em> The gate set at plan review tripped:
-re-authoring Biogenic Upgrade moved its token row (43 → 41) and <code>content_digest</code>, so the card and the
-share path were restored. Folding them needs a catalog refresh a person approves; cost is one card, one
-<code>EffectValue</code> variant, one <code>PendingChoice</code> and a recorded break. Already under
-<code>## Deferred findings</code>.</p>
+<lf-component name="decision" id="d2" title="2. Two ids for one visible row in action_focus" recommendation="File Task">
+<p><em>Separate outcome; already filed as MTG-789 (engine wave).</em> Shown above. Cost: a few lines plus one digest recording.</p>
 </lf-component>
 
-<h2>Checked and sound</h2>
-<ul>
-<li><code>resolve_affected</code> over <code>Target(_)</code> now reads the slot directly;
-<code>affected_target</code> keeps presence for players and <code>permanent_object</code> keeps it for permanents.</li>
-<li><code>Counter</code> over a spell slot no longer pre-checks presence; <code>counter_spells</code> filters on
-<code>spell_on_stack</code>, and <code>counter_ability</code> returns when the ability is gone.</li>
-<li><code>Except::Target</code> excludes every present slot of the active clause.</li>
-<li><code>slots</code> and <code>legal_slots</code> iterate the frame's own vector with no allocation.</li>
-<li>Academy narration and <code>tests/public_api.json</code> are untouched.</li>
-</ul>
+<lf-component name="decision" id="d3" title="3. Chooser identity is derived twice" recommendation="Drop">
+<p><em>Note.</em> <code>suspended_decision_action_space</code> builds its view from <code>decision_controller(decision.player())</code> before the space is published; every later reader uses <code>space.player</code>. They agree by construction and the player-control witness checks both seats. Passing the view in would thread a parameter through <code>action_space()</code> for no caller that needs it.</p>
+</lf-component>
 
-<h2>Not verified here</h2>
-<ul>
-<li>Full card, rules and conformance suites and Engine Budget: only directed tests ran locally in passes 1–4;
-left to CI.</li>
-<li>Forge and XMage precedent for the division mechanism is cited in the plan's <code>## Shared mechanisms</code>
-and was not re-read in this pass.</li>
-</ul>
+<h2>Not reviewed</h2>
 
-<h2>Notes (speculative, no action)</h2>
-<ul>
-<li>A dedicated Ward effect would remove the <code>frame.context</code> fallback; it moves catalog tokens.</li>
-<li><code>ForEachTarget</code> renumbers its child slot to clause 0, so <code>ClauseTarget(i)</code> inside it reads
-nothing. The guard forbids the nesting.</li>
-</ul>
+<p>No history is added to policy input. No Command, token kind, decision shape, layout width, hash contract or public API changed; <code>managym/__init__.pyi</code>, <code>tests/public_api.json</code> and the protocol schemas are untouched in the diff.</p>

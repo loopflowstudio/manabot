@@ -148,6 +148,7 @@ impl Game {
         }
         let pending = self.state.suspended_decision.as_ref().map(|s| &s.decision);
         let observation = std::cell::OnceCell::new();
+        let visible = self.visible_objects(viewer);
         space
             .actions
             .iter()
@@ -169,7 +170,7 @@ impl Game {
                         })
                         .collect();
                 }
-                Observation::action_focus(self, action)
+                Observation::action_focus(&visible, action)
                     .iter()
                     .enumerate()
                     .filter_map(|(index, id)| {

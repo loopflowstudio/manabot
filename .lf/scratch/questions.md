@@ -92,3 +92,9 @@
   Call the Mountain Chocobo and Resentful Revelation.
 - The Sazh + Hardened Scales synergy (plan synergy 7) has no test here; the
   doubling test checks other counter kinds stay untouched.
+
+## Sync onto `6c5e6527ea`
+
+- Keep the shared scratch plan and assumptions scoped to FIN 2. The MTG-631
+  pending-ability plan and assumptions remain in the incoming main parent
+  (`6c5e6527ea`); its engine changes and frozen receipt are retained.
