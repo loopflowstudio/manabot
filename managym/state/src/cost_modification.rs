@@ -123,9 +123,8 @@ impl CostSubject {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum CastOrigin {
-    #[default]
     Any,
     OutsideHand,
 }

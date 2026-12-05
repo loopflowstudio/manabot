@@ -46,6 +46,13 @@ fn mana_amount(amount: &ManaAmount, value: impl FnOnce(&EffectValue) -> i32) -> 
     }
 }
 
+fn mana_increase(change: &CostChange, value: impl FnOnce(&EffectValue) -> i32) -> Option<ManaCost> {
+    match change {
+        CostChange::Increase(amount) => Some(mana_amount(amount, value)),
+        _ => None,
+    }
+}
+
 fn mana_reduction(
     change: &CostChange,
     value: impl FnOnce(&EffectValue) -> i32,
@@ -186,40 +193,33 @@ impl Game {
                         )
                 })
         };
-        let own = |accept: fn(&CostModification) -> bool| {
+        // The catalog guard admits own taxes only without a target.
+        let own = |targeted: bool| {
             card_ref.statics.iter().filter_map(move |ability| {
                 let modifier = cost_modification(ability)?;
                 (matches!(modifier.subject, CostSubject::This)
-                    && accept(modifier)
+                    && modifier.target.is_some() == targeted
                     && self.static_ability_functions(object, ability)
                     && self.modifier_condition(modifier, player, object))
                 .then_some(modifier)
             })
         };
         let bound = |value: &EffectValue| self.spell_cost_value(value, player, object, card_ref);
-        let increases = own(|modifier| matches!(modifier.change, CostChange::Increase(_)))
-            .filter_map(|modifier| match &modifier.change {
-                CostChange::Increase(amount) => Some(mana_amount(amount, bound)),
-                _ => None,
-            })
-            .chain(
-                battle(true).filter_map(|source| match &source.modifier.change {
-                    CostChange::Increase(amount) => Some(mana_amount(amount, |value| {
-                        self.spell_cost_value(value, source.controller, source.object, card_ref)
-                    })),
-                    _ => None,
-                }),
-            );
-        let own_reductions = own(|modifier| {
-            modifier.target.is_none() && matches!(modifier.change, CostChange::Reduce { .. })
-        })
-        .filter_map(|modifier| mana_reduction(&modifier.change, bound));
+        let increases = own(false)
+            .filter_map(|modifier| mana_increase(&modifier.change, bound))
+            .chain(battle(true).filter_map(|source| {
+                mana_increase(&source.modifier.change, |value| {
+                    self.spell_cost_value(value, source.controller, source.object, card_ref)
+                })
+            }));
+        let own_reductions =
+            own(false).filter_map(|modifier| mana_reduction(&modifier.change, bound));
         let battlefield_reductions = battle(false).filter_map(|source| {
             mana_reduction(&source.modifier.change, |value| {
                 self.spell_cost_value(value, source.controller, source.object, card_ref)
             })
         });
-        let target_reductions = own(|modifier| modifier.target.is_some()).filter_map(|modifier| {
+        let target_reductions = own(true).filter_map(|modifier| {
             let test = modifier.target.as_ref()?;
             let multiplier = match targets {
                 Some(targets) => self.target_multiplier(test, object, targets.iter().copied()),
