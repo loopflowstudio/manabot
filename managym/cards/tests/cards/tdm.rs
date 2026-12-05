@@ -565,6 +565,52 @@ fn scavenger_regent_exude_toxin_paid_and_free() {
 }
 
 #[test]
+fn scavenger_regent_cast_as_an_omen_during_resolution_shuffles_into_library() {
+    use crate::support::{
+        game::{move_from_library, response_priority_setup},
+        inspect::zone_of,
+        play::{activate, choose, resolve_top},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            ability::{CastFrom, CastWindow, Effect, ObjectSelector, PaymentCost},
+            card::{ActivatedAbilityDefinition, SpellProfile},
+            mana::ManaCost,
+        },
+    };
+
+    let mut s = response_priority_setup(&["Evolving Wilds", "Scavenger Regent"]);
+    let land = s.force_permanent_on_battlefield(0, "Evolving Wilds");
+    let land_card = card_of(&s, land);
+    let regent = move_from_library(&mut s, 0, "Scavenger Regent", ZoneType::Exile);
+    // Start at Mosswort Bridge's successful activation with its hidden card chosen.
+    s.game_mut().state[land_card].activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{G}"),
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![Effect::MayCast(
+            CastWindow::new(CastFrom::Exiled(ObjectSelector::Zone(ZoneType::Exile))).free(),
+        )],
+        ..Default::default()
+    }];
+    activate(&mut s, land, 0);
+    resolve_top(&mut s);
+    choose(&mut s, |action| {
+        matches!(
+            action,
+            Action::CastSpell { object, profile: SpellProfile::Omen, .. } if *object == regent
+        )
+    });
+    assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+    assert_eq!(top_spell(&s).spent.total(), 0);
+    assert_eq!(top_spell(&s).x, 0);
+    let rng = s.game().state.rng.get_word_pos();
+    settle(&mut s);
+    assert_ne!(s.game().state.rng.get_word_pos(), rng);
+    assert_eq!(zone_of(&s, regent), Some(ZoneType::Library));
+}
+
+#[test]
 fn scavenger_regent_ward_offers_each_discard_and_decline() {
     use crate::support::{
         game::move_from_library,

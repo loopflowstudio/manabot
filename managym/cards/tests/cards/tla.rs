@@ -6644,16 +6644,38 @@ fn the_mechanist_makes_clues_and_flies_them_until_end_of_turn() {
     assert!(s.choose_target(Target::Permanent(clue)));
     settle(&mut s);
     assert!(tapped(&s, mechanist));
-    assert!(is_creature(&s, clue));
-    assert_eq!(s.game().characteristics(clue).pt(), (3, 1));
+    let view = s.game().characteristics(clue);
+    assert!(view.types.is_artifact() && view.types.is_creature());
+    assert!(view.has_subtype("Clue") && view.has_subtype("Construct"));
+    assert_eq!(view.pt(), (3, 1));
     assert!(observed_keywords(&s, clue).has(Keyword::Flying));
     assert!(observed(&s, clue)
         .temp_subtypes
-        .contains(&"Construct".to_owned()));
+        .contains(&"Construct".into()));
 
     s.advance_to_active_step(1, StepKind::Main);
     assert!(!is_creature(&s, clue), "until end of turn");
     assert!(!observed_keywords(&s, clue).has(Keyword::Flying));
+}
+
+#[test]
+#[ignore = "MTG-767: animation keeps the token's prior creature type"]
+fn the_mechanist_replaces_the_creature_type_of_a_thopter() {
+    let mut s = combat_priority_setup(&["The Mechanist, Aerial Artisan"]);
+    let mechanist = s.force_permanent_on_battlefield(0, "The Mechanist, Aerial Artisan");
+    clear_summoning_sickness(&mut s, mechanist);
+    let thopter = s
+        .game_mut()
+        .create_token("token.thopter_1_1_c_flying", PlayerId(0))
+        .unwrap();
+    activate(&mut s, mechanist, 0);
+    settle(&mut s);
+    let view = s.game().characteristics(thopter);
+    assert!(view.types.is_artifact() && view.types.is_creature());
+    assert_eq!(view.pt(), (3, 1));
+    assert!(view.keywords.has(Keyword::Flying));
+    assert!(view.has_subtype("Construct"));
+    assert!(!view.has_subtype("Thopter"));
 }
 
 #[test]
