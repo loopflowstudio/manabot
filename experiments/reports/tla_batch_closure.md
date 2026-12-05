@@ -115,6 +115,15 @@ For seed 40902 the complete-games u300 checkpoint bracketed the exact-quota fina
 | 40902 | Exact quota u800 | 15,286.39 | 13,107,200 | 84,958 | 12,941 | 857.44 |
 | 40902 | Complete games u200 | 14,204.65 | 7,989,637 | 54,500 | 7,900 | 562.47 |
 
+Against native-v4 at those clocks, exact quota scored 6.41 percentage points higher on TLA and 9.38 points higher on FDN. Each policy finished all four games on all 160 deals per set. The intervals below resample whole deals, pairing each policy's result on the same deal, and apply to seed 40902 only.
+
+| Holdout | Exact quota u800 W/D/L | Complete games u200 W/D/L | Exact quota score | Complete games score | Paired difference (95% interval) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| TLA | 243/0/397 | 202/0/438 | 37.97% | 31.56% | +6.41 points (+2.66 to +10.16) |
+| FDN | 278/0/362 | 218/0/422 | 43.44% | 34.06% | +9.38 points (+6.09 to +12.81) |
+
+Etude's worker on `mini-r2` retained the 1,280 u200 control game rows. All passed replay verification. The stored rows include the set, deal, match ID and game seeds in `experiments/data/mtg691/evaluations/evals-4cacefcbb257-control-u200-native-rows.json.gz`. The direct policy matchup is still running. [Data manifest](../data.manifest.json)
+
 ### Endpoint deal coverage
 
 Seed 40901’s u800 policy scored 42.19% against native-v4 over 160/160 complete TLA deals. On FDN it scored 44.97% over 159/160 complete deals. The win/loss counts above include all valid legs and there were no draws. FDN deal 102, leg 2, stopped when the policy observation contained 110 permanents against its saved capacity of 96. The other three legs scored. Positional and semantic diagnostic replays reproduced the recorded frame and capacity error at action index 199. The original game journal, deal rows and 200 translated Commands are in `experiments/data/mtg691/evaluations/failures/evals-9ee65aacf224/fdn-102/`. [Data manifest](../data.manifest.json) · [Permanent capacity](loopflow://manabot/task/MTG-548)
