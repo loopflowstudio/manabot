@@ -5520,36 +5520,46 @@ impl Game {
         }
     }
 
-    /// Keep only selections that leave a complete witness for every caller.
-    pub(crate) fn mana_chosen_cost_actions(&self, player: PlayerId) -> Vec<Action> {
+    /// Candidates in offer order, and the payment check for each candidate.
+    fn mana_cost_choices(
+        &self,
+        player: PlayerId,
+    ) -> Option<(Arc<Vec<PermanentId>>, impl Fn(PermanentId) -> bool + '_)> {
         let model = self.payment_model(player, None);
         let obligations = self.payment_obligations_for(player, &model);
-        let Some(Obligation::Choose {
+        let Obligation::Choose {
             how, candidates, ..
-        }) = obligations.first()
+        } = obligations.first()?
         else {
-            return Vec::new();
+            return None;
         };
+        let (how, candidates) = (*how, Arc::clone(candidates));
         let pool = self.pooled_mana(player);
         let resources = model.resources();
-        let mut actions = Vec::new();
-        for permanent in candidates.iter() {
-            // A permanent owed to another cost can't pay this one.
-            if model
-                .chosen_candidates(&resources, *how, std::slice::from_ref(permanent))
+        Some((candidates, move |permanent| {
+            model
+                .chosen_candidates(&resources, how, std::slice::from_ref(&permanent))
                 .next()
                 .is_some()
                 && model
-                    .plan_after_choice(pool.clone(), obligations.clone(), *permanent)
+                    .plan_after_choice(pool.clone(), obligations.clone(), permanent)
                     .is_some()
-            {
-                actions.push(Action::SelectCard {
-                    player,
-                    object: self.state.permanents[*permanent].as_ref().unwrap().object,
-                });
-            }
-        }
-        actions
+        }))
+    }
+
+    pub(crate) fn mana_chosen_cost_actions(&self, player: PlayerId) -> Vec<Action> {
+        let Some((candidates, payable)) = self.mana_cost_choices(player) else {
+            return Vec::new();
+        };
+        candidates
+            .iter()
+            .copied()
+            .filter(|&permanent| payable(permanent))
+            .map(|permanent| Action::SelectCard {
+                player,
+                object: self.state.permanents[permanent].as_ref().unwrap().object,
+            })
+            .collect()
     }
 
     pub(crate) fn pay_mana_chosen_cost(
@@ -5557,13 +5567,17 @@ impl Game {
         player: PlayerId,
         object: ObjectId,
     ) -> Result<(), AgentError> {
+        let Some(permanent) = self.state.permanent_of(object) else {
+            return Err(AgentError("illegal mana cost selection".into()));
+        };
         if !self
-            .mana_chosen_cost_actions(player)
-            .contains(&Action::SelectCard { player, object })
+            .mana_cost_choices(player)
+            .is_some_and(|(candidates, payable)| {
+                candidates.contains(&permanent) && payable(permanent)
+            })
         {
             return Err(AgentError("illegal mana cost selection".into()));
         }
-        let permanent = self.state.permanent_of(object).unwrap();
         self.apply_mana_cost_choice(permanent);
         self.advance_mana_upfront()
     }

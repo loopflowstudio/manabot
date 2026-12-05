@@ -1429,6 +1429,71 @@ fn declinable_ward_with_life_allows_floating_mana() {
 }
 
 #[test]
+fn chosen_mana_sacrifice_rejects_reserved_and_stale_objects() {
+    let player = PlayerId(0);
+    let mut game = payment_game(343, [("Gray Ogre", 3), ("Forest", 37)]);
+    let [source, first, second] = std::array::from_fn(|_| {
+        game.scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap()
+    });
+    let source_object = game.permanent_object(source).unwrap();
+    let reserved = game.permanent_object(first).unwrap();
+    let stale = game.permanent_object(second).unwrap();
+    let exiled = game.move_object(stale, ZoneType::Exile);
+    let returned = game.move_object(exiled, ZoneType::Battlefield);
+    game.state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::Sacrifice(SacrificeCost {
+            predicate: CardPredicate::creature(),
+            another: true,
+            count: 2,
+        })],
+        effects: vec![Effect::add_mana(Mana::parse("R"))],
+        ..Default::default()
+    }];
+    game.begin_mana_activation(player, source, 0);
+    let select = |object| Action::SelectCard { player, object };
+    game.execute_decision_action(&select(reserved)).unwrap();
+    assert_eq!(game.mana_chosen_cost_actions(player), [select(returned)]);
+
+    let before = game.state.deterministic_hash();
+    for invalid in [source_object, reserved, stale] {
+        let error = game.execute_decision_action(&select(invalid)).unwrap_err();
+        assert_eq!(error.0, "illegal mana cost selection");
+        assert_eq!(game.state.deterministic_hash(), before);
+    }
+    game.execute_decision_action(&select(returned)).unwrap();
+    assert!(game.state.permanent_of(reserved).is_none());
+    assert!(game.state.permanent_of(returned).is_none());
+}
+
+#[test]
+fn chosen_mana_tap_must_leave_the_activation_fee_payable() {
+    let player = PlayerId(0);
+    let mut game = payment_game(343, [("Gray Ogre", 1), ("Island", 1), ("Forest", 38)]);
+    let [source, island, forest] = ["Gray Ogre", "Island", "Forest"]
+        .map(|name| game.scenario_force_battlefield(player, name, true).unwrap());
+    let source_object = game.permanent_object(source).unwrap();
+    game.state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::tap(
+            CardPredicate::card_type(CardType::Land),
+            1,
+        )],
+        mana_cost: ManaCost::parse("G"),
+        effects: vec![Effect::add_mana(Mana::parse("R"))],
+        ..Default::default()
+    }];
+    game.begin_mana_activation(player, source, 0);
+    let select = |permanent| Action::SelectCard {
+        player,
+        object: game.permanent_object(permanent).unwrap(),
+    };
+    let (unpayable, payable) = (select(forest), select(island));
+    assert_eq!(game.mana_chosen_cost_actions(player), [payable.clone()]);
+    assert!(game.execute_decision_action(&unpayable).is_err());
+    game.execute_decision_action(&payable).unwrap();
+}
+
+#[test]
 fn pending_mana_activation_reserves_its_counter() {
     let player = PlayerId(0);
     let mut game = payment_game(346, [("Forest", 40)]);
