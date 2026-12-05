@@ -8,6 +8,14 @@ use managym::conformance::{
     DEFAULT_CASE_TIMEOUT_MS,
 };
 
+const USAGE: &str = "usage: semantic_conformance <command> [options]
+  check    --root <dir>
+  record   --root <dir>
+  fuzz     --root <dir> --seed <n> --cases <n> --max-commands <n> --failure-dir <dir>
+  coverage (--sets all|<csv> | --cards <set.slug,...>) --seed <n> --max-commands <n>
+           --report <file> --failure-dir <dir> [--case-timeout-ms <n>]
+  replay   <receipt.json>";
+
 fn options(arguments: &[String]) -> Result<BTreeMap<String, String>, String> {
     let mut out = BTreeMap::new();
     let mut index = 0;
@@ -46,11 +54,13 @@ where
 fn run() -> Result<String, String> {
     let mut arguments: Vec<String> = env::args().skip(1).collect();
     if arguments.is_empty() {
-        return Err(
-            "usage: semantic_conformance <check|record|fuzz|coverage|replay> [options]".to_string(),
-        );
+        return Err(USAGE.to_string());
     }
     let command = arguments.remove(0);
+    let help = |argument: &String| matches!(argument.as_str(), "--help" | "-h");
+    if command == "help" || help(&command) || arguments.iter().any(help) {
+        return Ok(USAGE.to_string());
+    }
     if command == "replay" {
         if arguments.len() != 1 {
             return Err("usage: semantic_conformance replay <receipt.json>".to_string());

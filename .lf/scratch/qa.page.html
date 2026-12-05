@@ -1,65 +1,95 @@
-<h1>MTG-652 QA: block triggers when effects add blockers</h1>
+<h1>MTG-605 QA: the <code>semantic_conformance coverage</code> CLI</h1>
 
-<p>Who this is for: whoever authors the first card that makes a creature block, puts a creature onto the battlefield
-blocking, or makes an attacker "become blocked" — and every runner (training, search, Academy) that must see no change
-in ordinary declared combat. No printed card reaches the new verbs yet, so QA drove them with the printed block-trigger
-cards already in the catalog (Wall of Tears, Tetsuko Umezawa, Pursuer, Dorothea, Vengeful Victim), and checked declared
-combat through the real Python engine against the merge-base build. Nothing broke; no code was changed.</p>
+<p>Who this is for: an engine or card-coverage developer who runs <code>coverage</code> to find which printed
+abilities never resolve, and CI's <code>--sets jou</code> gate. QA built the debug binary and ran it from
+<code>.runs/qa605</code>: card and set scopes, invalid input, determinism, scope stability, a forced timeout with
+replay and resume, <code>fuzz</code>, and one full set (TLA). Coverage behaves as documented. Two CLI rough edges
+were fixed. The main finding is that land mana abilities read <code>never_reached</code> because of the start
+position, not because counting fails.</p>
 
-<h2>1. Printed cards on every route (debug build, HEAD <code data-no-check>d7ca40a42a</code>)</h2>
-<p>A temporary <code>tests/rules/</code> driver (deleted afterwards) put the real cards on the battlefield, attacked,
-then either declared the block through the normal offer or declined it and called the verb a future card would call.
-Board columns are what <code>Observation::for_player</code> reports to the defending seat.</p>
-<pre>[wall/declared after block]    stack=1 board=["179 blocking=Some(178)", "178 attacking blocked"]
-[wall/declared]                Hill Giant zone = Hand
-[wall/effect after block]      pending=1 board=["179 blocking=Some(178)", "178 attacking blocked"]
-[wall/effect]                  Hill Giant zone = Hand
-[wall/blockerless after block] pending=0 board=["178 attacking blocked"]
-[wall/blockerless]             Hill Giant zone = Battlefield</pre>
-<p>Wall of Tears' "blocks a creature" fires on the effect-made block exactly as on a declared one and bounces the
-right attacker at end of combat. A blockerless block fires nothing and bounces nothing (CR 509.3b needs a blocker).</p>
-<pre>[tetsuko/declared end of combat]       life=[20, 19]
-[tetsuko/effect end of combat]         life=[20, 19]
-[tetsuko/token-entering after block]   board=["181 blocking=Some(178)", "178 attacking blocked"]
-[tetsuko/token-entering end of combat] life=[20, 20]
-[tetsuko/blockerless end of combat]    life=[20, 20]</pre>
-<p>Tetsuko's generic "blocks" trigger hits the Elves' controller for a declared or effect-made block, not for a 1/1
-Soldier token put onto the battlefield blocking (CR 509.3a excludes entering blocking), though the token still shows as
-blocking. A blocked attacker with no blocker deals no damage to the defender.</p>
-<pre>[dorothea/declared]   Dorothea zone = Graveyard
-[dorothea/effect]     Dorothea zone = Graveyard
-[dorothea/second]     declared blocking Hill Giant; make_creature_block(Dorothea, Gray Ogre) = false</pre>
-<p>Dorothea's "attacks or blocks" sacrifice fires on an effect-made block. Asking a creature already blocking a live
-attacker to block a second is refused, as the plan's one-attacker model says.</p>
-<p>One thing a card author will notice: after a verb, the trigger sits in <code>pending_triggers</code> and reaches the
-stack at the next priority (stack=0, pending=1 above), while a declared block's trigger is already on the stack when
-the next decision appears. Both resolve before damage; this matches the plan.</p>
+<h2>1. First run on two cards</h2>
+<pre>$ semantic_conformance coverage --cards tla.water_tribe_rallier,lea.lightning_bolt --seed 24301 --max-commands 128 \
+    --report j1/report.json --failure-dir j1/fail
+coverage: 2 definitions, 2 abilities (resolved 2/2 rated, 0 stacked_never_resolved, 0 never_reached; 0 applied, 0 never_applied), 0 failures
+report: j1/report.json
+played 2 cases / 219 commands          (0.5 s)</pre>
+<p>The report has schema 2 with <code>never_reached_by_kind</code> and <code>stacked_never_resolved_by_kind</code>. Water
+Tribe Rallier's activated ability stacked 30 times and resolved 29.</p>
 
-<h2>2. Declared combat is unchanged: 1,000 seeded games, both engines</h2>
-<p>Release extensions for HEAD and the merge-base <code data-no-check>7bd946a171</code> were unpacked side by side and the same
-script ran under each (<code>PYTHONPATH</code> switch, <code>managym.__file__</code> printed). Each game steps a seeded random
-legal action and hashes <code>obs.toJSON()</code> at every decision.</p>
-<pre>suite                    games decisions  decisions with a blocker  errors  digest (base = head)
-elemental-world-v2         200    40,969     1,003                  0       fbfe74f865b7cd69
-ur-lessons-vs-gw-allies    200    43,678       778                  0       ce0041ec5fe43dbd
-Hill Giant v Wall of Tears 200    30,178     4,901                  0       f735be0ff68b79af
-Tetsuko v Llanowar Elves   200    39,624     2,279                  0       69d2bfa5fb1641e8
-Hill Giant v Dorothea      200    12,924         0                  0       dc3ad0fa5c70bca8</pre>
-<p>Every offer, tap, event and blocker link the policy and Academy read is byte-identical, including 8,961 decisions with
-a declared blocker on the board. (Dorothea never got cast in the random Plains/Swamp deck; section 1 covers her.)</p>
+<h2>2. Wrong input</h2>
+<pre>--cards lea.nope                     unknown card "lea.nope" (expected catalog keys such as lea.lightning_bolt)   rc=1
+--sets JOU                           unknown set "JOU" (expected lowercase set codes such as jou)                  rc=1
+--sets jou --cards lea.lightning_bolt   coverage requires either --sets or --cards
+--case-timeout-ms 0                  coverage requires max_commands in 1..=2000 and a positive case timeout
+--cards lea.lightning_bolt,lea.lightning_bolt   runs once (1 definition)</pre>
+<p><b>Fixed:</b> unknown keys had no hint about the expected format (<code>Lightning_Bolt</code> and <code>JOU</code>
+gave only "unknown card"/"unknown set"). <code>--help</code> said "unknown command --help", and
+<code>coverage --help</code> said "--help requires a value". Now <code>semantic_conformance --help</code>,
+<code>help</code> or any subcommand with <code>--help</code> prints usage for every command and exits 0:</p>
+<pre>usage: semantic_conformance &lt;command&gt; [options]
+  check    --root &lt;dir&gt;
+  record   --root &lt;dir&gt;
+  fuzz     --root &lt;dir&gt; --seed &lt;n&gt; --cases &lt;n&gt; --max-commands &lt;n&gt; --failure-dir &lt;dir&gt;
+  coverage (--sets all|&lt;csv&gt; | --cards &lt;set.slug,...&gt;) --seed &lt;n&gt; --max-commands &lt;n&gt;
+           --report &lt;file&gt; --failure-dir &lt;dir&gt; [--case-timeout-ms &lt;n&gt;]
+  replay   &lt;receipt.json&gt;</pre>
+<lf-diff path="managym/src/bin/semantic_conformance.rs"></lf-diff>
+<lf-diff path="managym/src/conformance/coverage.rs"></lf-diff>
 
-<h2>Housekeeping</h2>
-<p>The checkout's <code>managym/_managym.cpython-313-darwin.so</code> predated the compress commits; it was replaced
-atomically with the HEAD release build. The QA route is now in <code>.lf/qa/engine.md</code>.</p>
+<h2>3. Determinism and scope stability</h2>
+<p><code>--sets jou</code> twice: the reports are equal apart from <code>elapsed_ms</code>. Dictate of Kruphix's row from
+<code>--cards jou.dictate_of_kruphix,lea.lightning_bolt</code> equals its row from <code>--sets jou</code>.</p>
 
-<h2>Where it stands</h2>
+<h2>4. Timeout, receipt, replay, resume</h2>
+<pre>$ coverage --sets jou ... --case-timeout-ms 1 --report j5/r.json --failure-dir j5/f
+coverage: 0 definitions, 0 abilities (...), 1 failures
+semantic conformance failed: timeout: step exceeded 1 ms; replay j5/f/jou.banishing_light-game-…json; partial report j5/r.json
+rc=1
+report: stopped_at=jou.banishing_light  not_run=[dictate_of_kruphix, temple_of_epiphany, temple_of_malady]
+$ semantic_conformance replay j5/f/jou.banishing_light-…json
+reproduced timeout at setup (1.72 ms): timeout: step exceeded 1 ms
+$ coverage --cards "$(jq -r '.not_run | join(",")' j5/r.json)" ...
+played 3 cases / 249 commands        resumed rows == full-run rows: True</pre>
+<p>Rerunning into the same <code>--failure-dir</code> leaves the old receipt beside a report that lists no failures. The
+report is authoritative and CI uses fresh runners. This is noted in the QA guide; nothing was changed.</p>
+
+<h2>5. A full set: TLA</h2>
+<pre>coverage: 286 definitions, 589 abilities (resolved 275/423 rated, 0 stacked_never_resolved, 148 never_reached; 11 applied, 10 never_applied), 0 failures
+played 278 cases / 26811 commands     60 s, 55 MB peak RSS
+never_reached_by_kind: triggered 77, activated 42, spell 10, mana 9, static 9, triggered_mana 1
+totals.mana: {"never_reached": 9}</pre>
+
+<h2>6. Finding: land mana abilities are unreachable from the start position</h2>
+<p>Every Temple and Guildgate reads <code>never_reached</code> in the Pass 6 full-catalog report. So do the basic Island,
+Plains, Swamp and Mountain. Catalog-wide, 33 <code>mana</code> rows are never_reached and 5 resolved. Temple of Malady
+stays never_reached at 2,000 commands for seeds 1–5. A throwaway unit test, with Temple as the only land and Duress
+in hand, shows that counting works:</p>
+<pre>counts [(Temple of Malady, Activated, 0): stacked 1, resolved 1; (Triggered, 0): 3/3; (Replacement, 0): applied 3]</pre>
+<p>The cause is <code>start_for</code> (<code>conformance/coverage.rs</code>). The hero's deck is all basics, and the
+graveyard cards cannot be cast. Unless the card under test is itself a spell, nothing in that card's own game needs
+mana. Counts from other games are dropped by design for scope stability. So the land's mana ability is never tapped in
+its own game.</p>
+<lf-file path="managym/src/conformance/coverage.rs" lines="111-176"></lf-file>
+<p>The rows are correctly labeled <code>never_reached</code> (a generator gap). Still, every land mana ability lands in
+that bucket regardless of the engine. A fix would give the hero mana sinks or pay for the opponent's spells, and it
+would move the Pass 6 headline (1,421/2,327). That is a measurement-design choice for ship-review, so QA left it
+alone.</p>
+
+<h2>7. fuzz and the frozen cases</h2>
+<p><code>fuzz --root conformance/semantic-kernel-w17-v6 --seed 7 --cases 20 --max-commands 64</code> completed 20 cases.
+<code>cargo test --test semantic_conformance_tests</code> passed 23 tests, including the 14 frozen replays and the coverage
+CLI tests. The coverage unit tests (5) pass after the edits. <code>check --root conformance/semantic-kernel-w17-v6</code>
+reports all 14 cases as drifted from <code>evidence.json</code>. This branch does not touch that logic. The tests pin
+<code>evidence-hob-3-4-skip-empty-combat.json</code> instead, so the CLI's <code>check</code> is stale on main as well. Not
+fixed here.</p>
+
+<h2>What works, what's left</h2>
 <ul>
-  <li>The directed rules tests cover all four CR 509.3 trigger forms. Wall of Tears and Tetsuko verify the two
-  blocker-side forms with printed cards, and Dorothea verifies the compound "attacks or blocks" trigger.</li>
-  <li>Declared combat observations matched across 1,000 seeded games against the QA base.</li>
-  <li><b>Not reached:</b> Academy in a browser. No card offers these routes there, and the parity digests cover the
-  observation fields Academy renders. A nontoken card entering blocking has no public verb; it was covered by the
-  branch's directed tests, not here.</li>
-  <li><b>Still open (not bugs):</b> the three headless ship-review choices in the plan — one live attacker per blocker,
-  <code>MATCH_STATE_HASH_VERSION = 42</code>, no pre-declaration blocks.</li>
+<li><b>Works:</b> card and set scopes, input errors, deterministic and scope-stable reports, the timeout receipt with
+replay, partial report and resume, the TLA sweep, fuzz, and help.</li>
+<li><b>Still wrong, worst first:</b> (1) land mana abilities are unreachable from the start position (section 6);
+(2) <code>check --root</code> drifts against the stale <code>evidence.json</code> (pre-existing); (3) stale receipts
+stay in a reused failure directory.</li>
+<li><b>Not reached:</b> the full <code>--sets all</code> sweep (about 30 minutes of CPU) was not rerun. Pass 6's
+report was read instead, and the code paths it exercises are unchanged apart from the error text.</li>
 </ul>

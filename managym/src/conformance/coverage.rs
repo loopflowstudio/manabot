@@ -51,9 +51,19 @@ fn inventory(scope: CoverageScope<'_>) -> Result<Vec<Definition>, String> {
     let pack = default_content_pack();
     let mut definitions = Vec::new();
     let mut available = BTreeSet::new();
-    let (all, input, label) = match scope {
-        CoverageScope::Sets(input) => (input == "all", input, "set"),
-        CoverageScope::Cards(input) => (false, input, "card"),
+    let (all, input, label, example) = match scope {
+        CoverageScope::Sets(input) => (
+            input == "all",
+            input,
+            "set",
+            "lowercase set codes such as jou",
+        ),
+        CoverageScope::Cards(input) => (
+            false,
+            input,
+            "card",
+            "catalog keys such as lea.lightning_bolt",
+        ),
     };
     let requested: BTreeSet<_> = input.split(',').collect();
     for (id, row) in pack.rows() {
@@ -92,7 +102,7 @@ fn inventory(scope: CoverageScope<'_>) -> Result<Vec<Definition>, String> {
     }
     if !all {
         if let Some(unknown) = requested.difference(&available).next() {
-            return Err(format!("unknown {label} {unknown:?}"));
+            return Err(format!("unknown {label} {unknown:?} (expected {example})"));
         }
     }
     Ok(definitions)

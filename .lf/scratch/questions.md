@@ -1695,3 +1695,12 @@ The final focused Python run passed all 13 checks.
   for MTG-765 is the alternative.
 - The Pass 6 baseline's 17/3 figures were array lengths; corrected to the
   union 1,421/2,327, 903 never_reached, 3 stacked_never_resolved.
+
+## QA (2026-12-05)
+
+- Land mana abilities (basics, Guildgates, Temples, TLA utility lands) read
+  `never_reached` because `start_for` gives the hero nothing to pay for in the
+  land's own game; counting itself works (throwaway unit test). Left for
+  ship-review: changing the start moves the Pass 6 headline [give the hero
+  castable spells or count harness lands' taps].
+- `check --root` drifts against stale `evidence.json` on main too; out of scope.
