@@ -607,6 +607,24 @@ impl Game {
         )
     }
 
+    /// Create a token blocking the attacker if the entry can legally block it.
+    pub fn create_token_blocking(
+        &mut self,
+        key: &str,
+        controller: PlayerId,
+        attacker: PermanentId,
+    ) -> Option<PermanentId> {
+        let blocked_attacker = self.permanent_object(attacker);
+        self.create_token_with_entry(
+            key,
+            controller,
+            ZoneEntry {
+                blocked_attacker,
+                ..Default::default()
+            },
+        )
+    }
+
     fn create_token_with_entry(
         &mut self,
         key: &str,
@@ -1363,6 +1381,7 @@ impl Game {
         }
 
         let discard = entry.discard;
+        let blocked_attacker = entry.blocked_attacker;
         let visible = !entry_face_down && !matches!(to_zone, ZoneType::Hand | ZoneType::Library)
             || entry.shuffle_library == Some(true);
         let entered_permanent = (to_zone == ZoneType::Battlefield).then(|| {
@@ -1470,6 +1489,7 @@ impl Game {
         EventResult {
             committed: true,
             moved: [Some(object_id), second],
+            entering_block: blocked_attacker.zip(entered_permanent),
             ..Default::default()
         }
     }
@@ -1601,6 +1621,9 @@ impl Game {
             default_content_pack().retain_copiable_values(&self.copiable_object(lki.object));
         self.state.object_to_permanent[lki.object.slot()] = None;
         self.state.permanents[lki.permanent] = None;
+        if let Some(combat) = &mut self.state.combat {
+            combat.orphaned_blockers.retain(|&id| id != lki.permanent);
+        }
         self.record_object_lki(lki);
         meld_partner
     }

@@ -1917,9 +1917,9 @@ assert!(blocked_alone);
 // having PermanentData.blocking pointing to it.
 ```
 
-Triggers emitted by these methods are placed on the stack at pre-priority
-stabilization, matching declared blockers. Each route follows the four CR 509.3
-trigger forms:
+The engine captures triggers when the effect or entry batch commits and puts
+them on the stack at pre-priority stabilization, matching declared blockers.
+Each route follows the four CR 509.3 trigger forms:
 
 | Trigger condition | CR | Declared blocker | `make_creature_block` | Enters blocking (`create_token_blocking`, batched/card entry) | `make_attacker_blocked` |
 |---|---|---|---|---|---|
@@ -1938,15 +1938,13 @@ trigger forms:
   combat (an orphaned blocker). Making that creature block another attacker
   skips generic `Blocks` (CR 509.3a) while still firing `Blocks { attacker: Some(_) }`
   and `BecomesBlocked` as applicable.
-- **Preconditions and no-ops.** Before blocker declaration completes, all three
-  routes do nothing: `make_creature_block` and `make_attacker_blocked` return
-  `false`, `create_token_blocking` creates a non-blocking token, and no block
-  triggers fire. The same applies when `attacker` is not attacking or has
-  departed (CR 400.7), when its planeswalker defender has departed (CR 506.4c),
-  or when the blocker is not a creature (CR 506.3a) or is not controlled by the
-  attacker's defending player (CR 506.3d). `make_creature_block` accepts tapped
-  or untapped creatures and returns `false` if the pair is already formed;
-  `make_attacker_blocked` returns `false` if `attacker` is already blocked.
+- **Preconditions and no-ops.** All three routes require a live attacker and a
+  completed blocker declaration. Assigning a creature also requires a defending
+  player and a creature they control. An entry that fails those checks enters
+  without blocking (CR 506.3a, 506.3e), including when the attacked planeswalker
+  has departed. `make_creature_block` accepts tapped and untapped creatures and
+  returns `false` for an existing pair. `make_attacker_blocked` returns `false`
+  for an already-blocked attacker.
 - **Combat damage and observations.** Blockers added by an effect or by entering
   blocking participate in combat damage assignment and deal combat damage; an
   attacker blocked without a blocker deals no combat damage unless it has

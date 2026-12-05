@@ -1773,57 +1773,72 @@ impl Game {
             }
             (
                 TriggerCondition::Blocks { subject, attacker },
-                GameEvent::BlocksAssigned { assignments },
+                GameEvent::BlocksAssigned(assignment),
             ) => {
-                let asker = Asker::Source(source_object);
-                let mut seen = BTreeSet::new();
-                for &(attacking, ref blockers) in assignments {
-                    if attacker.as_ref().is_some_and(|predicate| {
-                        !self.permanent_matches_predicate(attacking, predicate, asker)
-                    }) {
-                        continue;
-                    }
-                    for &blocker in blockers {
-                        if self.subject_matches_permanent(
-                            subject,
-                            source_object,
-                            source_controller,
-                            blocker,
-                        ) {
-                            match attacker {
-                                Some(_) => emit(condition, TriggerMember::Combatant(attacking)),
-                                None if seen.insert(blocker) => {
-                                    emit(condition, TriggerMember::Combatant(blocker))
-                                }
-                                None => {}
+                let matches_blocker = |blocker| {
+                    self.subject_matches_permanent(
+                        subject,
+                        source_object,
+                        source_controller,
+                        blocker,
+                    )
+                };
+                match attacker {
+                    Some(predicate) if !assignment.entered_blocking => {
+                        let asker = Asker::Source(source_object);
+                        for &(attacker, blocker) in &assignment.blocked_by {
+                            if self.permanent_matches_predicate(attacker, predicate, asker)
+                                && matches_blocker(blocker)
+                            {
+                                emit(condition, TriggerMember::Combatant(attacker));
                             }
+                        }
+                    }
+                    Some(_) => {}
+                    None => {
+                        for blocker in assignment
+                            .newly_blocking
+                            .iter()
+                            .copied()
+                            .filter(|&id| matches_blocker(id))
+                        {
+                            emit(condition, TriggerMember::Combatant(blocker));
                         }
                     }
                 }
             }
             (
                 TriggerCondition::BecomesBlocked { subject, by },
-                GameEvent::BlocksAssigned { assignments },
+                GameEvent::BlocksAssigned(assignment),
             ) => {
-                let asker = Asker::Source(source_object);
-                for (attacker, blockers) in assignments {
-                    if !self.subject_matches_permanent(
+                let matches_attacker = |attacker| {
+                    self.subject_matches_permanent(
                         subject,
                         source_object,
                         source_controller,
-                        *attacker,
-                    ) {
-                        continue;
-                    }
-                    match by {
-                        Some(predicate) => {
-                            for &blocker in blockers {
-                                if self.permanent_matches_predicate(blocker, predicate, asker) {
-                                    emit(condition, TriggerMember::Combatant(blocker));
-                                }
+                        attacker,
+                    )
+                };
+                match by {
+                    Some(predicate) => {
+                        let asker = Asker::Source(source_object);
+                        for &(attacker, blocker) in &assignment.blocked_by {
+                            if matches_attacker(attacker)
+                                && self.permanent_matches_predicate(blocker, predicate, asker)
+                            {
+                                emit(condition, TriggerMember::Combatant(blocker));
                             }
                         }
-                        None => emit(condition, TriggerMember::Combatant(*attacker)),
+                    }
+                    None => {
+                        for attacker in assignment
+                            .became_blocked
+                            .iter()
+                            .copied()
+                            .filter(|&id| matches_attacker(id))
+                        {
+                            emit(condition, TriggerMember::Combatant(attacker));
+                        }
                     }
                 }
             }
@@ -2112,7 +2127,7 @@ impl Game {
         member: &TriggerMember,
     ) -> Option<PlayerId> {
         match event {
-            GameEvent::BlocksAssigned { .. } => match member {
+            GameEvent::BlocksAssigned(_) => match member {
                 TriggerMember::Combatant(id) => {
                     self.state.permanents[*id].as_ref().map(|p| p.controller)
                 }

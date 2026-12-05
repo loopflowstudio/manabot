@@ -557,16 +557,21 @@ impl Game {
                 let Some(blocker) = combat.blockers_to_declare.pop() else {
                     combat.declined_blockers.clear();
                     combat.detached_declarers.clear();
-                    let assignments: Vec<_> = combat
+                    let combat = self.state.combat.as_ref().expect("block declaration");
+                    let mut assignment = super::event::BlockAssignment::default();
+                    let visible_assignments = combat
                         .attacker_to_blockers
                         .iter()
                         .filter(|(_, blockers)| !blockers.is_empty())
-                        .map(|(attacker, blockers)| (*attacker, blockers.clone()))
-                        .collect();
-                    let visible_assignments = assignments
-                        .iter()
-                        .filter_map(|(attacker, blockers)| {
-                            let attacker = self.permanent_event_ref(*attacker)?;
+                        .filter_map(|(&attacker, blockers)| {
+                            assignment.became_blocked.push(attacker);
+                            for &blocker in blockers {
+                                assignment.blocked_by.push((attacker, blocker));
+                                if !assignment.newly_blocking.contains(&blocker) {
+                                    assignment.newly_blocking.push(blocker);
+                                }
+                            }
+                            let attacker = self.permanent_event_ref(attacker)?;
                             let blockers = blockers
                                 .iter()
                                 .filter_map(|blocker| self.permanent_event_ref(*blocker))
@@ -575,9 +580,7 @@ impl Game {
                         })
                         .collect::<Vec<_>>();
                     self.record_public_blockers(defending, &visible_assignments);
-                    if !assignments.is_empty() {
-                        self.emit_trigger_event(GameEvent::BlocksAssigned { assignments });
-                    }
+                    self.emit_block_assignment(assignment);
                     if !visible_assignments.is_empty() {
                         self.emit_observation_event(GameEvent::BlockersDeclared {
                             assignments: visible_assignments,

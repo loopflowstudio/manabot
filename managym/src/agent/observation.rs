@@ -1899,8 +1899,8 @@ impl Observation {
                     combat
                         .attacker_to_blockers
                         .iter()
-                        .find(|(_, blockers)| blockers.contains(&perm_id))
-                        .and_then(|(attacker, _)| game.state.permanents[*attacker].as_ref())
+                        .filter(|(_, blockers)| blockers.contains(&perm_id))
+                        .find_map(|(attacker, _)| game.state.permanents[*attacker].as_ref())
                         .map(|attacker| attacker.id.0 as i32)
                 }),
             hexproof_from: characteristics
@@ -2510,7 +2510,7 @@ impl Observation {
             | GameEvent::Proliferated { .. }
             | GameEvent::Surveilled { .. }
             | GameEvent::AttackersDeclared { .. }
-            | GameEvent::BlocksAssigned { .. }
+            | GameEvent::BlocksAssigned(_)
             | GameEvent::CardCycled { .. }
             | GameEvent::Crews { .. }
             | GameEvent::StepStarted { .. } => Vec::new(),
