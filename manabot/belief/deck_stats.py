@@ -25,8 +25,9 @@ STATS_NAMES = (
     "mv_5p",
 )
 COLOR_DIM = 5
-MACRO_DIM = 8
-MACRO_SCALES = (0.015, 0.06, 0.06, 0.075, 0.075, 0.075, 0.075, 0.075)
+# Keep land in complete-deck profiles, not in the supervised macro targets.
+MACRO_START = COLOR_DIM + 1
+MACRO_SCALES = (0.06, 0.06, 0.075, 0.075, 0.075, 0.075, 0.075)
 _PIP_INDEX = {
     color: i for i, color in enumerate(("White", "Blue", "Black", "Red", "Green"))
 }

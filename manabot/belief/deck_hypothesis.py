@@ -158,6 +158,25 @@ def member_card_masks(
     return masks
 
 
+class ArchetypeSettings(StrictModel):
+    """Select a color simplex, learned prototypes, or a linear auxiliary control."""
+
+    color: bool = False
+    prototypes: int = Field(default=0, ge=0)
+    aux_only: bool = False
+    stats_weight: float = Field(default=0.25, ge=0.0, allow_inf_nan=False)
+    balance_weight: float = Field(default=0.01, ge=0.0, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def validate_readout(self) -> Self:
+        if self.aux_only:
+            if self.color or self.prototypes:
+                raise ValueError("aux-only cannot have color or prototype codes")
+        elif self.prototypes == 1 or not (self.color or self.prototypes):
+            raise ValueError("select color or at least two prototypes")
+        return self
+
+
 class OpponentDeckHypothesizerMetadata(StrictModel):
     """Header metadata binding a saved hypothesizer to definition keys and format."""
 
@@ -174,6 +193,9 @@ class OpponentDeckHypothesizerMetadata(StrictModel):
     fit_metrics: dict[str, float] = Field(default_factory=dict)
     definition_keys: tuple[str, ...]
     members: tuple[MemberFormat, ...] = Field(default=(), exclude_if=lambda v: not v)
+    archetypes: ArchetypeSettings | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
 
     @model_validator(mode="after")
     def validate_axes(self) -> Self:

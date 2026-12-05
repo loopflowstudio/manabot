@@ -15,6 +15,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 import json
+import math
 from pathlib import Path
 from time import perf_counter
 
@@ -30,6 +31,7 @@ from manabot.backends.torch.deck_hypothesis import (
     load_deck_hypothesizer,
     save_deck_hypothesizer,
 )
+from manabot.backends.torch.deck_hypothesis_archetype import ArchetypeReadout
 from manabot.belief.deck_belief import Format, FormatCards, format_cards
 from manabot.belief.deck_gameplay import (
     DeckGameplayContext,
@@ -42,6 +44,7 @@ from manabot.belief.deck_hypothesis import (
     BELIEF_META_FILE,
     BELIEF_OPTIMIZER_FILE,
     BELIEF_WEIGHTS_FILE,
+    ArchetypeSettings,
     DeckBeliefTraining,
     DeckHypothesisBuffer,
     MemberFormat,
@@ -49,8 +52,21 @@ from manabot.belief.deck_hypothesis import (
     sample_random_prefixes,
     save_buffer_npz,
 )
+from manabot.belief.deck_stats import COLOR_DIM, MACRO_START
 from manabot.infra.files import atomic_output
 from manabot.policy.checkpoint import decode_safetensors, encode_safetensors
+
+
+@dataclass(frozen=True, slots=True)
+class LossBreakdown:
+    total: Tensor
+    deck: Tensor
+    freq: Tensor
+    stats: Tensor
+    color: Tensor
+    macro: Tensor
+    balance: Tensor
+    proto_entropy: Tensor  # entropy of mean prototype use, in nats
 
 
 def ordered_loss_sum(
@@ -64,10 +80,10 @@ def ordered_loss_sum(
     gameplay: Sequence[DeckGameplayContext | None] | None,
     tables: CardTables,
     member: int | None,
-) -> Tensor:
+) -> tuple[Tensor, ArchetypeReadout | None]:
     ctx_vec = model.encode_gameplay(gameplay, len(revealed), tables, member=member)
     rem = unseen.sum(dim=-1).clamp_min(1.0)
-    logits = model.forward_logits(
+    logits, readout = model.forward_prediction(
         revealed,
         sampled,
         rem,
@@ -80,7 +96,7 @@ def ordered_loss_sum(
     safe_lp = torch.where(unseen > 0, log_probs, 0.0)
     target = unseen / rem[:, None]
     per_row = -(target * safe_lp).sum(dim=-1)
-    return (per_row * r_weight).sum()
+    return (per_row * r_weight).sum(), readout
 
 
 def rao_blackwell_loss(
@@ -94,11 +110,12 @@ def rao_blackwell_loss(
     gameplay: Sequence[DeckGameplayContext | None] | None = None,
     member: int | np.ndarray | None = None,
     freq_weight: float = 0.05,
-) -> tuple[Tensor, Tensor, Tensor]:
-    """Return total, ordered deck and semantic frequency losses.
+) -> LossBreakdown:
+    """Fit ordered draws and optional complete-deck profiles from the same trunk.
 
     Partition a mixed replay batch by member, sharing lookup tables, dropout
     draws and the original draw-weighted denominator across its partitions.
+    The unseen suffix supervises the profiles but never enters the trunk.
     """
     tables = model.card_tables()
     if isinstance(member, np.ndarray):
@@ -106,36 +123,42 @@ def rao_blackwell_loss(
             member.dtype, np.integer
         ):
             raise ValueError("expected one integer member per replay row")
-        sums = []
-        for idx in np.unique(member):
-            rows = np.flatnonzero(member == idx)
-            row_idx = torch.as_tensor(rows, device=revealed.device)
-            sums.append(
-                ordered_loss_sum(
-                    model,
-                    revealed[row_idx],
-                    sampled[row_idx],
-                    unseen[row_idx],
-                    capacities[row_idx],
-                    r_weight[row_idx],
-                    gameplay=None if gameplay is None else [gameplay[i] for i in rows],
-                    tables=tables,
-                    member=int(idx),
-                )
-            )
-        deck_sum = torch.stack(sums).sum()
+        groups = [
+            (int(idx), np.flatnonzero(member == idx)) for idx in np.unique(member)
+        ]
     else:
-        deck_sum = ordered_loss_sum(
-            model,
-            revealed,
-            sampled,
-            unseen,
-            capacities,
-            r_weight,
-            gameplay=gameplay,
-            tables=tables,
-            member=member,
+        groups = [(member, None)]
+    deck_sums: list[Tensor] = []
+    readouts: list[ArchetypeReadout] = []
+    profiles: list[Tensor] = []
+    deck_sizes: list[Tensor] = []
+    for idx, rows in groups:
+        row_idx = (
+            slice(None)
+            if rows is None
+            else torch.as_tensor(rows, device=revealed.device)
         )
+        rev, samp, suffix = revealed[row_idx], sampled[row_idx], unseen[row_idx]
+        deck_sum, readout = ordered_loss_sum(
+            model,
+            rev,
+            samp,
+            suffix,
+            capacities[row_idx],
+            r_weight[row_idx],
+            gameplay=gameplay
+            if rows is None or gameplay is None
+            else [gameplay[i] for i in rows],
+            tables=tables,
+            member=idx,
+        )
+        deck_sums.append(deck_sum)
+        if readout is not None:
+            full_deck = rev + samp + suffix
+            readouts.append(readout)
+            profiles.append(full_deck @ model.deck_stats_table)
+            deck_sizes.append(full_deck.sum(dim=-1, keepdim=True))
+    deck_sum = deck_sums[0] if len(deck_sums) == 1 else torch.stack(deck_sums).sum()
     deck_loss = deck_sum / r_weight.sum().clamp_min(1.0)
 
     sem_freq_logp = tables.sem_freq_logp
@@ -151,7 +174,47 @@ def rao_blackwell_loss(
         per_member = -(emp * safe_logp).sum(dim=-1)
         seen = model.seen_total_copies > 0
         freq_loss = torch.where(seen, per_member, 0.0).sum() / seen.sum().clamp_min(1)
-    return deck_loss + freq_weight * freq_loss, deck_loss, freq_loss
+    total = deck_loss + freq_weight * freq_loss
+    color = macro = balance = entropy = deck_loss.new_zeros(())
+    head = model.archetype_head
+    settings = model.archetypes
+    if head is not None and settings is not None:
+        full = torch.cat(profiles)
+        pip_counts = full[:, :COLOR_DIM]
+        pip_total = pip_counts.sum(dim=-1, keepdim=True)
+        pip_target = pip_counts / pip_total.clamp_min(1e-6)
+        pip_logits = torch.cat([r.pip_logits for r in readouts])
+        color = F.kl_div(
+            F.log_softmax(pip_logits, dim=-1), pip_target, reduction="sum"
+        ) / (pip_total > 0).sum().clamp_min(1)
+        if head.stats_head is not None:
+            # Keep the same units as DeckStats.summarize, then standardize
+            # around a mean computed only from the fitting population.
+            full_sizes = torch.cat(deck_sizes)
+            land = full[:, COLOR_DIM:MACRO_START]
+            types = full[:, MACRO_START : MACRO_START + 2] / full_sizes.clamp_min(1)
+            curve = full[:, MACRO_START + 2 :] / (full_sizes - land).clamp_min(1)
+            target = (
+                torch.cat((types, curve), dim=-1) - head.macro_mean
+            ) / head.macro_scale
+            prediction = torch.cat([r.macro for r in readouts if r.macro is not None])
+            macro = F.mse_loss(prediction, target)
+        if settings.prototypes:
+            usage = torch.cat(
+                [r.prototypes for r in readouts if r.prototypes is not None]
+            )
+            mean_usage = usage.mean(dim=0)
+            entropy = -(mean_usage * mean_usage.clamp_min(1e-12).log()).sum()
+            balance = math.log(settings.prototypes) - entropy
+        # At zero weight the readout has no auxiliary optimizer gradients,
+        # including no AdamW decay on the unused stats decoder.
+        if settings.stats_weight:
+            total = total + settings.stats_weight * (color + macro)
+        if settings.balance_weight and settings.prototypes:
+            total = total + settings.balance_weight * balance
+    return LossBreakdown(
+        total, deck_loss, freq_loss, color + macro, color, macro, balance, entropy
+    )
 
 
 @dataclass
@@ -180,6 +243,7 @@ def create_deck_hypothesis_trainer(
     device: str = "cpu",
     fmt: Format | None = None,
     members: Sequence[MemberFormat] = (),
+    archetypes: ArchetypeSettings | None = None,
 ) -> DeckHypothesisTrainer:
     """Construct a fresh trainer with its own private RNG and optimizer."""
     resolved_fmt = config.build_format() if fmt is None else fmt
@@ -195,6 +259,7 @@ def create_deck_hypothesis_trainer(
         model = OpponentDeckHypothesizer(
             resolved_fmt,
             members=members,
+            archetypes=archetypes,
             sem_dim=config.sem_dim,
             card_dim=config.card_dim,
             hidden_dim=config.hidden_dim,
@@ -283,8 +348,16 @@ def train_steps(
     cfg = trainer.config
     device = trainer.device
     devices = [device] if device.type == "cuda" else []
-    deck_losses: list[float] = []
-    freq_losses: list[float] = []
+    metrics = ["loss", "freq_loss"]
+    if trainer.model.archetypes is not None:
+        metrics += [
+            "stats_loss",
+            "color_loss",
+            "macro_loss",
+            "balance_loss",
+            "proto_entropy",
+        ]
+    step_readings: list[list[float]] = []
 
     trainer.model.train()
     with torch.random.fork_rng(devices=devices):
@@ -310,7 +383,7 @@ def train_steps(
             r_weight = arrays.from_numpy(r_orig_np, device)
             ctx_expanded = [batch.gameplay[int(i)] for i in row_idx]
 
-            total_loss, d_loss, f_loss = rao_blackwell_loss(
+            loss = rao_blackwell_loss(
                 trainer.model,
                 rev_t,
                 samp_t,
@@ -321,23 +394,30 @@ def train_steps(
                 member=batch.members[row_idx] if trainer.model.members else None,
             )
             trainer.optimizer.zero_grad(set_to_none=True)
-            total_loss.backward()
+            loss.total.backward()
             nn.utils.clip_grad_norm_(trainer.model.parameters(), 2.0)
             trainer.optimizer.step()
             if scheduler is not None:
                 scheduler.step()
 
             trainer.steps += 1
-            deck_losses.append(float(d_loss.item()))
-            freq_losses.append(float(f_loss.item()))
+            readings = [loss.deck, loss.freq]
+            if trainer.model.archetypes is not None:
+                readings += [
+                    loss.stats,
+                    loss.color,
+                    loss.macro,
+                    loss.balance,
+                    loss.proto_entropy,
+                ]
+            step_readings.append(torch.stack(readings).detach().tolist())
 
     trainer.model.eval()
-    mean_deck = float(np.mean(deck_losses))
-    mean_freq = float(np.mean(freq_losses))
-    trainer.last_loss = mean_deck
+    means = np.mean(step_readings, axis=0)
+    trainer.last_loss = float(means[0])
     return {
-        "deck_belief/loss": mean_deck,
-        "deck_belief/freq_loss": mean_freq,
+        f"deck_belief/{key}": float(value)
+        for key, value in zip(metrics, means, strict=True)
     }
 
 
@@ -439,6 +519,8 @@ def restore_trainer_state(trainer: DeckHypothesisTrainer, folder: Path) -> None:
     )
     if restored_model.members != trainer.model.members:
         raise ValueError("deck belief continuation members differ from the trainer")
+    if restored_model.archetypes != trainer.model.archetypes:
+        raise ValueError("deck belief continuation archetypes differ from the trainer")
     trainer.model.load_state_dict(restored_model.state_dict(), strict=True)
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
     trainer.steps = int(meta["steps"])

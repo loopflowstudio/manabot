@@ -113,11 +113,11 @@ uv run --extra artifacts python -m experiments.cross_set_deck_belief --smoke
 uv run etude launch experiments/cross_set_deck_belief.py --revision <COMMIT> --rent colab-g4-s8 --max-usd 3.00
 ```
 
-- `--smoke` runs all union arms (`flat`, `format`, `color`, `b1`, `b2`) plus
-  `tla-native` and `Uniform`/`EM (64)` references on a deterministic
-  64-deck/set CPU fixture (20 steps) and prints the `arm × K` IWAE table with
-  paired pool-bootstrap deltas against `format` and partial-deck archetype
-  diagnostics.
+- `--smoke` runs the union arms and their controls (linear auxiliary labels,
+  residual-only fits, and same-checkpoint feedback-off scores) plus
+  `tla-native` and `Uniform`/`EM (64)`. It fits for 20 steps on a deterministic
+  64-deck/set CPU fixture and prints the `arm × K` IWAE table with paired
+  pool-bootstrap deltas and revealed-only archetype diagnostics.
 - `e0-tla` and `e0-rotate` are bundled 1-slot `colab-g4-s8` Etude jobs
   (`workers=1`, `threads=1`, USD 3.00 combined cap); scored GPU runs are pending.
 

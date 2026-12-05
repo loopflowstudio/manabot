@@ -33,6 +33,11 @@ from torch import Tensor, nn
 from torch.nn import functional as F
 
 from manabot.backends.torch import arrays
+from manabot.backends.torch.deck_hypothesis_archetype import (
+    ArchetypeHead,
+    ArchetypeLabels,
+    ArchetypeReadout,
+)
 from manabot.backends.torch.semantic_cards import SemanticCardEncoder
 from manabot.belief.deck_belief import Format, format_cards
 from manabot.belief.deck_gameplay import (
@@ -43,6 +48,7 @@ from manabot.belief.deck_gameplay import (
 from manabot.belief.deck_hypothesis import (
     FORMAT,
     KEYED_TENSORS,
+    ArchetypeSettings,
     MemberFormat,
     OpponentDeckHypothesizerMetadata,
     bind_hypothesis_catalog,
@@ -52,6 +58,7 @@ from manabot.belief.deck_hypothesis import (
     rebind_keyed_array,
     token_joins,
 )
+from manabot.belief.deck_stats import deck_stats
 from manabot.infra.files import atomic_output
 from manabot.model.writer_catalog import writer_catalog
 from manabot.policy.catalog import CatalogTables
@@ -225,6 +232,7 @@ class OpponentDeckHypothesizer(nn.Module):
         *,
         members: Sequence[MemberFormat] = (),
         member_dropout: float = 0.2,
+        archetypes: ArchetypeSettings | None = None,
         sem_dim: int = 64,
         card_dim: int = 128,
         hidden_dim: int = 512,
@@ -242,6 +250,7 @@ class OpponentDeckHypothesizer(nn.Module):
         self.basics = cards.basics
         self.num_cards = len(cards.keys)
         self.members = tuple(members)
+        self.archetypes = archetypes
         if not 0.0 <= member_dropout <= 1.0:
             raise ValueError("member dropout must be in [0, 1]")
         self.member_dropout = member_dropout
@@ -331,6 +340,15 @@ class OpponentDeckHypothesizer(nn.Module):
             nn.init.zeros_(self.format_to_trunk.weight)
             nn.init.zeros_(self.format_to_trunk.bias)
 
+        self.archetype_head = (
+            ArchetypeHead(archetypes, hidden_dim) if archetypes is not None else None
+        )
+        self.register_buffer(
+            "deck_stats_table",
+            torch.from_numpy(deck_stats(cards).table.copy())
+            if archetypes is not None
+            else None,
+        )
         self.register_buffer("semantic_cache", None, persistent=False)
         self._cached_identity: str | None = None
         self._cache_versions: tuple[tuple[int, int, torch.dtype], ...] = ()
@@ -349,6 +367,11 @@ class OpponentDeckHypothesizer(nn.Module):
             self.seen_total_copies,
             self.seen_total_decks,
         )
+        if (
+            self.archetype_head is not None
+            and self.archetype_head.macro_mean is not None
+        ):
+            tensors += (self.archetype_head.macro_mean, self.archetype_head.macro_scale)
         cacheable = not any(t.is_inference() for t in tensors)
         versions = (
             tuple((id(t), t._version, t.dtype) for t in tensors) if cacheable else ()
@@ -441,6 +464,8 @@ class OpponentDeckHypothesizer(nn.Module):
                 [member.model_dump(mode="json") for member in self.members],
                 separators=(",", ":"),
             )
+        if self.archetypes is not None:
+            header["archetypes"] = self.archetypes.model_dump_json()
         data = encode_safetensors(
             {
                 **hypothesizer_parameters(self),
@@ -547,32 +572,18 @@ class OpponentDeckHypothesizer(nn.Module):
             context_dropout=self.context_dropout if self.training else 0.0,
         )
 
-    def forward_logits(
+    def forward_trunk(
         self,
         revealed: Tensor,
         sampled: Tensor,
         remaining: Tensor,
-        capacities: Tensor,
         *,
-        gameplay_vec: Tensor | None = None,
-        tables: CardTables | None = None,
-        member: int | None = None,
-    ) -> Tensor:
-        device = revealed.device
-        idx = self.member_index(member)
-        if tables is None:
-            tables = self.card_tables()
-        card_in, card_out, bias, copy_table = (
-            (
-                tables.card_in[idx],
-                tables.card_out[idx],
-                tables.bias[idx],
-                tables.copy_table[idx],
-            )
-            if self.members
-            else (tables.card_in, tables.card_out, tables.bias, tables.copy_table)
-        )
-
+        gameplay_vec: Tensor | None,
+        tables: CardTables,
+        member: int,
+        disable_archetype_feedback: bool = False,
+    ) -> tuple[Tensor, ArchetypeReadout | None]:
+        card_in = tables.card_in[member] if self.members else tables.card_in
         total = revealed + sampled
         present = (total >= 1).to(revealed.dtype)
         multi = (total >= 2).to(revealed.dtype)
@@ -609,7 +620,7 @@ class OpponentDeckHypothesizer(nn.Module):
         if gameplay_vec is None:
             gameplay_vec = (
                 self.gameplay_encoder.null_context.to(
-                    device=device, dtype=revealed.dtype
+                    device=revealed.device, dtype=revealed.dtype
                 )
                 .unsqueeze(0)
                 .expand(len(revealed), -1)
@@ -617,13 +628,48 @@ class OpponentDeckHypothesizer(nn.Module):
         h = h + self.context_to_trunk(gameplay_vec)
         if self.format_to_trunk is not None:
             assert tables.format_vec is not None
-            h = h + self.format_to_trunk(tables.format_vec[idx])
-        h = self.out_norm(self.block2(self.block1(h)))
+            h = h + self.format_to_trunk(tables.format_vec[member])
+        h = self.block1(h)
+        if self.archetype_head is None:
+            return h, None
+        return self.archetype_head(h, feedback=not disable_archetype_feedback)
+
+    def forward_prediction(
+        self,
+        revealed: Tensor,
+        sampled: Tensor,
+        remaining: Tensor,
+        capacities: Tensor,
+        *,
+        gameplay_vec: Tensor | None,
+        tables: CardTables | None,
+        member: int | None,
+        disable_archetype_feedback: bool = False,
+    ) -> tuple[Tensor, ArchetypeReadout | None]:
+        device = revealed.device
+        idx = self.member_index(member)
+        if tables is None:
+            tables = self.card_tables()
+        card_out, bias, copy_table = (
+            (tables.card_out[idx], tables.bias[idx], tables.copy_table[idx])
+            if self.members
+            else (tables.card_out, tables.bias, tables.copy_table)
+        )
+        h, readout = self.forward_trunk(
+            revealed,
+            sampled,
+            remaining,
+            gameplay_vec=gameplay_vec,
+            tables=tables,
+            member=idx,
+            disable_archetype_feedback=disable_archetype_feedback,
+        )
+        h = self.out_norm(self.block2(h))
 
         query = self.out_proj(h)
         logits = query @ card_out.T + bias[None, :]
 
-        buckets = total.long().clamp(0, 3)
+        buckets = (revealed + sampled).long().clamp(0, 3)
         card_copy_mod = copy_table.T[
             buckets, torch.arange(self.num_cards, device=device)[None, :]
         ]
@@ -639,7 +685,31 @@ class OpponentDeckHypothesizer(nn.Module):
             legal = legal & mask
             dummy = columns == torch.where(mask, columns, self.num_cards).amin()
         safe_legal = legal | (~legal.any(dim=-1, keepdim=True) & dummy)
-        return logits.masked_fill(~safe_legal, -torch.inf)
+        return logits.masked_fill(~safe_legal, -torch.inf), readout
+
+    def forward_logits(
+        self,
+        revealed: Tensor,
+        sampled: Tensor,
+        remaining: Tensor,
+        capacities: Tensor,
+        *,
+        gameplay_vec: Tensor | None = None,
+        tables: CardTables | None = None,
+        member: int | None = None,
+        disable_archetype_feedback: bool = False,
+    ) -> Tensor:
+        logits, _ = self.forward_prediction(
+            revealed,
+            sampled,
+            remaining,
+            capacities,
+            gameplay_vec=gameplay_vec,
+            tables=tables,
+            member=member,
+            disable_archetype_feedback=disable_archetype_feedback,
+        )
+        return logits
 
     @contextmanager
     def _eval_mode(self) -> Iterator[None]:
@@ -759,6 +829,7 @@ class OpponentDeckHypothesizer(nn.Module):
         seed: int = 0,
         drop_mask: Tensor | None = None,
         member: int | None = None,
+        disable_archetype_feedback: bool = False,
     ) -> tuple[np.ndarray, np.ndarray]:
         """Compute per-row `(rb_ordered_nll, iwae_ordered_nll)` upper bounds.
 
@@ -836,6 +907,7 @@ class OpponentDeckHypothesizer(nn.Module):
                         gameplay_vec=ctx_bp,
                         tables=tables,
                         member=idx,
+                        disable_archetype_feedback=disable_archetype_feedback,
                     )
                     log_probs = F.log_softmax(logits, dim=-1)
                     safe_lp = torch.where(unseen_t > 0, log_probs, 0.0)
@@ -871,6 +943,48 @@ class OpponentDeckHypothesizer(nn.Module):
             return rb_out, iwae_out
 
 
+@torch.inference_mode()
+def infer_archetype(
+    model: OpponentDeckHypothesizer,
+    known: np.ndarray,
+    remaining: np.ndarray,
+    *,
+    member: int | None = None,
+) -> ArchetypeLabels:
+    """Predict complete-deck profiles from reveals only, without filling a deck."""
+    idx = model.member_index(member)
+    head = model.archetype_head
+    if head is None:
+        raise ValueError("deck hypothesizer has no archetype readout")
+    with model._eval_mode():
+        device = arrays.device_of(model)
+        rev_t = arrays.from_numpy(known.astype(np.float32), device)
+        rem_t = arrays.from_numpy(remaining.astype(np.float32), device)
+        _, readout = model.forward_trunk(
+            rev_t,
+            torch.zeros_like(rev_t),
+            rem_t,
+            gameplay_vec=None,
+            tables=model.card_tables(),
+            member=idx,
+            disable_archetype_feedback=True,
+        )
+        assert readout is not None
+        macro = (
+            arrays.to_numpy(readout.macro * head.macro_scale + head.macro_mean)
+            if readout.macro is not None
+            else None
+        )
+        return ArchetypeLabels(
+            arrays.to_numpy(F.softmax(readout.pip_logits, dim=-1)),
+            arrays.to_numpy(readout.prototypes)
+            if readout.prototypes is not None
+            else None,
+            macro,
+            has_color_code=head.color_proj is not None,
+        )
+
+
 # ---------------------------------------------------------------------------
 # Checkpoint serialization with definition-key and token rebinding
 
@@ -880,6 +994,7 @@ _DERIVED_BUFFERS = frozenset(
         "semantic_cache",
         "is_basic",
         "member_mask",
+        "deck_stats_table",
         "card_encoder.tokens",
         "card_encoder.lengths",
         "card_encoder.definition_rows",
@@ -917,6 +1032,7 @@ def hypothesizer_metadata(
         fit_metrics={} if fit_metrics is None else dict(fit_metrics),
         definition_keys=tuple(writer_catalog()["definition_keys"]),
         members=model.members,
+        archetypes=model.archetypes,
     )
 
 
@@ -964,6 +1080,7 @@ def load_deck_hypothesizer(
     model = OpponentDeckHypothesizer(
         fmt,
         members=metadata.members,
+        archetypes=metadata.archetypes,
         sem_dim=metadata.sem_dim,
         card_dim=metadata.card_dim,
         hidden_dim=metadata.hidden_dim,

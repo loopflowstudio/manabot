@@ -205,12 +205,12 @@ on our TLA frontier recipe (`focus_film=True, stream_norm=True`):
 ### Track 6 — Cross-Set Format × Archetype Deck Belief
 
 Generalizes `OpponentDeckHypothesizer` across multiple Limited sets on one union
-card axis and adds an optional format-invariant archetype readout (`color` pip
+card axis and adds an optional shared archetype readout (`color` pip
 profile and/or learned `prototypes`) for zero-shot transfer to unseen sets and
 partial-deck archetype inference. All new modules and options remain internal
 (outside `PUBLIC_MODULES`).
 
-#### Usage (intended API)
+#### Usage
 
 ```python
 import numpy as np
@@ -240,19 +240,20 @@ model = OpponentDeckHypothesizer(
 # Infer archetype probabilities from a partial TLA deck (member index 3).
 cards = format_cards(union_fmt)
 known = np.zeros((1, len(cards.names)), dtype=np.float32)
+known[0, cards.names.index("Mountain")] = 8
 remaining = np.array([32.0], dtype=np.float32)
 labels = infer_archetype(model, known, remaining, member=3)
 # labels.color: float32 [1, 5] WUBRG simplex
 # labels.prototypes: float32 [1, 8] macro-prototype simplex
+# labels.macro: float32 [1, 7] non-land statistics in their original units
 
 # Complete-deck coordinates come deterministically from DeckStats, not the model.
 stats = deck_stats(cards)
 profile = summarize(stats, known)  # float32 [1, 13] in STATS_NAMES order
 ```
 
-To run the local CPU end-to-end smoke check of the offline cross-set benchmark
-(`flat`, `format`, `color`, `b1`, `b2`, and `tla-native` on a 64-deck/set
-deterministic fixture):
+To run the local CPU smoke check with every arm and causal control on a
+deterministic fixture of 48 training and 16 held-out decks per set:
 
 ```sh
 uv run --extra artifacts python -m experiments.cross_set_deck_belief --smoke
@@ -260,8 +261,8 @@ uv run --extra artifacts python -m experiments.cross_set_deck_belief --smoke
 
 It prints the `arm × K` IWAE `nats/draw` table, paired pool-bootstrap deltas
 against the `format` control, and partial-deck archetype diagnostics (set-NMI,
-effective prototype count `exp(H)`, cross-set summary correlation, and
-color/macro $R^2$ by reveal count `K`).
+marginal and per-row prototype entropy, cross-set summary correlation, and
+color/macro $R^2$ against a shrunk revealed-card baseline at each reveal count).
 
 #### Design and invariants
 
@@ -286,24 +287,28 @@ color/macro $R^2$ by reveal count `K`).
    `h` after `block1` and adds a zero-initialized residual back before `block2`.
    Because `h` still passes through the trunk unchanged, this is an auxiliary
    readout with feedback rather than an information bottleneck. `color: bool`
-   and `prototypes: int` (0 or `>= 2`, with `color or prototypes >= 2`) select
-   the three planned configurations without a separate `kind` discriminator:
+   and `prototypes: int` (0 or `>= 2`) select the code readout:
    - `ArchetypeSettings(color=True)` — 5-way WUBRG color-profile simplex only.
    - `ArchetypeSettings(prototypes=16)` (`b1`) — 16 learned prototypes
-     supervising all 13 `DeckStats` columns.
+     decoding both supervised profiles from one simplex.
    - `ArchetypeSettings(color=True, prototypes=8)` (`b2`) — 5-way color simplex
-     plus 8 macro prototypes whose `macro_stats_head` reads only the macro
+     plus 8 macro prototypes whose stats head reads only the macro
      simplex (zero gradient coupling between color loss and macro head).
+   - `ArchetypeSettings(aux_only=True)` — a linear stats readout without codes
+     or feedback. Compare B1 and B2 against it, their residual-only fits
+     (both auxiliary weights zero), and the same learned weights scored with
+     `disable_archetype_feedback=True`.
 4. **Format-invariant `DeckStats` (`manabot/belief/deck_stats.py`, Torch-free):**
    Computes 13 columns per card from `managym.card_definitions_json()`: 5 color
    pip counts (`pip_w..pip_g`, splitting hybrid pips `0.5`/`0.5`), 3 type flags
    (`land`, `creature`, `spell`), and 5 non-land mana-value buckets
    (`mv_1..mv_5p`). During training, complete-deck targets come from
-   `revealed + sampled + unseen`, supervised with color-pip KL and
-   `MACRO_SCALES`-standardized macro MSE (`stats_weight=0.25`) plus a batch
-   prototype-balance term (`balance_weight=0.01`). Complete-deck coordinates for
-   downstream curriculum cells come directly from `summarize`; only partial
-   decks or learned prototype IDs need `infer_archetype`.
+   `revealed + sampled + unseen`. Color-pip KL skips decks without colored pips.
+   Macro MSE omits land, centers the other seven columns on source-train means,
+   and divides by fixed reference scales (`stats_weight=0.25`), with a separate
+   batch prototype-balance term (`balance_weight=0.01`). Complete-deck
+   coordinates for downstream curriculum cells come directly from `summarize`.
+   Only partial decks or learned prototype IDs need `infer_archetype`.
 5. **Checkpoints and replay buffers:** `OpponentDeckHypothesizerMetadata` stores
    `members` and `archetypes` when set; `load_deck_hypothesizer(path, fmt)`
    reconstructs the multi-member model from its header and rebinds `[F, C]`

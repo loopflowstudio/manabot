@@ -17,7 +17,11 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from manabot.backends.torch.deck_hypothesis import OpponentDeckHypothesizer
+from manabot.backends.torch.deck_hypothesis import (
+    OpponentDeckHypothesizer,
+    infer_archetype,
+)
+from manabot.backends.torch.deck_hypothesis_archetype import ArchetypeLabels
 from manabot.backends.torch.deck_hypothesis_fit import (
     create_deck_hypothesis_trainer,
     train_steps,
@@ -34,6 +38,7 @@ from manabot.belief.deck_data import DeckExample, corpus_decks, reveal, reveal_a
 from manabot.belief.deck_eval import paired_bootstrap_delta
 from manabot.belief.deck_gameplay import GameTrajectory
 from manabot.belief.deck_hypothesis import (
+    ArchetypeSettings,
     DeckBeliefTraining,
     DeckHypothesisBuffer,
     MemberFormat,
@@ -41,7 +46,7 @@ from manabot.belief.deck_hypothesis import (
     member_format,
 )
 from manabot.belief.deck_mixture import MixtureDeckBelief, fit_archetype_mixture
-from manabot.belief.deck_stats import COLOR_DIM, deck_stats
+from manabot.belief.deck_stats import COLOR_DIM, MACRO_START, deck_stats, summarize
 from manabot.data import load_manifest
 from manabot.pools import PoolCorpus
 import managym
@@ -55,6 +60,18 @@ CORPUS_PATHS = {
 }
 SETS = tuple(CORPUS_PATHS)
 REVEAL_COUNTS = (0, 4, 8, 12, 16, 20, 28)
+UNION_ARMS: Mapping[str, ArchetypeSettings | None] = {
+    "flat": None,
+    "format": None,
+    "color": ArchetypeSettings(color=True),
+    "b1": ArchetypeSettings(prototypes=16),
+    "b2": ArchetypeSettings(color=True, prototypes=8),
+    "aux-only": ArchetypeSettings(aux_only=True),
+    "b1-residual": ArchetypeSettings(prototypes=16, stats_weight=0, balance_weight=0),
+    "b2-residual": ArchetypeSettings(
+        color=True, prototypes=8, stats_weight=0, balance_weight=0
+    ),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,6 +151,27 @@ def member_columns(cards: FormatCards, member: FormatCards) -> np.ndarray:
     return np.asarray([index[key] for key in member.keys], dtype=np.int64)
 
 
+def bind_counts(counts: np.ndarray, columns: np.ndarray, width: int) -> np.ndarray:
+    bound = np.zeros((len(counts), width), dtype=counts.dtype)
+    bound[:, columns] = counts
+    return bound
+
+
+def source_profile(populations: Mapping[str, Population], target: str) -> np.ndarray:
+    """Use equal weight per seen set, matching member-balanced replay."""
+    return np.mean(
+        [
+            summarize(
+                deck_stats(p.cards),
+                np.stack([p.cards.counts(row.main) for row in p.train]),
+            ).mean(axis=0)
+            for name, p in populations.items()
+            if name != target
+        ],
+        axis=0,
+    )
+
+
 def reveal_rows(
     examples: Sequence[DeckExample], cards: FormatCards
 ) -> dict[int, RevealRows]:
@@ -173,6 +211,8 @@ def fit_decks(
     steps: int,
     smoke: bool,
     members: Sequence[MemberFormat] = (),
+    archetypes: ArchetypeSettings | None = None,
+    source_mean: np.ndarray | None = None,
     pooled_masks: np.ndarray | None = None,
     unseen_member: int | None = None,
 ) -> OpponentDeckHypothesizer:
@@ -187,8 +227,18 @@ def fit_decks(
         trajectory_fraction=0.0,
     )
     trainer = create_deck_hypothesis_trainer(
-        config, seed=seed, fmt=cards.format, device=device, members=members
+        config,
+        seed=seed,
+        fmt=cards.format,
+        device=device,
+        members=members,
+        archetypes=archetypes,
     )
+    head = trainer.model.archetype_head
+    if head is not None and head.macro_mean is not None:
+        if source_mean is None:
+            raise ValueError("macro readout requires a source training mean")
+        head.macro_mean.copy_(torch.from_numpy(source_mean[MACRO_START:]))
     if pooled_masks is not None:
         trainer.buffer = DeckHypothesisBuffer(n_decks, member_names=tuple(train))
     names = tuple(member.name for member in members) if members else tuple(train)
@@ -228,22 +278,135 @@ def score_model(
     perms: int,
     member_index: int | None = None,
     pooled_mask: np.ndarray | None = None,
+    disable_archetype_feedback: bool = False,
 ) -> np.ndarray:
     columns = member_columns(cards, member)
     losses = []
     for row in rows.values():
-        known = np.zeros((len(row.pool_ids), len(cards.keys)), dtype=np.int32)
-        residual = np.zeros_like(known)
-        known[:, columns] = row.known
-        residual[:, columns] = row.residual
+        known = bind_counts(row.known, columns, len(cards.keys))
+        residual = bind_counts(row.residual, columns, len(cards.keys))
         capacities = completion_capacities(cards, known, row.remaining)
         if pooled_mask is not None:
             capacities *= pooled_mask
         _, iwae = model.order_bound_losses(
-            known, residual, capacities, perms=perms, seed=0, member=member_index
+            known,
+            residual,
+            capacities,
+            perms=perms,
+            seed=0,
+            member=member_index,
+            disable_archetype_feedback=disable_archetype_feedback,
         )
         losses.append(iwae)
     return np.stack(losses)
+
+
+def entropy(probs: np.ndarray) -> np.ndarray:
+    return -(probs * np.log(probs.clip(min=1e-30))).sum(axis=-1)
+
+
+def set_nmi(assignments: Sequence[np.ndarray], components: int) -> float:
+    """Arithmetic-normalized MI between argmax prototype and set."""
+    joint = np.stack([np.bincount(a, minlength=components) for a in assignments])
+    joint = joint / joint.sum()
+    sets, codes = joint.sum(axis=1), joint.sum(axis=0)
+    mean_entropy = (entropy(sets) + entropy(codes)) / 2
+    return float(
+        (entropy(sets) + entropy(codes) - entropy(joint.flatten())) / mean_entropy
+    )
+
+
+def profile_r2(prediction: np.ndarray, truth: np.ndarray) -> float:
+    error = np.square(prediction - truth).sum(dtype=np.float64)
+    variation = np.square(truth - truth.mean(axis=0)).sum(dtype=np.float64)
+    return float(1 - error / variation) if variation > 0 else float("nan")
+
+
+def prototype_profiles(probs: np.ndarray, profiles: np.ndarray) -> np.ndarray:
+    means = (probs.T @ profiles) / probs.sum(axis=0).clip(min=1e-30)[:, None]
+    # Compare prototype-specific shifts, not the shared mean deck shape.
+    return means - means.mean(axis=0)
+
+
+def print_archetype_diagnostics(
+    arm: str,
+    seed: int,
+    model: OpponentDeckHypothesizer,
+    rows: Mapping[str, dict[int, RevealRows]],
+    populations: Mapping[str, Population],
+    union: FormatCards,
+    *,
+    source_mean: np.ndarray,
+    target: str,
+) -> None:
+    columns = {name: member_columns(union, p.cards) for name, p in populations.items()}
+    stats = {name: deck_stats(p.cards) for name, p in populations.items()}
+    truth = {
+        name: summarize(stats[name], reveal[0].residual)
+        for name, reveal in rows.items()
+    }
+    print(f"\n{arm} seed {seed}, revealed-only profiles (R² model / shrunk prefix)")
+    for k in rows[target]:
+        labels: dict[str, ArchetypeLabels] = {}
+        for i, (name, reveals) in enumerate(rows.items()):
+            row = reveals[k]
+            labels[name] = infer_archetype(
+                model,
+                bind_counts(row.known, columns[name], len(union.keys)),
+                row.remaining,
+                member=i,
+            )
+        report = []
+        for name, label in labels.items():
+            # Eight pseudo-reveals shrink noisy prefixes without using target data.
+            prefix = summarize(stats[name], rows[name][k].known)
+            baseline = source_mean + (prefix - source_mean) * (k / (k + 8))
+            color = slice(None, COLOR_DIM)
+            line = (
+                f"{name} pip {profile_r2(label.pip_profile, truth[name][:, color]):+.2f}"
+                f"/{profile_r2(baseline[:, color], truth[name][:, color]):+.2f}"
+            )
+            if label.macro is not None:
+                macro = slice(MACRO_START, None)
+                line += (
+                    f" macro {profile_r2(label.macro, truth[name][:, macro]):+.2f}"
+                    f"/{profile_r2(baseline[:, macro], truth[name][:, macro]):+.2f}"
+                )
+            report.append(line)
+        weights = {
+            name: label.prototypes
+            for name, label in labels.items()
+            if label.prototypes is not None
+        }
+        if weights:
+            target_weights = weights[target]
+            all_weights = np.concatenate(list(weights.values()))
+            components = all_weights.shape[-1]
+            nmi = set_nmi([w.argmax(axis=-1) for w in weights.values()], components)
+            marginal = float(entropy(all_weights.mean(axis=0)))
+            sharpness = float(entropy(all_weights).mean())
+            # Ignore land here too, so near-constant land never drives a label measure.
+            selected = [*range(COLOR_DIM), *range(MACRO_START, len(source_mean))]
+            target_centers = prototype_profiles(
+                target_weights, truth[target][:, selected]
+            )
+            source_centers = prototype_profiles(
+                np.concatenate([w for name, w in weights.items() if name != target]),
+                np.concatenate(
+                    [v[:, selected] for name, v in truth.items() if name != target]
+                ),
+            )
+            denom = np.linalg.norm(target_centers) * np.linalg.norm(source_centers)
+            corr = (
+                float((target_centers * source_centers).sum() / denom)
+                if denom
+                else float("nan")
+            )
+            report.append(
+                f"set-NMI {nmi:.3f}, marginal H {marginal:.3f}"
+                f" (exp(H) {np.exp(marginal):.1f}), row H {sharpness:.3f}, cross-set r {corr:+.2f}"
+            )
+        print(f"K={k:<2} " + " | ".join(report))
 
 
 def exact_scores(
@@ -289,6 +452,28 @@ def print_scores(
             print(
                 f"{arm} − {baseline} at K=0: {delta.nats_per_draw:+.3f} [{lo:+.3f}, {hi:+.3f}]"
             )
+        pool_ids = tuple(pool for row in rows.values() for pool in row.pool_ids)
+        for arm, values in losses.items():
+            if arm not in UNION_ARMS or arm in ("flat", "format"):
+                continue
+            delta = paired_bootstrap_delta(
+                values.ravel(), losses["format"].ravel(), remaining.ravel(), pool_ids
+            )
+            lo, hi = delta.ci95
+            print(
+                f"{arm} − format pooled: {delta.nats_per_draw:+.3f} [{lo:+.3f}, {hi:+.3f}]"
+            )
+        for arm in ("b1", "b2"):
+            delta = paired_bootstrap_delta(
+                losses[arm].ravel(),
+                losses[f"{arm}-feedback-off"].ravel(),
+                remaining.ravel(),
+                pool_ids,
+            )
+            lo, hi = delta.ci95
+            print(
+                f"{arm} − same weights, feedback off: {delta.nats_per_draw:+.3f} [{lo:+.3f}, {hi:+.3f}]"
+            )
 
 
 def run(target: str, *, device: str, smoke: bool) -> None:
@@ -303,17 +488,16 @@ def run(target: str, *, device: str, smoke: bool) -> None:
     train = {name: p.train if name != target else () for name, p in populations.items()}
     seeds = (0,) if smoke else (0, 1, 2, 3)
     steps, perms = (20, 2) if smoke else (4000, 8)
+    mean = source_profile(populations, target)
     scores: dict[str, dict[str, list[np.ndarray]]] = {
-        name: {"flat": [], "format": []} for name in populations
+        name: {arm: [] for arm in UNION_ARMS} for name in populations
     }
+    scores[target].update({"b1-feedback-off": [], "b2-feedback-off": []})
     native_scores = []
     native = populations[target]
     for seed in seeds:
-        print(
-            f"Fitting flat, format and {target}-native (seed {seed}, {steps} steps)",
-            flush=True,
-        )
-        for arm in ("flat", "format"):
+        for arm, archetypes in UNION_ARMS.items():
+            print(f"Fitting {arm} (seed {seed}, {steps} steps)", flush=True)
             model = fit_decks(
                 union,
                 train,
@@ -321,9 +505,11 @@ def run(target: str, *, device: str, smoke: bool) -> None:
                 device=device,
                 steps=steps,
                 smoke=smoke,
-                members=members if arm == "format" else (),
+                members=members if arm != "flat" else (),
+                archetypes=archetypes,
+                source_mean=mean,
                 pooled_masks=masks if arm == "flat" else None,
-                unseen_member=target_index if arm == "format" else None,
+                unseen_member=target_index if arm != "flat" else None,
             )
             for i, (name, p) in enumerate(populations.items()):
                 scores[name][arm].append(
@@ -333,10 +519,34 @@ def run(target: str, *, device: str, smoke: bool) -> None:
                         union,
                         p.cards,
                         perms=perms,
-                        member_index=i if arm == "format" else None,
+                        member_index=i if arm != "flat" else None,
                         pooled_mask=masks[i] if arm == "flat" else None,
                     )
                 )
+            if arm in ("color", "b1", "b2", "aux-only"):
+                print_archetype_diagnostics(
+                    arm,
+                    seed,
+                    model,
+                    rows,
+                    populations,
+                    union,
+                    source_mean=mean,
+                    target=target,
+                )
+            if arm in ("b1", "b2"):
+                scores[target][f"{arm}-feedback-off"].append(
+                    score_model(
+                        model,
+                        rows[target],
+                        union,
+                        native.cards,
+                        perms=perms,
+                        member_index=target_index,
+                        disable_archetype_feedback=True,
+                    )
+                )
+        print(f"Fitting {target}-native (seed {seed}, {steps} steps)", flush=True)
         model = fit_decks(
             native.cards,
             {target: native.train},

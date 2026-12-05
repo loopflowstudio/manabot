@@ -9,6 +9,7 @@ import torch
 
 from manabot.backends.torch.deck_hypothesis import (
     OpponentDeckHypothesizer,
+    infer_archetype,
     load_deck_hypothesizer,
     save_deck_hypothesizer,
 )
@@ -22,7 +23,12 @@ from manabot.backends.torch.deck_hypothesis_fit import (
 )
 from manabot.belief.deck_belief import format_cards
 from manabot.belief.deck_gameplay import GameTrajectory
-from manabot.belief.deck_hypothesis import DeckBeliefTraining, member_format
+from manabot.belief.deck_hypothesis import (
+    ArchetypeSettings,
+    DeckBeliefTraining,
+    member_format,
+)
+from manabot.belief.deck_stats import MACRO_SCALES, MACRO_START, deck_stats, summarize
 import managym
 
 MEMBER_CARDS = ("Combustion Technique", "Badgermole Cub", "Sozin's Comet")
@@ -178,7 +184,7 @@ def test_mixed_loss_preserves_weights_and_excludes_unseen_frequency_targets(
     capacities = torch.full_like(unseen, 8.0)
     weights = torch.tensor([6.0, 2.0, 3.0])
     members = np.array([1, 0, 1])
-    total, deck, freq = rao_blackwell_loss(
+    loss = rao_blackwell_loss(
         model, zero, zero, unseen, capacities, weights, member=members
     )
     per_row = [
@@ -190,11 +196,11 @@ def test_mixed_loss_preserves_weights_and_excludes_unseen_frequency_targets(
             capacities[i : i + 1],
             weights[i : i + 1],
             member=int(member),
-        )[1]
+        ).deck
         for i, member in enumerate(members)
     ]
     torch.testing.assert_close(
-        deck, (torch.stack(per_row) * weights).sum() / weights.sum()
+        loss.deck, (torch.stack(per_row) * weights).sum() / weights.sum()
     )
     tables = model.card_tables()
     per_member = [
@@ -202,8 +208,8 @@ def test_mixed_loss_preserves_weights_and_excludes_unseen_frequency_targets(
         for i, mask in enumerate(model.member_mask)
         if i < 2
     ]
-    torch.testing.assert_close(freq, torch.stack(per_member).mean())
-    total.backward()
+    torch.testing.assert_close(loss.freq, torch.stack(per_member).mean())
+    loss.total.backward()
     assert model.format_to_trunk.weight.grad.abs().sum() > 0
     assert torch.isfinite(model.sem_freq_head[-1].weight.grad).all()
 
@@ -280,3 +286,234 @@ def test_trainer_routes_replay_and_restores_member_order(
     )
     with pytest.raises(ValueError, match="continuation members"):
         restore_trainer_state(reordered, tmp_path)
+
+
+def archetype_model(
+    settings: ArchetypeSettings | None, *, multiple_members: bool = False
+) -> OpponentDeckHypothesizer:
+    fmt = union_format()
+    members = (
+        (member_format("source", fmt), member_format("unseen", fmt))
+        if multiple_members
+        else ()
+    )
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(4)
+        return OpponentDeckHypothesizer(
+            fmt,
+            archetypes=settings,
+            members=members,
+            sem_dim=8,
+            card_dim=16,
+            hidden_dim=32,
+            context_dim=8,
+            dropout=0,
+            card_dropout=0,
+            member_dropout=0,
+        )
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        ArchetypeSettings(prototypes=16),
+        ArchetypeSettings(color=True, prototypes=8),
+        ArchetypeSettings(aux_only=True),
+    ],
+)
+def test_macro_objective_is_centered_on_source_and_excludes_land(
+    settings: ArchetypeSettings, tmp_path: Path
+) -> None:
+    model = archetype_model(settings, multiple_members=True)
+    cards = format_cards(union_format())
+    full = np.stack(
+        [
+            cards.counts({"Mountain": 16, MEMBER_CARDS[0]: 12, MEMBER_CARDS[1]: 12}),
+            cards.counts({"Forest": 18, MEMBER_CARDS[0]: 8, MEMBER_CARDS[1]: 14}),
+            cards.counts({"Forest": 17, MEMBER_CARDS[0]: 7, MEMBER_CARDS[1]: 16}),
+        ]
+    )
+    # The unseen member does not contribute to the stored centering profile.
+    stats = summarize(deck_stats(cards), full)[:, MACRO_START:]
+    mean = stats[[0, 2]].mean(axis=0)
+    head = model.archetype_head
+    assert head is not None
+    head.macro_mean.copy_(torch.from_numpy(mean))
+    model.record_decks(full[[0, 2]], member=0)
+    full_t = torch.from_numpy(full).float()
+    revealed = full_t * torch.from_numpy(cards.basics.copy())
+    sampled = (full_t - revealed).clamp(max=2)
+    remaining = full_t - revealed - sampled
+    loss = rao_blackwell_loss(
+        model,
+        revealed,
+        sampled,
+        remaining,
+        torch.full_like(full_t, 40),
+        remaining.sum(dim=1),
+        member=np.array([0, 1, 0]),
+    )
+    predicted = []
+    for i, member in enumerate((0, 1, 0)):
+        _, readout = model.forward_trunk(
+            revealed[i : i + 1],
+            sampled[i : i + 1],
+            remaining[i : i + 1].sum(dim=1),
+            gameplay_vec=None,
+            tables=model.card_tables(),
+            member=member,
+        )
+        assert readout is not None and readout.macro is not None
+        predicted.append(readout.macro.detach().numpy()[0])
+    expected = np.mean(np.square(np.array(predicted) - (stats - mean) / MACRO_SCALES))
+    assert loss.macro.item() == pytest.approx(expected, abs=1e-6)
+    assert 0.05 < expected < 2  # bounded scale despite a nonzero mean profile
+    assert loss.stats.item() == pytest.approx((loss.color + loss.macro).item())
+    assert loss.balance.item() >= 0
+    loss.stats.backward()
+    assert head.stats_head.weight.grad.norm() > 0
+    if settings.prototypes:
+        assert head.prototype_proj.weight.grad.norm() > 0
+    else:
+        assert (
+            head.prototype_proj
+            is head.prototype_to_trunk
+            is head.color_to_trunk
+            is None
+        )
+
+    zero = np.zeros_like(full)
+    slots = full.sum(axis=1)
+    with pytest.raises(ValueError, match="member"):
+        infer_archetype(model, zero, slots)
+    assert model.training
+    labels = infer_archetype(model, zero, slots, member=1)
+    assert model.training  # inference restores the caller's mode
+    assert labels.macro is not None
+    np.testing.assert_allclose(
+        labels.macro, np.broadcast_to(mean, stats.shape), atol=0.006
+    )
+    np.testing.assert_allclose(labels.pip_profile.sum(axis=-1), 1, atol=1e-6)
+    assert (labels.color is not None) == settings.color
+    assert (labels.prototypes is not None) == bool(settings.prototypes)
+    path = tmp_path / "readout.safetensors"
+    header = save_deck_hypothesizer(model, path)
+    restored = load_deck_hypothesizer(path, cards.format)
+    assert header.archetypes == settings
+    assert restored.identity == model.identity
+    result = infer_archetype(restored, zero, slots, member=1)
+    np.testing.assert_array_equal(result.macro, labels.macro)
+    np.testing.assert_array_equal(result.pip_profile, labels.pip_profile)
+    np.testing.assert_array_equal(result.prototypes, labels.prototypes)
+
+
+def test_b2_auxiliary_gradients_do_not_cross_between_readouts() -> None:
+    model = archetype_model(ArchetypeSettings(color=True, prototypes=8))
+    head = model.archetype_head
+    assert head is not None
+    cards = format_cards(union_format())
+    full = torch.from_numpy(
+        cards.counts({"Mountain": 16, MEMBER_CARDS[0]: 24})[None, :]
+    ).float()
+    zero = torch.zeros_like(full)
+    loss = rao_blackwell_loss(
+        model, zero, zero, full, torch.full_like(full, 40), full.sum(dim=1)
+    )
+    loss.color.backward(retain_graph=True)
+    assert head.color_proj.bias.grad.norm() > 0
+    for module in (
+        head.prototype_proj,
+        head.stats_head,
+        head.prototype_to_trunk,
+        head.color_to_trunk,
+    ):
+        assert all(param.grad is None for param in module.parameters())
+    model.zero_grad(set_to_none=True)
+    loss.macro.backward()
+    assert head.stats_head.bias.grad.norm() > 0
+    assert head.prototype_proj.bias.grad.norm() > 0
+    for module in (head.color_proj, head.color_to_trunk, head.prototype_to_trunk):
+        assert all(param.grad is None for param in module.parameters())
+
+
+def test_feedback_ablation_removes_only_the_residual_from_the_same_orders() -> None:
+    model = archetype_model(
+        ArchetypeSettings(color=True, prototypes=8, stats_weight=0, balance_weight=0)
+    )
+    reference = archetype_model(None)
+    aux = archetype_model(ArchetypeSettings(aux_only=True))
+    cards = format_cards(union_format())
+    residual = cards.counts({"Mountain": 4, MEMBER_CARDS[0]: 4})[None, :]
+    known = np.zeros_like(residual)
+    caps = np.full_like(known, 8)
+    before = reference.order_bound_losses(known, residual, caps, perms=3)
+    np.testing.assert_array_equal(
+        model.order_bound_losses(known, residual, caps, perms=3), before
+    )
+    np.testing.assert_array_equal(
+        aux.order_bound_losses(known, residual, caps, perms=3), before
+    )
+    with pytest.raises(ValueError, match="no archetype"):
+        infer_archetype(reference, known, residual.sum(axis=1))
+    full = torch.from_numpy(residual).float()
+    zero = torch.zeros_like(full)
+    loss = rao_blackwell_loss(
+        model, zero, zero, full, torch.from_numpy(caps).float(), full.sum(dim=1)
+    )
+    torch.testing.assert_close(loss.total, loss.deck + 0.05 * loss.freq)
+    loss.total.backward()
+    head = model.archetype_head
+    assert head is not None
+    assert head.stats_head.weight.grad is None
+    assert not head.color_proj.weight.grad.any()
+    assert not head.prototype_proj.weight.grad.any()
+    assert head.color_to_trunk.weight.grad.norm() > 0
+    assert head.prototype_to_trunk.weight.grad.norm() > 0
+    with torch.no_grad():
+        for projection in (head.color_to_trunk, head.prototype_to_trunk):
+            projection.weight.add_(projection.weight.grad)
+    on = model.order_bound_losses(known, residual, caps, perms=3)
+    assert not np.array_equal(on, before)
+    off = model.order_bound_losses(
+        known, residual, caps, perms=3, disable_archetype_feedback=True
+    )
+    np.testing.assert_array_equal(off, before)
+
+
+def test_color_only_learns_mono_color_from_eight_reveals() -> None:
+    model = archetype_model(ArchetypeSettings(color=True))
+    cards = format_cards(union_format())
+    decks = np.stack(
+        [
+            cards.counts({"Mountain": 36, MEMBER_CARDS[0]: 4}),
+            cards.counts({"Forest": 36, MEMBER_CARDS[1]: 4}),
+        ]
+    )
+    known = np.stack(
+        [
+            cards.counts({"Mountain": 6, MEMBER_CARDS[0]: 2}),
+            cards.counts({"Forest": 6, MEMBER_CARDS[1]: 2}),
+        ]
+    )
+    residual = torch.from_numpy(decks - known).float()
+    reveals = torch.from_numpy(known).float()
+    remaining = residual.sum(dim=-1)
+    optimizer = torch.optim.Adam(model.parameters(), lr=0.01)
+    for _ in range(24):
+        loss = rao_blackwell_loss(
+            model,
+            reveals,
+            torch.zeros_like(reveals),
+            residual,
+            torch.full_like(residual, 40),
+            remaining,
+        )
+        assert loss.macro.item() == loss.balance.item() == 0
+        optimizer.zero_grad(set_to_none=True)
+        loss.total.backward()
+        optimizer.step()
+    labels = infer_archetype(model, known, remaining.numpy())
+    assert labels.macro is labels.prototypes is None
+    assert labels.color is not None
+    assert labels.color[0, 3] > 0.75
+    assert labels.color[1, 4] > 0.75
