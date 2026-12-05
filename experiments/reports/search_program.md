@@ -270,6 +270,23 @@ The held flat-20 member recorded a deadline failure on seed 41104, leg 0.
 `calibrate` rejected the incomplete member. The completed deliveries cannot
 freeze this budget without a successful replay of that deal.
 
+The worker exit receipt for `evals-9d3be3b31347` is terminal at 21:35 UTC.
+The group failed on the flat-20 deadline but delivered 63 of 64 complete
+deals (252 verified legs). The other three members completed their screens.
+
+| w384l8 comparison | Complete deals | Mean / median / p95 (s) | Verified legs / observed job h |
+| --- | ---: | ---: | ---: |
+| Flat-20 vs raw | 15/16 | 0.1480 / 0.0169 / 0.2616 | 238 |
+| Flat-122 vs raw | 16/16 | 0.2348 / 0.0170 / 0.6263 | 160 |
+| Flat-128 vs raw | 16/16 | 0.2421 / 0.0170 / 0.6418 | 156 |
+| Tree-500 vs raw | 16/16 | 0.3488 / 0.3483 / 0.4528 | 110 |
+
+The held blocks show no root or simulated offer truncation for these arms.
+Peak RSS was 2.80 GiB and peak CUDA reserved was 1.27 GiB across the group.
+These times describe the original L4 series only. The exit was read from the
+bucket after the launcher connection timed out, so final billed spend was
+not available.
+
 New evaluation placement is limited to shared Colab G4 or mini-r2. The
 held CUDA L4 timings do not calibrate either replacement. Keep the L4
 measurements as deployment evidence and choose a fresh single-placement

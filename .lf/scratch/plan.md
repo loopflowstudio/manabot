@@ -206,6 +206,12 @@ and API/boundary checks. Keep them passing. The next review passes when:
   and read 16 complete deals. No local Etude worker, benchmark or rebuild.
   Native rebuild, worker-spawning discovery and `verify_plan.py run --base
   42703e2c1a` go to CI. G4 still needs replay-verified admission of both pins.
+- L4 w384l8 second group `evals-9d3be3b31347` ended failed at 21:35 UTC with
+  63/64 complete deals, 252 verified legs. Flat-20 had 15/16 (seed 41104,
+  leg 0 deadline); flat-122, flat-128 and tree-500 had 16/16 each and mean
+  times 0.2348, 0.2421 and 0.3488 s. Read the terminal worker receipt and held
+  blocks from the bucket after the launcher SSH timeout. This is L4 evidence,
+  not G4 calibration. Refresh the launcher commitment before any new rental.
 
 ## Exclusions
 
