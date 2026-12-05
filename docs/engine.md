@@ -1462,7 +1462,7 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     selected players. `EffectValue::TurnHistory` aggregates a `TurnCount`
     (such as cards drawn, life gained, or creatures that died) over the
     selected players in the current or preceding turn. Resolution-frame reads
-    (`X`, `TargetShare`, `TargetDivision`, `TriggeringAmount`, `ExcessDamage`,
+    (`X`, `TargetDivision`, `TriggeringAmount`, `ExcessDamage`,
     `LifeLostThisWay`, `CardsDrawnThisWay`, `StationAmount`, `ManaSpentToCast`,
     `ColorsSpentToCast`, `SpellsCastBeforeTriggering(predicate)`) remain flat
     variants. Morbid checks whether `TurnCount::CreaturesDied` summed over
@@ -1646,14 +1646,16 @@ Targeting restrictions apply when offering and rechecking targets.
 `ObjectSelector::Chosen` and `ObjectSelector::Each` can still select
 permanents with hexproof or protection from the source.
 
-`TargetRequirement` sets the count, dynamic bounds and relations to earlier
-clauses. A minimum of zero offers a decline. Alesha's reanimation trigger
-bounds mana value by her power. The engine checks the bound at announcement
-and resolution using live power, last known battlefield power for a departed
-source, or printed power for a pending spell. An arithmetic expression in
-the bound uses the same property read. For a single target moved directly from
-a graveyard to the battlefield, the ability description includes the bound in
-the move instruction.
+`TargetRequirement` sets the count, dynamic bounds, division, and relations to
+earlier clauses. A minimum of zero offers a decline. Alesha's reanimation
+trigger bounds mana value by her power. The engine checks dynamic bounds
+(`max_mana_value`) and `division` through one announcement frame that binds the
+announced `X` at casting/activation, copying, retargeting, and resolution,
+using live power, last known battlefield power for a departed source, or
+printed power for a pending spell. An arithmetic expression in the bound uses
+the same property read. For a single target moved directly from a graveyard to
+the battlefield, the ability description includes the bound in the move
+instruction.
 
 ```rust
 let spec = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
@@ -1695,6 +1697,77 @@ let clause = Effect::another_target(target, |spec| {
     )]
 });
 ```
+
+Use `TargetRequirement.division` with `EffectValue::TargetDivision` for a
+divided amount (CR 601.2d, 602.2b)—both damage and counters. Shares are
+assigned (at least 1 per chosen target) during announcement before targeting
+moves to the next clause or costs are paid, retained on the stack in slot
+order, kept when a copy changes targets, and read per legal slot on resolution
+without redistributing an illegal target's share.
+
+```rust
+// Biogenic Upgrade: distribute three +1/+1 counters among 1–3 target
+// creatures, then double the +1/+1 counters on each of those creatures.
+let counters = CounterKind::PlusOnePlusOne;
+let targets = ObjectSelector::Targets(TargetSpec::creature());
+let counters_on_target = ObjectSelector::Target(TargetSpec::creature())
+    .property(ObjectProperty::Counters(counters), Aggregate::Sum);
+let requirement = TargetRequirement {
+    max: 3,
+    division: Some(EffectValue::Fixed(3)),
+    ..TargetRequirement::one(TargetSpec::creature())
+};
+let effects = vec![
+    Effect::put_counters(targets.clone(), counters, EffectValue::TargetDivision),
+    Effect::put_counters(targets, counters, counters_on_target),
+];
+```
+
+During resolution, every target reader reads the frame's legal announced slots
+for the selector it names: `ObjectSelector::Target` takes the first legal slot
+of the active clause, `ObjectSelector::Targets` takes every legal slot of the
+active clause, `ObjectSelector::ClauseTarget(i)` takes clause `i`, and
+`ObjectSelector::AllTargets` takes every legal slot across clauses. `select`,
+continuous-effect targets, property and LKI reads, `Effect::Counter`,
+`Except::Target`, and per-slot amounts on `Effect::DealDamage` and
+`Effect::PutCounters` all read those exact slots. When an optional clause is
+declined or every slot in a clause becomes illegal, target selectors yield
+empty / `false` / `0` and never fall back to the source, triggering context,
+or another clause.
+
+Clauses linked to an earlier clause via `TargetRelation` recheck both the
+dependent target and its earlier host at resolution (CR 608.2b). For example,
+*Fiery Annihilation* links its optional Equipment clause with
+`TargetRelation::AttachedToEarlier(0)` and refers to the two clauses with
+`ClauseTarget(0)` and `ClauseTarget(1)`: if the target creature gains hexproof
+before resolution, both the creature and the attached Equipment become illegal
+and the spell fails to resolve (likewise `OwnedByEarlier` on *Witness the
+Future* when the target player gains hexproof). When a retargeting effect
+changes targets on the stack (CR 115.7d), `PermanentTargeted` fires only for
+permanents newly targeted by that spell or ability; moving one clause onto a
+permanent another clause already targets emits no new target event.
+
+The [Catalog audit](../managym/cards/tests/cards/definitions.rs) enforces the
+target-provenance shape across every authored definition:
+
+- Place `Effect::TargetClause` directly in the spell or ability program (or
+  top-level mode), never inside another `TargetClause` or non-stack-boundary
+  control flow (`If`, `ForPlayer`, `OptionalPayment`, `Repeat`, `RepeatWhile`,
+  `ForEachTarget`, `SelectCards`, `Simultaneously`, `ChooseValue`,
+  `OpponentChoosesRevealed`, `EachPlayerChooses`, `EachPlayerMay`).
+- Keep `ObjectSelector::ClauseTarget(i)` and `PlayerSelector::TargetClause(i)`
+  in range (`i < requirements.len()`) and outside `ForEachTarget`.
+- Separate per-mode targets on multi-mode (`max > 1` / `up_to > 1`) spells and
+  triggers with `Effect::TargetClause`.
+- Do not reference `Target`-family selectors, conditions, or values in an
+  untargeted spell or ability, and do not use `Effect::CounterUnlessPays` on a
+  targeted triggered ability (its triggering-context fallback is reserved for
+  Ward).
+- Give `Effect::TargetCreaturesDealPowerDamageToLastTarget` exactly two
+  requirements with the second `min == max == 1`.
+- Keep related multi-clause requirement lists within one-clause lookahead: at
+  most one mandatory later clause carries a `TargetRelation`, and no clause
+  with `min > 1` precedes a mandatory `DistinctFromEarlier` clause.
 
 ### Play permissions
 
@@ -2979,10 +3052,14 @@ from the stack stays in `GameState::stack_objects` until its final step
 visible in Academy while the player chooses what to copy. An exact snapshot
 counts the trigger in `stack_len` and resumes at that choice.
 
-A spell cast during resolution can target the ability beneath it (CR 608.2g).
-Finishing the ability removes its exact entry, leaving the spell on the stack
-with a departed target. An ability leaves without resolving if all its targets
-are illegal (CR 608.2b), its intervening “if” is false (CR 603.4), or it is
+A spell cast during resolution can target the resolving spell or ability
+beneath it (CR 608.2g). For example, when Solstice Revelations casts It'll
+Quench Ya! onto an otherwise empty stack targeting Solstice Revelations,
+Solstice Revelations finishes leaving the stack and It'll Quench Ya! then fails
+to resolve cleanly (CR 608.2b, 608.2m). Finishing the resolving spell or
+ability removes its exact entry, leaving the cast spell on the stack with a
+departed target. An ability leaves without resolving if all its targets are
+illegal (CR 608.2b), its intervening “if” is false (CR 603.4), or it is
 countered (CR 701.6b). Ending the turn clears even the resolving ability
 (CR 725.1b).
 

@@ -87,6 +87,10 @@ Reshape the existing shared paths in `managym/src/flow/` instead of adding paral
 - **Absent / error states:**
   - Declined or all-illegal active clause → `active_targets()` empty, `primary_target()` `None`, all `Target`-family selectors/conditions/values produce empty / `false` / `0` (never fall back to `source`, `context`, or another clause).
   - Resolving `CastDuringResolution` keeps the resolving spell/ability on the stack until `begin_cast` finishes placing the cast spell, so counterspells targeting the resolving spell succeed at cast time and fizzle cleanly at resolution.
+- **Docs updated (`write-docs`):**
+  - `docs/engine.md` (`## Cards as programs`, `### Targets`, `## Resolution contracts`)
+  - `managym/README.md` (`## Architecture` targeting & divided-clause notes)
+  - Note: both docs reflect the settled direction (fix 2 folding `PrintedCharacteristics.division` / `EffectValue::TargetShare` into `TargetRequirement.division` / `EffectValue::TargetDivision`). If fix 2's gate fails in Pass 2 and the share path stays, restore `TargetShare` in `docs/engine.md` and the printed `division` note in `managym/README.md`.
 - **Unchanged surfaces:**
   - Academy narration (`managym/src/flow/presentation_lines.rs`, `academy/ui`) — owned by MTG-444.
   - `tests/public_api.json`, the pinned TLA pilot, frozen `experiments/data/mtg213/gpu-v10-20261105/` artifacts, and `managym/perf/baseline.json`. `catalog_tokens` and `content_digest` move only for Biogenic Upgrade and the removed share tokens, and only if fix 2's gate holds.

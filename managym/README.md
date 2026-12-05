@@ -349,7 +349,9 @@ its targets. A reflexive or delayed trigger starts its own program and chooses
 its own targets when it goes on the stack.
 Repeated specs in separate clauses may choose the same object. A resolving
 frame retains its active clause and each chosen slot's resolution-start eligibility
-across suspended decisions (CR 608.2b). Effects use those retained results; live
+across suspended decisions (CR 608.2b). All target selectors (`Target`,
+`Targets`, `ClauseTarget`, `AllTargets`) read those retained legal slots without
+falling back to the source, triggering context, or another clause; live
 presence checks separately prevent following departed objects (CR 400.7).
 A trigger's controller chooses its modes before their targets as it goes on
 the stack, including for inherited and delayed abilities. The stack shows
@@ -371,10 +373,11 @@ controlled by either player.
 in one event batch. `ForEachTarget` instead runs a separate child program per
 slot, retaining its position across choices. Leaves from the Vine's simultaneous
 counter placement uses the former.
-A spell with a printed `division` assigns its total among the chosen targets
-before payment. The stack retains the shares in target order. Biogenic
-Upgrade places the announced counters in one batch, then reads the new
-counter counts for its doubling instruction.
+A clause with `TargetRequirement.division` assigns its total among the chosen
+targets before moving to the next clause or paying costs, and reads each legal
+slot's share through `EffectValue::TargetDivision`. The stack retains the
+shares in target order. Biogenic Upgrade places the announced counters in one
+batch, then reads the new counter counts for its doubling instruction.
 Graveyard targets
 carry an exact `ObjectId`, so continuations cannot follow a physical card into
 the object it later becomes. Mutate permanents at their event authority;
