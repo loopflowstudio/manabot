@@ -636,10 +636,19 @@ from the study's [complete-deal reader](../../.lf/scratch/mtg-737/read_compariso
 An entry is one scheduled deal in one comparison and seed. It counts only
 after all four legs score and pass Command replay. One delivered deal can
 supply more than one panel in the same arena. The readout records its Etude
-run and environment for each scored entry. A comparison with an unscored
-deal has no estimate for that seed, and pooling requires both seeds.
-Scores are percentages for the first policy, with 95% whole-deal intervals
-unless marked otherwise. Contrasts are in percentage points.
+run and environment for each scored entry in `score_deliveries` and the leg
+failures for unscored entries in `unscored_deals`. Fetch the sealed JSON from
+the repository root with the [team's R2 credentials](../README.md#data).
+
+```sh
+uv run --extra artifacts python -m manabot.data fetch \
+  experiments/data/tla-scene-encoder-2x2/readout-300s.json
+```
+
+A comparison with an unscored deal has no estimate for that seed, and pooling
+requires both seeds. Scores are percentages for the first policy, with 95%
+whole-deal intervals unless marked otherwise. Contrasts are in percentage
+points.
 
 | Panel | Scored / scheduled entries | Supplying environment (entry count) |
 | --- | ---: | --- |
