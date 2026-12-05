@@ -192,9 +192,17 @@ fn compiled_elemental_tapes_preserve_seeded_replay_and_exact_clone_isolation() {
 }
 
 #[test]
-fn coverage_cli_reports_printed_spells_and_is_seeded() {
+fn coverage_cli_resolves_programs_with_battlefield_graveyard_and_stack_targets() {
     use std::{fs, process::Command};
 
+    let expected = [
+        ("jou.banishing_light", "triggered"),
+        ("lea.counterspell", "spell"),
+        ("lea.lightning_bolt", "spell"),
+        ("ody.recoup", "spell"),
+        ("ody.zombify", "spell"),
+    ];
+    let keys = expected.map(|(definition, _)| definition).join(",");
     let root = std::env::temp_dir().join(format!("semantic-coverage-{}", std::process::id()));
     fs::create_dir_all(&root).unwrap();
     let path = root.join("coverage.json");
@@ -202,11 +210,11 @@ fn coverage_cli_reports_printed_spells_and_is_seeded() {
     command.args([
         "coverage",
         "--cards",
-        "lea.lightning_bolt",
+        &keys,
         "--seed",
         "24301",
         "--max-commands",
-        "48",
+        "128",
         "--report",
     ]);
     command
@@ -229,13 +237,26 @@ fn coverage_cli_reports_printed_spells_and_is_seeded() {
     let second = run();
     fs::remove_dir_all(&root).unwrap();
     assert_eq!(first, second);
-    assert_eq!(first["cases"], 1);
-    assert_eq!(first["cards"][0]["definition"], "lea.lightning_bolt");
-    let spell = &first["cards"][0]["abilities"][0];
-    assert_eq!(spell["kind"], "spell");
-    assert_eq!(spell["status"], "resolved");
-    assert_eq!(spell["counts"]["stacked"], 1);
-    assert_eq!(spell["counts"]["resolved"], 1);
+    assert_eq!(first["cases"], expected.len());
+    let cards = first["cards"].as_array().unwrap();
+    assert_eq!(cards.len(), expected.len());
+    for (definition, kind) in expected {
+        let card = cards
+            .iter()
+            .find(|card| card["definition"] == definition)
+            .unwrap();
+        let ability = card["abilities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|ability| ability["kind"] == kind)
+            .unwrap();
+        assert_eq!(ability["status"], "resolved", "{definition}: {ability}");
+        if definition == "lea.lightning_bolt" {
+            assert_eq!(ability["counts"]["stacked"], 1);
+            assert_eq!(ability["counts"]["resolved"], 1);
+        }
+    }
 }
 
 #[test]

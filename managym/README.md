@@ -600,9 +600,11 @@ or `--cards <csv>` using comma-separated catalog keys (for example
 `--cards tla.water_tribe_rallier,lea.lightning_bolt`), never both. Unknown set
 codes or card keys fail before any game starts. Each selected front-face card
 gets a seeded game. Both seats keep their opening hands. The harness moves a
-copy of the selected card to its owner's hand and puts one basic land of each
-color onto that player's battlefield from the same deck. Back faces and meld
-results can gain coverage through play.
+copy of the selected card to its owner's hand and puts two basic lands of each
+color onto that player's battlefield. The opponent starts with a Forest and
+two creatures on the battlefield and Giant Growth in hand. Each graveyard
+starts with a creature, an instant and a sorcery. Every moved card comes from
+its owner's deck. Back faces and meld results can gain coverage through play.
 
 The JSON report at `--report` is deterministic apart from `elapsed_ms`. It
 lists every non-fixture `Card`, `BackFace` and `MeldResult` row in scope, with

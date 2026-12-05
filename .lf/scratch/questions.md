@@ -15,6 +15,12 @@ The sync retains MTG-605's active plan and concept review. MTG-707's versions
 are recorded at `145eab78b0`. The coverage work starts from that revision's
 catalog and `evidence-hob-4-adventures.json`.
 
+Pass 2 keeps one game per catalog front face and the uniform legal-action
+policy. Both seats supply creature, instant and sorcery graveyard targets. The
+opponent's Gray Ogre and Wall of Stone supply an attacker and a durable
+blocker. Giant Growth supplies an opposing spell without clearing the board.
+Two basics of each color let the focal card pay double pips from turn one.
+
 ---
 
 # MTG-731 decisions and assumptions

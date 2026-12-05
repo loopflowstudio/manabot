@@ -95,32 +95,62 @@ fn inventory(scope: CoverageScope<'_>) -> Result<Vec<Definition>, String> {
 
 fn start_for(target: &str) -> Start {
     const BASIC_LANDS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
-    let mut lands = BASIC_LANDS
-        .into_iter()
-        .map(|land| (land.to_owned(), 12))
-        .collect::<BTreeMap<_, _>>();
-    let opponent = PlayerConfig::new("opponent", lands.clone()).submit_to_world();
-    *lands.get_mut("Plains").unwrap() -= 1;
-    *lands.entry(target.into()).or_default() += 1;
-    let player = PlayerConfig::new("card under test", lands).submit_to_world();
-    let mut edits = vec![GameStateEdit::MoveCard {
-        player: 0,
-        name: target.into(),
-        zone: None,
-        to: CardDestination::Hand,
-    }];
-    edits.extend(
-        BASIC_LANDS
+    let mut edits = Vec::new();
+    let mut deck = |player, label, hand: &str, battlefield: &[&str], graveyard: &[&str]| {
+        let mut cards = BASIC_LANDS
             .into_iter()
-            .map(|land| GameStateEdit::MoveToBattlefield {
-                player: 0,
-                name: land.into(),
-                zone: None,
-                controller: None,
-                ready: true,
-                tapped: false,
-                attached_to: None,
-            }),
+            .map(|land| (land.to_owned(), 12))
+            .collect::<BTreeMap<_, _>>();
+        for name in [hand]
+            .into_iter()
+            .chain(battlefield.iter().chain(graveyard).copied())
+        {
+            if !BASIC_LANDS.contains(&name) {
+                *cards.get_mut("Plains").unwrap() -= 1;
+                *cards.entry(name.into()).or_default() += 1;
+            }
+        }
+        edits.push(GameStateEdit::MoveCard {
+            player,
+            name: hand.into(),
+            zone: None,
+            to: CardDestination::Hand,
+        });
+        edits.extend(
+            battlefield
+                .iter()
+                .map(|&name| GameStateEdit::MoveToBattlefield {
+                    player,
+                    name: name.into(),
+                    zone: None,
+                    controller: None,
+                    ready: true,
+                    tapped: false,
+                    attached_to: None,
+                }),
+        );
+        edits.extend(graveyard.iter().map(|&name| GameStateEdit::MoveCard {
+            player,
+            name: name.into(),
+            zone: None,
+            to: CardDestination::Graveyard,
+        }));
+        PlayerConfig::new(label, cards).submit_to_world()
+    };
+    let lands = BASIC_LANDS.repeat(2);
+    let player = deck(
+        0,
+        "card under test",
+        target,
+        &lands,
+        &["Hill Giant", "Divination", "Unsummon"],
+    );
+    let opponent = deck(
+        1,
+        "opponent",
+        "Giant Growth",
+        &["Forest", "Gray Ogre", "Wall of Stone"],
+        &["Savannah Lions", "Divination", "Unsummon"],
     );
     Start {
         decks: vec![player, opponent],
