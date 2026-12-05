@@ -2393,13 +2393,14 @@ the id for what its rules text means:
   for a transformed double-faced permanent under CR 712.8e, both cards'
   combined mana value for a melded permanent under CR 712.8g, and `0` while
   face down under CR 708.2), `token`, `face_down`, `manifested`, and
-  combat/tap/entry-turn state; `definition_id` records the face it last showed;
-  and `copiable` (`Option<Arc<CopiableValues>>`) retains copiable values—including
-  copy exceptions—when they differ from the base catalog row.
-  `Game::object_mana_value(id)` handles live, entering and departed `ObjectId`s
-  uniformly: for a departed permanent it reads `ObjectLki.battlefield.mana_value`,
-  falling back to spell LKI or the retained base printing's mana cost when no
-  battlefield LKI exists.
+  combat/tap/entry-turn state. The `definition_id` records the face it last
+  showed, and `copiable` retains values, including copy exceptions, when the
+  catalog cannot reconstruct them. Both are captured before the first move,
+  even if that move ends a copy effect on another member of the batch.
+  `Game::object_mana_value(id)` reads the current values for a live or entering
+  object. After departure it reads battlefield or spell LKI (including
+  announced X for a spell), or the retained printing's mana cost if neither
+  record exists.
 
 An `ObjectId` is opaque. It cannot be built from a number, and tests take ids
 from the game (a permanent's `object`, a zone list, a move's return value)
