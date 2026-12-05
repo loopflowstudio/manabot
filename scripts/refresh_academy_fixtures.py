@@ -57,7 +57,7 @@ def _replay(
     """Play `prefix` from a fresh game; returns the session, its last frame and
     the state digest before each Command."""
     session = GameSession(trace_dir=trace_dir)
-    frame = session.new_game(config)["frame"]
+    frame = session.new_game(config)["recovery"]["frame"]
     digests: list[str] = []
     for ordinal, step in enumerate(prefix):
         assert session.env is not None

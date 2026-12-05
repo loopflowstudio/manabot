@@ -64,6 +64,8 @@ export class ReplayStore {
       if (generation !== this.generation) return;
       this.index = index;
       this.reveal ??= index.watch;
+      // compatibility: remove in 0.4.0 (legacy canonical replay records)
+      if (key?.startsWith('ed2.')) key = 'latest';
       const selected = key ? index.positions.findIndex(position => position.key === key) : Math.max(0, index.positions.findIndex(position => position.kind === 'choice'));
       if (selected < 0) { this.error = 'Saved position is unavailable. Select an available position.'; this.busy = false; return; }
       await this.seek(selected);

@@ -43,8 +43,7 @@ async function installPosition(page: Page, family: Family): Promise<Command[]> {
     socket.onMessage(raw => {
       const message = JSON.parse(String(raw));
       if (message.type === 'new_game' || message.type === 'resume') {
-        socket.send(JSON.stringify({ type: 'observation', ...game, data: frame.projection,
-          actions: [], recovery }));
+        socket.send(JSON.stringify({ type: 'observation', ...game, recovery }));
       } else if (message.type === 'command') {
         commands.push(message.command);
         // Exercise the existing recovery path without claiming mocked acceptance.

@@ -539,7 +539,6 @@ fn restored_meld_orders(
             command_id: format!("order-{first}"),
             expected_revision: frame.revision,
             offer_id: frame.offers[first].id.0,
-            answers: vec![],
             object_preconditions: vec![],
         };
         (first, env, cmd)
