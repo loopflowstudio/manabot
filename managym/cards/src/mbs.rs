@@ -72,13 +72,11 @@ fn massacre_wurm() -> CardDefinition {
                 // "That player" is the dying creature's controller as it
                 // last existed, not its owner.
                 Ability::Triggered {
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::matching(
-                            Actor::Opponent,
-                            CardPredicate::creature(),
-                            false,
-                        ),
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::matching(
+                        Actor::Opponent,
+                        CardPredicate::creature(),
+                        false,
+                    )),
                     intervening_if: None,
                     effects: vec![Effect::LoseLife {
                         player: PlayerSelector::TriggeringPlayer,

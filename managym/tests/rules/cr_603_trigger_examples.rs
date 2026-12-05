@@ -56,12 +56,10 @@ fn cr_603_2c_each_land_destroyed_in_the_batch_triggers() {
     watch(
         &mut s,
         artifact,
-        TriggerCondition::Dies {
-            subject: TriggerSubject::any(CardPredicate {
-                card_type: Some(CardType::Land),
-                ..Default::default()
-            }),
-        },
+        TriggerCondition::dies(TriggerSubject::any(CardPredicate {
+            card_type: Some(CardType::Land),
+            ..Default::default()
+        })),
     );
     let lands = [
         s.force_permanent_on_battlefield(0, "Forest"),
@@ -319,9 +317,7 @@ fn cr_603_10a_dying_artifact_sees_both_creatures_die() {
     watch(
         &mut s,
         artifact,
-        TriggerCondition::Dies {
-            subject: TriggerSubject::any(CardPredicate::creature()),
-        },
+        TriggerCondition::dies(TriggerSubject::any(CardPredicate::creature())),
     );
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let bear = s.force_permanent_on_battlefield(1, "Bear Cub");

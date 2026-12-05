@@ -573,6 +573,9 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         None,
     ),
     (Variant, "TriggerCondition::OpponentSearchesLibrary", None),
+    // One counter-placement trigger names its subject and optional kind.
+    (Variant, "TriggerCondition::PutsCounters", None),
+    (Structure, "/TriggerCondition::PutsCounters", None),
     (Variant, "TriggerCondition::PlayerCastsSpell", None),
     (Variant, "TriggerCondition::YouBend", None),
     (Variant, "TriggerCondition::YouCastNthSpellThisTurn", None),

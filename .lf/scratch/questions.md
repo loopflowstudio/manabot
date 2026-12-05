@@ -718,6 +718,12 @@ paths. The FRA versions are in main commit `cb74d9db58`, along with the
 Limited booster index. Booster membership is printing metadata outside the
 card definition digests.
 
+## MTG-705 sync
+
+- Keep main's play-permission representation alongside HOB's equip pricing
+  and chosen-sacrifice state. The Great Goblin uses the new
+  `PlayDuration::ThroughYourNextTurn` spelling for its existing exile window.
+
 ## MTG-683 concept review 4
 
 - **Q1 → 1a (headless, for `ship-review`):** re-record the frozen Academy authority and parity receipts in this PR against the three-part list (4 suspended choices, 2 inventory rows, 4 decision-memory records 23/27/32/39 naming the resolving ability). Passed over 1b (filter the resolving object out of decision memory) and 1c (hold the PR).
@@ -734,6 +740,13 @@ MTG-726 versions are in main commit `bb1a42a139`. Eruth retains its draw
 replacement behavior and uses the shared `PlayDuration`. Record the combined
 catalog under `hob-2-play-permissions` using the incoming hash contract,
 preserve main's receipts, and remove the superseded HOB-only receipts.
+
+## MTG-705 sync with HOB 2
+
+Keep the HOB 2 review files at their shared paths and the MTG-705 plan in
+`scratch/plan.md`. Both batches use main's existing red Dwarf token. HOB 2's
+death abilities use the shared single-permanent trigger. The coverage review
+ledger retains both batches' removals.
 
 ## MTG-696 evaluator recovery
 
@@ -759,11 +772,61 @@ repeated before abandoned local records were recovered (Etude Task a3689f).
   not reviewed this. Ship-review should check whether "rejected" is too strong
   for the one-seed 4× arm, which stopped at u107 after an OOM.
 
+## MTG-705 card performance
+
+Used the synchronized merge base for the branch comparison. The Elrond/Bee
+board pays for Black Sun's Zenith with all N Elves and resolves the same spell
+as the wipe. The six board receipts are in the HOB 3 plan at `scratch/plan.md`.
+
+For MTG-705 engine measurement, reuse the same-host card-perf runs. The
+engine and both CI example sources at `a46e359423` match `ca334c26fd`.
+Use the HOB-free curated matchup for rule-omission controls in a temporary
+source archive. The six HOB boards always use the full rules.
+
 ## MTG-698 sync
 
 Keep the MTG-698 review files in `scratch/`. Append the Scene result after
 main's new ledger rows, preserving the existing row order.
 
+## MTG-705 sync with Scene card frames
+
+Keep the HOB 3 plan and tour at their current paths for the coverage graph.
+Both Tasks' working notes are in `scratch/questions.md`. The Scene plan
+and tour are in main commit `31a2adc5c3`.
+
+## MTG-705 attack-tax measurement
+
+Use the synced pass-start commit `debd471ead` as the paired control. It
+includes changes to layer reads and decisions since the profile at
+`a46e359423`. Keep the earlier control as a check on attribution.
+
+## MTG-705 selected mana payment
+
+Use `beb37599ef` as the Bolg control. Its engine and default benchmarks match
+the measured `0cc244f6fa` candidate, so reuse that candidate's curated
+readings. For the Bolg board, compare the ordered actions, each fork's
+successor and the search scores directly. The stock digest includes every
+payment query and therefore changes when execution skips the other Goblins.
+
+## MTG-705 sync with Torch-only training
+
+Keep the HOB 3 concept review at `.lf/scratch/concept-review.page.html` for
+this Task. The MTG-733 review remains in main commit `8dff6fcdab`. The HOB 3
+plan is in `scratch/plan.md`.
+
+## MTG-705 equip measurement
+
+Use the synced pass start `a127fdac40` as the control for both equipment
+boards and the default release benchmarks. Compare each offered Cutlass,
+each ordered target and each available payment mode through resolution on
+a separate fork of the priority position.
+
+## MTG-705 performance review
+
+Use the current merge base `8dff6fcdab` for the cost of the whole HOB branch
+and `a127fdac40` for the isolated equip change. The 51 HOB checkpoint
+observations can be compared across the equip change. Those cards and
+checkpoints first exist on the HOB branch.
 ## MTG-707 slice 1 (reversible)
 
 - **Inherited once-each-turn usage stays index-keyed.** `Permanent::activated_this_turn` and `spent_abilities` index the effective activated list, so a graveyard Elf leaving can shift a later donor's limited ability onto an earlier index. Taken: leave it (pre-existing for every grant, no HOB card has a limited Elf activation). Alternative: key acquired usage by `(GrantKey, donor_ability_index)`.
@@ -875,6 +938,34 @@ as Torch-only training lands. Use the Metal forward through the same evaluator
 and retain the Torch capture checks at the recorded layout. The earlier MLX
 training parity measurements remain pinned to their producing revisions.
 
+## MTG-705 sync with ability resolution
+
+Keep the HOB 3 concept review at its shared path and retain both Tasks'
+working notes here. The MTG-683 review remains in main commit `879aee0a37`,
+and the HOB 3 plan stays in `scratch/plan.md`. Record combined conformance
+under `hob-3-event-history-ability-resolution` and remove the superseded
+HOB 3-only receipts. Keep main's HOB 2 evidence.
+
+For the storied comparison, use the post-sync Task head `ac00a3567d` as
+the control and its second parent `879aee0a37` for the whole-branch cost.
+The equip measurements precede the ability-resolution merge.
+
+## MTG-705 sync with runtime program vocabulary
+
+Keep the HOB 3 concept review at its shared path and the HOB 3 plan in
+`scratch/plan.md`. The shared plan and incoming commit `23f3098b02`
+retain the MTG-736 plan and concept review, respectively. Before the next
+HOB performance pass, review the [ward payment counterexample](../../scratch/plan.md#payment-choice-counterexample-from-the-sync)
+recorded after `09bbf83285` skipped player collection on boards without storied.
+
+## MTG-705 ward receipt comparison
+
+Use the synced pass start `0f24a05d42` for the verifier and paired release
+runs. It includes the runtime vocabulary sync. Compare HOB work rows and
+checkpoint captures with the preceding Storied pass. A resolving trigger
+keeps its stack entry until completion, so its rule supplies the same
+mana-source read during a suspended choice.
+
 ## MTG-746
 
 - The constructed Zombie has a registered token ID, so the copy writer can use its catalog row. The Scene regression uses the same kind of copy in a duration effect and exercises the inline serializer.
@@ -904,6 +995,59 @@ tour on the active scratch paths. That main revision retains the
 MTG-736 versions. The combined notes retain both Tasks' decisions
 and the MTG-693 sync decision.
 
+## MTG-705 sync with double-faced copy records
+
+Keep the HOB 3 concept review at the shared path. Keep the MTG-746 plan
+with the HOB 3 handoff linking to `scratch/plan.md`, and retain both Tasks'
+decisions here. The MTG-746 concept review remains in main commit
+`0bd39f924b`.
+
+For the Bolg measurement, use the synced `09f63efde7` control. Limit the
+board scan to mana abilities, where the asker is the ability's source.
+Frame and linked-ability sacrifice predicates keep their linked exile context.
+
+For MTG-705 decision pass 3, use the latest synced main parent for the
+whole-branch comparison and the saved uninstrumented candidate run. The
+review head differs from that measured candidate only in scratch notes.
+
+For MTG-705 decision pass 4, reuse the release measurements from
+`4c3a0186b9` as the control. Its engine, content and benchmark sources
+match the pass-start commit `c0c4ea73e6`. Measure the candidate with
+the same build features, recipes and offer-index driver.
+
+## MTG-705 sync with learner trajectory boundaries
+
+Keep the HOB 3 concept review and the Bolg handoff at their shared paths.
+The MTG-731 plan follows the handoff, and its concept review remains in
+main commit `ab834416e6`. The HOB 3 plan lives in `scratch/plan.md`.
+
+For the Bolg funding comparison, use the saved `1a659e8388` release
+receipts. The pass-start commit `ca216b7c48` has identical engine,
+benchmark and content trees. Use the same offer-index driver and build
+features for the candidate.
+
+For the pass 5 whole-branch comparison, reuse the same-host release receipts
+from `0bd39f924b`. The sync to `ab834416e6` changed no engine, benchmark or
+content files. Sample the candidate separately from the instruction runs.
+
+For the MTG-705 compress pass, use the active HOB plan and tour under
+`scratch/` as the review scope. The shared Loopflow tour still described
+MTG-731. Point it at the HOB diff for this handoff.
+
+## MTG-705 publication review
+
+Keep the existing attack declaration order. Check the full outstanding tax
+after each proposed attack, including attacks on an untaxed planeswalker.
+Use a fork to verify completion when a restriction requires a later attack.
+Uncover the Moon-Letters follows CR 118.12 and the ruling for Sanctum of Calm
+Waters. Choosing to draw zero still commits the discard.
+
+## MTG-705 headless ship-review (pass 1)
+
+- Fixed two small `enduring_story` CI omissions in `fbccf1956f`: added `enduring_story?: boolean` to `PlayerState` in `academy/ui/src/lib/types.ts` (fixing `Academy UI` and `Protocol v1 Conformance`; verified with `protocol-conformance.test.ts` 5/5 and `svelte-check` 0 errors) and updated `test_encodes_every_observed_permanent_and_card_field` in `tests/verify/test_native_observation_contract.py` to assert the 20-column player tail (fixing `Integration (experiment)`; verified 24/24).
+- All remaining CI and Release package checks passed on `c96a358176`, including paired `Engine Budget` (run `47479437916`: `bench_steps` +0.06% at 28,723.4/s, `bench_search` total +0.70% at 74.486 s, worst reply +0.67% at 1.796 s, 0 digest changes; no baseline update needed).
+- Filed follow-up Task `4f6f08` in the `engine` wave (pending `lf task sync 4f6f08`) to fold `AddOneColorManaValue.creature_purposes` into `ManaRestriction` with its pinned-pilot token rename. Dropped already-tracked general performance follow-ups (`MTG-490`, `MTG-701`, `MTG-723`), concept-review notes N1–N5, Academy player-badge polish, direct `pre-storied` main schema-hash archive parameter, and minor untested card edges.
+- Updated `.lf/scratch/tour.yaml` and `scratch/tour.yaml` to `fbccf1956f`, compiled `.lf/scratch/ship-review.page.html` → `.lf/scratch/ship-review.html`, left Questions 1–2 open on the page for Jack Heart, and advanced to delivery.
 ## MTG-660 kickoff (headless)
 
 Choices made for review (details in `.lf/scratch/plan.md`):
@@ -1081,6 +1225,20 @@ layouts in the packed preparation and self-play tests.
 The sync with `145eab78b0` keeps the MTG-707 plan at the shared path and
 retains both Tasks' decisions here.
 
+The sync with `467329fd19` keeps main's shared review files and combined
+conformance receipts alongside the Scene publication notes.
+
+## MTG-705 sync with HOB 4
+
+Keep the HOB 3 review pages and tour at their active scratch paths and link
+to the HOB 3 plan from the incoming HOB 4 plan. The HOB 4 review pages and
+tour remain in main at `145eab78b0`.
+
+Keep one trigger-doubling static with HOB 4's scope and HOB 3's optional
+condition. Preserve the learned program for an unconditional controller
+predicate. Use the shared target relation for partner checks and keep the
+activation cost check within candidate selection.
+
 ## MTG-660 sync with MTG-707
 
 Keep MTG-660's plan and reviews at the active scratch paths and both sets of
@@ -1090,3 +1248,11 @@ and the conformance receipts against the combined engine and catalog.
 
 The MTG-697 sync with `df32d944ee` keeps MTG-660's plan and reviews at the
 shared paths and preserves both Tasks' decision notes here.
+
+## MTG-705 sync with MTG-660
+
+Keep the HOB 3 review pages and tour at their working paths and link to
+the HOB 3 plan from the current MTG-660 plan. The HOB 4 handoff remains at
+its recording revision. Generate the combined receipts from the engine
+and regenerate the Academy openings from MTG-660's shorter Command
+sequences.

@@ -1,3 +1,5 @@
+MTG-705 — See the [HOB 3 plan and handoff checks](../../scratch/plan.md).
+
 # MTG-660: Skip Declare Blockers and Combat Damage when no attackers are declared (CR 508.8)
 
 ## User-visible outcome

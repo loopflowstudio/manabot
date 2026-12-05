@@ -3349,6 +3349,10 @@
           "title": "Effects",
           "type": "array"
         },
+        "enduring_story": {
+          "description": "The enduring story designation (CR 702.195a).",
+          "type": "boolean"
+        },
         "exile": {
           "items": {
             "$ref": "#/$defs/LegacyCardView"
@@ -4338,6 +4342,13 @@
           "title": "Creatures Died",
           "type": "integer"
         },
+        "equip_abilities_activated": {
+          "default": 0,
+          "maximum": 4294967295,
+          "minimum": 0,
+          "title": "Equip Abilities Activated",
+          "type": "integer"
+        },
         "exhaust_abilities_activated": {
           "default": 0,
           "maximum": 4294967295,
@@ -4383,6 +4394,13 @@
           "maximum": 4294967295,
           "minimum": 0,
           "title": "Mana Spent Casting",
+          "type": "integer"
+        },
+        "max_attack_batch_power": {
+          "default": 0,
+          "maximum": 4294967295,
+          "minimum": 0,
+          "title": "Max Attack Batch Power",
           "type": "integer"
         },
         "noncombat_damage_taken": {
