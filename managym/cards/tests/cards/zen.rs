@@ -219,7 +219,7 @@ fn settle_valakut(s: &mut crate::support::game::Scenario) {
 /// The intervening "if" counts Mountains other than the one that entered, so
 /// it still holds on resolution after that Mountain has left the battlefield.
 #[test]
-#[ignore = "lf c4e93d (MTG number pending): Valakut counts six Mountains, not five others"]
+#[ignore = "MTG-768: Valakut counts six Mountains, not five others"]
 fn valakut_resolves_after_the_entering_mountain_leaves() {
     use managym::state::game_object::Target;
     let mut s = five_color_setup(&["Valakut, the Molten Pinnacle"]);

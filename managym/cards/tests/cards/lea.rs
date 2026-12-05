@@ -946,3 +946,39 @@ fn mind_twist_discards_through_necrodominance_into_exile() {
     }
     assert_eq!(s.zone_size(1, ZoneType::Graveyard), 0);
 }
+
+/// Fork's copy of a counterspell may target the original counterspell. The
+/// copy counters it (Force of Negation exiles it), and Lightning Bolt resolves.
+#[test]
+fn fork_copy_of_a_counterspell_counters_the_original() {
+    use crate::support::{game::force_new_card_in_hand, inspect::top_spell, play::target_opponent};
+    for (counter, mana, zone) in [
+        ("Counterspell", "UU", ZoneType::Graveyard),
+        ("Force of Negation", "UUU", ZoneType::Exile),
+    ] {
+        let mut s = five_color_setup(&["Lightning Bolt", "Fork", counter]);
+        s.set_player_mana_pool(1, mana);
+        let counter_card = force_new_card_in_hand(&mut s, 1, counter);
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        let bolt = top_spell(&s).object;
+        s.pass_priority();
+
+        choose(
+            &mut s,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == counter_card),
+        );
+        assert!(s.choose_target(Target::StackSpell(bolt)));
+        let original = top_spell(&s).object;
+
+        cast(&mut s, "Fork");
+        assert!(s.choose_target(Target::StackSpell(original)));
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::StackSpell(original)));
+        settle(&mut s);
+
+        assert_eq!(zone_of(&s, original), Some(zone), "{counter}");
+        s.assert_life(1, 17);
+        s.assert_life(0, 20);
+    }
+}
