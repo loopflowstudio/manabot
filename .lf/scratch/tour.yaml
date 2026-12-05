@@ -1,4 +1,4 @@
-at: d92a364da427d7191945f9c072ee1617eb98c34c
+at: d89ea1117d7a3e6bb165eea81abfcc0c30ab65ba
 first:
   - path: managym/README.md
     why: Clause-order targeting and per-clause division
@@ -31,8 +31,12 @@ first:
   - path: .lf/scratch/plan.md
   - path: .lf/scratch/qa.page.html
     why: Printed-card outcomes against the merge base
+  - path: .lf/scratch/ship-review.page.html
+    why: Ship review, Engine Budget diagnosis, and open choices
 hide:
   - path: .lf/scratch/qa.html
     why: Compiled copy of the QA page
   - path: .lf/scratch/concept-review.html
     why: Compiled copy of the concept review page
+  - path: .lf/scratch/ship-review.html
+    why: Compiled copy of the ship review page
