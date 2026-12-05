@@ -31,3 +31,10 @@ Keep the MTG-770 plan, decisions, review pages and tour at their shared scratch
 paths. The MTG-768 versions remain in the incoming parent. Keep main's
 Valakut implementation, fixtures and pinned receipts unchanged. A focused
 semantic trace will check whether the combined branch matches main's receipt.
+
+## Academy Watch CI repair
+
+Use the transport's enabled state as the board-ready signal after the counter
+changes. Growing Watch history changes the total before the new position loads,
+so the old test sometimes stepped past the searched choice. No production
+transport change or timeout adjustment is needed.
