@@ -1401,11 +1401,15 @@ learned word keys and ordered node columns. Older checkpoints identify their
 layout by the saved columns alone. The loader reports the writing revision
 for unsupported layouts. Training saves also bind the printed-content digest.
 
-Collection and learning pack node projections and readouts by execution chunk.
-At fixed weights and precision they reproduce the same legal log-probabilities
-and values. Each game keeps its own attention sequence and legal action slots.
-Unreadable decisions retain their layout for replay.
+Collection and learning pack node projections and readouts by execution chunk
+and apply numeric readings once per live node kind on the host. Each game
+keeps its own attention sequence and legal action slots. Unreadable decisions
+retain their layout for replay.
 [Game failure ledger](../docs/training.md#game-failures)
+
+The original w64l2 L4 run passed the collection-to-learner parity gate.
+CUDA BF16 on-policy critic parity remains open at w160l8 (MTG-744).
+[Scene throughput report](../experiments/reports/tla_scene_throughput.md#december-4-l4-optimization)
 
 Reports read Etude runs. Saved regime run records have no reader here
 ([saved regimes](../docs/training.md#saved-regimes)).
