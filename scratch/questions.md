@@ -530,3 +530,22 @@ live attempt and from disk. The public API snapshot matched.
 - `additional_end_steps` is `u32` (not `u8`) to match the other counts and
   `ScheduleView`; `TurnState` size growth is within padding-insensitive
   ceilings (engine lib tests passed).
+
+## MTG-711 Slice 3 (Balthier and Fran)
+
+- Crew provenance reads through `TriggerSubject::CrewedByThis { predicate }`,
+  not the planned `SourceRelation::CrewedBySourceThisTurn`.
+  `SourceRelation::matches` never sees the candidate's object identity, and
+  threading one through every predicate reader would touch layers, card-only
+  matching and spells for a question only trigger subjects ask. The sibling
+  `TriggerSubject::CreatureDamagedByThis` already reads turn history against
+  the exact source. Reversible: promote to a `SourceRelation` if a static or
+  target ever asks "crewed by this".
+- The observation carries the relation per crewer permanent
+  (`PermanentData.crewed_vehicles`, mirroring `damaged_permanents`) rather
+  than a top-level `Observation.crewed_this_turn`; v11 relation kind 12
+  encodes it beside kind 11.
+- The countered-crew case (CR 702.122d) holds by construction (recorded at
+  activation commit) and has no directed test: no catalog card counters an
+  activated ability cheaply in the FIN fixtures. Fold into Slice 7 if one
+  is available.
