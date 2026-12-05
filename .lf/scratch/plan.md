@@ -250,6 +250,11 @@ Pass 4 (`7265352839`) unified spell self-reduction authoring, including all
 14 printings, the definition fixture and both guides, with identical
 serialized values (targets 8–9, [verification](questions.md#mtg-757-pass-4)).
 
+Concept review 4 (`ff024b3dd4`, `.lf/scratch/concept-review.page.html`)
+found targets 1–9 met and no findings; its notes (`per_counter: None` at four
+`.if_targets` sites, two meanings of `This`) are below. No targets remain;
+ship-review decides choice 6.
+
 ## Deferred findings
 
 - **Drop:** total-cost floor stage, activation increases, target-dependent
@@ -271,6 +276,10 @@ serialized values (targets 8–9, [verification](questions.md#mtg-757-pass-4)).
   bare numbers; one card, both floor crossings pinned. Revisit at the second
   floored reduction (a `.floor(n)` setter must define its meaning on taxes
   and alternatives).
+- **Drop (review 4 notes):** a `CostTarget::matching(predicate)` helper
+  would hide `per_counter`, set only by Warrior's Blades — add it if FIN 2
+  brings several target-dependent reductions; `CostSubject::This` vs
+  `CostTarget::This` both follow the printed "this" and are documented.
 - **Drop (notes):** `minimum_mana: u8` matches Forge's integer `MinMana`;
   `CastOrigin` serves only Bilbo (revisit as a zone at a second origin);
   `CostModification` vs `effect::Modification` naming — no change.
