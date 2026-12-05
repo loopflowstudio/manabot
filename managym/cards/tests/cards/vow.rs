@@ -34,7 +34,7 @@ use managym::{
             Ability, Actor, DayNight, Effect, EffectValue, ObjectSelector, PlayerSelector,
             TargetRequirement, TargetSpec, TriggerCondition, TurnStep,
         },
-        card::{Keyword, Keywords, Restriction, SpellProfile, StaticAbility, StaticScope},
+        card::{Keyword, Keywords, SpellProfile, StaticAbility},
         effect::{EffectDuration, Modification},
         game_object::{AttachmentTarget, ObjectId, PermanentId, PlayerId, Target},
         mana::Color,
@@ -650,14 +650,6 @@ fn voltaic_visionary_transforms_when_its_exiled_card_is_played() {
     play_exiled_land(&mut s, mountain);
     settle(&mut s);
     assert_eq!(name(&s, visionary), "Volt-Charged Berserker");
-    assert!(s
-        .game()
-        .characteristics(visionary)
-        .static_abilities
-        .contains(&StaticAbility::restriction(
-            StaticScope::This,
-            Restriction::CantBlock
-        )));
     assert_eq!(cant_block_sources(&s, visionary), [None]);
 
     let mut s = five_color_setup(&["Voltaic Visionary", "Gray Ogre"]);

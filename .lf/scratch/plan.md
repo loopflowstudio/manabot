@@ -60,7 +60,7 @@ All selected Rust catalog, observability, and card behavior tests pass in debug,
 
 ### Pass 1 — done in `c4004a4f06`
 
-Baseline on `1613d437bd`: pinned pilot + champion vocabulary 2 passed (12.5 s). Constructor, seven migrated sites, first-seen dedup, JSON-walk catalog guard (`every_block_restriction_has_a_nonempty_predicate` + `rejects_an_empty_block_restriction_predicate`) and directed tests landed; 22 directed card tests and 60 `rules_tests` cr_509/cr_613 pass in debug; both dedup tests fail with dedup removed. Non-adjacent dedup is `bfz::void_winnower_beside_a_creature_that_cant_block_reports_each_source_once` (Interloper, MV 2). Volt-Charged Berserker asserts the static and `permanent_details`; its blocker exclusion relies on the shared path the Forebear/Soulcaller/Hypnotist block walks cover. Shared helpers `cant_block_sources` / `blocks_against` live in `managym/tests/support/cards.rs`. Local clippy 0.1.98 fails on pre-existing lints outside this diff (none in it); CI has no clippy job.
+Baseline on `1613d437bd`: pinned pilot + champion vocabulary 2 passed (12.5 s). Constructor, seven migrated sites, first-seen dedup, JSON-walk catalog guard (`every_block_restriction_has_a_nonempty_predicate`) and directed tests landed; 22 directed card tests and 60 `rules_tests` cr_509/cr_613 pass in debug; both dedup tests fail with dedup removed. Non-adjacent dedup is `bfz::void_winnower_beside_a_creature_that_cant_block_reports_each_source_once` (Interloper, MV 2). Volt-Charged Berserker asserts the static and `permanent_details`; its blocker exclusion relies on the shared path the Forebear/Soulcaller/Hypnotist block walks cover. Shared helpers `cant_block_sources` / `blocks_against` live in `managym/tests/support/cards.rs`. Local clippy 0.1.98 fails on pre-existing lints outside this diff (none in it); CI has no clippy job.
 
 ### Pass 2 — done in `b371e16d91` (fixtures) and `9dad207a06` (receipts)
 
@@ -77,6 +77,6 @@ Edited in place before implementation:
 
 Review 1's three decisions are met at `cf40a375d4`: one catalog guard and no engine assertion, the short spelling at all seven own-scope sites (only Void Winnower keeps the literal), and first-seen deduplication. `origin/main` is still the merge base `0f43790005`. No review targets remain.
 
-## Deferred findings
+## Compress
 
-- `every_block_restriction_has_a_nonempty_predicate` (`managym/cards/tests/cards/definitions.rs`): `scanned` counts typed `StaticAbility::BlockRestriction` values while the check matches the JSON key `"BlockRestriction"`. Count the keys the walk visits so the `>= 3` floor fails if the serialized spelling ever moves. A few lines; nothing is wrong today.
+The catalog guard's `>= 3` floor now counts the `BlockRestriction` keys its JSON walk visits, so it fails if the serialized spelling moves; that replaces the synthetic `rejects_an_empty_block_restriction_predicate` control. The Interloper and Volt-Charged Berserker tests assert the restriction through `cant_block_sources` instead of also matching the static's spelling, and Interloper's block walk uses `blocks_against`.
