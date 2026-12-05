@@ -1704,3 +1704,39 @@ The final focused Python run passed all 13 checks.
   ship-review: changing the start moves the Pass 6 headline [give the hero
   castable spells or count harness lands' taps].
 - `check --root` drifts against stale `evidence.json` on main too; out of scope.
+
+## MTG-605 ship-review (headless)
+
+- Fixed one stale filename inline in `1d149cc4ed`:
+  `.lf/qa/semantic-conformance.md` line 25 (`evidence-hob-3-4-skip-empty-combat.json`
+  → `evidence-cant-block-static.json`, matching `managym/tests/semantic_conformance_tests.rs`
+  after the `5feea24c69` sync).
+- Verified PR #779 CI run `47512358585` (16/16 jobs passed):
+  - `Semantic Kernel Conformance`: `fuzzed 32 cases / 7207 commands from seed 24301`,
+    `coverage: 4 definitions, 9 abilities (resolved 4/6 rated, 0 stacked_never_resolved, 2 never_reached; 2 applied, 0 never_applied), 0 failures`,
+    `played 4 cases / 300 commands`, artifact `semantic-conformance-ability-coverage` uploaded.
+  - `Engine Budget` (candidate `9de84162d8` vs reference `142f2748d`, AMD EPYC 9V74,
+    tolerance 10%): PASS, all 4 digests identical (zero trajectory shift). Raw vs
+    `142f2748d`: `bench_steps` 24,226.5 → 23,503.9/s (−2.98%), `bench_search` total
+    89.161 → 92.998 s (+4.30%: seed 1 +3.88%, seed 2 +4.64%, seed 3 +4.63%), worst
+    reply 2.118 → 2.195 s (+3.65%). Compared with `main` engine tip `37f3a92bd8`
+    (run `47510229005`, already −3.42% steps / +3.91% search total / +3.38% worst
+    reply vs `142f2748d`), MTG-605's net delta is +0.44 pp steps throughput and
+    +0.26–0.39 pp search time (within 0.95% ABBA sample noise). Zero allocations
+    when `ability_coverage` is `None`.
+- Filed one follow-up Task in the `engine` Wave (saved locally; Linear sync pending
+  via `lf task sync 2b74ce`):
+  - `2b74ce`: *Make land mana abilities reachable in ability coverage starts*
+    (33/38 `mana` rows catalog-wide, including both `never_reached` rows in CI's
+    `--sets jou` gate, because `start_for` gives the hero no mana sink when testing
+    a land).
+- Left `MTG-765` (Krenko CPU timeout) and `MTG-753` (pre-existing `check --root`
+  stale `evidence.json`) as existing `engine` Tasks; dropped printed-slot provenance
+  on hot layer types and speculative operator tooling (`--seeds` union, tracked
+  per-set ledger, delta minimization) with one-click `data-lf` buttons on
+  `.lf/scratch/ship-review.page.html`.
+- Refreshed `.lf/scratch/tour.yaml`, compiled `.lf/scratch/ship-review.html`, and
+  advanced to delivery. Questions 1–4 remain open on `.lf/scratch/ship-review.page.html`
+  (defaults taken headless: 1a ship with MTG-765 open, 2a keep land-mana fix in
+  follow-up Task `2b74ce`, 3a keep `coverage` + `--cards <set.slug,...>`, 4a keep
+  `*_by_kind` rankings and native-only `GameStateEdit::MoveCard`).
