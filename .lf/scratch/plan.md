@@ -1,103 +1,84 @@
-# MTG-651: Preserve reveal and shuffle boundaries within library instructions
+# Count Valakut's five other Mountains after the entering Mountain leaves (MTG-768)
+
+- **Base revision:** `24015d7cc967b1fe5d25d52d46b671a59e805af7`
+- **Wave:** `coverage` (Verification slot — witnessed divergence from #778 / MTG-758)
+- **Rules authority:** CR 603.4 (intervening-if checked on trigger and resolution), CR 603.6a (enters-the-battlefield triggers), CR 400.7 (zone-changed object is a new object)
 
 ## Outcome & demo
 
-Every library card revealed during a resolving spell or ability carries its still-live appearance to any library reorder or shuffle inside that resolving instruction (CR 701.20a, 701.20d), and every "shuffle and put that card [at an end]" search instruction excludes the selected card from the shuffle and keeps its compound exposure boundary intact (CR 701.24b, 401.6):
-
-- **Instruction-scoped reveals (`Spinner of Souls`, `Reveal`, `RevealLibraryTop`, `RevealUntil`, `SeparatePiles`)**: a card revealed while in its library retires its exact `ObjectId` and viewer `PublicId` (keeping its physical `CardId` and `known_library` definition/position facts) whenever a reorder in the same resolving instruction moves it to a different rank, places 2+ cards in a random order (`BottomRandom`), or shuffles the library (even if the physical card returns to its old rank). A declined trigger, a private look without reveal, and a revealed card already in its final place keep their exact `ObjectId`. Instruction reveals end when the resolving spell or ability completes and do not persist to later spells/abilities or widen hypothetical sampling.
-- **Excluded-card shuffle-and-place (`Cruel Tutor`, `Campus Guide`, `Loyal Tutor`, `Old Thrush`)**: a single compound `Effect::ShuffleAndPlace` shuffles only the non-selected library cards, retires revealed cards in that shuffled remainder, places the selected card(s) at the requested library end before `refresh_visible_cards()` runs, and retires a revealed selected card only if its rank actually changed. Continuous top-of-library effects (`Melek, Izzet Paragon`) never observe or emit `CardRevealed` for an intermediate random card beneath the placed card, and selecting a card already on top keeps its appearance live with no spurious re-reveal.
+*Valakut, the Molten Pinnacle* counts Mountains you control **other than the triggering Mountain** at both trigger time and resolution (`>= 5`), rather than counting `>= 6` total Mountains. When a sixth Mountain enters and leaves the battlefield before Valakut's trigger resolves, the five remaining Mountains still satisfy "at least five other Mountains" and Valakut deals 3 damage; conversely, if one of the *other* five Mountains leaves while the entering Mountain remains, only four other Mountains remain and the trigger does nothing on resolution. Valakut also triggers on `"Whenever a Mountain you control enters"` (`TriggerSubject::you_control`), matching its Oracle text, `fra::roiling_canopy`, XMage and Forge. That subject change has no reachable difference in today's catalog (see Deferred findings).
 
 **Headless acceptance check:**
 ```sh
-cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards \
-  --test fdn --test n_r --test s_z --test fra --test hob --test d_g --test observability -- \
-  foundations_5f_spinner_of_souls cruel_tutor campus_guide loyal_tutor old_thrush \
-  cr_701_20d every_effect_variant_reaches_the_learning_tokens
+CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
+  --manifest-path managym/Cargo.toml -p managym-cards --test s_z -E 'test(zen::valakut_)'
 ```
-followed by directed engine rules tests in `managym/tests/rules/`, semantic conformance (`cargo test --manifest-path managym/Cargo.toml --test semantic_conformance_tests`), and Python snapshot/Academy/API verification with the rebuilt CPython 3.13 extension.
+`zen::valakut_resolves_after_the_entering_mountain_leaves` is no longer `#[ignore]` and passes (player 1 life goes from 20 to 17), alongside the existing Valakut tests and new inverse, Energybending and simultaneous-departure witnesses, while `rules_tests -E 'test(external_scenarios)'` keeps the `ValakutTheMoltenPinnacleTest::enteringMountainLeavesBeforeResolution` row green.
 
 ## Source of truth & affected surfaces
 
-### Canonical records & state
+**Key probe finding:** No new `managym-state` variant or engine change is required. `Except::Triggering` (`managym/state/src/ability.rs:2223`) already exists and is already wired end-to-end across trigger collection, intervening-if evaluation, resolution, interchangeability folding, ability descriptions, and catalog tokens—and is already used by `fra::roiling_canopy` (`managym/cards/src/fra.rs:6365-6400`), whose green Forest trigger has the exact same template.
 
-1. **Standing library-top exposure** (`GameState::library_top_exposure: Option<Box<[LibraryTopExposure; 2]>>`, `managym/src/state/knowledge.rs`): unchanged role — owns continuous static library-top reveals (CR 401.6) across instructions.
-2. **Instruction-scoped library revelations** — state-owned, beside the standing set, so the reorder verbs that already read state see them:
-   - A per-owner `instruction: BTreeSet<ObjectId>` on the existing boxed exposure record in `managym/src/state/knowledge.rs` (`#[serde(skip_serializing_if = "BTreeSet::is_empty")]`, `game_object::exact`), holding the library appearances the resolving spell or ability is keeping revealed (CR 701.20a). The Rust type drops `Top` from its name (`LibraryExposure`); the `GameState` field and its serialized key `library_top_exposure` keep their spelling, so `MATCH_STATE_HASH_VERSION` stays `42` and `GameState` gains zero inline bytes. `revealed` keeps its CR 401.6 meaning (appearances a static effect has shown on top, renewed when one returns to the top); `update_revealed_top` reads only `revealed`.
-   - **One predicate.** `Game::was_revealed_in_library(owner, object)` answers for both sets. Every reorder and shuffle site already calls it or takes the set (`place_in_library`, `put_on_top_of_library`, `shuffle_library`), so frame-less callers (`proposed_event.rs` replacement shuffles and placements, `Decision::SearchNamed`, `close_cast_window`) retire instruction reveals with no signature change. `forget_library_appearance` removes from both; a retired object is never re-inserted under its renewed `ObjectId` (CR 701.20d).
-   - **One recording verb.** `reveal_library_objects` and the position-private reveal of a selected library card both go through one `Game` method that inserts objects currently in `ZoneType::Library`. Sites: `Effect::RevealUntil`, `Effect::Reveal`, `Effect::RevealLibraryTop`, `Effect::SeparatePiles { public: true }`, `Decision::PartitionPiles` face-up reveal, `Effect::OpponentChoosesRevealed`, `Effect::MillUntil` (before the mill batch, for a replacement that leaves the card in the library).
-   - **One expiry.** `run_payment_frame` clears both seats' `instruction` sets where a root frame finishes its spell, ability or rule batch (`Spell`, `Ability`, `Priority`, `Continue`, `EndTurn`, `PlayLand`, `TurnFaceUp`), and collapses the box to `None` when every set is empty. Completions that resume a caller of the same resolution (`Frame`, `Selection`, `Pass`, `Event`, `ResolutionPayment`, `Decision`, `ManaOutput`, `DiscardPayment`, `DiscardDuringResolution`, `Paid`, `Activated`) leave them alone: a shuffle inside a nested payment still reorders the outer instruction's revealed cards (CR 701.20d names no cause). A `debug_assert!` where a player receives priority proves no instruction reveal outlives its instruction.
-   - `EffectFrame` gains no field. `selected_revealed` / `selected_library_top` stay: they decide what `known_library` publishes, not which appearance is live.
-3. **Compound CR 701.24b instruction** (`Effect::ShuffleAndPlace { what: ObjectSelector, end: LibraryEnd }` + constructor `Effect::shuffle_and_place`, `managym/state/src/ability.rs`). It is one variant because `run_payment_frame` calls `refresh_visible_cards()` between queued effects: two effects always expose the shuffled remainder's top to `Melek, Izzet Paragon` before the placement:
-   - Authored on `por.cruel_tutor`, `stx.campus_guide`, `fra.loyal_tutor`, and `hob.old_thrush` in place of `[Effect::ShuffleLibrary, Effect::put_in_library(Selected, Top)]`.
-   - Backed by `ZoneManager::shuffle_library_excluding` (`managym/state/src/zone.rs`), which leaves the excluded `CardZoneEntry` rows at their ranks in `ZoneType::Library` and shuffles only the remaining entries with `&mut state.rng`. Placement afterwards moves the excluded cards, so its before/after rank comparison decides whether a revealed selection retires.
-   - Absent/empty `what` (e.g. selected object departed before execution) degrades cleanly to shuffling the entire library.
-   - After the excluded shuffle, placement is the existing `reorder_library_cards(what, end, frame)` path that `Move`-within-library uses; `ShuffleAndPlace` adds no ordering, `OrderLibrary` or `BottomRandom` branch of its own. All four cards place one card on `Top`; that is what the directed tests cover.
+Verified engine path for `ObjectSelector::Each { of: Scope::controlled_by(Actor::You), predicate: mountain, except: Some(Except::Triggering), max_mana_value: None, exact_mana_value: None }`:
 
-### Consumers & projections
+1. **Context binding (`managym/state/src/ability.rs`, `managym/src/flow/triggers.rs`):**
+   - `ObjectSelector::needs()` (`ability.rs:3823`) returns `ValueNeeds::TRIGGERING`, satisfying `check_intervening_if`'s `ValueNeeds::SOURCE | ValueNeeds::TRIGGERING` assertion (`managym/src/flow/statics.rs:2288`).
+   - `ObjectSelector::reads()` (`ability.rs:3910-3911`) returns `true` for `ContextRead::TriggeringObject`, propagating through `EffectValue::reads` (`ability.rs:5270`) -> `Condition::reads` (`ability.rs:991`) -> `TriggerRule::reads` (`ability.rs:261-262`).
+   - `Game::trigger_context()` (`triggers.rs:1726-1733`) binds `GameEvent::CardMoved { object_id, to: ZoneType::Battlefield, .. }` to `Some(Target::Permanent(perm_id))` when `reads_triggering` is true.
+2. **Trigger-time and resolution-time counting (`managym/src/flow/resolution.rs:415-456`):**
+   - At trigger time (`frame.is_none()`), `GameValueEnv::visit_selector` resolves `self.triggering` via `game.target_object(target)` (`game.permanent_object(perm_id)`) and skips that exact entering object while counting controlled Mountains.
+   - At resolution time (`frame.is_some()`), `game.excluded_objects(Some(&Except::Triggering), frame)` (`resolution.rs:4718`) resolves `frame.context` via `game.target_object(target)` -> `game.permanent_object(perm_id)`.
+   - **Absent / departed state:** Once the entering Mountain leaves the battlefield, `game.permanent_object(perm_id)` returns `None`, so no live battlefield permanent is excluded and all remaining controlled Mountains count. Because `PermanentId` is monotonically allocated (`zones.rs:1227`), a flickered Mountain gets a fresh `PermanentId` / `ObjectId` (CR 400.7) and is rightly not excluded by the old trigger's `context`.
+3. **Interchangeability (`managym/src/flow/interchangeable.rs:744,818`):**
+   - `walk_triggered_ability_on_stack` and `walk_pending_trigger` walk `trigger.context`, keeping the entering Mountain distinct from the other five Mountains in response choices (e.g., bouncing the entering Mountain vs. bouncing one of the other five).
+4. **Descriptions & learning tokens (`managym/src/agent/ability_description.rs:1635`, `managym/cards/tests/cards/observability.rs:680,3069`):**
+   - `Except::Triggering` already renders as `"other Mountains you control"` and is already in `catalog_tokens()` via `fra.roiling_canopy`. No vocabulary change, no `token_renames.rs` entry, and no checkpoint shim are needed.
+5. **Catalog audit:**
+   - Audited all `intervening_if: Some(` definitions and `"other <Subtypes>"` cards under `managym/cards/src/`. `fra.roiling_canopy` already uses `Except::Triggering` (`>= 5`) with `TriggerSubject::you_control`. Other `"another"` cards (`ori`, `vow`, `hob`) exclude `This` via `each_other_you_control` as their text requires. No other catalog card shares Valakut's bug.
 
-- **Reorder & shuffle execution** (`managym/src/flow/zones.rs`, `decision.rs`, `resolution.rs`, `proposed_event.rs`):
-  - **Retire what the operation places, by where it ends up.** CR 701.20d retires "revealed cards that are reordered". A reorder operation (`place_library_order`, `put_on_top_of_library`, `Decision::Scry`, `Decision::OrderLibrary`, `reorder_library_cards`, the placement half of `Effect::ShuffleAndPlace`) compares each *placed* revealed card's rank from the end it goes to before the operation with its rank after the whole operation, as `put_on_top_of_library` does today; `Bottom` and single-card `BottomRandom` get the same whole-operation comparison instead of `place_in_library`'s per-step check (which today retires both cards of a two-card library put back in their original order, and misses a card placed first and pushed up by the next). A multi-card `BottomRandom` retires every revealed card it places. A revealed card the operation does not place stays live when another card's placement shifts it, as it does today when a card arrives on top of it from another zone.
-  - A shuffle retires every revealed card in the set it shuffles, whatever rank each returns to: the whole library for `shuffle_library` (all eight callers), the non-selected remainder for `ZoneManager::shuffle_library_excluding`.
-  - When a revealed card moves to a known position (single-card `BottomRandom` from top, or `ShuffleAndPlace` to `Top`), `library_order_pins[owner]` retains the renewed `ObjectId` alongside `known_library` (`public`/`own`).
-- **Interchangeability** (`managym/src/flow/interchangeable.rs`): the state walk marks every `ObjectId` in the `instruction` sets (beside `current`) so revealed and unrevealed copies in the same zone are never folded together.
-- **Hypothetical sampling** (`managym/src/flow/selection_sampling.rs`, `managym/src/flow/search.rs`): `VisibleObjects`, `HiddenCommitments`, `pending_public_objects`, and `library_deal_facts` stay strictly on existing viewer evidence (`known_library`, `library_top_exposure`, active `Decision` reveals). A sampled world that deals a revealed-but-unpinned physical card elsewhere leaves a stale entry, which every reader already tolerates by checking `zone_of(object) == Some(ZoneType::Library)` (the standing set's rule); the sets add no sampling constraint.
-- **Viewer projections & learning surfaces**:
-  - `Observation::for_player` (`agent/observation.rs`) reads `VisibleObjects` and `library_facts`; no new columns or schema changes.
-  - `Scene` (`scene/execution.rs`) reads `ContextRead::Selected` via `Effect::visit_selector`, which includes `Effect::ShuffleAndPlace { what, .. }`.
-  - `ability_description.rs` describes `Effect::ShuffleAndPlace` cleanly for Academy/LLM text.
-  - `cards/tests/cards/observability.rs` adds `Effect::ShuffleAndPlace` to the exhaustive `Effect` match and token witness. `Effect::ShuffleLibrary` stays unchanged, so `token_renames.rs` needs no retirement entry.
-- **Replay digests & fixtures**:
-  - `content_digest` changes for the four migrated cards (`por.cruel_tutor`, `stx.campus_guide`, `fra.loyal_tutor`, `hob.old_thrush`).
-  - Refresh the Academy opening fixtures (`scripts/refresh_academy_fixtures.py`) and record a fresh named conformance receipt trio (`conformance/semantic-kernel-w17-v6`, `authored-match-w17-v2`, `authored-match-parity-w17-v2`), keeping all earlier receipts frozen.
-  - Check `bench_steps` and `bench_search` digests against `managym/perf/baseline.json` (none of those four cards appear in the benchmark decks; if any digest moves, inspect why before touching `baseline.json`).
+**Affected files:**
+- **Card definition:** `managym/cards/src/zen.rs` (`valakut_the_molten_pinnacle`) — replace `Condition::at_least(ObjectSelector::each_you_control(...).count(), 6)` with `Condition::at_least(other_mountains.count(), 5)` using `Except::Triggering`, and switch `TriggerSubject::another_you_control` to `TriggerSubject::you_control`.
+- **Card tests:** `managym/cards/tests/cards/zen.rs` — un-ignore `valakut_resolves_after_the_entering_mountain_leaves` and add directed tests for the inverse departure, Valakut-as-Mountain, and simultaneous-entry partial departure cases.
+- **External scenario ledger:** `managym/tests/fixtures/external_scenarios.jsonl` line 204 already maps `ValakutTheMoltenPinnacleTest::enteringMountainLeavesBeforeResolution` to `cards::zen::valakut_resolves_after_the_entering_mountain_leaves` with `"status":"tested"` — no ledger edit required; verify with `external_scenarios_ledger`.
+- **Downstream content-digest artifacts:** Editing `managym/cards/src/zen.rs` changes `default_content_pack().content_digest()`, which match-state hash v42 includes (and does not shift definition IDs or policy vocabulary):
+  - Native extension rebuilt and atomically installed into `managym/` (`_managym.cpython-313-darwin.so`).
+  - Five Academy opening fixtures refreshed via `uv run --extra dev python scripts/refresh_academy_fixtures.py` (offer labels verified unchanged, digests updated only):
+    - `managym/academy/fixtures/choice-navigation-opening-v1.json`
+    - `managym/academy/fixtures/convoke-demo-opening-v1.json`
+    - `managym/academy/fixtures/learn-demo-opening-v1.json`
+    - `managym/academy/fixtures/precision-demo-opening-v1.json`
+    - `managym/academy/fixtures/precision-mana-demo-opening-v1.json`
+  - New semantic conformance evidence recorded at `conformance/semantic-kernel-w17-v6/evidence-valakut-other-mountains.json` (prior receipts stay frozen) and wired into `managym/tests/semantic_conformance_tests.rs`.
+  - New authored-match authority and parity receipts recorded with the `valakut-other-mountains` suffix (`conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-valakut-other-mountains.json` and `conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-valakut-other-mountains.json`), wired into `conformance/authored_match_receipt.py`, `conformance/authored_match_parity.py`, and documented in `conformance/README.md`.
 
 ## Boundaries & security
 
-- **Inline size ceilings** (`managym/src/flow/game.rs:1296-1302`): the `instruction` set lives inside the existing boxed exposure record, so `GameState`, `TrackedState` and `Game` gain no inline bytes, and `Effect::ShuffleAndPlace` is smaller than existing `Effect::Move`/`SelectCards` (`size_of::<Effect>()` unchanged). Verify with non-test `cargo check --manifest-path managym/Cargo.toml`.
-- **Hot-path performance (Engine Budget)**: When `library_top_exposure` is `None` (the common case), `was_revealed_in_library` is one `Option::is_none` check with zero heap allocation and zero library scan. While an instruction reveal is live the box is `Some`, so `reconcile_library_tops` takes its existing no-grant path for the rest of that resolution only.
-- **Snapshot & replay recovery**: Restoring a `GameSnapshot` at a mid-resolution choice (Spinner of Souls optional modal, Cruel Tutor / Campus Guide card selection) and replaying the exact recorded `Command` reproduces identical `search_state::witness`, renewed `ObjectId` generation, viewer `PublicId`, and `CardRevealed` history. Cold replay (`to_replay_json` / `from_replay_json`) verifies state digests end to end.
-- **Privacy boundary**: Instruction reveals never leak into `VisibleObjects` or `HiddenCommitments` beyond existing public/viewer evidence, and `ShuffleAndPlace` never lets `refresh_visible_cards()` observe or leak the random card beneath a placed top card.
-- **Security review**: Not needed — no auth, secrets, network/outbound data, or untrusted external inputs.
+- **Performance / footprint:** Zero changes to `managym/state/` or `managym/src/`. Valakut is not in any `bench_steps` / `bench_search` fixture deck, and card count/ordering are unchanged, so `managym/perf/baseline.json` digests and timings stay untouched.
+- **Public API & vocabulary:** No published `manabot` or `managym` API change, no protocol schema change, and no catalog token vocabulary change (`Except::Triggering` is already emitted by `fra.roiling_canopy`).
+- **Security:** No auth, secrets, network, or untrusted input paths touched. `lf security-review` is not needed.
 
 ## What goes
 
-- **Deleted**:
-  - `Game::shuffle_library_with_selection` (`managym/src/flow/zones.rs:269`): `shuffle_library(player)` is the full shuffle again and `shuffle_and_place_in_library` is the CR 701.24b excluded-card shuffle + placement.
-  - The old unretired equality assertion `assert_eq!(library(&s, 0)[0], pinned[0], "the Forest is on the bottom")` in `managym/cards/tests/cards/fdn.rs:5187` (turned into the retirement + snapshot-restore witness), plus the raw `ObjectId`-equality comparisons on randomly reordered revealed cards in `fdn.rs:5207-5211`, `fdn.rs:5237-5240`, and buried Campus Guide selection in `stx.rs:759` (updated to assert physical `CardId` continuity and `ObjectId` retirement).
-- **Exclusions**:
-  - No changes to `managym/__init__.pyi` or `manabot/` public API (`scripts/public_api.py check` stays clean).
-  - No `token_renames.rs` changes (`Effect::ShuffleLibrary` stays live as a unit variant).
-  - No `MATCH_STATE_HASH_VERSION` bump (stays `42`; the `instruction` set is omitted when empty).
-  - No changes to historical frozen conformance receipts or `managym/tests/fixtures/cr_examples.jsonl` (701.20d / 701.24b have no unreviewed/bug rows in the CR worked-example ledger).
+- Delete the `#[ignore = "MTG-768: Valakut counts six Mountains, not five others"]` attribute on `valakut_resolves_after_the_entering_mountain_leaves` and the stale `// The entering Mountain and at least five others.` comment in `managym/cards/src/zen.rs`.
+- **Exclusions:** Do not add a new `Condition` variant or `ObjectSelector` helper in `managym/state/`. Catalog cards write `except: Some(Except::…)` literals for every variant, and the one named helper (`each_other_you_control`) means `Except::This`; a second "other" helper for `Triggering` would put two meanings behind one word. do not touch `managym/src/`; do not edit or delete frozen historical conformance receipts.
 
 ## Passes
 
-### Pass 1: done in `00fc8a2b74`
-Instruction set on `LibraryExposure`, `Game::reveal_in_library` recording verb, `end_instruction_reveals` via `FrameCompletion::ends_instruction`, priority `debug_assert!` in `tick`, whole-operation bottom/scry placement (`put_on_bottom_of_library_in_order`; `put_on_bottom_of_library` deleted). Directed engine tests in `src/flow/resolution_tests.rs` (shuffle at old rank, expiry, private look, shifted-unplaced stays live, bottom whole-op incl. pushed-up, replacement shuffle via `proposed_event.rs`). Passing: `managym-engine --lib` (751), all `managym-cards` roots, all `managym` integration tests except `semantic_conformance_tests` (`frozen_ur_vs_gw_5eed`, `frozen_gw_vs_ur_5ef0` trace digests move, as expected from ObjectId renewal of revealed library cards; record in Pass 3 and confirm commands/winners unchanged there). Also updated `known_decklist/tests.rs`, `hob.rs` (Getaway Barrel, Part in Friendship) and `stx.rs` Campus Guide to follow physical cards. `verify_plan.py run` deferred to Pass 3 (it gates semantic conformance). For Pass 2: `shuffle_library_with_selection` now also renews instruction-revealed selected cards, so Campus Guide's buried Forest already retires on reaching the top.
+### Pass 1: done (see commit "Count Valakut's five other Mountains")
 
-### Pass 2: done in `9dbd1c25c5`
-`ZoneManager::shuffle_library_excluding` + `Game::shuffle_library_excluding` (replaces deleted `shuffle_library_with_selection`; `shuffle_library` = empty exclusion), `Effect::ShuffleAndPlace`/`shuffle_and_place` (selector visit, target_spec, description, observability witness, `EFFECT_VARIANTS` 106), four cards migrated. Deviation from plan: excluded cards keep their ranks during the shuffle instead of being reinserted at `end`; placement is then plain `reorder_library_cards`, whose before/after rank comparison is what retires a moved revealed selection (reinserting at `end` first would hide the rank change). Tests: `resolution_tests.rs` `cr_701_24b_*` (N-1 RNG parity, retire remainder reveals/moved selection/top-selection stays, empty selection = full shuffle); `por.rs` Cruel Tutor + Melek (top selection no re-reveal, buried selection only reveal, both seats' observations, snapshot+Command replay witness); `stx.rs` Campus Guide + Melek. Passing: engine lib (754), card roots n_r s_z fra hob d_g fdn observability catalog, rules/engine/search/possible_worlds/interchangeable/content_pack/match_state_hash. `semantic_conformance_tests` now fails on every frozen case plus the inventory's `content_digest` (expected: four definitions changed) — Pass 3 records them. Cold `to_replay_json` witness not in card tests (Scenario snapshots have no replay provenance); Pass 3's authored-match parity receipts cover cold replay.
+Card uses `Except::Triggering` `>= 5` and `TriggerSubject::you_control`; repro un-ignored; three witnesses added. The repro and the simultaneous-departure test fail on the old card; the inverse and Energybending tests pass on both (they guard the new selector). zen::, catalog, observability and external_scenarios are green.
 
-### Pass 3: done in `d110f221fa`
-Rebuilt cp313 extension (atomic swap); Academy fixtures moved digests/match ids only. New `library-reveal-shuffle-boundaries` receipts: semantic (14 cases, 2,810 commands, outcomes unchanged; trace/state digests move), authored match (174 Commands, offers, viewer observation digests, winner unchanged; state witnesses move), parity (1,050 viewer comparisons agree). Docs (`docs/engine.md#zones`, `managym/README.md`, `cards/AGENTS.md`) match built behavior. Passing: `semantic_conformance_tests` (20), `cargo fmt --check`, `card_tests.py`, `public_api.py check`, `generate_authored_match_receipt --check`, release `bench_steps`/`bench_search` digests equal `managym/perf/baseline.json` (no baseline change), `verify_plan.py run --base 91fa97c740` in 328 s (merge base with main; `d75919d907` predates the main sync and would pull main's cost-modification diff into scope). All planned passes built.
+### Pass 2: done (commits "Refresh Academy opening fixtures…", "Record conformance receipts…")
 
-## Docs updated
+Extension rebuilt and installed; 5 Academy fixtures moved digests and match ids only; `evidence-valakut-other-mountains.json` keeps all 14 cases' 2,810 commands and outcomes (only trace/final-state hashes moved); authored-match authority `e27615ae…` (terminal `76fe4968…`) changes only state/content digests, parity OK over 174 commands and 1,050 viewer comparisons; README updated. `cargo fmt --check`, `scripts/card_tests.py` and `verify_plan.py run --base bb4f33074c` (194 s: conformance 3, rules 354, semantic 23, zen 24, vector_env 40, pytest 235) pass.
 
-- `docs/engine.md` (`#zones`): instruction-scoped library reveals (CR 701.20a, 701.20d) with the `Spinner of Souls` example, and CR 701.24b excluded-card shuffle-and-place (`Effect::ShuffleAndPlace`) with the `Cruel Tutor` / `Campus Guide` + `Melek, Izzet Paragon` example.
-- `managym/README.md`: `Effect::ShuffleAndPlace` (`Effect::shuffle_and_place`) authoring and visibility boundary alongside `Effect::Move.library_end` / `ShuffleLibrary`, plus active library reveals under `Indistinguishable objects`.
+## Reference engines
 
-## Review targets
-
-None open. Concept review 2 (built, at `fb7ad9d5fe`) found all five targets from review 1 met: no reveal set on `EffectFrame`, one predicate, one clearing site with the priority assert, a frame-less replacement shuffle test, no ordering branch in `Effect::ShuffleAndPlace`, shifted bystanders stay live. Page: `.lf/scratch/concept-review.page.html`.
-
-## Compress
-
-`reveal_cards` now records library reveals itself; `ShuffleAndPlace` description reads its placement once; `ZoneManager::shuffle_library_excluding` shuffles in place when nothing is excluded (same RNG draws).
+- **XMage** `ValakutTheMoltenPinnacle.java`: one `OtherThanEnteringPredicate` filter, `OR_GREATER 5`, as the intervening "if" at both checks; trigger filter is "a Mountain" you control. Same model as this plan.
+- **Forge** `valakut_the_molten_pinnacle.txt`: `Mountain.YouCtrl GE6` at trigger time with `NoResolvingCheck`, then `Mountain.YouCtrl+!TriggeredCard GE5` on resolution. Same outcomes from two encodings; managym evaluates one selector twice instead.
 
 ## Deferred findings
 
-For `ship-review`:
-
-- **`library_top_exposure` name** (separate outcome, for a person). The field, accessors and serialized key keep the old name so `MATCH_STATE_HASH_VERSION` stays `42`. Rename with the next hash-version bump.
-- **Nested `Continue` frame** (speculative note). `ends_instruction` counts `Continue` as a root completion. No `Continue` frame runs inside a resolution today.
-- **Reference engines.** XMage (`SearchLibraryPutOnLibraryEffect`) and Forge (`ChangeZone` with `LibraryPosition$ 0`) each model the tutor as one effect and shuffle the found card before moving it. Phase was not read.
+- **Subject change is untested by design.** `TriggerSubject::you_control` differs from `another_you_control` only when Valakut is a Mountain as it enters, which needs a static land-type granter (Prismatic Omen) the catalog lacks. The ledger row above owns the test.
+- **Receipt chain grows by hand.** Each content-digest change adds a named evidence file and two authored-match receipts and repoints three constants. This diff follows the mechanism without editing it; simplifying it is a separate outcome.
+- **Note:** the departure tests move cards directly, so they do not witness that response targets "entering Mountain" and "another Mountain" stay unfolded in `interchangeable.rs`.

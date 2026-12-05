@@ -1,187 +1,135 @@
-<h1>MTG-651 concept review 2 (built): the revealed-in-library fact has one owner, one reader and one expiry</h1>
+<h1>MTG-768 concept review: plan, before code</h1>
 
-<p><strong>Area taken.</strong> How <code>managym</code> knows a library card is currently revealed, and what a
-reorder or shuffle does to that card's exact address (CR 701.20a, 701.20d, 701.24b, 401.6): reveal sites in
-<code>flow/resolution.rs</code> and <code>flow/decision.rs</code>, the reorder verbs in <code>flow/zones.rs</code>
-and <code>flow/decision.rs</code>, the state record in <code>state/knowledge.rs</code>, and the four tutor cards.
-The use is ordinary training, search and Academy games on one laptop plus rented collectors. This pass reviewed
-the built branch at <code>HEAD</code> against its merge base with <code>main</code>.</p>
+<p><strong>Area taken.</strong> How an enters trigger's intervening "if" says "other" (CR 603.4): the
+<code>Except</code> family on <code>ObjectSelector::Each</code>, the trigger context that carries the entering
+permanent from trigger time to resolution, and the two catalog cards that print "if you control at least five
+other [land type]s": <em>Valakut, the Molten Pinnacle</em> and <em>Roiling Canopy</em>. The use: a TLA draft game
+where Valakut has its sixth Mountain enter and the opponent bounces or destroys a Mountain in response.</p>
 
-<p><strong>Verdict: advance.</strong> All five review targets hold in the code and in directed tests. The domain
-and code concepts line up. Six below-bar findings wait for <code>ship-review</code>; none is irreversible and none
-needs a person.</p>
+<p><strong>Verdict.</strong> The plan picks the right concept and needs no engine work. Three corrections are
+applied to <code>.lf/scratch/plan.md</code>: one test moves onto a real catalog card, one test becomes a note,
+and the reason for not adding a helper is restated.</p>
 
 <h2>Domain vs code concepts</h2>
 
 <table>
-<thead><tr><th>Domain (CR)</th><th>Code at <code>HEAD</code></th><th>Aligned?</th></tr></thead>
-<tbody>
-<tr>
-<td>A static effect shows the top card (401.6)</td>
-<td><code>LibraryExposure { current, revealed }</code>; <code>update_revealed_top</code> reads only <code>revealed</code></td>
-<td>Yes, unchanged</td>
-</tr>
-<tr>
-<td>A resolving effect keeps library cards revealed (701.20a)</td>
-<td><code>LibraryExposure.instruction</code>, written only by <code>Game::reveal_in_library</code></td>
-<td>Yes</td>
-</tr>
-<tr>
-<td>Reordered or shuffled revealed cards are new objects (701.20d)</td>
-<td><code>was_revealed_in_library</code> answers for both sets; no reorder or shuffle function takes a frame to find them</td>
-<td>Yes</td>
-</tr>
-<tr>
-<td>"Reordered" means the cards the operation places</td>
-<td>Whole-operation rank comparison at both ends; a random multi-card bottom retires all it places; shifted bystanders stay live</td>
-<td>Yes</td>
-</tr>
-<tr>
-<td>The reveal ends with the spell or ability</td>
-<td>One call to <code>end_instruction_reveals</code>, gated by <code>FrameCompletion::ends_instruction</code>; a <code>debug_assert!</code> at priority</td>
-<td>Yes</td>
-</tr>
-<tr>
-<td>"Shuffle and put that card on top" is one instruction that does not shuffle the found card (701.24b)</td>
-<td><code>Effect::ShuffleAndPlace</code>: <code>shuffle_library_excluding</code>, then the existing <code>reorder_library_cards</code></td>
-<td>Yes</td>
-</tr>
-<tr>
-<td>The state field holds more than top-of-library exposure</td>
-<td>Type renamed to <code>LibraryExposure</code>; field, accessors and serialized key still say <code>library_top_exposure</code></td>
-<td>Name lags; kept on purpose (finding 4)</td>
-</tr>
-</tbody>
+  <thead><tr><th>Domain</th><th>Code today</th><th>Aligned?</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>"Other Mountains": every Mountain you control except the one whose entering triggered this ability.
+        An identity, checked twice (CR 603.4).</td>
+      <td>Valakut: "six Mountains in total". A count that stands in for the identity.</td>
+      <td><strong>No.</strong> The two agree only while the entering Mountain is still on the battlefield.</td>
+    </tr>
+    <tr>
+      <td>The same sentence on Roiling Canopy.</td>
+      <td><code>Except::Triggering</code> with <code>&gt;= 5</code>.</td>
+      <td>Yes. One printed template, two encodings: Valakut joins this one.</td>
+    </tr>
+    <tr>
+      <td>"Whenever a Mountain you control enters": Valakut included, if it is a Mountain.</td>
+      <td><code>TriggerSubject::another_you_control</code>.</td>
+      <td>No, but unreachable with today's catalog (see finding 3).</td>
+    </tr>
+    <tr>
+      <td>The entering Mountain that left is a new object wherever it went (CR 400.7).</td>
+      <td><code>permanent_object</code> returns <code>None</code> for a departed <code>PermanentId</code>, so
+        nothing is excluded and a re-entered copy counts as an "other".</td>
+      <td>Yes.</td>
+    </tr>
+  </tbody>
 </table>
 
-<h2>Review targets</h2>
+<p>The departure path the plan relies on, read from the source:</p>
 
-<table>
-<thead><tr><th>Target</th><th>Result</th><th>Evidence</th></tr></thead>
-<tbody>
-<tr><td><code>EffectFrame</code> has no reveal set; reorder sites call one predicate</td><td>Met</td>
-<td><code>EffectFrame</code> gained no field. <code>reorder_library_cards</code> takes a frame only to decide what
-<code>remember_placed_top</code> publishes to <code>known_library</code>.</td></tr>
-<tr><td>A frame-less shuffle through <code>proposed_event.rs</code> retires an instruction reveal</td><td>Met</td>
-<td><code>a_replacement_shuffle_retires_a_card_revealed_earlier_in_the_instruction</code></td></tr>
-<tr><td>Exactly one clearing site, plus the priority assert</td><td>Met</td>
-<td><code>decision.rs:1831</code> is the only caller; assert in <code>tick.rs</code>;
-<code>instruction_reveals_end_with_their_instruction</code></td></tr>
-<tr><td><code>ShuffleAndPlace</code> has no ordering or random-bottom branch</td><td>Met</td>
-<td>Four statements, shown below</td></tr>
-<tr><td>An unplaced revealed card shifted by another placement keeps its <code>ObjectId</code></td><td>Met</td>
-<td><code>a_revealed_card_shifted_by_another_placement_stays_revealed</code></td></tr>
-</tbody>
-</table>
+<lf-file path="managym/src/flow/resolution.rs" lines="4716-4718"></lf-file>
+<lf-file path="managym/src/flow/identity.rs" lines="31-34"></lf-file>
 
-<p>The eight directed tests (<code>instruction_reveal*</code>, <code>a_revealed_card_shifted*</code>,
-<code>a_replacement_shuffle*</code>, <code>bottom_placement_retires*</code>, <code>cr_701_24b*</code>) were rerun
-in this pass and pass. Wider suites were not rerun; Pass 3 records them at <code>d110f221fa</code>, and only the
-plan changed since.</p>
-
-<h2>Where the model shows best: the compound instruction</h2>
+<h2>Biggest mismatch and recommendation</h2>
 
 <lf-component name="before-after">
-<slot name="before">
-<p><strong>Base.</strong> Two queued effects. <code>refresh_visible_cards()</code> ran between them, so Melek saw
-a random card on top. The shuffle then patched the frame's selection by hand.</p>
-<pre>Effect::ShuffleLibrary,
-Effect::put_in_library(Selected, Top),
-
-// Effect::ShuffleLibrary execution
-if frame.selected_from ... Library {
-    self.shuffle_library_with_selection(
-        frame.controller, &amp;mut frame.selected);
-}</pre>
-</slot>
-<slot name="after">
-<p><strong><code>HEAD</code>.</strong> One effect. The found card keeps its rank and appearance through the
-shuffle; the ordinary placement path moves it and decides whether it retires.</p>
-<pre>Effect::shuffle_and_place(Selected, Top),
-
-// Effect::ShuffleAndPlace execution
-self.shuffle_library_excluding(owner, &amp;placed);
-self.reorder_library_cards(placed, *end, frame)</pre>
-</slot>
+  <slot name="before">
+    <p>Existing: the threshold absorbs the entering Mountain.</p>
+    <lf-file path="managym/cards/src/zen.rs" lines="214-224"></lf-file>
+  </slot>
+  <slot name="after">
+    <p>Proposed (not yet written): the selector names the entering Mountain, as Roiling Canopy does.</p>
+    <pre><code>let mountain = CardPredicate::subtype("Mountain");
+let other_mountains = ObjectSelector::Each {
+    of: Scope::controlled_by(Actor::You),
+    predicate: mountain.clone(),
+    except: Some(Except::Triggering),
+    max_mana_value: None,
+    exact_mana_value: None,
+};
+// ...
+intervening_if: Some(Condition::at_least(other_mountains.count(), 5)),
+condition: TriggerCondition::EntersTheBattlefield {
+    subject: TriggerSubject::you_control(mountain),
+},</code></pre>
+  </slot>
 </lf-component>
 
-<lf-diff path="managym/src/flow/resolution.rs" lines="3283-3299"></lf-diff>
+<p>The shape it copies:</p>
+<lf-file path="managym/cards/src/fra.rs" lines="6367-6374"></lf-file>
 
-<lf-diff path="managym/src/flow/zones.rs" lines="265-302"></lf-diff>
-
-<p>Pass 2 departed from the plan in one place, and the departure is the better model: excluded cards keep their
-ranks during the shuffle rather than being reinserted at <code>end</code>. Reinserting first would hide the rank
-change that tells placement whether a revealed selection moved. <code>plan.md</code> now says what was built.</p>
-
-<h2>Shared mechanism check: "search, shuffle, put on top"</h2>
-
-<table>
-<thead><tr><th>Engine</th><th>Representation</th><th>Found card in the shuffle?</th></tr></thead>
-<tbody>
-<tr><td>XMage</td><td>One effect, <code>SearchLibraryPutOnLibraryEffect</code>: <code>shuffleLibrary</code> then
-<code>putCardsOnTopOfLibrary</code></td><td>Yes, then moved</td></tr>
-<tr><td>Forge</td><td>One <code>ChangeZone</code> with <code>Origin$ Library | Destination$ Library |
-LibraryPosition$ 0</code>; <code>ChangeZoneEffect</code> shuffles, then places</td><td>Yes, then moved</td></tr>
-<tr><td>managym</td><td>One <code>Effect::ShuffleAndPlace</code></td><td>No</td></tr>
-<tr><td>Phase</td><td>Not read in this pass</td><td>Unknown</td></tr>
-</tbody>
-</table>
-
-<p>All three agree it is one instruction. managym must also exclude the card because it gives a revealed library
-card an exact identity that a shuffle retires; XMage and Forge track no such identity, so shuffling the card and
-moving it afterwards costs them nothing. The directed test
-<code>cr_701_24b_shuffle_and_place_shuffles_only_the_other_cards</code> checks the remainder draws from the RNG
-exactly as a library of only those cards would.</p>
+<h3>Reference engines</h3>
+<ul>
+  <li><strong>XMage</strong> (<code>ValakutTheMoltenPinnacle.java</code>): one filter with
+    <code>OtherThanEnteringPredicate</code>, <code>OR_GREATER, 5</code>, used as the intervening "if" at both
+    checks. Trigger filter is plain "a Mountain" you control. Same model as the plan.</li>
+  <li><strong>Forge</strong> (<code>valakut_the_molten_pinnacle.txt</code>): two encodings of the one rule,
+    <code>Mountain.YouCtrl GE6</code> at trigger time with <code>NoResolvingCheck</code>, then
+    <code>Mountain.YouCtrl+!TriggeredCard GE5</code> on resolution. Same outcomes; it is the split managym
+    avoids by evaluating one selector twice.</li>
+  <li><strong>Phase</strong>: not checked; neither reference disagrees, so nothing rests on it.</li>
+</ul>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Revealing a card and recording it are still two calls" recommendation="Fix here">
-<p><em>This work, about ten lines; deferred to ship-review.</em> All four callers of <code>reveal_cards</code>
-follow it with <code>reveal_in_library</code> on the same slice. A future reveal effect that forgets the second
-call misses retirement silently. <code>reveal_cards</code> can record library cards itself.
-<code>reveal_library_top</code> must stay apart: the continuous Melek reveal calls it and must not enter the
-instruction set. Three sites that emit <code>CardRevealed</code> by hand (<code>MillUntil</code>,
-<code>OpponentChoosesRevealed</code>, the replacement shuffle) keep their explicit call. No site is missing
-today.</p>
-<lf-file path="managym/src/flow/decision.rs" lines="4914-4917"></lf-file>
+<lf-component name="decision" id="f1" title="Walk 'Valakut is itself a Mountain' with Energybending, not a synthetic modification" recommendation="Fix here">
+  <p><em>This work.</em> The plan's test (a) forced <code>Modification::AddSubtypes</code> onto Valakut.
+  <code>tla.energybending</code> ("Lands you control gain all basic land types until end of turn") sits in the
+  same TLA boosters as Valakut and makes the position reachable: Valakut and four Mountains, Energybending
+  resolves, a Mountain enters, Valakut is the fifth other Mountain and deals 3. Plan updated.</p>
+  <lf-file path="managym/cards/src/tla.rs" lines="3399-3412"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. The ability text is built by slicing a capital letter off" recommendation="Fix here">
-<p><em>This work, small; deferred to ship-review.</em> The Academy and LLM text reads "Shuffle your library except
-the selected card, then put the selected card on top of its owner's library". It is correct but repeats the
-selector, and is assembled with <code>"p{}"</code> plus <code>[1..]</code>. The printed wording is "shuffle and
-put that card on top".</p>
-<lf-diff path="managym/src/agent/ability_description.rs" lines="2826-2830"></lf-diff>
+<lf-component name="decision" id="f2" title="No helper constructor: the literal is the catalog's convention" recommendation="Drop">
+  <p><em>This work, reasoning only.</em> The plan declined a helper to avoid a workspace rebuild, which is not a
+  design reason. The real one: catalog cards write <code>except: Some(Except::…)</code> literals for every
+  variant (12 sites, six variants), and the one named helper, <code>each_other_you_control</code>, means
+  <code>Except::This</code>. A second "other" helper for <code>Triggering</code> would put two meanings behind
+  one word. Two callers of a seven-line literal is cheaper than that. Plan wording updated.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Every library shuffle now allocates two vectors" recommendation="Drop">
-<p><em>Note.</em> <code>ZoneManager::shuffle_library_excluding</code> copies ranks and entries even when nothing
-is excluded, where the base shuffled in place. Rules shuffles are rare next to action scans, and the
-<code>bench_steps</code> / <code>bench_search</code> digests match the baseline. Engine Budget timing was not
-measured here; CI's budget check is the gate. An empty-exclusion fast path is a three-line fix if it shows.</p>
+<lf-component name="decision" id="f3" title="Valakut entering as a Mountain: keep the one-token subject change, drop its test to a note" recommendation="Drop">
+  <p><em>Note.</em> <code>TriggerSubject::you_control</code> matches the Oracle text, Roiling Canopy, XMage and
+  Forge, and costs one token. Its only observable difference needs Valakut to be a Mountain <em>as it
+  enters</em>. Energybending cannot do that: its effect fixes the set of lands when it resolves (CR 611.2c). No
+  catalog card has the static that can (<em>Prismatic Omen</em> is the named need on ledger row
+  <code>ValakutTheMoltenPinnacleTest::withPrismaticOmen</code>, which stays <code>needs</code>). The plan's
+  test (b) would have needed a synthetic static, so it is removed; the row's card brings the test when it
+  lands.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. The field is still called library_top_exposure" recommendation="Drop">
-<p><em>Separate outcome; a clash with a frozen name, flagged for a person.</em> The record now holds reveals that
-are not on top. The type was renamed; the <code>GameState</code> field, its accessors and the serialized key were
-kept so <code>MATCH_STATE_HASH_VERSION</code> stays 42. Rename them with the next change that bumps the hash
-version. Cost then: a mechanical rename.</p>
+<lf-component name="decision" id="f4" title="Each content-digest change adds a named conformance receipt by hand" recommendation="Drop">
+  <p><em>Separate outcome, not filed.</em> Pass 2 adds
+  <code>evidence-valakut-other-mountains.json</code> and two authored-match receipts beside about forty
+  predecessors, then repoints three constants. This diff follows the existing mechanism and neither adds to nor
+  edits it, so it stays out of this Task. Recorded under <code>## Deferred findings</code> for
+  <code>ship-review</code>.</p>
 </lf-component>
 
-<lf-component name="decision" id="f5" title="5. Note: a root frame run inside a resolution would end the reveal early" recommendation="Drop">
-<p><em>Note, speculative.</em> <code>ends_instruction</code> treats <code>Continue</code> as a root completion.
-Every <code>Continue</code> frame found today runs outside a resolving spell or ability (turn-based draws, saga
-counters, extra-turn setup, a countered spell, a forked preview). If one ever ran nested, the outer reveal would
-end early and a later shuffle would under-retire; nothing would crash. No card reaches this.</p>
-</lf-component>
-
-<lf-component name="decision" id="f6" title="6. Note: ShuffleAndPlace carries an end only Top uses" recommendation="Drop">
-<p><em>Note.</em> All four cards place on <code>Top</code>. The <code>end</code> field adds no branch; it passes
-straight to <code>reorder_library_cards</code>, so it costs nothing to keep and nothing is tested beyond
-<code>Top</code>.</p>
-</lf-component>
+<h2>Notes (speculative, no action)</h2>
+<ul>
+  <li>Response folding: with Valakut's trigger on the stack, a bounce spell's targets "the entering Mountain"
+    and "one of the other five" lead to different outcomes. The plan cites the context walk in
+    <code>interchangeable.rs</code>; the two directed departure tests move cards directly and do not witness
+    the folding. Worth a look only if a bounce card's target list ever shows them merged.</li>
+  <li>The player-facing description renders both <code>Except::This</code> and
+    <code>Except::Triggering</code> as "other", which matches how Oracle prints them.</li>
+</ul>
 
 <h2>Open questions</h2>
-
-<p>None. Phase's representation of this mechanic was not read; it would not change the verdict, since the
-exclusion follows from managym's own object identity rule.</p>
+<p>None. Nothing here is irreversible: no state type, token, wire or public API changes.</p>

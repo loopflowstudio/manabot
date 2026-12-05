@@ -2,7 +2,7 @@
 use managym_state::ability::{Aggregate, ObjectProperty, PlayerQuantity};
 use managym_state::{
     ability::{
-        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Per,
+        Ability, Actor, Condition, Effect, EffectValue, Except, ObjectSelector, PaymentCost, Per,
         PlayerSelector, Scope, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
         TurnCount, TurnStep,
     },
@@ -201,6 +201,14 @@ fn bloodchief_ascension() -> CardDefinition {
 
 fn valakut_the_molten_pinnacle() -> CardDefinition {
     let text_box = "This land enters tapped.\nWhenever a Mountain you control enters, if you control at least five other Mountains, you may have this land deal 3 damage to any target.\n{T}: Add {R}.";
+    let mountain = CardPredicate::subtype("Mountain");
+    let other_mountains = ObjectSelector::Each {
+        of: Scope::controlled_by(Actor::You),
+        predicate: mountain.clone(),
+        except: Some(Except::Triggering),
+        max_mana_value: None,
+        exact_mana_value: None,
+    };
     CardDefinition {
         key: "zen.valakut_the_molten_pinnacle",
         scryfall_id: "37bce60d-2cb0-4772-9f5c-122a7ed426a0",
@@ -212,15 +220,9 @@ fn valakut_the_molten_pinnacle() -> CardDefinition {
                 mana: Mana::parse("R"),
             }],
             abilities: vec![Ability::Triggered {
-                // The entering Mountain and at least five others.
-                intervening_if: Some(Condition::at_least(
-                    ObjectSelector::each_you_control(CardPredicate::subtype("Mountain")).count(),
-                    6,
-                )),
+                intervening_if: Some(Condition::at_least(other_mountains.count(), 5)),
                 condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::another_you_control(CardPredicate::subtype(
-                        "Mountain",
-                    )),
+                    subject: TriggerSubject::you_control(mountain),
                 },
                 effects: vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(TargetSpec::any_target()),
