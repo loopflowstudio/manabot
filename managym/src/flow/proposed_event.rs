@@ -1830,13 +1830,8 @@ impl Game {
         // All simultaneous moves have used the pre-shuffle ordering. Include
         // the replacement's same-zone reveals in the shuffle's retirement.
         for (owner, revealed) in shuffles {
-            if let Some(object) = revealed
-                .filter(|object| self.state.zones.zone_of(*object) == Some(ZoneType::Library))
-            {
-                self.state
-                    .library_top_exposure_mut(owner)
-                    .revealed
-                    .insert(object);
+            if let Some(object) = revealed {
+                self.reveal_in_library(&[object]);
             }
             self.shuffle_library(owner);
         }

@@ -641,6 +641,21 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   it one. Eight games give about 270 such decisions in 7 s on a debug wheel.
   Encode every decision with `managym.encode_observation_batch(views,
   ObservationSpace().layout)` on the debug wheel to exercise the token guards.
+- Library reveals, reorders and shuffles (CR 701.20d, 701.24b; Spinner of
+  Souls, Fact or Fiction, Curator of Destinies, Riddles in the Dark, Cruel Tutor,
+  Campus Guide, Old Thrush, Loyal Tutor): random-play decks mixing them with
+  four basics each, `mana_payment=("auto","auto")`, and every 7th decision
+  `from_replay_json(snapshot().to_replay_json())`, `restore()` and
+  `clone_env()` step the same offer and must match `state_digest()`; the pass
+  offer's verb is `pass_priority`. 600 release games take 35 s, 200 debug
+  games 6 min. For what viewers see, `edit_game_state` puts Melek, Izzet
+  Paragon and three lands on seat 0's battlefield at its first Priority, then
+  cast the tutor and try every `select_card` offer on a `clone_env()` and on a
+  cold replay of the search position. Read `presentation_facts_json(1)` lines
+  of kind `revealed` (call it once before choosing to drain older facts):
+  the card already on top adds no Melek reveal, a buried one adds exactly one,
+  and no other library card is ever named. Loyal Tutor needs a planeswalker
+  in the deck (Vivien Reid) and Plains.
 - Copy effects and runtime program tokens (copy rows, LKI, pending token
   copies): build debug wheels of the branch and of its merge base
   (`uv run --no-sync maturin build -i .venv/bin/python -m <tree>/managym/Cargo.toml

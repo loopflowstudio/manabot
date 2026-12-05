@@ -72,10 +72,10 @@ fn cruel_tutor() -> CardDefinition {
                     CardPredicate::default(),
                     0,
                     EffectValue::Fixed(1),
-                    vec![
-                        Effect::ShuffleLibrary,
-                        Effect::put_in_library(ObjectSelector::Selected, LibraryEnd::Top),
-                    ],
+                    vec![Effect::shuffle_and_place(
+                        ObjectSelector::Selected,
+                        LibraryEnd::Top,
+                    )],
                     vec![Effect::ShuffleLibrary],
                 ),
                 Effect::LoseLife {

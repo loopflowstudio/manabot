@@ -36,7 +36,7 @@ use crate::{
             CardId, CardVec, IdGenerator, ObjectId, ObjectLkiLog, ObjectLookupError, ObjectVec,
             PermanentId, PermanentVec, PlayerId, Target,
         },
-        knowledge::{LibraryKnowledge, LibraryTopExposure},
+        knowledge::{LibraryExposure, LibraryKnowledge},
         mana::ManaPool,
         permanent::{CounterKind, Permanent, SpellEntry},
         stack_object::{SpellLki, StackObject},
@@ -119,7 +119,7 @@ pub struct GameState {
     /// Physical appearances whose library rank was observed or chosen since the
     /// last rules shuffle. Private branch sampling reads these, rules play does not.
     pub(crate) library_order_pins: Box<[BTreeSet<ObjectId>; 2]>,
-    pub(crate) library_top_exposure: Option<Box<[LibraryTopExposure; 2]>>,
+    pub(crate) library_top_exposure: Option<Box<[LibraryExposure; 2]>>,
     /// Tops still unchanged since casting, activation, or a special action
     /// began. A new top stays hidden until the action finishes (CR 401.5).
     pub(crate) library_top_announcement: Option<LibraryTopAnnouncement>,
@@ -769,14 +769,12 @@ impl TrackedState {
         &mut self.state.library_order_pins[owner.0]
     }
 
-    pub(super) fn library_top_exposures_mut(
-        &mut self,
-    ) -> &mut Option<Box<[LibraryTopExposure; 2]>> {
+    pub(super) fn library_top_exposures_mut(&mut self) -> &mut Option<Box<[LibraryExposure; 2]>> {
         self.note_write();
         &mut self.state.library_top_exposure
     }
 
-    pub(super) fn library_top_exposure_mut(&mut self, owner: PlayerId) -> &mut LibraryTopExposure {
+    pub(super) fn library_top_exposure_mut(&mut self, owner: PlayerId) -> &mut LibraryExposure {
         self.note_write();
         &mut self
             .state
@@ -789,6 +787,7 @@ impl TrackedState {
         if let Some(exposure) = &mut self.state.library_top_exposure {
             let exposure = &mut exposure[owner.0];
             exposure.revealed.remove(&object);
+            exposure.instruction.remove(&object);
             if exposure.current == Some(object) {
                 exposure.current = None;
             }

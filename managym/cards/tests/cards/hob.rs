@@ -1422,7 +1422,10 @@ fn getaway_barrel_puts_a_random_revealed_creature_onto_the_battlefield_and_botto
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Battlefield), battlefield - 1);
     let bottom: std::collections::BTreeSet<_> = library(&s, 0)[..13].iter().copied().collect();
-    assert_eq!(bottom, top.into_iter().collect());
+    let lands = top
+        .iter()
+        .map(|land| crate::support::inspect::now(&s, *land));
+    assert_eq!(bottom, lands.collect());
 }
 
 #[test]
@@ -1656,7 +1659,10 @@ fn part_in_friendship_puts_the_revealed_creature_by_land_count_once_each_turn() 
     assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Battlefield));
     assert_eq!(revealed(&mut s), 3, "each revealed card once");
     let bottom: std::collections::BTreeSet<_> = library(&s, 0)[..2].iter().copied().collect();
-    assert_eq!(bottom, top[..2].iter().copied().collect());
+    let passed = top[..2]
+        .iter()
+        .map(|card| crate::support::inspect::now(&s, *card));
+    assert_eq!(bottom, passed.collect());
 
     // A second death this turn does not trigger.
     let order = library(&s, 0);
@@ -1673,7 +1679,9 @@ fn part_in_friendship_puts_the_revealed_creature_by_land_count_once_each_turn() 
     settle(&mut s);
     assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Hand));
     assert_eq!(revealed(&mut s), 2);
-    assert_eq!(library(&s, 0)[0], top[0], "the Forest is on the bottom");
+    let forest = crate::support::inspect::now(&s, top[0]);
+    assert_eq!(library(&s, 0)[0], forest, "the Forest is on the bottom");
+    assert_ne!(forest, top[0], "the revealed Forest moved (CR 701.20d)");
 
     // No creature: everything is revealed and stays in the library.
     let (mut s, _, _) = friendship_death(3, &[]);
@@ -1682,16 +1690,21 @@ fn part_in_friendship_puts_the_revealed_creature_by_land_count_once_each_turn() 
             move_card(&mut s, object, ZoneType::Exile);
         }
     }
-    let mut cards = library(&s, 0);
+    let cards = library(&s, 0);
     let battlefield = s.zone_size(0, ZoneType::Battlefield);
     s.pass_priority();
     settle(&mut s);
     assert_eq!(revealed(&mut s), cards.len());
     assert_eq!(s.zone_size(0, ZoneType::Battlefield), battlefield);
-    let mut after = library(&s, 0);
-    cards.sort();
-    after.sort();
-    assert_eq!(after, cards);
+    let physical = |objects: &[_]| {
+        let mut cards: Vec<_> = objects
+            .iter()
+            .map(|&object| s.game().state.card_id(object).unwrap())
+            .collect();
+        cards.sort();
+        cards
+    };
+    assert_eq!(physical(&library(&s, 0)), physical(&cards));
 }
 
 /// Riddles in the Dark is Curator of Destinies' private split of four.

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-766 QA: trigger doublers that die in the same wipe</title>
+<title>MTG-651 QA: library reveal and shuffle boundaries</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,39 +848,64 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-766 QA: trigger doublers that die in the same wipe</h1>
-<p><strong>Verdict: works.</strong> I used debug wheels of the branch and its base <code>5feea24c6</code>, and drove them from Python through <code>Env</code>. Each run built a real board, cast a real spell and passed priority until the stack was empty. With <em>Katara, the Fearless</em> and <em>Pretending Poxbearers</em> on the board, a Day of Judgment now makes two Ally tokens. The base engine made one. In every case where Katara survives or isn't involved, both engines agree. I made no code fixes. Nothing is still broken.</p>
+<h1>MTG-651 QA: library reveal and shuffle boundaries</h1>
 
-<h2>Directed boards (seeds 3 and 11 gave the same counts)</h2>
-<table>
-<tr><th>Board → spell</th><th>Base: Ally tokens</th><th>Branch: Ally tokens</th><th>Rules expectation</th></tr>
-<tr><td>Katara + Poxbearers → Day of Judgment</td><td>1</td><td><strong>2</strong></td><td>2 (CR 603.10a, 603.2d)</td></tr>
-<tr><td>Katara + 2 Poxbearers → Day of Judgment</td><td>2</td><td><strong>4</strong></td><td>4</td></tr>
-<tr><td>Poxbearers alone → Day of Judgment</td><td>1</td><td>1</td><td>1 (control)</td></tr>
-<tr><td>Katara + Poxbearers → Bolt Poxbearers (Katara survives)</td><td>2</td><td>2</td><td>2 (control)</td></tr>
-<tr><td>Katara + Poxbearers → Bolt Katara</td><td>0</td><td>0</td><td>0 (control)</td></tr>
-</table>
+<p>I ran the engine at HEAD through the public Python API, the way training, search and Academy use it: a release extension swapped into <code>managym/</code>, plus a debug wheel in <code>.runs/qa651/dbg-site</code> with <code>debug_assert!</code> live. Scripts are in <code>.runs/qa651/</code> (<code>sweep.py</code>, <code>melek2.py</code>, <code>tutors.py</code>, <code>text.py</code>).</p>
 
-<h2>Random play</h2>
-<p>Each engine played 100 seeded games. The hero deck held Katara, Poxbearers, Walltop Sentries, Jet, Day of Judgment, Wizard's Staff and Llanowar Elves. The villain deck held Bolt, Gray Ogre, Day of Judgment, Poxbearers and Katara. The policy took a non-pass action 85% of the time. These are debug builds, so every <code>debug_assert!</code> was live.</p>
-<pre>branch: games=100 steps=15473 snapshot round-trips=295 digest mismatches=0 errors=0 (126 s)
-base:   games=100 steps=15370 snapshot round-trips=307 digest mismatches=0 errors=0 (131 s)</pre>
-<p>A round-trip means <code>GameSnapshot.from_replay_json(env.snapshot().to_replay_json()).restore()</code> whenever two or more objects were on the stack, with <code>state_digest()</code> unchanged after the restore. The new frozen count is <code>#[serde(skip)]</code>, so a restore can't lose a count it needed. Triggers are already on the stack before any decision is shown.</p>
+<h2>Still broken</h2>
+<p>Nothing I reached. I made no fixes.</p>
 
-<h2>Acceptance test</h2>
-<pre>cargo test -p managym-cards --test hob wizards_staff_doubles_dies_damage
-hob::wizards_staff_doubles_dies_damage_after_a_sacrifice ... ok
-hob::wizards_staff_doubles_dies_damage_when_destroyed_with_its_wearer ... ok</pre>
+<h2>1. Seeded random play with every reveal and shuffle card</h2>
+<p>Both seats played the same deck: Cruel Tutor, Campus Guide, Loyal Tutor, Old Thrush, Melek, Spinner of Souls, Fact or Fiction, Part in Friendship, Curator of Destinies, Riddles in the Dark, Getaway Barrel, Delver, Loot, Consuming Aberration, Garruk's Horde and Extrapolate the Impossible, with five of each basic land. Every 7th decision, three copies had to reach the same <code>state_digest()</code> after taking the same offer: a cold <code>from_replay_json</code>, a <code>restore()</code> and a <code>clone_env()</code>.</p>
+<pre>
+release  seeds 0–599   600 games  73,612 decisions  10,265 replay checks  0 errors  35 s
+debug    seeds 0–199   200 games  27,783 decisions   3,891 replay checks  0 errors  6 min
+decisions sourced from: Fact or Fiction 4524 · Riddles 3972 · Curator 2681 · Campus Guide 2252
+  Old Thrush 1529 · Delver 1517 · Spinner of Souls 1193 · Loot 1030 · Cruel Tutor 1013
+</pre>
+<p>The debug run would have panicked if an instruction reveal had outlived its instruction into a priority window.</p>
+
+<h2>2. Melek + tutor: what each viewer sees</h2>
+<p><code>edit_game_state</code> put Melek, Izzet Paragon and three lands on seat 0's battlefield. Seat 0 then cast the tutor. I tried every <code>select_card</code> offer on a live clone and on a cold replay of the search position, and counted the <code>revealed</code> facts seen by the opponent (seat 1).</p>
+<pre>
+Cruel Tutor   Select Cruel Tutor  ×16 → [Cruel Tutor]   ×1 (already on top) → []
+              Select Forest ×4 → [Forest]   Island ×3 → [Island]   Swamp ×5 → [Swamp]
+Campus Guide  Select Swamp  ×4 → [Swamp] [Swamp]      ×1 (on top) → [Swamp]
+              Select Island ×4 → [Island] [Island]
+Old Thrush    Select Swamp  ×5 → [Swamp] [Swamp]      ×1 (on top) → [Swamp]
+              Select Island ×2 → [Island] [Island]
+Loyal Tutor   Select Vivien Reid ×3 → [Vivien Reid] [Vivien Reid]
+</pre>
+<p>Campus Guide, Old Thrush and Loyal Tutor say “reveal it”, which accounts for their first reveal. Melek adds a second reveal only when the found card moves to the top as a new object. The opponent never sees the random card beneath the placed card. For every choice, the live clone and the cold replay agreed on the digest and on the facts.</p>
+
+<h2>3. Ability text</h2>
+<pre>
+Campus Guide — When this enters the battlefield: Choose one — Choose 0–1 basic land cards from your library:
+  Reveal the selected cards. Shuffle your library except the selected cards, then put the selected cards
+  on top of its owner's library. If none chosen: Shuffle your library; or Do nothing
+</pre>
+<p>This text reads correctly in the decision context and the opponent's observation. The phrase “selected cards … its owner's library” comes from the shared <code>library_placement</code> wording that already existed before this change.</p>
+
+<h2>4. Checks re-run after the compress commit</h2>
+<p>The conformance receipts were recorded before <code>f985bc82cc</code> changed Rust, so I re-ran them at HEAD:</p>
+<pre>
+semantic_conformance_tests                       20 passed
+generate_authored_match_receipt.py --check       exit 0
+tests/academy (rebuilt cp313 extension)          551 passed, 3 skipped
+managym-engine --lib                             755 passed
+plan's directed card tests (fdn n_r s_z fra hob d_g observability)   all pass
+</pre>
 
 <h2>Not reached</h2>
 <ul>
-<li>I didn't equip Wizard's Staff in real play: the random decks had no Wizard. The hob witness covers the Staff in Rust.</li>
-<li>I didn't test Bifur, Melodic Rider, whose condition needs an enduring story. The Rust test <code>cr_603</code> covers reading the condition before the batch.</li>
-<li>I didn't open the Academy UI. The change is inside the engine, and the trigger labels are unchanged.</li>
+<li>In random play, Loyal Tutor, Part in Friendship, Getaway Barrel, Garruk's Horde, Extrapolate the Impossible and Consuming Aberration never produced a decision tagged with their source. Section 2 covers Loyal Tutor, and the directed card tests cover the rest.</li>
+<li>I did not open the Academy table in a browser. The change adds no UI, and the Academy fixtures and their 551 tests pass on the rebuilt extension.</li>
+<li>Private search offers list every card separately: 17 “Select Cruel Tutor” offers, and also 5 for Swamp and 4 for Forest, none of which were revealed. So the search offers are not folded at all, and this change's reveal marking doesn't cause it. I didn't compare it against <code>main</code>.</li>
 </ul>
-<p>Scripts are in <code>.runs/qa766/scripts/</code> (ignored). The recipe is in <code>.lf/qa/engine.md</code>.</p>
+
+<p>I added a reusable recipe to <code>.lf/qa/engine.md</code> under “Library reveals, reorders and shuffles”.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-766"},"directory":"/Users/jack/src/manabot.mtg-766-keep-trigger-doublers","base":"5feea24c6922e0bf08f42810657687bc0fe1b7c0","head":"71ab4a29c7","path":".lf/scratch/qa.html","build_id":"279f8bb8442f939e","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-651"},"directory":"/Users/jack/src/manabot.mtg-651-preserve-reveal-and","base":"91fa97c740b80a07bb9b66dbc68c1cf5bd2b98ed","head":"f985bc82cc","path":".lf/scratch/qa.html","build_id":"534e99b6ebabeb8f","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
