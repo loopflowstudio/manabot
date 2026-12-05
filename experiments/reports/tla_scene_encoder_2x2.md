@@ -349,6 +349,16 @@ route and recognizes the exile payment. The new jobs use a `cast-pricing`
 suffix under the same experiment ceiling. Scoring selects those job names
 and uses the original arm labels in the frozen panels.
 
+On the synced engine, 26 prefixes reached their exact retained frame and
+projected every native offer in both layouts. Six prefixes diverged at an
+earlier native action index, so their original failure classification comes
+from the stored frame. The three targeted receipts at seeds 83899, 85879 and
+87460 reached their exact frames and agreed on the next-state digest for both
+offers through native stepping and Command. Across all matching appearances
+of those seeds, 24 native and Command branch pairs agreed. The Iroh oracle
+projected both Inspiration from Beyond prices and one Revenge of the Rats
+price in both layouts.
+
 Etude's settled study total is USD 2.40, and the original grid rental
 `rp-pro6000-s8-d114a49fa368` is deleted with USD 1.0434 billed. The separate
 diagnostic settled at USD 0.05. A read-only group quote for the corrected
