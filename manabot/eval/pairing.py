@@ -1,7 +1,8 @@
 """Paired deals: one deal's leg schedule, its replay settlement and its Etude result.
 
 A pairing seats a candidate and an opponent, each a checkpoint or a code
-player, on one deal and plays its four cross legs, or all eight with mirrors.
+player, on one deal and plays its four cross legs, or all eight with mirrors,
+or the subset `leg_indices` names.
 `pairing_legs` schedules the legs. `manabot.eval.vector` plays them and writes
 each game's `LegContext` into its record. `settle_leg` replays that in-memory
 record once, checking it, capturing its cards and counting play. Then
@@ -64,10 +65,27 @@ class PairingSpec:
     max_commands: int = 10_000
     bootstrap_seed: int = 6510
     keep_game_logs: bool = False
+    # A subset of the mode's legs to play; None plays every leg.
+    leg_indices: tuple[int, ...] | None = None
+
+    def __post_init__(self) -> None:
+        if self.leg_indices is not None:
+            mode = range(4 if self.matchup_mode == "cross" else 8)
+            if not self.leg_indices or any(i not in mode for i in self.leg_indices):
+                raise ValueError("leg_indices must name legs of the matchup mode")
+            if sorted(set(self.leg_indices)) != list(self.leg_indices):
+                raise ValueError("leg_indices must be distinct and ascending")
+
+    @property
+    def leg_numbers(self) -> tuple[int, ...]:
+        """The leg indices this deal plays, ascending."""
+        if self.leg_indices is not None:
+            return self.leg_indices
+        return tuple(range(4 if self.matchup_mode == "cross" else 8))
 
     @property
     def legs(self) -> int:
-        return 4 if self.matchup_mode == "cross" else 8
+        return len(self.leg_numbers)
 
 
 @dataclass(frozen=True)
@@ -176,7 +194,7 @@ def pairing_legs(
     """Schedule the deal: the candidate is on the play in even legs."""
     seeds = {name: derive_player_seed(spec, name) for name in PARTICIPANTS}
     legs = []
-    for index in range(spec.legs):
+    for index in spec.leg_numbers:
         seat_players = PARTICIPANTS if index % 2 == 0 else PARTICIPANTS[::-1]
         legs.append(
             Leg(
@@ -289,7 +307,7 @@ def pairing_result(
     raise so Etude records the match as failed and plays it again on resume.
     """
     legs = sorted(settled, key=lambda item: item.leg.index)
-    if [item.leg.index for item in legs] != list(range(spec.legs)):
+    if tuple(item.leg.index for item in legs) != spec.leg_numbers:
         raise ValueError("pairing deal incomplete; every leg must settle")
     behaviour_wanted = isinstance(match.players[1], Code)
     plays: list[Row] = []

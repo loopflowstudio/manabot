@@ -394,7 +394,7 @@ def with_spot_checks(match: Match[Deals], result: Result) -> Result:
     directory = leg_directory(match, spec, Path(output))
     spots: list[Row] = []
     blobs: list[bytes] = []
-    for leg in range(spec.legs):
+    for leg in spec.leg_numbers:
         line = (directory / f"{spec.deal}.{leg}.jsonl").read_bytes()
         body = gzip.compress(line, mtime=0)
         spots.extend(
