@@ -193,6 +193,19 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   base wheel unzipped to `.runs/base-site` with `PYTHONPATH` as the control:
   in MTG-486, 100 games took about 2 s per engine, with 625 self-exiles on base
   and 0 after the fix.
+- Damage-history SBAs (deathtouch records, CR 704.5h): drive a directed
+  game with `scenario_force_battlefield`/`scenario_force_card_in_hand` setup
+  and real casts. Fynn, the Fangbearer plus Bite Down into a Gray Ogre made
+  indestructible by The Walls of Ba Sing Se (the Walls lack it themselves
+  and die to a bite), then Disenchant the Walls (an artifact): the
+  Ogre must survive with 1 damage and die to a second Bite Down. A forced
+  target, payment or priority is skipped, so a cast can resolve straight into
+  `DeclareAttacker`; print the board there. For pairing, hash `toJSON()` and
+  separately `state_digest()`: in MTG-227, 1,000 deathtouch-versus-
+  indestructible games and 400 authored games played identically, while 79
+  digests differed; the three inspected began at an indestructible creature
+  holding damage. Both
+  wheels built in about 20 minutes at load 80; 1,000 games take about 40 s.
 - Intervening-if triggers that read their triggering object (`Except::Triggering`):
   force the trigger's source, the other permanents and Goblin Firebomb (flash
   artifact, `{7}, {T}, sacrifice: destroy target permanent`) onto the battlefield
