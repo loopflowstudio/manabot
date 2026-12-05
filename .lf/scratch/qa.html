@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-757 QA: every cost modification through one fold</title>
+<title>MTG-651 QA: library reveal and shuffle boundaries</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,262 +848,64 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-757 QA: every cost modification through one fold</h1>
+<h1>MTG-651 QA: library reveal and shuffle boundaries</h1>
 
-<p>The people this is for: anyone playing or training against cards that change costs — Thalia's tax, Ghalta's
-and Tolarian Terror's self-reductions, Training Grounds, Dwarven Mauler, Kíli's free first equip, Carth's loyalty
-adjustment and the rest. The promise is that none of them notice: same offers, same payments, same games. QA built
-release wheels of the branch and of its merge base (<code data-no-check>60c5947856</code>) and played the same
-seeded games on both through the installed Python engine (<code>managym.Env</code>), with both automatic and manual
-mana payment. One real regression turned up in manual payment and is fixed here.</p>
+<p>I ran the engine at HEAD through the public Python API, the way training, search and Academy use it: a release extension swapped into <code>managym/</code>, plus a debug wheel in <code>.runs/qa651/dbg-site</code> with <code>debug_assert!</code> live. Scripts are in <code>.runs/qa651/</code> (<code>sweep.py</code>, <code>melek2.py</code>, <code>tutors.py</code>, <code>text.py</code>).</p>
 
-<h2>1. Which cards to play</h2>
-<p>The wheel itself lists the cards: every entry of <code>managym.card_definitions_json()</code> whose JSON mentions
-<code>CostModification</code>, <code>cost_modifications</code> or <code>power_up</code>, plus the authoring-site names
-— 64 cards, all admitted to decks. Each game deals two decks of 5 of each basic plus 3 copies of 12 sampled cost
-cards; every fourth seed plays an authored setup (<code>elemental-world-v2</code>,
-<code>ur-lessons-vs-gw-allies</code>) instead. Even seeds pay mana manually, odd seeds automatically; actions are
-<code>random.Random(seed).randrange(env.action_count())</code>, and each decision's <code>obs.toJSON()</code> is
-hashed. A 300-game sample on the branch cast 60 of the 64 cards (the rest are three lands that are played, not cast,
-and Aang, whose cost the random decks rarely reach).</p>
+<h2>Still broken</h2>
+<p>Nothing I reached. I made no fixes.</p>
 
-<h2>2. First pass: 22 of 1,200 games diverged</h2>
-<pre>games 1200 identical 1178 differ 22
-(20022, 2, 519, 522, None, None)   seed, kind, base steps, branch steps, errors
-(20038, 2, 229, 230, None, None)
-(20080, 0, 255, 501, None, None) …</pre>
-<p>All 22 were manual-payment seeds with cost-card decks. Seed 20038 diverged at decision 38: the hero casts
-Dwarven Mauler (<code>{R}</code>) with Forest, Mountain and Voldaren Estate untapped.</p>
-<div class="lf-before-after">
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">Before</div>
-    <p>Base offers</p><pre>Activate Voldaren Estate
-Tap Mountain for {R}
-Pay cost</pre>
-  </div>
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">After</div>
-    <p>Branch offers</p><pre>Activate Voldaren Estate
-Tap Forest for {G}
-Tap Mountain for {R}
-Tap Voldaren Estate for {C}
-Pay cost</pre>
-  </div>
-</div>
+<h2>1. Seeded random play with every reveal and shuffle card</h2>
+<p>Both seats played the same deck: Cruel Tutor, Campus Guide, Loyal Tutor, Old Thrush, Melek, Spinner of Souls, Fact or Fiction, Part in Friendship, Curator of Destinies, Riddles in the Dark, Getaway Barrel, Delver, Loot, Consuming Aberration, Garruk's Horde and Extrapolate the Impossible, with five of each basic land. Every 7th decision, three copies had to reach the same <code>state_digest()</code> after taking the same offer: a cold <code>from_replay_json</code>, a <code>restore()</code> and a <code>clone_env()</code>.</p>
+<pre>
+release  seeds 0–599   600 games  73,612 decisions  10,265 replay checks  0 errors  35 s
+debug    seeds 0–199   200 games  27,783 decisions   3,891 replay checks  0 errors  6 min
+decisions sourced from: Fact or Fiction 4524 · Riddles 3972 · Curator 2681 · Campus Guide 2252
+  Old Thrush 1529 · Delver 1517 · Spinner of Souls 1193 · Loot 1030 · Cruel Tutor 1013
+</pre>
+<p>The debug run would have panicked if an instruction reveal had outlived its instruction into a priority window.</p>
 
-<p>The opponent controlled Kíli the Resourceful. A constructed board isolated it: with the opponent's Kíli the branch
-offered every land, and without Kíli it matched the base. A plain Gray Ogre showed the same split: the base
-auto-paid the forced three-land payment, while the branch asked for each tap.</p>
-<pre>               base                                          branch
-opp Kili       ['Activate Voldaren Estate', 'Tap Mountain…'] ['Activate…', 'Tap Forest…', 'Tap Mountain…', 'Tap Voldaren Estate…']
-Ogre opp Kili  ['Play Plains', 'Pass priority']               ['Tap Forest…', 'Tap Mountain…', 'Tap Voldaren Estate…', 'Pay cost']
-opp Mauler / opp Training Grounds / no opponent card: identical</pre>
+<h2>2. Melek + tutor: what each viewer sees</h2>
+<p><code>edit_game_state</code> put Melek, Izzet Paragon and three lands on seat 0's battlefield. Seat 0 then cast the tutor. I tried every <code>select_card</code> offer on a live clone and on a cold replay of the search position, and counted the <code>revealed</code> facts seen by the opponent (seat 1).</p>
+<pre>
+Cruel Tutor   Select Cruel Tutor  ×16 → [Cruel Tutor]   ×1 (already on top) → []
+              Select Forest ×4 → [Forest]   Island ×3 → [Island]   Swamp ×5 → [Swamp]
+Campus Guide  Select Swamp  ×4 → [Swamp] [Swamp]      ×1 (on top) → [Swamp]
+              Select Island ×4 → [Island] [Island]
+Old Thrush    Select Swamp  ×5 → [Swamp] [Swamp]      ×1 (on top) → [Swamp]
+              Select Island ×2 → [Island] [Island]
+Loyal Tutor   Select Vivien Reid ×3 → [Vivien Reid] [Vivien Reid]
+</pre>
+<p>Campus Guide, Old Thrush and Loyal Tutor say “reveal it”, which accounts for their first reveal. Melek adds a second reveal only when the found card moves to the top as a new object. The opponent never sees the random card beneath the placed card. For every choice, the live clone and the cold replay agreed on the digest and on the facts.</p>
 
-<h2>3. Cause and fix</h2>
-<p>Kíli's free first equip used to be its own static, which the payment profile marked only as
-<code>writes_non_pt</code>. On the branch it is a <code>CostModification</code> gated by
-<code>Condition::not(this_turn_at_least(You, EquipActivations, 1))</code>. The profile fed that condition into its
-read set. <code>TurnHistory</code> marks <code>reads.history</code>, and a life-paying mana ability (Voldaren Estate's
-Blood-for-mana ability) then counts as one that mutates what the board reads. Manual payment therefore switched to
-the coupled planner, which offers every source. An equip ability is never a mana ability, so nothing a mana payment
-does can change an equip modifier's price or gate. The profile now keeps <code>writes_non_pt</code> for equip
-modifiers, as on <code>main</code>, and reads conditions and amounts only for non-equip activation modifiers,
-which can price a mana ability's fee.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/mana/profile.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/mana/profile.rs</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -3,7 +3,11 @@</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3" data-line="3"><td class="lf-ln lf-ln-old">3</td><td class="lf-ln lf-ln-new">3</td><td class="lf-sign"> </td><td>use super::*;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="4" data-line="4"><td class="lf-ln lf-ln-old">4</td><td class="lf-ln lf-ln-new">4</td><td class="lf-sign"> </td><td>use crate::flow::layers::{mana_ability_reads, ReadSet, StateReads};</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5" data-line="5"><td class="lf-ln lf-ln-old">5</td><td class="lf-ln lf-ln-new">5</td><td class="lf-sign"> </td><td>use crate::state::card::{DamageTransform, Keyword, StaticAbility};</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="6"><td class="lf-ln lf-ln-old">6</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>use crate::state::{effect::Modification, predicate::CardPredicate};</td></tr>
-<tr class="lf-add lf-code-row" data-line="6"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">6</td><td class="lf-sign">+</td><td>use crate::state::{</td></tr>
-<tr class="lf-add lf-code-row" data-line="7"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">7</td><td class="lf-sign">+</td><td>    cost_modification::{CostChange, CostSubject},</td></tr>
-<tr class="lf-add lf-code-row" data-line="8"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">8</td><td class="lf-sign">+</td><td>    effect::Modification,</td></tr>
-<tr class="lf-add lf-code-row" data-line="9"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">9</td><td class="lf-sign">+</td><td>    predicate::CardPredicate,</td></tr>
-<tr class="lf-add lf-code-row" data-line="10"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">10</td><td class="lf-sign">+</td><td>};</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="7" data-line="11"><td class="lf-ln lf-ln-old">7</td><td class="lf-ln lf-ln-new">11</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="8" data-line="12"><td class="lf-ln lf-ln-old">8</td><td class="lf-ln lf-ln-new">12</td><td class="lf-sign"> </td><td>#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="9" data-line="13"><td class="lf-ln lf-ln-old">9</td><td class="lf-ln lf-ln-new">13</td><td class="lf-sign"> </td><td>pub(in crate::flow) struct BoardArithmeticProfile {</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -82,10 +86,25 @@ impl BoardArithmeticProfile {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="82" data-line="86"><td class="lf-ln lf-ln-old">82</td><td class="lf-ln lf-ln-new">86</td><td class="lf-sign"> </td><td>                reads.scope(scope, None);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="83" data-line="87"><td class="lf-ln lf-ln-old">83</td><td class="lf-ln lf-ln-new">87</td><td class="lf-sign"> </td><td>                profile.writes_non_pt = true;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="84" data-line="88"><td class="lf-ln lf-ln-old">84</td><td class="lf-ln lf-ln-new">88</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="85"><td class="lf-ln lf-ln-old">85</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            GrantsAnyColorManaAbility(predicate) | ActivatedAbilitiesCostLess { predicate, .. } =&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="89"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">89</td><td class="lf-sign">+</td><td>            GrantsAnyColorManaAbility(predicate) =&gt; {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="86" data-line="90"><td class="lf-ln lf-ln-old">86</td><td class="lf-ln lf-ln-new">90</td><td class="lf-sign"> </td><td>                reads.predicate(predicate);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="87" data-line="91"><td class="lf-ln lf-ln-old">87</td><td class="lf-ln lf-ln-new">91</td><td class="lf-sign"> </td><td>                profile.writes_non_pt = true;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="88" data-line="92"><td class="lf-ln lf-ln-old">88</td><td class="lf-ln lf-ln-new">92</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="93"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">93</td><td class="lf-sign">+</td><td>            CostModification(modifier) =&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="94"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">94</td><td class="lf-sign">+</td><td>                let CostSubject::Activated { source, equip } = &amp;modifier.subject else {</td></tr>
-<tr class="lf-add lf-code-row" data-line="95"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">95</td><td class="lf-sign">+</td><td>                    return None;</td></tr>
-<tr class="lf-add lf-code-row" data-line="96"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">96</td><td class="lf-sign">+</td><td>                };</td></tr>
-<tr class="lf-add lf-code-row" data-line="97"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">97</td><td class="lf-sign">+</td><td>                if matches!(modifier.change, CostChange::Loyalty(_)) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="98"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">98</td><td class="lf-sign">+</td><td>                    return None;</td></tr>
-<tr class="lf-add lf-code-row" data-line="99"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">99</td><td class="lf-sign">+</td><td>                }</td></tr>
-<tr class="lf-add lf-code-row" data-line="100"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">100</td><td class="lf-sign">+</td><td>                // An equip ability is never a mana ability, so no payment</td></tr>
-<tr class="lf-add lf-code-row" data-line="101"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">101</td><td class="lf-sign">+</td><td>                // step reads its price or the state that gates it.</td></tr>
-<tr class="lf-add lf-code-row" data-line="102"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">102</td><td class="lf-sign">+</td><td>                if !equip {</td></tr>
-<tr class="lf-add lf-code-row" data-line="103"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">103</td><td class="lf-sign">+</td><td>                    reads.predicate(source);</td></tr>
-<tr class="lf-add lf-code-row" data-line="104"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">104</td><td class="lf-sign">+</td><td>                    reads.cost_modification(modifier);</td></tr>
-<tr class="lf-add lf-code-row" data-line="105"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">105</td><td class="lf-sign">+</td><td>                }</td></tr>
-<tr class="lf-add lf-code-row" data-line="106"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">106</td><td class="lf-sign">+</td><td>                profile.writes_non_pt = true;</td></tr>
-<tr class="lf-add lf-code-row" data-line="107"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">107</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="89" data-line="108"><td class="lf-ln lf-ln-old">89</td><td class="lf-ln lf-ln-new">108</td><td class="lf-sign"> </td><td>            HasActivatedAbilitiesOf { predicate, .. } =&gt; {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="90" data-line="109"><td class="lf-ln lf-ln-old">90</td><td class="lf-ln lf-ln-new">109</td><td class="lf-sign"> </td><td>                reads.inherited_abilities(predicate);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="91" data-line="110"><td class="lf-ln lf-ln-old">91</td><td class="lf-ln lf-ln-new">110</td><td class="lf-sign"> </td><td>                profile.writes_non_pt = true;</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -95,11 +114,7 @@ impl BoardArithmeticProfile {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="95" data-line="114"><td class="lf-ln lf-ln-old">95</td><td class="lf-ln lf-ln-new">114</td><td class="lf-sign"> </td><td>                profile.writes_non_pt = true;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="96" data-line="115"><td class="lf-ln lf-ln-old">96</td><td class="lf-ln lf-ln-new">115</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="97" data-line="116"><td class="lf-ln lf-ln-old">97</td><td class="lf-ln lf-ln-new">116</td><td class="lf-sign"> </td><td>            PlayersCantGainLife =&gt; profile.life_replacements = true,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="98"><td class="lf-ln lf-ln-old">98</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            ReuseExhaustOnceEachTurn</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="99"><td class="lf-ln lf-ln-old">99</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            | EquipTargetingThisCostsLess(_)</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="100"><td class="lf-ln lf-ln-old">100</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            | FirstEquipZeroCost { .. }</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="101"><td class="lf-ln lf-ln-old">101</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            | HasChosenCreatureType</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="102"><td class="lf-ln lf-ln-old">102</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            | AttachedSetsCharacteristics(_) =&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="117"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">117</td><td class="lf-sign">+</td><td>            ReuseExhaustOnceEachTurn | HasChosenCreatureType | AttachedSetsCharacteristics(_) =&gt; {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="103" data-line="118"><td class="lf-ln lf-ln-old">103</td><td class="lf-ln lf-ln-new">118</td><td class="lf-sign"> </td><td>                profile.writes_non_pt = true;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="104" data-line="119"><td class="lf-ln lf-ln-old">104</td><td class="lf-ln lf-ln-new">119</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="105" data-line="120"><td class="lf-ln lf-ln-old">105</td><td class="lf-ln lf-ln-new">120</td><td class="lf-sign"> </td><td>            // Cast prices and permissions are settled before the first mana</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -114,11 +129,8 @@ impl BoardArithmeticProfile {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="114" data-line="129"><td class="lf-ln lf-ln-old">114</td><td class="lf-ln lf-ln-new">129</td><td class="lf-sign"> </td><td>            | CantBeBlockedIf(_)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="115" data-line="130"><td class="lf-ln lf-ln-old">115</td><td class="lf-ln lf-ln-new">130</td><td class="lf-sign"> </td><td>            | CantAttackOrBlockUnlessYouControlAnother(_)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="116" data-line="131"><td class="lf-ln lf-ln-old">116</td><td class="lf-ln lf-ln-new">131</td><td class="lf-sign"> </td><td>            | BlockRestriction(_)</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="117"><td class="lf-ln lf-ln-old">117</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            | SpellsCostLess(_)</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="118"><td class="lf-ln lf-ln-old">118</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            | SpellsCostMore { .. }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="119" data-line="132"><td class="lf-ln lf-ln-old">119</td><td class="lf-ln lf-ln-new">132</td><td class="lf-sign"> </td><td>            | Prohibit { .. }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="120" data-line="133"><td class="lf-ln lf-ln-old">120</td><td class="lf-ln lf-ln-new">133</td><td class="lf-sign"> </td><td>            | CantBeCountered</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="121"><td class="lf-ln lf-ln-old">121</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            | CostsLess { .. }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="122" data-line="134"><td class="lf-ln lf-ln-old">122</td><td class="lf-ln lf-ln-new">134</td><td class="lf-sign"> </td><td>            | FlashIf(_)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="123" data-line="135"><td class="lf-ln lf-ln-old">123</td><td class="lf-ln lf-ln-new">135</td><td class="lf-sign"> </td><td>            | Flashback { .. }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="124" data-line="136"><td class="lf-ln lf-ln-old">124</td><td class="lf-ln lf-ln-new">136</td><td class="lf-sign"> </td><td>            | Foretell(_)</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -132,9 +144,7 @@ impl BoardArithmeticProfile {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="132" data-line="144"><td class="lf-ln lf-ln-old">132</td><td class="lf-ln lf-ln-new">144</td><td class="lf-sign"> </td><td>            | RevealLibraryTop</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="133" data-line="145"><td class="lf-ln lf-ln-old">133</td><td class="lf-ln lf-ln-new">145</td><td class="lf-sign"> </td><td>            | OpponentsRevealHands</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="134" data-line="146"><td class="lf-ln lf-ln-old">134</td><td class="lf-ln lf-ln-new">146</td><td class="lf-sign"> </td><td>            | CantCast { .. }</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="135"><td class="lf-ln lf-ln-old">135</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            | LoyaltyAbilitiesCostAdditional(_)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="136" data-line="147"><td class="lf-ln lf-ln-old">136</td><td class="lf-ln lf-ln-new">147</td><td class="lf-sign"> </td><td>            | SpendAnyManaToCast(_)</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="137"><td class="lf-ln lf-ln-old">137</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            | CostsLessIfTargets(_)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="138" data-line="148"><td class="lf-ln lf-ln-old">138</td><td class="lf-ln lf-ln-new">148</td><td class="lf-sign"> </td><td>            | Restriction(_)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="139" data-line="149"><td class="lf-ln lf-ln-old">139</td><td class="lf-ln lf-ln-new">149</td><td class="lf-sign"> </td><td>            | CombatRule { .. }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="140" data-line="150"><td class="lf-ln lf-ln-old">140</td><td class="lf-ln lf-ln-new">150</td><td class="lf-sign"> </td><td>            | AttackTax { .. }</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -142,8 +152,6 @@ impl BoardArithmeticProfile {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="142" data-line="152"><td class="lf-ln lf-ln-old">142</td><td class="lf-ln lf-ln-new">152</td><td class="lf-sign"> </td><td>            | EntersTapped { .. }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="143" data-line="153"><td class="lf-ln lf-ln-old">143</td><td class="lf-ln lf-ln-new">153</td><td class="lf-sign"> </td><td>            | TriggersAdditionalTime(_)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="144" data-line="154"><td class="lf-ln lf-ln-old">144</td><td class="lf-ln lf-ln-new">154</td><td class="lf-sign"> </td><td>            | TriggeredGrant(_)</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="145"><td class="lf-ln lf-ln-old">145</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            | SpellsCostLessMana(_)</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="146"><td class="lf-ln lf-ln-old">146</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            | SpellsFromOutsideHandCostLess(_)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="147" data-line="155"><td class="lf-ln lf-ln-old">147</td><td class="lf-ln lf-ln-new">155</td><td class="lf-sign"> </td><td>            | UntapsDuringOtherUntapSteps</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="148" data-line="156"><td class="lf-ln lf-ln-old">148</td><td class="lf-ln lf-ln-new">156</td><td class="lf-sign"> </td><td>            | SpellsHave { .. }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="149" data-line="157"><td class="lf-ln lf-ln-old">149</td><td class="lf-ln lf-ln-new">157</td><td class="lf-sign"> </td><td>            | Disturb(_) =&gt; return None,</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -332,8 +340,7 @@ pub(super) fn ability_reads_board(ability: &amp;ActivatedAbilityDefinition) -&gt; bool</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="332" data-line="340"><td class="lf-ln lf-ln-old">332</td><td class="lf-ln lf-ln-new">340</td><td class="lf-sign"> </td><td>        || ability.restrictions.condition.is_some()</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="333" data-line="341"><td class="lf-ln lf-ln-old">333</td><td class="lf-ln lf-ln-new">341</td><td class="lf-sign"> </td><td>        || ability.tap_cost().is_some()</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="334" data-line="342"><td class="lf-ln lf-ln-old">334</td><td class="lf-ln lf-ln-new">342</td><td class="lf-sign"> </td><td>        || ability.sacrifice().is_some()</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="335"><td class="lf-ln lf-ln-old">335</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        || ability.cost_reduction_per.is_some()</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="336"><td class="lf-ln lf-ln-old">336</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        || ability.reduce_by_source_power</td></tr>
-<tr class="lf-add lf-code-row" data-line="343"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">343</td><td class="lf-sign">+</td><td>        || !ability.cost_modifications.is_empty()</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="337" data-line="344"><td class="lf-ln lf-ln-old">337</td><td class="lf-ln lf-ln-new">344</td><td class="lf-sign"> </td><td>}</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="338" data-line="345"><td class="lf-ln lf-ln-old">338</td><td class="lf-ln lf-ln-new">345</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="339" data-line="346"><td class="lf-ln lf-ln-old">339</td><td class="lf-ln lf-ln-new">346</td><td class="lf-sign"> </td><td>impl Game {</td></tr>
-</tbody></table></div></div>
-<p>The regression test builds that board in Rust and requires the Mountain to be the only tap offered. It fails
-without the fix (<code>left: [PermanentId(0), PermanentId(1), PermanentId(2)]</code>) and passes with it.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/mana/tests/manual_payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/mana/tests/manual_payment.rs</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1,6 +1,7 @@</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1" data-line="1"><td class="lf-ln lf-ln-old">1</td><td class="lf-ln lf-ln-new">1</td><td class="lf-sign"> </td><td>//! Constructed positions for manual mana activations, their callers and their costs.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2" data-line="2"><td class="lf-ln lf-ln-old">2</td><td class="lf-ln lf-ln-new">2</td><td class="lf-sign"> </td><td>mod coupled_boards;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3" data-line="3"><td class="lf-ln lf-ln-old">3</td><td class="lf-ln lf-ln-new">3</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="4"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4</td><td class="lf-sign">+</td><td>use crate::state::cost_modification::{CostModification, CostSubject};</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="4" data-line="5"><td class="lf-ln lf-ln-old">4</td><td class="lf-ln lf-ln-new">5</td><td class="lf-sign"> </td><td>use crate::state::{ability::PaymentCost, payment::How};</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5" data-line="6"><td class="lf-ln lf-ln-old">5</td><td class="lf-ln lf-ln-new">6</td><td class="lf-sign"> </td><td>use crate::{</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="6" data-line="7"><td class="lf-ln lf-ln-old">6</td><td class="lf-ln lf-ln-new">7</td><td class="lf-sign"> </td><td>    agent::action::{Action, AgentError},</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -459,7 +460,10 @@ fn mana_upfront_dynamic_output_reads_the_board_after_the_fee() {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="459" data-line="460"><td class="lf-ln lf-ln-old">459</td><td class="lf-ln lf-ln-new">460</td><td class="lf-sign"> </td><td>    };</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="460" data-line="461"><td class="lf-ln lf-ln-old">460</td><td class="lf-ln lf-ln-new">461</td><td class="lf-sign"> </td><td>    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="461" data-line="462"><td class="lf-ln lf-ln-old">461</td><td class="lf-ln lf-ln-new">462</td><td class="lf-sign"> </td><td>        mana_cost: ManaCost::parse(&quot;1G&quot;),</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="462"><td class="lf-ln lf-ln-old">462</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        cost_reduction_per: Some(powerful.clone()),</td></tr>
-<tr class="lf-add lf-code-row" data-line="463"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">463</td><td class="lf-sign">+</td><td>        cost_modifications: vec![CostModification::reduce(</td></tr>
-<tr class="lf-add lf-code-row" data-line="464"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">464</td><td class="lf-sign">+</td><td>            CostSubject::This,</td></tr>
-<tr class="lf-add lf-code-row" data-line="465"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">465</td><td class="lf-sign">+</td><td>            ObjectSelector::each_you_control(powerful.clone()).count(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="466"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">466</td><td class="lf-sign">+</td><td>        )],</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="463" data-line="467"><td class="lf-ln lf-ln-old">463</td><td class="lf-ln lf-ln-new">467</td><td class="lf-sign"> </td><td>        costs: vec![PaymentCost::source(How::Tapped)],</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="464" data-line="468"><td class="lf-ln lf-ln-old">464</td><td class="lf-ln lf-ln-new">468</td><td class="lf-sign"> </td><td>        effects: vec![Effect::If {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="465" data-line="469"><td class="lf-ln lf-ln-old">465</td><td class="lf-ln lf-ln-new">469</td><td class="lf-sign"> </td><td>            condition: Condition::at_least(ObjectSelector::each_you_control(powerful).count(), 1),</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -1605,3 +1609,51 @@ fn sacrificing_treasure_changes_battlefield_mana_conditions() {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1605" data-line="1609"><td class="lf-ln lf-ln-old">1605</td><td class="lf-ln lf-ln-new">1609</td><td class="lf-sign"> </td><td>    game.activate_mana_ability(player, treasure, 0).unwrap();</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1606" data-line="1610"><td class="lf-ln lf-ln-old">1606</td><td class="lf-ln lf-ln-new">1610</td><td class="lf-sign"> </td><td>    assert!(!offers_mana(&amp;game));</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1607" data-line="1611"><td class="lf-ln lf-ln-old">1607</td><td class="lf-ln lf-ln-new">1611</td><td class="lf-sign"> </td><td>}</td></tr>
-<tr class="lf-add lf-code-row" data-line="1612"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1612</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="1613"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1613</td><td class="lf-sign">+</td><td>#[test]</td></tr>
-<tr class="lf-add lf-code-row" data-line="1614"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1614</td><td class="lf-sign">+</td><td>fn opposing_equip_alternative_leaves_life_paying_sources_on_the_pure_solver() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1615"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1615</td><td class="lf-sign">+</td><td>    let (payer, kili_owner) = (PlayerId(0), PlayerId(1));</td></tr>
-<tr class="lf-add lf-code-row" data-line="1616"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1616</td><td class="lf-sign">+</td><td>    let mut game = Game::new(</td></tr>
-<tr class="lf-add lf-code-row" data-line="1617"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1617</td><td class="lf-sign">+</td><td>        vec![</td></tr>
-<tr class="lf-add lf-code-row" data-line="1618"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1618</td><td class="lf-sign">+</td><td>            PlayerConfig::new(</td></tr>
-<tr class="lf-add lf-code-row" data-line="1619"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1619</td><td class="lf-sign">+</td><td>                &quot;payer&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1620"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1620</td><td class="lf-sign">+</td><td>                [</td></tr>
-<tr class="lf-add lf-code-row" data-line="1621"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1621</td><td class="lf-sign">+</td><td>                    (&quot;Plains&quot;.into(), 36),</td></tr>
-<tr class="lf-add lf-code-row" data-line="1622"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1622</td><td class="lf-sign">+</td><td>                    (&quot;Forest&quot;.into(), 1),</td></tr>
-<tr class="lf-add lf-code-row" data-line="1623"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1623</td><td class="lf-sign">+</td><td>                    (&quot;Mountain&quot;.into(), 1),</td></tr>
-<tr class="lf-add lf-code-row" data-line="1624"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1624</td><td class="lf-sign">+</td><td>                    (&quot;Voldaren Estate&quot;.into(), 1),</td></tr>
-<tr class="lf-add lf-code-row" data-line="1625"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1625</td><td class="lf-sign">+</td><td>                    (&quot;Dwarven Mauler&quot;.into(), 1),</td></tr>
-<tr class="lf-add lf-code-row" data-line="1626"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1626</td><td class="lf-sign">+</td><td>                ]</td></tr>
-<tr class="lf-add lf-code-row" data-line="1627"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1627</td><td class="lf-sign">+</td><td>                .into(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="1628"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1628</td><td class="lf-sign">+</td><td>            ),</td></tr>
-<tr class="lf-add lf-code-row" data-line="1629"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1629</td><td class="lf-sign">+</td><td>            PlayerConfig::new(</td></tr>
-<tr class="lf-add lf-code-row" data-line="1630"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1630</td><td class="lf-sign">+</td><td>                &quot;opponent&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1631"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1631</td><td class="lf-sign">+</td><td>                [(&quot;Plains&quot;.into(), 39), (&quot;Kíli the Resourceful&quot;.into(), 1)].into(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="1632"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1632</td><td class="lf-sign">+</td><td>            ),</td></tr>
-<tr class="lf-add lf-code-row" data-line="1633"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1633</td><td class="lf-sign">+</td><td>        ],</td></tr>
-<tr class="lf-add lf-code-row" data-line="1634"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1634</td><td class="lf-sign">+</td><td>        352,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1635"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1635</td><td class="lf-sign">+</td><td>        false,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1636"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1636</td><td class="lf-sign">+</td><td>    );</td></tr>
-<tr class="lf-add lf-code-row" data-line="1637"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1637</td><td class="lf-sign">+</td><td>    game.keep_opening_hands();</td></tr>
-<tr class="lf-add lf-code-row" data-line="1638"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1638</td><td class="lf-sign">+</td><td>    let mut lands = Vec::new();</td></tr>
-<tr class="lf-add lf-code-row" data-line="1639"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1639</td><td class="lf-sign">+</td><td>    for name in [&quot;Forest&quot;, &quot;Mountain&quot;, &quot;Voldaren Estate&quot;] {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1640"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1640</td><td class="lf-sign">+</td><td>        lands.push(game.scenario_force_battlefield(payer, name, true).unwrap());</td></tr>
-<tr class="lf-add lf-code-row" data-line="1641"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1641</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="1642"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1642</td><td class="lf-sign">+</td><td>    game.scenario_force_battlefield(kili_owner, &quot;Kíli the Resourceful&quot;, true)</td></tr>
-<tr class="lf-add lf-code-row" data-line="1643"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1643</td><td class="lf-sign">+</td><td>        .unwrap();</td></tr>
-<tr class="lf-add lf-code-row" data-line="1644"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1644</td><td class="lf-sign">+</td><td>    cast_only_card(&amp;mut game, payer, &quot;Dwarven Mauler&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="1645"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1645</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="1646"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1646</td><td class="lf-sign">+</td><td>    // Kíli prices only equip abilities, which no mana payment activates, so</td></tr>
-<tr class="lf-add lf-code-row" data-line="1647"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1647</td><td class="lf-sign">+</td><td>    // Voldaren Estate&#39;s life payment cannot change it; only the Mountain pays {R}.</td></tr>
-<tr class="lf-add lf-code-row" data-line="1648"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1648</td><td class="lf-sign">+</td><td>    let taps: Vec&lt;_&gt; = game</td></tr>
-<tr class="lf-add lf-code-row" data-line="1649"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1649</td><td class="lf-sign">+</td><td>        .action_space()</td></tr>
-<tr class="lf-add lf-code-row" data-line="1650"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1650</td><td class="lf-sign">+</td><td>        .unwrap()</td></tr>
-<tr class="lf-add lf-code-row" data-line="1651"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1651</td><td class="lf-sign">+</td><td>        .actions</td></tr>
-<tr class="lf-add lf-code-row" data-line="1652"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1652</td><td class="lf-sign">+</td><td>        .iter()</td></tr>
-<tr class="lf-add lf-code-row" data-line="1653"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1653</td><td class="lf-sign">+</td><td>        .filter_map(|action| match action {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1654"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1654</td><td class="lf-sign">+</td><td>            Action::TapForMana { permanent, .. } =&gt; Some(*permanent),</td></tr>
-<tr class="lf-add lf-code-row" data-line="1655"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1655</td><td class="lf-sign">+</td><td>            _ =&gt; None,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1656"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1656</td><td class="lf-sign">+</td><td>        })</td></tr>
-<tr class="lf-add lf-code-row" data-line="1657"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1657</td><td class="lf-sign">+</td><td>        .collect();</td></tr>
-<tr class="lf-add lf-code-row" data-line="1658"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1658</td><td class="lf-sign">+</td><td>    assert_eq!(taps, vec![lands[1]]);</td></tr>
-<tr class="lf-add lf-code-row" data-line="1659"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1659</td><td class="lf-sign">+</td><td>}</td></tr>
-</tbody></table></div></div>
+<h2>3. Ability text</h2>
+<pre>
+Campus Guide — When this enters the battlefield: Choose one — Choose 0–1 basic land cards from your library:
+  Reveal the selected cards. Shuffle your library except the selected cards, then put the selected cards
+  on top of its owner's library. If none chosen: Shuffle your library; or Do nothing
+</pre>
+<p>This text reads correctly in the decision context and the opponent's observation. The phrase “selected cards … its owner's library” comes from the shared <code>library_placement</code> wording that already existed before this change.</p>
 
-<h2>4. After the fix</h2>
-<pre>seeds 20000–21199   games 1200 identical 1200 differ 0   (226,065 steps, no errors on either engine)
-seeds 30000–31199   games 1200 identical 1200 differ 0   (221,582 steps, no errors)
-bench_steps (release): {"games":512,"steps":115897,"digest":3012881727928954212}   = perf/baseline.json</pre>
-<p>The engine's <code>flow::mana</code> tests, <code>rules_tests cr_601_2f</code> and <code>cr_602</code>, and the
-<code>hob</code> and <code>vow</code> card roots pass in debug with the fix.</p>
+<h2>4. Checks re-run after the compress commit</h2>
+<p>The conformance receipts were recorded before <code>f985bc82cc</code> changed Rust, so I re-ran them at HEAD:</p>
+<pre>
+semantic_conformance_tests                       20 passed
+generate_authored_match_receipt.py --check       exit 0
+tests/academy (rebuilt cp313 extension)          551 passed, 3 skipped
+managym-engine --lib                             755 passed
+plan's directed card tests (fdn n_r s_z fra hob d_g observability)   all pass
+</pre>
 
-<h2>What works, what wasn't reached, what's still wrong</h2>
+<h2>Not reached</h2>
 <ul>
-<li><b>Works:</b> 2,400 paired games over 64 cost-modifying cards and two authored setups give identical offers,
-payments and outcomes under both payment modes. The curated bench digest is unchanged.</li>
-<li><b>Not reached:</b> the TLA pool corpus (<code>experiments/data/mtg282/pools-v2/corpus.json</code>) is not on
-this machine, and fetching it was not attempted. The sweep reaches TLA's cost cards (Aang, Gran-Gran, Momo, Uncle
-Iroh, Waterbending Scroll) through the sampled decks instead. Academy's browser table was not driven: it reads the
-same native offers that the paired games compare.</li>
-<li><b>Still wrong:</b> nothing found after the fix. <code>reads.history</code> is coarse: any
-<code>TurnHistory</code> read couples a life-paying mana source to it. That is conservative, and only reached
-equip modifiers here, which the fix exempts. A future non-equip activation modifier gated on turn history would
-again prefer the coupled planner. That would also hold on <code>main</code>, and the offers stay legal.</li>
+<li>In random play, Loyal Tutor, Part in Friendship, Getaway Barrel, Garruk's Horde, Extrapolate the Impossible and Consuming Aberration never produced a decision tagged with their source. Section 2 covers Loyal Tutor, and the directed card tests cover the rest.</li>
+<li>I did not open the Academy table in a browser. The change adds no UI, and the Academy fixtures and their 551 tests pass on the rebuilt extension.</li>
+<li>Private search offers list every card separately: 17 “Select Cruel Tutor” offers, and also 5 for Swamp and 4 for Forest, none of which were revealed. So the search offers are not folded at all, and this change's reveal marking doesn't cause it. I didn't compare it against <code>main</code>.</li>
 </ul>
+
+<p>I added a reusable recipe to <code>.lf/qa/engine.md</code> under “Library reveals, reorders and shuffles”.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-757"},"directory":"/Users/jack/src/manabot.310302-describe-every-cost","base":"60c5947856605a3bf5e788d9d9d5669ab3e310f0","head":"0c7ceb7cbb","path":".lf/scratch/qa.html","build_id":"4717f37a4c73c558","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-651"},"directory":"/Users/jack/src/manabot.mtg-651-preserve-reveal-and","base":"91fa97c740b80a07bb9b66dbc68c1cf5bd2b98ed","head":"f985bc82cc","path":".lf/scratch/qa.html","build_id":"534e99b6ebabeb8f","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
