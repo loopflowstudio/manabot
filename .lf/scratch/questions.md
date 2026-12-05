@@ -1675,3 +1675,11 @@ decision notes.
 
 - Advance. Moved the CR 205.3 doc comment back onto `every_authored_subtype_has_a_category` in `definitions.rs` (the guard had been inserted between them); comment-only, not rebuilt.
 - Deferred to ship-review: tie the guard's `scanned` floor to the JSON walk.
+
+## MTG-649 ship-review (headless)
+
+- Built `.lf/scratch/ship-review.page.html` / `.lf/scratch/ship-review.html` and updated `.lf/scratch/tour.yaml` at `76ca1be44a01d231ecd84318ea06cb81eada0ffe`.
+- No code fixes or backlog Tasks needed: concept review 2's only deferred item (tying the catalog guard's `scanned >= 3` floor to JSON-visited keys) already landed in `76d827a8af`, and all five remaining outside items (non-`CantBlock` `unless: None` literals, syntactic guard scope, unread static `Modification::CantBlock`, minor QA notes, and unrelated CI flake) drop cleanly.
+- Verified paired `Engine Budget` CI (`run 47505969428`, job `145630271744`, candidate `76ca1be44a` vs reference `142f2748d`): PASS, all 4 digests identical, `-2.32%` steps (`30,156.6` -> `29,458.3/s`), `+3.25%` search total (`71.867` -> `74.204 s`), `+2.56%` worst reply (`1.707` -> `1.750 s`). Matches cumulative `main` drift already present at base `0f43790005`; zero hot-path or allocation changes in this diff.
+- Noted unrelated `Academy UI` CI failure (`e2e/search.spec.ts` dark-mode Watch `card-policy` timeout; light mode passed, zero `academy/ui/` or search files changed) for delivery CI re-run.
+- Kept headless defaults (`1a` catalog-only guard, `2a` leave non-`CantBlock` `unless: None` literals untouched) and left questions 1–2 open for Jack Heart on `.lf/scratch/ship-review.page.html`; advancing to delivery.
