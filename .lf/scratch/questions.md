@@ -5,8 +5,11 @@ headless"): two counts (`stacked`, `resolved`) plus `applied` for
 replacements; grants count against the grantor; one reshaped `FailureReceipt`
 with `Start { decks, edits }`; no minimizer; subcommand `coverage`; watchdog
 ends the run on a hang, no `Game::tick()` cap; CI gates on failures only.
-Open for ship-review: the `coverage` name (hard to change once CI cites it)
-and older receipt files becoming unreadable.
+Open for ship-review: the `coverage` name (hard to change once CI cites it),
+older receipt files becoming unreadable, and whether card selection should use
+`--cards <csv>` with catalog keys (`tla.water_tribe_rallier,lea.lightning_bolt`,
+currently documented because printed card names contain commas) or repeatable
+`--card <name>` with printed names.
 
 ---
 

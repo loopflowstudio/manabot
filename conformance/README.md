@@ -6,10 +6,12 @@ Current-world (w17) corpora with executable consumers:
   traces must match the per-case `trace_sha256` in
   `evidence-hob-2-play-permissions-ability-resolution.json`.
   Property and Phase-matrix checks run alongside them
-  (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
+  (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing and
+  [ability coverage fuzzing](../managym/README.md#ability-coverage-fuzzing)).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
-  inspect it with `cargo run --manifest-path managym/Cargo.toml --bin
-  semantic_conformance -- replay <file>`, and re-record an accepted change with
+  inspect a drifted case or any `fuzz`/`coverage` `FailureReceipt` with
+  `cargo run --manifest-path managym/Cargo.toml --bin semantic_conformance -- replay <file>`,
+  and re-record an accepted change with
   `... -- record --root <staged-corpus>` using a copy of the manifest and Phase matrix.
 - `authored-match-w17-v2/` — the authored-match authority receipt
   (`conformance.authored_match_receipt`, `scripts/generate_authored_match_receipt.py`).

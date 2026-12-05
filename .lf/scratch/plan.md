@@ -154,6 +154,21 @@ Each takes the concept review's recommendation; alternative in brackets.
    leaving a core spinning on a shared machine].
 8. CI gate on failures only, no 75% floor or timing budgets set before
    measuring.
+9. `--cards <csv>` takes comma-separated catalog keys (`<set>.<slug>`, e.g.
+   `tla.water_tribe_rallier,lea.lightning_bolt`) [repeatable `--card <name>`
+   accepting printed card names — needed if printed names are wanted because
+   many card names contain commas, e.g. `Minsc, Beloved Ranger`].
+
+## Docs drafted (pre-implementation)
+
+- `managym/README.md` (`### Ability coverage fuzzing`)
+- `conformance/README.md`
+- `docs/development.md` (CI table and conformance paragraph)
+
+Open question from drafting docs: should single-card selection stay
+`--cards <csv>` with catalog keys (`tla.water_tribe_rallier,lea.lightning_bolt`),
+or switch to a repeatable `--card <name>` flag so callers can pass printed card
+names that contain commas (e.g. `Minsc, Beloved Ranger`)?
 
 ## Exclusions
 
