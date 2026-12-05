@@ -127,7 +127,7 @@ def closed_cohort() -> ExperimentState:
                     "training_seconds": update * (2 if control else 1),
                 },
                 artifact=ArtifactRef(
-                    uri=f"r2://manabot/jobs/{study.STUDY}/{name}/{update}.safetensors",
+                    uri=f"r2://manabot/jobs/{study.STUDY}/{name}/{update}-raw.safetensors",
                     sha256=sha256(f"{name}/{update}".encode()).hexdigest(),
                     size_bytes=1,
                 ),
@@ -149,14 +149,33 @@ def test_scoring_keeps_capped_milestones_and_pins_fdn_separately(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     state = closed_cohort()
-    path = tmp_path / "fdn.json"
-    monkeypatch.setattr(study, "FDN_SELECTION", path)
+    path = tmp_path / "scoring.json"
+    monkeypatch.setattr(study, "SCORING_SELECTION", path)
     running = replace(
         state, runs=(*state.runs[:-1], replace(state.runs[-1], state="running"))
     )
     assert not study.eval_jobs(running)
+    control = state.runs[-1]
+    last = control.checkpoints[-1]
+    ema = last.model_copy(
+        update={
+            "ordinal": last.ordinal + 1,
+            "at": {"updates": 800, "training_seconds": 1600},
+            "artifact": last.artifact.model_copy(
+                update={"uri": last.artifact.uri.replace("-raw", "-ema")}
+            ),
+        }
+    )
+    state = replace(
+        state,
+        runs=(
+            *state.runs[:-1],
+            replace(control, checkpoints=Checkpoints((*control.checkpoints, ema))),
+        ),
+    )
     lines = study.trained_checkpoints(state)
     assert all(0 not in line for line in lines.values())
+    assert 800 not in lines[study.CONTROL]
     timed = study.equal_time(lines)
     assert timed[study.CONTROL].at["updates"] == 400
     assert {record.at["updates"] for record in study.equal_update(lines).values()} == {
@@ -165,20 +184,21 @@ def test_scoring_keeps_capped_milestones_and_pins_fdn_separately(
     empty = {**lines, study.CONTROL: {}}
     assert study.CONTROL not in study.equal_time(empty)
     assert not study.equal_update(empty)
-    tla_jobs = study.eval_jobs(state)
-    assert [job.name.removeprefix(study.TLA_ARENA + "-") for job in tla_jobs] == [
-        "equal-time",
-        "equal-update",
-        "trajectory-native",
-    ]
-    assert [len(job.tournament.seatings) for job in tla_jobs] == [
-        28 * 64,
-        28 * 64,
-        27 * 32,
-    ]
+    (primary,) = study.eval_jobs(state)
+    assert primary.name.endswith("-equal-time")
+    assert len(primary.tournament.seatings) == 28 * 64
+    assert primary.max_usd == Decimal("4.00") and primary.max_hours == 3.5
+    for stage, count in (("equal-update", 28 * 64), ("trajectory-native", 27 * 32)):
+        path.write_text(json.dumps({"stage": stage, "max_hours": 1, "max_usd": "0.75"}))
+        (job,) = study.eval_jobs(state)
+        assert job.name.endswith("-" + stage)
+        assert job.max_usd == Decimal("0.75") and job.max_hours == 1
+        assert job.tournament.environment == primary.tournament.environment
+        assert len(job.tournament.seatings) == count
     path.write_text(
         json.dumps(
             {
+                "stage": "fdn-top",
                 "rationale": "Pin the two Scene finalists and the standing control",
                 "checkpoints": {
                     arm: timed[arm].artifact.sha256
@@ -187,14 +207,13 @@ def test_scoring_keeps_capped_milestones_and_pins_fdn_separately(
             }
         )
     )
-    updated = study.eval_jobs(state)
-    assert [job.tournament for job in updated[:3]] == [
-        job.tournament for job in tla_jobs
-    ]
-    fdn = updated[-1]
+    (fdn,) = study.eval_jobs(state)
     assert fdn.name.endswith("-fdn-top")
     assert len(fdn.tournament.seatings) == 6 * 64
-    assert fdn.tournament.environment != updated[0].tournament.environment
+    assert fdn.tournament.environment != primary.tournament.environment
+    path.write_text('{"stage":"equal-time"}')
+    (reopened,) = study.eval_jobs(state)
+    assert reopened.tournament == primary.tournament
 
     def inspect_pairing(
         matches: Sequence[Match[study.Deal]],
@@ -216,7 +235,7 @@ def test_scoring_keeps_capped_milestones_and_pins_fdn_separately(
         )
 
     monkeypatch.setattr(study, "play_deals", inspect_pairing)
-    for job, expected_arena in ((updated[0], study.TLA_ARENA), (fdn, study.FDN_ARENA)):
+    for job, expected_arena in ((primary, study.TLA_ARENA), (fdn, study.FDN_ARENA)):
         assert job.play_batch is not None and not job.environment
         expected_source = job.inputs[0].sha256
         job.play_batch(tuple(job.tournament.seatings[0].matches()), lambda _: None)

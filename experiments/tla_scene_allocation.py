@@ -6,7 +6,6 @@ from dataclasses import replace
 from decimal import Decimal
 from functools import cache
 from itertools import combinations
-import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -18,7 +17,7 @@ from etude.eval.result import Emit
 from etude.jobs import EvalJob, ExperimentState, TrainingJob
 from etude.report import Report, Series
 from etude.spec import Variable
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from experiments import tla_scene_encoder_2x2, tla_scene_object_stats
 from experiments.tla_scene_encoder_2x2 import fdn_input
@@ -67,7 +66,7 @@ FDN_DEALS = tuple(
     deal.model_copy(update={"precision": "bf16"})
     for deal in tla_scene_object_stats.FDN_DEALS
 )
-FDN_SELECTION = Path(__file__).with_name("tla_scene_allocation_fdn.json")
+SCORING_SELECTION = Path(__file__).with_name("tla_scene_allocation_scoring.json")
 GAME_SECONDS = 300
 TRAINING_SLOT_USD = Decimal("2.28")
 SCORING_USD = Decimal("4.00")
@@ -183,8 +182,8 @@ def verify_cuda_parity(arm: str, *, device: Literal["cpu", "cuda"] = "cuda") -> 
     from manabot.policy.spans import ObservationSelection
     from manabot.scene.rows import SceneSpace
     from manabot.training.learning import Precision
+    from manabot.training.scene_collection_check import assert_scene_parity
     from manabot.verify.choice_inputs import encode
-    from manabot.verify.scene_collection import assert_scene_parity
     from manabot.verify.text_observation import priority_root
 
     precision: Precision = "bf16" if device == "cuda" else "float32"
@@ -349,6 +348,7 @@ def trained_checkpoints(
             int(record.at["updates"]): record
             for record in runs[arm].checkpoints
             if record.role == "policy"
+            and record.name.endswith("-raw.safetensors")
             and record.artifact.sha256
             and record.at.get("updates", 0) > 0
             and record.at.get("training_seconds", 0) > 0
@@ -422,15 +422,25 @@ def endpoint_seatings(
     ]
 
 
+class ScoringSelection(BaseModel):
+    """Choose one stage per quote without changing scored match identities."""
+
+    stage: Literal["equal-time", "equal-update", "trajectory-native", "fdn-top"] = (
+        "equal-time"
+    )
+    checkpoints: dict[str, str] = Field(default_factory=dict)
+    rationale: str = ""
+    max_hours: float = Field(default=3.5, gt=0)
+    max_usd: Decimal = Field(default=SCORING_USD, gt=0)
+
+
 def fdn_finalists(
+    selection: ScoringSelection,
     equal_time_records: dict[str, CheckpointRecord],
 ) -> dict[str, CheckpointRecord]:
-    if not FDN_SELECTION.exists():
-        return {}
-    selection = json.loads(FDN_SELECTION.read_text())
-    hashes = selection["checkpoints"]
+    hashes = selection.checkpoints
     if (
-        not selection["rationale"].strip()
+        not selection.rationale.strip()
         or CONTROL not in hashes
         or len(hashes) not in (3, 4)
         or any(
@@ -452,73 +462,77 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     if not any(lines.values()):
         return []
     certify_tla_panel()
-    timed = equal_time(lines)
-    schedules = {
-        "equal-time": endpoint_seatings("equal-time", timed, TLA_DEALS),
-        "equal-update": endpoint_seatings(
-            "equal-update", equal_update(lines), TLA_DEALS
-        ),
-        "trajectory-native": [
-            seat
-            for arm, line in lines.items()
-            for update in (200, 400, 600, 800)
-            if update in line
-            for seat in deal_seatings(
-                f"trajectory-{arm}-u{update}-vs-{NATIVE}",
-                checkpoint_player(line[update].ref),
-                trophy_heuristic(NATIVE),
-                TLA_DEALS[:32],
+    selection = (
+        ScoringSelection.model_validate_json(SCORING_SELECTION.read_bytes())
+        if SCORING_SELECTION.exists()
+        else ScoringSelection()
+    )
+    stage = selection.stage
+    fdn = stage == "fdn-top"
+    match stage:
+        case "equal-time":
+            seats = endpoint_seatings(stage, equal_time(lines), TLA_DEALS)
+        case "equal-update":
+            seats = endpoint_seatings(stage, equal_update(lines), TLA_DEALS)
+        case "trajectory-native":
+            native = trophy_heuristic(NATIVE)
+            seats = [
+                seat
+                for arm, line in lines.items()
+                for update in (200, 400, 600, 800)
+                if update in line
+                for seat in deal_seatings(
+                    f"trajectory-{arm}-u{update}-vs-{NATIVE}",
+                    checkpoint_player(line[update].ref),
+                    native,
+                    TLA_DEALS[:32],
+                )
+            ]
+        case "fdn-top":
+            seats = endpoint_seatings(
+                stage, fdn_finalists(selection, equal_time(lines)), FDN_DEALS
             )
-        ],
-        "fdn-top": endpoint_seatings("fdn-top", fdn_finalists(timed), FDN_DEALS),
-    }
-    source_paths = [
+    if not seats:
+        return []
+    source = fdn_input() if fdn else tla_trophy.corpus_input()
+    sources = [
         *scoring_sources(),
         Path(__file__).resolve(),
         Path(tla_scene_object_stats.__file__).resolve(),
     ]
-    jobs = []
-    for stage, seats in schedules.items():
-        if not seats:
-            continue
-        fdn = stage == "fdn-top"
-        source = fdn_input() if fdn else tla_trophy.corpus_input()
-        environment = Environment(
-            name=FDN_ARENA if fdn else TLA_ARENA,
-            files=source_bundle_sha256(
-                [*source_paths, Path(tla_scene_encoder_2x2.__file__).resolve()]
-                if fdn
-                else source_paths
+    if fdn:
+        sources.append(Path(tla_scene_encoder_2x2.__file__).resolve())
+    environment = Environment(
+        name=FDN_ARENA if fdn else TLA_ARENA,
+        files=source_bundle_sha256(sources),
+        config={
+            "pools": source.sha256,
+            "deals": [deal.seed for deal in (FDN_DEALS if fdn else TLA_DEALS)],
+            "heuristic_version": NATIVE,
+            "card_digest": managym.world_identity()["card_digest"],
+            "game_seconds": GAME_SECONDS,
+            "precision": "bf16",
+            "device": "cuda",
+            "replay_workers": 2,
+        },
+    )
+    return [
+        EvalJob(
+            play_batch=play_fdn if fdn else play_tla,
+            workers=1,
+            tournament=Benchmark(
+                name=f"{TLA_ARENA}-{stage}",
+                environment=environment,
+                seatings=tuple(seats),
             ),
-            config={
-                "pools": source.sha256,
-                "deals": [deal.seed for deal in (FDN_DEALS if fdn else TLA_DEALS)],
-                "heuristic_version": NATIVE,
-                "card_digest": managym.world_identity()["card_digest"],
-                "game_seconds": GAME_SECONDS,
-                "precision": "bf16",
-                "device": "cuda",
-                "replay_workers": 2,
-            },
+            inputs=(source,),
+            setup=machine_setup(" --extra artifacts --extra evaluation"),
+            extras=("artifacts", "evaluation"),
+            max_hours=selection.max_hours,
+            max_usd=selection.max_usd,
+            max_attempts=1,
         )
-        jobs.append(
-            EvalJob(
-                play_batch=play_fdn if fdn else play_tla,
-                workers=1,
-                tournament=Benchmark(
-                    name=f"{TLA_ARENA}-{stage}",
-                    environment=environment,
-                    seatings=tuple(seats),
-                ),
-                inputs=(source,),
-                setup=machine_setup(" --extra artifacts --extra evaluation"),
-                extras=("artifacts", "evaluation"),
-                max_hours=3.5,
-                max_usd=SCORING_USD,
-                max_attempts=1,
-            )
-        )
-    return jobs
+    ]
 
 
 def report() -> Report:

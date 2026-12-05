@@ -45,6 +45,7 @@ from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.training.learning import DampedPolicyLearning, Precision
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, root_match, self_play
 from manabot.training.rollout.collection import close_collector, collect, open_collector
+from manabot.training.scene_collection_check import assert_scene_parity, parity_rows
 from manabot.training.state import game_errors, training_setup
 from manabot.training.state.game_errors import (
     GameAttempt,
@@ -55,7 +56,6 @@ from manabot.training.state.game_errors import (
 )
 from manabot.training.updates.damped_policy import update_damped_iteration
 from manabot.training.updates.targets import compute_batch_targets
-from manabot.verify.scene_collection import assert_scene_parity, parity_rows
 import managym
 from managym._managym import _Scene, _scene
 from managym.recording import GameRecord
