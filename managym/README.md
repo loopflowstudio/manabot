@@ -685,12 +685,14 @@ for a keyless meld result in the full sweep. Each ability has a status:
 - **`applied` / `never_applied`** — replacement and prevention effects, which
   never use the stack.
 
-Keywords and ordinary statics are listed. A static replacement can be
+Keywords and ordinary statics are listed. Ward and vanishing's generated
+triggers count toward their printed keyword static slot. A static replacement can be
 `applied` or `never_applied`. A static that grants a tracked ability receives
 that ability's counts. Unused grants read `never_reached` for resolution or
 `never_applied` for prevention and replacement. The report includes `totals`
 by kind and status and ranks `never_reached` and `stacked_never_resolved` with
 sample cards. The CLI prints `resolved N/M rated` for the resolution-rated rows.
+An in-scope count without a rated printed row fails the run and names the key.
 
 Every distinct failure writes one `FailureReceipt` JSON under `--failure-dir`
 (deduplicated by error string, keeping the shortest action tape). Coverage
@@ -699,12 +701,15 @@ receipt filenames include the card key. Each receipt records the decks and
 step, last checkpoint and error string. An empty `start.edits` identifies an
 ordinary turn-one start.
 
-If a step exceeds `--case-timeout-ms` (default `30000`), the watchdog writes a
-timeout receipt with the pending action on the tape. Coverage also writes a
-partial report for the cases that returned, with `stopped_at` naming the card
-whose case timed out. It then exits non-zero. A completed sweep also exits
-non-zero if any failure was recorded. The `fuzz` watchdog uses the same
-30-second default.
+The watchdog bounds each step and the initial setup by `--case-timeout-ms`
+(default `30000`). On Unix it measures process CPU time. Other platforms use
+wall time. A timed-out step writes a receipt with the pending action on the
+tape and exits non-zero. Coverage also writes a partial report for the
+completed cases. Its `stopped_at` names the card that timed out, and `not_run`
+lists the remaining front-face keys. Pass those keys back as
+`--cards "$(jq -r '.not_run | join(",")' report.json)"` when the list is nonempty.
+A completed sweep also exits non-zero if any failure was recorded. The
+`fuzz` watchdog uses the same 30-second default.
 
 Replay any failure receipt from `coverage` or `fuzz` with:
 
@@ -712,6 +717,11 @@ Replay any failure receipt from `coverage` or `fuzz` with:
 cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
   replay target/semantic-conformance/coverage-failures/<receipt>.json
 ```
+
+Timeout replay follows the recorded actions up to the end of the tape.
+It reports `reproduced` with the timed-out step and its measured time, or
+`no longer times out` with the slowest recorded step. Other failure receipts
+compare the original step, action tape, last matching checkpoint and error.
 
 ### Native allocator
 

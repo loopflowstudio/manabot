@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{Condvar, Mutex},
     thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use rand::{Rng, SeedableRng};
@@ -13,7 +13,8 @@ use serde_json::Value;
 
 use super::{
     atomic_write_json, checkpoint, invariants, panic_message, player_configs, selected_action,
-    Checkpoint, ConformancePair, FuzzSummary, Orientation, CONTRACT_ID, OPTIMIZED_ID, REFERENCE_ID,
+    semantic_action_index, Checkpoint, ConformancePair, FuzzSummary, Orientation, CONTRACT_ID,
+    OPTIMIZED_ID, REFERENCE_ID,
 };
 use crate::{
     agent::action::Action,
@@ -154,9 +155,7 @@ impl FailureReceipt {
         if self.action_tape != observed.action_tape
             || self.last_matching_checkpoint != observed.last_matching_checkpoint
             || self.failing_step != observed.failing_step
-            || (self.error != observed.error
-                && !(self.error == "hang: case made no progress"
-                    && observed.error == timeout_error(self.case.case_timeout_ms)))
+            || self.error != observed.error
         {
             return Err(format!(
                 "{} failure reproduction drifted\nexpected_step={}\nactual_step={}\nexpected_error={}\nactual_error={}",
@@ -197,7 +196,7 @@ impl Execution {
 
 struct Progress {
     receipt: FailureReceipt,
-    deadline: Instant,
+    started: Option<Duration>,
     finished: bool,
 }
 
@@ -205,49 +204,88 @@ pub(super) struct CaseOutcome {
     pub commands: usize,
     pub counts: std::collections::BTreeMap<AbilityKey, AbilityCounts>,
     pub failure: Option<FailureReceipt>,
+    slowest_step: Option<(usize, Duration)>,
 }
 
 fn timeout_error(timeout_ms: u64) -> String {
     format!("timeout: step exceeded {timeout_ms} ms")
 }
 
+#[cfg(unix)]
+pub(super) fn case_clock() -> Duration {
+    let mut time = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: time points to writable storage for one timespec.
+    let status = unsafe { libc::clock_gettime(libc::CLOCK_PROCESS_CPUTIME_ID, &mut time) };
+    assert_eq!(status, 0, "cannot read process CPU time");
+    Duration::new(time.tv_sec as u64, time.tv_nsec as u32)
+}
+
+#[cfg(not(unix))]
+pub(super) fn case_clock() -> Duration {
+    use std::time::Instant;
+
+    static ORIGIN: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    ORIGIN.get_or_init(Instant::now).elapsed()
+}
+
+fn step_timing(step: usize, elapsed: Duration) -> String {
+    let clock = if cfg!(unix) { "CPU" } else { "wall" };
+    format!(
+        "step {step} ({:.2} ms {clock})",
+        elapsed.as_secs_f64() * 1_000.0
+    )
+}
+
 pub(super) fn run_case(
     case: Case,
-    on_timeout: impl FnOnce(&FailureReceipt) -> Result<String, String> + Send,
+    tape: Option<&[Value]>,
+    clock: impl Fn() -> Duration + Sync,
+    on_timeout: impl Fn(&FailureReceipt, Duration) -> Result<String, String> + Sync,
     mut after_step: impl FnMut(&mut Execution),
 ) -> CaseOutcome {
     let timeout = Duration::from_millis(case.case_timeout_ms);
     let progress = Mutex::new(Progress {
         receipt: FailureReceipt::new(case.clone()),
-        deadline: Instant::now() + timeout,
+        started: Some(clock()),
         finished: false,
     });
     let changed = Condvar::new();
+    let stop = |progress: &mut Progress, elapsed| {
+        progress.receipt.error = timeout_error(case.case_timeout_ms);
+        match on_timeout(&progress.receipt, elapsed) {
+            Ok(message) => {
+                println!("{message}");
+                std::process::exit(0);
+            }
+            Err(error) => {
+                eprintln!("semantic conformance failed: {error}");
+                std::process::exit(1);
+            }
+        }
+    };
     thread::scope(|scope| {
-        let (progress, changed) = (&progress, &changed);
-        let timeout_ms = case.case_timeout_ms;
-        scope.spawn(move || {
+        scope.spawn(|| {
             let mut progress = progress.lock().unwrap();
             while !progress.finished {
-                let wait = progress.deadline.saturating_duration_since(Instant::now());
-                if wait.is_zero() {
-                    progress.receipt.error = timeout_error(timeout_ms);
-                    match on_timeout(&progress.receipt) {
-                        Ok(message) => {
-                            println!("{message}");
-                            std::process::exit(0);
-                        }
-                        Err(error) => {
-                            eprintln!("semantic conformance failed: {error}");
-                            std::process::exit(1);
-                        }
+                if let Some(started) = progress.started {
+                    let elapsed = clock().saturating_sub(started);
+                    if elapsed >= timeout {
+                        stop(&mut progress, elapsed);
                     }
+                    // Wall time only schedules the next sample of the budget clock.
+                    let wait = (timeout - elapsed).max(Duration::from_millis(1));
+                    (progress, _) = changed.wait_timeout(progress, wait).unwrap();
+                } else {
+                    progress = changed.wait(progress).unwrap();
                 }
-                (progress, _) = changed.wait_timeout(progress, wait).unwrap();
             }
         });
 
         let mut execution = None;
+        let mut slowest_step = None;
         let result = catch_unwind(AssertUnwindSafe(|| -> Result<(), String> {
             execution = Some(case.start.build(case.game_seed, case.reference.is_some())?);
             let execution = execution.as_mut().unwrap();
@@ -255,13 +293,19 @@ pub(super) fn run_case(
             let initial = checkpoint(execution.game())?;
             {
                 let mut progress = progress.lock().unwrap();
+                let elapsed = clock().saturating_sub(progress.started.take().unwrap());
+                if elapsed >= timeout {
+                    stop(&mut progress, elapsed);
+                }
                 progress.receipt.last_matching_checkpoint = Some(initial);
-                progress.deadline = Instant::now() + timeout;
             }
             let mut rng = ChaCha8Rng::seed_from_u64(case.choice_seed);
-            for step in 0..case.max_commands {
+            for step in 0..tape.map_or(case.max_commands, <[Value]>::len) {
                 let game = execution.game();
                 if game.is_game_over() {
+                    if tape.is_some() {
+                        return Err(format!("game ended before recorded action at step {step}"));
+                    }
                     break;
                 }
                 let space = game
@@ -270,18 +314,35 @@ pub(super) fn run_case(
                 if space.actions.is_empty() {
                     return Err("game reached a nonterminal empty action space".into());
                 }
-                let index = rng.gen_range(0..space.actions.len());
-                let (_, _, action) = selected_action(game, index)?;
+                let (index, action) = match tape {
+                    Some(tape) => {
+                        let action = &tape[step];
+                        (semantic_action_index(game, action)?, action.clone())
+                    }
+                    None => {
+                        let index = rng.gen_range(0..space.actions.len());
+                        (index, selected_action(game, index)?.2)
+                    }
+                };
                 {
                     let mut progress = progress.lock().unwrap();
-                    progress.deadline = Instant::now() + timeout;
                     progress.receipt.failing_step = step;
                     progress.receipt.action_tape.push(action.clone());
+                    progress.started = Some(clock());
+                    changed.notify_one();
                 }
                 let checkpoint = execution.step(index, &action)?;
                 after_step(execution);
                 invariants::check(execution.game())?;
-                progress.lock().unwrap().receipt.last_matching_checkpoint = Some(checkpoint);
+                let mut progress = progress.lock().unwrap();
+                let elapsed = clock().saturating_sub(progress.started.take().unwrap());
+                if elapsed >= timeout {
+                    stop(&mut progress, elapsed);
+                }
+                progress.receipt.last_matching_checkpoint = Some(checkpoint);
+                if slowest_step.is_none_or(|(_, previous)| elapsed > previous) {
+                    slowest_step = Some((step, elapsed));
+                }
             }
             Ok(())
         }));
@@ -309,6 +370,7 @@ pub(super) fn run_case(
             commands,
             counts,
             failure,
+            slowest_step,
         }
     })
 }
@@ -348,7 +410,13 @@ pub fn fuzz(
                 receipt.persist_failure(failure_directory, &label)
             )
         };
-        let outcome = run_case(case, |receipt| Err(fail(receipt)), |_| {});
+        let outcome = run_case(
+            case,
+            None,
+            case_clock,
+            |receipt, _| Err(fail(receipt)),
+            |_| {},
+        );
         if let Some(receipt) = outcome.failure {
             return Err(fail(&receipt));
         }
@@ -361,12 +429,13 @@ pub(super) fn replay_failure_receipt(
     path: &Path,
     receipt: &FailureReceipt,
 ) -> Result<String, String> {
-    replay_failure_with(path, receipt, |_| {})
+    replay_failure_with(path, receipt, case_clock, |_| {})
 }
 
 fn replay_failure_with(
     path: &Path,
     receipt: &FailureReceipt,
+    clock: impl Fn() -> Duration + Sync,
     after_step: impl FnMut(&mut Execution),
 ) -> Result<String, String> {
     if receipt.schema_version != FAILURE_SCHEMA_VERSION || receipt.contract_id != CONTRACT_ID {
@@ -384,15 +453,42 @@ fn replay_failure_with(
     }
     if !(1..=2_000).contains(&case.max_commands)
         || case.case_timeout_ms == 0
+        || receipt.action_tape.len() > case.max_commands
         || (case.reference.is_some() && !case.start.edits.is_empty())
     {
         return Err("invalid failure receipt bounds or start".into());
     }
+    let timeout = receipt.error == timeout_error(case.case_timeout_ms);
     let outcome = run_case(
         case.clone(),
-        |observed| receipt.compare(observed, path),
+        timeout.then_some(receipt.action_tape.as_slice()),
+        clock,
+        |observed, elapsed| {
+            if !timeout {
+                return Err(format!("replay timed out: {}", observed.error));
+            }
+            let timing = if observed.action_tape.is_empty() {
+                format!("setup ({:.2} ms)", elapsed.as_secs_f64() * 1_000.0)
+            } else {
+                step_timing(observed.failing_step, elapsed)
+            };
+            Ok(format!(
+                "reproduced timeout at {timing}: {}",
+                observed.error
+            ))
+        },
         after_step,
     );
+    if timeout && outcome.failure.is_none() {
+        let slowest = outcome.slowest_step.map_or_else(
+            || "no recorded actions".to_owned(),
+            |(step, elapsed)| format!("slowest {}", step_timing(step, elapsed)),
+        );
+        return Ok(format!(
+            "{} no longer times out ({slowest})",
+            path.display()
+        ));
+    }
     let observed = outcome
         .failure
         .ok_or_else(|| format!("{} no longer reproduces: {}", path.display(), receipt.error))?;
@@ -402,7 +498,10 @@ fn replay_failure_with(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
+    use std::{
+        fs,
+        sync::atomic::{AtomicU64, Ordering},
+    };
 
     fn probe(timeout_ms: u64) -> Case {
         let start = Start {
@@ -441,7 +540,9 @@ mod tests {
             let label = format!("case-{index:04}");
             let outcome = run_case(
                 probe(DEFAULT_CASE_TIMEOUT_MS),
-                |receipt| Err(receipt.persist_failure(&root, &label)),
+                None,
+                case_clock,
+                |receipt, _| Err(receipt.persist_failure(&root, &label)),
                 fault,
             );
             let receipt = outcome.failure.unwrap();
@@ -449,7 +550,7 @@ mod tests {
             assert_eq!(receipt.action_tape.len(), 1);
             let path = receipt.persist(&root, &label).unwrap();
             let receipt: FailureReceipt = super::super::load_json(&path).unwrap();
-            assert!(replay_failure_with(&path, &receipt, fault)
+            assert!(replay_failure_with(&path, &receipt, case_clock, fault)
                 .unwrap()
                 .contains(expected));
             assert!(replay_failure_receipt(&path, &receipt)
@@ -473,14 +574,20 @@ mod tests {
             assert!(matches!(execution, Execution::Paired(_)));
             panic!("paired replay control");
         };
-        let receipt = run_case(case, |_| Err("unexpected timeout".into()), fault)
-            .failure
-            .unwrap();
+        let receipt = run_case(
+            case,
+            None,
+            case_clock,
+            |_, _| Err("unexpected timeout".into()),
+            fault,
+        )
+        .failure
+        .unwrap();
         let json = serde_json::to_value(&receipt).unwrap();
         assert_eq!(json["reference"], REFERENCE_ID);
         let receipt: FailureReceipt = serde_json::from_value(json).unwrap();
         assert!(
-            replay_failure_with(Path::new("paired.json"), &receipt, fault)
+            replay_failure_with(Path::new("paired.json"), &receipt, case_clock, fault)
                 .unwrap()
                 .contains("panic: paired replay control")
         );
@@ -491,15 +598,31 @@ mod tests {
         let Some(root) = std::env::var_os("MANAGYM_WATCHDOG_TEST_DIR").map(PathBuf::from) else {
             return;
         };
-        let wait = |_: &mut Execution| thread::park_timeout(Duration::from_secs(3));
+        let cpu_ms = AtomicU64::new(0);
+        let clock = || Duration::from_millis(cpu_ms.load(Ordering::Relaxed));
+        let time_out = || {
+            cpu_ms.store(600, Ordering::Relaxed);
+            thread::sleep(Duration::from_secs(3));
+            panic!("watchdog did not terminate the process");
+        };
         if let Some(path) = std::env::var_os("MANAGYM_WATCHDOG_TEST_REPLAY").map(PathBuf::from) {
             let receipt: FailureReceipt = super::super::load_json(&path).unwrap();
-            replay_failure_with(&path, &receipt, wait).unwrap();
+            replay_failure_with(&path, &receipt, clock, |_| time_out()).unwrap();
         } else {
+            let mut case = probe(500);
+            case.max_commands = 2;
+            let mut steps = 0;
             run_case(
-                probe(500),
-                |receipt| Err(receipt.persist_failure(&root, "case-0000")),
-                wait,
+                case,
+                None,
+                clock,
+                |receipt, _| Err(receipt.persist_failure(&root, "case-0000")),
+                |_| {
+                    steps += 1;
+                    if steps == 2 {
+                        time_out();
+                    }
+                },
             );
         }
         panic!("watchdog did not terminate the process");
@@ -522,23 +645,42 @@ mod tests {
         assert_eq!(output.status.code(), Some(1), "{output:?}");
         let path = fs::read_dir(&root).unwrap().next().unwrap().unwrap().path();
         let receipt: FailureReceipt = super::super::load_json(&path).unwrap();
-        assert_eq!(receipt.action_tape.len(), 1);
+        assert_eq!(receipt.action_tape.len(), 2);
+        assert_eq!(receipt.failing_step, 1);
         assert_eq!(receipt.error, "timeout: step exceeded 500 ms");
         assert!(receipt.last_matching_checkpoint.is_some());
-        // A saved v3 receipt used flat fields and the older timeout message.
-        let mut legacy: Value = super::super::load_json(&path).unwrap();
-        assert_eq!(legacy["schema_version"], 3);
-        assert_eq!(legacy["game_seed"], receipt.case.game_seed);
-        assert!(legacy.get("case").is_none());
-        legacy["error"] = Value::String("hang: case made no progress".into());
-        let legacy_path = root.join("legacy.json");
-        atomic_write_json(&legacy_path, &legacy).unwrap();
         let output = child
-            .env("MANAGYM_WATCHDOG_TEST_REPLAY", legacy_path)
+            .env("MANAGYM_WATCHDOG_TEST_REPLAY", &path)
             .output()
             .unwrap();
         assert!(output.status.success(), "{output:?}");
-        assert!(String::from_utf8_lossy(&output.stdout).contains("reproduced failure at step 0"));
+        assert!(String::from_utf8_lossy(&output.stdout)
+            .contains("reproduced timeout at step 0 (600.00 ms"));
+
+        let json: Value = super::super::load_json(&path).unwrap();
+        assert_eq!(json["schema_version"], 3);
+        assert_eq!(json["game_seed"], receipt.case.game_seed);
+        assert!(json.get("case").is_none());
+        let mut receipt = receipt;
+        receipt.case.max_commands = 3;
+        let mut steps = 0;
+        let message =
+            replay_failure_with(&path, &receipt, || Duration::ZERO, |_| steps += 1).unwrap();
+        assert!(message.contains("no longer times out (slowest step"));
+        assert_eq!(steps, receipt.action_tape.len());
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn watchdog_allows_wall_time_without_budget_clock_progress() {
+        let outcome = run_case(
+            probe(10),
+            None,
+            || Duration::ZERO,
+            |_, _| Err("unexpected timeout while the CPU clock was stationary".into()),
+            |_| thread::sleep(Duration::from_millis(40)),
+        );
+        assert!(outcome.failure.is_none());
+        assert_eq!(outcome.commands, 1);
     }
 }

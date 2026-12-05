@@ -8,13 +8,15 @@ use serde::Serialize;
 
 use super::{
     atomic_write_json,
-    bounded::{run_case, Case},
+    bounded::{case_clock, run_case, Case},
     FailureReceipt, Start,
 };
 use crate::{
     cards::content_pack::{default_content_pack, DefinitionKind},
     flow::{
-        ability_coverage::{AbilityCounts, AbilityKey, AbilityKind},
+        ability_coverage::{
+            has_spell_program, keyword_trigger_slots, AbilityCounts, AbilityKey, AbilityKind,
+        },
         state_edit::{CardDestination, GameStateEdit},
     },
     state::{
@@ -192,7 +194,7 @@ struct CardRow<'a> {
 fn card_row<'a>(
     definition: &'a Definition,
     counts: &BTreeMap<AbilityKey, AbilityCounts>,
-) -> CardRow<'a> {
+) -> Result<CardRow<'a>, String> {
     let card = default_content_pack().definition(definition.id).unwrap();
     let mut abilities = Vec::new();
     let mut add = |kind, slots, rating: &dyn Fn(usize) -> AbilityRating| {
@@ -218,7 +220,7 @@ fn card_row<'a>(
         }
     };
     let resolution = |_| AbilityRating::Resolution;
-    if !card.spell_effects.is_empty() || card.types.is_instant_or_sorcery() {
+    if has_spell_program(card) {
         add(AbilityKind::Spell, 1, &resolution);
     }
     match &card.inset {
@@ -232,7 +234,11 @@ fn card_row<'a>(
         card.activated_abilities.len(),
         &resolution,
     );
-    add(AbilityKind::Triggered, card.abilities.len(), &resolution);
+    add(
+        AbilityKind::Triggered,
+        card.abilities.len() - keyword_trigger_slots(card).count(),
+        &resolution,
+    );
     add(AbilityKind::Mana, card.mana_abilities.len(), &resolution);
     add(
         AbilityKind::TriggeredMana,
@@ -250,12 +256,28 @@ fn card_row<'a>(
     add(AbilityKind::Keyword, card.keywords.iter().count(), &|_| {
         AbilityRating::Listed
     });
-    CardRow {
+    if let Some((AbilityKey(_, kind, index), _)) = counts
+        .range(
+            AbilityKey(definition.id, AbilityKind::Spell, 0)
+                ..=AbilityKey(definition.id, AbilityKind::Keyword, usize::MAX),
+        )
+        .find(|(AbilityKey(_, kind, index), _)| {
+            !abilities
+                .iter()
+                .any(|row| row.kind == *kind && row.printed_index == *index && row.counts.is_some())
+        })
+    {
+        return Err(format!(
+            "coverage count has no rated printed row: ({}, {:?}, {kind:?}, {index})",
+            definition.key, definition.face
+        ));
+    }
+    Ok(CardRow {
         definition: definition.key,
         face: definition.face,
         name: definition.name,
         abilities,
-    }
+    })
 }
 
 #[derive(Default, Serialize)]
@@ -302,6 +324,7 @@ struct Report<'a> {
     elapsed_ms: u128,
     #[serde(skip_serializing_if = "Option::is_none")]
     stopped_at: Option<&'a str>,
+    not_run: Vec<&'a str>,
     totals: BTreeMap<AbilityKind, BTreeMap<Status, usize>>,
     cards: Vec<CardRow<'a>>,
     never_reached: Vec<(AbilityKind, Misses<'a>)>,
@@ -358,6 +381,19 @@ impl Sweep<'_> {
         &self,
         stopped: Option<(&str, &FailureReceipt)>,
     ) -> Result<CoverageSummary, String> {
+        let timeout_receipt = stopped
+            .map(|(key, receipt)| receipt.persist(self.failure_directory, key))
+            .transpose();
+        let stopped_at = stopped.map(|(key, _)| key);
+        let not_run = stopped_at.map_or_else(Vec::new, |key| {
+            self.definitions
+                .iter()
+                .filter(|definition| definition.face == Face::Front)
+                .skip_while(|definition| definition.key != key)
+                .skip(1)
+                .map(|definition| definition.key)
+                .collect()
+        });
         let cards = self
             .definitions
             .iter()
@@ -375,7 +411,7 @@ impl Sweep<'_> {
                             .is_some())
             })
             .map(|definition| card_row(definition, &self.counts))
-            .collect::<Vec<_>>();
+            .collect::<Result<Vec<_>, _>>()?;
         let mut totals: BTreeMap<_, BTreeMap<_, usize>> = BTreeMap::new();
         for ability in cards.iter().flat_map(|card| &card.abilities) {
             *totals
@@ -402,9 +438,6 @@ impl Sweep<'_> {
             .iter()
             .map(|(error, (_, receipt))| Failure { error, receipt })
             .collect::<Vec<_>>();
-        let timeout_receipt = stopped
-            .map(|(key, receipt)| receipt.persist(self.failure_directory, key))
-            .transpose();
         if let (Some((_, receipt)), Ok(Some(path))) = (stopped, &timeout_receipt) {
             failures.push(Failure {
                 error: &receipt.error,
@@ -421,7 +454,8 @@ impl Sweep<'_> {
             cases: summary.cases,
             commands: summary.commands,
             elapsed_ms: self.began.elapsed().as_millis(),
-            stopped_at: stopped.map(|(key, _)| key),
+            stopped_at,
+            not_run,
             totals,
             never_reached: rank_misses(&cards, Status::NeverReached),
             stacked_never_resolved: rank_misses(&cards, Status::StackedNeverResolved),
@@ -464,6 +498,7 @@ pub fn coverage(
         case_timeout_ms,
         report_path,
         failure_directory,
+        case_clock,
         || {},
     )
 }
@@ -475,6 +510,7 @@ fn coverage_with(
     case_timeout_ms: u64,
     report_path: &Path,
     failure_directory: &Path,
+    clock: impl Fn() -> std::time::Duration + Sync,
     mut after_step: impl FnMut(),
 ) -> Result<CoverageSummary, String> {
     if !(1..=2_000).contains(&max_commands) || case_timeout_ms == 0 {
@@ -512,7 +548,9 @@ fn coverage_with(
         );
         let outcome = run_case(
             case,
-            |receipt| {
+            None,
+            &clock,
+            |receipt, _| {
                 sweep
                     .write_report(Some((key, receipt)))
                     .map(|_| String::new())
@@ -542,14 +580,33 @@ fn coverage_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{
+        sync::atomic::{AtomicU64, Ordering},
+        time::Duration,
+    };
 
     #[test]
     fn unused_granting_static_is_never_reached() {
         let inventory = inventory(CoverageScope::Cards("roe.splinter_twin")).unwrap();
-        let row = card_row(&inventory[0], &BTreeMap::new());
+        let row = card_row(&inventory[0], &BTreeMap::new()).unwrap();
         assert!(row.abilities.iter().any(|ability| {
             ability.kind == AbilityKind::Static && ability.status == Status::NeverReached
         }));
+    }
+
+    #[test]
+    fn coverage_rejects_a_count_without_a_printed_ability() {
+        let inventory = inventory(CoverageScope::Cards("jou.banishing_light")).unwrap();
+        let definition = &inventory[0];
+        let counts = BTreeMap::from([(
+            AbilityKey(definition.id, AbilityKind::Triggered, 100),
+            AbilityCounts::default(),
+        )]);
+        let error = card_row(definition, &counts).err().unwrap();
+        assert!(
+            error.contains("(jou.banishing_light, Front, Triggered, 100)"),
+            "{error}"
+        );
     }
 
     #[test]
@@ -559,17 +616,23 @@ mod tests {
             return;
         };
         let mut steps = 0;
+        let cpu_ms = AtomicU64::new(0);
         coverage_with(
-            CoverageScope::Cards("jou.banishing_light,jou.dictate_of_kruphix"),
+            CoverageScope::Cards(
+                "jou.banishing_light,jou.dictate_of_kruphix,jou.temple_of_epiphany",
+            ),
             24301,
             1,
             1_000,
             &root.join("coverage.json"),
             &root.join("failures"),
+            || Duration::from_millis(cpu_ms.load(Ordering::Relaxed)),
             || {
                 steps += 1;
                 if steps == 2 {
-                    std::thread::park_timeout(std::time::Duration::from_secs(4));
+                    cpu_ms.store(1_500, Ordering::Relaxed);
+                    std::thread::sleep(Duration::from_secs(4));
+                    panic!("watchdog did not terminate coverage");
                 }
             },
         )
@@ -600,6 +663,10 @@ mod tests {
         assert_eq!(report["cards"][0]["definition"], "jou.banishing_light");
         assert_eq!(report["cards"].as_array().unwrap().len(), 1);
         assert_eq!(report["stopped_at"], "jou.dictate_of_kruphix");
+        assert_eq!(
+            report["not_run"],
+            serde_json::json!(["jou.temple_of_epiphany"])
+        );
         let path = Path::new(report["failures"][0]["receipt"].as_str().unwrap());
         assert!(path
             .file_name()

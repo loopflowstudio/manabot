@@ -13,7 +13,7 @@ use crate::{
     cards::content_pack::default_content_pack,
     state::{
         ability::GrantKey,
-        card::{CardDefId, SpellProfile},
+        card::{CardDefId, PrintedCharacteristics, SpellProfile},
         game_object::{ObjectId, PermanentId, PublicId},
         stack_object::StackObject,
     },
@@ -37,6 +37,33 @@ pub(crate) enum AbilityKind {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct AbilityKey(pub CardDefId, pub AbilityKind, pub usize);
+
+pub(crate) fn has_spell_program(face: &PrintedCharacteristics) -> bool {
+    !face.spell_effects.is_empty() || face.types.is_instant_or_sorcery()
+}
+
+pub(crate) fn keyword_trigger_slots(
+    face: &PrintedCharacteristics,
+) -> impl DoubleEndedIterator<Item = usize> + '_ {
+    // ContentPack::register appends these rules in static-slot order.
+    face.statics
+        .iter()
+        .enumerate()
+        .flat_map(|(slot, ability)| std::iter::repeat_n(slot, ability.keyword_triggers().len()))
+}
+
+fn printed_trigger_key(definition: CardDefId, index: usize) -> AbilityKey {
+    default_content_pack()
+        .definition(definition)
+        .and_then(|face| {
+            let from_end = face.abilities.len().checked_sub(index + 1)?;
+            keyword_trigger_slots(face).rev().nth(from_end)
+        })
+        .map_or(
+            AbilityKey(definition, AbilityKind::Triggered, index),
+            |slot| AbilityKey(definition, AbilityKind::Static, slot),
+        )
+}
 
 #[derive(Clone, Copy, Debug, Default, Serialize)]
 pub(crate) struct AbilityCounts {
@@ -168,6 +195,13 @@ impl Game {
                     _ => AbilityKind::Spell,
                 };
                 let definition = spell.source_definition_id;
+                if kind == AbilityKind::Spell
+                    && !default_content_pack()
+                        .definition(definition)
+                        .is_some_and(|face| has_spell_program(face))
+                {
+                    return;
+                }
                 let key = AbilityKey(definition, kind, 0);
                 let sink = self.ability_coverage.as_mut().unwrap();
                 sink.spells.insert(spell.object, key);
@@ -176,9 +210,8 @@ impl Game {
             }
             StackObject::TriggeredAbility(ability) => match ability.acquired {
                 Some(grant) => self.coverage_grant(grant),
-                None if ability.inline_effects.is_none() => Some(AbilityKey(
+                None if ability.inline_effects.is_none() => Some(printed_trigger_key(
                     ability.source_definition_id,
-                    AbilityKind::Triggered,
                     ability.ability_index,
                 )),
                 None => None,
@@ -211,6 +244,29 @@ mod tests {
         stack_object::TriggeredAbilityOnStack,
         zone::ZoneType,
     };
+
+    #[test]
+    fn keyword_triggers_keep_their_printed_static_slot() {
+        use crate::state::card::{AbilityRating, StaticAbility};
+
+        let pack = default_content_pack();
+        let koma = pack.definition_id("Koma, World-Eater").unwrap();
+        assert_eq!(
+            printed_trigger_key(koma, 0),
+            AbilityKey(koma, AbilityKind::Triggered, 0)
+        );
+        assert_eq!(
+            printed_trigger_key(koma, 1),
+            AbilityKey(koma, AbilityKind::Static, 1)
+        );
+
+        let vanishing = StaticAbility::Vanishing(3);
+        assert_eq!(vanishing.coverage_rating(), AbilityRating::Resolution);
+        let mut face = PrintedCharacteristics::default();
+        face.add_static(StaticAbility::CantBeCountered);
+        face.add_static(vanishing);
+        assert_eq!(keyword_trigger_slots(&face).collect::<Vec<_>>(), [1, 1]);
+    }
 
     #[test]
     fn copied_attached_activation_keeps_the_grantors_printed_slot() {

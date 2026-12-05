@@ -304,6 +304,7 @@ fn coverage_cli_repeats_a_set_and_preserves_the_card_row_across_scopes() {
         coverage_report(&mut command, &path)
     };
     let set = run("--sets", "jou");
+    assert_eq!(set["not_run"], serde_json::json!([]));
     assert_eq!(set, run("--sets", "jou"));
     let key = "jou.dictate_of_kruphix";
     let row = set["cards"]

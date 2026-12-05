@@ -2015,6 +2015,8 @@ impl StaticAbility {
             | Self::GrantsAnyColorManaAbility(_)
             | Self::HasActivatedAbilitiesOf { .. }
             | Self::SetsLandType(_)
+            | Self::Ward(_)
+            | Self::Vanishing(_)
             | Self::TriggeredGrant(_) => AbilityRating::Resolution,
             Self::Continuous(effect) => {
                 let mut rating = AbilityRating::Listed;
@@ -2023,11 +2025,6 @@ impl StaticAbility {
                         Modification::GrantStatic(ability) => match ability.coverage_rating() {
                             AbilityRating::Application => return AbilityRating::Application,
                             AbilityRating::Resolution => rating = AbilityRating::Resolution,
-                            AbilityRating::Listed
-                                if matches!(**ability, Self::Ward(_) | Self::Vanishing(_)) =>
-                            {
-                                rating = AbilityRating::Resolution;
-                            }
                             AbilityRating::Listed => {}
                         },
                         Modification::GrantActivated(_)
