@@ -11,7 +11,6 @@ import pytest
 import torch
 
 from experiments import tla_frontier
-import manabot.backends.torch as torch_backend
 from manabot.backends.torch import (
     facts as fact_encoder,
     shared_effects,
@@ -74,7 +73,6 @@ def test_damped_loss_preserves_extended_ratios_and_mps_gradients() -> None:
     # unclipped, and scales its derivative back into the MPS gradient range.
     logits = torch.zeros((1, 2), device="mps", requires_grad=True)
     loss = damped_policy_loss(
-        torch_backend.rl,
         logits,
         torch.tensor([1], device="mps"),
         torch.tensor([-1e-12], device="mps"),
@@ -246,7 +244,6 @@ def test_mps_w64_single_selected_row_without_program_facts() -> None:
     learner = Learner(agent, "mps", minibatch_rows=256)
     first_row = replace(batch, sample_weight=np.array([[1, 0]], np.float32))
     result = damped_policy.update_damped_iteration(
-        torch_backend,
         learner,
         first_row,
         learning.model_copy(update={"min_advantage": 0}),
@@ -259,7 +256,6 @@ def test_mps_w64_single_selected_row_without_program_facts() -> None:
 
     # PPO shares the catalog owner; an empty actor filter still trains its critic.
     result = ppo.update_iteration(
-        torch_backend,
         learner,
         batch,
         Learning(epochs=1, minibatches=1, filter_scope="actor", min_advantage=1e6),

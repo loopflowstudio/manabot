@@ -39,7 +39,11 @@ from manabot.eval.agent_loader import (
     select_device,
     validate_eval_precision,
 )
-from manabot.eval.agents import PolicyCache, scalar_players
+from manabot.eval.agents import (
+    PolicyCache,
+    match_checkpoints,
+    scalar_players,
+)
 from manabot.eval.batch_play import BatchReport, combine_reports, play_deals
 from manabot.eval.pairing import PairingSpec, play_pairing
 from manabot.eval.results import EvaluationRow
@@ -171,7 +175,9 @@ def play_sweep(matches: Sequence[Match], emit: Emit) -> None:
         replay_workers=int(os.environ.get(REPLAY_WORKERS_ENV, REPLAY_WORKERS)),
     )
     worker = os.environ.get("ETUDE_EVAL_WORKER_INDEX", str(os.getpid()))
-    wave = ManagedWave(worker, select_device(), report)
+    # All deals in the sweep seat the same checkpoint.
+    checkpoints = match_checkpoints(matches[0]) if matches else ()
+    wave = ManagedWave(worker, select_device(checkpoints=checkpoints), report)
     path = Path(os.environ["ETUDE_OUTPUT_DIR"]) / "workers" / f"{uuid4().hex}.json"
     path.parent.mkdir(exist_ok=True)
     atomic_json(path, TypeAdapter(ManagedWave).dump_python(wave, mode="json"))
@@ -195,7 +201,9 @@ def managed_reports(out: Path, deals: int) -> tuple[EvalTarget, list[BatchReport
     return devices.pop(), reports
 
 
-def select_managed_device(device: EvalTarget | None) -> EvalTarget:
+def select_managed_device(
+    device: EvalTarget | None, *, checkpoints: tuple[Path, ...] = ()
+) -> EvalTarget:
     """Resolve precision against the same checkpoint lane Etude will open."""
     detected = detect_accelerator()
     lane = detected if detected in ("cuda", "metal") else "cpu"
@@ -205,7 +213,7 @@ def select_managed_device(device: EvalTarget | None) -> EvalTarget:
             f"--device {device} is outside Etude's {lane} lane "
             f"(expected {' or '.join(allowed)})"
         )
-    return select_device(device, etude_device=lane)
+    return select_device(device, etude_device=lane, checkpoints=checkpoints)
 
 
 def throughput_environment(corpus_sha256: str, precision: EvalPrecision) -> Environment:
@@ -494,15 +502,16 @@ def main() -> None:
         deals = 32 if args.runner == "scalar" else 128
     if deals < 1:
         parser.error("--deals must be positive")
+    if args.checkpoint is not None and not args.checkpoint.is_file():
+        parser.error(f"--checkpoint {args.checkpoint} is not a file")
     try:
         select = select_managed_device if args.runner == "managed" else select_device
-        device = select(args.device)
+        checkpoints = (args.checkpoint,) if args.checkpoint is not None else ()
+        device = select(args.device, checkpoints=checkpoints)
         if args.precision != "auto":
             validate_eval_precision(device, args.precision)
     except ValueError as error:
         parser.error(str(error))
-    if args.checkpoint is not None and not args.checkpoint.is_file():
-        parser.error(f"--checkpoint {args.checkpoint} is not a file")
     if not corpus_path().is_file():
         parser.error(
             f"the trophy corpus {corpus_path()} is missing; fetch it with "
@@ -520,7 +529,10 @@ def main() -> None:
     import torch
 
     path = args.checkpoint
-    checkpoint = read_container(path) if path is not None else None
+    try:
+        checkpoint = read_container(path) if path is not None else None
+    except ValueError as error:
+        parser.error(f"--checkpoint {path}: {error}")
 
     out.mkdir(parents=True)
     os.environ["ETUDE_OUTPUT_DIR"] = str(out)

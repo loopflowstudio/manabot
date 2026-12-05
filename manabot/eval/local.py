@@ -14,7 +14,6 @@ import time
 
 from pydantic import TypeAdapter
 
-from manabot.backends import local_cpu_backend
 from manabot.eval.admission import (
     OPPONENT_NAMES,
     AnchorKind,
@@ -32,7 +31,7 @@ from manabot.eval.models import EvaluationKey
 from manabot.infra.artifacts import StoredArtifact, materialize_artifact
 from manabot.infra.files import atomic_json
 from manabot.infra.identity import canonical_sha256
-from manabot.policy.protocol import Backend, BackendName
+from manabot.policy.protocol import Backend
 from manabot.sim.child import ChildProcess
 from manabot.sim.matchup import (
     SELECTED_SUITE,
@@ -128,14 +127,16 @@ def _prepare(
     game_seconds: float,
     max_commands: int,
     heuristic_actions: int | None,
-    backend_name: BackendName = "torch",
 ) -> None:
     try:
+        from manabot.backends.torch.checkpoint import BACKEND
+
+        BACKEND.configure_cpu_inference()
         if isinstance(checkpoint, StoredArtifact):
             checkpoint = materialize_artifact(checkpoint)
         request = checkpoint_request(
             checkpoint,
-            backend=local_cpu_backend(backend_name),
+            backend=BACKEND,
             opponent=opponent,
             deal_seeds=seeds,
             authored_matchup=matchup,
@@ -158,7 +159,6 @@ def prepare_local_request(
     matchup: AuthoredMatchup | DeckMatchup | None,
     *,
     deadline: float,
-    backend_name: BackendName = "torch",
     mirrors: bool = False,
     game_seconds: float = 120,
     max_commands: int = 10_000,
@@ -176,7 +176,6 @@ def prepare_local_request(
             game_seconds,
             max_commands,
             heuristic_actions,
-            backend_name,
         ),
     )
     try:
@@ -207,12 +206,6 @@ def main(argv: list[str] | None = None) -> int:
     )
     source.add_argument(
         "--status", type=Path, help="Inspect retained evaluation progress"
-    )
-    parser.add_argument(
-        "--backend",
-        choices=("torch", "mlx"),
-        default="torch",
-        help="CPU float32 backend for checkpoint admission and play (default %(default)s)",
     )
     parser.add_argument(
         "--opponent",
@@ -266,7 +259,6 @@ def main(argv: list[str] | None = None) -> int:
                 result = continue_evaluation(
                     directory,
                     deadline=time.time() + args.seconds,
-                    backend_name=args.backend,
                 )
             return _describe(result, directory)
         except Exception as exc:
@@ -300,7 +292,6 @@ def main(argv: list[str] | None = None) -> int:
                 tuple(args.deal_seed or [101]),
                 matchup,
                 deadline=deadline,
-                backend_name=args.backend,
                 mirrors=args.include_mirrors,
                 game_seconds=args.game_seconds,
                 max_commands=args.max_commands,
@@ -310,7 +301,6 @@ def main(argv: list[str] | None = None) -> int:
             request,
             deadline=deadline,
             out_dir=args.out / "panel",
-            backend_name=args.backend,
         )
     except Exception as exc:
         atomic_json(

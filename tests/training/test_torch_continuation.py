@@ -1,12 +1,10 @@
-"""A tracked self-play run can change numerical backend at a saved update."""
+"""Resume a tracked Torch run on the same or a different device."""
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
-import subprocess
-import sys
 from unittest.mock import patch
 
 from etude.train.read import read
@@ -15,18 +13,15 @@ from etude.train.tracking import Stopped, TrainingRun
 import numpy as np
 import pytest
 
-from manabot.backends import resolve
+from manabot.backends.torch import state
+from manabot.backends.torch.collection import CollectionSession
+from manabot.backends.torch.learner import Learner
+from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.policy.checkpoint import read_safetensors, write_safetensors
-from manabot.policy.protocol import BackendPolicy
 from manabot.training.loops import self_play as loop
 from manabot.training.rollout.collection import Collector
-from manabot.training.state.backend import (
-    SelfPlayBackend,
-    SelfPlayLearner,
-    require_continuation,
-)
-from manabot.training.state.continuation import capture_host
 from tests.fixtures.self_play import bounded_self_play, same_arrays
 from tests.fixtures.training_records import recording
 
@@ -68,7 +63,6 @@ def latest(root: Path) -> RestoredState:
 def train(
     root: Path,
     settings: loop.SelfPlay,
-    backend: SelfPlayBackend,
     *,
     updates: int,
     resume: bool = False,
@@ -77,12 +71,10 @@ def train(
         patch.dict(os.environ, ETUDE_OUT=str(root / "out")),
         attempt(root, resume=resume) as run,
     ):
-        return loop.self_play(settings, run, updates=updates, backend=backend)
+        return loop.self_play(settings, run, updates=updates)
 
 
-def stop_after(
-    root: Path, settings: loop.SelfPlay, backend: SelfPlayBackend, update: int
-) -> None:
+def stop_after(root: Path, settings: loop.SelfPlay, update: int) -> None:
     stop = root / "stop"
     with (
         patch.dict(os.environ, ETUDE_OUT=str(root / "out"), ETUDE_STOP_FILE=str(stop)),
@@ -98,7 +90,7 @@ def stop_after(
                     stop.touch()
 
         with patch.object(run, "steps", request_stop):
-            loop.self_play(settings, run, updates=update + 1, backend=backend)
+            loop.self_play(settings, run, updates=update + 1)
     assert latest(root).record.at["updates"] == update
 
 
@@ -106,8 +98,8 @@ def stop_after(
 def inspect_first_update(
     inspect: Callable[
         [
-            SelfPlayLearner,
-            BackendPolicy | None,
+            Learner[ActorCritic | ScenePolicy],
+            ActorCritic | ScenePolicy | None,
             Collector,
             loop.Counts,
             np.random.Generator,
@@ -121,14 +113,13 @@ def inspect_first_update(
 
     def observed(
         settings: loop.SelfPlay,
-        learner: SelfPlayLearner,
-        ema: BackendPolicy | None,
+        learner: Learner[ActorCritic | ScenePolicy],
+        ema: ActorCritic | ScenePolicy | None,
         collector: Collector,
         counts: loop.Counts,
         rng: np.random.Generator,
         *,
         out: Path,
-        backend: SelfPlayBackend,
         settings_digest: str | None = None,
     ) -> dict[str, object]:
         nonlocal inspected
@@ -143,7 +134,6 @@ def inspect_first_update(
             counts,
             rng,
             out=out,
-            backend=backend,
             settings_digest=settings_digest,
         )
 
@@ -152,94 +142,27 @@ def inspect_first_update(
     assert inspected
 
 
-@pytest.mark.parametrize(("writer", "reader"), [("torch", "mlx"), ("mlx", "torch")])
-def test_cross_backend_safe_stop(
-    tmp_path: Path, settings: loop.SelfPlay, writer: str, reader: str
+def test_ema_warmup_continues_on_the_saved_update_clock(
+    tmp_path: Path, settings: loop.SelfPlay
 ) -> None:
-    pytest.importorskip("mlx.core")
-    settings = settings.model_copy(
+    warm = settings.model_copy(
         update={
             "learning": settings.learning.model_copy(
                 update={"ema": 0.24, "ema_warmup": True}
             )
         }
     )
-    writer_backend = resolve(writer)
-    with patch.object(
-        writer_backend.learner, "update_ema", wraps=writer_backend.learner.update_ema
-    ) as blend:
-        stop_after(tmp_path, settings, writer_backend, 2)
-        assert [c.args[2] for c in blend.call_args_list] == [0.1, 2 / 11]
-    saved = latest(tmp_path)
-    arrays, header = read_safetensors(saved.path / "learner.safetensors")
-    milestone = tmp_path / "out/policies/00000002-ema.safetensors"
-    digest = file_sha256(milestone)
-    backend = resolve(reader)
-    state = require_continuation(backend)
-
-    def inspect(
-        learner: SelfPlayLearner,
-        ema: BackendPolicy | None,
-        collector: Collector,
-        counts: loop.Counts,
-        rng: np.random.Generator,
-    ) -> None:
-        assert counts.model_dump(mode="json") == saved.record.extra
-        assert counts.updates == 2 and counts.readings is None
-        host = capture_host(collector, rng)
-        assert any(stream.recipe.actions for stream in host.collector.streams)
-        assert (
-            host.model_dump_json().encode()
-            == (saved.path / "continuation.json").read_bytes()
-        )
-        assert ema is not None
-        adam = state.adam_state(learner, step=counts.optimizer_updates)
-        assert adam.step == int(arrays.pop("adam/step")) > 0
-        assert adam.param_steps == json.loads(header["param_steps"])
-        assert adam.exp_avg and any(np.any(v) for v in adam.exp_avg.values())
-        actual = {
-            f"{prefix}/{key}": v
-            for prefix, values in (
-                ("raw", state.policy_arrays(learner.agent)),
-                ("ema", state.policy_arrays(ema)),
-                ("adam/exp_avg", adam.exp_avg),
-                ("adam/exp_avg_sq", adam.exp_avg_sq),
-            )
-            for key, v in values.items()
-        }
-        same_arrays(actual, arrays)
-
-    with (
-        inspect_first_update(inspect),
-        patch.object(
-            backend.learner, "update_ema", wraps=backend.learner.update_ema
-        ) as blend,
-    ):
-        final = train(tmp_path, settings, backend, updates=4, resume=True)
-    assert [c.args[2] for c in blend.call_args_list] == [0.24, 0.24]
-    assert final.name == "00000004-ema.safetensors" and final.is_file()
-    assert file_sha256(milestone) == digest
-    assert (
-        latest(tmp_path).record.extra["optimizer_updates"]
-        > saved.record.extra["optimizer_updates"]
-    )
-    data = read(tmp_path / "track", "test", "portable")
-    points = data.points("run/sampling_reseeded", "updates")
-    assert list(zip(points.x, points.y, strict=True)) == [(3, 1)]
-    if reader == "mlx":
-        lagged = sum(
-            age < saved.record.extra["optimizer_updates"]
-            for age in json.loads(header["param_steps"]).values()
-        )
-        assert lagged > 0
-        points = data.points("run/adam_steps_aligned", "updates")
-        assert list(zip(points.x, points.y, strict=True)) == [(3, lagged)]
+    with patch.object(loop, "update_ema", wraps=loop.update_ema) as blend:
+        stop_after(tmp_path, warm, 2)
+        assert [call.args[2] for call in blend.call_args_list] == [0.1, 2 / 11]
+        blend.reset_mock()
+        train(tmp_path, warm, updates=3, resume=True)
+        assert [call.args[2] for call in blend.call_args_list] == [0.24]
 
 
 def test_torch_cuda_sampling_on_cpu(tmp_path: Path, settings: loop.SelfPlay) -> None:
-    backend = resolve("torch")
     root = tmp_path
-    train(root, settings, backend, updates=1)
+    train(root, settings, updates=1)
     folder = latest(root).path
     # CUDA collector and framework generators have opaque device-specific bytes.
     # Keep the real Torch learner and host save; model only the foreign RNG file.
@@ -262,13 +185,13 @@ def test_torch_cuda_sampling_on_cpu(tmp_path: Path, settings: loop.SelfPlay) -> 
     intact = sampling.read_bytes()
     sampling.write_bytes(intact[:-1])
     with pytest.raises(ValueError, match="sampling_sha256"):
-        train(root, settings, backend, updates=2, resume=True)
+        train(root, settings, updates=2, resume=True)
     assert latest(root).path == folder
     sampling.write_bytes(intact)
 
     def inspect(
-        learner: SelfPlayLearner,
-        ema: BackendPolicy | None,
+        learner: Learner[ActorCritic | ScenePolicy],
+        ema: ActorCritic | ScenePolicy | None,
         collector: Collector,
         counts: loop.Counts,
         rng: np.random.Generator,
@@ -277,7 +200,7 @@ def test_torch_cuda_sampling_on_cpu(tmp_path: Path, settings: loop.SelfPlay) -> 
 
         assert counts.updates == 1
         seed = 19 + counts.updates
-        expected_collector = backend.collection.CollectionSession(
+        expected_collector = CollectionSession(
             device="cpu", seed=seed + loop.COLLECTION_SEED
         )
         torch.testing.assert_close(
@@ -288,7 +211,7 @@ def test_torch_cuda_sampling_on_cpu(tmp_path: Path, settings: loop.SelfPlay) -> 
         )
 
     with inspect_first_update(inspect):
-        train(root, settings, backend, updates=2, resume=True)
+        train(root, settings, updates=2, resume=True)
     points = read(root / "track", "test", "portable").points(
         "run/sampling_reseeded", "updates"
     )
@@ -297,27 +220,36 @@ def test_torch_cuda_sampling_on_cpu(tmp_path: Path, settings: loop.SelfPlay) -> 
     assert cpu.keys() == {"rng.torch.cpu", "rng.collector"}
 
 
-def test_tracked_mlx_continuation_without_torch(tmp_path: Path) -> None:
-    pytest.importorskip("mlx.core")
-    subprocess.run(
-        [sys.executable, "-m", "tests.training.test_mlx_continuation", str(tmp_path)],
-        check=True,
-        timeout=120,
-    )
+def test_retired_mlx_sampling_domain_points_to_warm_start(
+    tmp_path: Path, settings: loop.SelfPlay, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    train(tmp_path, settings, updates=1)
+    folder = latest(tmp_path).path
+    learner = folder / "learner.safetensors"
+    arrays, header = read_safetensors(learner)
+    write_safetensors(learner, arrays, header | {"sampling_domain": "mlx"})
+
+    def unexpected_create(*args: object, **kwargs: object) -> None:
+        pytest.fail("an MLX save must be refused before constructing a learner")
+
+    monkeypatch.setattr(loop, "create", unexpected_create)
+    with pytest.raises(
+        ValueError, match="MLX training was removed.*warm-started.*policy checkpoint"
+    ):
+        train(tmp_path, settings, updates=2, resume=True)
+
+    assert latest(tmp_path).path == folder
 
 
 @pytest.fixture
 def legacy_save(tmp_path: Path, settings: loop.SelfPlay) -> RestoredState:
     """Write the former Etude object-registered save without model or readings."""
-    from manabot.backends.torch.learner import Learner
-
-    backend = resolve("torch")
     with (
         patch.dict(os.environ, ETUDE_OUT=str(tmp_path / "out")),
-        loop.device_settings(settings, backend=backend),
+        loop.device_settings(settings),
         attempt(tmp_path) as run,
     ):
-        learner, ema = loop.create(settings, seed=run.seed, backend=backend)
+        learner, ema = loop.create(settings, seed=run.seed)
         assert isinstance(learner, Learner) and ema is not None
         counts = loop.Counts()
         run.resume(
@@ -332,12 +264,9 @@ def legacy_save(tmp_path: Path, settings: loop.SelfPlay) -> RestoredState:
     return saved
 
 
-@pytest.mark.parametrize("reader", ["torch", "mlx"])
 def test_legacy_torch_save_is_refused(
-    tmp_path: Path, legacy_save: RestoredState, settings: loop.SelfPlay, reader: str
+    tmp_path: Path, legacy_save: RestoredState, settings: loop.SelfPlay
 ) -> None:
-    if reader == "mlx":
-        pytest.importorskip("mlx.core")
     # Early saves also lacked the model settings and input readings.
     record_path = legacy_save.path / "state.json"
     record = json.loads(record_path.read_bytes())
@@ -346,14 +275,12 @@ def test_legacy_torch_save_is_refused(
     pointer = tmp_path / "out/state/current.json"
     original = {p: file_sha256(p) for p in (*legacy_save.path.iterdir(), pointer)}
 
-    backend = resolve(reader)
-    state = require_continuation(backend)
     with (
         patch.dict(os.environ, ETUDE_OUT=str(tmp_path / "out")),
-        loop.device_settings(settings, backend=backend),
+        loop.device_settings(settings),
         attempt(tmp_path, resume=True) as run,
     ):
-        learner, ema = loop.create(settings, seed=41, backend=backend)
+        learner, ema = loop.create(settings, seed=41)
         assert ema is not None
         policies = (learner.agent, ema)
         before = [
@@ -364,7 +291,7 @@ def test_legacy_torch_save_is_refused(
             ValueError,
             match=r"learner\.pt.*resume it with manabot 0\.2\.5.*warm-started.*published policy",
         ):
-            loop.resume_training(settings, run, backend, learner, ema)
+            loop.resume_training(settings, run, learner, ema)
         for policy, expected in zip(policies, before, strict=True):
             same_arrays(state.policy_arrays(policy), expected)
     assert all(file_sha256(p) == digest for p, digest in original.items())
@@ -373,11 +300,10 @@ def test_legacy_torch_save_is_refused(
 def test_torch_cpu_safe_stop_matches_uninterrupted(
     tmp_path: Path, settings: loop.SelfPlay
 ) -> None:
-    backend = resolve("torch")
     whole, split = tmp_path / "whole", tmp_path / "split"
-    train(whole, settings, backend, updates=2)
-    stop_after(split, settings, backend, 1)
-    train(split, settings, backend, updates=2, resume=True)
+    train(whole, settings, updates=2)
+    stop_after(split, settings, 1)
+    train(split, settings, updates=2, resume=True)
     control, resumed = latest(whole), latest(split)
     for file in ("continuation.json", "sampling.safetensors"):
         assert (control.path / file).read_bytes() == (resumed.path / file).read_bytes()

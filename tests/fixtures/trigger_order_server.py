@@ -97,6 +97,12 @@ server.GameSession.new_game = new_game
 app = server.app
 
 
+@app.get("/api/__fixtures/play-connection/{game_id}")
+async def play_connection(game_id: str) -> bool:
+    """Whether the Play connection still owns this game's live session."""
+    return server.LIVE_GAMES[game_id].websocket is not None
+
+
 @app.get("/api/__fixtures/recorded-evaluation")
 def recorded_evaluation() -> dict[str, Any]:
     """One verified source game for the release replay import proof."""
