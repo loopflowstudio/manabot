@@ -843,3 +843,11 @@ Keep the HOB 4 plan, concept review and tour at their working paths, and keep
 both decision logs. The vocabulary review artifacts are in main at `977a85f1c2`.
 Register the HOB play-grant terms through the serialized witness and retain the
 previous entry-type token for readers of the published vocabulary.
+
+## MTG-707 Wizard's Staff performance comparison
+
+Use synced pass start `0a645a9651` to isolate this change and merge base
+`23f3098b02` for the final curated comparison. Start sharing at the event's
+source capture so all four occurrences from one equipped Guttersnipe can use
+the same immutable facts. Check both the cost of capturing those facts and
+the cost of transferring them to the stack.

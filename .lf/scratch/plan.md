@@ -355,30 +355,51 @@ The probes were removed after measurement.
 
 **Performance slice 1 complete in `d186233c04`.** Against synced start `b8233b6cf1`, reading the layer view for permanent LKI saved 4.26 / 4.36 / 4.92% of Thranduil priority search instructions and 3.57 / 3.89 / 4.65% after exile (4 / 8 / 16 donors). All 357 deterministic six-board rows and digest `be118ac37387d0cff9f066784d1a65be5e52b0fadb11b61e9518fb000c1c2571` matched, including payment witnesses and search scores. All nine Thranduil checkpoint comparisons matched ordered actions and grant keys. Curated instructions changed +0.02% for steps and −0.01% for search, with identical 117,147 decisions across 512 games, all 120 search action counts and three score digests. The sync changed the earlier curated baseline. Fourteen directed debug tests passed in 2.7 s after a 64 s build. The pass-scoped diff verifier passed in 356.688 s (2,714 Rust and 234 Python tests). Use this implementation as the control for slice 2 after the next sync.
 
-**Performance slice 2 — share a waiting trigger's immutable source snapshot
-across search forks.** The Staff creates four separately orderable triggers
-per equipped Guttersnipe. Each world clone currently copies the captured
-source and its granted trigger programs for every waiting occurrence.
-Keep each occurrence's ID, chosen targets and placement state independent.
-Delete the deep copy of its source snapshot on fork. The probe used
-`Option<Arc<ObjectLki>>` on `PendingTrigger` and `Arc::unwrap_or_clone`
-at stack placement. It saved 9.5% at 16 triggers, cost 0.7% / 1.4% at
-4 / 8 triggers, and cost 0.5–3.8% at the three preceding priority checkpoints.
-Check the ownership cost at capture and placement before keeping this slice.
-Measure both Staff checkpoints at all three sizes, including allocation
-traffic, and check the curated runs. Drop the slice if its larger-board
-benefit does not justify the cost on ordinary positions. Run
-`wizards_staff_doubles_equipped_prowess_and_dies_triggers_and_equip_routes`,
-`trigger_order_target_resume_and_nested_fork_preserve_round` and the
-source-snapshot serialization witness in debug.
+**Performance slice 2 complete in `b869eb871c`.** Each event-time source owns
+one immutable snapshot through trigger placement and resolution. Doubled
+occurrences and forks share it while each occurrence owns its order, modes
+and targets. The first version converted the snapshot back to an owned
+value on placement. That added six allocations (2,148 bytes) per placement
+at all three sizes. Carrying the shared snapshot onto the stack removed that
+cost. The fork test orders, chooses a mode and targets on one branch after
+the source has left and reentered, and checks the untouched occurrence on
+the other branch.
 
-Inside Information's six samples and Thorin's fourteen show permission,
-target and offer work spread across the existing authorities. They do not
-isolate a duplicate operation specific to these cards. Plan no slice for
-either. Recheck all six boards after each retained change. Preserve the full
-ordered offers, scores, observation capacities, native skipping, fork
-isolation and debug cache checks. Independently compare the uninstrumented
-curated steps and search with the branch base at the end.
+Against synced pass start `0a645a9651`, the Staff fixture produced these
+median retired instructions per operation. The sizes are 1, 2 and 4 equipped
+Guttersnipes, with four occurrences per creature. Parentheses give the
+change from the control. Allocation counts are from a separate run of the
+same operations with `--allocations`.
+
+| Operation | 4 triggers | 8 triggers | 16 triggers | Allocation calls saved at 4 / 8 / 16 |
+|---|---:|---:|---:|---:|
+| Cast Crash Through and capture | 147,314 (−7.46%) | 222,694 (−12.69%) | 380,672 (−10.46%) | 23 / 46 / 92 |
+| Place one trigger | 98,985 (−3 instructions) | 159,468 (+1.95%) | 267,613 (−1.15%) | 0 / 0 / 0 |
+| Fork while choosing order | 27,980 (−38.03%) | 36,433 (−34.78%) | 39,507 (−57.21%) | 24 / 48 / 96 |
+| Search from priority | 3,509,978 (−5.68%) | 3,545,958 (−5.06%) | 4,900,364 (−8.81%) | 367 / 414 / 828 |
+| Search from trigger order | 3,153,878 (−11.12%) | 6,241,448 (−4.16%) | 17,641,875 (−16.77%) | 696 / 1,728 / 6,528 |
+
+Capture allocated 10,776 / 20,632 / 40,344 fewer bytes. Placement
+allocated 736 fewer bytes at each size. Keep the change given cheaper
+capture and complete search replies at every size, including the eight-trigger
+board. All 357 deterministic rows on the six boards matched, including the
+payment and score witnesses, with digest
+`be118ac37387d0cff9f066784d1a65be5e52b0fadb11b61e9518fb000c1c2571`.
+The six Staff offer lists and nine Thranduil offer/grant lists matched.
+
+The final uninstrumented curated runs retired 37,265,678,550 instructions
+for steps and 666,223,811,510 for search (−0.01% / −0.09% against the pass
+start). Against the independently built branch base `23f3098b02`, the whole
+branch used +1.06% / +0.64%, within the 2% budget. All three builds matched
+117,147 decisions in 512 games with zero capped games, all 120 search
+action counts and all three full-score digests. Inside Information and
+Thorin remain covered by the six-board comparison. Their profiles identified
+no further branch-specific work.
+
+Seventeen directed debug tests passed in 2.121 s after a 1 min 52 s build.
+The pass-scoped verifier rebuilt the CPython 3.13 extension and passed
+2,715 Rust and 234 Python tests in 338.935 s. Workspace Rust formatting passed.
+Both planned performance slices are complete.
 
 The focused search run from the repository root is below. For the
 instruction comparisons, read `proc_pid_rusage(RUSAGE_INFO_V4).ri_instructions`

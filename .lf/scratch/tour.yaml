@@ -1,4 +1,4 @@
-at: d186233c0413d7903e50c84b69a7eb1811cfb1f3
+at: b869eb871cb679b540d2db691c45df3298110172
 first:
   - path: docs/engine.md
     why: How alternative casting costs work
@@ -10,6 +10,10 @@ first:
     why: How the board grants and removes abilities
   - path: managym/src/flow/identity.rs
     why: Layered facts captured when a permanent leaves
+  - path: managym/src/flow/triggers.rs
+    why: How doubled triggers share the captured source through placement
+  - path: managym/src/flow/target_authority_tests.rs
+    why: Forked placement after the source leaves and reenters
   - path: managym/cards/tests/cards/hob.rs
     why: Play each card through its rules decisions
   - path: managym/tests/rules/cr_613_continuous_effects.rs
