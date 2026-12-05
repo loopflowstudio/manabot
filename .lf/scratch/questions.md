@@ -464,3 +464,4 @@ main's new ledger rows, preserving the existing row order.
 - The constructed Zombie has a registered token ID, so the copy writer can use its catalog row. The Scene regression uses the same kind of copy in a duration effect and exercises the inline serializer.
 - Headless realign dropped the plan's catalog-invariant test (Token/Emblem/MeldResult/BackFace rows ⊂ printed DefinitionRefs), following concept-review finding 2. It was not in the brief and would not have caught this defect. Ship-review can restore it as a guard for future card batches.
 - Open rules question, out of scope: should a token copy of Mirrorhall Mimic-as-Stitched-Assistant keep the Mimic's physical faces as backing? Listed under the plan's deferred findings.
+- The Python fixture has one creature to copy and one to exploit. Select the unique action of each kind and verify the Mimic reaches the graveyard with its copy in the Scry continuation.

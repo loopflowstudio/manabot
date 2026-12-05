@@ -15,9 +15,11 @@ Existing v11 checkpoints (including `fra-vow@40903`, `curriculum-s2-vow@40902`, 
 From the brief: transforming/modal DFC copies of single-faced cards, other DFCs and tokens never emit an unregistered `DefinitionRef` or panic; every runtime `DefinitionRef` path is audited; Rust tests cover `object_row`/`copiable_values` across single-faced, DFC and token targets through `missing_program_tokens`; a Python v11 `policy.prepare` regression test reproduces Mirrorhall Mimic copying Stitched Assistant and exploiting itself.
 
 - `ContentPack::object_row` returns `back_face: None` whenever `card.copy_overrides_faces()` is true; otherwise unchanged (catalog back-face name only for front-face-up transforming objects).
-- The Rust tests and the Python test in `## Review targets
+- Both pending token creation and last-known information must encode through the v11 writer. Scene must admit a duration copy of a token, and the model must prepare the Scry decision after Mirrorhall Mimic exploits itself.
 
-All six met at `3f101bcb65` per the built-code concept review (`89607f9e70`, `.lf/scratch/concept-review.page.html`): branch deleted with the doc comment updated; table test `double_faced_copy_rows_only_name_an_exposed_back_face` (15 pairs plus two Cecil controls); debug writer test `last_known_double_faced_copies_admit_their_program_tokens`; Scene test `scene_projects_a_double_faced_permanent_under_a_temporary_token_copy`; one Python test through `prepare`; and no changes to vocabulary, digest or embedding. No open targets.
+## Review targets
+
+The built-code review at `89607f9e70` accepted all six targets. The Rust table now checks pending and departed programs for every host/target pair. Its two Cecil controls cover the exposed back face of a card and of a transforming token. The separate Scene and Python regressions exercise their respective consumers.
 
 ## Root cause and de-risked audit
 
@@ -69,26 +71,8 @@ Audited all runtime token writers (`effect_execution.rs`, `observation.rs`, `con
 
 ## Chosen approach
 
-Change `ContentPack::object_row` (`managym/src/cards/content_pack.rs:651-669`) to omit `back_face` whenever `card.copy_overrides_faces()` is true:
+Resolve the physical faces once per copy snapshot. The row names the catalog back face only when the physical front is up and a copy leaves the back exposed.
 
-```rust
-pub fn object_row(&self, card: &Object) -> ObjectDefinition {
-    ObjectDefinition {
-        key: "",
-        label: None,
-        scryfall_id: None,
-        printed: card.copiable_definition(),
-        kind: card.kind(),
-        back_face: (!card.copy_overrides_faces())
-            .then(|| self.transforming_faces(card))
-            .flatten()
-            .filter(|faces| !faces.back_up)
-            .map(|faces| faces.back.1.name.clone()),
-    }
-}
-```
-
-How every case behaves under this design:
 - **Transforming/modal DFC copying a single-faced card, token, meld result, or back-face-up DFC** (`copy_overrides_faces == true`): `values.definition.back_face` is `None`. `catalog_copiable_row` matches the copied target's catalog row directly (fast path, no full-definition dump), and `effect_execution::copiable_values` emits `"copy definition"`, `"copy overrides faces": true`, optional `"copy front face"` (if `back_up`), and `"copy exceptions"`.
 - **Transforming/modal DFC copying a front-face-up DFC** (e.g., `Cecil, Dark Knight`): `values.definition.back_face` is `None` while Cecil's catalog row has `back_face: Some("Cecil, Redeemed Paladin")`. `catalog_copiable_row` returns `None` (matching the existing single-faced Clone behavior in `effect_execution.rs:2641-2658`), and `append_definition(&values.definition)` serializes Cecil's front characteristics with no `back_face` field plus `"copy overrides faces": true`—zero unregistered `DefinitionRef`s.
 - **Transforming/modal DFC copying a face-down manifest or renamed creature**: `values.definition.back_face` is `None`; `append_definition` and Scene's `definition_tokens_unchecked` serialize cleanly without panicking.
@@ -136,11 +120,6 @@ No auth, credentials, telemetry, untrusted-input, or viewer-privacy changes (`tr
 - No vocabulary widening or checkpoint schema migration.
 - No card definition edits.
 
-## What goes
-
-- The `if card.copy_overrides_faces() { card.name.clone() }` branch in `ContentPack::object_row` (`managym/src/cards/content_pack.rs:662-666`).
-- No files, tests, or fixtures are removed.
-
 ## Concept review
 
 - Plan stage (`d858e49c58`): confirmed the one-expression fix. Dropped the catalog-invariant test. *For ship-review:* the alternative was to keep it as a guard for future card batches. It was passed over because it fails whenever a token is registered before the card that creates it. The test matrix collapsed into the targets above.
@@ -149,6 +128,7 @@ No auth, credentials, telemetry, untrusted-input, or viewer-privacy changes (`tr
 ## Passes
 
 - Pass 1 (`3f101bcb65`): fix plus tests. `scripts/verify_plan.py run --base 3ca4d8d742` passed in 285.7 s, covering Rust conformance, rules, card and engine checks and 294 Python tests. The debug Scene selection passed 8 of 8. The pinned pilot and the public API check passed.
+- Compress passed five debug engine tests covering the copy table, Scene, pending creation and departed forms. The Python Scry regression passed against the checkout’s existing extension.
 - Deferred to CI: the Engine Budget digest comparison. No movement is expected because the curated Lessons and Allies benchmark decks hold no double-faced copy host. Workspace `cargo fmt --check` flags an existing difference in `managym/src/agent/env/snapshot.rs` that this change did not introduce.
 
 ## Deferred findings
