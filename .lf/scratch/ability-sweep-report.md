@@ -60,3 +60,26 @@ Cards with no behavior test naming them: 11, of which 6 are back faces whose fro
 `hob::the_mountain_kings_return_chapter_two_reanimates_a_small_creature`, `hob::great_gilded_boat_recruits_when_you_attack` — all pass. No real bug found, so no Task filed.
 
 Not yet done: a per-row check of the 646 cards that some test names. Naming isn't proof the specific ability is exercised; `all.rs` lists names wholesale.
+
+## Pass 3: start-state fixtures
+
+`start_for` adds a ready Hill Giant to player 0's battlefield (friendly-creature cluster ≤177, Equip 34, raid 9) and Waterbending Scroll and Honor of the Pure to the opponent's (artifact/enchantment target, 24).
+Colossus Hammer was tried first as the artifact, but the opponent's land-heavy deck reached Equip {8} and made Gray Ogre 12/12. Waterbending Scroll replaces it.
+Giant Growth was also added as a second spell in player 0's hand for the 78 cast-trigger rows. It was measured and dropped: cast triggers went from 1/78 to 5/78 and the total from 1,568 to 1,577, within the noise from reshuffled random play (below). Cast triggers need the creature to land before a noncreature spell, and the random policy rarely plays in that order.
+
+Full catalog, debug, M4 Max, final start state: 1,843 cases, **0 failures**, `not_run` empty, 88 s wall, 55 MB peak RSS. Krenko alone: 0.86 s.
+
+| scope | resolved/rated before (Pass 1) | after (Pass 3) | never_reached before → after |
+|---|---|---|---|
+| all | 1422/2330 (61.0%) | 1568/2330 (67.3%) | 905 → 758 |
+| vow | 207/382 (54.2%) | 239/382 (62.6%) | 174 → 142 |
+| fra | 244/386 (63.2%) | 259/386 (67.1%) | 142 → 127 |
+| hob | 161/265 (60.8%) | 186/265 (70.2%) | 104 → 79 |
+| tla | 279/431 (64.7%) | 304/431 (70.5%) | 152 → 127 |
+| fdn | 329/551 (59.7%) | 371/551 (67.3%) | 221 → 178 |
+| vow,fra,hob,tla,fdn | 1208/1986 (60.8%) | 1330/1986 (67.0%) | 776 → 653 |
+
+Standard Pass 2 `never_reached` rows now resolved, by cluster (`.lf/scratch/sweep/fixture_gain.py`): Equip 30/34, artifact/enchantment target 17/24, friendly creature 87/177, loyalty 16/36, raid 3/9, cast trigger 1/78, other 79/422.
+Churn: across the catalog, 238 rows went never_reached → resolved and 92 went resolved → never_reached. Any start-state change reseeds every random choice, so individual rows move both ways; the net gain and the cluster gains are the signal.
+
+`stacked_never_resolved` (catalog) is now Firebrand, Lantern (both Pass 2), `sth.fling` and `m21.heartfire_immolator`; Felidar resolves. Fling and Immolator were traced through their seed-24301 games and are the Firebrand pattern: Fling targets Hill Giant and sacrifices it as its additional cost; Immolator targets itself, then sacrifices itself. Both fizzle correctly (CR 601.2c chooses targets before 601.2h pays costs; 608.2b). `iko.weaponize_the_monsters` did the same thing in an intermediate start state. Existing tests cover resolution: `sth::cr_707_10_fling_copy_uses_the_original_sacrifice`, `iko::weaponize_keeps_its_exact_damage_source_after_removal`.

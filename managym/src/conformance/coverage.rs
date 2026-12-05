@@ -166,19 +166,31 @@ fn start_for(target: &str) -> Start {
         }));
         PlayerConfig::new(label, cards).submit_to_world()
     };
-    let lands = BASIC_LANDS.repeat(2);
+    // A ready Hill Giant gives the card under test a creature to equip,
+    // sacrifice, tap or attack beside. The opponent's Waterbending Scroll and
+    // Honor of the Pure are an artifact and an enchantment to target; they
+    // barely act, since the Scroll only draws and Honor pumps only white
+    // creatures.
+    let mut battlefield = BASIC_LANDS.repeat(2);
+    battlefield.push("Hill Giant");
     let player = deck(
         0,
         "card under test",
         target,
-        &lands,
+        &battlefield,
         &["Hill Giant", "Divination", "Unsummon"],
     );
     let opponent = deck(
         1,
         "opponent",
         "Giant Growth",
-        &["Forest", "Gray Ogre", "Wall of Stone"],
+        &[
+            "Forest",
+            "Gray Ogre",
+            "Wall of Stone",
+            "Waterbending Scroll",
+            "Honor of the Pure",
+        ],
         &["Savannah Lions", "Divination", "Unsummon"],
     );
     Start {

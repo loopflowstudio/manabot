@@ -76,15 +76,9 @@ Both commands exit 0 with `0 failures`, `stopped_at` absent, and `not_run` empty
 
 Felidar Sovereign attribution fixed with a directed test. Firebrand and Lantern are legitimate fizzles. Standard `never_reached` clustered in `.lf/scratch/ability-sweep-report.md` (`.lf/scratch/sweep/prereq.py`): measured fixture clusters are a friendly creature (≤177 rows + 34 Equip + 9 raid), a second cheap spell in hand (78 cast-trigger rows), and an opponent artifact/enchantment (24). Four untested abilities got passing tests; no engine bug found, so no Task filed. Open: Weaver of Blossoms' nightbound face has no test. A per-row check of the abilities on test-named cards is still open; take it on only if Pass 3 still leaves suspicious rows.
 
-### Pass 3: Improve `start_for` harness for top gaps and re-run full catalog
+### Pass 3: start_for fixtures (done; see commit "Give the coverage start a friendly creature and opponent artifact and enchantment")
 
-1. Using Pass 2's measured `never_reached` cluster counts, expand `start_for` in `managym/src/conformance/coverage.rs` with minimal, legal, low-overhead fixture permanents/spells (using `PlayerConfig::submit_to_world()` + `GameStateEdit`, no card-specific branches):
-   - Each added fixture names the Pass 2 cluster it unlocks and that cluster's row count in the report; a fixture with no measured cluster is not added.
-   - Today's start already gives the opponent a Forest, Gray Ogre, Wall of Stone and Giant Growth in hand, and each graveyard a creature, an instant and a sorcery. Likely additions: a ready friendly creature, a simple artifact and a simple enchantment on player 0's battlefield (friendly targets, Auras/Equipment, sacrifice fodder, crew), and an opponent artifact and enchantment for removal.
-   - Keep fixture cards vanilla/near-vanilla so per-case runtime stays bounded and Krenko remains fast.
-2. Re-run debug `coverage --sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000`:
-   - Confirm 0 failures across the entire catalog and verify no new `stacked_never_resolved` bugs surfaced.
-   - Update `.lf/scratch/ability-sweep-report.md` with before/after resolved-of-rated rates (overall, per first-printing set, and per Standard set with reprints) and measured wall/CPU time.
+Hill Giant for player 0 and Waterbending Scroll and Honor of the Pure for the opponent. The second-spell fixture was measured (cast triggers 1→5 of 78) and dropped. Full catalog: 0 failures, 88 s, 55 MB, 1,422 → 1,568/2,330; Standard 1,208 → 1,330/1,986. New fizzles Fling and Heartfire Immolator were traced and are legitimate. Report updated in `.lf/scratch/ability-sweep-report.md`, start list in `managym/README.md`. Finding for Pass 4: the canary list can add `sth.fling` (pins the target-then-sacrifice fizzle) only if wanted; Krenko stays 0.9 s.
 
 ### Pass 4: Wire CI workflows and run full validation
 

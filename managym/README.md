@@ -718,9 +718,12 @@ non-fixture card once. Unknown set codes or card keys fail before any game
 starts. Each selected front-face card runs once in a game seeded from its
 catalog key and the run seed. Both seats keep
 their opening hands. The harness moves a copy of the selected card to its
-owner's hand and puts two basic lands of each color onto that player's
-battlefield. The opponent starts with a Forest and two creatures on the
-battlefield and Giant Growth in hand. Each graveyard
+owner's hand and puts two basic lands of each color and a ready Hill Giant
+onto that player's battlefield, so cards that equip, sacrifice or tap another
+creature, or attack beside one, have a partner. The opponent starts with a
+Forest, two creatures, Waterbending Scroll and Honor of the Pure on the
+battlefield, giving removal an artifact and an enchantment to target, and
+Giant Growth in hand. Each graveyard
 starts with a creature, an instant and a sorcery. Every moved card comes from
 its owner's deck. Each card and its back face are measured in that card's
 game, so their rows agree across scope selections at the same seed and
