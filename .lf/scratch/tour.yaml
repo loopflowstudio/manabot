@@ -1,44 +1,19 @@
-at: 3b51607082106519eefdc5c9c058c074b670a487
+at: 6f9c75500724c5d9d1b01efb0d62332cf1350227
 first:
-  - path: docs/engine.md
-    why: CR 701.20d / 701.24b behavior, with examples
-  - path: managym/state/src/ability.rs
-    why: Effect::ShuffleAndPlace compound instruction
-  - path: managym/state/src/zone.rs
-    why: shuffle_library_excluding keeps selected ranks
-  - path: managym/src/state/knowledge.rs
-    why: instruction reveal set beside standing exposure
-  - path: managym/src/flow/knowledge.rs
-    why: one record verb, one predicate, one expiry
-  - path: managym/src/flow/zones.rs
-    why: excluded shuffle and revealed retirement
-  - path: managym/src/flow/decision.rs
-    why: root-frame expiry and whole-op bottom reorder
-  - path: managym/src/flow/resolution.rs
-    why: ShuffleAndPlace execution and reveal sites
+  - path: managym/README.md
+    why: coverage sweep scope, start fixtures, resolution rules
+  - path: docs/development.md
+    why: PR canary and nightly sweep gates
+  - path: .github/workflows/
+    why: canary step and nightly full-catalog workflow
+  - path: managym/src/flow/game.rs
+    why: debug write counting replaces per-scan validation
   - path: managym/src/flow/interchangeable.rs
-    why: keep revealed library copies distinct
-  - path: managym/src/flow/tick.rs
-    why: priority assert that reveals ended
-  - path: managym/cards/src/por.rs
-    why: four tutors migrate to ShuffleAndPlace
-  - path: managym/cards/src/stx.rs
-  - path: managym/cards/src/fra.rs
-  - path: managym/cards/src/hob.rs
-  - path: managym/src/flow/resolution_tests.rs
-    why: directed CR 701.20d / 701.24b engine tests
-  - path: managym/cards/tests/cards/por.rs
-    why: Cruel Tutor with Melek, snapshot replay
-  - path: managym/cards/tests/cards/fdn.rs
-    why: Spinner of Souls retirement and snapshot witness
-  - path: managym/cards/tests/cards/stx.rs
-    why: Campus Guide with Melek
-hide:
-  - path: conformance/semantic-kernel-w17-v6/evidence-library-reveal-shuffle-boundaries.json
-    why: new frozen receipts; outcomes unchanged
-  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-library-reveal-shuffle-boundaries.json
-  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-library-reveal-shuffle-boundaries.json
-  - path: managym/academy/fixtures/
-    why: regenerated opening fixtures, digests only
-  - path: .lf/
-    why: Task scratch and QA notes
+    why: census index removes the Krenko cubic scan
+  - path: managym/src/conformance/coverage.rs
+    why: reprint-inclusive sets, new start fixtures
+  - path: managym/src/flow/ability_coverage.rs
+    why: game-ending effects count as resolutions
+  - path: managym/src/flow/decision.rs
+  - path: managym/cards/tests/cards/
+    why: Krenko budget test and untested-ability tests
