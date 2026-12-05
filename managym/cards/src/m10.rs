@@ -88,7 +88,7 @@ fn mold_adder() -> CardDefinition {
                     },
                 ),
                 intervening_if: None,
-                effects: vec![Effect::OptionalPayment {
+                program: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::default()),
                     if_paid: vec![Effect::put_counters(
                         ObjectSelector::This,
@@ -96,7 +96,8 @@ fn mold_adder() -> CardDefinition {
                         1,
                     )],
                     if_declined: vec![],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

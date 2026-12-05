@@ -20,7 +20,7 @@ use crate::{
     agent::action::{Action, ActionSpace},
     cards::content_pack::default_content_pack,
     flow::{
-        ability_coverage::{AbilityCounts, AbilityKey},
+        ability_coverage::{AbilityCounts, CoverageKey},
         game::Game,
         search::mix_seed,
         state_edit::GameStateEdit,
@@ -236,7 +236,7 @@ struct Progress {
 
 pub(super) struct CaseOutcome {
     pub commands: usize,
-    pub counts: std::collections::BTreeMap<AbilityKey, AbilityCounts>,
+    pub counts: std::collections::BTreeMap<CoverageKey, AbilityCounts>,
     pub failure: Option<FailureReceipt>,
     slowest_step: Option<(usize, Duration)>,
 }

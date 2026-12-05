@@ -13,7 +13,7 @@ mod help;
 mod interchangeable;
 mod preview;
 mod profile;
-use super::ability_coverage::{AbilityKey, AbilityKind};
+use super::ability_coverage::{AbilityKind, CoverageKey};
 use crate::cards::content_pack::default_content_pack;
 pub(crate) use autotapper::{choose_fixed_taps, PaymentProbe, Reluctance, FOLLOWUPS};
 use coupled::{CoupledPayment, HelpedCost, PaymentCandidate};
@@ -6031,11 +6031,16 @@ impl Game {
             else {
                 continue;
             };
+            let crate::state::ability::TriggerProgram::Effects(effects) =
+                &trigger.effects.body().program
+            else {
+                panic!("expected an effect list")
+            };
             let [Effect::AddMana {
                 mana,
                 amount: EffectValue::Fixed(1),
                 until_end_of_combat: false,
-            }] = trigger.effects.effects()
+            }] = effects.as_slice()
             else {
                 unreachable!("a delayed mana trigger has a fixed immediate output");
             };
@@ -6146,7 +6151,7 @@ impl Game {
                 row.triggered_mana_abilities
                     .get(index)
                     .filter(|ability| ability.output == bonus.output)?;
-                Some(AbilityKey(face, AbilityKind::TriggeredMana, index))
+                Some(CoverageKey(face, AbilityKind::TriggeredMana, index))
             });
             if choices.len() > 1 {
                 if let Some(sink) = &mut self.ability_coverage {

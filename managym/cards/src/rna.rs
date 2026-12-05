@@ -55,7 +55,7 @@ fn gate_colossus() -> CardDefinition {
                     }),
                 },
                 intervening_if: None,
-                effects: vec![Effect::OptionalPayment {
+                program: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::default()),
                     if_paid: vec![Effect::Move {
                         unrevealed: false,
@@ -73,7 +73,8 @@ fn gate_colossus() -> CardDefinition {
                         attach_to: None,
                     }],
                     if_declined: vec![],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -100,10 +101,11 @@ fn gateway_sneak() -> CardDefinition {
                         subject: TriggerSubject::you_control(CardPredicate::subtype("Gate")),
                     },
                     intervening_if: None,
-                    effects: vec![Effect::until_end_of_turn(
+                    program: vec![Effect::until_end_of_turn(
                         ObjectSelector::This,
                         Modification::CantBeBlocked,
-                    )],
+                    )]
+                    .into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::DealsCombatDamage {
@@ -112,7 +114,7 @@ fn gateway_sneak() -> CardDefinition {
                         per: Per::Object,
                     },
                     intervening_if: None,
-                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                    program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
                 },
             ],
             text_box: text_box.into(),
@@ -141,11 +143,12 @@ fn archway_angel() -> CardDefinition {
                 },
                 intervening_if: None,
                 // One gain of twice the Gates (CR 119.9), not one per Gate.
-                effects: vec![Effect::gain_life(
+                program: vec![Effect::gain_life(
                     ObjectSelector::each_you_control(CardPredicate::subtype("Gate"))
                         .count()
                         .times(2),
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

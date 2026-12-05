@@ -240,6 +240,19 @@ macro_rules! witnesses {
 }
 
 fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
+    use crate::state::ability::{TriggerProgram, TriggerRuleBody};
+    for program in [
+        TriggerProgram::Effects(Vec::new()),
+        TriggerProgram::Modes(Default::default()),
+    ] {
+        register_rules(
+            out,
+            &TriggerRuleBody {
+                intervening_if: Some(Condition::Moved),
+                program,
+            },
+        );
+    }
     use crate::{
         agent::{effect_execution::ManaSpent, play_grant::PlayGrantExtension},
         flow::{
@@ -646,6 +659,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(
         out,
         &EffectiveTrigger {
+            inherited_from: None,
             origin: AbilityOrigin::Own,
             acquired: None,
             ability_index: 0,

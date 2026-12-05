@@ -28,7 +28,7 @@ fn ancestor_dragon() -> CardDefinition {
                     Per::Batch,
                 ),
                 intervening_if: None,
-                effects: vec![Effect::gain_life(
+                program: vec![Effect::gain_life(
                     ObjectSelector::each(
                         Scope::BATTLEFIELD,
                         CardPredicate {
@@ -37,7 +37,8 @@ fn ancestor_dragon() -> CardDefinition {
                         },
                     )
                     .count(),
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

@@ -42,10 +42,11 @@ fn dark_depths() -> CardDefinition {
                 condition: TriggerCondition::NoCounters {
                     kind: CounterKind::Ice,
                 },
-                effects: vec![
+                program: vec![
                     Effect::sacrifice_this(),
                     Effect::if_you_do(vec![Effect::create_tokens("token.marit_lage", 1)]),
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

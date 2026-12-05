@@ -19,6 +19,7 @@ use managym::{
     possible_worlds::{viewer_observation, MaterializeMode, PossibleWorldSpace},
     state::{
         game_object::{PermanentId, PlayerId, Target},
+        stack_object::StackObject,
         zone::ZoneType,
     },
 };
@@ -882,7 +883,7 @@ fn foundations_stack_copy_retained_ward_target_can_counter_the_copy() {
 }
 
 #[test]
-fn ward_releases_copy_data_when_its_trigger_finishes() {
+fn ward_keeps_the_original_mana_receipt_when_its_trigger_finishes() {
     use crate::support::inspect::top_spell;
     use managym::state::player::ManaPayment;
 
@@ -899,7 +900,6 @@ fn ward_releases_copy_data_when_its_trigger_finishes() {
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
     let lki = &s.game().state.spell_lki[&spell];
     assert_eq!(lki.spent.total(), 1);
-    assert!(lki.copiable.is_none());
 }
 
 #[test]
@@ -937,15 +937,31 @@ fn ward_counter_preserves_the_copy_and_groups_later_forest_payments() {
     pass_until(&mut s, ActionSpaceKind::PayOrNot);
     assert!(s.take_action_by_type(ActionType::DeclineChoice));
     assert_eq!(zone_of(&s, growth), Some(ZoneType::Graveyard));
-    assert!(s.game().state.spell_lki[&spell].copiable.is_some());
+    let [StackObject::TriggeredAbility(teach)] = s.game().state.stack_objects.as_slice() else {
+        panic!("only Teach by Example's delayed trigger remains");
+    };
+    let copy = teach
+        .departed_spell
+        .as_ref()
+        .expect("trigger retains the copy");
+    assert_eq!(copy.spell.object, spell);
+    assert_eq!(copy.spell.targets, [Target::Permanent(aerialist)]);
+    assert!(copy.spell.spent.mana().is_empty());
+    assert_eq!(s.game().state.spell_lki[&spell].spent.total(), 1);
+    let copy = std::sync::Arc::downgrade(copy);
 
-    let ward_resolved = s.snapshot();
-    let sundial = s.force_permanent_on_battlefield(0, "Sundial of the Infinite");
-    activate(&mut s, sundial, 0);
-    resolve_top(&mut s);
-    assert!(s.game().state.stack_objects.is_empty());
-    assert!(s.game().state.spell_lki[&spell].copiable.is_none());
-    s.restore(&ward_resolved);
+    let mut ended = s.clone();
+    assert_eq!(copy.strong_count(), 2, "each fork owns the waiting copy");
+    let sundial = ended.force_permanent_on_battlefield(0, "Sundial of the Infinite");
+    activate(&mut ended, sundial, 0);
+    resolve_top(&mut ended);
+    assert!(ended.game().state.stack_objects.is_empty());
+    assert_eq!(ended.game().state.spell_lki[&spell].spent.total(), 1);
+    assert_eq!(
+        copy.strong_count(),
+        1,
+        "ending the turn drops the fork's copy"
+    );
 
     // Untap the original mana source while the first Growth's copy trigger waits.
     cast(&mut s, "Emerald Charm");
@@ -965,7 +981,11 @@ fn ward_counter_preserves_the_copy_and_groups_later_forest_payments() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert_eq!(s.game().characteristics(ogre).pt(), (8, 8));
-    assert!(s.game().state.spell_lki[&spell].copiable.is_none());
+    assert_eq!(
+        copy.strong_count(),
+        0,
+        "finishing the trigger drops the copy"
+    );
 }
 
 #[test]

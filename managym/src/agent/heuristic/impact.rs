@@ -233,7 +233,19 @@ impl EffectContext<'_, '_> {
         }
         // A targeting spell or ability loses this target to hexproof.
         // Otherwise the boost must actually keep the creature alive.
-        let hostile = profile(stack.source_card_registry_key, 0)
+        let definition = if stack.kind == StackObjectKindData::TriggeredAbility {
+            self.board
+                .raw
+                .stack_objects
+                .iter()
+                .zip(&self.board.raw.continuation)
+                .find(|(entry, _)| entry.stack_object_id == stack.stack_object_id)
+                .and_then(|(_, frame)| frame.ability_definition())
+                .unwrap_or(stack.source_card_registry_key)
+        } else {
+            stack.source_card_registry_key
+        };
+        let hostile = profile(definition, 0)
             .and_then(|p| match stack.kind {
                 StackObjectKindData::Spell => Some(p.spell(stack.kicked)),
                 StackObjectKindData::ActivatedAbility => Some(

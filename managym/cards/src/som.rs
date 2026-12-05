@@ -149,7 +149,7 @@ fn painful_quandary() -> CardDefinition {
                 condition: TriggerCondition::casts(Actor::Opponent, CardPredicate::default()),
                 intervening_if: None,
                 // That player chooses: discard a card, or lose 5 life.
-                effects: vec![Effect::ForPlayer {
+                program: vec![Effect::ForPlayer {
                     player: PlayerSelector::TriggeringPlayer,
                     effects: vec![Effect::select_cards(
                         ObjectSelector::Zone(ZoneType::Hand),
@@ -165,7 +165,8 @@ fn painful_quandary() -> CardDefinition {
                             amount: EffectValue::Fixed(5),
                         }],
                     )],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -220,7 +221,7 @@ fn mimic_vat() -> CardDefinition {
             false,
         )),
         intervening_if: None,
-        effects: vec![
+        program: vec![
             Effect::Remember {
                 what: ObjectSelector::ExiledWithSource,
             },
@@ -233,7 +234,8 @@ fn mimic_vat() -> CardDefinition {
                 )],
                 otherwise: vec![],
             },
-        ],
+        ]
+        .into(),
     };
     let create_copy = ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("{3}"),

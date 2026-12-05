@@ -43,11 +43,12 @@ fn mindsparker() -> CardDefinition {
                     },
                 ),
                 intervening_if: None,
-                effects: vec![Effect::DealDamageToPlayer {
+                program: vec![Effect::DealDamageToPlayer {
                     by: None,
                     player: PlayerSelector::TriggeringPlayer,
                     amount: EffectValue::Fixed(2),
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -69,16 +70,17 @@ fn primeval_bounty() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::casts(Actor::You, CardPredicate::creature()),
                     intervening_if: None,
-                    effects: vec![Effect::create_tokens("token.beast_3_3_g", 1)],
+                    program: vec![Effect::create_tokens("token.beast_3_3_g", 1)].into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
                     intervening_if: None,
-                    effects: vec![Effect::put_counters(
+                    program: vec![Effect::put_counters(
                         ObjectSelector::Target(TargetSpec::creature_you_control()),
                         CounterKind::PlusOnePlusOne,
                         3,
-                    )],
+                    )]
+                    .into(),
                 },
                 Ability::when_enters(
                     TriggerSubject::you_control(CardPredicate {

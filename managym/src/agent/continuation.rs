@@ -25,7 +25,10 @@ use crate::{
         trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
-        ability::{DelayedExpiry, DelayedFrequency},
+        ability::{
+            single_mode, DelayedExpiry, DelayedFrequency, TriggerCondition, TriggerEvent,
+            TriggerProgram, TriggerRuleBody,
+        },
         game_object::{ObjectId, PlayerId, PublicId, Target},
         mana::ManaCost,
         payment::{How, PaymentReceipt, Toward},
@@ -305,16 +308,36 @@ impl ProgramProjection {
             description: Some(super::ability_description::effects_description(effects)),
         }
     }
+    pub(crate) fn of_trigger(body: &TriggerRuleBody) -> Self {
+        if let (None, TriggerProgram::Effects(effects)) = (&body.intervening_if, &body.program) {
+            return Self::of(effects);
+        }
+        Self {
+            tokens: crate::cards::tokens::rules_tokens(
+                body,
+                crate::cards::content_pack::default_content_pack(),
+            )
+            .expect("rules trigger program tokens"),
+            description: Some(super::ability_description::trigger_body_description(body)),
+        }
+    }
 }
 
 impl ContinuationFrame {
+    pub(super) fn ability_definition(&self) -> Option<i32> {
+        self.inherited_from
+            .and_then(|donor| donor.definition)
+            .or(self.source.definition)
+            .map(|definition| definition as i32)
+    }
+
     /// v11 can join one printed mode by index. Several modes need their selected program.
     fn spell_modes(
         &mut self,
         spell: &crate::state::card::PrintedCharacteristics,
         chosen: &[usize],
     ) {
-        self.mode = crate::state::ability::single_mode(chosen);
+        self.mode = single_mode(chosen);
         if chosen.len() > 1 {
             self.program(&spell.spell_effects_for_modes(chosen));
         }
@@ -346,19 +369,16 @@ impl ContinuationFrame {
 
 /// The damage that fired a "whenever this deals damage" trigger, or zero for
 /// any other trigger.
-fn trigger_damage(
-    face: Option<&crate::state::card::PrintedCharacteristics>,
-    index: usize,
-    amount: i32,
-) -> i32 {
-    use crate::state::ability::{Ability, TriggerCondition};
-    let Some(Ability::Triggered { condition, .. }) =
-        face.and_then(|face| face.abilities.get(index))
-    else {
-        return 0;
-    };
-    match condition.leaf() {
-        TriggerCondition::SourceDealsDamage | TriggerCondition::SourceDealsCombatDamage => amount,
+fn trigger_damage(event: TriggerEvent<&TriggerCondition>, amount: i32) -> i32 {
+    match event {
+        TriggerEvent::Condition(condition)
+            if matches!(
+                condition.leaf(),
+                TriggerCondition::SourceDealsDamage | TriggerCondition::SourceDealsCombatDamage
+            ) =>
+        {
+            amount
+        }
         _ => 0,
     }
 }
@@ -852,11 +872,13 @@ impl Game {
                     kicked: trigger.kicked,
                     x: trigger.x,
                     triggering_amount: trigger.triggering_amount,
-                    trigger_damage: trigger_damage(
-                        self.pending_trigger_face(trigger),
-                        trigger.ability_index,
-                        trigger.triggering_amount,
-                    ),
+                    inherited_from: trigger.inherited_from.map(|id| VisibleReference {
+                        definition: Some(id.0),
+                        ..Default::default()
+                    }),
+                    trigger_damage: self.pending_trigger_rule(trigger).map_or(0, |rule| {
+                        trigger_damage(rule.event, trigger.triggering_amount)
+                    }),
                     source_transforms: trigger.source_lki.as_ref().map_or(0, |lki| lki.transforms),
                     active_clause: Some(active_clause),
                     targets: self.clause_targets(
@@ -869,10 +891,12 @@ impl Game {
                     context: trigger.context.map(|t| self.target_reference(t, viewer)),
                     ..ContinuationFrame::default()
                 };
-                if let Some(effects) = self.pending_trigger_program(trigger) {
-                    frame.program(&effects);
+                if let Some(body) = self.pending_trigger_program(trigger) {
+                    let projection = ProgramProjection::of_trigger(&body);
+                    frame.program = projection.tokens;
+                    frame.program_description = projection.description;
                 }
-                frame.mode = crate::flow::triggers::pending_trigger_mode(trigger);
+                frame.mode = trigger.final_modes().and_then(single_mode);
                 frames.push(frame);
             }
         }
@@ -932,24 +956,21 @@ impl Game {
             }
             StackObject::TriggeredAbility(ability) => {
                 frame.kind = kind::TRIGGERED_ABILITY;
-                if let Some(effects) = crate::flow::resolution::stacked_trigger_program(ability) {
-                    frame.program(&effects);
+                if let Some(body) = crate::flow::resolution::stacked_trigger_program(ability) {
+                    let projection = ProgramProjection::of_trigger(&body);
+                    frame.program = projection.tokens;
+                    frame.program_description = projection.description;
                 }
-                frame.mode = crate::flow::resolution::stacked_trigger_mode(ability);
+                frame.mode = single_mode(&ability.chosen_modes);
                 frame.triggering_amount = ability.triggering_amount;
                 frame.trigger_damage = trigger_damage(
-                    Some(crate::flow::resolution::stacked_trigger_face(ability)),
-                    ability.ability_index,
+                    crate::flow::resolution::stacked_trigger_rule(ability).event,
                     ability.triggering_amount,
                 );
-                frame.inherited_from = ability
-                    .source_lki
-                    .as_ref()
-                    .and_then(|lki| lki.inherited_from)
-                    .map(|id| VisibleReference {
-                        definition: Some(id.0),
-                        ..Default::default()
-                    });
+                frame.inherited_from = ability.inherited_from.map(|id| VisibleReference {
+                    definition: Some(id.0),
+                    ..Default::default()
+                });
                 frame.source_transforms = ability.source_transforms;
                 frame.source = ability
                     .source_ref()
@@ -1183,6 +1204,10 @@ impl Game {
                         .unwrap_or_default()
                 }),
             kicked: effect.kicked,
+            ability: effect
+                .inherited_from
+                .and(effect.ability_key)
+                .map(|key| key.index),
             inherited_from: effect.inherited_from.map(|id| VisibleReference {
                 definition: Some(id.0),
                 ..Default::default()

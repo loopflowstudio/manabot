@@ -118,7 +118,7 @@ pub fn temple(
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::Scry { count: 1 }],
+                program: vec![Effect::Scry { count: 1 }].into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
@@ -193,7 +193,7 @@ pub fn werewolf_upkeeps() -> [(Ability, &'static str); 2] {
             op,
             count,
         )),
-        effects: vec![Effect::TransformSource],
+        program: vec![Effect::TransformSource].into(),
     };
     [
         (
