@@ -647,3 +647,10 @@ Use the synced pass start `a127fdac40` as the control for both equipment
 boards and the default release benchmarks. Compare each offered Cutlass,
 each ordered target and each available payment mode through resolution on
 a separate fork of the priority position.
+
+## MTG-705 performance review
+
+Use the current merge base `8dff6fcdab` for the cost of the whole HOB branch
+and `a127fdac40` for the isolated equip change. The 51 HOB checkpoint
+observations can be compared across the equip change. Those cards and
+checkpoints first exist on the HOB branch.

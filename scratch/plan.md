@@ -404,6 +404,73 @@ benchmark self-test passed in 40.03 s including compilation. Both edited
 Rust files passed rustfmt. The pass verifier runs against `a127fdac40`
 and records its result and elapsed time in `.cache/verify-plan.json`.
 
+### Engine performance review, decision pass 1
+
+**Iterate on storied reconciliation.** The equip pass met its target on both
+boards. At size 16 it reduced 561 legality checks to 17 and retained all
+576 resolved equip outcomes per board. Across sizes 4, 8 and 16, the fork
+comparison reproduced all 784 outcomes per board. The 51 checkpoint records
+from all six HOB recipes also matched byte for byte between the equip control
+(`a127fdac40`) and candidate. They include the acting player's observation,
+continuation and captured decision (SHA-256
+`438952fc8df50428cc1c15952e2f60795640a9e5753df962ef4b846a3b78d369`).
+The pass verifier at `e66759aad3` passed in 291.2 s, covering 3 conformance,
+303 rules, 2,375 card, 40 engine and 234 Python tests. The review reran
+six debug checks covering the layer and payment oracles, two-target choice,
+storied and Dáin. All six passed.
+
+For the whole branch, the synced base is `8dff6fcdab`. The candidate
+`e66759aad3` has the same engine and benchmark sources as `71b0680ffc`.
+The default examples and curated inputs match the base. Both used locked
+release builds with workspace defaults on the same M4 Max. Each binary ran
+once under `/usr/bin/time -l`, separately from CPU sampling.
+
+| Default workload | Base instructions | Candidate instructions | Change | Wall seconds, base → candidate |
+|---|---:|---:|---:|---:|
+| 512 games | 36,725,399,357 | 37,278,733,392 | +1.51% | 3.24 → 2.54 |
+| Three-seed search | 654,123,373,152 | 669,510,301,573 | +2.35% | 46.59 → 44.18 |
+
+Both runs and the sampled candidate produced the four digests in the branch
+comparison above, 117,146 steps, the same 120 search action counts, the same
+simulation totals and zero cap hits. Wall time on this shared host does not
+establish a throughput gain. The earlier +3.30% search reading used an older
+base and candidate. The equip pass itself added 0.39% and 0.43% to the two
+instruction counts while reducing Bifur and Kíli whole-recipe work by 15.48%
+and 46.90%.
+
+The candidate search profile (2 ms sampling) put 1,573 of 18,284
+`flat_mc_scores` samples in `sync_enduring_story`. Of those, 1,391 included
+board construction. The earlier omission control limits the incremental
+cost of the whole sync to about 0.6% of search on that build. On the current
+build, 110 sync samples had no `layer_board` or `compute_board` frame,
+including 60 collecting the player iterator into a `Vec`. The curated decks
+have no storied permanent. Steps showed the same path at lower precision
+(65 of 1,363 `step_once` samples, 58 including construction). Only 43 search
+samples included the equip pass's `activation_targets_available`.
+
+In `managym/src/flow/enduring_story.rs`, use the existing two controller flags
+on the layered board to return immediately when neither controller has
+storied. Return the two qualification results directly for boards that do.
+Keep reconciliation at every current event boundary. Compare against this
+candidate with the same binaries and inputs, and retain the change only for
+a repeatable instruction saving with matching digests. Verify Bifur's own
+entry doubling, the pre-legend-rule designation, and the 51 HOB captures.
+
+All six final stock recipe digests reproduced the readings above, using the
+post-sacrifice digest for Bolg. Some search replies still grow faster than
+board size. From 4 to 16 Goblins, Bolg's priority search expanded 755 →
+1,566 → 3,802 payment states at a fixed 28 simulations. In the candidate's
+Bolg search profile, 264 of 352 samples included coupled payment, and 33
+included sacrifice-candidate predicate matching. In 23 of those, payment
+source discovery already held the layer board. If investigating that HOB
+cost, measure resolving the asking source once per ordered scan in
+`managym/src/flow/mana.rs` and `managym/src/flow/statics.rs`. Preserve
+linked-exile predicates, all 28 sacrifice outcomes and their witnesses.
+Elrond's choose-X and Key's namesake replies grew from 1.09 to 7.24 ms and
+0.60 to 4.39 ms respectively, with simulations growing 24 → 72 and 16 → 64.
+General coupled search, rollout and layer construction remain
+`engine-performance` follow-ups.
+
 ---
 
 ## Slices (in build order, riskiest primitive first)
