@@ -81,13 +81,7 @@ def send_offer(
 def commit_action_index(game: "GameSession", index: int) -> dict[str, Any]:
     """Bind a native test policy's choice through the published offer."""
     frame = game.current_recovery("explicit_resync")["frame"]
-    context = game.published_prompt
-    assert context is not None
-    offer = next(
-        offer
-        for offer in frame["offers"]
-        if context.action_by_offer[offer["id"]] == index
-    )
+    offer = frame["offers"][index]
     outcome = game.hero_command(make_command(frame, offer, f"test.{frame['revision']}"))
     assert outcome["status"] == "accepted", outcome
     return outcome

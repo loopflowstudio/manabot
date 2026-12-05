@@ -281,16 +281,11 @@ def commit_watch_choice(
     command: Command | None = None,
     native_random: bool = False,
 ) -> None:
-    offer = next(
-        (key for key, action in context.action_by_offer.items() if action == index),
-        None,
-    )
-    if offer is None or (command is not None and command.offer_id != offer):
+    if not 0 <= index < len(context.actions) or (
+        command is not None and command.offer_id != index
+    ):
         raise ValueError("selected action differs from legal offers")
-    bound = game._authority_command(context, offer, "policy")
-    if command is not None:
-        bound["command_id"] = command.command_id
-        bound["answers"] = list(command.answers)
+    bound = game._authority_command(context, index, "policy", native_command=command)
     game._apply_bound_command(
         context,
         bound,

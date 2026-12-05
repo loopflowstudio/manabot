@@ -297,7 +297,8 @@ impl Game {
         if self.is_game_over() {
             return Err(SemanticError::GameOver);
         }
-        let projection = self.decision_surface()?.into_projection();
+        let space = self.action_space().ok_or(SemanticError::NoActiveDecision)?;
+        let projection = self.decision_projection(space)?;
         let fingerprint = decision_fingerprint(self.decision_epoch, &projection);
         let object_candidates = self.bind_frame_candidates(&fingerprint);
         Ok(DecisionFrame {
@@ -477,8 +478,7 @@ impl Game {
         let actor = PlayerId(projection.actor as usize);
         let public_commitment = projection
             .offers
-            .iter()
-            .find(|offer| offer.id.0 == command.offer_id)
+            .get(command.offer_id as usize)
             .ok_or(SemanticError::UnknownOffer(command.offer_id))?
             .public_commitment
             .clone();

@@ -631,7 +631,6 @@
   <Board
     {frame}
     {branch}
-    interaction="read-only"
     yourHand="tucked"
     status={replayStore.busy || atLiveEdge ? status : ''}
     you={{ name: nameOf(pilotAt(viewerSeat)), deck: deckOf(viewerSeat) }}
@@ -644,12 +643,10 @@
     ribbonSeat={seatActing}
     workStarted={null}
     interrupted={false}
-    onact={() => {}}
     {since}
     heading={branched || !current ? null : positionHeading(current, saidAt, frame.projection.game_over, index?.winner ?? null)}
     {history}
     onjump={locked ? undefined : jump}
-    readOnly
     {currentMove}
     cursorSeq={subCursor}
     stepBoards={transitionBoardsState.boards}

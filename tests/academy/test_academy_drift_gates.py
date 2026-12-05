@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 import re
 
+from managym.academy.play_protocol import REQUEST_ADAPTER
+
 ROOT = Path(__file__).resolve().parents[2]
 SERVER = ROOT / "managym/academy"
 UI = ROOT / "academy/ui/src"
@@ -118,44 +120,10 @@ def test_http_routes_match_ui_callers() -> None:
     )
 
 
-def union_members(expression: ast.expr, aliases: dict[str, ast.expr]) -> Iterator[str]:
-    if isinstance(expression, ast.BinOp) and isinstance(expression.op, ast.BitOr):
-        yield from union_members(expression.left, aliases)
-        yield from union_members(expression.right, aliases)
-    else:
-        assert isinstance(expression, ast.Name), ast.unparse(expression)
-        if expression.id in aliases:
-            yield from union_members(aliases[expression.id], aliases)
-        else:
-            yield expression.id
-
-
 def test_ws_play_request_types_have_ui_senders() -> None:
-    tree = ast.parse((SERVER / "play_protocol.py").read_text(encoding="utf-8"))
-    aliases = {
-        node.target.id: node.value
-        for node in tree.body
-        if isinstance(node, ast.AnnAssign)
-        and isinstance(node.target, ast.Name)
-        and node.value is not None
-    }
-    play_request = aliases["PlayRequest"]
-    assert isinstance(play_request, ast.Subscript)
-    assert isinstance(play_request.slice, ast.Tuple)
-    models = set(union_members(play_request.slice.elts[0], aliases))
-    request_types = set()
-    for model in tree.body:
-        if isinstance(model, ast.ClassDef) and model.name in models:
-            discriminator = next(
-                field.annotation
-                for field in model.body
-                if isinstance(field, ast.AnnAssign)
-                and isinstance(field.target, ast.Name)
-                and field.target.id == "type"
-            )
-            assert isinstance(discriminator, ast.Subscript)
-            request_types.add(ast.literal_eval(discriminator.slice))
-
+    discriminator = REQUEST_ADAPTER.json_schema()["discriminator"]
+    assert discriminator["propertyName"] == "type"
+    request_types = set(discriminator["mapping"])
     senders = {
         kind
         for _, source in browser_sources()
@@ -165,7 +133,6 @@ def test_ws_play_request_types_have_ui_senders() -> None:
             source,
         )
     }
-    assert len(request_types) == len(models) > 0
     assert request_types == senders, (
         f"Server requests without UI senders: {sorted(request_types - senders)}\n"
         f"UI senders without server requests: {sorted(senders - request_types)}"

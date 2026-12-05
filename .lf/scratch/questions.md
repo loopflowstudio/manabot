@@ -1152,3 +1152,11 @@ Open for ship-review, recommended option taken headless:
   separate Task; alternatives delete now or keep indefinitely.
 - At 0.4.0: **3a** rename `recovery` on ordinary observations with the
   compound-choice removal, or 3b keep the released name.
+
+## MTG-734 compression
+
+The plan kept one cloned engine at the current prompt for grouped input and
+payment previews. Both use only its native revision and fingerprint, which
+the published decision already owns. Use that address for previews and each
+compiled step. Keep the clone used inside native preview and the checkpoints
+used for checkout conformance.

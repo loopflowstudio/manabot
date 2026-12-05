@@ -104,7 +104,6 @@ def test_precision_forced_treasure_payment(tmp_path: Path) -> None:
             session.attempt_store.metadata(session.trace_id)["origin"]
             == "automated_validation"
         )
-        assert initial["recovery"]["frame"] == initial["recovery"]["frame"]
         revisions: list[int] = []
         frame = _choose(session, frame, _label(frame, "Cast Deadly Precision"))
         assert frame.projection.decision_context.stage == "targets"

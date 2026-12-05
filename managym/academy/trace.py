@@ -352,6 +352,16 @@ class Trace:
         )
 
 
+def stored_frame(frame: dict[str, Any], identity: dict[str, Any]) -> dict[str, Any]:
+    """The event owns its revision and board. Shared frame fields live on the trace."""
+    return {
+        key: value
+        for key, value in frame.items()
+        if key not in {"projection", "revision"}
+        and not (key in identity and value == identity[key])
+    }
+
+
 def event_record(event: TraceEvent) -> dict[str, Any]:
     """One event as its stored record (borrowed, like `Trace.to_record`).
     `analysis_shown` and `open_hands` are written only when true, so a game

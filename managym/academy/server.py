@@ -42,7 +42,6 @@ from managym.academy.card_faces import CardFace, NameRequest, card_faces
 from managym.bots import BotDecision, BotPolicy, FlatSearchPolicy, choose_bot
 from managym.decision import (
     Command as SemanticCommand,
-    DecisionFrame as SemanticDecisionFrame,
     SemanticTransition,
 )
 from managym.decision_group import (
@@ -143,6 +142,7 @@ from .play_protocol import (
     DecisionGroupCommandMessage,
     NewGameMessage,
     PassTurnMessage,
+    PlayRequest,
     RematchMessage,
     ResumeMessage,
     RetryMirrorMessage,
@@ -315,25 +315,16 @@ LAUNCH_GAMES: dict[str, str] = {}
 
 @dataclass(frozen=True)
 class DecisionContext:
-    """One immutable actor-safe frame and its engine lowering map."""
+    """One actor-safe frame. Each offer ID is its native action index."""
 
     viewer: int
     revision: int
     prompt_id: int
     action_space: str
-    action_by_offer: dict[int, int]
     actions: list[dict[str, Any]]
     offers: list[dict[str, Any]]
     frame: dict[str, Any]
     active_decision: Decision | None = None
-
-
-@dataclass(frozen=True)
-class PendingDecision:
-    """Current prompt and its engine root for grouped input and previews."""
-
-    frame: ExperienceFrame
-    root: managym.Env
 
 
 def viewer_view(
@@ -397,10 +388,10 @@ def _hero_is_active_player(obs: managym.Observation, human_seat: int = 0) -> boo
     return int(obs.turn.active_player_id) == int(hero.id)
 
 
-def _pass_priority_index(actions: list[dict[str, Any]]) -> int | None:
-    for action in actions:
-        if action["type"] == "PRIORITY_PASS_PRIORITY":
-            return int(action["index"])
+def _pass_priority_index(obs: managym.Observation) -> int | None:
+    for index, action in enumerate(obs.action_space.actions):
+        if action.action_type == managym.ActionEnum.PRIORITY_PASS_PRIORITY:
+            return index
     return None
 
 
@@ -923,15 +914,11 @@ class GameSession:
         self.revision = 0
         self._next_prompt_id = 1
         self.published_prompt: DecisionContext | None = None
-        self._live_decision_group_cache: (
-            tuple[tuple[int, int, str], dict[str, Any] | None] | None
-        ) = None
         self.accepted_commands: dict[str, dict[str, Any]] = {}
         self.presentation = (PresentationProjector(), PresentationProjector())
         self.presentation_events: list[dict[str, Any]] = []
         self._last_presentation_cursor = 0
         self._authority_command_seq = 0
-        self._pending_decision: PendingDecision | None = None
 
     def new_game(self, raw_config: Any) -> dict[str, Any]:
         """Deal the game `raw_config` asks for and play it to its first
@@ -1147,7 +1134,6 @@ class GameSession:
         self.revision = 0
         self._next_prompt_id = 1
         self.published_prompt = None
-        self._live_decision_group_cache = None
         self.accepted_commands = {}
         self._swap_receipts = {}
         self._live_analysis_publish = None
@@ -1155,7 +1141,6 @@ class GameSession:
         self.presentation_events = []
         self._last_presentation_cursor = 0
         self._authority_command_seq = 0
-        self._pending_decision = None
 
     def resume(self, game: str) -> dict[str, Any]:
         """Take up an unfinished played game from its stored record.
@@ -1353,30 +1338,24 @@ class GameSession:
                     swap_pos += 1
                 self._advance()
 
-        def recorded(actor: str, context: DecisionContext) -> int:
+        def recorded(actor: str) -> int:
             index = len(self.trace.events)
             event = events[index] if index < upto else None
-            offers = [
-                offer
-                for offer, engine in context.action_by_offer.items()
-                if event is not None and engine == int(event["action"])
-            ]
             if (
                 event is None
                 or event["actor"] != actor
-                or len(offers) != 1
                 or not step_matches(self.obs, event, self.human_seat)
             ):
                 raise ValueError(
                     f"played_from_diverged: Step {index + 1} no longer plays as recorded."
                 )
-            return offers[0]
+            return event["action"]
 
-        def opponent(context: DecisionContext) -> int:
+        def opponent(_context: DecisionContext) -> int:
             policy = self.villain_policy
             if isinstance(policy, PolicyRunner) and policy.base_descriptor.recurrent:
                 choose_bot(policy, self.env, self.obs)
-            return recorded("villain", context)
+            return recorded("villain")
 
         saved = self._villain_offer_policy, self.auto_pass
         self._villain_offer_policy, self.auto_pass = opponent, False
@@ -1393,7 +1372,7 @@ class GameSession:
                         "match_id": self.match_id,
                         "expected_revision": context.revision,
                         "prompt_id": context.prompt_id,
-                        "offer_id": recorded("hero", context),
+                        "offer_id": recorded("hero"),
                         "answers": [],
                     }
                 )
@@ -1670,8 +1649,7 @@ class GameSession:
     ) -> dict[str, Any]:
         """Validate and apply one revision-bound protocol-v1 command.
 
-        Offer IDs are lowered through ``DecisionContext``. The client never
-        chooses or replays a raw engine action index on this path.
+        The published prompt binds its action-aligned offers to this revision.
         """
         validated = self._validate_submission_header(raw)
         if isinstance(validated, dict):
@@ -1680,7 +1658,7 @@ class GameSession:
         assert self.obs is not None
 
         offer_id = raw.get("offer_id")
-        if context.action_by_offer.get(offer_id) is None:
+        if offer_id not in range(len(context.actions)):
             return self._reject_command(raw, "unknown_offer", recover=True)
         if raw.get("answers") != []:
             return self._reject_command(raw, "invalid_selection", recover=False)
@@ -1690,7 +1668,7 @@ class GameSession:
             return self._reject_command(raw, "not_actor", recover=False)
 
         try:
-            command = Command.model_validate(raw).model_dump(mode="json")
+            command = Command.model_validate(raw)
         except Exception:
             return self._reject_command(raw, "invalid_command", recover=False)
 
@@ -1717,23 +1695,10 @@ class GameSession:
             or context.viewer != self.human_seat
         ):
             return None
-        cache_key = (
-            context.revision,
-            context.prompt_id,
-            str(context.frame["frame_hash"]),
-        )
-        if (
-            self._live_decision_group_cache is not None
-            and self._live_decision_group_cache[0] == cache_key
-        ):
-            return deepcopy(self._live_decision_group_cache[1])
         active = context.active_decision
-        if active is None:
-            active = self.env.decision(viewer=self.human_seat)
         if active is None or isinstance(active, SingleDecision):
-            self._live_decision_group_cache = (cache_key, None)
             return None
-        descriptor: dict[str, Any] = {
+        return {
             "match_id": self.match_id,
             "revision": context.revision,
             "prompt_id": context.prompt_id,
@@ -1742,8 +1707,6 @@ class GameSession:
                 mode="json", exclude={"address", "offers"}, exclude_none=True
             ),
         }
-        self._live_decision_group_cache = (cache_key, descriptor)
-        return deepcopy(descriptor)
 
     def hero_decision_group(
         self, raw: Any, *, committed: Callable[[dict[str, Any]], None] | None = None
@@ -1755,13 +1718,10 @@ class GameSession:
         command_id, context = validated
         assert self.env is not None and self.obs is not None
 
-        pending = self._pending_decision
-        if pending is None:
+        active = context.active_decision
+        if active is None:
             return self._reject_command(raw, "authority_busy", recover=True)
-        if (
-            raw.get("frame_hash") != context.frame["frame_hash"]
-            or pending.frame.frame_hash != context.frame["frame_hash"]
-        ):
+        if raw.get("frame_hash") != context.frame["frame_hash"]:
             return self._reject_command(raw, "stale_revision", recover=True)
         if self.obs.game_over:
             return self._reject_command(raw, "authority_busy", recover=True)
@@ -1773,9 +1733,8 @@ class GameSession:
         except Exception:
             return self._reject_command(raw, "invalid_command", recover=False)
 
-        address = _pending_decision_address(context, pending)
         try:
-            preview = self.env.preview(group_command.plan, at=address)
+            preview = self.env.preview(group_command.plan, at=active.address)
         except managym.AgentError:
             return self._reject_command(raw, "stale_revision", recover=True)
 
@@ -1799,31 +1758,26 @@ class GameSession:
         batch_cursor = self.presentation[self.human_seat].next_seq
         for step_index, step in enumerate(preview.steps):
             step_context = self._publish_current_prompt()
-            step_pending = self._pending_decision
-            if step_context is None or step_pending is None:
+            if step_context is None or step_context.active_decision is None:
                 raise RuntimeError(
                     f"Grouped step {step_index} lost its live decision prompt."
                 )
-            step_native = SemanticDecisionFrame.from_json(
-                step_pending.root.semantic_decision_frame_json()
-            )
+            address = step_context.active_decision.address
             if (
-                step_native.revision != step.revision
-                or step_native.fingerprint != step.fingerprint
-                or step_context.action_by_offer.get(step.action_index)
-                != step.action_index
+                address.revision != step.revision
+                or address.fingerprint != step.fingerprint
             ):
                 raise RuntimeError(
                     f"Grouped step {step_index} diverged from compiled native preview."
                 )
-            step_command = {
-                "command_id": f"authority.decision_group.{command_id}.{step_index}",
-                "match_id": self.match_id,
-                "expected_revision": step_context.revision,
-                "prompt_id": step_context.prompt_id,
-                "offer_id": step.action_index,
-                "answers": [],
-            }
+            step_command = Command(
+                command_id=f"authority.decision_group.{command_id}.{step_index}",
+                match_id=self.match_id,
+                expected_revision=step_context.revision,
+                prompt_id=step_context.prompt_id,
+                offer_id=step.action_index,
+                answers=[],
+            )
             self._apply_bound_command(step_context, step_command, source="client")
 
         return self._finish_client_command(
@@ -1940,129 +1894,65 @@ class GameSession:
         context: DecisionContext,
         offer_id: int,
         namespace: str,
-    ) -> dict[str, Any]:
-        """Create a collision-free authority-local bound command."""
+        native_command: SemanticCommand | None = None,
+    ) -> Command:
+        """Bind the chosen offer to this prompt, retaining an imported command's ID."""
         self._authority_command_seq += 1
-        return {
-            "command_id": (
-                f"authority.{namespace}.{self.match_id}.{self._authority_command_seq}"
-            ),
-            "match_id": self.match_id,
-            "expected_revision": context.revision,
-            "prompt_id": context.prompt_id,
-            "offer_id": offer_id,
-            "answers": [],
-        }
+        return Command(
+            command_id=native_command.command_id
+            if native_command is not None
+            else f"authority.{namespace}.{self.match_id}.{self._authority_command_seq}",
+            match_id=self.match_id,
+            expected_revision=context.revision,
+            prompt_id=context.prompt_id,
+            offer_id=offer_id,
+            answers=list(native_command.answers) if native_command is not None else [],
+        )
 
     def _apply_bound_command(
         self,
         context: DecisionContext,
-        raw_command: dict[str, Any],
+        command: Command,
         *,
-        source: str,
+        source: Literal["client", "policy", "auto"],
         native_command: SemanticCommand | None = None,
         native_random: bool = False,
     ) -> None:
-        """Validate, capture, and lower one deliberate authority command."""
-        command = Command.model_validate(raw_command)
+        """Commit one bound command and record the transition for its acting seat."""
+        if self.env is None or self.obs is None or self.trace is None:
+            raise RuntimeError("Cannot step without an active game.")
         if (
             command.match_id != self.match_id
             or command.expected_revision != context.revision
             or command.prompt_id != context.prompt_id
         ):
             raise RuntimeError("Bound command identity differs from decision context.")
-        action_index = context.action_by_offer.get(command.offer_id)
-        matching_offers = [
-            offer for offer in context.offers if int(offer["id"]) == command.offer_id
-        ]
-        if action_index is None or len(matching_offers) != 1:
-            raise RuntimeError("Bound command does not lower through one exact offer.")
-        actor = "hero" if context.viewer == self.human_seat else "villain"
-        self._step_and_record(
-            actor=actor,
-            action_index=action_index,
-            actions=context.actions,
-            context=context,
-            command=command.model_dump(mode="json"),
-            source=source,
-            native_command=native_command,
-            native_random=native_random,
-        )
-
-    def _step_and_record(
-        self,
-        actor: str,
-        action_index: int,
-        actions: list[dict[str, Any]],
-        auto: bool = False,
-        context: DecisionContext | None = None,
-        command: dict[str, Any] | None = None,
-        source: str | None = None,
-        native_command: SemanticCommand | None = None,
-        native_random: bool = False,
-    ) -> None:
-        if self.env is None or self.obs is None or self.trace is None:
-            raise RuntimeError("Cannot step without an active game.")
-
-        viewer = int(self.obs.agent.player_index)
-        opponent_hand = self._seat_hand(1 - viewer) if self.watch_mode else None
-        actor_index = self.human_seat if actor == "hero" else 1 - self.human_seat
-        if auto:
-            if context is None:
-                # Unrecorded auto-step; skip decision/alias projection.
-                context = self._build_decision_context(
-                    self.obs,
-                    viewer=actor_index,
-                    include_decision=False,
-                )
-            matching_offer_ids = [
-                offer_id
-                for offer_id, engine_index in context.action_by_offer.items()
-                if engine_index == action_index
-            ]
-            if len(matching_offer_ids) != 1:
-                raise RuntimeError("Automatic action has no unique authority offer.")
-            command = self._authority_command(
-                context,
-                matching_offer_ids[0],
-                "auto",
-            )
-            source = "auto"
-        else:
-            if context is None or command is None or source not in {"client", "policy"}:
-                raise RuntimeError("Deliberate engine actions require a bound command.")
-            if context.viewer != actor_index:
-                raise RuntimeError("Decision context actor differs from engine actor.")
-        assert context is not None and command is not None
+        actor_index = context.viewer
+        if actor_index != int(self.obs.agent.player_index):
+            raise RuntimeError("Decision context actor differs from engine actor.")
+        actor = "hero" if actor_index == self.human_seat else "villain"
+        actions = context.actions
+        action_index = command.offer_id
+        if not 0 <= action_index < len(actions):
+            raise RuntimeError("Bound command selects an unknown offer.")
+        auto = source == "auto"
+        opponent_hand = self._seat_hand(1 - actor_index) if self.watch_mode else None
         recorded_command = (
             native_command.to_json() if native_command is not None else None
         )
         decision = None
         observation = context.frame["projection"]
         if not auto:
-            if actor_index == self.human_seat:
-                pending = self._pending_decision
-                if (
-                    pending is None
-                    or pending.frame.frame_hash != context.frame["frame_hash"]
-                ):
-                    raise RuntimeError(
-                        "Committed decision differs from the live prompt."
-                    )
+            if actor_index == self.human_seat and context is not self.published_prompt:
+                raise RuntimeError("Committed decision differs from the live prompt.")
             assert self.trace.frame_identity is not None
             decision = {
                 "source": source,
                 "presentation_cursor": self.presentation[actor_index].next_seq,
-                "command": command,
-                "frame": {
-                    key: value
-                    for key, value in context.frame.items()
-                    if key not in {"projection", "revision"}
-                    and (
-                        key not in self.trace.frame_identity
-                        or value != self.trace.frame_identity[key]
-                    )
-                },
+                "command": command.model_dump(mode="json"),
+                "frame": trace_store.stored_frame(
+                    context.frame, self.trace.frame_identity
+                ),
             }
             if recorded_command is not None:
                 decision["native_command"] = recorded_command
@@ -2072,15 +1962,13 @@ class GameSession:
         if (
             int(semantic_frame["actor"]) != actor_index
             or len(semantic_frame["offers"]) != len(actions)
-            or int(semantic_frame["offers"][action_index]["id"])
-            != int(command["offer_id"])
+            or int(semantic_frame["offers"][action_index]["id"]) != action_index
         ):
             raise RuntimeError("Academy decision drifted from semantic authority.")
         semantic_command = native_command or SemanticCommand(
-            command_id=str(command["command_id"]),
+            command_id=command.command_id,
             expected_revision=int(semantic_frame["revision"]),
-            offer_id=int(command["offer_id"]),
-            answers=tuple(command["answers"]),
+            offer_id=action_index,
         )
         observe_commit = self._observe_step(self.env, context)
         # Reproduce the recorded draw from the rules RNG before committing.
@@ -2090,7 +1978,7 @@ class GameSession:
             recorded_command or semantic_command.to_json()
         )
         semantic_transition = SemanticTransition.from_json(transition_json)
-        if semantic_transition.receipt.command_id != str(command["command_id"]):
+        if semantic_transition.receipt.command_id != command.command_id:
             raise RuntimeError("Semantic receipt command identity drifted.")
         if (
             semantic_transition.receipt.before_revision
@@ -2125,7 +2013,7 @@ class GameSession:
         self.obs = next_obs
         self._bot_decision = None
         self._advance_protocol_revision()
-        caused_by = None if auto else str(command["command_id"])
+        caused_by = None if auto else command.command_id
         self._commit_step_presentation(
             from_revision=from_revision,
             actor=actor_index,
@@ -2203,8 +2091,7 @@ class GameSession:
             context = self._build_decision_context(self.obs, viewer=1 - self.human_seat)
             if self._villain_offer_policy is not None:
                 offer_id = int(self._villain_offer_policy(context))
-                action_index = context.action_by_offer.get(offer_id)
-                if action_index is None:
+                if not 0 <= offer_id < len(context.actions):
                     raise RuntimeError(
                         f"Villain offer policy selected unknown offer: {offer_id}"
                     )
@@ -2212,21 +2099,11 @@ class GameSession:
                 proposal = self._choose_bot(self.villain_policy)
                 if proposal is None:
                     return
-                action_index = proposal.action
-                if action_index < 0 or action_index >= len(context.actions):
+                offer_id = proposal.action
+                if not 0 <= offer_id < len(context.actions):
                     raise RuntimeError(
-                        f"Villain policy selected invalid action index: {action_index}"
+                        f"Villain policy selected invalid action index: {offer_id}"
                     )
-                matching = [
-                    candidate_offer_id
-                    for candidate_offer_id, engine_index in context.action_by_offer.items()
-                    if engine_index == action_index
-                ]
-                if len(matching) != 1:
-                    raise RuntimeError(
-                        "Villain policy action does not map to one authority offer."
-                    )
-                offer_id = matching[0]
             command = self._authority_command(context, offer_id, "policy")
             self._apply_bound_command(
                 context,
@@ -2270,16 +2147,14 @@ class GameSession:
                 raise RuntimeError("Hero automatic play exceeded safety step limit.")
             hero_steps += 1
 
-            actions = trace_store.academy_actions(self.obs, self.human_seat)
-            action_index = _pass_priority_index(actions)
+            action_index = _pass_priority_index(self.obs)
             if action_index is None:
                 return
-            self._step_and_record(
-                actor="hero",
-                action_index=action_index,
-                actions=actions,
-                auto=True,
+            context = self._build_decision_context(
+                self.obs, viewer=self.human_seat, include_decision=False
             )
+            command = self._authority_command(context, action_index, "auto")
+            self._apply_bound_command(context, command, source="auto")
             self._auto_passed_since_surface += 1
 
     def _maybe_clear_f6(self) -> None:
@@ -2354,8 +2229,6 @@ class GameSession:
         if self.mirror_retry is not None:
             self.mirror_retry["expected_revision"] = self.revision
         self.published_prompt = None
-        self._live_decision_group_cache = None
-        self._pending_decision = None
 
     def _commit_step_presentation(
         self,
@@ -2449,11 +2322,6 @@ class GameSession:
             self.obs,
             viewer=self.human_seat,
         )
-        frame = ExperienceFrame.model_validate(self.published_prompt.frame)
-        self._pending_decision = PendingDecision(
-            frame=frame,
-            root=self.env.clone_env(),
-        )
         if self._live_analysis is not None and self.trace is not None:
             self._live_analysis.decide(len(self.trace.events), self.revision)
         return self.published_prompt
@@ -2465,16 +2333,13 @@ class GameSession:
         viewer: int,
         include_decision: bool = True,
     ) -> DecisionContext:
-        """Build one exact actor-safe frame and raw-action lowering map."""
+        """Build the viewer's frame in native action order."""
         actions = trace_store.academy_actions(obs, self.human_seat)
         action_space = enum_name(
             ActionSpaceEnum, int(obs.action_space.action_space_type)
         )
         prompt_id = self._next_prompt_id
         self._next_prompt_id += 1
-        action_by_offer = {
-            offer_id: int(action["index"]) for offer_id, action in enumerate(actions)
-        }
         subjects = json.loads(self.env.decision_offer_subjects_json(viewer))
         active_decision = self.env.decision(viewer=viewer) if include_decision else None
         decision_offers = active_decision.offers if active_decision is not None else []
@@ -2534,7 +2399,6 @@ class GameSession:
             revision=self.revision,
             prompt_id=prompt_id,
             action_space=action_space,
-            action_by_offer=action_by_offer,
             actions=actions,
             offers=offers,
             frame=frame,
@@ -2605,32 +2469,12 @@ class GameSession:
         if self.obs is None:
             raise RuntimeError("No observation available.")
 
-        if not self.obs.game_over and not _is_hero_turn(self.obs, self.human_seat):
-            # The pending choice belongs to the bot. Publish the human's view
-            # without a human prompt or any of the bot's private legal offers.
+        if self.obs.game_over or not _is_hero_turn(self.obs, self.human_seat):
+            # A bot's pending offers are private even when its policy failed.
             self.published_prompt = None
-            self._persist_attempt()
-            return self._build_frame(
-                self.obs,
-                viewer=self.human_seat,
-                prompt=None,
-                offers=[],
-                action_space="",
+            self._persist_attempt(
+                end_reason="game_over" if self.obs.game_over else None
             )
-
-        if self.obs.game_over:
-            self._persist_attempt(end_reason="game_over")
-            return self._build_frame(
-                self.obs,
-                viewer=self.human_seat,
-                prompt=None,
-                offers=[],
-                action_space="",
-            )
-        if not _is_hero_turn(self.obs, self.human_seat):
-            # A policy failure can leave a committed command awaiting another
-            # seat. Recovery must never publish that seat's private offers.
-            self._persist_attempt()
             return self._build_frame(
                 self.obs,
                 viewer=self.human_seat,
@@ -2936,7 +2780,7 @@ class GameSession:
             self._close_policies()
         finally:
             self._live_analysis_publish = None
-            self._pending_decision = None
+            self.published_prompt = None
             self.env = None
             self.obs = None
             self.villain_policy = None
@@ -3110,7 +2954,7 @@ def _detach_websocket(game_id: str | None, websocket: WebSocket) -> None:
         live.touch()
 
 
-def _parse_request(raw: Any) -> Any:
+def _parse_request(raw: Any) -> PlayRequest:
     if not isinstance(raw, dict):
         raise PlayRequestError(
             "invalid_message", "WebSocket payload must be a JSON object."
@@ -4190,29 +4034,21 @@ class DecisionGroupPreviewRequest(PreviewAddress):
 
 def _preview_decision(
     game: GameSession, payload: PreviewAddress, stale: str
-) -> tuple[DecisionContext, SemanticDecisionFrame]:
-    """Validate the person's current decision coordinates and load its native
-    semantic frame. Raises 409 `stale` on any mismatch or opponent prompt."""
+) -> tuple[DecisionContext, DecisionAddress]:
+    """Resolve the published prompt to its native address under the game lock."""
     context = game.published_prompt
-    pending = game._pending_decision
-    if context is None or pending is None or game.env is None:
-        raise HTTPException(409, stale)
-    # Only the person's own decision is previewed, never the opponent's.
-    if context.viewer != game.human_seat:
-        raise HTTPException(409, stale)
-    frame = pending.frame
     if (
-        game.match_id != payload.match_id
-        or frame.revision != payload.revision
-        or frame.prompt is None
-        or frame.prompt.id != payload.prompt_id
-        or frame.frame_hash != payload.frame_hash
-        or frame.frame_hash != context.frame["frame_hash"]
+        context is None
+        or context.active_decision is None
+        or context.viewer != game.human_seat
+        or game.env is None
+        or game.match_id != payload.match_id
+        or context.revision != payload.revision
+        or context.prompt_id != payload.prompt_id
+        or context.frame["frame_hash"] != payload.frame_hash
     ):
         raise HTTPException(409, stale)
-    return context, SemanticDecisionFrame.from_json(
-        pending.root.semantic_decision_frame_json()
-    )
+    return context, context.active_decision.address
 
 
 @app.post("/api/games/{game_id}/payment-preview")
@@ -4223,17 +4059,17 @@ async def get_payment_preview(
     live = _previewed_game(game_id, "payment_preview_stale")
     async with live.lock:
         game = live.game
-        context, native = _preview_decision(game, payload, "payment_preview_stale")
-        if payload.offer_id not in context.action_by_offer:
+        context, address = _preview_decision(game, payload, "payment_preview_stale")
+        if not 0 <= payload.offer_id < len(context.actions):
             raise HTTPException(409, "payment_preview_stale")
         assert game.env is not None
         try:
             preview = preview_payment(
                 game.env,
                 viewer=context.viewer,
-                revision=native.revision,
-                fingerprint=native.fingerprint,
-                action_index=context.action_by_offer[payload.offer_id],
+                revision=address.revision,
+                fingerprint=address.fingerprint,
+                action_index=payload.offer_id,
             )
         except managym.AgentError as exc:
             raise HTTPException(409, "payment_preview_stale") from exc
@@ -4242,19 +4078,6 @@ async def get_payment_preview(
             "viewer": context.viewer,
             "preview": preview.model_dump(mode="json"),
         }
-
-
-def _pending_decision_address(
-    context: DecisionContext, pending: PendingDecision
-) -> DecisionAddress:
-    native = SemanticDecisionFrame.from_json(
-        pending.root.semantic_decision_frame_json()
-    )
-    return DecisionAddress(
-        viewer=context.viewer,
-        revision=native.revision,
-        fingerprint=native.fingerprint,
-    )
 
 
 def _incomplete_decision_group_message(
@@ -4293,7 +4116,7 @@ async def get_decision_group_preview(
     live = _previewed_game(game_id, "decision_group_preview_stale")
     async with live.lock:
         game = live.game
-        context, native = _preview_decision(
+        context, address = _preview_decision(
             game, payload, "decision_group_preview_stale"
         )
         if game.watch_mode:
@@ -4301,20 +4124,10 @@ async def get_decision_group_preview(
         if game.live_decision_group() is None:
             raise HTTPException(409, "decision_group_preview_unavailable")
         assert game.env is not None
-        address = DecisionAddress(
-            viewer=context.viewer,
-            revision=native.revision,
-            fingerprint=native.fingerprint,
-        )
         try:
             preview = game.env.preview(payload.plan, at=address)
         except managym.AgentError as exc:
             raise HTTPException(409, "decision_group_preview_stale") from exc
-        if preview.steps and (
-            context.action_by_offer.get(preview.steps[0].action_index)
-            != preview.steps[0].action_index
-        ):
-            raise RuntimeError("Academy group offers no longer enumerate actions.")
         return {
             "match_id": payload.match_id,
             "revision": payload.revision,

@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{ser::SerializeStruct, Deserialize, Serialize};
 
 use crate::{
-    agent::action::{Action, ActionSpaceKind},
+    agent::action::{Action, ActionSpace, ActionSpaceKind},
     cards::content_pack::default_content_pack,
     flow::{combat::AttackTarget, game::Game},
     state::{
@@ -138,15 +138,10 @@ pub enum AtomicCommand {
 }
 
 #[derive(Clone, Debug)]
-enum InternalOffer {
-    SearchAction { action: Action },
-}
-
-#[derive(Clone, Debug)]
 pub struct DecisionSurface {
     projection: DecisionProjection,
     binding: DecisionBinding,
-    internal: BTreeMap<DecisionOptionId, InternalOffer>,
+    actions: Vec<Action>,
 }
 
 impl DecisionSurface {
@@ -154,18 +149,14 @@ impl DecisionSurface {
         &self.projection
     }
 
-    pub(crate) fn into_projection(self) -> DecisionProjection {
-        self.projection
-    }
-
     /// Resolve only IDs minted by this offer set.
     pub fn decode(
         &self,
         submission: &DecisionSubmission,
     ) -> Result<AtomicCommand, DecisionSurfaceError> {
-        let InternalOffer::SearchAction { action } = self
-            .internal
-            .get(&submission.offer_id)
+        let action = self
+            .actions
+            .get(submission.offer_id.0 as usize)
             .ok_or(DecisionSurfaceError::UnknownOffer(submission.offer_id))?;
         Ok(AtomicCommand::SearchAction {
             binding: self.binding,
@@ -367,6 +358,17 @@ impl Game {
         let action_space = self
             .action_space()
             .ok_or(DecisionSurfaceError::NoActiveActionSpace)?;
+        Ok(DecisionSurface {
+            projection: self.decision_projection(action_space)?,
+            actions: action_space.actions.clone(),
+            binding: DecisionBinding(self.decision_epoch),
+        })
+    }
+
+    pub(crate) fn decision_projection(
+        &self,
+        action_space: &ActionSpace,
+    ) -> Result<DecisionProjection, DecisionSurfaceError> {
         let actor = action_space
             .player
             .ok_or(DecisionSurfaceError::MissingActor)?;
@@ -378,7 +380,6 @@ impl Game {
         }
 
         let mut offers = Vec::with_capacity(action_space.actions.len());
-        let mut internal = BTreeMap::new();
         for action in &action_space.actions {
             let id = next_offer_id(offers.len())?;
             let label = self
@@ -423,22 +424,12 @@ impl Game {
                 label: label.clone(),
                 confirm_label: label,
             });
-            internal.insert(
-                id,
-                InternalOffer::SearchAction {
-                    action: action.clone(),
-                },
-            );
         }
 
-        Ok(DecisionSurface {
-            projection: DecisionProjection {
-                actor: wire_actor,
-                kind: search_prompt_kind(action_space.kind)?,
-                offers,
-            },
-            binding: DecisionBinding(self.decision_epoch),
-            internal,
+        Ok(DecisionProjection {
+            actor: wire_actor,
+            kind: search_prompt_kind(action_space.kind)?,
+            offers,
         })
     }
 

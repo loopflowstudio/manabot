@@ -102,8 +102,6 @@
 
   interface Props {
     frame: ExperienceFrame;
-    /** Play submits live Commands. */
-    interaction: 'play' | 'read-only';
     /** How your hand ribbon behaves: always out in its own depth, or gliding over the rows as a recording's does. */
     yourHand: 'out' | 'tucked';
     status: string;
@@ -146,7 +144,8 @@
     payment?: PreviewState | null;
     /** Ask for the payment preview of this offer, or of none. Asking sends no action. */
     onpreview?: (offer: InteractionOffer | null) => void;
-    onact: (offer: InteractionOffer) => void;
+    /** Present while the player can submit offers. */
+    onact?: (offer: InteractionOffer) => void;
     /** A Command the person sent is awaiting the authority's answer. */
     pending?: boolean;
     onpassturn?: () => void;
@@ -160,8 +159,6 @@
     history?: { turns: HistoryTurn[]; scope: string };
     /** Jump to the position a move names; moves are buttons when set. */
     onjump?: (id: string, boardSeq: number | null) => void;
-    /** Nothing here can be answered (a recording, or a policy's line through it): the rail drops its answer buttons and empty stack. Defaults to `onjump` being set. */
-    readOnly?: boolean;
     /** The move the shown position belongs to. */
     currentMove?: string | null;
     /** External cursor seq (Review sub-step inside a `consequences` transition). */
@@ -215,17 +212,17 @@
   }
 
   let {
-    frame, interaction, yourHand, status, you, opponent, stops, onceStops, oncyclestop, connection = null, connectionLabel = '', notes = [], canPassTurn,
+    frame, yourHand, status, you, opponent, stops, onceStops, oncyclestop, connection = null, connectionLabel = '', notes = [], canPassTurn,
     presentation, thinking, choosingSeat, ribbonSeat = null, openHand = null, openHands = false, workStarted, interrupted, branch = '', payment = null, onpreview = () => {}, onact, pending = false, onpassturn = () => {},
-    since: sinceGiven, history: historyGiven, onjump, readOnly = onjump !== undefined, currentMove = null, cursorSeq = null, stepBoardsError = null, onclearcursor,
+    since: sinceGiven, history: historyGiven, onjump, currentMove = null, cursorSeq = null, stepBoardsError = null, onclearcursor,
     evidence = null, moveMarks, shownMoves, heading = null, bottom, strip, notices, result, menu, bar, chips = [], historyHref = '/games',
     group = null, groupPreview, ongroupact, groupRejection = null, ondismissgrouprejection, stepBoards = [],
     autoTap = false, fullControl = 'off', ontoggleautotap, onfullcontrol, onautotap,
     walkPace = 'study', onwalkpace,
   }: Props = $props();
 
-  const live = $derived(interaction === 'play');
-  const canDrag = $derived(interaction === 'play');
+  const live = $derived(onact !== undefined);
+  const recording = $derived(connection === null);
 
   // Cards read the recorded policy for their own offers.
   setContext(EVIDENCE, () => evidence);
@@ -563,10 +560,10 @@
       : frame.prompt.actor === projection.agent.player_index
         ? you.name === 'You' ? (live ? 'Your decision' : 'Your decision · waiting') : `${possessive(you.name)} decision`
         : `${possessive(said)} decision`));
-  const targeting = $derived(canDrag && !combatGroup && (frame.action_space === 'CHOOSE_TARGET'
+  const targeting = $derived(live && !combatGroup && (frame.action_space === 'CHOOSE_TARGET'
     || frame.action_space === 'DECLARE_BLOCKER' || frame.offers.some(offer => offer.subjects?.some(s => s.role === 'target'))));
   const fieldSources = $derived.by(() => {
-    if (canDrag && combatGroup?.kind === 'declare_blockers') return new Set(blockerItems.keys());
+    if (live && combatGroup?.kind === 'declare_blockers') return new Set(blockerItems.keys());
     if (!targeting) return new Set<number>();
     const ids = new Set(view.asked);
     // A forced block can have only attacker offers, without a decline button naming the blocker.
@@ -652,10 +649,10 @@
       : combatGroup && words ? words.plan
         : arrangeGroup && arrangeSummary ? arrangeSummary.planLine
           : partitionGroup && partitionSummary ? partitionSummary.plan
-            : promptLine(frame, view, !readOnly),
+            : promptLine(frame, view, !recording),
   );
   // How to answer with the live input; a recording has none.
-  const hint = $derived(activeGroup || readOnly ? null : promptHint(frame, view));
+  const hint = $derived(activeGroup || recording ? null : promptHint(frame, view));
   const paymentNote = $derived(!payOffer ? null
     : payment?.error && previewing === payOffer ? 'The payment preview is unavailable; Pay still pays automatically.'
       : payKnown && payKnown.state !== 'exact' && payKnown.state !== 'not_applicable' ? payKnown.explanation : null);
@@ -709,7 +706,7 @@
   );
   const cursor = $derived(activeCursor?.seq ?? null);
   /** Live Play is still walking past beats: hold upcoming choices in the rail until the board catches up. */
-  const catchingUp = $derived(!readOnly && walking);
+  const catchingUp = $derived(!recording && walking);
   // Arrange and pile panels hide while the board walks the past; their Confirm
   // waits for them so a click never commits cards nobody has seen.
   const groupShown = $derived(combatGroup !== null || activeCursor === null);
@@ -944,7 +941,7 @@
   function onPress(event: PointerEvent): void {
     if (event.button !== 0 || !event.isPrimary) return;
     swallowClick = false;
-    if (!canDrag || activeCursor !== null || !(event.target instanceof Element)) return;
+    if (!live || activeCursor !== null || !(event.target instanceof Element)) return;
     const start = { x: event.clientX, y: event.clientY };
     if (canMarquee && event.target.closest('.board .rows')) {
       gesture = press({ kind: 'marquee' }, event.pointerId, frame.revision, start);
@@ -1092,7 +1089,7 @@
     send(placed.offer);
   }
   function send(offer: InteractionOffer): void {
-    if (!live) return;
+    if (!onact) return;
     returnToNow();
     gesture = promote(gesture, offer.id);
     menuAt = null;
@@ -1339,7 +1336,7 @@
 
   // ———————————————— Pointer gestures
 
-  const canMarquee = $derived(canDrag && combatGroup?.kind === 'declare_attackers' && activeCursor === null);
+  const canMarquee = $derived(live && combatGroup?.kind === 'declare_attackers' && activeCursor === null);
   const dropPermanents = $derived.by(() => {
     const hits = new Set<number>();
     if (snapped?.kind === 'object') hits.add(snapped.id);
@@ -1361,7 +1358,7 @@
   // its slot steps back, and releasing it over the battlefield is a click on
   // it. Released anywhere else, or on Escape, it settles back with nothing sent.
   function pressHand(event: PointerEvent, item: HandItem): void {
-    if (!canDrag || activeCursor !== null || activeGroup || event.button !== 0 || !event.isPrimary || !playable(item.offers)) return;
+    if (!live || activeCursor !== null || activeGroup || event.button !== 0 || !event.isPrimary || !playable(item.offers)) return;
     const opener = (event.currentTarget as HTMLElement).querySelector<HTMLElement>('[data-testid=board-card]');
     if (!opener) return;
     const rect = opener.getBoundingClientRect();
@@ -1471,7 +1468,7 @@
   // Looking back or the board going read-only ends an unreleased drag. A hold
   // stays: committing a drop makes the board read-only until its answer.
   $effect(() => {
-    if (!canDrag || activeCursor !== null) untrack(endDrag);
+    if (!live || activeCursor !== null) untrack(endDrag);
   });
   // A gesture from an earlier revision is gone: its frame was replaced.
   $effect(() => {
@@ -1501,7 +1498,6 @@
 
   // The board's keys, as the sheet `?` opens lists them. A recording has its
   // transport's keys instead of live play's.
-  const recording = $derived(connection === null);
   const keys = $derived<{ key: string; does: string; plain?: boolean }[]>([
     ...(recording
       ? [
@@ -1523,7 +1519,7 @@
           { key: 'Shift Ctrl', does: 'Hold Full Control across turns' },
         ]),
     { key: 'Esc', does: recording ? 'Close a menu or preview' : 'Cancel a drag; close a menu or preview; return to now' },
-    ...(canDrag || groupPreview !== undefined ? [{ key: 'Drag', does: 'Play a hand card, choose a target, assign a blocker, or box-select attackers', plain: true }] : []),
+    ...(live || groupPreview !== undefined ? [{ key: 'Drag', does: 'Play a hand card, choose a target, assign a blocker, or box-select attackers', plain: true }] : []),
     { key: 'Inspect', does: 'Focus a card, or rest the pointer on it', plain: true },
     { key: '?', does: 'Show or hide these keys' },
   ]);
@@ -1978,7 +1974,7 @@
     <Rail {view} stack={board.stack} {frame} {live} {line} {hint} {primaryText} {status} {whose} {thinking} {opponentChoosing} {workStarted} {interrupted} {canPassTurn} {history}
       opponentName={said} onact={act} onpassturn={passTurn} {paymentNote} onpointoffer={placed => point(placed ? [placed] : null)}
       onstack={onStack} {stackSources} drop={snapped?.kind === 'entry' ? snapped.id : undefined} oninspect={show} {notices} over={finished}
-      {evidence} {moveMarks} {shownMoves} {onjump} recording={readOnly} {currentMove}
+      {evidence} {moveMarks} {shownMoves} {onjump} {recording} {currentMove}
       onselectline={connection !== null ? selectHistoryLine : undefined}
       cursorLineIds={active.lineIds} cursorSourceSeq={active.sourceSeq}
       {catchingUp} walkCaption={active.caption}
@@ -2023,7 +2019,7 @@
               {#each sideView.hand as item, index (item.card.id)}
                 {@const away = steady && carried?.card.id === item.card.id}
                 <!-- svelte-ignore a11y_no_static_element_interactions (the press starts a pointer drag; the card's button is the control) -->
-                <div class="ribbon-card face" class:draggable={steady && canDrag && playable(item.offers)} style:left={`${index * lay.step}px`}
+                <div class="ribbon-card face" class:draggable={steady && live && playable(item.offers)} style:left={`${index * lay.step}px`}
                   onpointerdown={steady ? event => pressHand(event, item) : undefined}>
                   <BoardCard name={item.card.name} width={lay.card} slice={lay.covered && index < count - 1 ? lay.step : null} card={item.card} offers={item.offers} {live}
                     bar={edge === 'bottom' && !steady ? 'head' : 'foot'} asked={board.asked.has(item.card.id)}

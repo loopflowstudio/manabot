@@ -443,7 +443,10 @@ def test_trace_encoding_follows_appended_and_replaced_events():
     )
     second = trace.TraceEvent("villain", {"turn": 1}, [], 1, "Cast", 0.0)
     record.events.append(second)
-    record.events[0] = replace(first, action_description="Pass priority")
+    # Retained strings are data even when they resemble an encoder placeholder.
+    record.events[0] = replace(
+        first, action_description="\x00append-json:presentation_tracks\x00"
+    )
     record.presentation_tracks["0"].append({"seq": 0})
     assert record.to_json(encoded, tracks, record.to_record()) == encode_value(
         record.to_record()

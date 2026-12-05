@@ -23,6 +23,8 @@ import sqlite3
 import threading
 from typing import Any
 
+from .trace import stored_frame
+
 PROCESS_ID = secrets.token_hex(16)
 RECORD_VERSION = 2
 ORIGINS = {
@@ -162,18 +164,13 @@ def _upgrade_trace(trace: dict[str, Any]) -> None:
             event["revision"] = presentation[0]["from_revision"]
         if spectator := event.pop("analysis_observation", None):
             event["opponent_hand"] = spectator["opponent"]["hand"]
-    if choices and (pack := replay["decisions"][0]["frame"].get("asset_pack")):
-        trace["frame_identity"]["asset_pack"] = pack
     for event, row in zip(choices, replay["decisions"], strict=True):
-        frame = dict(row["frame"])
-        for key in (*trace["frame_identity"], "projection", "revision"):
-            frame.pop(key, None)
         event["revision"] = row["revision"]
         event["decision"] = {
             "source": row["source"],
             "presentation_cursor": row["presentation_cursor"],
             "command": row["command"],
-            "frame": frame,
+            "frame": stored_frame(row["frame"], trace["frame_identity"]),
         }
         if "native_command" in row:
             event["decision"]["native_command"] = row["native_command"]

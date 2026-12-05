@@ -16,9 +16,6 @@ from collections.abc import Callable, Sequence
 import json
 from typing import Any
 
-# A string no encoded value contains: JSON escapes control characters.
-PLACEHOLDER = "\x00append-json:{}\x00"
-
 
 def encode_value(value: Any) -> str:
     return json.dumps(value, separators=(",", ":"))
@@ -44,10 +41,8 @@ def splice(value: dict[str, Any], parts: dict[str, str]) -> str:
 
     Each key keeps its place in `value`; a key not in `value` is appended.
     """
-    marked = dict(value)
-    for key in parts:
-        marked[key] = PLACEHOLDER.format(key)
-    text = encode_value(marked)
-    for key, part in parts.items():
-        text = text.replace(encode_value(PLACEHOLDER.format(key)), part, 1)
-    return text
+    fields = (
+        encode_value(key) + ":" + (parts[key] if key in parts else encode_value(item))
+        for key, item in (value | parts).items()
+    )
+    return "{" + ",".join(fields) + "}"
