@@ -419,8 +419,7 @@ def test_learner_trace_uses_first_execution_chunk_after_filtering(
             learner, AdmittedRollout(agent, batch), learning
         )
         # Admission sees [1, 4, 7] together. The original window ends before 4.
-        selected = np.zeros_like(targets.selected)
-        selected.flat[[1, 4, 7]] = True
+        targets = replace(targets, retained=np.array([1, 4, 7], dtype=np.int64))
         with (
             patch.object(tla_scene_timing, "trace_minibatch") as trace,
             tla_scene_timing.trace_learner(config),
@@ -430,7 +429,7 @@ def test_learner_trace_uses_first_execution_chunk_after_filtering(
                 batch,
                 learning,
                 1,
-                targets=replace(targets, selected=selected),
+                targets=targets,
             )
         assert result["numerical"]["optimizer_steps"] == 2
         trace.assert_called_once()
