@@ -1649,6 +1649,12 @@ impl PaymentSearch {
                     break 'insert LiveState::Owned(state);
                 }
             }
+            // Once the first table fills, leave room for the exact keys
+            // collected before source equivalence is computed.
+            let len = self.visited.len();
+            if (1..Self::GROWTH).contains(&len) && len == self.visited.capacity() {
+                self.visited.reserve(Self::GROWTH - len);
+            }
             let shared = Arc::new(state);
             if !self.visited.insert(shared.clone()) {
                 return None;
