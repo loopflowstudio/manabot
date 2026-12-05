@@ -138,3 +138,70 @@ The diff verifier passed against `1ce63ea612` in 1,489.303 s. It passed all
 tests, 2,412 card tests, 40 vector tests and 234 Python tests. Rust formatting
 and the focused CLI checks also passed. Verification overlapped the retry
 on the shared host, so the measured wall times include scheduling delays.
+
+## Pass 3 catalog triage
+
+The Saga-only change still reproduced Krenko's timeout at step 125 with the
+same action tape and checkpoint. Two samples found the same repeated full
+layer validation in attacker eligibility and in the permanent rows of viewer
+observations. Commit `2e01418034` shares one layer read for the precombat
+lore scan and holds an immutable `BoardScan` across each of the other scans.
+
+The retained Krenko replay completed and reported that the timeout no longer
+reproduced. It took 46.84 s wall time and 19.13 s CPU at 56.97 MiB peak RSS.
+The Saga-only build took 228.70 s wall time and 73.64 s CPU before its
+watchdog fired. The pass 2 build took 206.56 s wall time and 88.58 s CPU
+before the same timeout. These are whole-case measurements on a shared host.
+The replay logs and both samples are in `target/semantic-conformance/pass3/`.
+
+### Completed full-catalog sweep
+
+```sh
+cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
+  coverage --sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000 \
+  --report target/semantic-conformance/pass3/ability-coverage.json \
+  --failure-dir target/semantic-conformance/pass3/failures
+```
+
+The enriched starts played **1,843 games and 169,765 commands** in
+**1,355.57 s** at **59.73 MiB** peak RSS. The report has 1,843 front faces,
+66 back faces and 2 meld results. There were **zero failures** and no new
+receipts. Krenko's activation stacked and resolved 12 times in its case.
+
+| Ability kind | Resolved | Stacked only | Never reached | Applied | Never applied | Listed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Triggered | 710 | 1 | 455 | 0 | 0 | 0 |
+| Activated | 275 | 1 | 281 | 0 | 0 | 0 |
+| Spell | 389 | 0 | 65 | 0 | 0 | 0 |
+| Mana | 9 | 0 | 29 | 0 | 0 | 0 |
+| Triggered mana | 1 | 0 | 1 | 0 | 0 | 0 |
+| Adventure | 11 | 0 | 7 | 0 | 0 | 0 |
+| Omen | 3 | 0 | 10 | 0 | 0 | 0 |
+| Prepared | 38 | 0 | 11 | 0 | 0 | 0 |
+| Replacement | 0 | 0 | 0 | 130 | 77 | 0 |
+| Static | 8 | 0 | 0 | 3 | 6 | 475 |
+| Keyword | 0 | 0 | 0 | 0 | 0 | 652 |
+| **Total** | **1,444** | **2** | **859** | **133** | **83** | **1,127** |
+
+Of 2,305 resolution-rated ability rows, **62.65%** resolved at least once.
+Felidar Sovereign's trigger and Giant's Boulder's second activation were
+the two stacked-only rows.
+The first baseline's 50.38% used an earlier catalog and the original starts.
+The four-set run above supplies the paired start comparison.
+
+### Verification
+
+- `cargo fmt --manifest-path managym/Cargo.toml --all -- --check` passed.
+- `uv run --no-sync python scripts/verify_plan.py run --base fffc43b9af717ae047abdc06a89ac04778147a21`
+  passed in 1,207.128 s. The receipt covers 3 catalog conformance tests,
+  307 rules tests, 2,412 card tests, 61 native observation tests, 40 vector
+  tests and 275 Python tests. The rules suite includes the Saga layer
+  controls and seeded attacker-offer parity.
+- `semantic_conformance check --root target/semantic-conformance/pass3/frozen-root`
+  matched 14 frozen traces, 2,810 commands and 15 Phase rows in 62.00 s. The
+  staged root uses the corpus manifest, `phase-overlap.json` and the active
+  `evidence-hob-3-4-skip-empty-combat.json` as `evidence.json`. The first CLI
+  check read the historical `evidence.json` and reported drift against it.
+- Two full-inventory runs at one command per game produced identical reports
+  after removing `elapsed_ms`. Their 1,911 card and face pairs and all printed
+  ability coordinates match the 128-command report.

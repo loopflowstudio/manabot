@@ -84,16 +84,9 @@ recorded, after writing the report and receipts.
 
 **Pass 2 complete** in `ec1172c34c`. Seeded creature, graveyard and spell targets and doubled the starting basics. [Four-set coverage](coverage-baseline.md#four-set-comparison) rose from 92 to 121 resolved rows.
 
-### Pass 3 (next): triage
-Replay each receipt; check open `engine` Tasks for duplicates; fix small ones
-with directed tests (`managym/cards/tests/cards/<set>.rs` or
-`managym/tests/rules/`); file the rest with the receipt command.
-Krenko, Mob Boss reproduces at step 125. The profile points to repeated layer
-board evaluations during turn-based actions. The Garruk timeout cleared on
-replay. See [the receipts](coverage-baseline.md#full-catalog-attempts)
-and repeat the full 128-command sweep once the Krenko case completes.
+**Pass 3 complete** in `2e01418034`. Shared layer reads clear the Krenko timeout. The [full sweep](coverage-baseline.md#completed-full-catalog-sweep) completed 1,843 cases with zero failures and 1,444 of 2,305 resolution-rated abilities resolved.
 
-### Pass 4: CI and final checks
+### Pass 4 (next): CI and final checks
 `.github/workflows/ci.yml` `semantic_conformance` job runs
 `coverage --sets <one small set>` beside the existing `fuzz` step, gating on
 failures only; the rate is reported, not asserted. Run `cargo fmt --check`,

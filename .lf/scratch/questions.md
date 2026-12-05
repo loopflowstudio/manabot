@@ -24,6 +24,13 @@ After the Garruk timeout cleared on replay, the retry used a 30 s watchdog
 with the original seed and command cap. FDN, JOU, LEA and ODY supply the
 paired comparison while the full sweep waits on the reproducible Krenko case.
 
+Pass 3 uses the shared layer read for precombat lore and keeps the retry's
+30 s watchdog, seed 24301, and 128-command cap for the catalog measurement.
+The longer watchdog accounts for scheduling on the shared host. Samples
+from the Saga-only build also found repeated validation during immutable
+attacker eligibility and permanent observation scans. Use the existing
+`BoardScan` guard at those two call sites.
+
 ---
 
 # MTG-731 decisions and assumptions
