@@ -1,14 +1,16 @@
-<h1>MTG-730 concept review (built): one announcement, one progression, and one cast offer the engine cannot honour</h1>
+<h1>MTG-730 concept review (built, pass 2): one announcement, one progression, and availability that agrees with targeting</h1>
 
 <p><strong>Area taken.</strong> Target announcement in <code>managym</code>: how a spell (CR 601.2c–d), an activated
 ability (602.2b) and a triggered ability (603.3d) walk their <code>TargetRequirement</code> clauses, offer candidates,
 take a choice or a decline, divide an amount and hand the result to payment or the stack. Reviewed at
-<code>0cc8bb9d54</code> against <code>origin/main</code>. It serves every game the engine plays for training, search
+<code>fecd0ec724</code> against <code>origin/main</code>. It serves every game the engine plays for training, search
 and Academy, where an offered action that returns an error ends the game.</p>
 
-<p><strong>Verdict: iterate once.</strong> The representation and progression are right and the code matches the
-plan. One exception the pass carried forward on purpose (questions.md item 9) keeps a cast offer the engine then
-rejects. I reproduced it. It is two lines to remove and it is the plan's own rule, so it belongs in this Task.</p>
+<p><strong>Verdict: advance.</strong> Pass 1 of this review set one target: stop offering Burglar's Plot when no
+two nonland permanents share a card type. <code>17641ce587</code> removed the spell exemption from
+<code>clause_candidates</code> and added <code>hob::burglars_plot_requires_a_shared_card_type_to_cast</code>, which I
+ran at HEAD with the Diaochan, Gandalf, Chandra and exchange fixtures (5 passed). The merge of <code>main</code> since
+then touched block triggers in <code>triggers.rs</code>, not announcement. Nothing new meets the bar.</p>
 
 <h2>Domain concepts against the code</h2>
 
@@ -29,8 +31,7 @@ handles both a target and a decline</td><td>Yes</td></tr>
 <tr><td>Can this announcement be completed at all</td>
 <td><code>clause_available</code> behind <code>clause_has_targets</code>, <code>activation_targets_available</code>
 and <code>trigger_mode_targets_available</code>, all reading <code>clause_candidates</code></td>
-<td><strong>Not quite.</strong> An <code>availability</code> flag switches off three filters for spells; one of them
-makes the answer wrong. See below.</td></tr>
+<td>Yes for every printed card. The <code>availability</code> flag still skips the relation and payable-prefix filters for spells; neither changes an answer in the catalog (notes below).</td></tr>
 <tr><td>Dividing a clause's amount</td>
 <td>Per clause for all three producers; <code>DivisionParent::Trigger</code> still copies the trigger's targets</td>
 <td>Yes in behaviour; the copy is a deferred schema item.</td></tr>
@@ -54,19 +55,23 @@ makes the answer wrong. See below.</td></tr>
 <td>A later required clause that turns out empty still returns <code>Err</code> for spells and activations
 (<code>resume_spell_targets</code>, <code>resume_activation_targets</code>). Relation lookahead and the one-target
 pricing scan keep it unreachable today. Noted below.</td></tr>
-<tr><td>The three availability checks do no filtering of their own</td><td>Met in form, unmet in effect</td>
-<td>They delegate, but <code>clause_candidates(.., availability = true, ..)</code> skips the partner lookahead for
-spells, so the "one check" gives spells a different answer than targeting does.</td></tr>
+<tr><td>The three availability checks do no filtering of their own</td><td>Met</td>
+<td>All three delegate to <code>clause_available</code>, and partner lookahead now runs for spells as it does for
+activations and triggers.</td></tr>
+<tr><td>Pass 2: no Adventure offer for Bilbo with only Gray Ogre and Dwarven Shortsword; cast and both picks once Runeclaw Bear arrives</td>
+<td>Met</td><td><code>hob::burglars_plot_requires_a_shared_card_type_to_cast</code> passes at HEAD; the plan records it failing before the fix.</td></tr>
+<tr><td>Pass 2: <code>bench_steps</code> and <code>bench_search</code> digests unchanged</td>
+<td>Deferred to CI</td><td>Engine Budget compares both with <code>managym/perf/baseline.json</code> on the PR. A removed offer whose only outcome was an error cannot appear in a retained game.</td></tr>
 <tr><td>Serialization tests name the Gandalf cursor exception only</td><td>Met</td>
 <td><code>target_authority_tests</code> pins the v16 field order for all three producers and the cursor value 0.</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: availability and targeting disagree for Burglar's Plot</h2>
+<h2>Biggest mismatch (closed this pass): availability and targeting disagreed for Burglar's Plot</h2>
 
 <p>Burglar's Plot (the Adventure on <code>hob.bilbo_luckwearer</code>) needs two target nonland permanents that share
-a card type. With a Gray Ogre and a Dwarven Shortsword as the only nonland permanents, the engine offers the cast and
-then refuses it. A probe test added to <code>managym/cards/tests/cards/hob.rs</code> and removed again printed:</p>
+a card type. With a Gray Ogre and a Dwarven Shortsword as the only nonland permanents, the engine at <code>0cc8bb9d54</code> offered the cast and
+then refused it. A probe test added to <code>managym/cards/tests/cards/hob.rs</code> and removed again printed:</p>
 
 <pre>thread 'hob::zz_probe_burglars_plot_unrelated_types' panicked at tests/support/play.rs:48:31:
 scenario step should succeed: AgentError("no legal targets")</pre>
@@ -77,32 +82,22 @@ into the shared reader to keep it.</p>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>HEAD.</strong> The cast-stage check counts raw candidates; the targeting step that follows requires a
-partner. Two answers to one question, and the offer between them errors (CR 601.2c: a spell that cannot have its
-targets chosen cannot be cast).</p>
-<lf-file path="managym/src/flow/targeting.rs" lines="356-359"></lf-file>
+<p><strong><code>0cc8bb9d54</code>.</strong> The cast-stage check counted raw candidates; the targeting step that followed required a
+partner. Two answers to one question, and the offer between them errored (CR 601.2c).</p>
+<pre>let look_for_partner = clause.needs_partner() &amp;&amp; !(availability &amp;&amp; spell.is_some());</pre>
 </slot>
 <slot name="after">
-<p><strong>Proposed.</strong> Drop the spell exemption so availability looks for a partner the way activations
-already do (Secret Tunnel) and the way targeting itself does:</p>
-<pre>let look_for_partner = clause.needs_partner();</pre>
-<p>The cast offer disappears exactly where stepping it failed. No retained game can contain that step, so
-<code>bench_steps</code> and <code>bench_search</code> digests cannot depend on it. The doc comment on
-<code>clause_candidates</code> loses its Burglar's Plot sentence.</p>
+<p><strong>HEAD.</strong> Availability looks for a partner the way activations already did (Secret Tunnel) and the way
+targeting itself does. The cast offer is gone exactly where stepping it failed.</p>
+<lf-file path="managym/src/flow/targeting.rs" lines="355-369"></lf-file>
 </slot>
 </lf-component>
-
-<lf-diff path="managym/src/flow/targeting.rs" lines="260-272">
-<lf-note line="263">This sentence describes the offer that errors. It goes with the exemption.</lf-note>
-</lf-diff>
 
 <h2>Findings</h2>
 
 <lf-component name="decision" id="f1" title="1. Burglar's Plot is offered when no two permanents share a card type" recommendation="Fix here">
-<p><em>This work.</em> The plan's item 4 allowed a named producer exception only "where a cast, activation or mode
-offer would change"; item 2 says never to return <code>Err</code> for an action the engine offered. The exception
-kept here preserves an offer whose only outcome is that error. Remove the exemption, add a hob test that the
-Adventure is not castable on that board and still is once a second creature arrives. About 10 lines.</p>
+<p><em>This work, done in <code>17641ce587</code>.</em> The exemption and its doc sentence are removed; the hob test
+covers the board with no shared type and the board with one.</p>
 </lf-component>
 
 <lf-component name="decision" id="f2" title="2. The placing-trigger frame reports clause 1 while the state says 0 during division" recommendation="Drop">
@@ -124,5 +119,4 @@ leaves no pending choice. Relation lookahead covers every printed case.</li>
 </lf-component>
 
 <h2>Open questions</h2>
-<p>None that need a person. Finding 1 removes an offer; that is a legal-action change, in the direction of the rules,
-and reversible.</p>
+<p>None that need a person. The three deferred items (the <code>DivisionParent::Trigger</code> copy, stored spell offers, the placing-trigger frame cursor) wait for ship-review; each needs a state-schema or policy-input break nobody approved.</p>

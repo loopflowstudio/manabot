@@ -82,10 +82,10 @@ The three existing progressions are not the same rule three times. The shared on
 
 ## Review targets
 
-The earlier four targets are met at `0cc8bb9d54` (evidence on `concept-review.page.html`). The last review target covers a cast offer that could only fail.
+All met at `fecd0ec724` (evidence on `concept-review.page.html`); none open.
 
-- `clause_candidates` checks for a partner during spell availability. With Gray Ogre and Dwarven Shortsword as the only nonland permanents, the regression test in `managym/cards/tests/cards/hob.rs` confirms that the Adventure profile of Bilbo, Luckwearer is absent. Adding Runeclaw Bear allows the cast and both target selections. This implements questions.md item 14.
-- `bench_steps` and `bench_search` digests stay at the baseline values; an offer that could only error cannot be in a retained game.
+- Met: `clause_candidates` looks for a partner during spell availability (`17641ce587`). `hob::burglars_plot_requires_a_shared_card_type_to_cast` passes at HEAD with the Diaochan, Gandalf, Chandra and exchange fixtures.
+- Deferred to CI: Engine Budget confirms the `bench_steps` and `bench_search` digests against `managym/perf/baseline.json`.
 
 ## Deferred findings
 
