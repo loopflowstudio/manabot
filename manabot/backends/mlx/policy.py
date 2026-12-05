@@ -22,11 +22,12 @@ from manabot.backends.mlx.gru import PackedGRU
 from manabot.backends.mlx.object_attention import attend_objects
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig
+from manabot.infra.profiler import Profiler
 from manabot.policy import admission
 from manabot.policy.checkpoint import Dimensions
-from manabot.policy.prepare import EventRows, Tables, V11Prepared as Prepared, prepare
+from manabot.policy.inference import HostForward
+from manabot.policy.prepare import EventRows, Tables, V11Prepared as Prepared
 from manabot.policy.protocol import Precision
-from manabot.policy.spans import PolicyObservation
 import managym
 
 # -- building blocks -----------------------------------------------------------------
@@ -411,40 +412,27 @@ class MLXActorCritic(nn.Module):
             if self._catalog is not None:
                 mx.eval(self._catalog)
 
-    def evaluate_logits(self, batch: Prepared[np.ndarray]) -> np.ndarray:
-        """Return float32 policy logits without computing the critic."""
-        with mx.stream(mx.gpu):
-            logits = self._logits(batch, self._encode_objects(batch))
-            mx.eval(logits)
-            return to_numpy(logits)
+    def host_forward(self, profiler: Profiler) -> HostForward:
+        def run(
+            batch: Prepared[np.ndarray], values: bool
+        ) -> tuple[np.ndarray, np.ndarray | None]:
+            with mx.stream(mx.gpu):
+                with profiler.track("model"):
+                    state = self._encode_objects(batch)
+                    logits = self._logits(batch, state)
+                    critic = self._values(state) if values else None
+                # MLX materializes lazy input conversion with the model graph.
+                with profiler.track("sync"):
+                    mx.eval(logits, critic)
+            with profiler.track("readback"):
+                return to_numpy(logits), to_numpy(
+                    critic
+                ) if critic is not None else None
 
-    def evaluate(self, batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
-        """Return logits and acting-viewer values for search."""
-        with mx.stream(mx.gpu):
-            state = self._encode_objects(batch)
-            logits = self._logits(batch, state)
-            values = self._values(state)
-            mx.eval(logits, values)
-            return to_numpy(logits), to_numpy(values)
+        return run
 
-    def prepare(
-        self, obs: PolicyObservation, *, inference: bool = False
-    ) -> Prepared[np.ndarray]:
-        """Prepare host observations for a frozen policy's cached catalog."""
-        spec = self._spec
-        return prepare(
-            admission.native_rows(obs, spec, bucketed=False),
-            spec.packed_input,
-            attention="used_columns" if inference else "padded",
-            facts="used_columns" if inference else "padded",
-            include_programs=False,
-            binding=self._binding,
-            memory_summaries=self.config.decision_memory_summaries
-            if self.config.decision_memory != "none"
-            else 0,
-            memory_fold=self.config.decision_memory == "gru",
-            value_token="value_token" in self,
-        )
+    def _admission_spec(self) -> admission.Spec:
+        return self._spec
 
     def clear_cache(self) -> None:
         self._catalog = None

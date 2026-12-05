@@ -31,7 +31,7 @@ from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.match import Match as EnvMatch
 from manabot.env.observation import ObservationSpace
 from manabot.eval import agents, pairing
-from manabot.eval.agents import ScalarSampler, blank_decision_memory
+from manabot.eval.agents import Sampler, blank_decision_memory
 from manabot.eval.card_query import CardSelection, audit, card_data, card_db
 from manabot.eval.evaluation import EvaluationRequest
 from manabot.eval.match import derive_seed
@@ -250,8 +250,8 @@ def test_pairing_plays_native_disclosure_and_blanked_checkpoint(
     assert bool(decklists[1].any()) == (disclosure == "open")
     assert request.opponent.player_spec.get("blank_decision_memory", False) == blank
     sampled_opponent = evaluate.call_args.kwargs["agents"]["opponent"]
-    assert isinstance(sampled_opponent, ScalarSampler)
-    assert sampled_opponent.sampler.blank_decision_memory == blank
+    assert isinstance(sampled_opponent, Sampler)
+    assert sampled_opponent.blank_decision_memory == blank
     if blank:
         assert request.candidate.checkpoint_sha256 == request.opponent.checkpoint_sha256
         assert request.candidate.identity_sha256 != request.opponent.identity_sha256

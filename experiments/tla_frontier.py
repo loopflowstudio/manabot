@@ -421,8 +421,6 @@ def settings(config: FrontierConfig, *, compare_inputs: bool = False) -> SelfPla
         device=config.device,
         precision="bf16" if capped and config.device == "cuda" else "float32",
         workers=config.workers,
-        bucketed_shapes=False,
-        live_tokens=compare_inputs and scene is None and config.device == "cuda",
         collection_rows=16 if capped else None,
         learner_rows=16 if capped else None,
         checkpoint_every=config.checkpoint_every

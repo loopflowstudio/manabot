@@ -41,7 +41,7 @@ import numpy as np
 from pydantic import BaseModel, Field
 
 from experiments.eval_throughput import checkpoint_ref, completed_games
-from manabot.backends.inference import select_device
+from manabot.backends.inference import load_evaluator, select_device
 from manabot.env.match import Match as EngineMatch
 from manabot.eval.batch_play import play_deals
 from manabot.eval.pairing import PairingSpec
@@ -53,8 +53,9 @@ from manabot.eval.tla_trophy_deals import (
 )
 from manabot.experiment.setup import machine_setup
 from manabot.infra.files import atomic_json, atomic_output
-from manabot.infra.profiler import ForwardProfiler, Profiler
+from manabot.infra.profiler import ForwardMetrics, Profiler
 from manabot.infra.provenance import REPO_ROOT, source_bundle_sha256
+from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import Prepared
 from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path
 from manabot.sim.matchup import selected_match
@@ -153,13 +154,22 @@ class BenchConfig(BaseModel):
         default=FORWARD_ROWS, exclude_if=lambda rows: rows == FORWARD_ROWS
     )
 
-
-def profiler_seconds(profiler: Profiler) -> dict[str, float]:
-    """Export nested profiler totals under Etude's `time/` Flame prefix."""
-    return {
-        f"time/{path}": node.running_total()
-        for path, node in profiler.node_cache.items()
-    }
+    @property
+    def layout(self) -> InferenceLayout | None:
+        if self.bucketed_shapes is None and self.live_tokens is None:
+            return None
+        default = InferenceLayout.fastest(self.device, attention_on=True, rows=1)
+        return InferenceLayout(
+            default.bucketed_shapes
+            if self.bucketed_shapes is None
+            else self.bucketed_shapes,
+            default.attention
+            if self.live_tokens is None
+            else "live_tokens"
+            if self.live_tokens
+            else "padded",
+            default.facts,
+        )
 
 
 class TimedSession(BaselineSession):
@@ -170,18 +180,17 @@ class TimedSession(BaselineSession):
         spec: PolicySpec,
         *,
         seed: int,
-        bucketed_shapes: bool | None = None,
-        live_tokens: bool | None = None,
+        layout: InferenceLayout | None = None,
     ) -> None:
-        profiler = ForwardProfiler()
+        self.profiler = Profiler(enabled=True)
+        self.forward_metrics = ForwardMetrics()
         super().__init__(
             spec,
             seed=seed,
-            profiler=profiler,
-            bucketed_shapes=bucketed_shapes,
-            live_tokens=live_tokens,
+            layout=layout,
+            profiler=self.profiler,
+            metrics=self.forward_metrics,
         )
-        self.profiler = profiler
         self.reset_timings()
 
     def phase_seconds(self, label: str) -> float:
@@ -194,7 +203,7 @@ class TimedSession(BaselineSession):
     def reset_rollout_counters(self) -> None:
         self.rows: list[int] = []
         self.evaluation_seconds = 0.0
-        self.profiler.device_totals = None
+        self.forward_metrics.reset()
 
     def reset_timings(self) -> None:
         self.reset_rollout_counters()
@@ -253,8 +262,7 @@ class Recording:
 def open_session(
     checkpoint: Path,
     *,
-    bucketed_shapes: bool | None = None,
-    live_tokens: bool | None = None,
+    layout: InferenceLayout | None = None,
 ) -> Iterator[tuple[PolicyDescriptor, TimedSession]]:
     spec = PolicySpec("manabot", str(checkpoint))
     factory = BaselineFactory(spec)
@@ -265,14 +273,7 @@ def open_session(
         raise ValueError(
             descriptor.search_reason or "Checkpoint does not support search."
         )
-    with closing(
-        TimedSession(
-            spec,
-            seed=0,
-            bucketed_shapes=bucketed_shapes,
-            live_tokens=live_tokens,
-        )
-    ) as session:
+    with closing(TimedSession(spec, seed=0, layout=layout)) as session:
         yield replace(descriptor, runner=session.runner_identity), session
 
 
@@ -435,7 +436,7 @@ def record_position(
     }
     if env.state_digest() != initial_digest:
         raise RuntimeError("Recording changed the live game position.")
-    metrics = session.profiler.device_totals
+    metrics = session.forward_metrics
     return Recording(
         PositionRecord(
             deal_seed=position.deal_seed,
@@ -451,7 +452,13 @@ def record_position(
             stepping_seconds=phase_elapsed["step"],
             encoding_seconds=phase_elapsed["encode"],
             forward_seconds=phase_elapsed["forward"],
-            **(asdict(metrics) if metrics is not None else {}),
+            transfer_bytes=metrics.transfer_bytes if metrics.calls else None,
+            transfer_copies=metrics.transfer_copies if metrics.calls else None,
+            cuda_transfer_seconds=metrics.cuda_transfer_seconds
+            if metrics.calls
+            else None,
+            cuda_model_seconds=metrics.cuda_model_seconds if metrics.calls else None,
+            cuda_total_seconds=metrics.cuda_total_seconds if metrics.calls else None,
         ),
         result.by_depth,
     )
@@ -565,7 +572,7 @@ def measure_decision(
             action = sample_search_target(target, seed=position.seed)
     seconds = perf_counter() - started
     return MeasuredDecision(
-        record, target, action, seconds, profiler_seconds(session.profiler)
+        record, target, action, seconds, session.profiler.flame_seconds()
     )
 
 
@@ -810,7 +817,9 @@ def play(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
         player = matches[0].players[0]
         assert isinstance(player, CheckpointPlayer)
         with open_session(player.checkpoint.path) as (descriptor, session):
-            if not session.runner_identity.endswith(f":cuda:{GPU_PRECISION}"):
+            assert session.evaluator is not None
+            execution = session.evaluator.execution
+            if execution.device != "cuda" or execution.precision != GPU_PRECISION:
                 raise ValueError(
                     f"Unexpected CUDA evaluator: {session.runner_identity}"
                 )
@@ -933,13 +942,8 @@ def profile_cuda_forward(
         to_numpy,
         transfer,
     )
-    from manabot.backends.torch.placement import (
-        load_torch_policy,
-        torch_forward_context,
-    )
+    from manabot.backends.torch.placement import torch_forward_context
     from manabot.backends.torch.policy import ActorCritic
-    from manabot.policy import admission
-    from manabot.policy.prepare import prepare as host_prepare
 
     assert session.evaluator is not None
     device = torch.device("cuda")
@@ -950,7 +954,7 @@ def profile_cuda_forward(
     )
 
     prep_started = perf_counter()
-    prepared = model.prepare(batch, inference=True)
+    prepared = session.evaluator.prepare(batch)
     prep_ms = (perf_counter() - prep_started) * 1000.0
 
     # Audit Prepared dimensions and transfer sizes.
@@ -1079,41 +1083,17 @@ def profile_cuda_forward(
     def run_variant(
         name: str,
         *,
-        bucketed: bool = False,
-        live_tokens: bool = False,
+        layout: InferenceLayout = InferenceLayout.PADDED,
         precision: EvalPrecision = GPU_PRECISION,
-        used_columns: bool = False,
     ) -> None:
         try:
-            variant = load_torch_policy(
-                checkpoint,
-                precision,
-                device,
-                bucketed_shapes=bucketed,
-                live_tokens=live_tokens,
+            evaluator = load_evaluator(
+                checkpoint, precision, device="cuda", layout=layout
             )
-
-            def do_prepare() -> Prepared[np.ndarray]:
-                if not used_columns:
-                    return variant.prepare(batch, inference=True)
-                spec = variant._admission_spec()
-                rows = admission.native_rows(batch, spec, bucketed=bucketed, admit=True)
-                return host_prepare(
-                    rows,
-                    spec.packed_input,
-                    admit=True,
-                    include_programs=True,
-                    attention="used_columns",
-                    facts="used_columns",
-                    value_token=variant.value_token is not None,
-                    memory_summaries=variant.memory_summaries,
-                    memory_fold=variant.config.decision_memory == "gru",
-                    binding=variant._binding(),
-                    select_programs=False,
-                )
-
+            variant = evaluator.policy
+            assert isinstance(variant, ActorCritic)
             t0 = perf_counter()
-            v_prep = do_prepare()
+            v_prep = evaluator.prepare(batch)
             v_prep_ms = (perf_counter() - t0) * 1000.0
             v_dev, v_bytes, v_copies = transfer(v_prep, device)
             torch.cuda.synchronize(device)
@@ -1141,15 +1121,19 @@ def profile_cuda_forward(
         except Exception as exc:
             ablations[name] = {"error": f"{type(exc).__name__}: {exc}"}
 
-    run_variant("live_tokens", live_tokens=True)
-    run_variant("bucketed_shapes", bucketed=True)
-    run_variant("bucketed_and_live_tokens", bucketed=True, live_tokens=True)
-    run_variant("used_columns", used_columns=True)
+    run_variant("live_tokens", layout=InferenceLayout(False, "live_tokens", "padded"))
+    run_variant("bucketed_shapes", layout=InferenceLayout(True, "padded", "padded"))
+    run_variant(
+        "bucketed_and_live_tokens",
+        layout=InferenceLayout(True, "live_tokens", "padded"),
+    )
+    run_variant(
+        "used_columns", layout=InferenceLayout(False, "used_columns", "used_columns")
+    )
     run_variant("tf32_padded", precision="tf32")
     run_variant(
         "tf32_bucketed_and_live_tokens",
-        bucketed=True,
-        live_tokens=True,
+        layout=InferenceLayout(True, "live_tokens", "padded"),
         precision="tf32",
     )
 
@@ -1241,15 +1225,11 @@ def run_matched_comparison(
     pairs: list[dict[str, object]] = []
     parity: list[dict[str, object]] = []
     with (
-        open_session(checkpoint, bucketed_shapes=False, live_tokens=False) as (
+        open_session(checkpoint, layout=InferenceLayout.PADDED) as (
             _,
             baseline,
         ),
-        open_session(
-            checkpoint,
-            bucketed_shapes=config.bucketed_shapes,
-            live_tokens=config.live_tokens,
-        ) as (_, candidate),
+        open_session(checkpoint, layout=config.layout) as (_, candidate),
     ):
         arms = (("baseline", baseline), ("candidate", candidate))
         receipt = {
@@ -1319,11 +1299,10 @@ def bench(config: BenchConfig) -> None:
         with track(clocks=["decisions"], config=config) as run:
             checkpoint = run.input("policy")
             decisions: list[dict[str, object]] = []
-            with open_session(
-                checkpoint,
-                bucketed_shapes=config.bucketed_shapes,
-                live_tokens=config.live_tokens,
-            ) as (descriptor, session):
+            with open_session(checkpoint, layout=config.layout) as (
+                descriptor,
+                session,
+            ):
                 for index, row in enumerate(
                     ataraxos(descriptor, session, config),
                     start=1,

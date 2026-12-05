@@ -9,7 +9,6 @@ import numpy as np
 import pytest
 import torch
 
-from manabot.backends.inference import PolicyEvaluator
 from manabot.backends.torch.checkpoint import save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
 from manabot.belief import CompatibleDealBeliefModel, encode_belief
@@ -17,10 +16,10 @@ from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.eval.agent_loader import load_with_precision, mlx_available
-from manabot.eval.agents import V11Evaluation, policy_cache, prepare_batch
 from manabot.infra.config import ModelConfig, ObservationConfig, RewardConfig
 from manabot.infra.identity import file_sha256
 from manabot.policy.checkpoint import read_container
+from manabot.policy.inference import InferenceLayout, PolicyEvaluator
 from manabot.policy.prepare import V11Prepared
 import managym
 from tests.belief.support import fixture_history, fixture_schema, fixture_space
@@ -111,8 +110,6 @@ def test_metal_logits_and_search_values_match_torch_at_both_precisions(
             uri=path.as_uri(), sha256=file_sha256(path), size_bytes=path.stat().st_size
         ),
     )
-    inputs = policy_cache("cpu").read(ref).input
-    assert isinstance(inputs, V11Evaluation)
     env = Env(match, space, Reward(RewardConfig()), seed=74)
     try:
         obs, _ = env.reset(seed=74)
@@ -124,24 +121,36 @@ def test_metal_logits_and_search_values_match_torch_at_both_precisions(
     finally:
         env.close()
     rows = encode_policy_batch(space, observations)
-    if belief_view is not None:
-        batch = agent.prepare(
-            rows, inference=True, belief=belief_view.rows(len(observations))
-        )
+
+    def prepared(evaluator: PolicyEvaluator) -> V11Prepared:
+        if belief_view is None:
+            batch = evaluator.prepare(rows)
+        else:
+            batch = agent.prepare(
+                rows,
+                inference=True,
+                layout=evaluator.execution.layout,
+                belief=belief_view.rows(len(observations)),
+            )
         assert isinstance(batch, V11Prepared)
+        return batch
+
+    reference = load_with_precision(
+        ref, "float32", device="cpu", layout=InferenceLayout.PADDED
+    )
+    assert isinstance(reference, PolicyEvaluator)
+    batch = prepared(reference)
+    if belief_view is not None:
         assert batch.events is not None and batch.events.validity.any()
         assert batch.belief is not None and batch.belief.validity.any()
-    else:
-        batch = prepare_batch(rows, inputs.spec)
     if model.decision_memory != "none":
         assert batch.memory is not None
         assert max(batch.memory.lengths) > 0
-    reference = load_with_precision(ref, "float32", device="cpu")
-    assert isinstance(reference, PolicyEvaluator)
     expected, expected_values = reference.forward(batch)
     for precision, atol, rtol in (("float32", 1e-4, 1e-4), ("bf16", 3e-3, 3e-2)):
         score = load_with_precision(ref, precision, device="mlx")
         assert isinstance(score, PolicyEvaluator)
+        batch = prepared(score)
         logits = score(batch)
         assert logits.dtype == np.float32 and logits.shape == batch.legal.shape
         assert np.isneginf(logits[~batch.legal]).all()

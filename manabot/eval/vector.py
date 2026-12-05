@@ -36,16 +36,14 @@ from manabot.env.failures import PolicyActionCutoffs, RecordedVectorEnv
 from manabot.env.match import Match as EnvMatch
 from manabot.env.observation import step_buffers
 from manabot.eval.agents import (
-    CheckpointInputs,
     CodeSeat,
     ForwardError,
     NativeHeuristic,
     PolicyCache,
     PolicyKey,
+    ResidentPolicy,
     Sampler,
-    SceneSpec,
     UnadmittedPolicyRows,
-    V11Evaluation,
     checked_logits,
     checkpoint_digest,
     checkpoint_player_spec,
@@ -69,11 +67,11 @@ from manabot.eval.pairing import (
 )
 from manabot.eval.search_seat import SearchRequest, prepare_search, search_actions
 from manabot.infra.config import MatchConfig
-from manabot.policy.admission import Spec
 from manabot.policy.game_input import GamePolicyInput, VectorDecisions, game_input
+from manabot.policy.inference import InferenceExecution
 from manabot.policy.prepare import Prepared
 from manabot.policy.spans import ObservationSelection
-from manabot.scene.rows import SceneRows
+from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.sim.agent import GameChoice
 from manabot.sim.evaluation_records import (
     DecisionIdentity,
@@ -85,7 +83,7 @@ from manabot.sim.native_game import (
     resolve_game_match,
 )
 from manabot.sim.performance import EvalPerformance
-from manabot.sim.registration import EvalPrecision, require_open_decklists
+from manabot.sim.registration import require_open_decklists
 from manabot.sim.search.local_update import local_search_seed
 from manabot.sim.supervision import failure_record, is_game_error, settle_record
 import managym
@@ -126,9 +124,8 @@ class ActiveMatch[M: Match]:
     keys: frozenset[PolicyKey]
     plan: CellPlan
     space: GamePolicyInput
-    inputs: dict[str, CheckpointInputs]
-    precision: EvalPrecision
     started: float
+    inference: dict[str, InferenceExecution] = field(default_factory=dict)
     finished_games: int = 0
 
 
@@ -192,8 +189,6 @@ def admit_active_match[M: Match](
         keys=keys,
         plan=plan,
         space=space,
-        inputs=inputs,
-        precision=spec.precision,
         started=time.perf_counter(),
     )
     code_seats = {
@@ -247,6 +242,7 @@ def admit_active_match[M: Match](
         )
     for name, player in checkpoints.items():
         forward = policies.forward(player.checkpoint, spec.precision, active=active)
+        active_match.inference[name] = forward.execution
         registration = (
             admitted.request.candidate
             if name == "candidate"
@@ -325,7 +321,9 @@ def finalize_match[M: Match](active_match: ActiveMatch[M]) -> Result:
             started=active_match.started,
             card_evidence_dir=cards,
         )
-        return pairing_result(result, out=out, cards=cards)
+        return pairing_result(
+            result, out=out, cards=cards, inference=active_match.inference
+        )
 
 
 def open_vector(
@@ -369,7 +367,7 @@ type ObserveForward = Callable[
     [
         Prepared[np.ndarray],
         ObservationSelection | SceneRows,
-        Spec | SceneSpec,
+        ResidentPolicy,
         np.ndarray,
     ],
     None,
@@ -388,7 +386,7 @@ class ForwardTiming:
 
 def forward_logits(sampler: Sampler, batch: Prepared[np.ndarray]) -> np.ndarray:
     try:
-        return checked_logits(sampler.forward(batch), batch)
+        return checked_logits(sampler.policy(batch), batch)
     except RetryRequested:
         raise
     except Exception as error:
@@ -400,7 +398,6 @@ def forward_logits(sampler: Sampler, batch: Prepared[np.ndarray]) -> np.ndarray:
 @dataclass(frozen=True)
 class WaitingSearch[M: Match]:
     request: SearchRequest
-    policy: PolicyKey
     match: ActiveMatch[M]
 
 
@@ -432,7 +429,7 @@ def choose_search_round[M: Match](
                 raise
             decision_errors[slot] = error
         else:
-            groups[search.policy, request.seat.config.depth].append(
+            groups[request.policy.key, request.config.depth].append(
                 (slot, root, request)
             )
 
@@ -492,9 +489,7 @@ def step_round[M: Match](
         turns[slot] = turn
         chooser = state.leg.choosers[turn.player_id]
         if isinstance(chooser, Sampler):
-            match = state.leg.active_match
-            key = (match.inputs[turn.player_id].sha256, match.precision)
-            groups[key].append((state, chooser))
+            groups[chooser.policy.key].append((state, chooser))
         else:
             code[slot] = chooser
 
@@ -506,8 +501,9 @@ def step_round[M: Match](
     if groups:
         decisions = VectorDecisions(vector, len(states), space)
         for key, members in groups.items():
-            first, sampler = members[0]
-            input = first.leg.active_match.inputs[turns[first.slot].player_id].input
+            _, sampler = members[0]
+            policy = sampler.policy
+            seat_space = sampler.space
             try:
                 while members:
                     if match_errors:
@@ -518,13 +514,20 @@ def step_round[M: Match](
                         ]
                         if not members:
                             break
-                    try:
-                        prepared, selection = input.vector(
-                            vector,
-                            np.asarray([state.slot for state, _ in members]),
-                            decisions,
-                            [seat.blank_decision_memory for _, seat in members],
+                    slots = np.asarray([state.slot for state, _ in members])
+                    selection = (
+                        seat_space.vector_rows(vector, slots)
+                        if isinstance(seat_space, SceneSpace)
+                        else ObservationSelection(
+                            seat_space,
+                            decisions.select(
+                                slots,
+                                [seat.blank_decision_memory for _, seat in members],
+                            ),
                         )
+                    )
+                    try:
+                        prepared = policy.prepare(selection)
                     except UnadmittedPolicyRows as error:
                         for row in error.rows:
                             match_errors[members[row][0].leg.active_match] = error
@@ -536,7 +539,7 @@ def step_round[M: Match](
                 logits = forward_logits(sampler, prepared)
                 elapsed = monotonic() - began
                 if observe_forward is not None:
-                    observe_forward(prepared, selection, input.forward_spec, logits)
+                    observe_forward(prepared, selection, policy, logits)
             except Exception as error:
                 checkpoint_errors[key] = error
                 continue
@@ -551,25 +554,23 @@ def step_round[M: Match](
                     )
                     chosen[slot] = (action, elapsed / len(members))
                     continue
-                assert isinstance(input, V11Evaluation)
                 (base,) = policy_probabilities(
                     logits[row : row + 1], [int(prepared.legal[row].sum())]
                 )
-                prior, actions = restrict_prior(base, seat.search.config.prior_floor)
+                prior, actions = restrict_prior(base, seat.search.prior_floor)
                 if len(actions) == 1:
                     chosen[slot] = (actions[0], monotonic() - began)
                     continue
                 waiting[slot] = WaitingSearch(
                     SearchRequest(
                         seat.search,
-                        input.spec,
+                        seat.policy,
                         seat.checkpoint_key,
                         prior,
                         actions,
                         local_search_seed(turn.player_seed, turn.ordinal),
                         began,
                     ),
-                    key,
                     state.leg.active_match,
                 )
             del prepared, logits
