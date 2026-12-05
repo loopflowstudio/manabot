@@ -4,7 +4,7 @@ Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
   traces must match the per-case `trace_sha256` in
-  `evidence-library-reveal-shuffle-boundaries.json`.
+  `evidence-valakut-other-mountains.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing and
   [ability coverage fuzzing](../managym/README.md#ability-coverage-fuzzing)).
@@ -30,7 +30,16 @@ recorded them, with no active verifier script):
 - `public-commitment-parity-w17-v1/` and `public-commitment-parity-w17-v2/` —
   historical Academy public-commitment parity receipts.
 
-The active `library-reveal-shuffle-boundaries` receipts bind the engine after
+The active `valakut-other-mountains` receipts bind the catalog after Valakut,
+the Molten Pinnacle counts five Mountains other than the entering one
+(CR 603.4), on top of the `library-reveal-shuffle-boundaries`
+engine. Only the catalog digest and the state and trace hashes that
+include it moved. The 14 semantic cases retain their 2,810 commands and
+outcomes. The authored Academy match retains its 174 Commands, offers,
+presentation events and winner, and live, headless and persisted replay
+agree across 1,050 viewer comparisons.
+
+The `library-reveal-shuffle-boundaries` receipts bind the engine after
 library cards revealed during a resolving instruction became new objects when
 reordered or shuffled (CR 701.20d), and after Cruel Tutor, Campus Guide, Loyal
 Tutor and Old Thrush moved to the excluded-card `Effect::ShuffleAndPlace`

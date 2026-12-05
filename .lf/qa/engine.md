@@ -193,6 +193,15 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   base wheel unzipped to `.runs/base-site` with `PYTHONPATH` as the control:
   in MTG-486, 100 games took about 2 s per engine, with 625 self-exiles on base
   and 0 after the fix.
+- Intervening-if triggers that read their triggering object (`Except::Triggering`):
+  force the trigger's source, the other permanents and Goblin Firebomb (flash
+  artifact, `{7}, {T}, sacrifice: destroy target permanent`) onto the battlefield
+  with `scenario_force_battlefield` (each named card must be in that deck), put the
+  entering card in hand, play it, then activate Firebomb while the trigger is on
+  the stack to destroy the entering object or another one. In paired random games
+  against base, the first difference is usually an unfold, where the branch
+  offers the entering object as its own target or mana-tap choice (MTG-768:
+  134 of 300 games). An unfold ends the comparison for that game.
 - Trigger doublers and look-back triggers (CR 603.2d, 603.10a): with automatic
   payment, reach the hero's main-phase priority, then use `scenario_force_battlefield` to put
   Katara, the Fearless and Pretending Poxbearers on the battlefield (plus four
