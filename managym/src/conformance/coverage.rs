@@ -4,6 +4,8 @@ use std::{
     time::Instant,
 };
 
+use rand::Rng;
+use rand_chacha::ChaCha8Rng;
 use serde::Serialize;
 
 use super::{
@@ -12,15 +14,20 @@ use super::{
     FailureReceipt, Start,
 };
 use crate::{
+    agent::action::{Action, ActionSpace, ActionSpaceKind},
     cards::content_pack::{default_content_pack, DefinitionKind},
     flow::{
         ability_coverage::{
             has_spell_program, keyword_trigger_slots, AbilityCounts, AbilityKey, AbilityKind,
         },
+        game::{ActivationSource, Game, PendingChoice},
         state_edit::{CardDestination, GameStateEdit},
+        statics::Asker,
     },
     state::{
-        card::{AbilityRating, CardDefId, InsetSpell},
+        ability::{Ability, AttackSize, DayNight, PaymentCost, TriggerCondition},
+        card::{AbilityRating, ActivationZone, CardDefId, InsetSpell, Keyword, SpellProfile},
+        game_object::{ObjectId, PlayerId, Target},
         player::PlayerConfig,
     },
 };
@@ -114,81 +121,411 @@ fn inventory(scope: CoverageScope<'_>) -> Result<Vec<Definition>, String> {
     Ok(definitions)
 }
 
-fn start_for(target: &str) -> Start {
-    const BASIC_LANDS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
-    let mut edits = Vec::new();
-    let mut deck = |player, label, hand: &str, battlefield: &[&str], graveyard: &[&str]| {
-        let mut cards = BASIC_LANDS
-            .into_iter()
-            .map(|land| (land.to_owned(), 12))
-            .collect::<BTreeMap<_, _>>();
-        for name in [hand]
-            .into_iter()
-            .chain(battlefield.iter().chain(graveyard).copied())
-        {
-            if !BASIC_LANDS.contains(&name) {
-                *cards.get_mut("Plains").unwrap() -= 1;
-                *cards.entry(name.into()).or_default() += 1;
-            }
+const BASIC_LANDS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+const SUPPORT_SPELLS: [&str; 3] = ["Three Tree Mascot", "Aang's Journey", "Abandon Attachments"];
+
+fn seat(
+    edits: &mut Vec<GameStateEdit>,
+    player: usize,
+    label: &str,
+    hand: &[&str],
+    battlefield: &[&str],
+    graveyard: &[&str],
+) -> PlayerConfig {
+    let mut cards = BASIC_LANDS
+        .map(|land| (land.to_owned(), 12))
+        .into_iter()
+        .collect::<BTreeMap<_, _>>();
+    let mut nonbasics = 0;
+    for &name in hand.iter().chain(battlefield).chain(graveyard) {
+        if !BASIC_LANDS.contains(&name) {
+            *cards
+                .get_mut(BASIC_LANDS[nonbasics % BASIC_LANDS.len()])
+                .unwrap() -= 1;
+            *cards.entry(name.into()).or_default() += 1;
+            nonbasics += 1;
         }
-        edits.push(GameStateEdit::MoveCard {
-            player,
-            name: hand.into(),
-            zone: None,
-            to: CardDestination::Hand,
-        });
-        edits.extend(
-            battlefield
-                .iter()
-                .map(|&name| GameStateEdit::MoveToBattlefield {
-                    player,
-                    name: name.into(),
-                    zone: None,
-                    controller: None,
-                    ready: true,
-                    tapped: false,
-                    attached_to: None,
-                }),
-        );
-        edits.extend(graveyard.iter().map(|&name| GameStateEdit::MoveCard {
-            player,
-            name: name.into(),
-            zone: None,
-            to: CardDestination::Graveyard,
-        }));
-        PlayerConfig::new(label, cards).submit_to_world()
+    }
+    edits.extend(hand.iter().map(|&name| GameStateEdit::MoveCard {
+        player,
+        name: name.into(),
+        zone: None,
+        to: CardDestination::Hand,
+    }));
+    edits.extend(
+        battlefield
+            .iter()
+            .map(|&name| GameStateEdit::MoveToBattlefield {
+                player,
+                name: name.into(),
+                zone: None,
+                controller: None,
+                ready: true,
+                tapped: false,
+                attached_to: None,
+            }),
+    );
+    edits.extend(graveyard.iter().map(|&name| GameStateEdit::MoveCard {
+        player,
+        name: name.into(),
+        zone: None,
+        to: CardDestination::Graveyard,
+    }));
+    PlayerConfig::new(label, cards).submit_to_world()
+}
+
+fn start_for(target: &str) -> Start {
+    // A fixture copy would share the tested printing's counters. Keep the
+    // tested spell distinct, especially when it is also an opponent spell.
+    let support = |cards: &[&'static str]| {
+        cards
+            .iter()
+            .copied()
+            .filter(|&name| name != target || BASIC_LANDS.contains(&name))
+            .collect::<Vec<_>>()
     };
-    // A ready Hill Giant gives the card under test a creature to equip,
-    // sacrifice, tap or attack beside. The opponent's Waterbending Scroll and
-    // Honor of the Pure are an artifact and an enchantment to target; they
-    // barely act, since the Scroll only draws and Honor pumps only white
-    // creatures.
-    let mut battlefield = BASIC_LANDS.repeat(2);
-    battlefield.push("Hill Giant");
-    let player = deck(
+    let mut edits = Vec::new();
+    let mut battlefield = BASIC_LANDS.repeat(4);
+    battlefield.extend(["Three Tree Mascot", "Chameleon Colossus"]);
+    let mut hand = vec![target];
+    hand.extend(support(&SUPPORT_SPELLS));
+    let player = seat(
+        &mut edits,
         0,
         "card under test",
-        target,
-        &battlefield,
-        &["Hill Giant", "Divination", "Unsummon"],
+        &hand,
+        &support(&battlefield),
+        &support(&[
+            "Savannah Lions",
+            "Hill Giant",
+            "Three Tree Mascot",
+            "Divination",
+            "Unsummon",
+        ]),
     );
-    let opponent = deck(
+    let opponent = seat(
+        &mut edits,
         1,
         "opponent",
-        "Giant Growth",
-        &[
-            "Forest",
-            "Gray Ogre",
-            "Wall of Stone",
-            "Waterbending Scroll",
-            "Honor of the Pure",
-        ],
-        &["Savannah Lions", "Divination", "Unsummon"],
+        &support(&[
+            "Giant Growth",
+            "Unsummon",
+            "Lightning Bolt",
+            "Savannah Lions",
+            "Typhoid Rats",
+        ]),
+        &support(
+            &[
+                BASIC_LANDS.as_slice(),
+                &[
+                    "Azorius Guildgate",
+                    "Gray Ogre",
+                    "Savannah Lions",
+                    "Wind Drake",
+                    "Wall of Stone",
+                    "Waterbending Scroll",
+                    "Honor of the Pure",
+                ],
+            ]
+            .concat(),
+        ),
+        &support(&["Savannah Lions", "Divination", "Unsummon"]),
     );
+    edits.extend(["token.bear_2_2_g", "token.zombie_2_2_b"].map(|key| {
+        GameStateEdit::CreateToken {
+            key: key.into(),
+            controller: 1,
+            ready: true,
+            tapped: false,
+        }
+    }));
     Start {
         decks: vec![player, opponent],
         edits,
     }
+}
+
+fn combat_trigger(condition: &TriggerCondition) -> bool {
+    match condition {
+        TriggerCondition::Attacks { .. }
+        | TriggerCondition::Trains { .. }
+        | TriggerCondition::BecomesBlocked { .. }
+        | TriggerCondition::SourceDealsDamage
+        | TriggerCondition::SourceDealsCombatDamage
+        | TriggerCondition::DealsCombatDamage { .. }
+        | TriggerCondition::DealsDamage { .. }
+        | TriggerCondition::WhileSourceAttacking { .. } => true,
+        TriggerCondition::AnyOf(conditions) => conditions.iter().any(combat_trigger),
+        TriggerCondition::OnceEachTurn { condition } => combat_trigger(condition),
+        _ => false,
+    }
+}
+
+fn trigger_to_exercise(key: AbilityKey, matches: impl Fn(&TriggerCondition) -> bool) -> bool {
+    let AbilityKey(face, kind, index) = key;
+    let printed = default_content_pack().definition(face).unwrap();
+    let reads_trigger = |ability: &Ability| matches!(ability, Ability::Triggered { condition, .. } if matches(condition));
+    match kind {
+        AbilityKind::Triggered => printed.abilities.get(index).is_some_and(reads_trigger),
+        AbilityKind::Static => printed.statics[index]
+            .keyword_triggers()
+            .iter()
+            .any(reads_trigger),
+        _ => false,
+    }
+}
+
+fn sacrifices_target(game: &Game, object: ObjectId) -> bool {
+    fn matches_sacrifice(
+        game: &Game,
+        object: ObjectId,
+        source: ObjectId,
+        cost: &PaymentCost,
+    ) -> bool {
+        match cost {
+            PaymentCost::Sacrifice(cost) => {
+                game.object_matches_predicate(object, &cost.predicate, Asker::Source(source))
+            }
+            PaymentCost::All(costs) => costs
+                .iter()
+                .any(|cost| matches_sacrifice(game, object, source, cost)),
+            _ => false,
+        }
+    }
+    match &game.pending_choice {
+        Some(PendingChoice::ActivatedTarget(activation)) => {
+            let source = match activation.source {
+                ActivationSource::Permanent(id) => game.permanent_object(id),
+                ActivationSource::Card(id) => Some(game.state.object_of(id)),
+            };
+            source.is_some_and(|source| {
+                (source == object && activation.ability.sacrifices_source())
+                    || activation
+                        .ability
+                        .costs
+                        .iter()
+                        .any(|cost| matches_sacrifice(game, object, source, cost))
+            })
+        }
+        Some(PendingChoice::ChooseTargets { targeting, .. }) => targeting
+            .cast
+            .spell(&game.state[targeting.object])
+            .payment_costs()
+            .any(|cost| matches_sacrifice(game, object, targeting.object, cost)),
+        _ => false,
+    }
+}
+
+fn choose(
+    game: &Game,
+    space: &ActionSpace,
+    rng: &mut ChaCha8Rng,
+    card: CardDefId,
+    wanted: &BTreeSet<AbilityKey>,
+) -> usize {
+    let pack = default_content_pack();
+    let coverage = game.ability_coverage.as_ref().expect("coverage game");
+    let wants = |key| {
+        wanted.contains(&key)
+            && coverage
+                .counts
+                .get(&key)
+                .is_none_or(|count| count.resolved == 0)
+    };
+    let is_card = |object: ObjectId| {
+        let row = &game.state[object];
+        row.owner == PlayerId(0)
+            && (pack.card_of_face(row.definition_id) == card || row.retained_base().0 == card)
+    };
+    let active = || wanted.iter().copied().filter(|&key| wants(key));
+    let player = space.player == Some(PlayerId(0));
+    let priority = space.kind == ActionSpaceKind::Priority;
+    // Passing lets the wanted program finish before another activation
+    // buries it or removes its target.
+    let waiting_for_stack = priority
+        && player
+        && game
+            .state
+            .stack_objects
+            .iter()
+            .any(|stack| coverage.stacked_key(stack).is_some_and(wants));
+    let combat = matches!(
+        space.kind,
+        ActionSpaceKind::DeclareAttacker | ActionSpaceKind::DeclareBlocker
+    ) && active().any(|key| trigger_to_exercise(key, combat_trigger));
+    let training = combat
+        && active().any(|key| {
+            trigger_to_exercise(key, |condition| {
+                matches!(
+                    condition,
+                    TriggerCondition::Trains { .. }
+                        | TriggerCondition::Attacks {
+                            attackers: AttackSize::WithGreaterPower,
+                            ..
+                        }
+                )
+            })
+        });
+    let own_board = if (priority && player) || combat {
+        game.battlefield_permanents(PlayerId(0))
+    } else {
+        Vec::new()
+    };
+    let on_board = own_board.iter().find_map(|&permanent| {
+        game.permanent_object(permanent)
+            .filter(|&object| is_card(object))
+            .map(|object| (permanent, object))
+    });
+    let large_board = priority
+        && player
+        && own_board
+            .iter()
+            .filter(|&&permanent| {
+                game.permanent_object(permanent)
+                    .is_some_and(|object| game.state[object].types.is_land())
+            })
+            .count()
+            >= 10;
+    let waiting_for_night = priority
+        && player
+        && game.state.turn.day_night == Some(DayNight::Day)
+        && on_board.is_some_and(|(_, object)| {
+            pack.back_face_row(card).is_some_and(|(back, face)| {
+                game.state[object].definition_id != back
+                    && face.keywords.iter().any(|key| key == Keyword::Nightbound)
+                    && active().any(|key| key.0 == back)
+            })
+        });
+    let wants_main_face = active().any(|AbilityKey(face, kind, index)| match kind {
+        AbilityKind::Adventure | AbilityKind::Omen => false,
+        AbilityKind::Activated => {
+            pack.definition(face).unwrap().activated_abilities[index].zone
+                == ActivationZone::Battlefield
+        }
+        _ => true,
+    });
+    let wants_bonus_mana = active().any(|key| key.1 == AbilityKind::TriggeredMana);
+    let score = |action: &Action| {
+        if (waiting_for_stack || waiting_for_night) && matches!(action, Action::PassPriority { .. })
+        {
+            return 9;
+        }
+        if player && game.coverage_offer_matches(action, wants) {
+            let inset = matches!(
+                action,
+                Action::CastSpell {
+                    profile: SpellProfile::Adventure | SpellProfile::Omen,
+                    ..
+                }
+            );
+            if !inset || !wants_main_face {
+                return 8;
+            }
+        }
+        match *action {
+            Action::TapForMana { permanent, .. } if player && wants_bonus_mana => {
+                let view = game.characteristics(permanent);
+                i32::from(view.types.is_land() && view.types.is_creature()) * 3
+            }
+            Action::PlayLand { object, .. }
+            | Action::CastSpell { object, .. }
+            | Action::Foretell { object, .. }
+            | Action::TurnFaceUp { object, .. }
+                if player && is_card(object) =>
+            {
+                if matches!(
+                    action,
+                    Action::CastSpell {
+                        profile: SpellProfile::Adventure | SpellProfile::Omen,
+                        ..
+                    }
+                ) {
+                    4
+                } else {
+                    6
+                }
+            }
+            Action::CastSpell { object, .. }
+                if player && SUPPORT_SPELLS.contains(&game.state[object].name.as_str()) =>
+            {
+                if on_board.is_some() {
+                    3
+                } else {
+                    -1
+                }
+            }
+            Action::CastSpell { .. } if !player => 3,
+            Action::ActivateAbility { permanent, .. }
+                if priority
+                    && !player
+                    && game
+                        .permanent_object(permanent)
+                        .is_some_and(|object| game.state[object].name == "Waterbending Scroll") =>
+            {
+                -1
+            }
+            Action::PlayLand { object, .. }
+                if large_board && BASIC_LANDS.contains(&game.state[object].name.as_str()) =>
+            {
+                -1
+            }
+            Action::ChooseTarget {
+                player,
+                target: Target::Permanent(permanent),
+            } => {
+                let Some(object) = game.permanent_object(permanent) else {
+                    return 0;
+                };
+                let controller = game.state.permanents[permanent]
+                    .as_ref()
+                    .unwrap()
+                    .controller;
+                if controller == player && sacrifices_target(game, object) {
+                    -2
+                } else if player != PlayerId(0) && is_card(object) {
+                    3
+                } else {
+                    0
+                }
+            }
+            Action::PayCost { .. } => 2,
+            Action::DeclareAttacker {
+                permanent,
+                attack: Some(_),
+                ..
+            } if player && combat => {
+                if let Some((tested, _)) = on_board {
+                    if tested == permanent
+                        || (training
+                            && game.characteristics(permanent).power
+                                > game.characteristics(tested).power)
+                    {
+                        return 3;
+                    }
+                }
+                0
+            }
+            Action::DeclareBlocker {
+                attacker: Some(attacker),
+                ..
+            } if !player && combat && on_board.is_some_and(|(tested, _)| tested == attacker) => -1,
+            _ => 0,
+        }
+    };
+    // Reservoir sampling keeps tie-breaking seeded without allocating per decision.
+    let (mut best, mut selected, mut tied) = (i32::MIN, 0, 0);
+    for (index, action) in space.actions.iter().enumerate() {
+        let rank = score(action);
+        if rank > best {
+            (best, selected, tied) = (rank, index, 1);
+        } else if rank == best {
+            tied += 1;
+            if rng.gen_range(0..tied) == 0 {
+                selected = index;
+            }
+        }
+    }
+    selected
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -585,6 +922,32 @@ fn coverage_with(
             continue;
         }
         let (id, key) = (definition.id, definition.key);
+        let mut wanted = BTreeSet::new();
+        let back = pack.back_face_row(id).map(|(back, row)| Definition {
+            id: back,
+            front: id,
+            key,
+            name: row.registry_name(),
+            face: Face::Back,
+        });
+        for face in std::iter::once(definition).chain(back.as_ref()) {
+            wanted.extend(
+                card_row(face, &sweep.counts)?
+                    .abilities
+                    .into_iter()
+                    .filter_map(|row| {
+                        matches!(
+                            row.status,
+                            Status::NeverReached | Status::StackedNeverResolved
+                        )
+                        .then_some(AbilityKey(
+                            face.id,
+                            row.kind,
+                            row.printed_index,
+                        ))
+                    }),
+            );
+        }
         let case = Case::new(
             start_for(definition.name),
             seed,
@@ -596,6 +959,7 @@ fn coverage_with(
         let outcome = run_case(
             case,
             None,
+            |game, space, rng| Some(choose(game, space, rng, id, &wanted)),
             &clock,
             |receipt, _| {
                 sweep
@@ -626,11 +990,130 @@ fn coverage_with(
 
 #[cfg(test)]
 mod tests {
+    use super::super::bounded::{replay_failure_with, Execution, DEFAULT_CASE_TIMEOUT_MS};
     use super::*;
     use std::{
         sync::atomic::{AtomicU64, Ordering},
         time::Duration,
     };
+
+    #[test]
+    fn coverage_prefers_a_printed_mana_offer_and_counts_the_same_slot() {
+        let id = default_content_pack().definition_id("Sol Ring").unwrap();
+        let key = AbilityKey(id, AbilityKind::Mana, 0);
+        let wanted = BTreeSet::from([key]);
+        let mut saw_mana_choice = false;
+        let outcome = run_case(
+            Case::new(
+                start_for("Sol Ring"),
+                24301,
+                0,
+                48,
+                DEFAULT_CASE_TIMEOUT_MS,
+                false,
+            ),
+            None,
+            |game, space, rng| {
+                let index = choose(game, space, rng, id, &wanted);
+                let is_wanted =
+                    |action: &Action| game.coverage_offer_matches(action, |offer| offer == key);
+                if !saw_mana_choice && space.actions.iter().any(is_wanted) {
+                    assert!(space.actions.iter().any(|action| !is_wanted(action)));
+                    assert!(matches!(space.actions[index], Action::TapForMana { .. }));
+                    assert!(is_wanted(&space.actions[index]));
+                    saw_mana_choice = true;
+                }
+                Some(index)
+            },
+            case_clock,
+            |_, _| Err("unexpected timeout".into()),
+            |_| {},
+        );
+        assert!(outcome.failure.is_none(), "{:?}", outcome.failure);
+        assert!(saw_mana_choice);
+        let count = outcome.counts[&key];
+        assert!(count.stacked > 0);
+        assert_eq!(count.stacked, count.resolved);
+    }
+
+    #[test]
+    fn coverage_lets_a_wanted_activation_resolve_before_activating_again() {
+        let id = default_content_pack()
+            .definition_id("Chimeric Staff")
+            .unwrap();
+        let key = AbilityKey(id, AbilityKind::Activated, 0);
+        let wanted = BTreeSet::from([key]);
+        let outcome = run_case(
+            Case::new(
+                start_for("Chimeric Staff"),
+                24301,
+                card_seed_key("usg.chimeric_staff"),
+                128,
+                DEFAULT_CASE_TIMEOUT_MS,
+                false,
+            ),
+            None,
+            |game, space, rng| Some(choose(game, space, rng, id, &wanted)),
+            case_clock,
+            |_, _| Err("unexpected timeout".into()),
+            |_| {},
+        );
+        assert!(outcome.failure.is_none(), "{:?}", outcome.failure);
+        assert!(
+            outcome.counts[&key].resolved > 0,
+            "{:?}",
+            outcome.counts[&key]
+        );
+    }
+
+    #[test]
+    fn coverage_receipts_replay_even_with_different_choices() {
+        let id = default_content_pack()
+            .definition_id("Lightning Bolt")
+            .unwrap();
+        let wanted = BTreeSet::from([AbilityKey(id, AbilityKind::Spell, 0)]);
+        let case = Case::new(
+            start_for("Lightning Bolt"),
+            24301,
+            0,
+            1,
+            DEFAULT_CASE_TIMEOUT_MS,
+            false,
+        );
+        let fault = |_: &mut Execution| panic!("coverage replay control");
+        let fail = |_: &FailureReceipt, _: Duration| Err("unexpected timeout".into());
+        let recorded = run_case(
+            case.clone(),
+            None,
+            |game, space, rng| Some(choose(game, space, rng, id, &wanted)),
+            case_clock,
+            fail,
+            fault,
+        )
+        .failure
+        .unwrap();
+        let other = run_case(
+            case,
+            None,
+            |_, space, _| {
+                space
+                    .actions
+                    .iter()
+                    .position(|action| matches!(action, Action::PassPriority { .. }))
+            },
+            case_clock,
+            fail,
+            fault,
+        )
+        .failure
+        .unwrap();
+        assert_ne!(recorded.action_tape, other.action_tape);
+        assert!(
+            replay_failure_with(Path::new("coverage.json"), &recorded, case_clock, fault)
+                .unwrap()
+                .contains("panic: coverage replay control")
+        );
+    }
 
     #[test]
     fn unused_granting_static_is_never_reached() {

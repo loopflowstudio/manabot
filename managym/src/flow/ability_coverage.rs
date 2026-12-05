@@ -6,11 +6,13 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use super::{
+    cast_permission::PlayRoute,
     decision::{EffectFrame, FrameCompletion},
     game::Game,
     proposed_event::ReplacementId,
 };
 use crate::{
+    agent::action::Action,
     cards::content_pack::default_content_pack,
     state::{
         ability::GrantKey,
@@ -19,6 +21,7 @@ use crate::{
             SpellProfile,
         },
         game_object::{ObjectId, PermanentId, PublicId},
+        permission::PlayKeyword,
         stack_object::StackObject,
     },
 };
@@ -44,6 +47,25 @@ pub(crate) struct AbilityKey(pub CardDefId, pub AbilityKind, pub usize);
 
 pub(crate) fn has_spell_program(face: &PrintedCharacteristics) -> bool {
     !face.spell_effects.is_empty() || face.types.is_instant_or_sorcery()
+}
+
+fn spell_key(
+    definition: CardDefId,
+    profile: SpellProfile,
+    from_prepared: bool,
+) -> Option<AbilityKey> {
+    let kind = match profile {
+        SpellProfile::Adventure => AbilityKind::Adventure,
+        SpellProfile::Omen => AbilityKind::Omen,
+        _ if from_prepared => AbilityKind::Prepared,
+        _ => AbilityKind::Spell,
+    };
+    if kind == AbilityKind::Spell
+        && !has_spell_program(default_content_pack().definition(definition)?)
+    {
+        return None;
+    }
+    Some(AbilityKey(definition, kind, 0))
 }
 
 pub(crate) fn keyword_trigger_slots(
@@ -95,6 +117,14 @@ pub(crate) struct AbilityCoverageSink {
 }
 
 impl AbilityCoverageSink {
+    pub(crate) fn stacked_key(&self, stack: &StackObject) -> Option<AbilityKey> {
+        match stack {
+            StackObject::Spell(spell) => self.spells.get(&spell.object),
+            _ => self.abilities.get(&stack.id()),
+        }
+        .copied()
+    }
+
     pub(crate) fn count(&mut self, key: AbilityKey) -> &mut AbilityCounts {
         self.counts.entry(key).or_default()
     }
@@ -124,6 +154,79 @@ impl AbilityCoverageSink {
 }
 
 impl Game {
+    /// Printed mana programs that will count when this fixed source taps.
+    pub(super) fn coverage_fixed_mana(&self, permanent: PermanentId) -> Vec<AbilityKey> {
+        let Some(face) = self
+            .permanent_object(permanent)
+            .and_then(|source| self.coverage_face(source))
+        else {
+            return Vec::new();
+        };
+        let printed = default_content_pack().definition(face).unwrap();
+        if printed.mana_abilities.is_empty() {
+            return Vec::new();
+        }
+        let view = self.layer_view(permanent);
+        printed
+            .mana_abilities
+            .iter()
+            .enumerate()
+            .filter(|(_, ability)| view.mana_abilities.contains(ability))
+            .map(|(index, _)| AbilityKey(face, AbilityKind::Mana, index))
+            .collect()
+    }
+
+    /// Whether an offered action directly calls a printed program of interest.
+    /// Events that the action only causes indirectly still belong to trigger matching.
+    pub(crate) fn coverage_offer_matches(
+        &self,
+        action: &Action,
+        mut wanted: impl FnMut(AbilityKey) -> bool,
+    ) -> bool {
+        let key = match *action {
+            Action::CastSpell {
+                object, profile, ..
+            } => {
+                let pack = default_content_pack();
+                let Some((face, _)) = pack.spell_printing(&self.state[object], profile) else {
+                    return false;
+                };
+                let prepared = self.preparation_source(object).is_some()
+                    && matches!(
+                        self.resolved_play_route(action),
+                        Some(PlayRoute::Grant(key)) if self.grant_by_key(object, key)
+                            .is_some_and(|grant| grant.is_keyword(PlayKeyword::Prepared))
+                    );
+                spell_key(face, profile, prepared)
+            }
+            Action::ActivateAbility {
+                permanent,
+                ability_index,
+                ..
+            } => {
+                let view = self.layer_view(permanent);
+                let Some(ability) = view.activated_abilities.get(ability_index) else {
+                    return false;
+                };
+                self.permanent_object(permanent)
+                    .and_then(|source| self.coverage_activation(source, ability_index, ability))
+            }
+            Action::ActivateCardAbility {
+                object,
+                ability_index,
+                ..
+            } => self.state[object]
+                .activated_abilities
+                .get(ability_index)
+                .and_then(|ability| self.coverage_activation(object, ability_index, ability)),
+            Action::TapForMana { permanent, .. } => {
+                return self.coverage_fixed_mana(permanent).into_iter().any(wanted);
+            }
+            _ => None,
+        };
+        key.is_some_and(&mut wanted)
+    }
+
     /// The sink of a game that has coverage on; callers check first.
     pub(super) fn coverage_sink(&mut self) -> &mut AbilityCoverageSink {
         self.ability_coverage
@@ -240,21 +343,13 @@ impl Game {
     pub(super) fn coverage_stack(&mut self, stack: &StackObject) {
         let key = match stack {
             StackObject::Spell(spell) => {
-                let kind = match spell.profile {
-                    SpellProfile::Adventure => AbilityKind::Adventure,
-                    SpellProfile::Omen => AbilityKind::Omen,
-                    _ if spell.from_prepared => AbilityKind::Prepared,
-                    _ => AbilityKind::Spell,
-                };
-                let definition = spell.source_definition_id;
-                if kind == AbilityKind::Spell
-                    && !default_content_pack()
-                        .definition(definition)
-                        .is_some_and(|face| has_spell_program(face))
-                {
+                let Some(key) = spell_key(
+                    spell.source_definition_id,
+                    spell.profile,
+                    spell.from_prepared,
+                ) else {
                     return;
-                }
-                let key = AbilityKey(definition, kind, 0);
+                };
                 let sink = self.coverage_sink();
                 sink.spells.insert(spell.object, key);
                 sink.count(key).stacked += 1;
@@ -268,9 +363,7 @@ impl Game {
                 )),
                 None => None,
             },
-            StackObject::ActivatedAbility(ability) => {
-                self.coverage_sink().abilities.get(&ability.id).copied()
-            }
+            StackObject::ActivatedAbility(_) => self.coverage_sink().stacked_key(stack),
         };
         if let Some(key) = key {
             let sink = self.coverage_sink();

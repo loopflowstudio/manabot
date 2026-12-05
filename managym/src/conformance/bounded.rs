@@ -17,7 +17,7 @@ use super::{
     OPTIMIZED_ID, REFERENCE_ID,
 };
 use crate::{
-    agent::action::Action,
+    agent::action::{Action, ActionSpace},
     cards::content_pack::default_content_pack,
     flow::{
         ability_coverage::{AbilityCounts, AbilityKey},
@@ -242,6 +242,7 @@ fn step_timing(step: usize, elapsed: Duration) -> String {
 pub(super) fn run_case(
     case: Case,
     tape: Option<&[Value]>,
+    mut choose: impl FnMut(&Game, &ActionSpace, &mut ChaCha8Rng) -> Option<usize>,
     clock: impl Fn() -> Duration + Sync,
     on_timeout: impl Fn(&FailureReceipt, Duration) -> Result<String, String> + Sync,
     mut after_step: impl FnMut(&mut Execution),
@@ -320,7 +321,9 @@ pub(super) fn run_case(
                         (semantic_action_index(game, action)?, action.clone())
                     }
                     None => {
-                        let index = rng.gen_range(0..space.actions.len());
+                        let Some(index) = choose(game, space, &mut rng) else {
+                            break;
+                        };
                         (index, selected_action(game, index)?.2)
                     }
                 };
@@ -375,6 +378,10 @@ pub(super) fn run_case(
     })
 }
 
+fn choose_uniform(_: &Game, space: &ActionSpace, rng: &mut ChaCha8Rng) -> Option<usize> {
+    Some(rng.gen_range(0..space.actions.len()))
+}
+
 pub fn fuzz(
     seed: u64,
     cases: usize,
@@ -413,6 +420,7 @@ pub fn fuzz(
         let outcome = run_case(
             case,
             None,
+            choose_uniform,
             case_clock,
             |receipt, _| Err(fail(receipt)),
             |_| {},
@@ -432,7 +440,7 @@ pub(super) fn replay_failure_receipt(
     replay_failure_with(path, receipt, case_clock, |_| {})
 }
 
-fn replay_failure_with(
+pub(super) fn replay_failure_with(
     path: &Path,
     receipt: &FailureReceipt,
     clock: impl Fn() -> Duration + Sync,
@@ -461,7 +469,8 @@ fn replay_failure_with(
     let timeout = receipt.error == timeout_error(case.case_timeout_ms);
     let outcome = run_case(
         case.clone(),
-        timeout.then_some(receipt.action_tape.as_slice()),
+        Some(&receipt.action_tape),
+        |_, _, _| unreachable!("replay reads only the recorded actions"),
         clock,
         |observed, elapsed| {
             if !timeout {
@@ -541,6 +550,7 @@ mod tests {
             let outcome = run_case(
                 probe(DEFAULT_CASE_TIMEOUT_MS),
                 None,
+                choose_uniform,
                 case_clock,
                 |receipt, _| Err(receipt.persist_failure(&root, &label)),
                 fault,
@@ -577,6 +587,7 @@ mod tests {
         let receipt = run_case(
             case,
             None,
+            choose_uniform,
             case_clock,
             |_, _| Err("unexpected timeout".into()),
             fault,
@@ -615,6 +626,7 @@ mod tests {
             run_case(
                 case,
                 None,
+                choose_uniform,
                 clock,
                 |receipt, _| Err(receipt.persist_failure(&root, "case-0000")),
                 |_| {
@@ -676,6 +688,7 @@ mod tests {
         let outcome = run_case(
             probe(10),
             None,
+            choose_uniform,
             || Duration::ZERO,
             |_, _| Err("unexpected timeout while the CPU clock was stationary".into()),
             |_| thread::sleep(Duration::from_millis(40)),
