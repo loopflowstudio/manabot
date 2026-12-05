@@ -1,9 +1,11 @@
-at: b931cfd73b7f74d091f21d50b7047ece69fe45c1
+at: 4b3f2c3a628e0943562128921f583b542bb59fc1
 first:
   - path: experiments/reports/search_program.md
-    why: Replayed screens, timing estimates, and next Etude launches
+    why: Replayed screens, latency measurements, and quoted next budgets
   - path: .lf/scratch/search-ladder/
-    why: Frozen probe and screen declarations
+    why: Matched-source declarations for each calibration screen
+  - path: .lf/scratch/questions.md
+    why: Held tournament members and the calibration command
   - path: experiments/AGENTS.md
     why: Extend calibration from the exact held scorer
   - path: docs/evaluation.md
