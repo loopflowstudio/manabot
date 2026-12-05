@@ -1,0 +1,218 @@
+<h1>MTG-787 Explore (Round 2): Vision B — Factored Format × Archetype Model &amp; Cell-Gated Curriculum</h1>
+
+<p><strong>Direction chosen:</strong> Target <strong>Vision B</strong> — an explicit <strong>Format (card file) × Strategic Archetype (<code>z</code>)</strong> factorization shared between closed-decklist deck prediction (<code>OpponentDeckHypothesizer</code>) and competency-gated multi-set self-play curriculum, paired with an ordered <strong>E0 → E3</strong> experiment ladder.</p>
+
+<p>This round makes Vision B concrete down to its modules, data structures, patch-clean API boundaries, and exact experiment ladder — leaving <strong>four focused decisions</strong> below to settle before locking in the design doc and moving forward.</p>
+
+<h2>Architecture: Two Coupled Modules, One Shared Concept</h2>
+
+<p>Vision B rests on one shared domain coordinate: a <code>(format_id, archetype_id)</code> cell. Both the deck predictor and the self-play curriculum speak this same coordinate while keeping the RL optimizer strictly decoupled from belief gradients (preserving <code>DeckBeliefTraining</code>’s bit-identical RL guarantee).</p>
+
+<lf-component name="before-after">
+  <slot name="before">
+    <h4>Today on <code>main</code></h4>
+    <ul>
+      <li><code>RootRoster</code> (<code>managym/src/agent/vector_env.rs</code>): uniform <code>1/G</code> groups, independent seat draws (75% cross-set in 4-set runs), static for the run.</li>
+      <li><code>fra_vow_curriculum.py</code>: stage shifts require separate jobs and flat-clamped <code>lr</code>/<code>tau</code>.</li>
+      <li><code>OpponentDeckHypothesizer</code> (<code>manabot/backends/torch/deck_hypothesis.py</code>): binds to one static <code>Format</code>; flat 512-d trunk with no explicit archetype latent.</li>
+      <li><code>DeckBeliefTraining</code>: single <code>format_sets</code> union, single replay buffer.</li>
+    </ul>
+  </slot>
+  <slot name="after">
+    <h4>Vision B (Proposed, Internal / Patch-Clean)</h4>
+    <ul>
+      <li><code>RootRoster</code> + internal <code>manabot/training/curriculum.py</code>: weighted groups, matched-format pairing, and smooth <code>jace</code>-style 10-update weight blending inside one continuous run with unchanged <code>IterationSchedule</code>.</li>
+      <li><code>OpponentDeckHypothesizer</code> (multi-format): union <code>SemanticCardEncoder</code> + format-masked outputs + per-format empirical frequency priors + explicit cross-set archetype latent <code>z</code>.</li>
+      <li><code>CompetencyGate</code>: tracks per-cell mastery and unlocks new formats / archetypes at <code>75%</code> frontier / <code>25%</code> retention weight.</li>
+      <li><strong>API boundary:</strong> <code>manabot/training/decks.py</code> and <code>manabot/training/rollout/collection.py</code> are in <code>PUBLIC_MODULES</code> — all new curriculum types stay in internal modules (<code>manabot/training/curriculum.py</code>, <code>manabot/belief/archetype.py</code>) until settled.</li>
+    </ul>
+  </slot>
+</lf-component>
+
+<h2>1. Factored Format × Archetype Deck Predictor</h2>
+
+<p>Because <code>SemanticCardEncoder</code> already encodes every printed card program across <code>FDN</code>, <code>VOW</code>, <code>FRA</code>, <code>TLA</code>, <code>FIN</code>, and <code>HOB</code> into one shared semantic space, factoring deck generation through a cross-set archetype latent <code>z</code> lets strategic expectations transfer zero-shot onto any format’s card file:</p>
+
+<pre><code># Multi-format OpponentDeckHypothesizer (proposed conceptual forward)
+# Inputs: revealed [B, C_F], sampled [B, C_F], gameplay_vec [B, D_ctx], active Format F
+#
+# 1. Shared card embeddings restricted to active Format F's card file:
+sem_F      = SemanticCardEncoder(programs[F])                    # [C_F, D_sem]
+card_in_F  = sem_to_in(sem_F)  + keep_F * id_in[F]               # new sets: keep_F = 0 -&gt; pure semantic
+card_out_F = sem_to_out(sem_F) + keep_F * id_out[F]
+prior_F    = dirichlet_backoff(seen_copies[F], sem_freq_head(sem_F))  # normalized strictly within F
+
+# 2. Cross-set archetype posterior from revealed cards + gameplay context:
+#    Variant B1 (Unsupervised K prototypes) vs Variant B2 (Color-Profile x Macro-Strategy)
+q_z        = archetype_posterior(revealed @ card_in_F, gameplay_vec)  # [B, K] or ([B, 5_colors], [B, M_macro])
+e_z        = archetype_embed(q_z)                                     # [B, D_arch]
+
+# 3. Format-masked sequential card logits conditioned on archetype e_z:
+h          = trunk(rev_feat, samp_feat, pres_feat, mult_feat, scalars) + context_to_trunk(gameplay_vec) + arch_to_trunk(e_z)
+logits_F   = (out_proj(h) @ card_out_F.T) + log(prior_F) + copy_mod_F  # masked strictly to legal copies in F</code></pre>
+
+<h3>Two candidates for the archetype latent <code>z</code></h3>
+
+<table>
+  <thead>
+    <tr>
+      <th>Candidate</th>
+      <th>Structure of <code>z</code></th>
+      <th>How it avoids degenerate collapse</th>
+      <th>Strengths &amp; trade-offs</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>B1 — Soft Mixture of <code>K=16..32</code> Prototypes</strong></td>
+      <td>Categorical <code>q(z | e) ∈ Δ^K</code> over learned cross-set archetype embeddings <code>E_arch [K, D]</code>.</td>
+      <td>Auxiliary prediction heads from <code>e_z</code> onto format-invariant deck stats (color pip share, land count, mean MV, creature/instant-sorcery ratio) + entropy/load-balance regularizer.</td>
+      <td>Discovers arbitrary cross-set archetypes directly from data (including 3-color splashes &amp; weird synergy decks); risk of collapsing mainly to color pairs if aux pressure is weak.</td>
+    </tr>
+    <tr>
+      <td><strong>B2 — Factored Color-Profile × Macro-Strategy</strong></td>
+      <td>Explicit <code>z = (c, m)</code>: <code>c</code> = 5-color pip/land profile (transferable across all Magic), crossed with <code>m ∈ Δ^8</code> learned macro-strategy prototypes (aggro, tempo, midrange, control, ramp, spells, sacrifice, synergy).</td>
+      <td>Color identity is factored out by construction, so <code>m</code> is forced to explain <em>within-color-pair</em> strategic differences (e.g. UR tempo vs UR control).</td>
+      <td>Maximally interpretable for curriculum cells &amp; Academy; directly tests whether macro-strategy transfers across sets beyond color identity; slightly stronger inductive bias.</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>Key win:</strong> We don’t have to guess between B1 and B2 on faith — <strong>E0</strong> runs both offline on the 29,690 already-frozen <code>FDN + VOW + FRA</code> trophy decks and scores strictly <strong>zero-shot on held-out <code>TLA</code> (873 decks, 0 TLA decks seen)</strong> for under $1, including a within-color-pair ablation.</p>
+
+<h2>2. Continuous Curriculum Controller &amp; Native Weighted Roster</h2>
+
+<p>To eliminate every confound from <code>fra_vow_curriculum</code> (#794) — job restarts, frozen <code>lr</code>/<code>tau</code>, <code>1/N</code> starvation of late sets, and accidental 75% cross-set games — we add a minimal native sampling primitive and a clean internal Python controller:</p>
+
+<pre><code># Native managym/src/agent/vector_env.rs (RootRoster extension)
+struct RootRoster {
+    players: Vec&lt;PlayerConfig&gt;,
+    distinct: bool,
+    groups: Vec&lt;std::ops::Range&lt;usize&gt;&gt;,
+    group_weights: Vec&lt;f64&gt;,      // empty =&gt; uniform 1/G (exact back-compat)
+    same_group_prob: f64,         // 1.0 =&gt; matched-format (VOW vs VOW); 0.0 =&gt; independent
+    elemental: bool,
+}
+// Live mutator between updates without restarting streams or breaking IterationSchedule:
+//   env.set_group_weights(&amp;weights)   (new weights apply on next game reset; in-flight games finish)</code></pre>
+
+<pre><code># Internal manabot/training/curriculum.py (off PUBLIC_MODULES)
+@dataclass(frozen=True)
+class DeckCell:
+    format_id: str          # "fdn" | "vow" | "fra" | "tla" | ...
+    archetype_id: str       # "all" | "UR" | "UR:tempo" | "pool90" | ...
+    decks: tuple[Deck, ...]
+
+@dataclass(frozen=True)
+class CurriculumStage:
+    name: str
+    cell_weights: Mapping[tuple[str, str], float]  # e.g. 0.75 new frontier / 0.25 prior retention
+    blend_updates: int = 10                        # linear interpolation from previous stage (jace-style)
+    min_updates: int = 50                          # floor before competency gate can trigger advance
+    max_updates: int | None = None                 # deterministic ceiling (fixed schedule when min == max)
+
+# Saved in Counts for exact Etude continuation resume:
+#   curriculum_stage: int, stage_entered_update: int, prev_weights: tuple[float, ...]</code></pre>
+
+<h3>How Competency-Gated Expansion Works</h3>
+<ul>
+  <li><strong>Deterministic mode (for E1–E3 controlled screens):</strong> Set <code>min_updates == max_updates</code> so every arm transitions on the exact same update/transition boundary with identical <code>IterationSchedule</code> <code>lr</code>/<code>tau</code> curves.</li>
+  <li><strong>Automated competency gate (North Star):</strong> Between updates, evaluate active frontier cells against a non-saturating intrinsic signal (and optional anchor):
+    <ul>
+      <li><em>Primary intrinsic signal:</em> per-cell win rate vs a lagged EMA anchor (e.g. <code>u - 50</code>) stabilizing near plateau + per-cell critic explained-variance / value calibration crossing threshold + (when belief co-training is on) per-cell <code>OpponentDeckHypothesizer</code> Rao-Blackwell NLL slope flattening.</li>
+      <li><em>Retention rule on unlock:</em> linearly blend over 10 updates to <strong>75% newly unlocked cells / 25% prior cells</strong> (proportional to prior cell count or uniform across prior stages), preventing catastrophic forgetting without starving new mechanic-dense sets like <code>TLA</code>.</li>
+    </ul>
+  </li>
+</ul>
+
+<h2>3. Ordered Experiment Ladder (Immediate → North Star)</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>Step</th>
+      <th>Experiment</th>
+      <th>Prerequisite code</th>
+      <th>Arms &amp; Primary Readout</th>
+      <th>Go / No-Go Decision</th>
+      <th>Est. Cost</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>E0</strong></td>
+      <td>Offline cross-set <code>Format × Archetype</code> belief transfer</td>
+      <td>Multi-format <code>OpponentDeckHypothesizer</code> (B1 &amp; B2)</td>
+      <td>Train on <code>FDN+VOW+FRA</code> (29,690 decks); eval <strong>zero-shot on held-out <code>TLA</code></strong> (873 decks): <code>flat-semantic</code> vs <code>B1 (K=16)</code> vs <code>B2 (color×macro)</code> vs <code>TLA-EM</code>. Check NLL at <code>K=0..20</code> + within-color-pair gain + cross-set cluster alignment.</td>
+      <td>Picks <code>B1</code> vs <code>B2</code> (or kills explicit <code>z</code> if flat semantic ties). Verifies real cross-set transfer before touching RL.</td>
+      <td><strong>&lt;$1</strong> (1–2h L4)</td>
+    </tr>
+    <tr>
+      <td><strong>E1</strong></td>
+      <td>Asymmetric expansion weighting vs simultaneous 4-set</td>
+      <td><code>RootRoster</code> weighted/paired groups + <code>DeckSchedule</code></td>
+      <td>3 arms × 2 seeds, <code>w384l8</code>, u800, continuous <code>IterationSchedule</code>: <code>joint-4set</code> (25% each from u0) vs <code>uniform-expanding</code> vs <code>asymmetric-75/25</code> (<code>FDN→+VOW→+FRA→+TLA</code>, 10u blend).</td>
+      <td>Answers #794’s open question cleanly: does expanding + 75/25 beat flat <code>joint-4set</code> on 4-set macro mean &amp; <code>TLA</code> at equal time?</td>
+      <td><strong>~$8–10</strong></td>
+    </tr>
+    <tr>
+      <td><strong>E2</strong></td>
+      <td>Intra-set progression (<code>jace</code> nested pools &amp; color-pair ramp)</td>
+      <td>Same <code>DeckSchedule</code> + deterministic deck-pool filter</td>
+      <td>3 arms × 2 seeds on <code>TLA</code> (hardest set), u600: <code>flat-full</code> vs <code>jace-nested-pool</code> (<code>90→180→full</code> color-balanced cards, 10u blend) vs <code>color-pair-ramp</code> (<code>2→5→10</code> pairs).</td>
+      <td>Proves whether restricting card/archetype breadth early buys speed or ceiling inside a complex set.</td>
+      <td><strong>~$6–8</strong></td>
+    </tr>
+    <tr>
+      <td><strong>E3</strong></td>
+      <td>Axis screen: Card-File vs Archetype vs Joint 2D</td>
+      <td><code>DeckSchedule</code> + E0 archetype labels on 4-set corpora</td>
+      <td>4 arms × 1–2 seeds, u800 across 4 sets: <code>joint-flat</code> vs <code>set-axis-only</code> vs <code>archetype-axis-only</code> vs <code>joint-2D (set × archetype)</code>.</td>
+      <td>Determines whether North Star needs a 2D <code>(format × archetype)</code> lattice or 1D expansion is enough.</td>
+      <td><strong>~$8–12</strong></td>
+    </tr>
+    <tr>
+      <td><strong>North Star</strong></td>
+      <td>Competency-gated <code>Format × Archetype</code> self-play + live multi-format belief</td>
+      <td>Winning E0 model + winning E1–E3 axis + <code>CompetencyGate</code></td>
+      <td>Continuous multi-set run (<code>FDN/VOW/FRA/TLA</code> + incoming <code>FIN</code>/<code>HOB</code>) co-training the factored hypothesizer with automated frontier unlocking.</td>
+      <td>Production multi-set self-play recipe + cross-set closed-decklist belief ready for search &amp; Academy.</td>
+      <td>Scoped after E0–E3</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Four Decisions to Lock In “Build This”</h2>
+
+<div data-choice="latent-variant" data-label="1. Archetype latent z inside B">
+  <h3>1. Which archetype latent design should we build for E0?</h3>
+  <button data-value="test-both-in-e0">Build &amp; compare both B1 (K-prototype mixture) and B2 (Color-Profile × Macro-Strategy) in E0 (&lt;$1 bake-off)</button>
+  <button data-value="B2-only">Go straight to B2 (Factored Color-Profile × Macro-Strategy) — cleanest interpretability &amp; guaranteed non-color transfer</button>
+  <button data-value="B1-only">Go straight to B1 (Unsupervised K=16..32 shared archetype prototypes) — fewest hand-crafted assumptions</button>
+</div>
+
+<div data-choice="pairing-rule" data-label="2. Multi-set seat pairing">
+  <h3>2. How should seats’ formats be paired in multi-set training?</h3>
+  <button data-value="matched-format">Matched-format (<code>same_group_prob=1.0</code>: VOW vs VOW, TLA vs TLA) — matches real Limited &amp; clean per-format deck belief</button>
+  <button data-value="mixed-80-20">Configurable mix (default 80% matched-format / 20% cross-set) — mostly Limited-realistic with light cross-set robustness</button>
+  <button data-value="independent">Keep independent cross-set draws (current 75% cross-set in 4-set runs)</button>
+</div>
+
+<div data-choice="competency-gate" data-label="3. Competency gate">
+  <h3>3. How should competency-gated expansion be staged?</h3>
+  <button data-value="fixed-then-intrinsic">Fixed update schedules for E1–E3 (clean apples-to-apples controls), plus intrinsic lagged-EMA + critic + belief-NLL gate for North Star</button>
+  <button data-value="heuristic-gate">Use held-out <code>native-v4</code> win-rate threshold as the first automated gate right away</button>
+  <button data-value="intrinsic-now">Include an intrinsic competency-gated arm directly in E1/E3</button>
+</div>
+
+<div data-choice="task-boundary" data-label="4. Scope of MTG-787">
+  <h3>4. What should MTG-787 itself deliver?</h3>
+  <button data-value="design-plus-slice1">Design doc + ordered ladder + Slice 1 code (weighted/paired <code>RootRoster</code>, <code>DeckSchedule</code>, &amp; E0 offline benchmark harness); file child Tasks for GPU runs &amp; North Star wiring</button>
+  <button data-value="design-doc-only">Design doc + ordered experiment ladder only (fast merge); file separate child Tasks for all implementation and runs</button>
+  <button data-value="full-b-code">Design doc + full Vision B implementation (weighted roster, multi-format Format × Archetype hypothesizer, competency gate, E0–E3 scripts) in this Task</button>
+</div>
+
+<div data-question="round2-notes" data-label="5. Adjustments or 'build this'">
+  <label>5. Any tweaks to the data model, archetype taxonomy, or ladder — or reply “build this” to lock in the design?</label>
+  <textarea placeholder="e.g. '1 test-both, 2 matched-format, 3 fixed-then-intrinsic, 4 design-plus-slice1 — build this'"></textarea>
+</div>
