@@ -1,62 +1,82 @@
-<h1>MTG-725 QA: raised tla-v3 horizons</h1>
+<h1>MTG-660 QA: empty combats skip blockers and damage (CR 508.8)</h1>
 
-<p>Used as an experimenter would: copy the trial template, check it, quote it, smoke-train it, read the schedule the run used, and try the wrong horizon. Nothing in scope broke; no code fixes were needed. Two environment problems outside this change block parts of the documented path (bottom).</p>
+<p>The people this is for: Academy players holding instants (especially with Full control on), and every runner
+(training, search, conformance) that used to get priority windows in Declare blockers and Combat damage after nobody attacked.
+QA rebuilt the release extension from HEAD (<code data-no-check>ee9e16d942</code>, after compress changed <code>tick.rs</code>),
+installed it atomically, and drove the real Python API and the real Academy server in Chromium. The base engine
+(<code data-no-check>23f3098b02</code>) was built in a detached worktree for the before/after and returning-user checks.
+Nothing broke within the change's scope; no code was changed.</p>
 
-<h2>1. Check the template (the demo)</h2>
-<pre>$ uv run etude check experiments/tla_trial_template.py
-experiments/tla_trial_template.py: ok, as a first launch sees it (no stored runs)
-training  2 runs, up to 88 machine-hours, $12.00
-  tla_trial_template/epochs-2@40901  max_hours 44  max_usd 6.00
-  tla_trial_template/epochs-2@40902  max_hours 44  max_usd 6.00
-next: etude launch experiments/tla_trial_template.py --quote</pre>
-<p>Matches the plan's expected output exactly. A copy (<code>experiments/qa_tla_horizon.py</code>, removed afterwards) printed the same under its own name.</p>
+<h2>1. The demo through the Python API</h2>
+<pre>Env(seed=1, skip_trivial=False), Mountain vs Island, turn 1 steps:
+['BeginningUntap', 'BeginningUpkeep', 'BeginningDraw', 'PrecombatMainStep', 'CombatBegin',
+ 'CombatDeclareAttackers', 'CombatEnd', 'PostcombatMainStep', 'EndingEnd']</pre>
+<p>No <code>CombatDeclareBlockers</code>, no <code>CombatDamage</code>.</p>
 
-<h2>2. Copy as a champion run (<code>PRESET = LARGE</code>)</h2>
-<pre>training  1 run, up to 140 machine-hours, $18.00
-  qa_tla_horizon/epochs-2@40902  max_hours 140  max_usd 18.00</pre>
+<h2>2. 120 random games with instants, both <code>skip_trivial</code> modes</h2>
+<p>60 seeds of Mountain/Savannah Lions/Lightning Bolt against Plains/Savannah Lions/Razor Rings, random actions. At every decision
+the script read the step and whether any permanent was attacking.</p>
+<pre>decisions in blockers/damage with no attacker seen: [] 0
+skip=False attacked=False reached_blk_or_dmg=False turns=2338
+skip=False attacked=True  reached_blk_or_dmg=True  turns=432
+skip=True  attacked=False reached_blk_or_dmg=False turns=2402
+skip=True  attacked=True  reached_blk_or_dmg=False turns=204   # forced passes skipped as before
+skip=True  attacked=True  reached_blk_or_dmg=True  turns=182</pre>
+<p>Every turn without an attacker skipped both steps; every combat with an attacker still reached them when a choice existed.</p>
 
-<h2>3. Wrong input: the old 400-update horizon on LARGE</h2>
-<pre>manabot/recipes/tla_trophy.py:216: error: ValueError: large requires updates=4000, checkpoint_every=200
-manabot/recipes/tla_trophy.py:216: error: ValueError: large requires updates=4000, checkpoint_every=200
-experiments/qa_tla_horizon.py: 2 errors</pre>
-<p>Clear and actionable. (Etude prints the error twice; cosmetic, Etude-side.)</p>
+<h2>3. Academy, Full control, nobody attacks</h2>
+<p>Configured launch, hero holding four Lightning Bolts against Passive, auto-pass off. Each priority window has a real choice
+(Cast Lightning Bolt), so Full control stops in every window the engine opens. Six turns, both players' combats:</p>
+<pre>t1 you COMBAT_BEGIN              | To attackers
+t1 you COMBAT_DECLARE_ATTACKERS  | To end of combat
+t1 you COMBAT_END                | To main 2
+t2 opponent COMBAT_BEGIN         | To attackers
+t2 opponent COMBAT_DECLARE_ATTACKERS | To end of combat
+t2 opponent COMBAT_END           | To main 2
+… identical on turns 3–16</pre>
+<lf-component name="before-after">
+  <div slot="before"><p>Base engine, turn 5: the button promised “To end of combat”, then play stopped in Blockers (“To damage”) and again in Damage with nobody attacking.</p><img src="qa/660-base-phantom-blockers.png" alt="Base engine stopping in Declare blockers during an empty combat" width="100%"></div>
+  <div slot="after"><p>Branch, turn 1: Declare attackers → End of combat. The button's “To end of combat” is now true.</p><img src="qa/660-empty-end.png" alt="Branch engine going from Declare attackers to End of combat" width="100%"></div>
+</lf-component>
 
-<h2>4. Smoke: train, evaluate and report the copy for real</h2>
-<pre>smoke train epochs-2: passed in 173.9 s (2 checkpoints)
-smoke eval tla-v2-medium-epochs-2-heuristic: passed in 32.7 s (32 matches, 1 game each)
-smoke report: passed in 0.5 s</pre>
-<p>The run's metrics record <code>learning_rate 0.0001</code> and <code>logit_z_loss_coefficient 0.0001</code>: the standing recipe trained. Eval seatings target the shared control update (<code>tla-v2-medium-epochs-2-equal-updates-deal-N</code> at <code>u400</code>), as designed for an 800-update candidate against the frozen 400-update cohort.</p>
-<p>The report page (top shown) opens with one "which nothing holds" note per unplayed seating, then the panels. That is the documented smoke shape: smoke plays only the heuristic family.</p>
-<img src="qa/smoke-report.png" alt="Smoke report page: per-seating 'nothing holds' notes" style="max-width:100%;max-height:600px;object-fit:cover;object-position:top">
+<h2>4. Academy, real combats still run</h2>
+<p>MTG-475's Plains/Savannah Lions/Razor Rings mirror against Heuristic, seed 3. Hero attacked on turns 5, 7 and 11 through the board
+draft (“Attack with 3/2/1”); Heuristic attacked on turns 10–16. Every attacked combat reached Declare blockers, the block draft
+(“No blocks”), Combat damage and End of combat, and the hero cast Razor Rings in Declare attackers with an attacker.</p>
+<pre>t10 opponent COMBAT_DECLARE_ATTACKERS | To blockers
+t10 opponent COMBAT_DECLARE_BLOCKERS  | draft: No blocks
+t10 opponent COMBAT_DECLARE_BLOCKERS  | To damage
+t10 opponent COMBAT_DAMAGE            | To end of combat
+t10 opponent COMBAT_END               | To main 2</pre>
+<img src="qa/660-real-blockers.png" alt="Declare blockers during a real attack" width="70%">
 
-<h2>5. The schedule the recipe resolves</h2>
-<pre>DampedPolicyLearning steps=4000 reference_steps=10000
-u1    lr 1.00e-4  tau 0.1000
-u460  lr 1.00e-4  tau 0.01208
-u800  lr 1.00e-4  tau 0.01023
-u2000 lr 4.27e-5  tau 0.00777
-u4000 lr 1.99e-5  tau 0.00631
-u4400 lr 1.99e-5  tau 0.00631   (holds past the horizon)</pre>
-<p>Matches the documented figures: LR stays at 1e-4 through a full MEDIUM screen and reaches the old terminal rate at u4000.</p>
+<h2>5. Returning player: a game saved before the change</h2>
+<p>Played a game on the base engine to turn 6 and left it parked in an empty-combat Declare blockers window (a position that no
+longer exists). Restarted the server on the branch engine with the same traces directory and opened <code>/?game=&lt;id&gt;</code>.</p>
+<pre>{"type":"error","message":"record_diverged: This game no longer plays as recorded at step 23."}</pre>
+<img src="qa/660-resume-refused.png" alt="Resume refused with a link to the replay" width="70%">
+<p>“Open its Replay” opens the recording: positions verified through the first changed window, later boards as recorded,
+“Stopped · saved recording only”. That is the existing handling for any rules change. Games recorded on the branch replay
+<code>complete</code> through the same reader. Older databases copied from other checkouts stop at step 0 with
+<code>ValueError</code>; they were recorded under other rule revisions, so they say nothing about this change.</p>
+<img src="qa/660-replay-old.png" alt="Replay of the pre-change game" width="70%">
 
-<h2>6. Frozen experiment and cross-horizon readouts</h2>
-<p><code>etude check experiments/tla_frontier.py</code> passes unchanged. The u800/u4000 endpoint readouts against real tla-v1/tla-v2 pins can only be reached offline without renting GPUs; the acceptance suite does that (136 passed in 33.6 s), and <code>public_api.py check</code> matches.</p>
-
-<h2>What works</h2>
+<h2>What works now</h2>
 <ul>
-<li>Template, LARGE copy and wrong-horizon refusal behave as documented.</li>
-<li>A real local training run uses the standing recipe; its eval schedules equal-update seatings at the shared u400 target.</li>
-<li>Schedule numbers match the docs.</li>
+  <li>Empty combats go Declare attackers → End of combat in the engine, the Python API and Academy, with and without <code>skip_trivial</code> and with Full control.</li>
+  <li>Combats with attackers still run blockers and damage, including the board drafts and instant windows.</li>
+  <li>A game saved before the change refuses to resume with a clear message and still replays.</li>
 </ul>
 
-<h2>Not reached, and why</h2>
+<h2>Not reached</h2>
 <ul>
-<li><b>Launch quote.</b> The documented <code>etude launch … --rent colab-l4-s2 --source r2://manabot/jobs --quote</code> refuses: <code>launcher.sqlite needs etude &gt;= 0.5.3</code> (locked etude-sdk is 0.5.1). An empty <code>ETUDE_HOME</code> made it hang past five minutes; stopped. Not this change; recorded in <code>.lf/qa/experiments.md</code>.</li>
-<li><b>Live u800/u4000 endpoint readout</b> needs rented GPU runs this Task excludes (the tla-v3 cohort is deferred to MTG-662).</li>
+  <li>An attacker removed from combat during Declare attackers priority (blockers and damage must still run) was not reached in a live game; the directed Rust test covers it.</li>
+  <li>Full Rust debug suite, Academy e2e suites and the Engine Budget run are left to CI, as the plan says.</li>
 </ul>
 
-<h2>Still wrong (outside this change)</h2>
+<h2>Still wrong, worst first (outside this change)</h2>
 <ol>
-<li><code>scripts/check_loopflow_workflows.py</code> crashes with <code>Graph compiled: Input should be an object</code>. The installed lf 0.16.1-rc.1 cannot compile any repository graph: <code>skill or graph not found: pr-publish</code>. The branch does not touch <code>.lf/graphs/</code>; the plan recorded this check passing on an earlier lf. Recorded in <code>.lf/qa/workflows.md</code>.</li>
-<li>Etude prints each check error twice.</li>
+  <li><strong>Academy predicts the next step itself.</strong> <code>academy/ui/src/lib/board/prompt.ts</code> labels the Declare attackers button “To end of combat” whenever no permanent is attacking. After an attacker is removed from combat, the engine now enters Declare blockers while the button still says “To end of combat”. The engine has the right answer (<code>Game::step_after_passes</code>); exposing it in the frame would be a protocol change, so it is noted, not fixed.</li>
+  <li><strong>The primary button truncates “To end of combat”</strong> to “To end of co…” at 1440×900 beside its Space key. It was already shown in empty combats before this change.<br><img src="qa/660-empty-attackers.png" alt="Truncated primary button in Declare attackers" width="70%"></li>
+  <li>The resume refusal counts “step 23” while the replay says “through step 17” for the same game: two different counters for one divergence.</li>
 </ol>

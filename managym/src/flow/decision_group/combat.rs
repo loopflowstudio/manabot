@@ -590,6 +590,19 @@ impl Game {
             }
         }
         match role {
+            // The declaration waits on its attack tax (CR 508.1h): the
+            // creatures are declared and the payment is the next decision.
+            DeclarationKind::Attackers
+                if position
+                    .state
+                    .combat
+                    .as_ref()
+                    .is_some_and(|combat| combat.attack_tax_charged) =>
+            {
+                DecisionOutcome::DeclareAttackers {
+                    attackers: position.declared_attackers(),
+                }
+            }
             DeclarationKind::Attackers => DecisionOutcome::DeclareAttackers {
                 attackers: Vec::new(),
             },

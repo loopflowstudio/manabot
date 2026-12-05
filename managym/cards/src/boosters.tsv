@@ -97,6 +97,8 @@ dom.muldrotha_the_gravetide	2x2 dom fdn fin
 dom.run_amok	dom khm
 dom.tatyova_benthic_druid	cmm dmr dom fdn
 dom.tempest_djinn	dom
+dom.tetsuko_umezawa_fugitive	fra
+dom.yargle_glutton_of_urborg	fra
 drk.ball_lightning	4ed 5ed a25 drk jmp m10 me1 ren
 dsk.manifest_dread	dsk
 dst.darksteel_colossus	dst m10
@@ -287,6 +289,274 @@ fin.relms_sketching	fin
 fin.sazh_s_chocobo	fin
 fin.the_fire_crystal	fin
 fin.vanille_cheerful_lcie	fin
+fra.academic_ascent	fra
+fra.aerid_konstrari	fra
+fra.afterthought_sentry	fra
+fra.ajani_resolute	fra
+fra.ajani_unrelenting	fra
+fra.ajanis_anguish	fra
+fra.apex_witchstalker	fra
+fra.arcane_amphisbaena	fra
+fra.archive_arbiter	fra
+fra.arni_humble_scribe	fra
+fra.arni_renowned_champion	fra
+fra.artifist_acumen	fra
+fra.avatar_of_burgeoning_echoes	fra
+fra.awaken_the_inferno	fra
+fra.bestial_incursion	fra
+fra.blessed_ghoul	fra
+fra.bloodline_recollector	fra
+fra.bloombrute	fra
+fra.blossom_blessed_angel	fra
+fra.break_under_pressure	fra
+fra.budding_insurgent	fra
+fra.campus_crier	fra
+fra.carnivorous_cultivator	fra
+fra.cast_away_doubt	fra
+fra.chandra_chill_of_compliance	fra
+fra.chandras_emberling	fra
+fra.charge_the_sanctum	fra
+fra.clash_of_elements	fra
+fra.codie_ravenous_codex	fra
+fra.command_the_stage	fra
+fra.compel_brutality	fra
+fra.countersculpt	fra
+fra.craftwork_crusher	fra
+fra.craterclaw_colossus	fra
+fra.cruel_calculations	fra
+fra.cryotheory_adept	fra
+fra.curse_marred_demon	fra
+fra.danitha_spear_of_agony	fra
+fra.danitha_sword_of_hope	fra
+fra.dark_matter_manipulator	fra
+fra.darklight_phoenix	fra
+fra.dedicated_commons	fra
+fra.denzilore_fatehold	fra
+fra.desperate_futurescribe	fra
+fra.diviner_of_victory	fra
+fra.divining_duelist	fra
+fra.draconic_visitor	fra
+fra.eardrum_rattler	fra
+fra.edgar_ancient_bloodlord	fra
+fra.edgar_moonlit_sovereign	fra
+fra.emergency_phytomedic	fra
+fra.emrakul_the_exigent_doom	fra
+fra.enlightened_confidant	fra
+fra.entrust_the_spark	fra
+fra.essence_burn	fra
+fra.extended_absence	fra
+fra.extrapolate_the_impossible	fra
+fra.eye_of_jace	fra
+fra.face_yourself	fra
+fra.fatehold_annex	fra
+fra.fatehold_charm	fra
+fra.fatehold_chronologist	fra
+fra.fateshaper_aspirant	fra
+fra.fblthp_impossibly_lost	fra
+fra.fblthp_knows_the_way	fra
+fra.ferocity_of_the_hunt	fra
+fra.flickering_hound	fra
+fra.flourishing_grapple	fra
+fra.formidable_commons	fra
+fra.frostbite_pyromental	fra
+fra.fulminous_forte	fra
+fra.gallia_the_merrymaker	fra
+fra.gallia_tragic_host	fra
+fra.gardenize	fra
+fra.garruk_curse_breaker	fra
+fra.garruk_veiled_butcher	fra
+fra.geist_of_saint_thalia	fra
+fra.generous_revival	fra
+fra.germinate_recruits	fra
+fra.ghalta_the_immovable	fra
+fra.ghalta_the_unstoppable	fra
+fra.gideon_the_oathless	fra
+fra.gideons_memorial	fra
+fra.graft_surgeon	fra
+fra.greenhouse_propagator	fra
+fra.grim_repriser	fra
+fra.guiding_hydra	fra
+fra.hall_of_echoes	fra
+fra.hallway_heckler	fra
+fra.hapatra_the_desert_fang	fra
+fra.hapatra_the_desert_frost	fra
+fra.heartstring_puller	fra
+fra.heartwood_crafter	fra
+fra.hexhaven_battalion	fra
+fra.hexhaven_dueling_arena	fra
+fra.hexhaven_invigorator	fra
+fra.hungering_puppetbeast	fra
+fra.hunters_axe	fra
+fra.icy_reception	fra
+fra.identity_echo	fra
+fra.infinite_coursework	fra
+fra.ingris_stingerquill	fra
+fra.innovative_commons	fra
+fra.inspired_tethermage	fra
+fra.jace_reality_sculptor	fra
+fra.jaces_machinations	fra
+fra.jiang_yanggu_alone	fra
+fra.jiang_yanggu_never_alone	fra
+fra.karn_argent_defender	fra
+fra.karn_gilded_guardian	fra
+fra.keeper_of_the_quiet_hour	fra
+fra.kindred_judgment	fra
+fra.kiora_of_fire_and_ashes	fra
+fra.kiora_of_salt_and_sand	fra
+fra.konstrari_annex	fra
+fra.konstrari_charm	fra
+fra.konstrari_improviser	fra
+fra.koth_of_the_homestead	fra
+fra.koth_the_geomancer	fra
+fra.kwia_vigorbloom	fra
+fra.lichs_relic	fra
+fra.liliana_the_faultless	fra
+fra.liliana_the_repentant	fra
+fra.living_library	fra
+fra.loot_the_anomaly	fra
+fra.loot_the_nexus	fra
+fra.loyal_tutor	fra
+fra.lyra_archangel_of_dawn	fra
+fra.lyra_tolarian_archangel	fra
+fra.mabel_bitter_recluse	fra
+fra.mabel_valley_hero	fra
+fra.marwyn_the_clearcutter	fra
+fra.marwyn_the_preserver	fra
+fra.massacre_girl_most_wanted	fra
+fra.master_of_barbs	fra
+fra.medics_kitesail	fra
+fra.memory_trap	fra
+fra.meticulous_commons	fra
+fra.mind_meanderer	fra
+fra.mindseeker_oculus	fra
+fra.multiply_by_zero	fra
+fra.murmuring_volume	fra
+fra.no_admittance	fra
+fra.null_summoner	fra
+fra.omnipresence	fra
+fra.overwrite_the_multiverse	fra
+fra.paradox_shaper	fra
+fra.perfected_theory	fra
+fra.pia_aether_ascetic	fra
+fra.pia_determined_rebuilder	fra
+fra.plan_for_all_outcomes	fra
+fra.pompous_battlemage	fra
+fra.precise_redaction	fra
+fra.predictive_preparations	fra
+fra.primal_witchstalker	fra
+fra.proctor_of_potential	fra
+fra.proft_consulting_detective	fra
+fra.proft_sinister_mastermind	fra
+fra.prophesied_end	fra
+fra.proteges_awakening	fra
+fra.prudent_fateseer	fra
+fra.puppet_crafting	fra
+fra.pyre_rhymer	fra
+fra.rampart_hunter	fra
+fra.rank_rat	fra
+fra.recursive_recruitment	fra
+fra.refute_destiny	fra
+fra.repurposed_enforcer	fra
+fra.rescue_girl_first_responder	fra
+fra.restore_with_empathy	fra
+fra.return_to_the_light_realms	fra
+fra.rewrite_regrets	fra
+fra.rise_of_the_deathbringer	fra
+fra.roiling_canopy	fra
+fra.room_of_refuge	fra
+fra.ruric_thar_biomagus	fra
+fra.ruric_thar_magecrusher	fra
+fra.saheeli_consul_of_oversight	fra
+fra.saheeli_jewel_of_avishkar	fra
+fra.samut_hazorets_champion	fra
+fra.samut_tyrant_of_naktamun	fra
+fra.sanctum_lurker	fra
+fra.screeching_soulbreaker	fra
+fra.seasoned_cryomancer	fra
+fra.semester_foreseer	fra
+fra.shatterwing_pegasus	fra
+fra.silence_the_echo	fra
+fra.simulacrum_shaper	fra
+fra.skilled_battlecarver	fra
+fra.solarium_sentry	fra
+fra.solitary_cell	fra
+fra.solve_for_disappointment	fra
+fra.something_worth_saving	fra
+fra.sphinx_of_false_conclusions	fra
+fra.sphinxs_approach	fra
+fra.stingcaster_mage	fra
+fra.stingerquill_annex	fra
+fra.stingerquill_charm	fra
+fra.stingerquill_voxmancer	fra
+fra.stinging_vitriol	fra
+fra.sureshot_sower	fra
+fra.surgical_precision	fra
+fra.surveillance_phantasm	fra
+fra.tam_the_possibility	fra
+fra.tams_resistance	fra
+fra.tenured_tethermage	fra
+fra.terminal_criticism	fra
+fra.tether_technician	fra
+fra.tethermages_advantage	fra
+fra.tetsuko_umezawa_pursuer	fra
+fra.teyo_diamondblade_mage	fra
+fra.teyo_lightshield_expert	fra
+fra.thalia_the_survivor	fra
+fra.the_echoverse_fulcrum	fra
+fra.the_theorist_jace_beleren	fra
+fra.theoretical_necromancer	fra
+fra.theorists_proxy	fra
+fra.theorists_sanctum	fra
+fra.theorix_annex	fra
+fra.theorix_charm	fra
+fra.theorix_metamage	fra
+fra.tinybones_pocket_nuisance	fra
+fra.titanbones_towering_heart	fra
+fra.tomik_izzet_sparkmage	fra
+fra.tomik_orzhov_lawmage	fra
+fra.transformative_commons	fra
+fra.traxos_academy_guardian	fra
+fra.traxos_scourge_eternal	fra
+fra.twinned_vision	fra
+fra.twisted_fates	fra
+fra.uldaros_theorix	fra
+fra.undulating_witness	fra
+fra.unflinching_hortimancer	fra
+fra.variable_chaser	fra
+fra.verdant_kraken	fra
+fra.vigorbloom_annex	fra
+fra.vigorbloom_charm	fra
+fra.vigorbloom_vanguard	fra
+fra.vindictive_triumph	fra
+fra.vinelasher_adept	fra
+fra.violent_echoes	fra
+fra.void_extrapolator	fra
+fra.vraska_soul_of_stone	fra
+fra.vraska_the_cutting_glare	fra
+fra.vraskas_final_mercy	fra
+fra.warriors_blades	fra
+fra.way_of_the_cryomancer	fra
+fra.way_of_the_deathbringer	fra
+fra.way_of_the_healer	fra
+fra.way_of_the_mentor	fra
+fra.way_of_the_mind_sculptor	fra
+fra.way_of_the_necromancer	fra
+fra.way_of_the_paradox	fra
+fra.way_of_the_pyromancer	fra
+fra.way_of_the_warlord	fra
+fra.way_of_the_wildspeaker	fra
+fra.whiplash_wordsmith	fra
+fra.winter_team_player	fra
+fra.winter_tormented_loner	fra
+fra.woodwork_prodigy	fra
+fra.wrath_of_the_bloodmane	fra
+fra.wrecking_gecko	fra
+fra.yargle_goliath_of_otaria	fra
+fra.yoshimaru_beloved_companion	fra
+fra.yoshimaru_scrappy_stray	fra
+fra.your_fate_ends_here	fra
+fra.yuriko_blade_of_the_mighty	fra
+fra.yuriko_hope_from_the_shadows	fra
 frf.flamewake_phoenix	fdn frf
 frf.humble_defector	a25 cmr frf tla
 frf.valorous_stance	2xm dbl frf inr j22 jmp vow
@@ -295,7 +565,7 @@ fut.dryad_arbor	fut tsr
 fut.muraganda_petroglyphs	fut tsr
 fut.rites_of_flourishing	fut m12 tla
 fut.scout_s_warning	fut tla
-fut.tarmogoyf	fut mm2 mm3 mma tsr uma
+fut.tarmogoyf	fra fut mm2 mm3 mma tsr uma
 fut.thornweald_archer	ema fut tsr
 gpt.mortify	cns gpt rna tsr
 gpt.shattering_spree	gpt tla
@@ -368,7 +638,7 @@ khm.snakeskin_veil	cmm fdn khm otj stx tdm
 khm.youthful_valkyrie	fdn
 kld.authority_of_the_consuls	fdn kld klr
 kld.brazen_scourge	fdn kld uma
-kld.chandra_torch_of_defiance	kld klr
+kld.chandra_torch_of_defiance	fra kld klr
 kld.cloudblazer	a25 kld klr
 kld.cultivators_caravan	kld klr
 kld.dramatic_reversal	kld
@@ -396,29 +666,29 @@ lea.counterspell	2ed 3ed 4ed 5ed 6ed 7ed a25 cmm dmr ema fbb fin ice lea leb me2
 lea.craw_wurm	10e 2ed 3ed 4ed 5ed 8ed 9ed fbb lea leb m10 sum
 lea.disenchant	2ed 3ed 4ed 5ed 6ed 7ed a25 bro cn2 fbb ice ima lea leb m20 me2 me3 mir mmq sum tmp tpr tsb usg znr
 lea.fire_elemental	2ed 3ed 4ed 6ed 7ed dom fbb lea leb m13 m19 m20 sum
-lea.forest	10e 2ed 3ed 4ed 5ed 6ed 7ed 8ed 9ed afr akh akr ala avr bbd bfz blb bro chk cmm dft dmu dom dsk dtk ecl eld eoe fbb fdn fin frf hou ice iko inv isd j22 jmp kld klr ktk lci lea leb lrw ltr m10 m11 m12 m13 m14 m15 m19 m20 m21 mbs me1 me3 mh2 mh3 mid mir mkm mmq mom mrd neo nph ody one ons ori otj rav rix roe rtr shm snc soi som spm stx sum thb ths tla tmp tpr tsp usg vow war woe xln zen znr
+lea.forest	10e 2ed 3ed 4ed 5ed 6ed 7ed 8ed 9ed afr akh akr ala avr bbd bfz blb bro chk cmm dft dmu dom dsk dtk ecl eld eoe fbb fdn fin fra frf hou ice iko inv isd j22 jmp kld klr ktk lci lea leb lrw ltr m10 m11 m12 m13 m14 m15 m19 m20 m21 mbs me1 me3 mh2 mh3 mid mir mkm mmq mom mrd neo nph ody one ons ori otj rav rix roe rtr shm snc soi som spm stx sum thb ths tla tmp tpr tsp usg vow war woe xln zen znr
 lea.fork	2ed 3ed fbb lea leb me4 sum
 lea.giant_growth	10e 2ed 3ed 4ed 5ed 6ed 7ed 8ed 9ed a25 bbd bro fbb fdn ice lea leb m10 m11 m14 me2 me3 me4 rtr sum war
 lea.giant_spider	10e 2ed 3ed 4ed 5ed 6ed 7ed 8ed 9ed akh dmr fbb lea leb m10 m11 m12 m14 m19 sum
 lea.gray_ogre	2ed 3ed 4ed fbb lea leb sum
 lea.hill_giant	10e 2ed 3ed 4ed 5ed 7ed 8ed 9ed fbb lea leb sum
 lea.howling_mine	10e 2ed 3ed 4ed 5ed 6ed 7ed 8ed 9ed bro fbb lea leb m10 sum
-lea.island	10e 2ed 3ed 4ed 5ed 6ed 7ed 8ed 9ed afr akh akr ala avr bbd bfz blb bro chk cmm dft dmu dom dsk dtk ecl eld eoe fbb fdn fin frf hou ice iko inv isd j22 jmp kld klr ktk lci lea leb lrw ltr m10 m11 m12 m13 m14 m15 m19 m20 m21 mbs me1 me3 mh2 mh3 mid mir mkm mmq mom mrd neo nph ody one ons ori otj rav rix roe rtr shm snc soi som spm stx sum thb ths tla tmp tpr tsp usg vow war woe xln zen znr
+lea.island	10e 2ed 3ed 4ed 5ed 6ed 7ed 8ed 9ed afr akh akr ala avr bbd bfz blb bro chk cmm dft dmu dom dsk dtk ecl eld eoe fbb fdn fin fra frf hou ice iko inv isd j22 jmp kld klr ktk lci lea leb lrw ltr m10 m11 m12 m13 m14 m15 m19 m20 m21 mbs me1 me3 mh2 mh3 mid mir mkm mmq mom mrd neo nph ody one ons ori otj rav rix roe rtr shm snc soi som spm stx sum thb ths tla tmp tpr tsp usg vow war woe xln zen znr
 lea.juggernaut	10e 2ed 3ed bbd dmr dom dst ema fbb fdn j22 jmp lea leb m11 m15 me4 sum
 lea.lightning_bolt	2ed 2x2 3ed 4ed a25 clb fbb fin jmp lea leb m10 m11 me1 mm2 stx sum tla
 lea.llanowar_elves	10e 2ed 3ed 4ed 5ed 6ed 7ed 9ed dom ema fbb fdn lea leb m10 m11 m12 sum
-lea.mind_twist	2ed 3ed 4ed fbb lea leb me3 sum
-lea.mountain	10e 2ed 3ed 4ed 5ed 6ed 7ed 8ed 9ed afr akh akr ala arn avr bbd bfz blb bro chk cmm dft dmu dom dsk dtk ecl eld eoe fbb fdn fin frf hou ice iko inv isd j22 jmp kld klr ktk lci lea leb lrw ltr m10 m11 m12 m13 m14 m15 m19 m20 m21 mbs me1 me3 mh2 mh3 mid mir mkm mmq mom mrd neo nph ody one ons ori otj rav rix roe rtr shm snc soi som spm stx sum thb ths tla tmp tpr tsp usg vow war woe xln zen znr
-lea.plains	10e 2ed 3ed 4ed 5ed 6ed 7ed 8ed 9ed afr akh akr ala avr bbd bfz blb bro chk cmm dft dmu dom dsk dtk ecl eld eoe fbb fdn fin frf hou ice iko inv isd j22 jmp kld klr ktk lci lea leb lrw ltr m10 m11 m12 m13 m14 m15 m19 m20 m21 mbs me1 me3 mh2 mh3 mid mir mkm mmq mom mrd neo nph ody one ons ori otj rav rix roe rtr shm snc soi som spm stx sum thb ths tla tmp tpr tsp usg vow war woe xln zen znr
+lea.mind_twist	2ed 3ed 4ed fbb fra lea leb me3 sum
+lea.mountain	10e 2ed 3ed 4ed 5ed 6ed 7ed 8ed 9ed afr akh akr ala arn avr bbd bfz blb bro chk cmm dft dmu dom dsk dtk ecl eld eoe fbb fdn fin fra frf hou ice iko inv isd j22 jmp kld klr ktk lci lea leb lrw ltr m10 m11 m12 m13 m14 m15 m19 m20 m21 mbs me1 me3 mh2 mh3 mid mir mkm mmq mom mrd neo nph ody one ons ori otj rav rix roe rtr shm snc soi som spm stx sum thb ths tla tmp tpr tsp usg vow war woe xln zen znr
+lea.plains	10e 2ed 3ed 4ed 5ed 6ed 7ed 8ed 9ed afr akh akr ala avr bbd bfz blb bro chk cmm dft dmu dom dsk dtk ecl eld eoe fbb fdn fin fra frf hou ice iko inv isd j22 jmp kld klr ktk lci lea leb lrw ltr m10 m11 m12 m13 m14 m15 m19 m20 m21 mbs me1 me3 mh2 mh3 mid mir mkm mmq mom mrd neo nph ody one ons ori otj rav rix roe rtr shm snc soi som spm stx sum thb ths tla tmp tpr tsp usg vow war woe xln zen znr
 lea.savannah_lions	2ed 3ed 4ed 8ed 9ed a25 dmr fbb fdn j22 lea leb me4 sum
 lea.serra_angel	10e 2ed 3ed 4ed 7ed 8ed 9ed dmr dom ema fbb fdn ima jmp lea leb m10 m11 m12 m13 m14 me4 sum
 lea.shivan_dragon	10e 2ed 3ed 4ed 5ed 7ed 8ed 9ed dmr fbb fdn lea leb m10 m14 me4 sum
 lea.sol_ring	2ed 3ed cmm fbb lea leb me4 sum vma
-lea.swamp	10e 2ed 3ed 4ed 5ed 6ed 7ed 8ed 9ed afr akh akr ala avr bbd bfz blb bro chk cmm dft dmu dom dsk dtk ecl eld eoe fbb fdn fin frf hou ice iko inv isd j22 jmp kld klr ktk lci lea leb lrw ltr m10 m11 m12 m13 m14 m15 m19 m20 m21 mbs me1 me3 mh2 mh3 mid mir mkm mmq mom mrd neo nph ody one ons ori otj rav rix roe rtr shm snc soi som spm stx sum thb ths tla tmp tpr tsp usg vow war woe xln zen znr
-lea.unsummon	10e 2ed 3ed 4ed 5ed 6ed 7ed 8ed con fbb hou lea leb m10 m11 m12 m13 m20 sum
+lea.swamp	10e 2ed 3ed 4ed 5ed 6ed 7ed 8ed 9ed afr akh akr ala avr bbd bfz blb bro chk cmm dft dmu dom dsk dtk ecl eld eoe fbb fdn fin fra frf hou ice iko inv isd j22 jmp kld klr ktk lci lea leb lrw ltr m10 m11 m12 m13 m14 m15 m19 m20 m21 mbs me1 me3 mh2 mh3 mid mir mkm mmq mom mrd neo nph ody one ons ori otj rav rix roe rtr shm snc soi som spm stx sum thb ths tla tmp tpr tsp usg vow war woe xln zen znr
+lea.unsummon	10e 2ed 3ed 4ed 5ed 6ed 7ed 8ed con fbb fra hou lea leb m10 m11 m12 m13 m20 sum
 lea.wall_of_stone	2ed 3ed 4ed 5ed 8ed fbb lea leb sum
 lea.war_mammoth	2ed 3ed 4ed 5ed fbb lea leb me4 sum
-lrw.austere_command	2xm cmr ima lrw
+lrw.austere_command	2xm cmr fra ima lrw
 lrw.imperious_perfect	cmr ema j22 lrw
 lrw.silvergill_adept	lrw rix
 m10.act_of_treason	a25 gtc jmp ktk m10 m11 m12 m14 m19 m20 ori rna rvr
@@ -488,7 +758,7 @@ m21.mazemind_tome	bro m21
 m21.primal_might	m21
 m21.sanguine_indulgence	m21
 m21.shipwreck_dowser	cmm m21
-m21.sublime_epiphany	m21
+m21.sublime_epiphany	fra m21
 m21.wildwood_scourge	cmm fdn m21
 mbs.black_sun_s_zenith	mbs tla
 mbs.massacre_wurm	j22 m21 mbs
@@ -504,15 +774,21 @@ mh1.sunbaked_canyon	mh1 tla
 mh2.carth_the_lion	mh2
 mh2.tireless_provisioner	j21 mh2
 mh2.vile_entomber	mh2
-mh3.consign_to_memory	mh3
-mh3.necrodominance	mh3
+mh3.consign_to_memory	fra mh3
+mh3.necrodominance	fra mh3
 mid.bloodtithe_collector	dbl mid
+mid.bramble_armor	dbl mid vow
 mid.cathar_commando	dbl fdn inr mid
-mid.consider	dbl mid
+mid.consider	dbl fra mid
 mid.croaking_counterpart	dbl mid
+mid.deserted_beach	fra
 mid.eaten_alive	dbl fdn inr j22 mid
+mid.haunted_ridge	fra
 mid.join_the_dance	dbl inr mid tla
+mid.overgrown_farmland	fra
+mid.rockfall_vale	fra
 mid.search_party_captain	dbl mid
+mid.shipwreck_marsh	fra
 mid.stromkirk_bloodthief	dbl fdn mid
 mir.gravebane_zombie	6ed mir
 mir.maro	6ed 7ed 8ed 9ed mir
@@ -540,6 +816,7 @@ neo.uncharted_haven	blb neo
 ody.entomb	dmr ema ody uma
 ody.recoup	ody
 ody.standstill	ody tla
+ody.syncopate	dbl dom fin inr ody rtr vow
 ody.tarnished_citadel	ody tla
 ody.zombify	8ed 9ed a25 fdn ody
 ogw.ayli_eternal_pilgrim	ogw
@@ -547,6 +824,7 @@ ogw.make_a_stand	cmr j22 m19 ogw
 ogw.sphinx_of_the_final_word	ogw
 ogw.tajuru_pathwarden	j21 ogw
 ogw.untamed_hunger	ogw
+one.blazing_crescendo	fra
 one.offer_immortality	one
 one.ovika_enigma_goliath	one
 ons.arcanis_the_omnipotent	10e dmr ema ons
@@ -585,6 +863,7 @@ ptk.empty_city_ruse	tla
 ptk.taunting_challenge	tla
 rav.doubling_season	2xm bbd cmm fdn mma rav woe
 rav.guardian_of_vitu_ghazi	rav
+rav.last_gasp	fra
 rav.siege_wurm	grn m15 rav rvr
 rav.svogthos_the_restless_tomb	rav
 rix.brasss_bounty	fdn rix
@@ -606,7 +885,7 @@ roe.evolving_wilds	afr akh akr bfz bro clb cn2 dbl dka dtk ecl fdn iko ima inr j
 roe.fleeting_distraction	avr cn2 fdn j22 roe
 roe.pelakka_wurm	cns m19 mm2 roe
 roe.prophetic_prism	a25 clb cmm cmr gtc jmp kld klr one roe woe
-roe.splinter_twin	mm2 roe
+roe.splinter_twin	fra mm2 roe
 roe.training_grounds	mat roe tla
 roe.wall_of_omens	2x2 ema fin roe
 roe.wildheart_invoker	a25 cmr jmp roe
@@ -646,6 +925,7 @@ som.steel_hellkite	som
 spm.supportive_parents	spm
 sth.fling	akh dka eld jmp m11 m12 sth
 sth.intruder_alarm	8ed sth tla woe
+sth.mulch	dbl isd sth tpr vow
 sth.wall_of_tears	sth
 sth.youthful_knight	10e eld mm3 sth tpr
 stx.burrog_befuddler	stx
@@ -967,7 +1247,7 @@ tla.zuko_s_exile	tla
 tmp.lobotomy	inv tmp
 tmp.overrun	10e cn2 fdn m10 m12 ody tmp tpr
 tmp.rolling_thunder	bfz tmp tpr
-tmp.root_maze	10e tmp
+tmp.root_maze	10e fra tmp
 tmp.unstable_shapeshifter	tmp
 tsp.cancel	10e akh ala ktk m10 m11 m12 m14 m19 m21 rtr tsp xln zen
 tsp.mystical_teachings	mm3 tsp tsr
@@ -989,17 +1269,20 @@ vow.aim_for_the_head	dbl vow
 vow.alchemists_gambit	dbl vow
 vow.alchemists_retrieval	dbl vow
 vow.alluring_suitor	dbl vow
+vow.ancestral_anger	dbl inr vow
 vow.ancient_lumberknot	dbl vow
 vow.angelic_quartermaster	dbl vow
 vow.anje_maid_of_dishonor	dbl vow
 vow.apprentice_sharpshooter	dbl vow
 vow.archghoul_of_thraben	dbl inr vow
+vow.arm_the_cathars	dbl vow
 vow.ascendant_packleader	dbl vow
 vow.avabruck_caretaker	dbl vow
 vow.ballista_watcher	dbl vow
 vow.belligerent_guest	dbl vow
 vow.binding_geist	dbl vow
 vow.biolume_egg	dbl inr vow
+vow.bleed_dry	dbl vow
 vow.blood_fountain	dbl vow
 vow.blood_hypnotist	dbl vow
 vow.blood_petal_celebrant	dbl inr vow
@@ -1009,9 +1292,12 @@ vow.bloodsworn_squire	dbl vow
 vow.bloodtithe_harvester	dbl inr vow
 vow.bloodvial_purveyor	dbl vow
 vow.bloody_betrayal	dbl vow
+vow.boarded_window	dbl inr vow
+vow.bramble_wurm	dbl inr vow
 vow.brides_gown	dbl vow
 vow.brine_comber	dbl vow
 vow.by_invitation_only	dbl vow
+vow.cartographers_survey	dbl vow
 vow.catapult_fodder	dbl vow
 vow.cemetery_desecrator	dbl vow
 vow.cemetery_gatekeeper	dbl vow
@@ -1028,12 +1314,17 @@ vow.cloaked_cadet	dbl vow
 vow.cobbled_lancer	dbl inr vow
 vow.concealing_curtains	dbl vow
 vow.consuming_tide	dbl vow
+vow.courier_bat	dbl vow
 vow.cradle_of_safety	dbl vow
+vow.crawling_infestation	cmm dbl vow
 vow.creepy_puppeteer	dbl vow
 vow.cruel_witness	dbl vow
 vow.cultivator_colossus	dbl inr vow
 vow.curse_of_hospitality	dbl vow
+vow.dawnhart_disciple	dbl inr vow
 vow.dawnhart_geist	dbl vow
+vow.daybreak_combatants	dbl vow
+vow.deathcap_glade	dbl inr vow
 vow.demonic_bargain	dbl vow
 vow.desperate_farmer	dbl inr vow
 vow.dig_up	dbl vow
@@ -1046,11 +1337,14 @@ vow.dormant_grove	dbl vow
 vow.dorothea_vengeful_victim	dbl vow
 vow.dread_fugue	dbl vow
 vow.dreadfeast_demon	dbl vow
+vow.dreadlight_monstrosity	dbl vow
+vow.dreamroot_cascade	dbl inr vow
 vow.dreamshackle_geist	dbl vow
 vow.drogskol_infantry	dbl vow
 vow.dying_to_serve	dbl vow
 vow.edgar_charmed_groom	dbl vow
 vow.edgars_awakening	dbl inr vow
+vow.end_the_festivities	dbl vow
 vow.eruth_tormented_prophet	dbl vow
 vow.estwald_shieldbasher	dbl vow
 vow.faithbound_judge	dbl vow
@@ -1060,9 +1354,11 @@ vow.fear_of_death	dbl vow
 vow.fearful_villager	dbl vow
 vow.fell_stinger	dbl vow
 vow.fierce_retribution	dbl vow
+vow.flame_blessed_bolt	dbl vow
 vow.fleeting_spirit	dbl vow
 vow.flourishing_hunter	dbl j22 vow
 vow.foreboding_statue	dbl vow
+vow.frenzied_devils	dbl vow
 vow.geistlight_snare	dbl inr vow
 vow.geralf_visionary_stitcher	dbl vow
 vow.gift_of_fangs	dbl vow
@@ -1084,6 +1380,7 @@ vow.heron_blessed_geist	dbl vow
 vow.heron_of_hope	dbl vow
 vow.hiveheart_shaman	dbl vow
 vow.honeymoon_hearse	dbl inr vow
+vow.honored_heirloom	dbl vow
 vow.hookhand_mariner	dbl vow
 vow.hopeful_initiate	dbl inr vow
 vow.howling_moon	dbl vow
@@ -1099,6 +1396,7 @@ vow.investigators_journal	dbl vow
 vow.jacob_hauken_inspector	dbl vow
 vow.katilda_dawnhart_martyr	dbl vow
 vow.kaya_geist_hunter	dbl vow
+vow.kessig_flamebreather	dbl vow
 vow.kessig_wolfrider	dbl vow
 vow.kindly_ancestor	dbl vow
 vow.lacerate_flesh	dbl vow
@@ -1106,6 +1404,7 @@ vow.laid_to_rest	dbl vow
 vow.lambholt_raconteur	dbl vow
 vow.lantern_bearer	dbl inr vow
 vow.lantern_flare	dbl vow
+vow.lantern_of_the_lost	dbl vow
 vow.lightning_wolf	dbl vow
 vow.lunar_rejection	dbl vow
 vow.magma_pummeler	dbl vow
@@ -1113,6 +1412,7 @@ vow.manaform_hellkite	dbl vow
 vow.markov_purifier	dbl vow
 vow.markov_retribution	dbl vow
 vow.markov_waltzer	dbl inr vow
+vow.massive_might	dbl vow
 vow.militia_rallier	dbl vow
 vow.mindleech_ghoul	dbl vow
 vow.mirrorhall_mimic	dbl vow
@@ -1135,22 +1435,32 @@ vow.parasitic_grasp	dbl vow
 vow.parish_blade_trainee	dbl vow
 vow.patchwork_crawler	dbl vow
 vow.path_of_peril	dbl vow
+vow.persistent_specimen	dbl vow
+vow.piercing_light	dbl vow
 vow.pointed_discussion	dbl vow
+vow.pyre_spawn	dbl vow
 vow.radiant_grace	dbl vow
 vow.ragged_recluse	dbl vow
 vow.reckless_impulse	dbl vow
+vow.reclusive_taxidermist	dbl vow
 vow.rending_flame	dbl vow
 vow.repository_skaab	dbl vow
 vow.resistance_squad	dbl vow
 vow.restless_bloodseeker	dbl inr vow
+vow.retrieve	dbl vow
 vow.rot_tide_gargantua	dbl vow
 vow.runebound_wolf	dbl inr vow
 vow.runo_stromkirk	dbl vow
 vow.rural_recruit	dbl vow
+vow.sanctify	dbl vow
 vow.sanguine_statuette	dbl vow
 vow.savior_of_ollenbock	dbl vow
 vow.sawblade_slinger	dbl vow
+vow.scattered_thoughts	dbl vow
+vow.screaming_swarm	dbl vow
 vow.selhoff_entomber	dbl vow
+vow.serpentine_ambush	dbl vow
+vow.shattered_sanctum	dbl inr vow
 vow.sheltering_boughs	dbl vow
 vow.sigardas_imprisonment	dbl vow
 vow.sigardas_summons	dbl vow
@@ -1161,14 +1471,20 @@ vow.skywarp_skaab	dbl vow
 vow.snarling_wolf	dbl mid vow
 vow.sorin_the_mirthless	dbl vow
 vow.soulcipher_board	dbl inr vow
+vow.spiked_ripsaw	dbl vow
+vow.spore_crawler	dbl inr vow
 vow.sporeback_wolf	dbl j22 vow
 vow.steelclad_spirit	dbl vow
 vow.stensia_uprising	dbl vow
 vow.stitched_assistant	dbl vow
+vow.stormcarved_coast	dbl inr vow
 vow.stormchaser_drake	dbl vow
+vow.sundown_pass	dbl inr vow
 vow.supernatural_rescue	dbl vow
 vow.syphon_essence	dbl vow
+vow.thirst_for_discovery	dbl vow
 vow.torens_fist_of_the_angels	dbl inr vow
+vow.toxic_scorpion	dbl vow
 vow.toxrill_the_corrosive	dbl vow
 vow.traveling_minister	dbl vow
 vow.twinblade_geist	dbl inr vow
@@ -1180,6 +1496,7 @@ vow.unholy_officiant	dbl vow
 vow.vampire_slayer	dbl vow
 vow.vampires_kiss	dbl vow
 vow.vampires_vengeance	dbl vow
+vow.vilespawn_spider	dbl inr vow
 vow.voice_of_the_blessed	dbl inr vow
 vow.volatile_arsonist	dbl vow
 vow.voldaren_bloodcaster	dbl inr vow
@@ -1197,6 +1514,7 @@ vow.wedding_security	dbl vow
 vow.welcoming_vampire	dbl vow
 vow.whispering_wizard	dbl vow
 vow.winged_portent	dbl vow
+vow.witchs_web	dbl vow
 vow.witness_the_future	dbl vow
 vow.wolf_strike	dbl vow
 vow.wolfkin_outcast	dbl vow
@@ -1206,6 +1524,7 @@ war.finale_of_revelation	war
 war.liliana_dreadhorde_general	fdn rvr war
 war.mayhem_devil	rvr war
 war.paradise_druid	fdn j22 war
+who.flesh_duplicate	fra
 woe.archons_glory	woe
 woe.mocking_sprite	fdn woe
 woe.quick_study	woe
@@ -1215,10 +1534,11 @@ woe.stroke_of_midnight	fdn fin woe
 wth.fervor	6ed 7ed m13 tla wth
 wwk.basilisk_collar	2xm clb mm3 wwk
 wwk.dragonmaster_outcast	bfz wwk
-wwk.eye_of_ugin	mm2 wwk
+wwk.eye_of_ugin	fra mm2 wwk
 wwk.kalastria_highborn	wwk
 wwk.pulse_tracker	wwk
 xln.bishops_soldier	xln
+xln.crushing_canopy	dbl grn jmp uma vow xln
 xln.dive_down	xln
 xln.new_horizons	jmp war xln
 xln.pirate_s_cutlass	cmr jmp xln

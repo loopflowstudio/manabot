@@ -9,7 +9,7 @@ use crate::{
     flow::{cast_permission::PlayRoute, event::GameEvent, proposed_event::EventCause},
     state::{
         ability::{Aggregate, Effect, ObjectProperty, ObjectSelector, TargetSpec},
-        card::CardDefId,
+        card::{CardDefId, CardTypes, Keyword, Keywords},
         game_object::{ObjectId, PermanentId},
         mana::{Mana, ManaCost},
         permanent::CounterKind,
@@ -125,8 +125,8 @@ fn scene_prices_both_flashback_routes_and_shows_the_stack_exit() {
         assert!(offer.literal.contains(&TextTerm::Flashback.word()));
         let slot = offer.offered.unwrap();
         let left = match game.resolved_play_route(&actions[slot]).unwrap() {
-            PlayRoute::PrintedFlashback => 0,
-            PlayRoute::GrantedFlashback => 4,
+            PlayRoute::SelfCard(_) => 0,
+            PlayRoute::Static { .. } => 4,
             route => panic!("unexpected route {route:?}"),
         };
         let mut branch = game.clone();
@@ -278,6 +278,56 @@ fn scene_binds_each_force_of_negation_payment_and_keeps_the_hand_private() {
 }
 
 #[test]
+fn scene_projects_a_double_faced_permanent_under_a_temporary_token_copy() {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::{effect::EffectDuration, player::PlayerConfig},
+    };
+    use std::collections::BTreeMap;
+
+    let owner = PlayerId(0);
+    let deck = BTreeMap::from([("Island".into(), 36), ("Delver of Secrets".into(), 4)]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("owner", deck.clone()),
+            PlayerConfig::new("opponent", deck),
+        ],
+        609,
+        false,
+    );
+    game.keep_opening_hands();
+    let delver = game
+        .scenario_force_battlefield(owner, "Delver of Secrets", true)
+        .unwrap();
+    let zombie = game.create_token("token.zombie", owner).unwrap();
+    let object = game.permanent_object(delver).unwrap();
+    let mut frame = EffectFrame::new(
+        owner,
+        vec![Effect::BecomeCopy {
+            what: ObjectSelector::This,
+            of: ObjectSelector::Selected,
+            exceptions: vec![],
+            retain_ability: false,
+            duration: Some(EffectDuration::EndOfTurn),
+        }],
+    );
+    frame.bind_source(Some(object), Some(object));
+    frame.selected.push(game.permanent_object(zombie).unwrap());
+    game.run_frame(frame);
+    game.refresh_priority_actions(owner);
+
+    assert_eq!(
+        game.characteristics(delver).name,
+        game.characteristics(zombie).name
+    );
+    let scene = project(&game).unwrap().admit().unwrap();
+    assert!(scene.nodes.iter().any(|node| {
+        matches!(&node.data, NodeData::Effect(_))
+            && node.programs[0].first() == Some(&TextTerm::Copy.word())
+    }));
+}
+
+#[test]
 fn life_payment_scene_keeps_the_highest_payable_amount() {
     use crate::{
         flow::decision::EffectFrame,
@@ -319,11 +369,12 @@ fn concealed_manifest_has_the_same_scene_for_different_printings() {
     use crate::state::player::PlayerConfig;
     use std::collections::BTreeMap;
 
-    let deck = BTreeMap::from([("Forest".into(), 20), ("Youthful Knight".into(), 20)]);
+    let deck = BTreeMap::from([("Forest".into(), 20), ("Pop Quiz".into(), 20)]);
     let mut root = Game::new(
         vec![
             PlayerConfig::new("owner", deck.clone()),
-            PlayerConfig::new("viewer", deck),
+            PlayerConfig::new("viewer", BTreeMap::from([("Island".into(), 40)]))
+                .with_sideboard(BTreeMap::from([("Combustion Technique".into(), 1)])),
         ],
         609,
         false,
@@ -332,7 +383,7 @@ fn concealed_manifest_has_the_same_scene_for_different_printings() {
     let owner = PlayerId(0);
     let viewer = PlayerId(1);
     root.scenario_clear_hand(owner);
-    let views = ["Forest", "Youthful Knight"].map(|name| {
+    let views = ["Forest", "Pop Quiz"].map(|name| {
         let mut game = root.clone();
         let object = game
             .state
@@ -342,7 +393,9 @@ fn concealed_manifest_has_the_same_scene_for_different_printings() {
             .copied()
             .find(|object| game.state[*object].name == name)
             .unwrap();
-        game.manifest(object, owner);
+        let manifest = game.manifest(object, owner);
+        let permanent = game.state.permanent_of(manifest).unwrap();
+        game.change_counters(permanent, CounterKind::PlusOnePlusOne, 1);
         game.publish_action_space(game.priority_action_space(viewer));
         let scene = project(&game).unwrap();
         let [face] = scene
@@ -354,15 +407,115 @@ fn concealed_manifest_has_the_same_scene_for_different_printings() {
             panic!("expected one face-down permanent");
         };
         assert_eq!(face.definition, None);
-        let [characteristics] = face.programs.as_slice() else {
-            panic!("expected the public characteristics program");
+        let NodeData::Object(data) = &face.data else {
+            unreachable!()
         };
+        assert_eq!((data.power, data.toughness), (3, 3));
+        let frame = data.frame.as_ref().unwrap();
+        assert_eq!(frame.plus_one_counters, 1);
+        assert_eq!(frame.mana_value, 0);
+        assert_eq!(frame.is_creature, 1);
+        assert!(scene
+            .nodes
+            .iter()
+            .all(|node| { !matches!(&node.data, NodeData::Object(data) if data.frame.as_ref().unwrap().outside == 1) }));
+        let characteristics = face.programs.last().unwrap();
         assert!(characteristics.contains(&variant("CardType::Creature")));
         assert!(!characteristics.contains(&variant("CardType::Land")));
-        assert!(!characteristics.contains(&variant("Keyword::first_strike")));
+        assert!(!characteristics.contains(&variant("CardType::Instant")));
         scene
     });
     assert_eq!(views[0], views[1]);
+}
+
+#[test]
+fn cleaved_spell_keeps_its_printed_mana_value_on_the_stack() {
+    use crate::{flow::turn::StepKind, state::player::PlayerConfig};
+    use std::collections::BTreeMap;
+
+    let deck = BTreeMap::from([("Forest".into(), 36), ("Dig Up".into(), 4)]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("a", deck.clone()),
+            PlayerConfig::new("b", deck),
+        ],
+        161,
+        false,
+    );
+    game.keep_opening_hands();
+    while game.state.turn.current_step_kind() != StepKind::Main {
+        let pass = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .position(|action| matches!(action, Action::PassPriority { .. }))
+            .unwrap();
+        game.step(pass).unwrap();
+    }
+
+    let caster = game.active_player();
+    game.scenario_clear_hand(caster);
+    game.scenario_force_card_in_hand(caster, "Dig Up").unwrap();
+    *game.state.mana_pool_mut(caster) = Mana::parse("1BBG").into();
+    game.scenario_refresh_priority().unwrap();
+    let cleave = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .position(|action| {
+            matches!(
+                action,
+                Action::CastSpell {
+                    profile: SpellProfile::Cleaved,
+                    ..
+                }
+            )
+        })
+        .unwrap();
+    game.step(cleave).unwrap();
+
+    let scene = project(&game).unwrap().admit().unwrap();
+    let node = scene
+        .nodes
+        .iter()
+        .find(|node| matches!(&node.data, NodeData::Object(data) if data.stack_depth == 1))
+        .unwrap();
+    let NodeData::Object(spell) = &node.data else {
+        unreachable!()
+    };
+    assert!(node.programs.contains(&vec![field("cleave")]));
+    assert_eq!(spell.frame.as_ref().unwrap().mana_value, 1);
+}
+
+#[test]
+fn object_keyword_columns_follow_the_observation_flags() {
+    use crate::agent::observation::KEYWORD_COUNT;
+    let columns = |card_frames| {
+        nodes::columns(card_frames)
+            .into_iter()
+            .find(|(kind, _)| *kind == nodes::NodeKind::Object.word())
+            .unwrap()
+            .1
+    };
+    let base = columns(false);
+    let columns = columns(true);
+    assert_eq!(base.len(), 20);
+    assert_eq!(columns.len(), 47);
+    assert_eq!(base, columns[..20]);
+    for (index, keyword) in Keyword::ALL[..KEYWORD_COUNT].iter().enumerate() {
+        let node = NodeData::Object(ObjectNode::with_frame(
+            (0, 0),
+            CardFrame::new(&CardTypes::default(), false, Keywords::of(&[*keyword]), 0),
+        ));
+        let start = columns.len() - KEYWORD_COUNT;
+        assert_eq!(columns[start + index].0, keyword.name());
+        assert_eq!(
+            &node.values()[start..],
+            &std::array::from_fn::<_, KEYWORD_COUNT, _>(|flag| i32::from(flag == index)),
+        );
+    }
 }
 
 pub(crate) fn check_trigger_causes(scene: &Scene, event_depths: &[i32]) {
@@ -615,6 +768,25 @@ pub(crate) fn check_trigger_reference(scene: &Scene, definition: CardDefId) {
     assert_eq!(scene.nodes[cause].definition, Some(definition.0));
 }
 
+pub(crate) fn check_resolving_ability(game: &Game, stack_slot: usize, definition: CardDefId) {
+    let scene = project(game).unwrap().admit().unwrap();
+    let [edge] = answers(&scene, "ability").collect::<Vec<_>>()[..] else {
+        panic!("one link from the prompt to the ability");
+    };
+    assert_eq!(edge.source, scene.ask.holder);
+    let ability = &scene.nodes[edge.target];
+    assert!(matches!(
+        &ability.data,
+        NodeData::Effect(effect) if effect.stack_depth == (stack_slot + 1) as i32
+    ));
+    assert_eq!(ability.definition, Some(definition.0));
+    assert!(scene.edges.iter().any(|link| {
+        link.source == edge.target
+            && link.kind == EdgeKind::Source.word()
+            && scene.nodes[link.target].definition == ability.definition
+    }));
+}
+
 pub(crate) fn check_execution_choice(
     game: &Game,
     case: &str,
@@ -626,7 +798,7 @@ pub(crate) fn check_execution_choice(
     let holder = scene.ask.holder;
     let viewer = game.action_space().unwrap().player.unwrap();
     let words = vocabulary_words();
-    let columns: std::collections::HashMap<_, _> = nodes::columns().into_iter().collect();
+    let columns: std::collections::HashMap<_, _> = nodes::columns(true).into_iter().collect();
     for node in &scene.nodes {
         let kind = node.data.kind().word();
         assert!(words.contains(&kind));

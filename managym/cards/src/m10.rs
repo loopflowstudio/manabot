@@ -115,7 +115,7 @@ fn essence_scatter() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec::spell_matching(CardPredicate::creature())),
-                exile: false,
+                exile_if: None,
             }],
             text_box: "Counter target creature spell.".into(),
             ..Default::default()

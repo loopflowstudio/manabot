@@ -84,6 +84,22 @@ def teacher_input(*, name: str = "teacher") -> Input:
     )
 
 
+def stabilized_w384l8() -> ModelConfig:
+    return validate_training_model(
+        ModelConfig(
+            world=managym.WORLD_SETUP,
+            hidden_dim=384,
+            attention_layers=8,
+            num_attention_heads=6,
+            attention_feedforward_dim=1536,
+            value_aggregation="masked_mean",
+            focus_film=True,
+            stream_norm=True,
+            attention_qk_norm=True,
+        )
+    )
+
+
 def settings(
     config: Config,
     *,
@@ -92,21 +108,7 @@ def settings(
 ) -> SelfPlay:
     pools = playable("train")
     local = config.device == "cpu"
-    model = None
-    if scene is None:
-        model = validate_training_model(
-            ModelConfig(
-                world=managym.WORLD_SETUP,
-                hidden_dim=384,
-                attention_layers=8,
-                num_attention_heads=6,
-                attention_feedforward_dim=1536,
-                value_aggregation="masked_mean",
-                focus_film=True,
-                stream_norm=True,
-                attention_qk_norm=True,
-            )
-        )
+    model = stabilized_w384l8() if scene is None else None
     learning = DampedPolicyLearning(
         gradient="damped_policy",
         iteration_schedule=IterationSchedule(
@@ -121,9 +123,7 @@ def settings(
     )
     architecture = scene or model
     assert architecture is not None
-    precision = recommended_training_precision(
-        config.device, architecture, backend=config.backend
-    )
+    precision = recommended_training_precision(config.device, architecture)
     return SelfPlay(
         deck_source=UniformDecks(
             decks=tuple(map(deck, pools)),
@@ -150,8 +150,6 @@ def settings(
         transitions=1 if local else 64,
         workers=config.workers,
         precision=precision,
-        bucketed_shapes=scene is None,
-        live_tokens=scene is None and not local,
         collection_rows=config.rows if scene is not None else None,
         bootstrap_rows=config.rows,
         learner_rows=config.rows,
@@ -170,15 +168,14 @@ def settings(
 
 
 def train_settings(settings: SelfPlay, config: Config) -> None:
-    from manabot.backends import resolve
+    from manabot.backends.torch.runtime import admit_execution
 
-    backend = resolve(config.backend)
-    backend.runtime.admit_execution(settings.device, live_tokens=settings.live_tokens)
+    admit_execution(settings.device)
     with track(clocks=CLOCKS, config=config) as run:
         resolved = settings
         if resolved.learning.kickstart is not None and resolved.teacher is None:
             resolved = resolved.model_copy(update={"teacher": run.input("teacher")})
-        self_play(resolved, run, updates=config.updates, backend=backend)
+        self_play(resolved, run, updates=config.updates)
 
 
 def train(config: Config) -> None:

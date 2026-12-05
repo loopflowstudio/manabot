@@ -1275,6 +1275,10 @@
         "own_turn_only": {
           "type": "boolean"
         },
+        "pay_life": {
+          "description": "Casting a spell with it pays life equal to the spell's mana value rather than its mana cost.",
+          "type": "boolean"
+        },
         "play_lands": {
           "description": "A land face may be played with it (\"you may play\"); otherwise it casts spells only.",
           "type": "boolean"
@@ -1757,6 +1761,10 @@
             "$ref": "#/$defs/ContinuousEffectView"
           }
         },
+        "enduring_story": {
+          "description": "The enduring story designation (CR 702.195a).",
+          "type": "boolean"
+        },
         "exile": {
           "type": "array",
           "items": {
@@ -2193,7 +2201,8 @@
         "cant_attack_or_block",
         "doesnt_untap",
         "must_attack",
-        "cant_attack_alone"
+        "cant_attack_alone",
+        "cant_attack"
       ]
     },
     "PlayerControlView": {
@@ -2263,7 +2272,19 @@
           "format": "uint32",
           "minimum": 0
         },
+        "combat_damage_taken": {
+          "description": "Applied combat damage (CR 510.2), including damage when life totals\ncannot change. With `noncombat_damage_taken`, all damage dealt to\nthis player this turn (CR 120.3).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "creatures_died": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "equip_abilities_activated": {
+          "description": "Equip abilities this player activated (CR 702.6a, 602.2i), counted\nas each is put on the stack.",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
@@ -2303,6 +2324,12 @@
         },
         "mana_spent_casting": {
           "description": "Mana spent by this player to cast spells this turn.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "max_attack_batch_power": {
+          "description": "The greatest total power of the creatures this player declared as\nattackers in one declaration this turn (CR 508.1a).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0

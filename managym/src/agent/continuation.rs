@@ -2,12 +2,16 @@
 //! References link only to exact, visible incarnations. Tensor rows and portable
 //! text evidence consume these same facts; no strings or JSON enter encoding.
 
+#[cfg(test)]
+use crate::state::permission::{PlayDuration, PlayTerms};
+
 use super::observation_layout::relation;
 use super::{
     observation_encoder::{check_capacity, ObservationEncodeError},
     observation_rows::{Cell, RowWriter, Table},
 };
 
+use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::state::ability::LibraryEnd;
 use serde::{Deserialize, Serialize};
 
@@ -715,6 +719,7 @@ impl Game {
             }),
             this_turn: trigger.expiry == DelayedExpiry::ThisTurn,
             until_next_turn: trigger.expiry == DelayedExpiry::UntilYourNextTurn,
+            x: trigger.x,
             ..ContinuationFrame::default()
         };
         let program = trigger.effects.projection();
@@ -1035,6 +1040,18 @@ impl Game {
                     crate::flow::game::DivisionParent::Activation(targeting) => {
                         self.fill_activated_targeting(targeting, viewer, &mut frame);
                     }
+                    // The placement frame shows the trigger; this frame shows its shares.
+                    crate::flow::game::DivisionParent::Trigger {
+                        chosen, divisions, ..
+                    } => {
+                        let clauses = self
+                            .state
+                            .trigger_placement
+                            .as_ref()
+                            .and_then(|placement| placement.placing.as_ref())
+                            .map_or(&[][..], |trigger| &trigger.target_req_indices);
+                        frame.targets = self.clause_targets(chosen, clauses, divisions, viewer);
+                    }
                 }
             }
             PendingChoice::DivideAmongTargets { spell, .. } => {
@@ -1205,12 +1222,19 @@ impl Game {
                 ability_index,
                 activation,
                 tap_remaining,
+                sacrifice_remaining,
                 ..
             } => {
                 frame.source = self.target_reference(Target::Permanent(*permanent), viewer);
                 frame.ability = Some(*ability_index);
-                if *tap_remaining > 0 {
-                    frame.mode = Some(*tap_remaining);
+                // Taps are chosen before sacrifices; the count is the current one.
+                let remaining = if *tap_remaining > 0 {
+                    *tap_remaining
+                } else {
+                    *sacrifice_remaining
+                };
+                if remaining > 0 {
+                    frame.mode = Some(remaining);
                 }
                 frame.cost(&activation.mana_cost);
             }
@@ -1355,7 +1379,6 @@ pub fn decision_code(decision: &Decision) -> u8 {
         Decision::SelectCards { walk: Some(_), .. } => obligation::EACH_PLAYER_CHOOSES,
         Decision::SelectCards { .. } => 28,
         Decision::Scry { .. } => obligation::SCRY,
-        Decision::LookAndSelect { .. } => 9,
         Decision::Modal { .. } | Decision::NameCard { .. } => 10,
         Decision::Learn { .. } => 11,
         Decision::Discard { .. } => 12,
@@ -1368,14 +1391,10 @@ pub fn decision_code(decision: &Decision) -> u8 {
         Decision::Retarget { .. } => 21,
         Decision::ManifestDread { .. } => 33,
         Decision::Surveil { .. } => obligation::SURVEIL,
-        Decision::OrderLibrary {
-            end: LibraryEnd::Bottom | LibraryEnd::BottomRandom,
-            ..
-        } => obligation::ORDER_LIBRARY_BOTTOM,
-        Decision::OrderLibrary {
-            end: LibraryEnd::Top,
-            ..
-        } => obligation::ORDER_LIBRARY_TOP,
+        Decision::OrderLibrary { end, .. } => match OrderedEnd::from(*end) {
+            OrderedEnd::Bottom => obligation::ORDER_LIBRARY_BOTTOM,
+            OrderedEnd::Top => obligation::ORDER_LIBRARY_TOP,
+        },
         Decision::OrderSpellCopies { .. } => obligation::ORDER_SPELL_COPIES,
     }
 }
@@ -1641,10 +1660,7 @@ mod tests {
                 decision::{CastOffer, OfferedCards},
                 payment::PaymentProgress,
             },
-            state::{
-                ability::LinkedGrant, game_object::PermanentId, permanent::CounterKind,
-                predicate::CardPredicate,
-            },
+            state::{game_object::PermanentId, permanent::CounterKind, predicate::CardPredicate},
         };
         let player = PlayerId(0);
         let game = Game::new(
@@ -1748,6 +1764,7 @@ mod tests {
                     },
                 )),
                 tap_remaining: 0,
+                sacrifice_remaining: 0,
                 resume: None,
             },
             Decision::ManaChoice {
@@ -1780,7 +1797,6 @@ mod tests {
                 player,
                 from: None,
                 pool: vec![],
-                inspected: false,
                 candidates: vec![],
                 selected: vec![],
                 min: 0,
@@ -1796,7 +1812,6 @@ mod tests {
                 player,
                 from: None,
                 pool: vec![],
-                inspected: false,
                 candidates: vec![],
                 selected: vec![],
                 min: 0,
@@ -1849,17 +1864,6 @@ mod tests {
                 recipients: vec![],
                 next: 0,
             },
-            Decision::LookAndSelect {
-                to_battlefield: false,
-                random_order: true,
-                reveal: false,
-                player,
-                looked: vec![],
-                predicate: predicate.clone(),
-                selected: 0,
-                min_select: 0,
-                max_select: 1,
-            },
             Decision::DiscardFromRevealedHand {
                 player,
                 owner: player,
@@ -1903,7 +1907,13 @@ mod tests {
                 zone: ZoneType::Graveyard,
                 predicate,
                 up_to: true,
-                grant: LinkedGrant::FlashAnyMana,
+                until: PlayDuration::WhileControllingSource,
+                terms: Box::new(PlayTerms {
+                    own_turn_only: true,
+                    flash: true,
+                    spending: Some(crate::state::mana::ManaSpending::AnyType),
+                    ..PlayTerms::default()
+                }),
                 grantee: player,
                 source: None,
             },

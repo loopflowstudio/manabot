@@ -6,6 +6,8 @@
 //! setup and forks remain outside the counted region.
 #[path = "bench_states/hob.rs"]
 mod hob;
+#[path = "bench_states/hob_history.rs"]
+mod hob_history;
 #[path = "bench_states/spg.rs"]
 mod spg;
 #[path = "bench_states/vow.rs"]
@@ -37,6 +39,12 @@ use serde_json::{json, Value};
 use std::{collections::BTreeMap, hint::black_box, sync::Mutex, time::Instant};
 
 const STATES: &[(&str, &str)] = &[
+    ("hone-equipment", "Dwalin beside N creatures each carrying honed Equipment, including Sting; priority action scans grow faster than N even with ordinary Equipment"),
+    ("inside-information", "Inside Information exiles N mixed opposing cards (N >= 4) at four life; land and life-payment offers widen the grant-window search"),
+    ("burglars-plot", "Bilbo's Adventure chooses two permanents sharing a card type among N mixed nonlands (N >= 4)"),
+    ("staff-prowess", "Crash Through beside N Guttersnipes each wearing a Wizard's Staff; order 4N triggers, with a search rollout for each offer in each world. Defaults 1,2,4"),
+    ("thorin-equipment", "Thorin enters beside six creatures and N Equipment; search widens at each sequential Equipment pick"),
+    ("thranduil-elves", "Thranduil inherits abilities from N graveyard Elves (N >= 2); Soul-Guide Lantern exiles a donor; search widens before and after the move"),
     ("forest-gate", "Through the Forest Gate selects N distinct lands among twenty beside two landfall observers (1..20)"),
     ("last-light", "Last Light of Durin's Day searches a library with N distinct Dragons, then the hand"),
     ("getaway-barrel", "Getaway Barrel reveals a library of N cards (1..13), finds a creature and randomly bottoms the rest"),
@@ -44,6 +52,12 @@ const STATES: &[(&str, &str)] = &[
     ("riddles-piles", "Riddles in the Dark splits four cards each of five ways, determinizing N worlds per split"),
     ("settle-wreckage", "Settle the Wreckage exiles N attackers and puts N tapped basics onto the battlefield beside two landfall observers"),
     ("orcrist-treasures", "Orcrist on Gray Ogre hits a player beside N Advisors, Fateful Discovery and Ravenhill Flock"),
+    ("bard-draw-chain", "Prosperity for X = N under Bard, King of Dale and Eruth, Tormented Prophet; every draw, and each draw Bard's replacement makes, chooses between the two replacements"),
+    ("amass-army-choice", "Rage into the Valley amasses Goblins 2 among N Goblin Armies with distinct counter counts"),
+    ("along-crooked-way-mass-exile", "Lantern of the Lost exiles N creature cards from the graveyard under Along the Crooked Way; N leave-graveyard triggers each amass Goblins 1"),
+    ("head-of-hunt-wrath", "Day of Judgment beside Head of the Hunt destroys N distinct opposing creatures; each is exiled instead and makes a reflexive Wolf"),
+    ("gandalf-spark-division", "Gandalf, Spark Starter enters facing N distinct opposing creatures; choose up to three targets, then divide 3 damage"),
+    ("eagles-kicked-bounce", "Kicked The Eagles Are Coming! returns N distinct creatures beside Bard, King of Dale; the next upkeep makes 2N Bird Soldiers"),
     ("disturb-offers", "N graveyard cards cycling five disturb Auras, eight creatures and mana for each back face"),
     ("rallier-attack", "N Militia Ralliers, N Gray Ogres and two Flamewake Phoenixes declaring attackers"),
     ("katilda-protection", "Katilda and her disturbed Aura among N Spirits, facing N Vampires and Changelings plus Olivia Voldaren"),
@@ -55,6 +69,11 @@ const STATES: &[(&str, &str)] = &[
     ("crawler-exile", "Patchwork Crawler has the activated abilities of N linked creature cards, distinct through N=16"),
     ("necroduality-copies", "Two Necrodualities copy each of N Wretched Throngs beside Archghoul and Headless Rider"),
     ("pummeler-blockers", "N Gray Ogres under two Gratuitous Violences block a six-counter Magma Pummeler"),
+    ("window-attack", "N Gray Ogres attack into N Boarded Windows, each giving every attacker -1/-0"),
+    ("syncopate-payment", "Syncopate with X = N counters its caster's own Gray Ogre; pay {X} from N Islands and N Honored Heirlooms"),
+    ("survey-selection", "Cartographer's Survey sees min(N, 7) slow and basic lands among its seven cards beside Crawling Infestation"),
+    ("swarm-attack", "Screaming Swarm, Dawnhart Disciple and N Gray Ogres attack beside Crawling Infestation; the Swarm mills that many"),
+    ("cathars-targets", "Arm the Cathars chooses three distinct targets among N Gray Ogres"),
     ("cleave-hand", "N cleave cards in hand cycling Fierce Retribution, Lantern Flare, Alchemist's Retrieval, Wash Away and Path of Peril, eight lands, four creatures per side and a floating pool; every card offers both profiles"),
     ("prowler-exile", "The four Cemetery creatures with N exiled cards cycling every card type linked among them, and a hand of each type; spell-cost pricing reads the links"),
     ("toxrill-slime", "Toxrill facing N opposing creatures with distinct slime counts; the end step adds one to each, kills some and makes a Slug for each"),
@@ -134,6 +153,7 @@ const STATES: &[(&str, &str)] = &[
     ("bargain-forage", "Archon's Glory + Feed the Cycle; N artifacts and tokens cycling five kinds and N graveyard cards; bargain's sacrifice and forage's exile are single picks among N, never subsets"),
     ("militant-mill", "Dread Summons mills eight cards from each library with N Dryad Militants on the battlefield"),
     ("graveyard-routes", "Muldrotha and Zul Ashur over N graveyard cards cycling artifact, creature, Zombie and land kinds; the granted checkpoint overlaps Zul's exact-object grant with Muldrotha's type routes on one Zombie"),
+    ("play-permissions", "Omniscience and Omnipresence overlap on hand casts, Vizier admits a creature from the top, and Iroh and Muldrotha admit N mixed graveyard cards including printed flashback"),
     ("profile-hand", "N hand cards cycling Omen and Adventure creatures, N + 6 lands cycling basics and two restricted sources, N opposing Gray Ogres; every card offers two profiles, each inset spell targets every Ogre. Offers stay linear; search grows about N cubed only through the restricted sources' payment search (with basics alone it makes no payment calls), the residual of restricted-filter"),
     ("prepared-copies", "N Emergency Phytomedics entered prepared, each holding its own Seed Suture copy in exile, N Plains and N Gray Ogres per side; one cast offer per copy, each targeting every creature. Size 64 exceeds the harness's 4096 fact rows (5376); 32 is the largest"),
     ("unprepared-copies", "prepared-copies' board with the Phytomedics forced onto the battlefield unprepared; the zero-link control"),
@@ -151,7 +171,11 @@ const STATES: &[(&str, &str)] = &[
     ("tutelage-mill-chain", "Sphinx's Tutelage after a draw, with 2N blue nonlands on top of the opposing library"),
 ];
 fn states() -> impl Iterator<Item = (&'static str, &'static str)> {
-    STATES.iter().chain(spg::STATES).copied()
+    STATES
+        .iter()
+        .chain(spg::STATES)
+        .chain(hob_history::STATES)
+        .copied()
 }
 
 const LAYERS: &[&str] = &[
@@ -276,6 +300,7 @@ fn recipe(name: &str, size: usize) -> Recipe {
     let mut seats = [Seat::default(), Seat::default()];
     match name {
         name if hob::is_state(name) => hob::seats(name, size, &mut seats),
+        name if hob_history::contains(name) => hob_history::seats(name, size, &mut seats),
         "disturb-offers" => {
             seats[0].graveyard = [
                 "Lantern Bearer",
@@ -331,6 +356,11 @@ fn recipe(name: &str, size: usize) -> Recipe {
         | "crawler-exile"
         | "necroduality-copies"
         | "pummeler-blockers"
+        | "window-attack"
+        | "syncopate-payment"
+        | "survey-selection"
+        | "swarm-attack"
+        | "cathars-targets"
         | "cleave-hand"
         | "prowler-exile"
         | "toxrill-slime"
@@ -883,6 +913,34 @@ fn recipe(name: &str, size: usize) -> Recipe {
             seat.graveyard
                 .extend(kinds.iter().cycle().take(size).map(|name| name.to_string()));
         }
+        "play-permissions" => {
+            let seat = &mut seats[0];
+            for card in [
+                "Omniscience",
+                "Omnipresence",
+                "Vizier of the Menagerie",
+                "Iroh, Grand Lotus",
+                "Muldrotha, the Gravetide",
+            ] {
+                seat.add(card, 1);
+            }
+            for land in ["Forest", "Island", "Swamp", "Mountain"] {
+                seat.add(land, 2);
+            }
+            seat.hand
+                .extend(["Gray Ogre".into(), "Lightning Bolt".into()]);
+            seat.library_top.push("Gray Ogre".into());
+            let cards = [
+                "Prophetic Prism",
+                "Badgermole Cub",
+                "Forest",
+                "Revenge of the Rats",
+                "Inspiration from Beyond",
+                "Lightning Bolt",
+            ];
+            seat.graveyard
+                .extend(cards.iter().cycle().take(size).map(|name| name.to_string()));
+        }
         "profile-hand" => {
             let cards = [
                 "Twinmaw Stormbrood",
@@ -1185,7 +1243,11 @@ fn build(recipe: &Recipe) -> Env {
     let mut setup = GameSetup::from(players);
     if matches!(
         recipe.state.as_str(),
-        "float-origins" | "mixed-pools" | "paradise-druid-taps" | "paradise-druid-control"
+        "bolgs-company-goblin-payment"
+            | "float-origins"
+            | "mixed-pools"
+            | "paradise-druid-taps"
+            | "paradise-druid-control"
     ) {
         setup.mana_floats[0] = ManaFloats::All;
     }
@@ -1592,6 +1654,7 @@ fn build(recipe: &Recipe) -> Env {
     if hob::is_state(&recipe.state) {
         hob::prepare(recipe, &mut env);
     }
+    hob_history::prepare(recipe, &mut env);
     vow::prepare(recipe, &mut env);
     spg::prepare(recipe, &mut env);
     env.scenario_refresh().unwrap();
@@ -1611,6 +1674,13 @@ fn nth_action(env: &mut Env, kind: &str, nth: usize) -> Option<usize> {
     let offered = actions(env);
     let matching = offered.iter().enumerate().filter(|(_, a)| match kind {
         "cast" => matches!(a, Action::CastSpell { .. }),
+        "adventure" => matches!(
+            a,
+            Action::CastSpell {
+                profile: managym::state::card::SpellProfile::Adventure,
+                ..
+            }
+        ),
         "land" => matches!(a, Action::PlayLand { .. }),
         "activate" => matches!(
             a,
@@ -1904,6 +1974,9 @@ fn settle(mut env: Env) -> Env {
 }
 
 fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
+    if hob_history::contains(&recipe.state) {
+        return hob_history::checkpoints(root, recipe);
+    }
     if hob::is_state(&recipe.state) {
         return hob::checkpoints(recipe, root);
     }
@@ -1999,6 +2072,11 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
         | "crawler-exile"
         | "necroduality-copies"
         | "pummeler-blockers"
+        | "window-attack"
+        | "syncopate-payment"
+        | "survey-selection"
+        | "swarm-attack"
+        | "cathars-targets"
         | "cleave-hand"
         | "prowler-exile"
         | "toxrill-slime"
@@ -2774,9 +2852,15 @@ fn run(
             continue;
         }
         let mut probe = root.fork().unwrap();
-        let index = layer
-            .strip_prefix("step:")
-            .and_then(|kind| first_action(&mut probe, kind));
+        let index = match (recipe.state.as_str(), checkpoint, layer) {
+            ("elrond-mana-triggers-and-bee-wipe", "choose-x", "step:choice") => {
+                Some(hob_history::zenith_x(&mut probe, recipe.size))
+            }
+            ("burglars-plot", _, "step:cast") => first_action(&mut probe, "adventure"),
+            _ => layer
+                .strip_prefix("step:")
+                .and_then(|kind| first_action(&mut probe, kind)),
+        };
         if layer.starts_with("step:") && index.is_none() {
             continue;
         }
@@ -3029,6 +3113,7 @@ fn main() {
         }
         let sizes = match (name, &sizes) {
             (_, Some(given)) => given.clone(),
+            ("staff-prowess", None) => vec![1, 2, 4],
             ("getaway-barrel", None) => vec![4, 8, 13],
             ("lathril-elves", None) => vec![10, 11, 12],
             ("kuruk-waterbend-ozai", None) => vec![4, 6, 8],
@@ -3192,6 +3277,27 @@ mod tests {
     #[test]
     fn spg_stress_shapes_reach_their_choices_at_every_size() {
         for &(name, _) in spg::STATES {
+            assert_choices_at_every_size(name);
+        }
+    }
+
+    #[test]
+    fn hob_history_stress_shapes_reach_their_choices_at_every_size() {
+        for &(name, _) in hob_history::STATES {
+            assert_choices_at_every_size(name);
+        }
+    }
+
+    #[test]
+    fn hob_stress_shapes_reach_their_choices_at_every_size() {
+        for name in [
+            "bard-draw-chain",
+            "amass-army-choice",
+            "along-crooked-way-mass-exile",
+            "head-of-hunt-wrath",
+            "gandalf-spark-division",
+            "eagles-kicked-bounce",
+        ] {
             assert_choices_at_every_size(name);
         }
     }

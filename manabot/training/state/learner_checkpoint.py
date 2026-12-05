@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, TypedDict
 import numpy as np
 from pydantic import TypeAdapter
 
+from manabot.backends.torch import state
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.files import atomic_output
 from manabot.infra.identity import canonical_json
@@ -29,7 +30,6 @@ from manabot.policy.checkpoint import (
     safetensor_parts,
     take_checkpoint_buffers,
 )
-from manabot.training.state.backend import require_continuation
 from manabot.training.state.optimizer import AdamState, admit_adam, admit_policy_arrays
 from manabot.training.state.training_setup import (
     AdmittedSetup,
@@ -40,13 +40,10 @@ from manabot.training.state.training_setup import (
 )
 
 if TYPE_CHECKING:
-    from manabot.policy.protocol import BackendPolicy
+    from manabot.backends.torch.learner import Learner
+    from manabot.backends.torch.policy import ActorCritic
+    from manabot.backends.torch.scene_policy import ScenePolicy
     from manabot.training.loops.self_play import Counts, SelfPlay
-    from manabot.training.state.backend import (
-        Continuation,
-        SelfPlayBackend,
-        SelfPlayLearner,
-    )
     from manabot.training.state.policy_sources import AdmittedPolicy
     from manabot.training.state.training_setup import TrainingInputs
 
@@ -69,9 +66,8 @@ def learner_header(
 def write_learner(
     path: Path,
     *,
-    state: Continuation,
-    learner: SelfPlayLearner,
-    ema: BackendPolicy | None,
+    learner: Learner[ActorCritic | ScenePolicy],
+    ema: ActorCritic | ScenePolicy | None,
     step: int,
     header: dict[str, str],
     buffers: Mapping[str, np.ndarray] | None = None,
@@ -96,9 +92,8 @@ def export_learner_milestone(
     path: Path,
     *,
     raw_policy: Path,
-    state: Continuation,
-    learner: SelfPlayLearner,
-    ema: BackendPolicy | None,
+    learner: Learner[ActorCritic | ScenePolicy],
+    ema: ActorCritic | ScenePolicy | None,
     settings: SelfPlay,
     counts: Counts,
     setup: AdmittedSetup,
@@ -117,7 +112,6 @@ def export_learner_milestone(
     }
     write_learner(
         path,
-        state=state,
         learner=learner,
         ema=ema,
         step=counts.optimizer_updates,
@@ -244,7 +238,7 @@ def read_pretrained_learner(
             raise ValueError("input readings differ from the learner record")
         checkpoint = admit_checkpoint(written)
         # Only this fork owns the decoded EMA and moments. Move them through
-        # the raw policy's catalog joins before handing them to the backend.
+        # the raw policy's catalog joins before restoring them.
         adam = tensors.adam
         for name, rows in checkpoint.row_bindings.items():
             if name in tensors.ema:
@@ -266,15 +260,13 @@ def read_pretrained_learner(
 def restore_pretrained_learner(
     fork: AdmittedLearner | None,
     *,
-    backend: SelfPlayBackend,
-    learner: SelfPlayLearner,
-    ema: BackendPolicy | None,
+    learner: Learner[ActorCritic | ScenePolicy],
+    ema: ActorCritic | ScenePolicy | None,
     counts: Counts,
 ) -> LearningFork | None:
     """Install the admitted parent state, carrying only the optimizer clock."""
     if fork is None:
         return None
-    state = require_continuation(backend)
     # create() already installed the bound raw policy and copied it into EMA.
     # A parent without EMA therefore needs only its optimizer restored.
     try:

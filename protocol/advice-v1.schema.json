@@ -2672,6 +2672,10 @@
           "title": "Own Turn Only",
           "type": "boolean"
         },
+        "pay_life": {
+          "description": "Casting a spell with it pays life equal to the spell's mana value rather than its mana cost.",
+          "type": "boolean"
+        },
         "play_lands": {
           "default": false,
           "title": "Play Lands",
@@ -3344,6 +3348,10 @@
           },
           "title": "Effects",
           "type": "array"
+        },
+        "enduring_story": {
+          "description": "The enduring story designation (CR 702.195a).",
+          "type": "boolean"
         },
         "exile": {
           "items": {
@@ -4167,7 +4175,8 @@
         "cant_attack_or_block",
         "doesnt_untap",
         "must_attack",
-        "cant_attack_alone"
+        "cant_attack_alone",
+        "cant_attack"
       ],
       "title": "PermanentRestriction",
       "type": "string"
@@ -4319,11 +4328,25 @@
           "title": "Cards From Library To Graveyard",
           "type": "integer"
         },
+        "combat_damage_taken": {
+          "default": 0,
+          "maximum": 4294967295,
+          "minimum": 0,
+          "title": "Combat Damage Taken",
+          "type": "integer"
+        },
         "creatures_died": {
           "default": 0,
           "maximum": 4294967295,
           "minimum": 0,
           "title": "Creatures Died",
+          "type": "integer"
+        },
+        "equip_abilities_activated": {
+          "default": 0,
+          "maximum": 4294967295,
+          "minimum": 0,
+          "title": "Equip Abilities Activated",
           "type": "integer"
         },
         "exhaust_abilities_activated": {
@@ -4371,6 +4394,13 @@
           "maximum": 4294967295,
           "minimum": 0,
           "title": "Mana Spent Casting",
+          "type": "integer"
+        },
+        "max_attack_batch_power": {
+          "default": 0,
+          "maximum": 4294967295,
+          "minimum": 0,
+          "title": "Max Attack Batch Power",
           "type": "integer"
         },
         "noncombat_damage_taken": {

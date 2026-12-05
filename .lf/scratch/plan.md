@@ -1,343 +1,294 @@
-# MTG-725: Raise `tla-v3` schedule and screen/champion update horizons
+MTG-705 — See the [HOB 3 plan and handoff checks](../../scratch/plan.md).
+
+# MTG-660: Skip Declare Blockers and Combat Damage when no attackers are declared (CR 508.8)
 
 ## User-visible outcome
 
-Standing `tla-v3` self-play runs (`w384l8`, `epochs=1`, `minibatch_rows=256`,
-`lr_max=1e-4`, ~40–45 Adam steps/update) use horizons sized for 1-epoch packed
-updates:
+When a combat phase has no creatures declared as attackers and no creatures put
+onto the battlefield attacking, the engine skips both `DeclareBlockers` and
+`CombatDamage` completely and proceeds directly from `DeclareAttackers` to
+`EndOfCombat` (CR 508.8):
 
-- `manabot.recipes.tla_trophy.settings()` uses
-  `IterationSchedule(steps=4000, reference_steps=REFERENCE_UPDATES)` (up from
-  `steps=2000`), keeping LR at `1e-4` through `u800` (`tau=0.01023`) instead of
-  decaying below `1e-4` after `u460`, and reaching the same terminal rate
-  (`lr=1.99e-5`, `tau=0.00631`) at `u4000` (~160–180k Adam steps) instead of
-  `u2000` (~90k Adam steps).
-- `MEDIUM` runs 800 updates (`checkpoint_every=100`, `44 h`, `$6.00`, `8`
-  attempts per seed) so a 2-seed screen gets ~32–36k Adam steps and fits
-  cleanly on 2-slot Colab L4 (~26 h, ~$3.50/seed) and 4–6-slot RunPod L40S
-  (~16–23 h, ~$4.20–$4.50/seed).
-- `LARGE` runs 4,000 updates (`checkpoint_every=200`, `140 h`, `$18.00`, `16`
-  attempts) for full champion training.
-- Trials built from `experiments/tla_trial_template.py` against frozen `tla-v2`
-  (or `tla-v1`) cohorts continue to schedule and score both equal-time and
-  equal-updates comparisons without breaking archived pins or crashing in
-  `endpoint_results`.
-- Docs and `.lf/skills/experiment-design.md` document the raised horizons and
-  note that short screens can alternatively warm-Adam fork from a mature
-  champion's `out/policies/NNNNNNNN-learner.safetensors` milestone.
+- **Explicit-step / debug callers (`skip_trivial` disabled):** Turn 1 of a
+  Mountain-vs-Island game visits `BeginningOfCombat -> DeclareAttackers ->
+  EndOfCombat -> PostcombatMain` instead of stopping for priority in
+  `DeclareBlockers` and `CombatDamage`.
+- **Standard runners (`skip_trivial` enabled — training, search, Academy,
+  conformance):** Players holding instants or activated abilities no longer
+  receive illegal priority windows in `DeclareBlockers` or `CombatDamage` during
+  empty combats, and no empty-combat `StepStarted`, `eligible_blockers`,
+  `resolve_combat_damage`, or skipped-priority passes execute.
+- **Public fact log (`PublicFactLog`):** Skipping `DeclareBlockers` eliminates
+  the spurious empty `BlockersDeclared` fact groups and `DeclareBlockers` /
+  `CombatDamage` pass facts on empty combats (reported as 56 of 269 groups in
+  MTG-558 QA on frontier seed 11).
+- **Scene policy input (`step_after_passes`):** During `DeclareAttackers`
+  priority on an empty stack with no attackers, `step_after_passes` reports
+  `StepKind::EndOfCombat` (`COMBAT_END`) instead of `StepKind::DeclareBlockers`.
 
-**Done when** `uv run etude check experiments/tla_trial_template.py` prints two
-`u800` / `44 h` / `$6.00` runs, `tla_trophy.settings(Config())` resolves
-`IterationSchedule(steps=4000, reference_steps=10_000)`, offline Etude
-scheduling, endpoint readout and report page builds pass for both `MEDIUM`
-(`u800`) and `LARGE` (`u4000`) against frozen `tla-v2`/`tla-v1` cohorts and
-synthetic full-grid cohorts, frozen `tla_frontier` tests stay on their recorded
-`u400`/`50` schedule, and `public_api.py check` plus workflow/doc checks pass.
+## Done when
+
+Derived from `.lf/wave/engine/GOAL.md` and the MTG-660 brief:
+
+- An empty combat (no eligible attackers, or every eligible attacker declined)
+  never enters `DeclareBlockers` or `CombatDamage`, never emits `StepStarted`
+  for them, never surfaces priority in them (with or without `skip_trivial`,
+  even when a player holds a castable instant), and enters `EndOfCombat`
+  directly.
+- A combat in which any creature was declared as an attacker *or* put onto the
+  battlefield attacking (CR 508.4) still runs `DeclareBlockers` and
+  `CombatDamage`—including when all declared attackers are removed from combat
+  during `DeclareAttackers` priority (CR 508.8).
+- Additional combat phases (CR 500.8) evaluate CR 508.8 independently per
+  combat phase.
+- `Game::step_after_passes()` and Scene's `step_after_passes` column match the
+  exact step entered after passes in all combat cases.
+- `PublicFactLog` records zero `BlockersDeclared` facts and zero
+  `DeclareBlockers`/`CombatDamage` pass facts for empty combats.
+- All debug Rust tests, semantic conformance cases, Academy receipts and opening
+  fixtures, public API checks, and Python unit/model/Academy tests pass, with
+  no inline `Game`/`GameState` size increase and no Engine Budget regression.
 
 ## Demo and acceptance check
 
-Demo command:
+### Demo
 
-```sh
-uv run etude check experiments/tla_trial_template.py
+Run the directed CR 508.8 rules tests and a headless Mountain-vs-Island probe
+through the rebuilt `managym` extension:
+
+```bash
+cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter \
+  -E 'test(cr_508_8) | test(step_skip) | test(public_facts_empty_combat)'
 ```
 
-Expected output:
+And via Python against the rebuilt extension:
 
-```text
-experiments/tla_trial_template.py: ok, as a first launch sees it (no stored runs)
-training  2 runs, up to 88 machine-hours, $12.00
-  tla_trial_template/epochs-2@40901  max_hours 44  max_usd 6.00
-  tla_trial_template/epochs-2@40902  max_hours 44  max_usd 6.00
-next: etude launch experiments/tla_trial_template.py --quote
+```bash
+uv run --no-sync python -c '
+import managym
+deck_a = managym.PlayerConfig("red", {"Mountain": 40})
+deck_b = managym.PlayerConfig("blue", {"Island": 40})
+env = managym.Env(seed=1, skip_trivial=False)
+obs, _ = env.reset([deck_a, deck_b])
+steps = []
+for _ in range(40):
+    step = str(obs.turn.step)
+    if not steps or steps[-1] != step:
+        steps.append(step)
+    if obs.turn.turn_number > 1:
+        break
+    obs, _, done, _, _ = env.step(0)
+print(steps)
+assert "StepEnum.CombatDeclareBlockers" not in steps
+assert "StepEnum.CombatDamage" not in steps
+assert "StepEnum.CombatEnd" in steps
+'
 ```
 
-Headless acceptance check covering the recipe, cohorts, cross-horizon
-evaluation/endpoints/reports, frozen experiments, docs, workflows, and
-patch-clean API:
+Expected output: Turn 1 combat steps transition `CombatBegin ->
+CombatDeclareAttackers -> CombatEnd -> PostcombatMainStep` with neither
+`CombatDeclareBlockers` nor `CombatDamage` present.
 
-```sh
-uv run --extra dev --extra artifacts --extra evaluation python -m pytest \
-  tests/training/test_tla_trophy_recipe.py \
-  tests/training/test_tla_trophy_cohort.py \
-  tests/eval/test_tla_control.py \
-  tests/eval/test_tla_endpoints.py \
-  tests/eval/test_tla_report.py \
-  tests/eval/test_tla_trophy_deals.py \
-  tests/eval/test_experiment_files.py \
-  tests/infra/test_context_docs.py -q
-uv run python scripts/public_api.py check
-uv run python scripts/check_loopflow_workflows.py
-```
+### Full acceptance verification
+
+1. Rust debug suite and lints (`managym/`):
+   - `cargo fmt --all -- --check`
+   - `cargo clippy --all-targets --all-features -- -D warnings`
+   - `CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2`
+     (including `rules_tests`, `semantic_conformance_tests`, `engine_tests`,
+     `interchangeable`, `step_skip_tests`, `public_facts`, and card test roots).
+2. Python & Academy checks (from repo root after atomic `.so` rebuild):
+   - `uv run --no-sync python scripts/public_api.py check`
+   - `uv run --no-sync pytest tests/model/test_scene_board.py tests/env/test_skip_forced_decisions.py tests/academy/test_stops.py tests/academy/test_choice_navigation.py tests/academy/test_learn_setup.py tests/academy/test_authored_match_authority.py tests/academy/test_authored_match_parity.py -q`
+   - `uv run --no-sync python -m conformance.authored_match_parity verify`
+   (`conformance.public_commitment_parity verify` is not an acceptance check:
+   it stops at its authority SHA check on the base and on this branch; see
+   Deferred findings.)
+3. Release benchmark sanity check (`bench_steps` and `bench_search` built with
+   `--release --locked` matching workspace defaults; CI `Engine Budget` supplies
+   the single-runner paired comparison for baseline adoption at ship review).
 
 ## Source of truth
 
-- Schedule and standing `tla-v3` hyperparameters: `manabot/recipes/tla_trophy.py`
-  (`RECIPE_VERSION = "tla-v3"`, `settings()`).
-- Standing launch presets and frozen control cohorts:
-  `manabot/recipes/tla_trophy_cohort.py` (`SMALL`, `MEDIUM`, `LARGE`,
-  `COHORTS`).
-- Cross-horizon checkpoint pairing and endpoint readout:
-  `manabot/eval/tla_control.py` (`time_comparisons`, `comparison_jobs`,
-  `endpoint_results`).
+Concept review 1 (`.lf/scratch/concept-review.page.html`, commit `0fc33880c5`)
+replaced the kickoff's `had_attackers` design; its recommendations 1a and 2a
+are taken (headless, marked for review below).
 
-## De-risked findings and design decisions
+1. **`CombatState::attacker_removed`** (`managym/src/flow/combat.rs`):
+   - `#[serde(skip_serializing_if = "std::ops::Not::not")] pub attacker_removed: bool`
+     — "an attacker was removed from combat (CR 506.4); its row is gone but
+     this combat still had an attacker (CR 508.8)".
+   - Set in exactly one place: `CombatState::remove_from_combat`, inside the
+     branch that deletes an `attack_targets` row (blocker removals don't set it).
+   - `pub fn had_attackers(&self) -> bool { !self.attack_targets.is_empty() || self.attacker_removed }`.
+   - `attack_targets` already records every creature declared or put onto the
+     battlefield attacking (CR 508.4 pushes a row in `install_permanent`) and
+     keeps rows through death and bounce (`retire_permanent`). Only
+     `remove_from_combat` (phase-out `effects.rs:121`, control change
+     `zones.rs:1572`, state edit `state_edit.rs:651`) loses the fact, so no
+     write at the declaration commit or in `install_permanent`.
+   - Reset per combat by `on_step_start(BeginningOfCombat)` (`Box::default()`),
+     dropped at `on_step_end(EndOfCombat)`.
+   - Prior art: Phase checks `attackers.is_empty() && removed_attackers_this_combat.is_empty()`
+     (`crates/engine/src/game/turns.rs`); Forge and XMage check current
+     attackers only and wrongly skip after a removal.
+2. **`Game::skipped_step`** (`managym/src/flow/tick.rs`) supplies the same
+   skip decision to `advance_to_next_step` and `step_after_passes`.
+   Both callers pass over `DeclareBlockers` and `CombatDamage` when the
+   combat has no attackers and none were removed.
+3. **Hash** (`managym/src/state/hash.rs`): `CanonicalCombat` carries the same
+   `attacker_removed` field with the same skip rule; `MATCH_STATE_HASH_VERSION`
+   stays 42 (byte-identical for every state that never removed an attacker).
 
-### 1. Frozen controls end at `u400` / `u2000` while standing presets run to `u800` / `u4000`
+## Design choices (made for review)
 
-Verified by reading `manabot/eval/tla_control.py` and probing `time_comparisons`
-against `tla-v1` and `tla-v2`:
+1. **Store `attacker_removed`, set in `remove_from_combat`** (review 1a).
+   *Passed over:* the kickoff's `had_attackers` field set at declaration and
+   entry with a same-named fallback method and a third hash name (three names,
+   three write sites); and `attack_targets.is_empty()` alone (Forge/XMage —
+   wrong after a removal).
+2. **Hash emits the field whenever set** (review 2a). A combat with one
+   attacker removed and one still attacking hashes apart from one where only
+   the second was declared; those states already differ in turn history
+   (`record_attack`), so no transposition is lost. *Passed over:* emitting only
+   when no attacker rows remain (a derived value under a different name).
+3. **`TrackedState::advance_step_from(step)`** (`managym/src/flow/game.rs`)
+   advances from either the current step or the last skipped step. Only a
+   turn change invalidates the derived caches during advancement.
+4. **Keep `DeclareAttackers` priority (CR 508.2), `record_public_attackers`, and
+   Academy `ACTIVE_COMBAT_STOP_STEPS` unchanged.** Update only the
+   `ACTIVE_COMBAT_STOP_STEPS` comment (`managym/academy/server.py:285-287`),
+   whose "without altering engine step progression" becomes false.
 
-- **Equal active time (`time_comparisons`) already works across horizons.**
-  Probed at speeds `0.95×`, `1.0×`, `1.5×`, `2.0×`:
-  - `MEDIUM` (`u100..u800`) vs `tla-v2` (`u50..u400`, `control_end = 31,872 s`):
-    stops once past `control_end`, pairing `u400` at `1.0×`, `u600` at `1.5×`,
-    and `u800` at `2.0×` against `V2_MEDIUM@u400`.
-  - `LARGE` (`u200..u4000`) vs `LARGE_40902` (`u100..u2000`, `206,866 s`):
-    pairs `u2000` at `1.0×`, `u3000` at `1.5×`, and `u3800` at `2.0×` against
-    `LARGE_40902@u2000`.
-- **Equal updates (`comparison_jobs` and `endpoint_results`) would break without
-  an explicit overlap target.** Currently `tla_control.py` hardcodes
-  `by_update[preset.updates] = endpoints` (L390) and
-  `updates = (preset.updates,) * len(controls)` followed by
-  `control.player(update)` (L595–597). Against frozen `tla-v1`/`tla-v2`
-  controls, `control.player(800)` and `control.player(4000)` raise `ValueError`.
-- **Chosen mechanism (`equal_update_target`):** Add a pure helper in
-  `manabot/eval/tla_control.py`:
-  ```python
-  def equal_update_target(preset: Preset, control: ControlRun) -> int | None:
-      return max(
-          (
-              pin.updates
-              for pin in control.checkpoints
-              if 0 < pin.updates <= preset.updates
-              and pin.updates % preset.checkpoint_every == 0
-          ),
-          default=None,
-      )
-  ```
-  - For frozen `tla-v1`/`tla-v2`, `equal_update_target` resolves to `u400`
-    (`MEDIUM`) and `u2000` (`LARGE`). For a future `tla-v3` cohort covering the
-    full grid, it resolves to `preset.updates` (`u800` / `u4000`).
-  - `comparison_jobs` schedules 160 deals (`full_deals`) for the last save at
-    `target` against `control.player(target)`, and 32 deals (`base_deals`) at
-    other shared updates divisible by `stride = 2 * preset.checkpoint_every`.
-  - `endpoint_results(..., family="equal-updates")` resolves each
-    `(seed, control)` row against `last_save_at(candidate.saved, target)` and
-    `control.player(target)` (returning `missing="no-final-update"` when `target`
-    is absent or the candidate has not reached `target` yet).
-  - Heuristic endpoint top-up (`deals 33–160`) and anchors (`deals 161–192`)
-    continue to use `candidate.final` (the last save at `preset.updates`:
-    `u800` / `u4000`).
-  - *Passed over (marked for review):* omitting equal-updates endpoints when a
-    frozen cohort ends before `preset.updates`. That would leave every `tla-v3`
-    trial against `tla-v2` without a 160-deal equal-update endpoint readout and
-    break the `tla_trial_template` endpoint contract.
-
-### 2. `MEDIUM` budget and attempt caps (choice made for review)
-
-- **Chosen:** `MEDIUM = Preset("medium", 800, 100, (40901, 40902), 44, Decimal("6.00"), 8)`
-  (exact 2× scaling of `(400, 50, 22, $3.00, 4)`).
-  - Verified against `experiments/reports/gpu_packing_bench.md` and
-    `experiments/ledger.tsv`: 800 updates of `tla-v3` take ~25.9 h / ~$3.50 on
-    2-slot Colab L4 (`116.7 s/upd`), ~16.2 h / ~$4.48 on 4-slot RunPod L40S
-    (`72.8 s/upd`), and ~23.0 h / ~$4.18 on 6-slot RunPod L40S (`103.3 s/upd`).
-  - Verified evaluation fan-out against `tla-v1` (probed directly): 13 eval
-    jobs (`$12.35`) at `1.0×` speed (total `$24.35` with 2 seeds, still under
-    the `$25` unapproved experiment cap) and 16 eval jobs (`$14.30`) at `1.5×`
-    speed (`$26.30` total).
-  - `LARGE = Preset("large", 4000, 200, (40902,), 140, Decimal("18.00"), 16)`
-    per the task brief (14 eval jobs / `$11.70` at `1.0×` speed vs `tla-v2`,
-    `$29.70` total with training).
-- *Passed over (marked for review):* `40 h / $5.50 / 6 attempts` (~1.8× scaling
-  matching `LARGE`'s 1.75×–1.80× ratio). It leaves tighter margin on slower
-  RunPod L40S hosts and fewer preemption retries on Colab L4, while saving only
-  `$1.00` in declared cap.
-
-### 3. Frozen `experiments/tla_frontier.py` imported `MEDIUM` from `tla_trophy_cohort.py`
-
-- `experiments/tla_frontier.py` (L102–139) imported `MEDIUM as MEDIUM_PRESET`
-  for the frozen MTG-609 `mtg-609-scene-v11-medium` and
-  `mtg-609-scene-v11-medium-rerun` declarations, asserted at `updates=400`,
-  `checkpoint_every=50` by `tests/eval/test_experiment_files.py` (L752–890).
-- **Fix:** Pin `MEDIUM_PRESET = Preset("medium", 400, 50, (40901, 40902), 22, Decimal("3.00"), 4)`
-  directly in `experiments/tla_frontier.py` so frozen MTG-609 declarations do
-  not drift when standing `tla-v3` presets move.
-
-### 4. `test_tla_trophy_cohort.py` pin-grid invariant
-
-- `assert_cohort_pins` (L41–47) previously required every frozen cohort's
-  `control.checkpoints` to equal `range(preset.checkpoint_every, preset.updates + 1, preset.checkpoint_every)`.
-- **Fix:** Keep all archived `tla-v1` and `tla-v2` control pins byte-for-byte
-  unchanged; assert each control has a regular chronological grid whose overlap
-  with the standing preset is non-empty (`equal_update_target(preset, control) is not None`),
-  plus explicit assertions preserving the frozen `tla-v1`/`tla-v2` pin grids
-  (`50..400` medium, `100..2000` large).
-
-### 5. Scorer identity and public API contract
-
-- `tests/eval/test_tla_trophy_deals.py::test_evaluation_environment_hashes_playing_code`
-  confirms `manabot/recipes/tla_trophy_cohort.py` and `manabot/eval/tla_control.py`
-  are outside `trophy_environment`, so scorer digests do not move.
-- None of the modified modules are in `PUBLIC_MODULES` (`scripts/public_api.py`).
-  `uv run python scripts/public_api.py check` already passes and will be
-  re-verified after changes.
-
-### 6. Concept review (c80605995): what a longer screen is judged on
-
-Measured by the review with the plan's `u100..u800` grid against the real
-`tla-v2` pins (`control_end` 31,286–32,458 s):
-
-| s/update | host | equal-time endpoint |
-| --- | --- | --- |
-| 116.7 | 2-slot Colab L4 | candidate `u300` vs control `u400` |
-| 72.8 | 4-slot RunPod L40S | candidate `u400` vs control `u350` |
-| 103.3 | 6-slot RunPod L40S | candidate `u300` vs control `u400` |
-
-So against `tla-v2` a `MEDIUM` screen's readings use: equal time `u300`–`u400`
-(the promotion objective, 160 deals), equal updates `u400` (160), heuristic
-top-up `u800` (160), anchor `u800` (32). Only the heuristic and the anchor see
-updates 400–800 until a `tla-v3` control cohort exists (deferred, below).
-
-Decisions taken from the review (headless; recommended directions):
-
-- **Endpoint released once the comparison ends (review finding 1, question 2a; marked for review).**
-  One rule: a comparison ends where the shorter side ends and is read as soon as
-  the candidate is past it. In `time_comparisons` (`tla_control.py` L132) mark
-  the endpoint when `ended or passed_control_end` (a saved checkpoint lies past
-  the control end and is no nearer than the one before it — the existing break);
-  in `seed_endpoint` (L509–510) return the marked endpoint pair whenever one
-  exists, else `"no-comparable-time"` if the line ended, else
-  `"training-in-progress"`. Heuristic top-up and anchors keep run end
-  (`candidate.final`). Archived trials are unaffected (their candidates ended at
-  or before the control end). *Passed over:* keep waiting for run end and
-  document the ~13 h delay; the trial-freeze rule makes this harder to change
-  after the first `tla-v3` screen launches.
-- **Schedule horizon follows `LARGE` (review finding 4).**
-  `IterationSchedule(steps=LARGE.updates, reference_steps=REFERENCE_UPDATES)`;
-  `tla_trophy.py` already imports from `tla_trophy_cohort.py`. The recipe test
-  still asserts the resolved value `4000`. *Passed over:* two literals tied by a test.
-- **One save lookup (review finding 5).** `CandidateCheckpoints.final` (L230) is
-  built with the new `last_save_at` helper.
-- **`no-final-update` keeps its literal** with a docstring defining it as "has
-  not reached the comparison's last update" (review finding 2).
-- **Keep `RECIPE_VERSION = "tla-v3"` (review question 1a; marked for review).**
-  No `tla-v3` control, cohort or full-run guard reading exists yet; the only
-  receipts with the name are per-update timings in `gpu_packing_bench`. The
-  ledger row gets a dated amendment (2026-12-04) recording the 2,000→4,000-step
-  schedule. *Passed over:* bump to `tla-v4`. This becomes hard to undo once
-  `tla-v3` control pins exist.
-- `Cohort.controls` matching on `preset.name` (now `medium` = 800/100 candidate
-  vs 400/50 controls) is harmless because pins own each control's horizon. No change.
+Known and accepted: an Academy state edit that removes a partly declared
+attacker while declaration is still open sets the flag, so that combat runs
+blockers and damage with no attackers. Only an edit reaches it (declaration has
+no priority window); note, not a fix.
 
 ## Affected surfaces and consumers
 
-- `manabot/recipes/tla_trophy.py` — `IterationSchedule(steps=LARGE.updates, reference_steps=REFERENCE_UPDATES)`; `Config` defaults automatically follow `MEDIUM` (`updates=800`, `checkpoint_every=100`). `RECIPE_VERSION` stays `"tla-v3"`.
-- `manabot/recipes/tla_trophy_cohort.py` — `MEDIUM` and `LARGE` presets updated; `SMALL` and all frozen `ControlRun` / `ControlCheckpoint` / `Cohort` pins stay intact.
-- `manabot/eval/tla_control.py` — `equal_update_target` and `last_save_at` helpers so `comparison_jobs` and `endpoint_results` handle controls ending at `u400`/`u2000` alongside `u800`/`u4000` candidates; equal-time endpoint released once the candidate is past the control end.
-- `experiments/tla_frontier.py` — locally pin `MEDIUM_PRESET` to the historical `400/50` preset.
-- `experiments/tla_trial_template.py` — no code change needed; inherits `MEDIUM` and `tla_trophy.settings()` directly.
-- `manabot/recipes/tla_trophy.md`, `docs/experiments.md`, `.lf/skills/experiment-design.md` — document the raised `tla-v3` horizons (`MEDIUM=800`, `LARGE=4000`, `IterationSchedule(steps=4000)`), cross-horizon equal-updates endpoint behavior, updated eval job/USD figures, and warm-Adam forking from `out/policies/NNNNNNNN-learner.safetensors` (`docs/training.md#reuse-a-published-policy`).
-- Tests: `tests/training/test_tla_trophy_recipe.py`, `tests/training/test_tla_trophy_cohort.py`, `tests/eval/tla_trial_fixture.py`, `tests/eval/test_tla_control.py`, `tests/eval/test_tla_endpoints.py`, `tests/eval/test_tla_report.py`.
+| Surface / Consumer | Impact | Action |
+| --- | --- | --- |
+| `managym/src/flow/combat.rs` | Add `attacker_removed: bool` (set in `remove_from_combat`) and `had_attackers()` on `CombatState`. | Edit |
+| `managym/src/flow/tick.rs` | `advance_to_next_step` and `step_after_passes` both use `skipped_step`. | Edit |
+| `managym/src/flow/game.rs` | Add `TrackedState::advance_step_from(step: usize)`. | Edit |
+| `managym/src/state/hash.rs` | Add `attacker_removed` (`skip_serializing_if = "Not::not"`) to `CanonicalCombat`; keep `MATCH_STATE_HASH_VERSION = 42`. | Edit |
+| `managym/src/flow/interchangeable.rs` | Add `attacker_removed: _` in `walk_combat_state` exhaustive destructure. | Edit |
+| `managym/src/flow/step_skip_tests.rs` | Add `step_after_passes` tests for empty combat, declared attacker, removed attacker, and entering attacking. | Edit |
+| `managym/src/agent/public_facts/tests.rs` | Add test asserting zero `BlockersDeclared` facts and zero `DeclareBlockers`/`CombatDamage` passes on empty combat (both `skip_trivial` modes). | Edit |
+| `managym/tests/rules/cr_508_attackers.rs` | Add directed CR 508.8 tests: Mountain-vs-Island explicit steps; instant in hand with `skip_trivial`; attacker declared then phased out by Teferi's Protection (`cards/src/c17.rs`) cast in `DeclareAttackers` priority, blockers and damage still run, state hash differs from an empty combat; one creature entering attacking via a pushed `attack_targets` row; additional combat resets the flag. | Edit |
+| `managym/tests/rules/cr_510_combat_damage.rs` | `cr_510_negative_no_attacker_means_no_player_damage` currently calls `decline_attack()` then `advance_to_active_step(0, StepKind::CombatDamage)`. Update to advance to `StepKind::EndOfCombat` and assert blockers/damage were skipped. | Edit |
+| `managym/tests/semantic_conformance_tests.rs` & `conformance/semantic-kernel-w17-v6/` | `evidence-hob-4-adventures-skip-empty-combat.json` records all 14 cases in reference/optimized lockstep on the expanded catalog. Trace digests and terminal hashes changed. All cases retain their command counts and outcomes. | Done |
+| `conformance/authored-match-w17-v2/`, `conformance/authored-match-parity-w17-v2/`, `conformance/authored_match_parity.py`, `conformance/public_commitment_parity.py`, `conformance/README.md` | If `ur-vs-gw` seed 0 hits any empty combat with instants, regenerate authority & parity receipts with `scripts/generate_authored_match_receipt.py` and `conformance.authored_match_parity write`, verify `public_commitment_parity`, and document in `conformance/README.md`. | Verify / re-record |
+| `managym/academy/fixtures/*-opening-v1.json` | Five live opening fixtures (`learn`, `precision`, `precision-mana`, `convoke`, `choice-navigation-opening-v1`) use `auto_pass: false` with 8–63 `Pass priority` commands. Any empty-combat `Pass priority` in `DeclareBlockers`/`CombatDamage` will disappear; prune only those removed passes and run `scripts/refresh_academy_fixtures.py` so every fixture still lands on its target decision. Leave historical `*-w17*.json` files untouched. | Verify / refresh |
+| `managym/academy/server.py` | Update comment on `ACTIVE_COMBAT_STOP_STEPS` (line 286). Behavior unchanged. | Edit |
+| `tests/model/test_scene_board.py` | Add check that Scene `step_after_passes` at `DeclareAttackers` with 0 attackers equals `COMBAT_END` and passing lands in `COMBAT_END`. | Edit |
+| `managym/perf/baseline.json` | `bench_steps` and `bench_search` digests (and `bench_steps` step count) will move because empty combat instant windows are skipped. Measure locally before/after; CI `Engine Budget` paired run provides the reference for baseline adoption at ship review. | Measure; adopt from CI at ship-review |
+| `docs/engine.md`, `managym/README.md`, `docs/academy.md` | Document CR 508.8 empty-combat step skipping, public-fact/Scene `step_after_passes` behavior, and Academy stops/Full Control windows. (Drafted in `write-docs`; verify the `docs/engine.md` Python example against the rebuilt extension in Pass 2.) | Done; verify example |
+| Published API (`tests/public_api.json`, `managym/__init__.pyi`, `protocol/*.schema.json`) | Unchanged. Verify with `scripts/public_api.py check`. | Verify only |
 
 ## Absent and error states
 
-- `tla_trophy.training_job` continues to raise `ValueError` when
-  `(config.updates, config.checkpoint_every)` disagrees with the preset (now
-  `medium requires updates=800, checkpoint_every=100`,
-  `large requires updates=4000, checkpoint_every=200`).
-- `endpoint_results(..., family="equal-updates")` returns `missing="no-final-update"`
-  when a candidate has not saved a checkpoint at `equal_update_target(preset, control)`
-  (or if a synthetic control has no update on the preset grid), instead of
-  raising `ValueError` in `ControlRun.player(...)`.
-- `SMALL` continues to raise `ValueError("... small has no controls ...")` in
-  `Cohort.controls`, `control_evaluations`, and `control_report`.
+- **`self.state.combat` is `None`:** `skipped_step` treats it as no attackers
+  (no attackers exist). Normal combat always initializes `combat` in
+  `on_step_start(BeginningOfCombat)` and clears it in `on_step_end(EndOfCombat)`.
+- **Directly constructed `CombatState` in unit tests:** `had_attackers()` reads
+  the rows first, so fixtures setting only `attack_targets` behave identically.
+- **State edit mid-declaration:** removing a partly declared attacker sets
+  `attacker_removed`; see the accepted note under Design choices.
+- **Triggers and expirations at `EndOfCombat`:** `EndOfCombat` is never skipped
+  by CR 508.8, so `StepStarted { EndOfCombat }`, "at end of combat" delayed
+  triggers, `ManaExpiry::EndOfCombat`, `PlayerControlDuration::NextCombat`,
+  `finish_combat_capture()`, and `additional_combats` (CR 500.8) all run
+  unchanged.
+- **`test_no_runner_turns_skipping_off` guard (`tests/env/test_skip_forced_decisions.py`):**
+  Do not write `skip_trivial=false` / `skip_trivial=False` anywhere in
+  `managym/src/`, `manabot/`, `academy/`, `scripts/`, or `experiments/`
+  (including doc comments). Keep such fixtures in `managym/tests/` or `tests/`.
 
-## Exclusions and what goes
+## Operational boundary
 
-- **Exclusions:** No `RECIPE_VERSION` bump (still `"tla-v3"`), no new control
-  cohort pins (the `tla-v3` cohort is deferred) (frozen `tla-v1` and `tla-v2` remain immutable), no GPU training
-  runs, no changes to `SMALL`, `TEACHER`, `DampedPolicyLearning` defaults, or
-  any published library module.
-- **What goes:** The hardcoded assumption in `manabot/eval/tla_control.py` and
-  `tests/training/test_tla_trophy_cohort.py` that every frozen cohort's control
-  grid equals the current standing preset's `updates`/`checkpoint_every`, and
-  `experiments/tla_frontier.py`'s live import of mutable `MEDIUM`.
+- **Inline memory:** `CombatState` lives inside `Option<Box<CombatState>>` on
+  `GameState`, so adding `attacker_removed: bool` adds 0 bytes to `GameState`,
+  `TrackedState`, `Game`, `Object`, `Permanent`, and `DerivedCache` (verify in
+  both debug and release profiles per `.lf/qa/engine.md:548`).
+- **Throughput & Engine Budget:** Skipping `DeclareBlockers` and `CombatDamage`
+  on empty combats avoids `on_step_start`, `eligible_blockers`,
+  `resolve_combat_damage`, `stabilize_before_priority`, up to 4
+  `priority_action_space` evaluations, and `clear_mana_pools` per empty combat,
+  and `advance_step_from` avoids invalidating layer/trigger caches. Expect equal
+  or faster `bench_steps` and `bench_search` within the 10% CI budget, with
+  moved digests and fewer `bench_steps` steps.
+- **Test runtime:** Keep all debug tests well under CI's 5-minute nextest
+  timeout; run Cargo builds with `CARGO_BUILD_JOBS=2` and nextest with
+  `--test-threads 2`.
 
-## Written docs
+## Exclusions
 
-Drafted ahead of implementation (verify numbers and behavior match when Pass 1 lands):
+- No change to `DeclareAttackers` priority (CR 508.2).
+- No change to `record_public_attackers` emitting an `AttackersDeclared` fact at
+  the end of `DeclareAttackers`.
+- No change to Academy stop keys (`ACTIVE_COMBAT_STOP_STEPS`) or UI stop bar.
+- No `MATCH_STATE_HASH_VERSION` bump.
+- No public Python or Rust API surface changes.
 
-- `docs/experiments.md`
-- `manabot/recipes/tla_trophy.md`
-- `.lf/skills/experiment-design.md`
+## What goes
 
-## Completed passes
+- Replace the obsolete assumption in
+  `managym/tests/rules/cr_510_combat_damage.rs::cr_510_negative_no_attacker_means_no_player_damage`
+  that `StepKind::CombatDamage` is reached after declining all attacks.
+- Prune only the removed empty-combat `Pass priority` steps from live Academy
+  `*-opening-v1.json` fixtures (retaining all historical `*-w17*.json` fixtures
+  and prior `conformance/` receipts untouched).
 
-1. `27ad0c76f` sets the standing recipe, pins the MTG-609 declaration, and verifies cross-horizon Etude scheduling and endpoint readout.
-2. `1b212d17c` drafts the docs and ledger amendment. `27ad0c76f` aligns them with the endpoint tests and completes local acceptance.
+## Passes
 
-## Verification
-
-- `uv run --no-sync etude check experiments/tla_trial_template.py` declared seeds
-  40901 and 40902 at 44 hours and USD 6.00 each. The recipe test confirms `u800`
-  and a 4,000-step schedule with the 10,000-step reference.
-- The eight acceptance test files passed 136 tests in 26.05 seconds, including
-  offline endpoint scoring and page builds for both horizons against both frozen
-  cohorts and a synthetic full-grid cohort. The MTG-609 declarations retain
-  their `u400` / 50 grid. A 116.7 s/update live-line fixture reads its `u300`
-  equal-time endpoint once the `u400` save arrives.
-- `uv run --no-sync python scripts/verify_plan.py run --base 502f355956d9b97a68e5445134c111b99ed55928`
-  passed 297 checks in 90.177 seconds, including a dev extension rebuild. The
-  receipt at `.cache/verify-plan.json` covers the implementation and docs before
-  their commit.
-- The public API snapshot, Loopflow workflow checks, Ruff lint and format, and
-  `git diff --check` passed.
-- The publication check after syncing main at `39e657c92` passed all 136
-  acceptance tests, the public API snapshot and the Loopflow workflow check.
-  Main's workflow update resolved the `pr-publish` graph compilation error
-  recorded in the earlier QA report.
-
-The equal-update family schedules only the latest save at each control's target,
-matching the historical last-save rule. The equal-time endpoint can occur past
-`u400` or `u2000` if the candidate saves more updates in the same active time.
+- Pass 1 (engine + directed tests + semantic re-record): `b0c7e0d4a4`,
+  `cada5b3173`, `30f769402a`. 28 focused Rust tests incl. 14 conformance cases.
+- Pass 2 (consumers): `0ae3c72723`, results `6683ac10e0`. Scene regression
+  (fails before the rule), 61 focused Python tests, five Academy openings
+  pruned of 40 passes and landing on the same decisions, authored replay 174
+  commands / 1,050 viewer checks, public API check, fmt, Ruff, diff verifier
+  349 Rust + 242 Python tests. Inline sizes unchanged in debug and release.
+  Paired release bench vs `23f3098b02` (shared host): 48,857 → 50,709 steps/s;
+  raw samples in `.cache/mtg-660/engine-budget/`.
+- Concept review 2: `841a9fc33d` — no engine change; two separate outcomes
+  deferred below.
+- Compress verified eight focused Rust tests covering step prediction, public
+  facts and combat progression. The docs example passed against the extension
+  built in pass 2.
 
 ## Review targets
 
-Concept review `564b349e1` re-ran the acceptance check and found all six
-targets met as built: schedule `steps=LARGE.updates` (4000) with frozen
-`tla_frontier` at `400/50`; running candidates release the equal-time endpoint
-past the control end; equal updates resolve `u400`/`u2000`/full grid;
-`last_save_at` shared; docs table and ledger amendment present; acceptance
-passes. No `Fix here` findings. Remaining work is `ship-review`.
+Concept review 2 (`.lf/scratch/concept-review.page.html`, commit `841a9fc33d`)
+found targets 1–3 met in the built code (one `attacker_removed` writer, one
+`skipped_without_attackers` predicate naming CR 508.8, all seven directed
+tests present) and no engine change to make. Remaining for ship:
 
-## Open choices for `ship-review`
-
-1. **Keep `tla-v3` for the 4,000-step schedule** (taken; alternative bump to
-   `tla-v4` before MTG-662 pins controls). New fact from review finding 2:
-   MTG-655 (active) trained a 2,000-update w384l8 champion titled `tla-v3` on
-   its own explicit `IterationSchedule(steps=2000)` and a TLA+FDN deck mix; it
-   never calls the standing `settings()`. Its report should name its schedule.
-2. **Early equal-time release** (taken; alternative wait for run end, ~13 h later on L4).
-3. **Steer MTG-662 to also pin the `tla-v3` `MEDIUM` cohort** (recommended)
-   rather than filing a separate cohort Task. Outward action on another Task;
-   left for a person.
+1. CI runs the full Rust workspace suite and the Academy browser suites green
+   on the PR (not run locally; the branch has no PR yet).
+2. CI `Engine Budget` supplies the new `managym/perf/baseline.json` reference
+   (local paired run: steps 117,147 → 115,897, search 49.1 → 42.0 s).
+3. Clippy's seven denied lints in `managym/state` match the base; CI's
+   toolchain decides whether they block.
 
 ## Deferred findings
 
-- **File Task → steer MTG-662: `tla-v3` control cohort at `MEDIUM` (review
-  finding 1).** Train the standing recipe at `MEDIUM` on seeds 40901/40902
-  (~USD 7 on 2-slot L4, USD 12 cap), score it against `tla-v2` through the trial
-  path this Task repairs, transcribe its pins as comparison `tla-v3`. Until it
-  lands every `tla-v3` screen's promotion objective reads `u300`–`u400`. Needs
-  rented GPU runs this Task excludes.
-- **Drop: `tla-v3` name already on MTG-655's 2,000-step run (finding 2).**
-  Folded into open choice 1.
-- **Drop: MTG-643, MTG-532, MTG-538 titled for a 400-update screen (finding 3).**
-  Retitle when picked up; MTG-538's noise-floor question belongs at 800.
-- **Drop: a control with no pin on the candidate grid reads `no-final-update`
-  (finding 4).** Only synthetic cohorts; slower-than-~375 s/update candidates
-  wait for run end. Measured 73–117 s/update.
-- **Drop: candidates faster than ~1.5× the controls push declared eval past
-  USD 25** (USD 26.30 at 1.5×). Measured `tla-v3` speeds are 0.68×–1.1× of
-  `tla-v2`, so the common case stays ≤ USD 24.35.
+- **Keep the row on removal instead of a flag** (concept review 1, finding 4;
+  *Drop*). If `remove_from_combat` kept the `attack_targets` row as death does,
+  CR 508.8 would need no new state, but `still_in_combat` would change meaning
+  and ~13 readers of `attack_targets`/`attackers()` (damage, blocks, layers,
+  Scene, hash) would move. One bool does the job.
+- **Public-commitment verifier cannot verify** (concept review 2, finding 1;
+  *File Task*). `conformance/public_commitment_parity.py` and
+  `scripts/verify-public-commitment-parity` stop at the authority SHA check
+  (expects `39ec3796`, file hashes `48f7a851`) on base and branch; nothing runs
+  them. Review recommends deleting the verifier and script and keeping the
+  receipts as frozen evidence (1a), over re-recording with a CI job (1b). Needs
+  someone to say whether the property still matters; this diff only reworded
+  the README line.
+- **Conformance corpora accumulate superseded receipts** (concept review 2,
+  finding 2; *File Task*). `conformance/authored-match-w17-v2/` holds 38 files
+  (46 MB), code reads only the newest; this change adds ~60k receipt lines to
+  ~1k lines of real change. Overwriting one receipt per corpus (history in git)
+  changes a convention across three corpora, so it is its own Task (2a).

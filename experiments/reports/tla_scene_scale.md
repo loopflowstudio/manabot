@@ -1263,6 +1263,10 @@ Command replay over all four crossed deck/seat legs per deal:
 
 ### Read scores from one source
 
+Use scoring revision `e7b6dc71b` for the retained u300 results and for CPU
+recovery of that grid. Its scorer includes the exact writer configuration
+and replay environment that supplied the existing deal receipts.
+
 Use the same Etude source for training records, launcher placement and
 replay deliveries. The shared launcher database requires Etude SDK 0.5.3.
 Use it for these commands while training keeps the frozen dependency lock.

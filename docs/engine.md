@@ -175,6 +175,62 @@ Live `viewer_state_hash` values reflect the names in canonical observation
 JSON. Policy inputs and decision memory keep the stored step indices `0..=11`.
 Both damage steps use index `7`, and cleanup uses `11`.
 
+On the stack, `StackObject.effective_mana_value` includes the announced X and
+uses the front face's cost for a transforming back face cast with disturb.
+The spell's printed mana cost still describes the face being cast. Observation
+JSON records `effective_mana_value` on a stack entry when it differs from the
+face cost with X. Earlier observations use the cost and X they recorded.
+
+In the text decision, the card, permanent or spell line gives its mana value.
+The bound definition gives the printed cost, including `no mana cost` or `{0}`
+where applicable. An occurrence with a nonzero cost gives its own symbols
+when its definition cannot supply them. A manifest and its face-up Clone copy
+show mana value 0 with no cost clause. Drogskol Armaments shows mana value 2 on
+the stack and no mana cost on its definition. Exude Toxin shows `{X}{B}{B}` on
+the stack because the bound definition is Scavenger Regent.
+
+#### Empty combat steps
+
+When no creature was declared as an attacker or put onto the battlefield
+attacking, both players still get priority in `COMBAT_DECLARE_ATTACKERS`
+(CR 508.2). Passing on an empty stack takes them directly to `COMBAT_END`.
+The blockers and damage steps have no triggers or priority windows (CR 508.8).
+Holding a castable Opt makes the remaining windows visible.
+
+```python
+import managym
+
+game = managym.Env(seed=42)
+obs, _ = game.reset([
+    managym.PlayerConfig("Alice", {"Island": 20, "Opt": 20}),
+    managym.PlayerConfig("Bob", {"Mountain": 40}),
+])
+for _ in range(2):  # keep both opening hands
+    obs, _, _, _, _ = game.step(0)
+
+def choose(obs, action_type):
+    index = next(
+        i for i, action in enumerate(obs.action_space.actions)
+        if action.action_type == action_type
+    )
+    return game.step(index)[0]
+
+obs = choose(obs, managym.ActionEnum.PRIORITY_PLAY_LAND)
+step = managym.StepEnum
+for expected in (
+    step.PRECOMBAT_MAIN_STEP, step.COMBAT_BEGIN,
+    step.COMBAT_DECLARE_ATTACKERS, step.COMBAT_END,
+):
+    assert obs.turn.step == expected
+    obs = choose(obs, managym.ActionEnum.PRIORITY_PASS_PRIORITY)
+assert obs.turn.step == step.POSTCOMBAT_MAIN_STEP
+```
+
+If a creature attacked or entered attacking (CR 508.4), blockers and damage
+still run even if every attacker leaves combat before blockers. Each additional
+combat evaluates the rule independently. End-of-combat triggers and expirations
+run in either case.
+
 ### Executing an action
 
 Whatever chose the action, the engine checks it again before anything changes.
@@ -1613,6 +1669,91 @@ let clause = Effect::TargetClause {
 };
 ```
 
+### Play permissions
+
+A static ability selects cards by scope. A resolving effect grants permission
+to exact zone appearances (CR 400.7). Both use `PlayTerms` to describe which
+faces qualify and how they can be played. [Permission types](../managym/state/src/permission.rs)
+
+Cemetery Illuminator lets its controller cast one spell each turn from the
+top of their library if it shares a card type with a card exiled with the
+Illuminator (CR 607.2a).
+
+```rust
+StaticAbility::PlayPermission(Arc::new(StaticPlay {
+    from: PlayScope::LibraryTop { owner: Actor::You },
+    who: Actor::You,
+    limit: PlayLimit::OnceEachTurn,
+    terms: PlayTerms {
+        predicate: CardPredicate::default()
+            .with_source(SourceRelation::SharesCardTypeWithExiledWithSource),
+        ..Default::default()
+    },
+}))
+```
+
+For “you may play that card this turn”, grant permission to the moved object.
+The predicate filters spells. Setting `play_lands` also admits land faces.
+
+```rust
+Effect::GrantPlay {
+    what: ObjectSelector::Moved,
+    until: PlayDuration::ThisTurn,
+    terms: Box::new(PlayTerms {
+        play_lands: true,
+        ..Default::default()
+    }),
+}
+```
+
+- **Selecting cards.** A static can select a zone by owner, the top card,
+  cards exiled with a source or counter, or the card itself in a specific
+  zone. Quilled Greatwurm uses `ThisCard(Graveyard)` and an additional cost
+  of removing six counters from creatures its caster controls.
+  `PaymentCost::RemoveCounters { kind: None, .. }` accepts any kind. The
+  linked-exile predicate and shared-card-type count both read the distinct
+  card types among the linked cards. Use `max_mana_value` for a dynamic
+  mana-value cap and `condition` for a condition on the controller.
+- **Alternative costs.** `PlayCost` names what replaces the mana cost.
+  `PayLifeManaValue` (Inside Information) charges life equal to the face's
+  mana value and no mana, so X is zero; additional costs and taxes such as
+  Thalia's still apply. Observations mark such a grant `pay_life`.
+- **Overlapping permissions.** For one face, unlimited statics that grant the
+  same cost, timing, mana spending and stack departure share an offer. The
+  first qualifying static supplies the route. Omnipresence and Omniscience
+  together give Lightning Bolt one paid offer and one free offer. Limited
+  permissions keep separate offers and track use by source appearance and
+  ability slot, including the chosen permanent type for Muldrotha. Announced
+  terms still apply if a payment sacrifices the permission's source.
+- **Grant duration.** Turn-based grants expire at the applicable cleanup.
+  Other grants last while the card remains in its zone or depend on a source
+  permanent. Azula uses `ExileLinked` with `WhileControllingSource` to let
+  its controller cast the exiled card during their turn with flash and mana
+  of any type. Prepared follows the source's current controller.
+  `WhileSourceFunctions` also requires a phased-in source with its abilities.
+  `FaceDownExile` controls who can see a face-down card.
+- **Faces and costs.** `FrontOnly` excludes Adventures, Omens, back faces and
+  cleaved casts. `TransformedBack` admits the back face of a transforming
+  card. Only `PlayCost::Normal` allows another alternative cost, including
+  cleave (CR 118.9a). A card without a mana cost needs a payable alternative.
+  A hand-only casting restriction still permits non-hand land plays.
+- **Keywords.** Author flashback, disturb and foretell by name. Flashback and
+  disturb expand to a static permission. Foretell is a hand special action
+  that grants a later cast from exile. Use
+  `PlayTerms::flashback(PlayCost::OwnManaCost)` to grant flashback at the
+  spell's mana cost. The public `flashback` flag on a grant or stack spell
+  records exile on leaving the stack. Resolution-time casting uses
+  `Effect::MayCast(CastWindow)` with its own timing and `LeaveStack`.
+
+### Maximum hand size
+
+Use `Modification::MaxHandSize` in `StaticAbility::ControllerHas` on a
+permanent, or in a continuous effect on a player. The engine applies both
+in timestamp order starting at seven. Necrodominance sets the limit to five,
+Inspired Idea adjusts a finite limit by −3, and Proft's Eidetic Memory makes
+it unlimited. A later setting establishes a new finite limit. The engine
+clamps the final finite result at zero.
+
 ### Activated abilities in Scene
 
 At priority, an activation offer points to its permanent or card and carries its
@@ -1818,8 +1959,11 @@ back face when it can transform.
 In the experimental Scene input, the resolving spell links to the inspected
 cards in library order. Each offer points to the card that will enter face down
 and records that the other card goes to the graveyard. The battlefield node
-records the face-down status and effective power and toughness. Only a viewer
-entitled to see the concealed printing gets its definition.
+records `face_down` and effective `power` and `toughness` from the layered view
+(and, when `card_frames` is enabled, `is_creature` and public `+1/+1` counters,
+while `mana_value`, other card types, `is_legendary`, and evergreen keywords
+stay zero while concealed). Only a viewer entitled to see the concealed
+printing gets its definition.
 
 Esper Origins illustrates a zone change with a different face up. Cast it from hand
 to surveil two and gain two life. Cast it from your graveyard for its flashback
@@ -2377,15 +2521,66 @@ The chooser sees a graph of players, objects, effects, and the turn.
 Player nodes carry life, zone counts, opening-hand progress, floating mana,
 and how many lands the active player has played this turn (zero for the
 non-active player; lands put onto the battlefield by effects do not count).
-Objects cover visible card occurrences across zones, including cards on the
-stack. Battlefield objects carry a program with their effective types and
-keywords (so an animated or
-earthbent land reads as a creature with its granted keywords such as haste),
-and columns for summoning sickness from the shared engine predicate, token
-status, and spent exhaust abilities. The program describes the public face
-of a concealed permanent. Effects hold text for abilities, continuous
-rules, and resolving instructions. The turn node holds the game clock (turn,
-phase, step, step after passes, and remaining count).
+
+Each object node links to its printing when disclosed and uses one of two
+column layouts selected by `SceneConfig.card_frames` (both share the object's
+single attention token):
+
+- **Default (`card_frames=False`, 20 columns):** carries zone, rank, ownership,
+  control, battlefield `power` and `toughness` (zero off the battlefield),
+  damage, combat state, `face_down`, stack/spell metadata (`stack_depth`,
+  `is_copy`, `from_prepared`, `kicked`, `x`), `summoning_sick`, `is_token`, and
+  `exhausted_abilities`. Native projection skips card-frame extraction and
+  packs only these 20 columns; battlefield permanents still carry
+  effective-characteristics and counter programs (so an animated or earthbent
+  land reads as a creature with its granted keywords, and counters such as
+  `+1/+1` or loyalty are preserved).
+- **Card frames (`card_frames=True`, 47 columns):** populates `power` and
+  `toughness` across all visible zones and appends 27 explicit frame columns —
+  `mana_value`, `plus_one_counters`, `outside`, all nine card types,
+  `is_legendary`, and v11's 14 evergreen keyword flags in `Keyword::ALL` order.
+
+The source of an object's rules characteristics depends on what the viewer can
+see (card-frame columns and off-battlefield `power`/`toughness` apply when
+`card_frames=True`):
+
+- **Battlefield permanents** use layered characteristics. With
+  `card_frames=True`, a face-down manifest with a public `+1/+1` counter reads
+  as a 3/3 creature (`is_creature = 1`, `plus_one_counters = 1`,
+  `mana_value = 0`) whichever card is underneath; with `card_frames=False`, it
+  reads 3/3 with `face_down = 1` and its runtime programs. The
+  effective-characteristics and counter programs carry non-evergreen keywords
+  and counters such as loyalty in both layouts.
+- **Announced and stacked spells** use the chosen face and X. A pending copy
+  uses its copied face, and a stacked spell includes granted keywords.
+  Drogskol Armaments takes mana value 2 from its front face when choosing a
+  target, paying the cost and reading the spell on the stack. Void Winnower
+  therefore forbids it and allows Lanterns' Lift (mana value 1).
+- **Visible cards** use their current appearance, including object counters.
+  Fire Nation Warship in hand is a 4/4 artifact with reach and mana value 3.
+  Cards without power or toughness read zero for the missing stat.
+  With two creatures in play, Suki, Kyoshi Warrior reads as a legendary 2/4
+  with mana value 4 during scry, at her remembered library rank, at
+  announcement and on the stack (CR 604.3).
+- **Known card counts** in hand, the disclosed deck pool or a sideboard use the
+  printing and its owner to evaluate board-dependent stats. Concealed hand
+  and exile cards have zero frame columns. A departed target has
+  `zone = 0` (`outside = 0` when `card_frames=True`) and only the
+  characteristics its last-known record retained.
+
+Outside-game cards appear in both layouts at `zone = 0` (with `outside = 1`
+when `card_frames=True`, distinct from departed-target references at
+`zone = 0, outside = 0`). An offered, selected or publicly revealed copy gets
+its own node. Scene groups remaining copies by owner and printing when the
+viewer knows that owner's decklist and either its main deck or a visible
+in-game object can access outside the game. Pop Quiz in the main deck makes
+available Lessons visible before casting. Taking a Lesson moves one copy to
+hand and reduces the remaining count. A Pop Quiz left in the sideboard cannot
+disclose that inventory on its own.
+
+Effects hold text for abilities, continuous rules, and resolving instructions.
+The turn node holds the game clock (turn, phase, step, step after passes, and
+remaining count).
 
 The engine's decision view attaches the current question to a span of its
 holder's text. For example, a modal spell's target offer points to the exact
@@ -2428,18 +2623,24 @@ ReLU layer to a scalar logit. The value head computes a count-weighted mean
 over live nodes (after a ReLU hidden projection, accumulated in fp32 so
 stacked copies match their unstacked expansion), concatenates it with the
 chooser's player node and the turn node, and maps that through a hidden ReLU
-layer to a scalar value. Private Scene checkpoints with an earlier architecture
-or node layout report their writing revision on load.
+layer to a scalar value. Both the 20-column (`card_frames=False`) and
+47-column (`card_frames=True`) layouts load through the Scene checkpoint
+reader; checkpoints written before `card_frames` was recorded infer it from
+their saved object-node columns. Serving gives installed words absent from the
+checkpoint's learned keys a zero embedding. Private Scene checkpoints with any
+other architecture or node layout report their writing revision on load.
 
 Printings have no learned card-ID embedding and no identity dropout: every
-card is encoded solely from its public printed program. When a printed or
-runtime instruction references another definition, host preparation expands
+card is encoded from its public printed program and rules-derived object
+columns. When a printed or runtime instruction references another definition, host preparation expands
 the reference transitively to that definition's public printed content,
 falling back to the generic reference marker on a cycle (such as Hare
-Apparent). Card-naming prompts and committed name choices keep a public name
-literal so printings with identical rules text (such as Bear Cub and Runeclaw
-Bear) stay distinguishable when named. Vector self-play retains the chooser's
-native decision with the sampled action and its behavior probability. Flat
+Apparent). Both layouts share the expanded printing programs and their bound
+integer rows in the process's host catalog. Card-naming prompts and committed
+name choices keep a public name literal so printings with identical rules text
+(such as Bear Cub and Runeclaw Bear) stay distinguishable when named. Vector
+self-play retains the chooser's native decision with the sampled action and its
+behavior probability. Flat
 tables hold nodes, answer edges, native action metadata, and interned
 programs. Because no stochastic identity dropout runs during forward passes,
 a saved Scene policy reproduces its collection log-probabilities and value in
@@ -2488,6 +2689,24 @@ sacrifice puts a separate targeted control trigger on the stack. Once either
 card’s control effect resolves, the chooser makes decisions during the targeted
 opponent’s next turn using that opponent’s resources.
 
+**Stack residency during resolution (CR 608.2).** A spell or ability resolving
+from the stack stays in `GameState::stack_objects` until its final step
+(CR 608.2m/n). When Airbender Ascension blinks Clone, the trigger is still
+visible in Academy while the player chooses what to copy. An exact snapshot
+counts the trigger in `stack_len` and resumes at that choice.
+
+A spell cast during resolution can target the ability beneath it (CR 608.2g).
+Finishing the ability removes its exact entry, leaving the spell on the stack
+with a departed target. An ability leaves without resolving if all its targets
+are illegal (CR 608.2b), its intervening “if” is false (CR 603.4), or it is
+countered (CR 701.6b). Ending the turn clears even the resolving ability
+(CR 725.1b).
+
+If a spell leaves the stack while a waiting or stacked trigger refers to it,
+the engine retains the spell's face and choices so the trigger can still copy
+it. That copy data expires when the last such trigger leaves. The original
+amount of mana spent remains available as last known information.
+
 **Event boundaries.** `Game::settle_event_boundary` reconciles day and night
 and checks state triggers after a whole event batch commits, before each frame
 instruction, and before frame completion. A wipe that removes Emperor
@@ -2499,10 +2718,10 @@ state-based check (CR 704.4).
 Captured abilities wait in `pending_triggers` through choices, snapshot
 restore, and loss of the source ability (CR 113.7a). Payment rollback restores
 the pre-payment state. Viewers first see a waiting ability at placement during
-pre-priority stabilization. An occurrence blocks the same ability from firing
-again while waiting or on the stack (CR 603.8). The engine pops a resolving
-ability before executing it, so `resolving_state_trigger` retains that
-occurrence until stabilization begins (CR 608.2).
+pre-priority stabilization. A printed or granted state trigger cannot fire again
+while its occurrence waits for placement or remains on the stack, including
+during resolution (CR 603.8). Once it leaves, a condition that still holds
+triggers again at pre-priority stabilization.
 
 A single instruction can make several changes between checks. The untap step
 also has no mid-step check.
@@ -2857,6 +3076,10 @@ Foundations Play Booster printings and the 10 Foundations Special Guests (SPG
 collector numbers 74–83). Starter Collection and Beginner Box exclusives are
 outside this pool. `managym.format.Constructed.of_sets(["fdn"])` uses FDN
 printings, so SPG printings alone do not grant membership.
+
+`managym.format.Constructed.of_sets(["fra"])` includes all 285 Reality Fracture
+main-set cards. `managym.format.Limited.of_boosters(["fra"])` adds the 10
+Special Guests (SPG collector numbers 159–168, released `2026-10-02`).
 
 For unknown names in `DeckImportError`, check spelling and the installed
 engine's definitions. A checkpoint loads when the engine still supplies its recorded input

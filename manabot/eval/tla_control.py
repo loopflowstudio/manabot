@@ -31,7 +31,6 @@ from etude.eval.records import (
     assemble,
 )
 from etude.report import Curve, Include, Matches, Report, Score
-from etude.run import RunListing
 from etude.storage import Storage
 from pydantic import BaseModel, TypeAdapter
 
@@ -56,6 +55,7 @@ from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.registration import EvalPrecision
 
 if TYPE_CHECKING:
+    from duckdb import DuckDBPyConnection
     from etude.jobs import (
         Checkpoints,
         EvalJob,
@@ -478,42 +478,41 @@ class EndpointResult:
 def read_endpoint_deals(
     matches: Sequence[Match],
     *,
-    experiment: str,
+    db: DuckDBPyConnection,
     environment: Environment,
-    source: RunListing | Storage | Path | str | None,
+    run: str | None = None,
 ) -> list[EndpointDeal]:
-    """Attach the supplying delivery to each match, preserving schedule order."""
+    """Attach deliveries from a named run, or the latest in the environment."""
     if not matches:
         return []
     keys = [match.key for match in matches]
-    with statsdb(experiment, source) as db:
-        # A store with no published play rows can still have delivered matches.
-        columns = db.execute("""
-            select count(*) from information_schema.columns
-            where table_schema = 'main' and table_name = 'plays'
-              and column_name in ('run', 'match', 'seat', 'game', 'valid', 'score')
-        """).fetchone()
-        join = ""
-        score = "null"
-        if columns == (6,):
-            join = "left join plays p on p.run = m.run and p.match = m.match and p.seat = 0"
-            score = """
-                case when count(*) = 4 and count(distinct p.game) filter (
-                    where p.game between 0 and 3 and p.valid and p.score in (0, 0.5, 1)
-                ) = 4 then avg(p.score) end
-            """
-        # `newest` names the delivery Etude credits across tournament families.
-        rows = db.execute(
-            f"""
-            select m.match, m.run, m.execution, {score}
-            from matches m join runs r using (run)
-            {join}
-            where r.environment = ? and m.newest = 1
-              and m.match in (select unnest(?::varchar[]))
-            group by m.match, m.run, m.execution
-        """,
-            [environment.identity, keys],
-        ).fetchall()
+    # A store with no published play rows can still have delivered matches.
+    columns = db.execute("""
+        select count(*) from information_schema.columns
+        where table_schema = 'main' and table_name = 'plays'
+          and column_name in ('run', 'match', 'seat', 'game', 'valid', 'score')
+    """).fetchone()
+    join = ""
+    score = "null"
+    if columns == (6,):
+        join = "left join plays p on p.run = m.run and p.match = m.match and p.seat = 0"
+        score = """
+            case when count(*) = 4 and count(distinct p.game) filter (
+                where p.game between 0 and 3 and p.valid and p.score in (0, 0.5, 1)
+            ) = 4 then avg(p.score) end
+        """
+    rows = db.execute(
+        f"""
+        select m.match, m.run, m.execution, {score}
+        from matches m join runs r using (run)
+        {join}
+        where r.environment = $environment and m.match in (select unnest($keys::varchar[]))
+          and case when $run is null then m.newest = 1
+                   else m.run = $run and m.state = 'done' end
+        group by m.match, m.run, m.execution
+    """,
+        {"environment": environment.identity, "keys": keys, "run": run},
+    ).fetchall()
 
     config = TypeAdapter(Config)
     deliveries = {key: (run, score, execution) for key, run, execution, score in rows}
@@ -604,9 +603,12 @@ def endpoint_results[C: BaseModel](
         )
         matches.extend(scheduled.match for scheduled in resolved.schedule())
     by_pair: dict[tuple[str, str], list[EndpointDeal]] = defaultdict(list)
-    for deal in read_endpoint_deals(
-        matches, experiment=state.experiment, environment=environment, source=source
-    ):
+    if matches:
+        with statsdb(state.experiment, source) as db:
+            delivered = read_endpoint_deals(matches, db=db, environment=environment)
+    else:
+        delivered = []
+    for deal in delivered:
         learner, opponent = deal.match.players
         assert isinstance(learner, CheckpointPlayer) and isinstance(
             opponent, CheckpointPlayer

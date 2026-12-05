@@ -506,7 +506,7 @@ def _slot_worker(
         import torch
 
         torch.set_num_threads(threads)
-        from manabot.backends import resolve
+        from manabot.backends.torch.runtime import admit_execution
         from manabot.training.loops.self_play import (
             MINIBATCH_SEED,
             Counts,
@@ -539,29 +539,25 @@ def _slot_worker(
                 ),
             }
         )
-        backend = resolve("torch")
-        backend.runtime.admit_execution(sp.device, live_tokens=sp.live_tokens)
+        admit_execution(sp.device)
 
         with tempfile.TemporaryDirectory(prefix=f"pack_s{slot_idx}_") as tmp:
             out = Path(tmp)
             run = FreshRun(out, seed)
             counts = Counts()
             with (
-                device_settings(sp, backend=backend),
-                admit_policies(sp, backend, out=out) as policies,
+                device_settings(sp),
+                admit_policies(sp, out=out) as policies,
             ):
                 loading = policies.loading_settings(sp)
                 digest = learner_digest(sp, policies=policies)
-                learner, ema = create(loading, seed=seed, backend=backend)
-                setup = admitted_setup(
-                    sp, learner.agent, backend.state, policies.references()
-                )
+                learner, ema = create(loading, seed=seed)
+                setup = admitted_setup(sp, learner.agent, policies.references())
                 rng = np.random.default_rng(seed + MINIBATCH_SEED)
-                with self_play_games(sp, run, counts, backend=backend) as collector:
+                with self_play_games(sp, run, counts) as collector:
                     write_run_record(
                         sp,
                         run,
-                        backend.name,
                         collector,
                         policies=policies,
                         setup=setup,
@@ -583,7 +579,6 @@ def _slot_worker(
                             counts,
                             rng,
                             out=out,
-                            backend=backend,
                             settings_digest=digest,
                         )
                         t1 = time.perf_counter()

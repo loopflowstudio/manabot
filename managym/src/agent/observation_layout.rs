@@ -263,6 +263,7 @@ columns! { player {
     75: HEXPROOF => ("hexproof", ValueLayout::FLAG),
     76: IS_DAY => ("is_day", ValueLayout::FLAG),
     77: IS_NIGHT => ("is_night", ValueLayout::FLAG),
+    78: ENDURING_STORY => ("enduring_story", ValueLayout::FLAG),
 } }
 
 // One turn-state row per seat, viewer first.
@@ -295,6 +296,9 @@ columns! { turn_state {
     25: WAS_ACTIVE_LAST_TURN => ("was_active_last_turn", ValueLayout::FLAG),
     26: PROLIFERATED => ("proliferated", ValueLayout::FLAG),
     27: PLUS_ONE_COUNTERS_PUT_ON_CREATURES => ("plus_one_counters_put_on_creatures", ValueLayout::COUNT),
+    28: COMBAT_DAMAGE_TAKEN => ("combat_damage_taken", ValueLayout::COUNT),
+    29: EQUIP_ABILITIES_ACTIVATED => ("equip_abilities_activated", ValueLayout::COUNT),
+    30: MAX_ATTACK_BATCH_POWER => ("max_attack_batch_power", ValueLayout::COUNT),
 } }
 
 columns! { card {
@@ -687,7 +691,7 @@ columns! { fact {
     5: DETAIL_LOW => ("detail_low", ValueLayout::TOKEN_HALF),
     6: VALUE => ("value", ValueLayout::new(ValueKind::Tagged, "Kind-dependent payload; see row_kinds. Counts and effect power/toughness / 10; program kinds/ordinals and transforms unscaled", "signed; no fixed bound")),
     7: VALUE_2 => ("value_2", ValueLayout::new(ValueKind::Tagged, "Kind-dependent payload; see row_kinds. Counts and effect power/toughness / 10; program kinds/ordinals and transforms unscaled", "signed; no fixed bound")),
-    8: DURATION => ("duration", ValueLayout::new(ValueKind::Category { size: 6 }, "0 absent, 1 end of turn, 2 indefinite, 3 while source controlled, 4 until your next turn, 5 until source cast from exile, 6 controller's next untap step", "0..6")),
+    8: DURATION => ("duration", ValueLayout::new(ValueKind::Category { size: 7 }, "0 absent, 1 end of turn, 2 indefinite, 3 while source controlled, 4 until your next turn, 5 until source cast from exile, 6 controller's next untap step, 7 while source on the battlefield", "0..7")),
     9: TIMESTAMP => ("timestamp", ValueLayout::TIMESTAMP),
     10: SOURCE_DEFINITION => ("source_definition", ValueLayout::DEFINITION),
     11: VALID => ("valid", ValueLayout::FLAG),
@@ -702,7 +706,7 @@ columns! { effect {
     5: HAS_POWER => ("has_power", ValueLayout::FLAG),
     6: HAS_TOUGHNESS => ("has_toughness", ValueLayout::FLAG),
     7: HAS_AMOUNT => ("has_amount", ValueLayout::FLAG),
-    8: DURATION => ("duration", ValueLayout::new(ValueKind::Category { size: 6 }, "1 end of turn, 2 indefinite, 3 while source controlled, 4 until your next turn, 5 until source cast from exile, 6 controller's next untap step", "1..6; 0 padding")),
+    8: DURATION => ("duration", ValueLayout::new(ValueKind::Category { size: 7 }, "1 end of turn, 2 indefinite, 3 while source controlled, 4 until your next turn, 5 until source cast from exile, 6 controller's next untap step, 7 while source on the battlefield", "1..7; 0 padding")),
     9: TIMESTAMP => ("timestamp", ValueLayout::TIMESTAMP),
     10: CONTROLLER => ("controller", ValueLayout::OBJECT_REFERENCE),
     11: SOURCE_DEFINITION => ("source_definition", ValueLayout::DEFINITION),
@@ -908,6 +912,7 @@ fn fact_row_kind(kind: FactKind) -> (&'static str, &'static str) {
         FactKind::ChosenSubtype => ("chosen_subtype","id: chosen creature type token; value: 1"),
         FactKind::ChosenName => ("chosen_name","id: chosen card name; value: 1"),
         FactKind::ChosenOpponent => ("chosen_opponent", "id: viewer-relative chosen opponent token; value: 1"),
+        FactKind::ChosenParity => ("chosen_parity", "id: Parity::Odd or Parity::Even token; value: 1"),
         FactKind::SetName => ("set_name", "id: set-name token; value: 1"),
         FactKind::Keyword => ("keyword", "id: keyword token; value: 1"),
         FactKind::SetCreatureType => ("set_creature_type", "id: creature-type token; value: 1"),
@@ -1196,10 +1201,10 @@ mod tests {
             }
             // Numeric ABI: changing a width is a layout change that checkpoints see.
             for (key, width, abi) in [
-                ("agent_player", player::WIDTH, 78),
+                ("agent_player", player::WIDTH, 79),
                 ("agent_cards", card::WIDTH, 58),
                 ("agent_permanents", permanent::WIDTH, 66),
-                ("player_turn_state", turn_state::WIDTH, 28),
+                ("player_turn_state", turn_state::WIDTH, 31),
                 ("actions", action::WIDTH, 31),
                 (
                     "events",

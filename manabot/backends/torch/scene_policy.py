@@ -18,6 +18,7 @@ from manabot.backends.torch.live_tokens import attend_jagged
 from manabot.backends.torch.object_attention import qk_rms_norm
 from manabot.backends.torch.packed_gru import packed_gru
 from manabot.backends.torch.policy import ProjectionLayer, layer_init
+from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import Prepared
 from manabot.policy.readings import input_width
 from manabot.scene.config import Encoder, SceneConfig
@@ -171,20 +172,23 @@ class ScenePolicy(nn.Module):
         *,
         depth: int = 8,
         encoder: Encoder = "gru",
+        card_frames: bool = False,
         space: SceneSpace | None = None,
     ) -> None:
         super().__init__()
         if heads is None:
             head_width = next(d for d in (64, 32, 16, 8, 4, 1) if width % d == 0)
             heads = width // head_width
-        self.config = SceneConfig(width, heads, depth, encoder)
-        self.observation_space = space or SceneSpace()
+        self.config = SceneConfig(width, heads, depth, encoder, card_frames)
+        self.observation_space = space or SceneSpace(card_frames=card_frames)
+        if self.observation_space.card_frames != card_frames:
+            raise ValueError("Scene space and policy have different card frame layouts")
         self.world_binding: dict | None = None
         self.value_semantic = "signed_outcome"
-        self.vocabulary = program_vocabulary()
+        self.vocabulary = program_vocabulary(card_frames)
         self._printing_device = torch.device("cpu")
         self._printing_programs: dict[int, PrintingPrograms[Tensor]] = {}
-        self.words = nn.Embedding(len(self.vocabulary.words), width)
+        self.words = nn.Embedding(len(self.vocabulary.catalog.words), width)
         self.number = nn.Linear(1, width, bias=False)
         self.gru = (
             None if encoder == "transformer" else nn.GRU(width, width, batch_first=True)
@@ -238,23 +242,38 @@ class ScenePolicy(nn.Module):
 
     @overload
     def prepare(
-        self, scene: SceneRows, *, inference: bool = False
+        self,
+        scene: SceneRows,
+        *,
+        inference: bool = False,
+        layout: InferenceLayout | None = None,
     ) -> PreparedScene[np.ndarray]: ...
 
+    # Scene rows have one layout; a v11 `layout` does not apply to them.
     def prepare(
-        self, scene: _Scene | SceneRows, *, inference: bool = False
+        self,
+        scene: _Scene | SceneRows,
+        *,
+        inference: bool = False,
+        layout: InferenceLayout | None = None,
     ) -> SceneInput[Tensor] | PreparedScene[np.ndarray]:
         if isinstance(scene, SceneRows):
             return self.prepare_admitted(scene)
         return self.prepare_many([scene])[0]
 
-    def check_observation(self, rows: SceneRows) -> None:
+    def check_observation(
+        self, rows: SceneRows, *, layout: InferenceLayout | None = None
+    ) -> None:
         if not isinstance(rows, SceneRows):
             raise TypeError("ScenePolicy requires native Scene rows")
         rows.check_action_support()
 
     def prepare_admitted(
-        self, rows: SceneRows, *, needs: np.ndarray | None = None
+        self,
+        rows: SceneRows,
+        *,
+        layout: InferenceLayout | None = None,
+        needs: np.ndarray | None = None,
     ) -> PreparedScene[np.ndarray]:
         return prepare_rows(
             rows,
@@ -345,7 +364,7 @@ class ScenePolicy(nn.Module):
             with torch.inference_mode(False):
                 self._printing_programs[definition] = prepare_printing(
                     definition,
-                    self.vocabulary,
+                    self.vocabulary.catalog,
                     lambda array: from_numpy(array, device),
                     self.config.encoder,
                 )

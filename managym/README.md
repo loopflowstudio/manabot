@@ -194,8 +194,9 @@ Failures raise `AcademyLaunchError` with a `code`. See
 [Launch from Python](https://github.com/loopflowstudio/manabot/blob/main/docs/academy.md#launch-from-python).
 
 Use `managym.format.Limited()` with `pools=` / `pool=` for a known pool.
-`Limited.of_boosters(["tla"])` includes the TLE Source Material cards, and
-`Limited.of_boosters(["fdn"])` includes the Foundations Special Guests (SPG).
+`Limited.of_boosters(["fra"])` includes all 285 main-set cards and 10 Special
+Guests. Likewise, pass `["fdn"]` for Foundations and its Special Guests, or
+`["tla"]` for Avatar and its TLE Source Material cards.
 Use `Limited(cards)` with a verified card list for sets without a booster
 index. `Constructed.of_sets(["tla"])` uses supported TLA printings with
 Constructed copy and sideboard limits.
@@ -294,12 +295,21 @@ by definition. Copy candidates are private to the owner. Python observation
 JSON and validation use the native Rust implementations so new visibility
 fields cannot drift.
 
-In the experimental Scene input, Learn offers identify the card to discard for
-a draw or the Lesson to reveal and put into hand. A Lesson appears as an
-outside-game card only when the native decision offers that retrieval to its
-owner. If another player controls the learner, Scene shows the hand choices
-and the option to decline. After retrieval, both viewers see the minimum known
-count of the revealed Lesson in hand without identifying a hand slot.
+Scene shares the remaining-sideboard traversal with v11. Both Scene layouts
+give each offered, selected or publicly revealed copy its own node. Other
+copies stack by owner and printing when the viewer knows that owner's decklist
+and its main deck or a visible in-game object can access outside the game.
+A main-deck Pop Quiz therefore shows available Lessons before casting. A Pop
+Quiz left in the sideboard cannot disclose that inventory.
+
+Outside-game nodes have `zone = 0`. The expanded layout also sets `outside = 1`
+to distinguish them from departed targets. A Learn offer points to the Lesson
+to retrieve or the hand card to discard. Under turn control the controller
+can see their own disclosed inventory, while the controlled player's closed
+sideboard stays hidden and Learn offers only hand choices and decline.
+After retrieval, both viewers know a minimum count of the revealed Lesson in
+hand without identifying a hand slot.
+[Experimental Scene graph](../docs/engine.md#experimental-scene-graph)
 
 The policy input factors resolved `EffectRecords` through `agent/shared_effects.rs`
 before admission: complete equal payloads share one header and typed detail
@@ -926,9 +936,11 @@ stays outside hashes and observations; debug builds recompute every hit.
 
 A cached board profile identifies payments where one step can change a later
 cost or mana output. For those payments, `PaymentModel` tries activations,
-taps, Delve exiles and choices on game forks. Each fork uses its own mana pool
-and can finish with the pure solver once its remaining sources suffice. The
-search remembers failed payment states within the query. Its key includes the
+taps, Delve exiles and choices on game forks. Once the player has chosen
+the objects for an activation, the fork tries to pay its fee from its own
+mana pool before scanning sources. The fork can finish with the pure solver
+once its remaining sources suffice.
+The search remembers failed payment states within the query. Its key includes the
 remaining obligations, board resources and continuation. Each branch tests
 one representative of interchangeable sources or graveyard cards. The
 graveyard and exile reads determine which card characteristics matter. Each
@@ -1116,13 +1128,18 @@ filters evaluate `CardPredicate` through `object_matches_predicate` with an
 rules operation. Printed-only matching belongs to structural definition
 checks and private layer stages. [Predicates](../docs/engine.md#predicates)
 
-`LookAndSelect` names
-whether the remainder is random; chosen order suspends on native
-`OrderLibrary`, placing cards first-to-draw first through ordinary SelectCard
-Commands. Bottom ordering exposes the remaining inspected cards; Surveil uses
-the same owner to order kept cards on top, retaining the chosen prefix privately
-until ordering finishes. Top ordering has obligation code 27 (mode is the
-committed prefix length); code 23 retains its bottom-order meaning.
+“Look at the top N cards” uses `SelectCards` from `LibraryTop`. Its effects
+move `Selected` and `Unselected` cards to their printed destinations.
+`Effect::look_at_top` covers cards such as Cartographer’s Survey that put
+the remainder back in the library. Scattered Thoughts puts it in the graveyard.
+
+When several cards go to the top or bottom of the same library in a chosen
+order, `OrderLibrary` asks the owner for the first card to draw, then the next.
+`BottomRandom` shuffles the cards onto the bottom. Bottom ordering exposes the
+remaining inspected cards to the chooser. Surveil uses the same decision for
+cards kept on top and keeps the chosen prefix private. The obligation codes
+are 27 for top order and 23 for bottom order. For top order, the mode gives
+the committed prefix length.
 
 `EffectFrame::completion` owns the return destination: the interrupted scope,
 a retained caller decision, a completed-operation event, root spell cleanup,
@@ -1271,7 +1288,10 @@ Two objects in the same zone (or outside-game sideboard entries for
   state outside its own zone slot, its own record, or the current decision's
   candidate list (already-chosen targets or selections still distinguish them).
   Historical logs and a settled permanent's payment receipt do not distinguish
-  objects.
+  objects. After a spell leaves the stack, a trigger that checks where its
+  mana came from still distinguishes the lands that paid for it. A trigger
+  that only copies the spell keeps its targets and choices and allows
+  equivalent lands to share a payment offer.
 - **No layer-ordering timestamp or hidden identity.** Face-down objects never
   fold in any zone. Battlefield permanents with any layered static ability
   (printed or granted) or any keyword counter never fold; equal ordinary
@@ -1779,6 +1799,11 @@ names while `Observation.from_json` continues to decode 0.2.x integer codes
 ([turn steps and Observation JSON](../docs/engine.md#turn-steps-and-observation-json)).
 Each permanent's `first_strike_participant` remembers whether it had first strike or
 double strike when the first step began, including after its abilities change.
+
+When no creature attacked or entered attacking, Scene's `step_after_passes`
+reports `EndOfCombat` during `DeclareAttackers` priority on an empty stack.
+The public fact log omits `BlockersDeclared` and passes in the skipped blockers
+and damage steps. [Empty combat steps (CR 508.8)](../docs/engine.md#empty-combat-steps)
 
 ### Reading creature types and counted bonuses
 

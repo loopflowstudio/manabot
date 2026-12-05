@@ -1011,7 +1011,7 @@ items in the group.
 | Amount distributions (DistributeCounters, DivideAmongTargets, AssignCombatDamage) | amount per recipient | amounts exhausted | Planned follow-up |
 | OrderTriggers | trigger order | only while no trigger asks a mode or target between picks | Planned follow-up |
 | Retarget, ManaUpfront, ManaSpend, OrderEntryChoices, OrderReplacement | — | — | Stays sequential (later options depend on earlier picks) |
-| LookAndSelect, ManifestDread, ChooseToExile, DiscardFromRevealedHand, OrderMeldedCards, ExileLinked, LegendRule, ChoosePile | — | — | Single step |
+| ManifestDread, ChooseToExile, DiscardFromRevealedHand, OrderMeldedCards, ExileLinked, LegendRule, ChoosePile | — | — | Single step |
 
 ### Swapping sides mid-game
 
@@ -1275,14 +1275,16 @@ least one legal play other than passing priority and activating mana abilities
 (untapped lands or mana-producing abilities alone never hold priority, even with
 **Mana floats** enabled), and either the stack is nonempty (with stack stops on)
 or the current step is checked. **Declare attackers** and **Declare blockers**
-stops hold only while creatures are attacking; if no creatures attack, or if the
-only attacker leaves combat before blockers, those steps auto-pass without
-phantom prompts. To pause before combat on an empty board, set a stop on
-**Beginning of combat** or turn on **Full control**.
+stops hold only while creatures are attacking. When no creature is declared as
+an attacker or enters attacking, the engine skips **Declare blockers** and
+**Combat damage** entirely (CR 508.8) and **Declare attackers** auto-passes.
+If every attacker leaves combat before blockers, the engine still enters
+**Declare blockers** and the stop auto-passes. To pause during an empty combat,
+set a stop on **Beginning of combat** or turn on **Full control**.
 
 | Setting | Default and effect |
 |---|---|
-| **Auto-pass outside stops** | On. Automatically passes priority outside active stops, and whenever your only legal actions are passing and mana abilities. Turn it off for **Full control** (the Menu badge reads **full control** and the step bar reads **Full control: every priority choice pauses**): every priority window with more than one legal action pauses, including empty combat and mana floats. |
+| **Auto-pass outside stops** | On. Automatically passes priority outside active stops, and whenever your only legal actions are passing and mana abilities. Turn it off for **Full control** (the Menu badge reads **full control** and the step bar reads **Full control: every priority choice pauses**): every priority window with more than one legal action pauses, including empty-combat windows (**Beginning of combat**, **Declare attackers** and **End of combat**) and mana floats. |
 | **Your turn** | Stops in **First main**, **Declare attackers** (while attacking), **Declare blockers** (while attacking) and **Second main**. |
 | **Opponent turn** | Stops in **Declare attackers** (while attacking), **Declare blockers** (while attacking) and **End step**. |
 | **Stop when the stack offers a response choice** | On. Pauses whenever the stack is nonempty and you have a non-mana play, even at an unchecked step. |
@@ -2028,16 +2030,26 @@ Search-capable policies can use the shared composition below.
 
 #### Search
 
-Choose a registered policy, then change its **Search** control from **None
-(raw policy)** to **Search**. This works for the opponent in Play and
-for either Watch seat. Its configuration includes the exact budget; details retain the magnetic
-mirror update algorithm and recorded identities. While a decision is pending, the board shows
-its search budget and elapsed waiting time. Reload preserves the configuration.
+Choose a registered policy, then select **Quick** (16 rollouts per searched
+legal offer) or **Thorough** (128 per offer) in its **Search** control. The
+total rollouts per decision equal the completed worlds multiplied by the number
+of searched offers. With four searched offers, Quick runs 64 rollouts and
+Thorough runs 512. Both presets use depth 12, alpha 0.02, beta 1, a prior floor
+of 0.01 and a 30-second ceiling. **Custom** lets you choose rollouts per searched
+offer or a target per decision, and set depth, prior floor, alpha and beta.
+Search rounds a decision target up to try every searched offer in the same
+number of worlds. A target of 1,000 with three searched offers runs 1,002
+rollouts across 334 worlds.
+The control works for the Play opponent and either Watch seat. While a decision
+is pending, the board shows elapsed waiting time. Reload
+preserves the configuration. [Hosted policy measurements](../experiments/reports/search_sweep.md)
 
 | Setting | Default | Range |
 |---|---|---|
-| Worlds | 1 | 1–64 |
+| Rollouts per searched offer (`worlds`) | 1 | 1–1024 |
+| Target rollouts per decision (`rollouts`) | — | Positive integer, instead of `worlds` |
 | Depth, including the root choice | 1 | 1–40 |
+| Prior floor (`prior_floor`) | 0.01 | 0–1 |
 | Decision ceiling | 30 seconds | Greater than zero, at most 30 seconds |
 
 **Uniform belief (physical deal)** samples unseen cards with copy counts and
@@ -2049,33 +2061,54 @@ identity `managym.determinize/physical-deal/v2` names native determinization,
 including foretold slots and rejection against retained selection commitments;
 it is distinct from the historical `physical-compatible-hand/v1` sampler.
 
-Every sampled world is tried under each root action with positive base-policy
-probability. Both rollout seats use that base evaluator from their own views.
-Finished branches use the actual result; cutoffs use the declared signed
-expected-outcome value. The existing regularized mirror update shifts the
-decision distribution without training weights. Exact base zeros stay zero.
-Action priors come from the selected policy, not the uniform hidden-world belief.
-The update also uses a uniform action reference for regularization; this is
-separate from the policy prior. The regularization defaults remain alpha 0.02
+At the root, search evaluates the base policy once. It keeps the highest-prior
+action and prunes other actions below the configured prior floor. If one action remains,
+search plays it immediately with zero rollouts. Otherwise, every sampled world is
+tried under each searched root action in parallel through `managym.VectorEnv`,
+with one batched policy-and-value forward per ply. Both rollout seats use that
+base evaluator from their own views. Finished branches use the actual result;
+cutoffs use the declared signed expected-outcome value. The shared regularized
+mirror update (`managym.search.regularized_update`) shifts the decision
+distribution without training weights. Exact base zeros and pruned actions keep
+exact zero probability in the restricted simplex without synthesizing a rollout
+value. Action priors come from the selected policy, not the uniform hidden-world
+belief. The update also uses a uniform action reference for regularization; this
+is separate from the policy prior. The regularization defaults remain alpha 0.02
 and beta 1.
 
-Search requires open decklists, complete legal-action probabilities, a compatible
-signed-outcome or W/D/L value evaluator, and isolated forks. V1 evaluation must
-depend on the current view alone. Recurrent and action-only policies still play
-and Watch, with search unavailable and a reason. Qwen v1 does not support search.
-No missing capability is replaced by a synthetic distribution, terminal rollout,
-raw-policy fallback.
+When the budget exceeds 16 worlds, search completes a 16-world probe first and
+then refines with the remaining worlds. Replay shows the last completed
+stage's total rollouts, worlds, and how many native legal offers it searched.
+If the ceiling expires **after**
+the probe finishes, Academy uses the probe. If it expires **before** the first
+stage finishes, the pending decision remains on the board with **Retry search**.
+Only an explicit retry tries it again; reconnecting or changing
+priority stops does not. The retry checks the match and revision. Other search
+failures report their reason without substituting another policy.
 
-On a timeout, no bot action commits. The pending decision remains on the board
-with **Retry search**. Only an explicit retry tries it again; reconnecting or
-changing priority stops does not. The retry checks the match and revision.
-Other search failures report their reason without substituting another policy.
+Search requires open decklists, complete legal-action probabilities, a compatible
+signed-outcome or W/D/L value evaluator, and a batched `ObservationBatch`
+evaluator (`observation_layout()` and `evaluate(batch)`). Evaluation must depend
+on the current view alone. Recurrent and action-only policies still play and
+Watch, with search unavailable and a reason. Qwen v1 does not support search.
+No missing capability is replaced by a synthetic distribution, terminal rollout,
+or raw-policy fallback. The locked `./scripts/play` environment includes MLX
+on Apple Silicon. Manabot's baseline uses MLX there when available and CUDA
+when available on other hosts, with CPU float32 as the automatic fallback. The
+hosted width-64 checkpoint uses MLX float32. Wider models use bf16 where the
+backend and model shape support it. `MANABOT_EVAL_DEVICE` can select a device
+explicitly. The runner identity records the backend, device, precision and
+inference layout.
 
 Watch shows **Raw policy**, **Search values** and **Updated policy**, alongside
 belief, budget, elapsed/ceiling seconds, rollouts, regularization, the exact
-hexadecimal seed and receipt digest. The full receipt is not retained and no
-verifier ships; recomputing its digest requires the same provider, position and seed.
-A completed Play replay offers **Inspect bot search** for the same retained evidence. The human opponent's live view and
+hexadecimal seed and receipt digest. Retained search evidence records the
+loaded evaluator identity and the searched
+action set, so Watch labels pruned actions as **not searched** rather than
+leaving them indistinguishable from zero-prior choices. The full receipt is not
+retained and no verifier ships; recomputing its digest requires the same
+provider, position and seed. A completed Play replay offers **Inspect bot
+search** for the same retained evidence. The human opponent's live view and
 viewer export do not contain these outputs. Sampled hands and private branch
 audits are not stored in the summary. Replay needs no provider or new inference.
 Raw, searched and differently budgeted configurations have distinct recorded
@@ -2088,8 +2121,8 @@ from managym.academy.launch import serve
 from managym.search import SearchConfig
 from managym.policy import PolicySpec
 
-with serve(policies={"challenger": PolicySpec("manabot", "/models/self-play-raw.pt")}) as academy:
-    search = SearchConfig(worlds=4, depth=2)
+with serve(policies={"challenger": PolicySpec("manabot", "/models/self-play-raw.safetensors")}) as academy:
+    search = SearchConfig(worlds=64, depth=12)
     print(academy.new_game(opponent="challenger", search=search).url)
     print(academy.watch(players=("challenger", "random"), search=(search, None)).url)
     academy.wait()
@@ -2097,21 +2130,25 @@ with serve(policies={"challenger": PolicySpec("manabot", "/models/self-play-raw.
 
 ```bash
 uv run --no-project managym academy --policy challenger.json play \
-    --opponent challenger --search '{"worlds":4,"depth":2}'
+    --opponent challenger --search '{"worlds":64,"depth":12}'
 uv run --no-project managym academy --policy challenger.json watch \
-    --player challenger --player random --search '[{"worlds":4,"depth":2},null]'
+    --player challenger --player random --search '[{"worlds":64,"depth":12},null]'
 ```
 
 Search is the only name in the browser, Python and the CLI. Recordings store
 its summary under the serialized key `mirror`, and its error codes and receipt
 schema names keep that spelling, so saved games stay readable. `managym.search`
-holds the configuration, the summary and the magnetic mirror update.
+holds the configuration, the shared batched rollout loop (`rollout_values`), the
+summary and the magnetic mirror update (`regularized_update`).
 
-The initial budget tries each supported root action in one sampled world and
-uses the value evaluator immediately after that action. Increase worlds or depth
-explicitly for more search work. Even the initial budget can time out with a slow
-provider or many legal choices. More search work does not by itself establish
-stronger play.
+The default `SearchConfig()` budget tries each searched root action in one
+sampled world and uses the value evaluator immediately after that action.
+Set `worlds` or `rollouts` and increase `depth` for deeper search. Set
+`prior_floor=0` to keep every offer with positive prior. Saved configurations
+that specify `worlds` keep that budget, and an omitted prior floor reads as 0.01.
+Even a small budget can time out before the probe finishes with a
+slow provider or many legal choices. More search work does not by itself
+establish stronger play.
 
 #### Independent Python policies
 
@@ -2150,6 +2187,15 @@ optional `ValueEstimate` declares units and viewer seat. Action-only choices
 never become synthetic model probabilities. The shared runner validates them
 before creating the existing bound Command; stale or illegal outputs commit nothing.
 Sessions close on replacement, completion, failed setup and server shutdown.
+
+To enable Search, a non-recurrent policy sets `supports_search=True` on its
+`PolicyDescriptor` and implements `SearchPolicySession`: `observation_layout()`
+returns the `managym.ObservationLayout` used to pack branch observations, and
+`evaluate(batch: managym.ObservationBatch)` returns `(logits, values)`—a 2D
+float array of masked legal-action logits (`-inf` for illegal or padding slots)
+and a 1D float array of acting-seat `signed_outcome` values in `[-1, 1]`. Search
+never calls `fork()` or evaluates branches one by one; all live worlds and
+actions share one `ObservationBatch` per ply.
 
 The descriptor identity pins provider, adapter contract, runner/source, artifacts
 and semantic/runtime configuration. Providers author optional `group` (defaults

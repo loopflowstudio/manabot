@@ -321,6 +321,12 @@ class GameSnapshot:
     def seed(self) -> int: ...
     @property
     def state_digest(self) -> str: ...
+    @property
+    def skip_trivial(self) -> bool: ...
+    @property
+    def decision_memory_enabled(self) -> bool: ...
+    @property
+    def decision_memory_include_own(self) -> bool: ...
     def restore(self, options: RestoreOptions | None = None) -> Env: ...
     def metadata(self) -> SnapshotMetadata: ...
     def to_replay_json(self) -> str: ...
@@ -331,6 +337,8 @@ class RestoreOptions:
     @property
     def forced_first_action(self) -> int | None: ...
     def __init__(self) -> None: ...
+    @staticmethod
+    def _rollout() -> RestoreOptions: ...
     @staticmethod
     def exact(
         *,
@@ -766,6 +774,7 @@ class VectorEnv:
         """Current games with resolved open/closed disclosure, never mixed."""
     def current_matchup_indices(self) -> list[tuple[int, int]]: ...
     def current_agent_indices(self) -> list[int]: ...
+    def winner_indices(self) -> list[int]: ...
     def reset_seeds_into_buffers(self, seeds: list[int]) -> None: ...
     def skip_trivial_counts(self) -> List[int]: ...
     def get_last_info(self) -> List[Dict[str, Any]]: ...
@@ -1080,6 +1089,7 @@ class Keywords:
     split_second: bool
     daybound: bool
     nightbound: bool
+    storied: bool
 
 class Player:
     player_index: int
@@ -1102,6 +1112,7 @@ class Player:
     counters: dict[str, int]
     hexproof: bool
     no_maximum_hand_size: bool
+    enduring_story: bool
     # What this player has done this turn.
     turn_history: PlayerTurnHistory
     noncombat_damage_taken_last_turn: int
@@ -1149,6 +1160,9 @@ class PlayerTurnHistory:
     plus_one_counters_put_on_creatures: int
     searched_library: bool
     noncombat_damage_taken: int
+    combat_damage_taken: int
+    equip_abilities_activated: int
+    max_attack_batch_power: int
     life_lost: int
 
 class RestrictedMana:
@@ -1187,6 +1201,8 @@ class CastPermission:
     face_down: bool
     # "You may play": a land face may be played; otherwise only spells are cast.
     play_lands: bool
+    # Casting with it pays life equal to mana value rather than the mana cost.
+    pay_life: bool
     condition: Optional[str]
 
 class ObservationCharacteristics:

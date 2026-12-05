@@ -21,7 +21,7 @@ use managym::{
     },
     search_state::witness,
     state::{
-        ability::{Effect, EffectValue},
+        ability::Effect,
         card::ActivatedAbilityDefinition,
         game_object::{ObjectId, PermanentId, PlayerId},
         player::PlayerConfig,
@@ -916,12 +916,12 @@ fn order_library_bottom_two_and_three_cards_including_mid_group_raw_step() {
                         .suspended_decision
                         .as_ref()
                         .map(|d| &d.decision),
-                    Some(Decision::LookAndSelect { .. })
+                    Some(Decision::SelectCards { .. })
                 )
             },
             "reach Accumulate Wisdom look".into(),
         );
-        // Pick Forest (pinned[0]) for hand via ordinary LookAndSelect step.
+        // Pick Forest (pinned[0]) for hand via the ordinary selection step.
         let pick_forest = s
             .action_space()
             .actions
@@ -972,16 +972,14 @@ fn order_library_bottom_two_and_three_cards_including_mid_group_raw_step() {
     // 2. 3-card OrderLibrary Bottom with mid-group raw step -> committed carries DecisionCard label.
     let (mut s, pinned) = setup_library_effect(
         &["Forest", "Mountain", "Island", "Swamp"],
-        vec![Effect::LookAndSelect {
-            max_mana_value: None,
-            to_battlefield: false,
-            random_order: false,
-            reveal: false,
-            look: EffectValue::Fixed(4),
-            min_select: 1,
-            max_select: 1,
-            predicate: CardPredicate::default(),
-        }],
+        vec![Effect::look_at_top(
+            4,
+            CardPredicate::default(),
+            1,
+            1,
+            Effect::put_in_hand_unrevealed(managym::state::ability::ObjectSelector::Selected),
+            managym::state::ability::LibraryEnd::Bottom,
+        )],
         true,
     );
     // Pick Forest (pinned[0]) for hand; leaves [Mountain, Island, Swamp] to order on bottom.
@@ -1558,4 +1556,58 @@ fn tomik_refusal_names_the_restricted_planeswalker_defender() {
         },
         2
     );
+}
+
+/// A grouped attack under Dáin's tax declares the creatures and stops at the
+/// tax payment (CR 508.1h); a plan the lands can't pay for is refused.
+#[test]
+fn attack_tax_grouped_declaration_stops_at_its_payment() {
+    use managym::flow::decision_group::PlannedAttack;
+
+    let board = || {
+        let mut s = Scenario::new(
+            deck(&[("Mountain", 30), ("Gray Ogre", 10)]),
+            deck(&[("Plains", 30), ("Dáin, Lord of the Iron Hills", 4)]),
+            7,
+        );
+        s.advance_to_active_step(0, StepKind::Main);
+        let ogres: Vec<_> = (0..2)
+            .map(|_| {
+                let id = s.force_permanent_on_battlefield(0, "Gray Ogre");
+                clear_summoning_sickness(&mut s, id);
+                id
+            })
+            .collect();
+        s.force_permanent_on_battlefield(0, "Mountain");
+        s.force_permanent_on_battlefield(1, "Dáin, Lord of the Iron Hills");
+        s.game_mut().state.players[1].enduring_story = true;
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::DeclareAttacker);
+        (s, ogres)
+    };
+    let attack = |game: &Game, ogre| PlannedAttack {
+        creature: perm_render(game, ogre),
+        defender: None,
+    };
+
+    let (mut s, ogres) = board();
+    let both = DecisionChoice::DeclareAttackers {
+        attackers: ogres.iter().map(|&ogre| attack(s.game(), ogre)).collect(),
+    };
+    let refused = s.game().preview(None, &both).unwrap();
+    assert!(
+        refused.refused.is_some(),
+        "one Mountain can't pay for two attackers"
+    );
+
+    let one = DecisionChoice::DeclareAttackers {
+        attackers: vec![attack(s.game(), ogres[0])],
+    };
+    let submitted = assert_submit_matches_manual(s.game_mut(), 0, &one);
+    // The interchangeable Ogres may trade places; one of them attacks.
+    match submitted.outcome {
+        Some(DecisionOutcome::DeclareAttackers { attackers }) => assert_eq!(attackers.len(), 1),
+        other => panic!("expected an attack, got {other:?}"),
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
 }

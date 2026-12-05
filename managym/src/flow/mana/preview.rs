@@ -6,7 +6,6 @@ use crate::experience::{PooledManaView, SubjectRef};
 use crate::flow::game::CastChoices;
 use crate::flow::payment::AnnouncedSpell;
 use crate::flow::payment::CostComponent;
-use crate::flow::play::CastAuthority;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -182,8 +181,8 @@ impl Game {
             (
                 Action::CastSpell { object, .. } | Action::SelectCard { object, .. },
                 Some(suspended),
-            ) if let Some(authority) = suspended.decision.cast_authority() => {
-                self.cast_choices(player, *object, action.spell_profile(), authority)
+            ) if let Decision::CastDuringResolution { offer, .. } = &suspended.decision => {
+                offer.cast_choices(&self.state[*object], action.spell_profile())
             }
             (
                 Action::CastSpell {
@@ -193,14 +192,7 @@ impl Game {
                     ..
                 },
                 _,
-            ) => self.cast_choices(
-                player,
-                *object,
-                *profile,
-                CastAuthority::Priority(
-                    self.selected_play_route(player, *object, *profile, *route)?,
-                ),
-            ),
+            ) => Some(self.selected_priority_cast(player, *object, *profile, *route)?),
             _ => None,
         };
         let cost = match action {
@@ -286,7 +278,7 @@ impl Game {
                     )
                 }
                 Some(PendingChoice::ActivatedTarget(targeting))
-                    if targeting.ability.target_cost_reduction.is_some() =>
+                    if self.activation_priced_by_targets(player, &targeting.ability) =>
                 {
                     let ability = &targeting.ability;
                     let requirements = ability.target_requirements();
@@ -375,7 +367,7 @@ impl Game {
                 ..
             } => {
                 let ability = &self.characteristics(*permanent).activated_abilities[*ability_index];
-                if ability.target_cost_reduction.is_some() {
+                if self.activation_priced_by_targets(player, ability) {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
                         "Choose a target to determine the activation cost.",

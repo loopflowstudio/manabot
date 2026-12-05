@@ -96,6 +96,7 @@ fn unearth(cost: &str) -> ActivatedAbilityDefinition {
             returned(Modification::AddKeywords(Keywords::of(&[Keyword::Haste]))),
             returned(Modification::ExileIfWouldLeave),
             Effect::CreateDelayedTrigger {
+                x: None,
                 remember: Some(ObjectSelector::Moved),
                 event: DelayedEvent::EndStep { your_turn: false },
                 frequency: DelayedFrequency::Once,

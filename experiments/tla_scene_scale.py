@@ -23,6 +23,7 @@ from typing import Literal
 
 from etude.checkpoints import CheckpointRecord
 from etude.errors import LauncherError
+from etude.eval.query import statsdb
 from etude.eval.records import (
     Benchmark,
     CheckpointPlayer,
@@ -1174,15 +1175,16 @@ def endpoint_scores(
             (item.match for item in resolved.schedule()),
             key=lambda match: held_out_index(match.config),
         )
-    deliveries = {
-        deal.match.key: deal
-        for deal in read_endpoint_deals(
-            [match for matches in scheduled.values() for match in matches],
-            experiment=state.experiment,
-            environment=environment,
-            source=source,
-        )
-    }
+    storage = source.storage if isinstance(source, RunListing) else source
+    with statsdb(state.experiment, storage) as db:
+        deliveries = {
+            deal.match.key: deal
+            for deal in read_endpoint_deals(
+                [match for matches in scheduled.values() for match in matches],
+                db=db,
+                environment=environment,
+            )
+        }
     results = []
     pooled: dict[str, list[list[float | None]]] = {}
     for comparison in matchups:

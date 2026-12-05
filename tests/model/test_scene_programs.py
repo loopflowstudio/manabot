@@ -18,6 +18,7 @@ from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
 from tests.fixtures.scene_nodes import (
+    columns,
     enable_messages,
     focused_target,
     offer_edges,
@@ -34,7 +35,7 @@ def test_span_reads_the_preceding_context_only_in_contextual_encoders(
     kind = TOKEN_KINDS["integer"]
     tail = ((kind, 2), (kind, 3), (kind, 4))
     left, right = ((kind, 1), *tail), ((kind, -1), *tail)
-    text = ProgramRanges(encoder, model.vocabulary)
+    text = ProgramRanges(encoder, model.vocabulary.catalog)
     whole = text.reference(left)
     assert text.reference(left, (0, len(left))) == whole
     spans = [text.reference(program, (1, 4)) for program in (left, right)]
@@ -88,7 +89,7 @@ def test_live_target_offers_read_context_from_the_holders_program() -> None:
 
 def test_program_pooling_preserves_empty_and_overlapping_rows() -> None:
     model = ScenePolicy(16, 2, depth=1)
-    text = ProgramRanges("gru", model.vocabulary)
+    text = ProgramRanges("gru", model.vocabulary.catalog)
     kind = TOKEN_KINDS["integer"]
     program = tuple((kind, number) for number in (1, 2, 3, 4))
     whole = text.reference(program)
@@ -112,15 +113,12 @@ def test_program_pooling_preserves_empty_and_overlapping_rows() -> None:
 
 def test_definition_references_use_printed_content_in_contextual_spans() -> None:
     model = ScenePolicy(32, 4, depth=1)
-    vocabulary = model.vocabulary
-    catalog = managym.catalog_tokens()
-    hare = catalog["registry_names"].index("Hare Apparent")
+    catalog = model.vocabulary.catalog
+    hare = managym.catalog_tokens()["registry_names"].index("Hare Apparent")
     hare_reference = (TOKEN_KINDS["definition_ref"], hare)
     marker = (hare_reference[0], 0)
-    expanded_hare = vocabulary.expand_word(hare_reference)
-    assert hare_reference in {
-        word for text in vocabulary.printed[hare] for word in text
-    }
+    expanded_hare = catalog.expand_word(hare_reference)
+    assert hare_reference in {word for text in catalog.printed[hare] for word in text}
     assert expanded_hare.count(marker) == 1 and len(expanded_hare) > 2
     assert all(kind != marker[0] or value == 0 for kind, value in expanded_hare)
 
@@ -130,7 +128,7 @@ def test_definition_references_use_printed_content_in_contextual_spans() -> None
     prefix, suffix = (TOKEN_KINDS["integer"], 1), (TOKEN_KINDS["integer"], 5)
     results = []
     for definitions in (((body,),), (((suffix,),), (body,))):
-        current = replace(vocabulary, printed=definitions)
+        current = replace(catalog, printed=definitions)
         ranges = ProgramRanges("gru", current)
         runtime = (prefix, (marker[0], len(definitions) - 1), suffix)
         referenced = ranges.reference(runtime, (1, 2))
@@ -197,12 +195,10 @@ def test_owner_and_controller_columns_reach_the_scorer() -> None:
     node = packed.nodes[target]
     torch.manual_seed(609)
     model = ScenePolicy(32, 4, depth=2).eval()
-    layout = model.vocabulary.column_kinds[node["kind"], node["value"]]
+    names = list(columns(native, target))
     cases = [packed.row(0)]
     for column in ("viewer_owns", "viewer_controls"):
-        index = node["value_start"] + next(
-            i for i, field in enumerate(layout) if field.name == column
-        )
+        index = node["value_start"] + names.index(column)
         values = packed.values.copy()
         values[index] = 1 - values[index]
         cases.append(replace(packed, values=values).row(0))

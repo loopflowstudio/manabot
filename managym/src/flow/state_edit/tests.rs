@@ -1,5 +1,7 @@
 use std::collections::BTreeSet;
 
+use crate::state::permission::{PlayDuration, PlayTerms};
+
 use super::{
     validate_edit_card, GameStateEdit, GameStateEdit::*, PermanentDestination::*, SourceZone,
 };
@@ -867,7 +869,12 @@ fn quiet_exile_departure_ignores_a_grant_whose_source_left() {
     let source_object = game.permanent_object(source);
     game.state.cast_permissions.grants.push(PlayGrant {
         source: source_object,
-        ..PlayGrant::new(exiled, HERO)
+        ..PlayGrant::new(
+            exiled,
+            HERO,
+            PlayDuration::WhileControllingSource,
+            PlayTerms::default(),
+        )
     });
     let source = observed_id(&game, source);
     game.refresh_priority_actions(HERO);
@@ -909,6 +916,7 @@ fn quiet_exile_departure_skips_a_card_a_waiting_trigger_will_return() {
         effects: DelayedEffects::new(Vec::new()),
         frequency: DelayedFrequency::Once,
         expiry: DelayedExpiry::Never,
+        x: 0,
     });
     let plain = game.move_object(outside_battlefield(&game, HERO, name), ZoneType::Exile);
     game.refresh_priority_actions(HERO);

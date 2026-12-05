@@ -3,15 +3,19 @@
 from dataclasses import dataclass
 from typing import Protocol, cast
 
+import numpy as np
 import torch
 from torch import Tensor, nn
 
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.scene.input import ProgramTable, SceneInput
+from manabot.scene.rows import SceneRows
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose, pay
+from manabot.verify.text_observation import priority_root
 import managym
-from managym._managym import _Scene
+from managym._managym import _Scene, _scene
+from managym.decision import DecisionFrame
 from managym.experience_projection import definition_names
 
 type Word = tuple[int, int]
@@ -20,6 +24,26 @@ type Word = tuple[int, int]
 def tokens_in_program(table: ProgramTable[Tensor], row: int) -> Tensor:
     start, end = table.pool_offsets[row : row + 2].tolist()
     return table.pool_tokens[start:end]
+
+
+def reordered_opt_rows(*, card_frames: bool = False) -> SceneRows:
+    """Alternate two native buffers in post-cast, opening order."""
+    env = priority_root(("Opt", "Unsummon"), ("Island", "Island", "Hill Giant"))
+    opening = SceneRows.from_scene(_scene(env, card_frames=card_frames), 64)
+    opening_offers = DecisionFrame.from_json(env.semantic_decision_frame_json()).offers
+    opt = next(
+        offer["id"]
+        for offer in opening_offers
+        if offer.get("public_commitment") == {"kind": "cast", "card": "Opt"}
+    )
+    env.step(opt)
+    for offer in DecisionFrame.from_json(env.semantic_decision_frame_json()).offers:
+        if offer["verb"] == "pay_cost":
+            env.step(offer["id"])
+            break
+    after_cast = SceneRows.from_scene(_scene(env, card_frames=card_frames), 64)
+    retained = SceneRows.concatenate((opening, after_cast))
+    return retained.select(np.tile([1, 0], 8))
 
 
 class Span(Protocol):
@@ -187,7 +211,7 @@ def hand_counts(env: managym.Env, scene: _Scene) -> dict[str | None, float]:
 
 def columns(scene: _Scene, index: int) -> dict[str, int]:
     node = scene.nodes[index]
-    schema = dict(scene.columns())[node.kind]
+    schema = dict(scene.columns(scene.card_frames))[node.kind]
     return dict(zip((field[0] for field in schema), node.values, strict=True))
 
 
