@@ -740,9 +740,10 @@ source. A pending target change
 records the subject, selected targets in order, and the next inherited target
 in its execution references. A departed appearance has no live row join: for
 example, when two Boiling Rock Rioter activations target the same graveyard
-card and the top activation exiles it, the remaining stack entry omits the
-departed target across `Observation`, v11 and Scene before fizzling under
-CR 608.2b.
+card and the top activation exiles it, `Observation.stack_objects` omits the
+departed target. The v11 relation keeps the clause with `reference = 0`, and
+Scene binds it to an anonymous node. Neither names the exiled appearance as
+the target of the remaining activation, which fizzles under CR 608.2b.
 
 Action focus (`action_space.focus`, `action.focus` and encoded `action_focus`)
 never emits an unmatched or hidden `PublicId`. For example, sacrificing a token

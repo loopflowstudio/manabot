@@ -2373,9 +2373,9 @@ chooser's focus falls back to the resolving ability's live stack row (CR 113.7a)
 so every emitted focus id maps to a visible row
 ([resolving stack focus](observation-and-model.md#input-v11-one-row-per-game-thing)).
 If two Boiling Rock Rioter activations target the same graveyard card and the
-top activation exiles it, the remaining activation omits the departed target
-cleanly across `Observation`, v11 and Scene before failing to resolve under
-CR 608.2b.
+top activation exiles it, `Observation` omits the target from the remaining
+stack entry. v11 and Scene keep the announced clause without linking it to the
+exiled appearance. The remaining activation fails to resolve under CR 608.2b.
 
 A stale id is an ordinary outcome, not a bug: a spell whose target left fizzles
 on it, and a delayed trigger watching one creature retires on it. Code picks
