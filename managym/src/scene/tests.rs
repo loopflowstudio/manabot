@@ -187,7 +187,6 @@ fn scene_prices_iroh_flashback_offers_in_native_order() {
                         command_id: "scene-cast-price".into(),
                         expected_revision: frame.revision,
                         offer_id: frame.offers[slot].id.0,
-                        answers: vec![],
                         object_preconditions: vec![],
                     })
                     .unwrap();
