@@ -1448,3 +1448,22 @@ Applied to `plan.md`; each is reversible by editing rows or deleting one script.
 - Retain a priority window with an untapped land when testing turn-limited
   effects with native trivial skipping. With the last payer tapped, the
   fixture can advance beyond expiry before inspection.
+
+## MTG-758 Prepare and Disturb choices
+
+- Keep the November 6 rules pin. Preparation is CR 723, and CR 707.10g
+  makes the copied disturbed spell and its resolved token double-faced.
+  Use Drogskol Armaments to witness the transformed copy when Baithook Angler
+  and Double Major are absent. The two stack-stat methods still need the
+  specific blue double-faced creatures, and the Maskwood Nexus interactions
+  keep their dependencies.
+- Use the printed cost predicates as local statics when their source cards
+  are absent. Use the existing flicker helper for Cloudshift and the existing
+  Volcanic Torrent witness for the free cascade offer. The cast-from-exile
+  witness checks the spell's origin and the turn's cast record directly.
+  XMage's voluntary manual-payment cancellation is outside the two-player
+  rules ledger scope.
+- The SOS regressions use native skipping with response windows kept open
+  through mana floats. MTG-763 and MTG-764 have Linear issue URLs. Loopflow
+  reported the ordering writeback queued because it could not read the
+  Linear credential.

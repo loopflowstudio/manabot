@@ -121,7 +121,11 @@ Each pass: read the pinned upstream files in `.cache/external/`, check existing 
 
 `35497b1596` (started at `669533e809`) implemented the pinned census and added 26 ledger rows (18 tested, 3 needs, 5 out of scope). This covers the seven dedicated TLA methods, Joined Researchers, Esper Origins, both Earthbend methods, all eight Waterbend methods, and the Demonic Pact and Bloodchief Ascension files from Pass 3. The census reports 343 missing whole-file rows, down from 369. Both ledger guards, 935 Rust tests and 236 Python tests passed through `verify_plan.py run --base 669533e809159173cff0c9f8f75dcaa7267760b4` in 172.419s. The directed FIN flashback witness, `cargo check --locked -p managym-cards`, Rust formatting and Ruff also passed.
 
-### Pass 1 continued — Recent-set XMage card & mechanic suites (151 planned scenarios remaining)
+### Prepare and Disturb slice
+
+`4975db82c4` (started at `472211616f9222db7c3c2d1b2b435ad7eff9897d`) reconciled all 45 methods in the pinned Prepare and Disturb suites. The ledger records 34 passing scenarios, two failing SOS witnesses linked to MTG-763 (phasing keeps the old exile copy) and MTG-764 (the copied spell loses prepare identity), eight needs, and one XMage payment-dialog cancellation outside scope. The census reports 298 missing whole-file rows, down from 343. The diff verifier passed 733 Rust tests in 31.357s, including both ledger guards and 339 active SOS/VOW tests. The two ignored witnesses reproduced their respective assertions in a separate debug run. Card crate check and formatting passed.
+
+### Pass 1 continued — Recent-set XMage card & mechanic suites (106 planned scenarios remaining)
 
 Exercises managym's newest sets and mechanics first (`Waterbend`, `Earthbend`, `Prepare`, `Disturb`, `Omen`, `Empower`, `Daybound/Nightbound`, `Adventures`, firebending, transforming Auras):
 
@@ -129,7 +133,7 @@ Exercises managym's newest sets and mechanics first (`Waterbend`, `Earthbend`, `
   - `hob` (9 files, 38): `AzogMoriasRuinTest` (8), `BolgOfTheNorthTest` (6), `BolgsCompanyTest` (2), `ElrondMoonReaderTest` (9), `GandalfGoblinsBaneTest` (2), `StingBilbosSwordTest` (2), `TheEaglesAreComingTest` (1), `WizardsStaffTest` (6), `WoodlandWeavemasterTest` (2)
   - `fra` (7 files, 28): `GarrukVeiledButcherTest` (1), `IdentityEchoTest` (1), `JacesMachinationsTest` (5), `JiangYangguAloneTest` (2), `MasterOfBarbsTest` (7), `SanctumLurkerTest` (6), `UldarosTheorixTest` (6)
   - `vow` (5 files, 14): `VolatileArsonistTest` (2), `BrineComberTest` (4), `CemeteryIlluminatorTest` (3), `SaviorOfOllenbockTest` (4), `VoltaicVisionaryTest` (1)
-- **4 recent-set mechanic suites (54 `@Test` remaining):** `PrepareTest` (32), `DisturbTest` (13), `EmpowerJaceEffectTest` (5), `OmenCardsTest` (4). Start with Prepare and Disturb. Compare the pinned methods with the existing `fra.rs`, `sos.rs` and `vow.rs` witnesses, then exercise the uncovered branches.
+- **2 recent-set mechanic suites (9 `@Test` remaining):** `EmpowerJaceEffectTest` (5) and `OmenCardsTest` (4). Take these next with the 28 dedicated FRA methods. Check the existing `fra.rs` and `tdm.rs` witnesses and record each disposition in `managym/tests/fixtures/external_scenarios.jsonl`.
 - **17 recent-set card-subject topic methods (0 existing):** `Magma Pummeler` (4), `The Mechanist, Aerial Artisan` (2), `Radiant Grace` (2), `Serpentine Ambush` (2), `Eagle's Rescue` (1), `Tetsuko Umezawa, Pursuer` (1), `Geistlight Snare` (1), `Wolfkin Outcast` (1), `Esper Origins` (1), `Elrond, Moon-Reader` (1), plus `Scavenger Regent` / `Deathcap Glade` / `Howlpack Piper` catalog-card cases.
 - Run `uv run --no-project python scripts/external_census.py` to find the remaining whole-file methods. The measured dedicated XMage hit rate is 71 of 1,838 cards (3.9%), including one multiplayer-only subject. Recompute the overall catalog hit rate from the accepted subjects in the selected mechanic, topic and Forge scenarios at final verification.
 - Verify with the First-slice demo commands above.
