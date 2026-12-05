@@ -1,21 +1,21 @@
-at: 43ae86a4a81bd73bbabbc4eaa61abc10a1a00210
+at: 4412e761ed7b34354c00a3b33c91ac433e23da87
 first:
-  - path: managym/tests/rules/cr_400_identity.rs
-    why: Competing returns and second moves expose stale appearances
-  - path: managym/tests/rules/cr_603_triggers.rs
-    why: Characteristic changes preserve the watcher, bouncing consumes it
-  - path: managym/tests/rules/cr_608_resolution.rs
-    why: Retire the ignored probe these cases replace
-  - path: managym/tests/support/play.rs
-    why: Share Badgermole Cub's cast and target selection
-  - path: managym/src/flow/effects.rs
-    why: Correct the Earthbend citation without changing behavior
+  - path: .lf/scratch/ability-sweep-report.md
+    why: Per-set gains, remaining misses, and final checks
+  - path: managym/README.md
+    why: How to run the sweep and replay failures
+  - path: managym/src/conformance/coverage.rs
+    why: Unresolved printed abilities drive action choice and follow-ups
+  - path: managym/src/flow/ability_coverage.rs
+    why: Legal offers and execution share printed ability identities
+  - path: managym/src/flow/mana.rs
+    why: Fixed mana uses the same attribution as selection
+  - path: managym/src/conformance/bounded.rs
+    why: Counter placement, exact tape replay, and stuck-game tests
   - path: .lf/scratch/qa.page.html
-    why: Compare live returns with Rioter's response
+    why: Second-seed sweep and manual receipt checks
 hide:
   - path: .lf/scratch/concept-review.html
     why: Compiled copy of the concept review source
   - path: .lf/scratch/qa.html
     why: Compiled copy of the QA source
-  - path: .lf/scratch/ship-review.html
-    why: Compiled copy of the ship review source
