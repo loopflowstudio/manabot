@@ -2,7 +2,7 @@
 
 Would a different distribution of hands or library orders improve a frozen policy's game score at the same mean decision time? This finding compares each change head-to-head with its own physical-deal mirror incumbent on held-out TLA trophy pools. The strongest confound is that replacing duplicate hands also replaces independent future draws, and an expensive sampler can afford fewer worlds. We first measure the estimators on identical positions, then play fresh four-game blocks at calibrated budgets. The cumulative Etude ceiling is **USD 15**, including setup, retries and any replication. Width 64 runs on the free mini-r2. The unit of inference is the deal for this checkpoint.
 
-**Screen complete; strata confirmation queued.** Exact hand strata raised the top-two Q-gap variance about sixfold at 0–3 unknown cards, the opposite of the predicted ≥20% reduction. Independent library orders raised it by 27%, consistent with the predicted ≥15% benefit of a shared order. Refreshed interior orders cost 1.56× the frozen-order tree at four worlds, so the screen gave them two worlds. On four screen deals no candidate's interval excluded even: strata and one-pass weights each scored 10–6, independent orders 9–7 and refresh 8–8. Strata goes to confirmation on table order.
+**Answer: none of the four changes beats physical-deal mirror search here, and the incumbent stays.** Exact hand strata, the screen's finalist, scored 66–62 against flat physical deals on 32 fresh deals: +1.6 points, 95% interval −7.0 to +10.2, at 1.05 times its decision time. Its estimator had about six times the flat search's Q-gap variance at 0–3 unknown cards, the opposite of the predicted ≥20% reduction. Sharing one library order across root actions cut variance by 21% against independent orders, meeting the predicted ≥15%. The four-deal screens of independent orders, refreshed interior orders and one-pass weights settled nothing. The study spent about USD 0.25 of its USD 15 ceiling.
 
 ## Question
 
@@ -56,7 +56,7 @@ Calibration run `search_world_sampling/evals-837b52be8046-2` delivered all four 
 | --- | --- | ---: | ---: |
 | Calibration | 200–203 | 4 / 4 | 16 |
 | Screen | 200–203 for each of four contrasts | 16 / 16 | 64 |
-| Confirmation, conditional on the screen | 240–271 or 240–263 | 0 | 128 or 96 |
+| Confirmation of strata | 240–271 | 32 / 32 | 128 |
 
 ### Time per decision on mini-r2
 
@@ -101,9 +101,19 @@ One-pass weights missed ±10% on played decisions: they searched 43% of their de
 
 The checkpoint is the raw update 1000 of `tla_trophies_floor/tau-x2@40902`. The four calibration deals resolve to seeds 41100–41103. On the integrated revision, a one-world CPU check at the opening decision of deal 200 returned a finite action-value gap for each of the six modes. This exercised the worker's search entry point without scoring a game.
 
+### Confirmation on a Colab G4
+
+Confirmation run `search_world_sampling/evals-d4690eaebc2c-2` played all 32 blocks with eager CUDA forwards; all 128 games replayed to completion and no decision recorded a non-finite value.
+
+| Candidate | Incumbent | W–D–L | Score | Minus 50% | 95% deal-block interval |
+| --- | --- | --- | ---: | ---: | --- |
+| Exact hand strata (16) | Flat physical deals (16) | 66–0–62 | 0.516 | +1.6 | 0.430–0.602 |
+
+Deal blocks scored 0, 0.25, 0.5, 0.75 and 1 for 2, 7, 12, 9 and 2 deals. On the G4 both arms skipped 56% of decisions at the confidence floor. Strata's mean decision took 0.060 s against flat's 0.057 s (ratio 1.05), its searched-decision mean 1.06 times and its p95 1.10 times the incumbent's. The matched-time condition holds.
+
 ## Interpretation
 
-Calibration misses the strata prediction in the opposite direction: with 0–3 unknown cards the declared strata estimator has 5.9 times the flat search's Q-gap variance. Sharing one library order across actions lowers variance by 21% relative to independent orders (1/1.27), meeting the predicted ≥15%. One-pass weights barely change variance, and refreshed interior orders lower it by 18% at 1.56 times the time. The screen's four deals cannot separate any candidate from its incumbent. Confirmation of strata on 32 fresh deals decides whether its sixfold variance costs or buys playing strength. The incumbent remains the standing physical-deal search. The planned inference applies to one checkpoint. In the pass-weight comparison, the raw policy supplies the pass likelihood even though the head-to-head opponent uses search.
+Calibration misses the strata prediction in the opposite direction: with 0–3 unknown cards the declared strata estimator has 5.9 times the flat search's Q-gap variance. Sharing one library order across actions lowers variance by 21% relative to independent orders (1/1.27), meeting the predicted ≥15%. One-pass weights barely change variance, and refreshed interior orders lower it by 18% at 1.56 times the time. The screen's four deals cannot separate any candidate from its incumbent. On 32 fresh deals, strata's sixfold variance neither cost nor bought measurable strength: the interval rules out gains above about 10 points and losses beyond 7, but spans even and a 5-point gain. Under the decision criteria that leaves strata unadopted. It adds variance and code without a confirmed gain, and the incumbent remains the standing physical-deal search. A strata variant that spends its budget on more tail draws, instead of one heavy tail hand, would be the next estimator to try; this study did not test it. The planned inference applies to one checkpoint. In the pass-weight comparison, the raw policy supplies the pass likelihood even though the head-to-head opponent uses search.
 
 ## Run ledger
 
@@ -113,7 +123,7 @@ Calibration misses the strata prediction in the opposite direction: with 0–3 u
 | Calibration retry | `d9a80d5ed72314cbc4d62738df6e68489e3b7d3b` | `search_world_sampling/evals-837b52be8046-2` | mini-r2 (owned), succeeded 4/4 | $0.00 |
 | Screen | `54f7935701d25ab2c10d5e1dd3468617213be0ce` | `search_world_sampling/evals-57f6693e4b51` | mini-r2 (owned), succeeded 16/16 | $0.00 |
 | Confirmation | `7761d9986ea562c770668337a0b2b6b4f78218a9` | `search_world_sampling/evals-d4690eaebc2c` | colab-g4-s8 (shared slot), failed 0/32 | ~$0.01 (0.11 CU, shared by 8 runs) |
-| Confirmation retry | `6a3a66870a3c7686e889b21ca5dfed042bb35538` | `search_world_sampling/evals-d4690eaebc2c-2` | colab-g4-s8 (shared slot), queued | pending |
+| Confirmation retry | `6a3a66870a3c7686e889b21ca5dfed042bb35538` | `search_world_sampling/evals-d4690eaebc2c-2` | colab-g4-s8 (shared slot), succeeded 32/32 | ~$0.24 (2.43 CU, shared by 6 runs) |
 
 ### Before the prerequisite merges (2026-12-04)
 
@@ -144,3 +154,4 @@ Calibration misses the strata prediction in the opposite direction: with 0–3 u
 - **2026-12-05, calibration.** The retry delivered all four blocks on mini-r2 for $0.00. Refresh missed ±10% at four worlds. Two worlds is the closest count from a local CPU timing of the same code, so the screen budgets are strata 16, independent 16, pass 16 and refresh 2. The incumbents stay at flat 16 and tree 4.
 - **2026-12-05, screen and machine.** The screen played all 16 blocks on mini-r2 for $0.00; strata is the finalist. Confirmation moves to a slot of the shared 8-slot Colab G4 (`--rent colab-g4-s8`) instead of the mini-r2 queue, with one worker and `OMP_NUM_THREADS=MKL_NUM_THREADS=1`. Both arms keep 16 worlds. The confirmation's per-decision timing on that machine is the recheck: if strata misses ±10% there, its result is reported without a matched-time claim.
 - **2026-12-05, CUDA compile fix.** Every confirmation match failed on its first compiled CUDA forward: under inference mode, a Dynamo guard on the host-only `bucket_needs` array failed on the frame that created it. No game was scored. The retry runs the same forwards eagerly (`MANABOT_TORCH_COMPILE=0`), with its job cap lowered to USD 14 so the experiment total stays within USD 15. The defect is [c59c67](loopflow://manabot/task/c59c67), with this run as its reproducer.
+- **2026-12-05, confirmation.** The eager retry rented a second G4 from the same on-demand after the shared machine's eight slots filled, played all 32 blocks, and released its slot; other work still holds that machine. Strata is not adopted. The ledger records one row per lever.
