@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-766 QA: trigger doublers that die in the same wipe</title>
+<title>MTG-452 QA: local head-to-head and card evaluation</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,39 +848,146 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-766 QA: trigger doublers that die in the same wipe</h1>
-<p><strong>Verdict: works.</strong> I used debug wheels of the branch and its base <code>5feea24c6</code>, and drove them from Python through <code>Env</code>. Each run built a real board, cast a real spell and passed priority until the stack was empty. With <em>Katara, the Fearless</em> and <em>Pretending Poxbearers</em> on the board, a Day of Judgment now makes two Ally tokens. The base engine made one. In every case where Katara survives or isn't involved, both engines agree. I made no code fixes. Nothing is still broken.</p>
+<h1>MTG-452 QA: local head-to-head and card evaluation</h1>
+<p>Ran the real CLIs with a checkpoint from the two-update local recipe (<code>etude train manabot/recipes/local.py</code>, isolated <code>ETUDE_HOME</code> under <code>.runs/qa452</code>, 11 s, 1.2 GB peak).</p>
 
-<h2>Directed boards (seeds 3 and 11 gave the same counts)</h2>
-<table>
-<tr><th>Board → spell</th><th>Base: Ally tokens</th><th>Branch: Ally tokens</th><th>Rules expectation</th></tr>
-<tr><td>Katara + Poxbearers → Day of Judgment</td><td>1</td><td><strong>2</strong></td><td>2 (CR 603.10a, 603.2d)</td></tr>
-<tr><td>Katara + 2 Poxbearers → Day of Judgment</td><td>2</td><td><strong>4</strong></td><td>4</td></tr>
-<tr><td>Poxbearers alone → Day of Judgment</td><td>1</td><td>1</td><td>1 (control)</td></tr>
-<tr><td>Katara + Poxbearers → Bolt Poxbearers (Katara survives)</td><td>2</td><td>2</td><td>2 (control)</td></tr>
-<tr><td>Katara + Poxbearers → Bolt Katara</td><td>0</td><td>0</td><td>0 (control)</td></tr>
-</table>
+<h2>Broken, now fixed</h2>
+<h3>1. Any trained checkpoint crashed on mirror legs</h3>
+<p><code>head_to_head --include-mirrors</code> and every <code>cards evaluate</code> spec naming a checkpoint failed before a game finished:</p>
+<pre>etude.errors.EtudeError: match_failed: ValueError: checkpoint setup differs from the execution match</pre>
+<p>Cause: <code>admit_pairing</code> admits with <code>allow_deck_repetition=True</code>, but per-leg execution read a <code>Player.config</code> flag that defaults to false. On main, the registration blob always carried <code>allow_deck_repetition: true</code>; removing registrations dropped it. The existing mirror test used only code players, which skip the check. The spec now decides when mirror legs repeat a deck.</p>
+<pre>diff --git a/manabot/eval/vector.py b/manabot/eval/vector.py
+index 038b5b34c1..97b25c9e9f 100644
+--- a/manabot/eval/vector.py
++++ b/manabot/eval/vector.py
+@@ -53,5 +53,4 @@ from manabot.eval.agents import (
+     checkpoint_sampler,
+     code_seat,
+-    seat_flag,
+ )
+ from manabot.eval.pairing import (
+@@ -229,8 +228,4 @@ def admit_active_match[M: Match](
+         for name, seat in code_seats.items()
+     }
+-    allow_repeated = {
+-        name: seat_flag(player, &quot;allow_deck_repetition&quot;)
+-        for name, player in checkpoints.items()
+-    }
+     schedule = pairing_legs(
+         match,
+@@ -243,7 +238,6 @@ def admit_active_match[M: Match](
+         for name in leg.seat_players:
+             if name in inputs:
+-                inputs[name].admit(
+-                    leg.setup, allow_deck_repetition=allow_repeated[name]
+-                )
++                # The spec, not the seat, decides whether mirror legs repeat a deck.
++                inputs[name].admit(leg.setup, allow_deck_repetition=True)
+             elif isinstance(seat := code_seats[name], CodeSeat):
+                 choosers[name] = seat.open_game(leg.player_seeds[name])
+diff --git a/tests/eval/test_head_to_head.py b/tests/eval/test_head_to_head.py
+index 111952b6c6..fd900f4f2c 100644
+--- a/tests/eval/test_head_to_head.py
++++ b/tests/eval/test_head_to_head.py
+@@ -10,4 +10,5 @@ from etude.eval.tournament import evaluating
+ import pytest
+ 
++from manabot.env.match import Match as EnvMatch
+ from manabot.env.observation import ObservationSpace
+ from manabot.eval import head_to_head as h2h
+@@ -87,4 +88,18 @@ def test_code_players_play_mirrors_from_the_cli(
+ 
+ 
++def test_a_checkpoint_bound_to_its_decks_plays_mirrors(
++    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cpu_threads: None
++) -&gt; None:
++    # A trained checkpoint records its exact two decks; mirror legs repeat one.
++    monkeypatch.setenv(&quot;MANABOT_EVAL_DEVICE&quot;, &quot;cpu&quot;)
++    setup = EnvMatch(h2h.DEFAULT_MATCHUP.match()).to_rust()
++    fixture_checkpoint(tmp_path, 6, ObservationSpace(ObservationConfig()), setup=setup)
++    candidate = h2h.local_player(tmp_path / &quot;6.safetensors&quot;)
++    [score] = h2h.head_to_head(
++        tmp_path / &quot;h2h&quot;, [candidate], Code(name=&quot;random&quot;), (7,), mirrors=True
++    )
++    assert len(score.legs) == 8
++
++
+ def test_a_deal_with_an_invalid_leg_is_played_again(tmp_path: Path) -&gt; None:
+     out = tmp_path / &quot;retry&quot;
+</pre>
+<p>After the fix: two candidates × two deals × eight legs against random played 4/4 matches; the card evaluation with the checkpoint against the heuristic played and resumed with nothing replayed.</p>
 
-<h2>Random play</h2>
-<p>Each engine played 100 seeded games. The hero deck held Katara, Poxbearers, Walltop Sentries, Jet, Day of Judgment, Wizard's Staff and Llanowar Elves. The villain deck held Bolt, Gray Ogre, Day of Judgment, Poxbearers and Katara. The policy took a non-pass action 85% of the time. These are debug builds, so every <code>debug_assert!</code> was live.</p>
-<pre>branch: games=100 steps=15473 snapshot round-trips=295 digest mismatches=0 errors=0 (126 s)
-base:   games=100 steps=15370 snapshot round-trips=307 digest mismatches=0 errors=0 (131 s)</pre>
-<p>A round-trip means <code>GameSnapshot.from_replay_json(env.snapshot().to_replay_json()).restore()</code> whenever two or more objects were on the stack, with <code>state_digest()</code> unchanged after the restore. The new frozen count is <code>#[serde(skip)]</code>, so a restore can't lose a count it needed. Triggers are already on the stack before any decision is shown.</p>
+<h3>2. Typos in seat names printed tracebacks</h3>
+<p><code>--candidate heuristc</code> ended in <code>FileNotFoundError: …/heuristc</code>. Seat names and duplicate deals are now usage errors:</p>
+<pre>head_to_head.py: error: 'heuristc' is neither a checkpoint file nor a code player (heuristic, random, scripted_greedy)
+head_to_head.py: error: --deal-seed values must be unique</pre>
+<pre>diff --git a/manabot/eval/head_to_head.py b/manabot/eval/head_to_head.py
+index 5f14f6670d..a7235c33a2 100644
+--- a/manabot/eval/head_to_head.py
++++ b/manabot/eval/head_to_head.py
+@@ -266,5 +266,11 @@ def seat(value: str) -&gt; Player:
+     if value in (&quot;random&quot;, &quot;scripted_greedy&quot;):
+         return Code(name=value)
+-    return local_player(Path(value).expanduser())
++    path = Path(value).expanduser()
++    if not path.is_file():
++        raise ValueError(
++            f&quot;{value!r} is neither a checkpoint file nor a code player &quot;
++            &quot;(heuristic, random, scripted_greedy)&quot;
++        )
++    return local_player(path)
+ 
+ 
+@@ -294,9 +300,15 @@ def main(argv: Sequence[str] | None = None) -&gt; int:
+         # Read by `select_device` in this process and Etude&#x27;s worker children.
+         os.environ[&quot;MANABOT_EVAL_DEVICE&quot;] = args.device
+-    candidates = [seat(value) for value in args.candidate]
++    if len(set(args.deals)) != len(args.deals):
++        parser.error(&quot;--deal-seed values must be unique&quot;)
++    try:
++        candidates = [seat(value) for value in args.candidate]
++        opponent = seat(args.opponent)
++    except ValueError as error:
++        parser.error(str(error))
+     scores = head_to_head(
+         args.out,
+         candidates,
+-        seat(args.opponent),
++        opponent,
+         tuple(args.deals),
+         args.matchup,
+</pre>
 
-<h2>Acceptance test</h2>
-<pre>cargo test -p managym-cards --test hob wizards_staff_doubles_dies_damage
-hob::wizards_staff_doubles_dies_damage_after_a_sacrifice ... ok
-hob::wizards_staff_doubles_dies_damage_when_destroyed_with_its_wearer ... ok</pre>
+<h2>Walked and working</h2>
+<ul>
+<li>Documented quickstart <code>head_to_head --candidate &lt;ema&gt; --opponent heuristic --deal-seed 101</code>: 1/1 deals, exit 0, about 4 s. Same command again plays nothing; adding a deal plays only that deal.</li>
+<li>Opponents <code>random</code>, <code>scripted_greedy</code>, <code>heuristic</code>; two candidates on shared deals.</li>
+<li>Ctrl-C (real SIGINT) at 11/40 deals exits 130 and leaves no processes behind. The rerun played exactly the 29 missing deals and reported the same score (0.016) as an uninterrupted run.</li>
+<li>Two concurrent runs on one <code>--out</code>: both played every deal (duplicate work), with consistent scores and no corruption.</li>
+<li><code>cards verify --games 8</code>: 8/8 audited in 15 s. <code>data --seat play</code>, <code>--seat draw --json</code>, <code>--html</code> and <code>audit --replay</code> (8/8 replayed, no problems) all work.</li>
+<li>Bad inputs (missing file, negative seed, bad matchup JSON, <code>--seat middle</code>, unknown experiment, <code>--games 5</code>) all refuse before any game plays.</li>
+<li><code>python -m managym.replay</code> replays a kept <code>failures/&lt;deal&gt;.&lt;leg&gt;.jsonl</code> record.</li>
+</ul>
+<p>Card page opened at <code>#seat=draw</code>:</p>
+<img src="qa-card-page.png" alt="Card data page with the Seat filter on 'On the draw'" style="max-width:100%">
+
+<h2>Rough edges left as they are</h2>
+<ul>
+<li>A resumed <code>cards evaluate</code> prints <code>"played": 0, "skipped": 0</code>. Etude counts skips only against its own run's match list, so the counter belongs to Etude.</li>
+<li><code>cards data --json</code> still names the seat filter <code>selection.on_play</code>, while the flag and page say <code>seat</code>.</li>
+<li><code>cards verify --games 5</code> and other spec errors print a traceback ending in a clear <code>ValueError</code>.</li>
+</ul>
 
 <h2>Not reached</h2>
 <ul>
-<li>I didn't equip Wizard's Staff in real play: the random decks had no Wizard. The hob witness covers the Staff in Rust.</li>
-<li>I didn't test Bifur, Melodic Rider, whose condition needs an enduring story. The Rust test <code>cr_603</code> covers reading the condition before the batch.</li>
-<li>I didn't open the Academy UI. The change is inside the engine, and the trigger labels are unchanged.</li>
+<li>Baseline recipe (<code>manabot.recipes.baseline</code>) end to end: it is CI-sized. <code>tests/verify/test_learning_regression.py</code> passed, and that test covers its <code>head_to_head</code> path.</li>
+<li>Launched Etude trials on rented hardware, and Academy Playwright <code>unified-replay.spec.ts</code> (left to CI).</li>
 </ul>
-<p>Scripts are in <code>.runs/qa766/scripts/</code> (ignored). The recipe is in <code>.lf/qa/engine.md</code>.</p>
+
+<h2>Guides</h2>
+<p><code>.lf/qa/evaluation.md</code> and <code>.lf/qa/academy.md</code> no longer drive deleted code (<code>play_pairing</code>, <code>play_cell</code>, <code>capture_verified_game</code>, per-deal <code>games/deals/*.jsonl</code>). The evaluation guide now carries the local head-to-head, mirror, Ctrl-C and card-page recipe used here.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-766"},"directory":"/Users/jack/src/manabot.mtg-766-keep-trigger-doublers","base":"5feea24c6922e0bf08f42810657687bc0fe1b7c0","head":"71ab4a29c7","path":".lf/scratch/qa.html","build_id":"279f8bb8442f939e","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-452"},"directory":"/Users/jack/src/manabot.mtg-452-collapse-evaluation-simulation","base":"24015d7cc967b1fe5d25d52d46b671a59e805af7","head":"765b13b79a","path":".lf/scratch/qa.html","build_id":"46e113fb9ff88b19","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
