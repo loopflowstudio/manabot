@@ -1,0 +1,107 @@
+<h1>MTG-788 plan review: do restarts, their value targets and the value lens each have one owner?</h1>
+<p><strong>Area:</strong> the buildable plan for state re-injection and the value lens (<code>.lf/scratch/plan.md</code> at <code data-no-check>befa115eac</code>), read against the snapshot bank, target computation, damped update and credit probe on this branch. No production code exists yet, so this is a plan review. <strong>Setup served:</strong> one rented CUDA GPU running a u400 parent and four 200-update forks for about USD 6.50, with the lens and 512-game head-to-head on Apple Silicon at no rental cost.</p>
+<p><strong>Result:</strong> the experiment's shape holds. Six of the plan's new names duplicated a concept the code already owns, and one of them (the sibling group) worked against the arm it was added for. The plan is edited in place; the choices are in <code>.lf/scratch/questions.md</code> items 10–14. Nothing here is irreversible, and nothing touches a published API or the engine.</p>
+
+<h2>Domain concepts against code concepts</h2>
+<table>
+<thead><tr><th>Domain concept</th><th>Owner in code today</th><th>Plan as written</th><th>Verdict</th></tr></thead>
+<tbody>
+<tr><td>A restart: a game begun from a stored root</td><td><code>SnapshotBranch</code>, rows marked <code>episode_source == 1</code></td><td>Reuses both</td><td>Aligned</td></tr>
+<tr><td>How the bank chooses and keeps roots</td><td><code>SnapshotConfig.signal</code>, already with one score-free value, <code>"staleness"</code></td><td>Second axis <code>draw_mode</code> that switches <code>signal</code> off, plus FIFO by freezing <code>score_generation</code></td><td>Split concept. Now <code>signal="uniform"</code></td></tr>
+<tr><td>Which future a restart sees</td><td><code>SnapshotBranch.restore_options</code>, never set by training</td><td><code>sibling_branch_mode="independent_shuffle"</code></td><td>Named for siblings it does not need. Now <code>shuffle_libraries: bool</code></td></tr>
+<tr><td>How many restarts share a root</td><td><code>group_size</code>, <code>replace_root_targets</code></td><td>K=4, with a critic scope and counters for unanimous groups</td><td>Biggest mismatch, below. Now K=1</td></tr>
+<tr><td>How snapshot rows train the critic</td><td><code>filter_scope</code> for every row; <code>snapshot_weight</code>; <code>root_actor_weight</code></td><td><code>restart_value_lambda</code> and three-valued <code>snapshot_critic_scope</code></td><td>Two words for one row kind; one value the plan itself calls biased. Now <code>snapshot_value_lambda</code> and <code>"filtered" | "all"</code></td></tr>
+<tr><td>Which boards become roots</td><td><code>CapturePolicy</code>; an opaque <code>capture_predicate</code> hook</td><td><code>BoardFilter</code> with six bounds and an any/all mode; five metadata fields on <code>CaptureDecision</code></td><td>Right owner (it must enter <code>config_digest</code>). Trimmed to four bounds, a conjunction, two metadata fields</td></tr>
+<tr><td>Per-update row accounting by source</td><td><code>SnapshotStats</code> and <code>source_selection</code></td><td>New eight-key <code>snapshot_accounting</code></td><td>Duplicate. Now one new key, <code>critic_rows</code> per source</td></tr>
+<tr><td>A lens root</td><td><code>GameSnapshot.to_replay_json</code>; continuations via <code>play_policy_games(branches=)</code></td><td>"root pack" with no stated contents</td><td>Underspecified. Now the native replay plus parent outcomes</td></tr>
+</tbody>
+</table>
+
+<h2>Biggest mismatch: the sibling group</h2>
+<p>The round 4 design held four siblings per root and added machinery so that unanimous groups still reach the critic. Under independent shuffles the group gives the critic nothing and gives the actor noise.</p>
+<p><strong>Critic.</strong> Four root rows trained toward the sibling mean produce the same summed gradient as four rows trained toward their own outcomes: squared error and WDL cross-entropy are both linear in the target. Once every snapshot row reaches the critic, the mean is bookkeeping.</p>
+<p><strong>Actor.</strong> The group's other product is the root's leave-one-out advantage:</p>
+<lf-file path="manabot/training/updates/targets.py" lines="114-143"></lf-file>
+<p>With one shared library that difference compares sampled actions. With an independent shuffle per sibling it is one draw's outcome minus the mean of three others. Whenever siblings disagree, <code>|A|</code> is at least 0.67, so the root clears the snapshot source's top-25% filter every time and the actor is pushed on a label that is mostly draw luck. The plan's claim that actor selection stays "identical to fresh self-play" does not hold at grouped roots.</p>
+<lf-component name="before-after">
+<slot name="before">
+<p><strong>Plan as written</strong></p>
+<ul>
+<li><code>group_size=4</code>, <code>sibling_branch_mode="independent_shuffle"</code></li>
+<li><code>snapshot_critic_scope</code>: <code>"filtered" | "roots" | "all"</code></li>
+<li><code>snapshot_accounting</code>: <code>root_groups</code>, <code>root_rows</code>, <code>unanimous_groups</code>, <code>roots_reaching_critic_loss</code>, …</li>
+<li>Root actor advantage: outcome minus three other shuffles</li>
+<li>About 4–5 distinct roots drawn per update</li>
+</ul>
+</slot>
+<slot name="after">
+<p><strong>Plan now</strong></p>
+<ul>
+<li><code>group_size=1</code>, <code>shuffle_libraries=True</code></li>
+<li><code>snapshot_critic_scope</code>: <code>"filtered" | "all"</code></li>
+<li><code>source_selection/snapshot/critic_rows</code></li>
+<li>Root actor advantage: the critic-baseline trace every fresh row uses</li>
+<li>About 18 distinct roots drawn per update, for the same games</li>
+</ul>
+</slot>
+</lf-component>
+<p>Restoring K=4 later is two config values, <code>group_size=4</code> and <code>root_actor_weight=0</code>; the <code>"all"</code> scope already covers unanimous groups. This overturns "Wave 1 holds K=4 fixed" from the design, which is why it is question 1 below.</p>
+
+<h2>Second mismatch: uniform sampling</h2>
+<p><code>signal</code> already decides how roots are prioritised, and the bank already special-cases a signal that needs no score:</p>
+<lf-file path="manabot/training/rollout/snapshots.py" lines="675-689"></lf-file>
+<p>A <code>draw_mode</code> beside it would leave <code>signal="critic_residual"</code> set but ignored. <code>signal="uniform"</code> takes this same branch for eviction: the bank drops the root least recently inserted or drawn. That is not strict FIFO, but draws are blind to content, so survival is too, and <code>score_generation</code> keeps its meaning.</p>
+
+<h2>Direction received during this review</h2>
+<p>"do not let low pooled late-game Brier auto-kill late-restarts. The hypothesis of late-restarts is whether pushing late-game V from 'pretty good' to excellent (especially on contested late boards, not blowouts) is the key that unlocks sharper midgame V via bootstrapping on the 80% fresh games."</p>
+<p>Applied to the plan: <code>late-restarts</code> is described as a hypothesis arm; Step 0 reports contested late-game GapRMSE and r (<code>full_turn &gt;= 6</code>, <code>15% &lt;= p_pilot &lt;= 85%</code>) beside contested midgame and the deciles; the report's prediction for the arm names the fresh-game mid-decile Brier it expects to move. One consequence went further than the direction asked: the kickoff filter <code>full_turn &gt;= 6 or min(life) &lt;= 10</code> admits late blowouts, so the plan now uses <code>full_turn &gt;= 6</code> with <code>|life diff| &lt;= 10</code> (question 2).</p>
+
+<h2>Findings</h2>
+<lf-component name="decision" id="f1" title="One restart per root instead of four siblings" recommendation="Fix here">
+<p><em>This work; applied to the plan.</em> Sections 1, 2 (item 8), 3 and Pass 2. Reversible by config.</p>
+</lf-component>
+<lf-component name="decision" id="f2" title="Uniform sampling as a value of signal" recommendation="Fix here">
+<p><em>This work; applied.</em> Removes <code>draw_mode</code> and the frozen <code>score_generation</code>.</p>
+</lf-component>
+<lf-component name="decision" id="f3" title="One word for snapshot rows; two critic scopes" recommendation="Fix here">
+<p><em>This work; applied.</em> <code>snapshot_value_lambda</code> matches <code>snapshot_weight</code>, <code>episode_source</code> and <code>source_selection/snapshot</code>. The roots-only scope is dropped: it filters terminal-target rows by <code>|A|</code>, the bias the plan set out to remove.</p>
+</lf-component>
+<lf-component name="decision" id="f4" title="BoardFilter carries only bounds an arm uses" recommendation="Fix here">
+<p><em>This work; applied.</em> No <code>min_total_permanents</code>, no <code>board_counts</code>/<code>phase</code>/<code>action_kind</code> on <code>CaptureDecision</code>, no any/all mode. Metadata is read only for a <code>board_filter</code>; the opaque predicate hook keeps its inputs. A vector without <code>slot_metadata</code> fails when the collector opens, not mid-update.</p>
+</lf-component>
+<lf-component name="decision" id="f5" title="Per-source critic rows join source_selection" recommendation="Fix here">
+<p><em>This work; applied.</em> Starts, rows, captures and terminals are already <code>SnapshotStats</code>. Brier logs <code>overall</code> and ten deciles; early/mid/late are report-side means.</p>
+</lf-component>
+<lf-component name="decision" id="f6" title="State the Wave 1 dose and the lens root" recommendation="Fix here">
+<p><em>This work; applied.</em> The buildable plan had lost <code>replay_fraction=0.20</code>, <code>fresh_floor=0.80</code>, capacity and horizon from the design; section 2 item 9 states them with the expected 18 draws and 32 captures per update. A cached lens root is its native replay, and continuations use the path <code>branch_credit</code> already uses.</p>
+</lf-component>
+<lf-component name="decision" id="f7" title="PR #675 and the lens port the same decomposition" recommendation="File Task">
+<p><em>Separate outcome, about half a day once #675 lands.</em> Open PR #675 adds <code>experiments/value_calibration.py</code> (1,757 lines) with <code>run_root_rollouts</code> and <code>rollout_decomposition</code>. This Task builds the library form in <code>manabot/eval/value_lens.py</code>. Whichever lands second should call the first; the plan assumes the library is the survivor.</p>
+</lf-component>
+
+<h3>Notes (limits to state in the report, no code)</h3>
+<ul>
+<li>A restart arm changes three things together: where games start, which snapshot rows train the critic, and their value horizon. A win does not separate re-injection from the MTG-566 critic-filter question, which arrives at a 20% dose through <code>snapshot_critic_scope="all"</code>.</li>
+<li>u100, u150 and u200 of one run are correlated. Pooled 1,536 games is one training seed bootstrapped by deal; the two controls give a single noise-floor difference.</li>
+<li><code>shuffle_libraries</code> keeps the opponent's hand, so the lens's floor includes error the critic cannot remove. Comparisons on identical roots still hold.</li>
+<li>A parent-rollout lens read on a forked arm measures agreement with parent play. Arm-against-arm calibration needs <code>--self-rollouts</code>.</li>
+<li>The new late filter's pass rate is unprobed; Pass 1 checks it reaches about 4% before the dose is frozen.</li>
+</ul>
+
+<h2>Open questions</h2>
+<div data-choice="q1" data-label="1. Restarts per root in Wave 1">
+<p>1. The design fixed K=4; the plan now says K=1 for the reasons above.</p>
+<button data-value="1a">1a. K=1 (plan now)</button>
+<button data-value="1b">1b. K=4 with root_actor_weight=0</button>
+<button data-value="1c">1c. K=4 as designed, root advantage on</button>
+</div>
+<div data-choice="q2" data-label="2. Late-restarts board filter">
+<p>2. Should early low-life boards still count as "late"?</p>
+<button data-value="2a">2a. full_turn ≥ 6 and life diff ≤ 10 (plan now)</button>
+<button data-value="2b">2b. full_turn ≥ 6 or lowest life ≤ 10 (kickoff; admits blowouts)</button>
+</div>
+<div data-choice="q3" data-label="3. PR #675">
+<p>3. Which copy of the rollout decomposition survives?</p>
+<button data-value="3a">3a. Library in this Task; #675 converts later (plan now)</button>
+<button data-value="3b">3b. Land #675 first and lift from it</button>
+</div>
