@@ -1258,6 +1258,21 @@
     "toughness": "3",
     "type_line": "Legendary Creature — Bird Wizard"
   },
+  "Balthier and Fran": {
+    "colors": [
+      "G",
+      "R"
+    ],
+    "keywords": [
+      "Reach"
+    ],
+    "mana_cost": "{1}{R}{G}",
+    "name": "Balthier and Fran",
+    "oracle_text": "Reach\nVehicles you control get +1/+1 and have reach and vigilance.\nWhenever a Vehicle crewed by Balthier and Fran this turn attacks, if it's the first combat phase of the turn, you may pay {1}{R}{G}. If you do, after this phase, there is an additional combat phase.",
+    "power": "4",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Human Rabbit"
+  },
   "Banishing Light": {
     "colors": [
       "W"
@@ -2275,6 +2290,22 @@
     "power": "4",
     "toughness": "2",
     "type_line": "Legendary Creature — Human Knight"
+  },
+  "Cargo Ship": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying",
+      "Vigilance",
+      "Crew"
+    ],
+    "mana_cost": "{1}{U}",
+    "name": "Cargo Ship",
+    "oracle_text": "Flying, vigilance\n{T}: Add {C}. Spend this mana only to cast an artifact spell or activate an ability of an artifact source.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Artifact — Vehicle"
   },
   "Carnelian Orb of Dragonkind": {
     "colors": [
@@ -5780,6 +5811,20 @@
     "power": "1",
     "toughness": "1",
     "type_line": "Creature — Goblin Berserker"
+  },
+  "Freya Crescent": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Jump"
+    ],
+    "mana_cost": "{R}",
+    "name": "Freya Crescent",
+    "oracle_text": "Jump — During your turn, Freya Crescent has flying.\n{T}: Add {R}. Spend this mana only to cast an Equipment spell or activate an equip ability.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Rat Knight"
   },
   "Frog-Squirrels": {
     "colors": [

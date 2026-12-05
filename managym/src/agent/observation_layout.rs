@@ -1208,10 +1208,10 @@ mod tests {
             }
             // Numeric ABI: changing a width is a layout change that checkpoints see.
             for (key, width, abi) in [
-                ("agent_player", player::WIDTH, 79),
+                ("agent_player", player::WIDTH, 80),
                 ("agent_cards", card::WIDTH, 58),
                 ("agent_permanents", permanent::WIDTH, 66),
-                ("player_turn_state", turn_state::WIDTH, 31),
+                ("player_turn_state", turn_state::WIDTH, 33),
                 ("actions", action::WIDTH, 31),
                 (
                     "events",
