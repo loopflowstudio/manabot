@@ -64,6 +64,7 @@ Run IDs below have the prefix `tla_batch_closure/`. Each u100 evaluation used To
 | `evals-c71703a2937e` | `ee265926b8b5` | Exact quota 40902 u800 vs native-v4. TLA 243 wins / 397 losses, FDN 278 / 362 | $0.00 |
 | `evals-9ee65aacf224` | `4514c85dfd12` | Exact quota 40901 u800 vs native-v4. TLA 270 wins / 370 losses, FDN 288 / 351 and one unscored leg | $0.00 |
 | `evals-dfe9abc56429` | `25e25309dc7b` | Complete games 40902 u100 vs native-v4. TLA 28 wins / 100 losses, FDN 34 / 94 | $0.00 |
+| `evals-4cacefcbb257` | `cde53cbc9a12` | Seed 40902 matched-time head-to-head and u200 control vs native-v4. All 640 four-game deals completed | $0.00 |
 
 Exact-quota seed 40901 recorded zero rejected, skipped or nonfinite steps in all 800 updates. Seven games reached an observation-capacity limit. Two exceeded 96 permanents and five exceeded 32 stack objects. Together they had contributed 2,122 learner rows before failure, and the collector discarded another 183 rows. A local macOS diagnostic replay reproduced all seven recorded failure frames and errors using both the original positional action prefixes and their translated semantic Commands. The training ledgers, replay results and update metrics are in `experiments/data/mtg691/exact-quota-40901/`. [Data manifest](../data.manifest.json) · [Permanent capacity](loopflow://manabot/task/MTG-548) · [Stack capacity](loopflow://manabot/task/MTG-584)
 

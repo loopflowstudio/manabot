@@ -1,6 +1,8 @@
 # MTG-691 batch closure screen
 
-The finding design is in [the report](../../experiments/reports/tla_batch_closure.md). Etude admitted the four learners at `089437cc159e` under the shared $25 limit. Both exact-quota learners reached u800. The 40902 control passed its matched-time checkpoint and remains in training. Colab left the 40901 control with an unconfirmed create and no CU rate. Its cancellation is recorded. Reconcile that allocation in Etude before resuming the same control ID. [Rental safeguards](loopflow://etude/task/1921b4) Pair GPU class and occupancy by seed. Score both clocks and both sets on owned `mini-r2`; complete all evaluations before publication. The standing recipe decision is pending those results.
+The [report](../../experiments/reports/tla_batch_closure.md) records the four Etude learner IDs at `089437cc159e` under the shared $25 limit. Both exact-quota policies reached u800. Seed 40902 scored 60.0% head to head against the matched u200 control over 320 complete deals. Its u800 control is still training. At u800, score equal updates and both native-v4 holdouts on owned `mini-r2`, then retain the full control ledger, numerical health and combat probes.
+
+The controller's Colab lookup at 05:50 UTC December 5 found no assignment for the cancelled seed 40901 request `3ae718653764`. Etude 0.5.3 still holds that attempt until it reconciles the rental (deadline December 6 05:49 UTC). Resume the same run ID after release. Pair GPU class and occupancy, then score both clocks and both sets. Complete all evaluations before publication or a recipe decision. [Rental safeguards](loopflow://etude/task/1921b4)
 
 ---
 
