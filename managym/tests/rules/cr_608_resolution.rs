@@ -630,3 +630,65 @@ fn cr_608_2h_entry_trigger_reads_current_or_last_known_toughness() {
     resolve_top(&mut s);
     s.assert_life(0, 27);
 }
+
+#[test]
+fn cr_608_2c_declining_an_optional_mode_keeps_the_next_mode() {
+    use crate::support::{
+        inspect::top_spell,
+        play::{cast_card, choose_mode, resolve_top},
+    };
+    use managym::{
+        agent::action::ActionType,
+        state::{ability::Modes, card::CardType},
+    };
+
+    let mut s = super::response_priority_setup(&["Opt", "Gray Ogre"]);
+    let creature = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let land = move_to_hand(&mut s, "Forest");
+    let spell = move_to_hand(&mut s, "Opt");
+    // Choose two: the land instruction offers a choice during resolution,
+    // while the following pump affects every creature the caster controls.
+    s.game_mut().state[spell].spell_effects = vec![Effect::Modal(Modes {
+        modes: vec![
+            vec![Effect::gain_life(1)],
+            vec![Effect::SelectCards {
+                from: ObjectSelector::Zone(ZoneType::Hand),
+                predicate: CardPredicate {
+                    card_type: Some(CardType::Land),
+                    ..Default::default()
+                },
+                max_mana_value: None,
+                min: 1,
+                max: EffectValue::Fixed(1),
+                may: true,
+                distinct_names: false,
+                random: false,
+                effects: vec![Effect::move_to(
+                    ObjectSelector::Selected,
+                    ZoneType::Battlefield,
+                )],
+                if_declined: vec![],
+            }],
+            Effect::pump_and_grant_until_end_of_turn(
+                ObjectSelector::each_you_control(CardPredicate::creature()),
+                1,
+                1,
+                Keyword::Reach,
+            ),
+        ],
+        min: 2,
+        up_to: Some(EffectValue::Fixed(2)),
+        ..Default::default()
+    })];
+    cast_card(&mut s, spell);
+    choose_mode(&mut s, 1);
+    assert_eq!(top_spell(&s).chosen_modes, [1, 2]);
+    resolve_top(&mut s);
+    assert_eq!(s.game().characteristics(creature).pt(), (2, 2));
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Hand));
+    let view = s.game().characteristics(creature);
+    assert_eq!(view.pt(), (3, 3));
+    assert!(view.keywords.has(Keyword::Reach));
+    s.assert_life(0, 20);
+}

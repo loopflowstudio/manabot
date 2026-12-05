@@ -1078,3 +1078,51 @@ fn cr_702_16c_d_gaining_protection_sheds_matching_aura_and_equipment() {
     assert_eq!(zone_of(&s, sword_object), Some(ZoneType::Battlefield));
     assert_eq!(permanent(&s, sword).attached_object(), None);
 }
+
+#[test]
+fn cr_702_11c_player_hexproof_checks_the_abilitys_controller() {
+    use crate::support::{
+        game::move_from_library,
+        inspect::{card_of, offered_targets, zone_of},
+        play::{activate, settle},
+    };
+    use managym::state::{
+        ability::{Effect, ObjectSelector, TargetSpec},
+        card::ActivatedAbilityDefinition,
+    };
+
+    for protected in [0, 1] {
+        let mut s = super::response_priority_setup(&["Crystal Barricade", "Gray Ogre", "Bear Cub"]);
+        s.force_permanent_on_battlefield(protected, "Crystal Barricade");
+        let source = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let source_object = card_of(&s, source);
+        let hand_card = move_from_library(&mut s, protected, "Bear Cub", ZoneType::Hand);
+        // Use the targeting and discard of the planeswalker's loyalty ability.
+        s.game_mut().state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
+            effects: vec![Effect::Discard {
+                what: ObjectSelector::Target(TargetSpec::player()),
+                count: 1,
+            }],
+            ..Default::default()
+        }];
+        activate(&mut s, source, 0);
+        if protected == 0 {
+            let own = Target::Player(PlayerId(0));
+            assert!(offered_targets(&s).contains(&own));
+            assert!(s.choose_target(own));
+        }
+        let [ability] = s.game().state.stack_objects.as_slice() else {
+            panic!("expected the activated discard ability");
+        };
+        assert_eq!(ability.targets(), [Target::Player(PlayerId(0))]);
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, hand_card),
+            Some(if protected == 0 {
+                ZoneType::Graveyard
+            } else {
+                ZoneType::Hand
+            })
+        );
+    }
+}

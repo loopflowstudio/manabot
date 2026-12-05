@@ -28,6 +28,7 @@ pub mod cr_702_keywords;
 pub mod cr_704_sba;
 mod cr_707_copying;
 pub mod cr_712_modal_faces;
+mod cr_716_adventures;
 mod cr_725_end_turn;
 mod cr_examples_ledger;
 pub mod decision_group;
