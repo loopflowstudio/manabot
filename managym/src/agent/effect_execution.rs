@@ -216,7 +216,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "creature type choice",
     "chosen creature type",
     "entry counters",
-    "entry type",
+    "entry modifications",
     "entry choice",
     "chosen on entry",
     "event",
@@ -574,7 +574,7 @@ impl<'a> Projection<'a> {
         self.field("last known definition", &spell.definition_id);
         self.field(
             "last known spell",
-            &(spell.mana_value, &spell.colors, spell.spent),
+            &(spell.mana_value, &spell.colors, spell.spent.total()),
         );
         if !spell.profile.is_front() {
             self.field("last known spell profile", &spell.profile);
@@ -603,7 +603,7 @@ impl<'a> Projection<'a> {
                 name,
                 spell.mana_value,
                 spell.colors.len(),
-                spell.spent
+                spell.spent.total()
             )
         });
     }
@@ -1216,8 +1216,8 @@ impl<'a> Projection<'a> {
             let counters: Vec<_> = entry.counters.iter().collect();
             self.field("entry counters", &counters);
         }
-        if let Some(grant) = entry.type_grant {
-            self.field("entry type", &grant.card_type);
+        if let Some(entry) = &entry.entry_modifications {
+            self.field("entry modifications", &entry.modifications);
         }
         if let Some(spell) = entry.spell.as_ref().filter(|spell| spell.x != 0) {
             self.field("entry X", &spell.x);
@@ -1430,8 +1430,14 @@ impl<'a> Projection<'a> {
             }
         }
         match &batch.binding {
-            EventBinding::Countered { by } => {
-                self.field("bind result", &EventBinding::Countered { by: None });
+            EventBinding::Countered { by, .. } => {
+                self.field(
+                    "bind result",
+                    &EventBinding::Countered {
+                        by: None,
+                        exiled: Vec::new(),
+                    },
+                );
                 if let Some(source) = by {
                     self.object("countered by", *source);
                 }
@@ -2896,9 +2902,7 @@ mod tests {
             .instantiate("Cecil, Dark Knight", viewer, PublicId(0))
             .unwrap();
         let inherited = CopyException::GrantTriggered(Box::new(Ability::Triggered {
-            condition: TriggerCondition::Dies {
-                subject: TriggerSubject::This,
-            },
+            condition: TriggerCondition::dies(TriggerSubject::This),
             intervening_if: None,
             effects: vec![Effect::gain_life(2)],
         }));

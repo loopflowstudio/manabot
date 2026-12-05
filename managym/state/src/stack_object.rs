@@ -86,9 +86,11 @@ pub struct SpellLki {
     pub profile: SpellProfile,
     /// Including its announced X (CR 202.3e).
     pub mana_value: u8,
-    /// Total mana actually spent to cast it (CR 601.2h).
-    #[serde(skip_serializing_if = "crate::is_zero")]
-    pub spent: u16,
+    /// The mana actually spent to cast it (CR 601.2h) and the objects
+    /// that produced it, for "mana spent to cast" and "mana from a
+    /// Treasure was spent" after the spell has left the stack.
+    #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
+    pub spent: PaymentReceipt,
     #[serde(skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub colors: crate::mana::Colors,
 }
@@ -180,7 +182,7 @@ pub struct TriggeredAbilityOnStack {
     pub controller: PlayerId,
     #[serde(flatten)]
     pub source_identity: AbilitySource,
-    pub source_lki: Option<ObjectLki>,
+    pub source_lki: Option<std::sync::Arc<ObjectLki>>,
     #[serde(rename = "source_card_registry_key")]
     pub source_definition_id: CardDefId,
     pub ability_index: usize,

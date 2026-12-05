@@ -395,6 +395,10 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(
             f"began {count} exhaust {'activation' if count == 1 else 'activations'}"
         )
+    if count := history.equip_abilities_activated:
+        parts.append(f"activated {count} equip abilit{'y' if count == 1 else 'ies'}")
+    if power := history.max_attack_batch_power:
+        parts.append(f"attacked with up to {power} total power at once")
     if count := history.loyalty_abilities_activated:
         parts.append(f"activated {count} loyalty abilit{'y' if count == 1 else 'ies'}")
     if count := history.cards_discarded:
@@ -1053,6 +1057,8 @@ class _Renderer:
                 lines.append("Has hexproof.")
             if player.no_maximum_hand_size:
                 lines.append("Has no maximum hand size for the rest of the game.")
+            if player.enduring_story:
+                lines.append("Has an enduring story for the rest of the game.")
             if player.keeps_red_mana:
                 lines.append("Keeps unspent red mana until end of turn.")
             if damage := player.noncombat_damage_taken_last_turn:
@@ -1156,6 +1162,8 @@ class _Renderer:
             terms.append(f"cast for {_mana(permission.cost)}")
         elif permission.play_lands:
             terms.append("as a land play")
+        if permission.pay_life:
+            terms.append("paying life equal to mana value instead of the mana cost")
         if permission.flashback:
             terms.append("with flashback, exiling the spell when it leaves the stack")
         if permission.on_adventure:

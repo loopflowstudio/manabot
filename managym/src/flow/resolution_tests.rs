@@ -724,7 +724,7 @@ fn counter_spell_cannot_affect_an_ability() {
         intervening_if: None,
         inline_effects: Some(vec![Effect::Counter {
             what: ObjectSelector::Target(TargetSpec::spell()),
-            exile: false,
+            exile_if: None,
         }]),
         acquired: None,
         x: 0,
@@ -760,7 +760,7 @@ fn counter_ability_counters_an_ability_and_cannot_target_a_spell() {
         PlayerId(0),
         vec![Effect::Counter {
             what: ObjectSelector::Target(spec.clone()),
-            exile: false,
+            exile_if: None,
         }],
         vec![Target::StackAbility(ability)],
         vec![0],
@@ -1634,7 +1634,7 @@ fn delayed_lifetime_countered_first_occurrence_does_not_rearm() {
         PlayerId(1),
         vec![Effect::Counter {
             what: ObjectSelector::Target(TargetSpec::ability()),
-            exile: false,
+            exile_if: None,
         }],
         vec![Target::StackAbility(ability)],
         vec![0],
@@ -7984,6 +7984,8 @@ fn preparation_resolution_triggered_sources_create_their_printed_spells() {
                     permanent_defenders: None,
                     player,
                     attackers: vec![permanent],
+                    total_power: 0,
+                    earlier_max_power: 0,
                 });
             }
             "Scathing Shadelock" => game.emit(GameEvent::StepStarted {
@@ -8505,7 +8507,6 @@ fn effect_value_prices_own_and_granted_discounts_with_their_sources() {
         .unwrap();
     let ogre = game.permanent_object(ogre).unwrap();
     game.state[ogre].statics = vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-        first_on_own_turn: false,
         predicate: CardPredicate::creature(),
         condition: Condition::at_least(source_value.clone(), 3),
         generic: source_value.minus(2),

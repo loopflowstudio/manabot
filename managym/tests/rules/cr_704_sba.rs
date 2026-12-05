@@ -246,9 +246,9 @@ fn cr_704_3_simultaneous_departures_share_trigger_source_snapshot() {
 
     let ability = Ability::Triggered {
         intervening_if: None,
-        condition: TriggerCondition::Dies {
-            subject: TriggerSubject::another_you_control(CardPredicate::creature()),
-        },
+        condition: TriggerCondition::dies(TriggerSubject::another_you_control(
+            CardPredicate::creature(),
+        )),
         effects: vec![Effect::gain_life(1)],
     };
     let mut expected_sources = Vec::new();
@@ -329,7 +329,7 @@ fn cr_400_7_stale_delayed_trigger_reference_is_rejected() {
             attacking: false,
             under: Some(PlayerSelector::Owner),
             with_counter: None,
-            add_type: None,
+            entry_modifications: Vec::new(),
             linked: None,
             attach_to: None,
         }]),

@@ -108,9 +108,7 @@ fn eyetwitch() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::This),
                 effects: vec![Effect::Learn],
             }],
             text_box: text_box.into(),

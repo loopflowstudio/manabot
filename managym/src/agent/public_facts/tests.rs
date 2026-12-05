@@ -349,6 +349,49 @@ fn public_facts_passes_ignore_hidden_legality_and_dispatch() {
 }
 
 #[test]
+fn public_facts_empty_combat_omits_blockers_and_damage() {
+    for skip_trivial in [false, true] {
+        let mut game = ready_game(skip_trivial, DecklistMode::Closed);
+        let active = game.active_player();
+        game.scenario_force_card_in_hand(active, "Lightning Bolt")
+            .unwrap();
+        game.scenario_refresh_priority().unwrap();
+        game.enable_public_facts();
+
+        for step in [
+            StepKind::Main,
+            StepKind::BeginningOfCombat,
+            StepKind::DeclareAttackers,
+            StepKind::EndOfCombat,
+        ] {
+            assert_eq!(game.visible_step(), step);
+            assert!(game
+                .action_space()
+                .unwrap()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::CastSpell { .. })));
+            pass(&mut game);
+            if !skip_trivial {
+                pass(&mut game);
+            }
+        }
+        assert_eq!(game.visible_step(), StepKind::PostcombatMain);
+        let skipped = [StepKind::DeclareBlockers, StepKind::CombatDamage];
+        assert!(!game.state.events.iter().any(|event| matches!(event,
+            GameEvent::StepStarted { step } if skipped.contains(step))));
+        let facts = &fact_log(&game).facts;
+        assert!(facts
+            .iter()
+            .any(|fact| fact.kind == PublicFactKind::AttackersDeclared));
+        assert!(facts
+            .iter()
+            .all(|fact| fact.kind != PublicFactKind::BlockersDeclared
+                && !skipped.contains(&fact.step)));
+    }
+}
+
+#[test]
 fn public_facts_projection_survives_resampling() {
     let mut root = ready_game(false, DecklistMode::Open);
     let viewer = root.active_player();

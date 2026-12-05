@@ -1,4 +1,4 @@
-use super::{actions, before_resolution, combat, follow, settle, Env, Recipe, Seat};
+use super::{actions, advance_to, before_resolution, combat, follow, settle, Env, Recipe, Seat};
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     cards::content_pack::{default_content_pack, DefinitionKind},
@@ -15,7 +15,13 @@ use managym::{
 pub(super) fn is_state(name: &str) -> bool {
     matches!(
         name,
-        "forest-gate"
+        "hone-equipment"
+            | "inside-information"
+            | "burglars-plot"
+            | "staff-prowess"
+            | "thorin-equipment"
+            | "thranduil-elves"
+            | "forest-gate"
             | "last-light"
             | "getaway-barrel"
             | "part-in-friendship"
@@ -31,7 +37,10 @@ pub(super) fn is_state(name: &str) -> bool {
     )
 }
 
-fn distinct_cards(size: usize, matches: impl Fn(&PrintedCharacteristics) -> bool) -> Vec<String> {
+pub(super) fn distinct_cards(
+    size: usize,
+    matches: impl Fn(&PrintedCharacteristics) -> bool,
+) -> Vec<String> {
     let cards: Vec<_> = default_content_pack()
         .rows()
         .map(|(_, row)| row)
@@ -46,7 +55,7 @@ fn distinct_cards(size: usize, matches: impl Fn(&PrintedCharacteristics) -> bool
 }
 
 /// `size` distinct vanilla, nonlegendary creature cards.
-fn vanilla_creatures(size: usize) -> Vec<String> {
+pub(super) fn vanilla_creatures(size: usize) -> Vec<String> {
     distinct_cards(size, |c| {
         c.types.is_creature()
             && c.supertypes.is_empty()
@@ -61,6 +70,66 @@ fn vanilla_creatures(size: usize) -> Vec<String> {
 pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
     let seat = &mut seats[0];
     match name {
+        "hone-equipment" => {
+            seat.add("Dwalin, Weaponmaster", 1);
+            seat.add("Gray Ogre", size);
+            seat.add("Sting, Bilbo's Sword", 1);
+            seat.add("Dwarven Shortsword", size - 1);
+        }
+        "inside-information" => {
+            assert!(
+                size >= 4,
+                "the window needs the full mix of costs and types"
+            );
+            seat.hand.push("Inside Information".into());
+            seats[1].library_top = ["Island", "Lightning Bolt", "Gray Ogre", "Serra Angel"]
+                .into_iter()
+                .cycle()
+                .take(size)
+                .map(String::from)
+                .collect();
+        }
+        "burglars-plot" => {
+            assert!(
+                size >= 4,
+                "the artifact creature needs partners of both types"
+            );
+            seat.hand.push("Bilbo, Luckwearer".into());
+            for (i, name) in [
+                "Gray Ogre",
+                "Dwarven Shortsword",
+                "Virulent Silencer",
+                "Midnight Snack",
+            ]
+            .into_iter()
+            .cycle()
+            .take(size)
+            .enumerate()
+            {
+                seats[i % 2].add(name, 1);
+            }
+        }
+        "staff-prowess" => {
+            seat.add("Wizard's Staff", size);
+            seat.add("Guttersnipe", size);
+            seat.hand.push("Crash Through".into());
+        }
+        "thorin-equipment" => {
+            seat.add("Dwarven Shortsword", size);
+            seat.add("Gray Ogre", 6);
+            seat.hand.push("Thorin, Mountain-king".into());
+        }
+        "thranduil-elves" => {
+            assert!(size >= 2, "the Lantern needs a choice of donors");
+            seat.add("Thranduil, the Elvenking", 1);
+            seat.hand.push("Soul-Guide Lantern".into());
+            seat.graveyard = ["Viridian Joiner", "Imperious Perfect"]
+                .into_iter()
+                .cycle()
+                .take(size)
+                .map(String::from)
+                .collect();
+        }
         "forest-gate" => {
             assert!(size <= 20);
             seat.add("Attercop", 1);
@@ -161,6 +230,11 @@ pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
 pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
     let game = env.fixture_game_mut();
     let pool = match recipe.state.as_str() {
+        "inside-information" => "B".repeat(recipe.size + 2),
+        "burglars-plot" => "4U".into(),
+        "staff-prowess" => "R".into(),
+        "thorin-equipment" => "3R".into(),
+        "thranduil-elves" => "GG".into(),
         "forest-gate" => "6GG".into(),
         "riddles-piles" => "2U".into(),
         "bard-draw-chain" => "U".repeat(recipe.size + 1),
@@ -186,6 +260,38 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
             .unwrap()
     };
     match recipe.state.as_str() {
+        "inside-information" => game.state.players[0].life = 4,
+        "hone-equipment" | "staff-prowess" => {
+            let hone = recipe.state == "hone-equipment";
+            let wearer = if hone { "Gray Ogre" } else { "Guttersnipe" };
+            let permanents = game.state.zones.battlefield_objects(PlayerId(0));
+            let wearers: Vec<_> = permanents
+                .iter()
+                .copied()
+                .filter(|&id| game.state[id].name == wearer)
+                .map(|id| game.state.live(id).unwrap())
+                .collect();
+            let equipment: Vec<_> = permanents
+                .iter()
+                .copied()
+                .filter(|&id| {
+                    matches!(
+                        game.state[id].name.as_str(),
+                        "Dwarven Shortsword" | "Sting, Bilbo's Sword" | "Wizard's Staff"
+                    )
+                })
+                .map(|id| game.state.permanent_of(id).unwrap())
+                .collect();
+            assert_eq!(wearers.len(), recipe.size);
+            assert_eq!(equipment.len(), recipe.size);
+            for (id, wearer) in equipment.into_iter().zip(wearers) {
+                let item = game.state.permanents[id].as_mut().unwrap();
+                item.attached_to = Some(AttachmentTarget::Permanent(wearer));
+                if hone {
+                    item.change_counters(CounterKind::Hone, 1);
+                }
+            }
+        }
         "amass-army-choice" => {
             // Distinct counter counts keep every Army a distinct offer.
             let armies: Vec<_> = game
@@ -351,6 +457,120 @@ fn combat_spell(root: &Env, settle: bool, size: usize) -> Env {
 pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
     let size = recipe.size;
     let name = recipe.state.as_str();
+    match name {
+        "hone-equipment" => {
+            return vec![
+                ("priority".into(), root.fork().unwrap()),
+                (
+                    "attack".into(),
+                    combat(root, false).expect("Dwalin can attack"),
+                ),
+            ]
+        }
+        "inside-information" => {
+            let mut cast = follow(root, &[("cast", 0)]);
+            choose(
+                &mut cast,
+                |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == size),
+            );
+            let resolution = before_resolution(cast, false);
+            let mut grants = settle(follow(&resolution, &[("resolve", 0)]));
+            let offered = actions(&mut grants);
+            let game = grants.fixture_game_mut();
+            assert_eq!(
+                game.state
+                    .zones
+                    .zone_objects(ZoneType::Exile, PlayerId(1))
+                    .len(),
+                size
+            );
+            let playable: Vec<_> = offered
+                .iter()
+                .filter_map(|action| match action {
+                    Action::CastSpell { object, .. } | Action::PlayLand { object, .. } => {
+                        Some(game.state[*object].name.as_str())
+                    }
+                    _ => None,
+                })
+                .collect();
+            assert!(playable.contains(&"Island"));
+            assert!(playable.contains(&"Gray Ogre"));
+            assert!(!playable.contains(&"Serra Angel"));
+            return vec![("resolution".into(), resolution), ("grants".into(), grants)];
+        }
+        "burglars-plot" => {
+            let first = follow(root, &[("adventure", 0)]);
+            let mut second = first.fork().unwrap();
+            let offered = actions(&mut second);
+            let game = second.fixture_game_mut();
+            // The artifact creature has both artifact and creature partners even at size four.
+            let silencer = offered
+                .iter()
+                .position(|a| match a {
+                    Action::ChooseTarget {
+                        target: Target::Permanent(id),
+                        ..
+                    } => game.characteristics(*id).name == "Virulent Silencer",
+                    _ => false,
+                })
+                .unwrap();
+            second.step(silencer as i64).unwrap();
+            assert_eq!(
+                second.action_space_kind(),
+                Some(ActionSpaceKind::ChooseTarget)
+            );
+            return vec![
+                ("priority".into(), root.fork().unwrap()),
+                ("first-target".into(), first),
+                ("second-target".into(), second),
+            ];
+        }
+        "staff-prowess" => {
+            let order = advance_to(follow(root, &[("cast", 0)]), ActionSpaceKind::OrderTriggers);
+            assert_eq!(order.action_count().unwrap(), 4 * size);
+            return vec![
+                ("priority".into(), root.fork().unwrap()),
+                ("order".into(), order),
+            ];
+        }
+        "thorin-equipment" => {
+            let resolution = before_resolution(follow(root, &[("cast", 0)]), false);
+            let first = follow(&resolution, &[("resolve", 0)]);
+            assert_eq!(
+                first.action_space_kind(),
+                Some(ActionSpaceKind::ChooseTarget)
+            );
+            let mut next = first.fork().unwrap();
+            choose(&mut next, |a| matches!(a, Action::ChooseTarget { .. }));
+            return vec![
+                ("resolution".into(), resolution),
+                ("first-equipment".into(), first),
+                ("next-target".into(), next),
+            ];
+        }
+        "thranduil-elves" => {
+            let mut targets =
+                advance_to(follow(root, &[("cast", 0)]), ActionSpaceKind::ChooseTarget);
+            choose(&mut targets, |a| matches!(a, Action::ChooseTarget { .. }));
+            let resolution = before_resolution(targets, false);
+            let mut after = settle(follow(&resolution, &[("resolve", 0)]));
+            assert_eq!(
+                after
+                    .fixture_game_mut()
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Graveyard, PlayerId(0))
+                    .len(),
+                size - 1
+            );
+            return vec![
+                ("priority".into(), root.fork().unwrap()),
+                ("resolution".into(), resolution),
+                ("after-exile".into(), after),
+            ];
+        }
+        _ => {}
+    }
     let started = match name {
         "forest-gate"
         | "riddles-piles"
@@ -513,7 +733,7 @@ pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
     points
 }
 
-fn choose_named(env: &mut Env, name: &str) {
+pub(super) fn choose_named(env: &mut Env, name: &str) {
     let offered = actions(env);
     let game = env.fixture_game_mut();
     let index = offered

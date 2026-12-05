@@ -1,138 +1,294 @@
-# Prevent unregistered DefinitionRef tokens from copy_overrides_faces and runtime object_row serialization (MTG-746)
+MTG-705 — See the [HOB 3 plan and handoff checks](../../scratch/plan.md).
 
-- **Task:** `c7554d` (MTG-746)
-- **Base revision:** `31a2adc5c38708c89a263eeeb1b82916ee65518b`
-- **Wave:** `engine` (`.lf/wave/engine/GOAL.md`)
+# MTG-660: Skip Declare Blockers and Combat Damage when no attackers are declared (CR 508.8)
 
 ## User-visible outcome
 
-Self-play training runs (`fra-vow`, `curriculum-s2-vow`, and any matchup with double-faced copy effects), v11 `policy.prepare(batch)`, debug Rust builds (`TokenWriter::into_rules_tokens`), and Scene projections no longer crash or panic when a transforming or modal double-faced card (such as `Mirrorhall Mimic`, `Glasspool Mimic`, or `Delver of Secrets`) copies a single-faced creature, another DFC, a token, a face-down manifest, or a renamed creature and then departs to LKI, enters a pending token-copy batch, or receives a duration `Modification::Copy`.
+When a combat phase has no creatures declared as attackers and no creatures put
+onto the battlefield attacking, the engine skips both `DeclareBlockers` and
+`CombatDamage` completely and proceeds directly from `DeclareAttackers` to
+`EndOfCombat` (CR 508.8):
 
-Existing v11 checkpoints (including `fra-vow@40903`, `curriculum-s2-vow@40902`, and the pinned pilot) admit the fixed engine output with zero vocabulary changes or checkpoint rebinding.
+- **Explicit-step / debug callers (`skip_trivial` disabled):** Turn 1 of a
+  Mountain-vs-Island game visits `BeginningOfCombat -> DeclareAttackers ->
+  EndOfCombat -> PostcombatMain` instead of stopping for priority in
+  `DeclareBlockers` and `CombatDamage`.
+- **Standard runners (`skip_trivial` enabled — training, search, Academy,
+  conformance):** Players holding instants or activated abilities no longer
+  receive illegal priority windows in `DeclareBlockers` or `CombatDamage` during
+  empty combats, and no empty-combat `StepStarted`, `eligible_blockers`,
+  `resolve_combat_damage`, or skipped-priority passes execute.
+- **Public fact log (`PublicFactLog`):** Skipping `DeclareBlockers` eliminates
+  the spurious empty `BlockersDeclared` fact groups and `DeclareBlockers` /
+  `CombatDamage` pass facts on empty combats (reported as 56 of 269 groups in
+  MTG-558 QA on frontier seed 11).
+- **Scene policy input (`step_after_passes`):** During `DeclareAttackers`
+  priority on an empty stack with no attackers, `step_after_passes` reports
+  `StepKind::EndOfCombat` (`COMBAT_END`) instead of `StepKind::DeclareBlockers`.
 
 ## Done when
 
-From the brief: transforming/modal DFC copies of single-faced cards, other DFCs and tokens never emit an unregistered `DefinitionRef` or panic; every runtime `DefinitionRef` path is audited; Rust tests cover `object_row`/`copiable_values` across single-faced, DFC and token targets through `missing_program_tokens`; a Python v11 `policy.prepare` regression test reproduces Mirrorhall Mimic copying Stitched Assistant and exploiting itself.
+Derived from `.lf/wave/engine/GOAL.md` and the MTG-660 brief:
 
-- `ContentPack::object_row` returns `back_face: None` whenever `card.copy_overrides_faces()` is true; otherwise unchanged (catalog back-face name only for front-face-up transforming objects).
-- Both pending token creation and last-known information must encode through the v11 writer. Scene must admit a duration copy of a token, and the model must prepare the Scry decision after Mirrorhall Mimic exploits itself.
+- An empty combat (no eligible attackers, or every eligible attacker declined)
+  never enters `DeclareBlockers` or `CombatDamage`, never emits `StepStarted`
+  for them, never surfaces priority in them (with or without `skip_trivial`,
+  even when a player holds a castable instant), and enters `EndOfCombat`
+  directly.
+- A combat in which any creature was declared as an attacker *or* put onto the
+  battlefield attacking (CR 508.4) still runs `DeclareBlockers` and
+  `CombatDamage`—including when all declared attackers are removed from combat
+  during `DeclareAttackers` priority (CR 508.8).
+- Additional combat phases (CR 500.8) evaluate CR 508.8 independently per
+  combat phase.
+- `Game::step_after_passes()` and Scene's `step_after_passes` column match the
+  exact step entered after passes in all combat cases.
+- `PublicFactLog` records zero `BlockersDeclared` facts and zero
+  `DeclareBlockers`/`CombatDamage` pass facts for empty combats.
+- All debug Rust tests, semantic conformance cases, Academy receipts and opening
+  fixtures, public API checks, and Python unit/model/Academy tests pass, with
+  no inline `Game`/`GameState` size increase and no Engine Budget regression.
 
-## Review targets
+## Demo and acceptance check
 
-The built-code review at `89607f9e70` accepted all six targets. The Rust table now checks pending and departed programs for every host/target pair. Its two Cecil controls cover the exposed back face of a card and of a transforming token. The separate Scene and Python regressions exercise their respective consumers.
+### Demo
 
-## Root cause and de-risked audit
+Run the directed CR 508.8 rules tests and a headless Mountain-vs-Island probe
+through the rebuilt `managym` extension:
 
-### 1. Primary defect in `ContentPack::object_row`
-
-In `managym/src/cards/content_pack.rs:651-669`:
-
-```rust
-back_face: self
-    .transforming_faces(card)
-    .filter(|faces| !faces.back_up)
-    .map(|faces| {
-        if card.copy_overrides_faces() {
-            card.name.clone()
-        } else {
-            faces.back.1.name.clone()
-        }
-    }),
+```bash
+cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter \
+  -E 'test(cr_508_8) | test(step_skip) | test(public_facts_empty_combat)'
 ```
 
-When a front-face-up transforming or modal DFC has `copy_overrides_faces() == true` (`managym/state/src/game_object.rs:1066-1068`: `form_faces().is_some() && backing().is_some() && copy().is_some()`), `object_row` populates `ObjectDefinition.back_face` with `card.name` (the copied target's name):
+And via Python against the rebuilt extension:
 
-1. `catalog_copiable_row` (`managym/src/cards/content_pack.rs:695`) rejects the catalog match because `row.definition.back_face != values.definition.back_face` (`None != Some("Stitched Assistant")`), forcing `effect_execution::copiable_values` (`managym/src/agent/effect_execution.rs:1146-1150`) onto its `append_definition(&values.definition)` fallback.
-2. `TokenWriter::serialize_str` (`managym/src/cards/tokens.rs:518-520`) treats `"back_face"` (in `CARD_NAME_FIELDS`) as a `TokenKind::DefinitionRef` via `pack.definition_id(value)`:
-   - For any of the ~1,756 single-faced or front-face cards not referenced in printed card programs (e.g., `vow.stitched_assistant`), this emits an unregistered `(TokenKind::DefinitionRef, id)` token, crashing v11 `policy.prepare(batch)` (`managym/src/policy_input/admission.rs:404-412`, `managym/src/policy_input/projection/records.rs:36-41`) and panicking in debug `TokenWriter::into_rules_tokens()` (`managym/src/cards/tokens.rs:371-385`).
-   - For any token (`token.zombie`, etc., indexed in `tokens_by_key` rather than `cards_by_name`), face-down manifest (`name == ""`), or renamed creature (`"Legitimate Businessperson"`, `"Humble Merchant"`), `pack.definition_id(value)` returns `None`, causing `ContentError` and an immediate panic in release and debug (`effect_execution.rs:1149`) as well as `SceneReadError::projection` in Scene (`managym/src/scene/mod.rs:654`, `managym/src/scene/replacements.rs:82`).
-3. `Glasspool Mimic` (`managym/cards/src/znr.rs:300`, a modal DFC with `EntersAsCopy`) and any DFC hit by `Effect::BecomeCopy` (`managym/src/flow/resolution.rs:3251-3264`, permanent or duration) hit the same path.
+```bash
+uv run --no-sync python -c '
+import managym
+deck_a = managym.PlayerConfig("red", {"Mountain": 40})
+deck_b = managym.PlayerConfig("blue", {"Island": 40})
+env = managym.Env(seed=1, skip_trivial=False)
+obs, _ = env.reset([deck_a, deck_b])
+steps = []
+for _ in range(40):
+    step = str(obs.turn.step)
+    if not steps or steps[-1] != step:
+        steps.append(step)
+    if obs.turn.turn_number > 1:
+        break
+    obs, _, done, _, _ = env.step(0)
+print(steps)
+assert "StepEnum.CombatDeclareBlockers" not in steps
+assert "StepEnum.CombatDamage" not in steps
+assert "StepEnum.CombatEnd" in steps
+'
+```
 
-### 2. Exhaustive audit of runtime `TokenKind::DefinitionRef` paths
+Expected output: Turn 1 combat steps transition `CombatBegin ->
+CombatDeclareAttackers -> CombatEnd -> PostcombatMainStep` with neither
+`CombatDeclareBlockers` nor `CombatDamage` present.
 
-Probed `catalog_tokens(default_content_pack())` on `31a2adc5c3`:
-- **Catalog inventory:** 1,935 total rows, 179 printed `DefinitionRef`s. **Zero** `DefinitionKind::BackFace`, `Token`, `Emblem`, or `MeldResult` rows are absent from `catalog_tokens()`'s `DefinitionRef` set. The 11 referenced `DefinitionKind::Card` rows are the printed meld/named cards (`Ancestral Anger`, `Bride's Gown`, `Fang, Fearless l'Cie`, `Graf Rats`, `Groom's Finery`, `Hare Apparent`, `Huntmaster of the Fells`, `Midnight Scavengers`, `Sphinx's Approach`, `Vanille, Cheerful l'Cie`, `Wretched Throng`).
-  - The brief mentions "4 FRA land back faces absent from printed def_refs". On `31a2adc5c3`, `managym/cards/src/fra.rs` defines no `back_face` rows, and every `BackFace` row appears among the printed `DefinitionRef`s. The brief's premise is stale, and nothing needs to change.
+### Full acceptance verification
 
-Audited all 7 `DefinitionRef`-emitting field names in `TokenWriter::serialize_str` (`managym/src/cards/tokens.rs:516-524`):
-
-| Field | Serialized structs/enums | Runtime risk & verdict |
-| --- | --- | --- |
-| `back_face` (`CARD_NAME_FIELDS`) | `DefinitionWire.back_face` (`managym/state/src/card.rs:2347`) | **Broken in `ContentPack::object_row` when `copy_overrides_faces()` is true.** Fixed by setting `back_face: None` when `copy_overrides_faces()` is true. When false, `transforming_faces` always originates from `ContentPack::catalog_faces` -> `back_face_row`, so `faces.back.1.name` is always a catalog `DefinitionKind::BackFace`. `decision_memory.rs:430` uses `ObjectDefinition::face` (`back_face: None`). |
-| `token_name` | `Effect::CreateTokens`, `Effect::CreateTokenAndAttach`, `ReplacementEffect::ReplaceTokenCreation` | Printed definitions (plus `Effect::empower_jace` using `"token.jace"`, printed on FRA cards). All registered tokens are in printed `DefinitionRef`s. Safe. |
-| `emblem_key` | `Effect::CreateEmblem` | Printed definitions only. All registered emblems are in printed `DefinitionRef`s. Safe. |
-| `partner`, `fronts`, `result` (`CARD_NAME_FIELDS`) | `TriggerCondition::Meld`, `Effect::Meld` | Printed definitions only. (`EventBinding::Damage { result: Option<usize> }` and `EntryFace::Melded { partner: CardId, result: CardDefId }` serialize integers/newtypes, never `&str`.) Safe. |
-| `named` | `CardPredicate.named`, `StaticBecome.named` | All tokenized instances come from printed definitions (`resolution.rs:4408` builds a local transient `CardPredicate { named }` for `TargetAndSameName` evaluation only; `decision_memory::PublicChoice.named` never enters `TokenWriter`; `Effect::SearchNamed { named: ObjectSelector }` has no bare-string variant). Safe. |
-
-Audited all runtime token writers (`effect_execution.rs`, `observation.rs`, `continuation.rs`, `observation_encoder.rs`, `decision_memory.rs`, `scene/mod.rs`, `scene/replacements.rs`):
-- `observation.rs:799-802` leaves `Modification::Copy` `program` empty (`description` only).
-- `effect_execution.rs:1106-1131` (`characteristic_values`) writes `battlefield.name` inside a tuple (`self.field == None` -> `TokenKind::Text`, all names registered via `VOCABULARY.content_name`).
-- `effect_execution.rs:1133-1169` (`copiable_values`) and `scene/{mod,replacements}.rs` are the only runtime consumers of `values.definition`, and both are fixed once `object_row` sets `back_face: None` for `copy_overrides_faces() == true`.
-
-## Chosen approach
-
-Resolve the physical faces once per copy snapshot. The row names the catalog back face only when the physical front is up and a copy leaves the back exposed.
-
-- **Transforming/modal DFC copying a single-faced card, token, meld result, or back-face-up DFC** (`copy_overrides_faces == true`): `values.definition.back_face` is `None`. `catalog_copiable_row` matches the copied target's catalog row directly (fast path, no full-definition dump), and `effect_execution::copiable_values` emits `"copy definition"`, `"copy overrides faces": true`, optional `"copy front face"` (if `back_up`), and `"copy exceptions"`.
-- **Transforming/modal DFC copying a front-face-up DFC** (e.g., `Cecil, Dark Knight`): `values.definition.back_face` is `None` while Cecil's catalog row has `back_face: Some("Cecil, Redeemed Paladin")`. `catalog_copiable_row` returns `None` (matching the existing single-faced Clone behavior in `effect_execution.rs:2641-2658`), and `append_definition(&values.definition)` serializes Cecil's front characteristics with no `back_face` field plus `"copy overrides faces": true`—zero unregistered `DefinitionRef`s.
-- **Transforming/modal DFC copying a face-down manifest or renamed creature**: `values.definition.back_face` is `None`; `append_definition` and Scene's `definition_tokens_unchecked` serialize cleanly without panicking.
-- **Non-overridden transforming DFC or transforming token copy of a DFC (CR 707.8a)** (`copy_overrides_faces == false`): unchanged (`back_face` remains `Some(faces.back.1.name)` when `!faces.back_up`, preserving `managym/cards/tests/cards/dsk.rs:465-471`).
-- **Canonical state hashing (`managym/src/state/hash.rs:328`)**: for a card (`object.is_card() == true`), `copied_characteristics` is already `None`; for a token copy with `copy_overrides_faces == true`, `CanonicalCard.backing_definition_id` (`Some(faces.front.0)`) and `front_definition_id` still distinguish it from single-faced copies and across transforms.
-
-### Alternatives passed over (for review)
-
-1. **Register all 1,935 `CardDefId`s as `TokenKind::DefinitionRef` in `record_vocabulary.rs`**: Rejected—still panics on token/manifest/renamed copy targets absent from `cards_by_name`, adds ~1,756 unused rows to `token_embedding`, breaks existing checkpoints (`fra-vow@40903`, `curriculum-s2-vow@40902`, pinned pilot) instead of letting them resume, widens admission for an erroneous emission, and collides with MTG-736.
-2. **Fall through to `faces.back.1.name` (the physical card's own printed back face) when `copy_overrides_faces()` is true**: Rejected—rules-inaccurate (the copy overrides both faces, so `Ghastly Mimicry` is not the copied permanent's back face) and still breaks `catalog_copiable_row` for every single-faced target.
-3. **Coerce unknown `back_face` strings to `Text`/`Null` in `TokenWriter::serialize_str`**: Rejected—masks genuine catalog errors instead of fixing the broken producer.
+1. Rust debug suite and lints (`managym/`):
+   - `cargo fmt --all -- --check`
+   - `cargo clippy --all-targets --all-features -- -D warnings`
+   - `CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2`
+     (including `rules_tests`, `semantic_conformance_tests`, `engine_tests`,
+     `interchangeable`, `step_skip_tests`, `public_facts`, and card test roots).
+2. Python & Academy checks (from repo root after atomic `.so` rebuild):
+   - `uv run --no-sync python scripts/public_api.py check`
+   - `uv run --no-sync pytest tests/model/test_scene_board.py tests/env/test_skip_forced_decisions.py tests/academy/test_stops.py tests/academy/test_choice_navigation.py tests/academy/test_learn_setup.py tests/academy/test_authored_match_authority.py tests/academy/test_authored_match_parity.py -q`
+   - `uv run --no-sync python -m conformance.authored_match_parity verify`
+   (`conformance.public_commitment_parity verify` is not an acceptance check:
+   it stops at its authority SHA check on the base and on this branch; see
+   Deferred findings.)
+3. Release benchmark sanity check (`bench_steps` and `bench_search` built with
+   `--release --locked` matching workspace defaults; CI `Engine Budget` supplies
+   the single-runner paired comparison for baseline adoption at ship review).
 
 ## Source of truth
 
-- `ContentPack::object_row` (`managym/src/cards/content_pack.rs`) for runtime `ObjectDefinition` rows.
-- `CopiableValues` (`managym/state/src/game_object.rs`) for copy provenance (`definition`, `faces`, `copy_overrides_faces`, `copy`).
-- `catalog_tokens()` + `record_vocabulary::PROGRAM_VOCABULARY` (`managym/src/cards/tokens.rs`, `managym/src/agent/record_vocabulary.rs`) for v11 program vocabulary admission.
+Concept review 1 (`.lf/scratch/concept-review.page.html`, commit `0fc33880c5`)
+replaced the kickoff's `had_attackers` design; its recommendations 1a and 2a
+are taken (headless, marked for review below).
+
+1. **`CombatState::attacker_removed`** (`managym/src/flow/combat.rs`):
+   - `#[serde(skip_serializing_if = "std::ops::Not::not")] pub attacker_removed: bool`
+     — "an attacker was removed from combat (CR 506.4); its row is gone but
+     this combat still had an attacker (CR 508.8)".
+   - Set in exactly one place: `CombatState::remove_from_combat`, inside the
+     branch that deletes an `attack_targets` row (blocker removals don't set it).
+   - `pub fn had_attackers(&self) -> bool { !self.attack_targets.is_empty() || self.attacker_removed }`.
+   - `attack_targets` already records every creature declared or put onto the
+     battlefield attacking (CR 508.4 pushes a row in `install_permanent`) and
+     keeps rows through death and bounce (`retire_permanent`). Only
+     `remove_from_combat` (phase-out `effects.rs:121`, control change
+     `zones.rs:1572`, state edit `state_edit.rs:651`) loses the fact, so no
+     write at the declaration commit or in `install_permanent`.
+   - Reset per combat by `on_step_start(BeginningOfCombat)` (`Box::default()`),
+     dropped at `on_step_end(EndOfCombat)`.
+   - Prior art: Phase checks `attackers.is_empty() && removed_attackers_this_combat.is_empty()`
+     (`crates/engine/src/game/turns.rs`); Forge and XMage check current
+     attackers only and wrongly skip after a removal.
+2. **`Game::skipped_step`** (`managym/src/flow/tick.rs`) supplies the same
+   skip decision to `advance_to_next_step` and `step_after_passes`.
+   Both callers pass over `DeclareBlockers` and `CombatDamage` when the
+   combat has no attackers and none were removed.
+3. **Hash** (`managym/src/state/hash.rs`): `CanonicalCombat` carries the same
+   `attacker_removed` field with the same skip rule; `MATCH_STATE_HASH_VERSION`
+   stays 42 (byte-identical for every state that never removed an attacker).
+
+## Design choices (made for review)
+
+1. **Store `attacker_removed`, set in `remove_from_combat`** (review 1a).
+   *Passed over:* the kickoff's `had_attackers` field set at declaration and
+   entry with a same-named fallback method and a third hash name (three names,
+   three write sites); and `attack_targets.is_empty()` alone (Forge/XMage —
+   wrong after a removal).
+2. **Hash emits the field whenever set** (review 2a). A combat with one
+   attacker removed and one still attacking hashes apart from one where only
+   the second was declared; those states already differ in turn history
+   (`record_attack`), so no transposition is lost. *Passed over:* emitting only
+   when no attacker rows remain (a derived value under a different name).
+3. **`TrackedState::advance_step_from(step)`** (`managym/src/flow/game.rs`)
+   advances from either the current step or the last skipped step. Only a
+   turn change invalidates the derived caches during advancement.
+4. **Keep `DeclareAttackers` priority (CR 508.2), `record_public_attackers`, and
+   Academy `ACTIVE_COMBAT_STOP_STEPS` unchanged.** Update only the
+   `ACTIVE_COMBAT_STOP_STEPS` comment (`managym/academy/server.py:285-287`),
+   whose "without altering engine step progression" becomes false.
+
+Known and accepted: an Academy state edit that removes a partly declared
+attacker while declaration is still open sets the flag, so that combat runs
+blockers and damage with no attackers. Only an edit reaches it (declaration has
+no priority window); note, not a fix.
 
 ## Affected surfaces and consumers
 
-- `managym/src/cards/content_pack.rs`: fix `object_row` and doc comment.
-- `managym/src/agent/effect_execution.rs`: consumer of `catalog_copiable_row` and `append_definition` (no behavior-breaking code change; add Rust unit tests).
-- `managym/src/scene/{mod,replacements}.rs`: consumer of `definition_tokens_unchecked(&values.definition, ...)` (no code change needed; add test covering duration `Modification::Copy` of a token onto a DFC).
-- `tests/model/test_copy_override_vocabulary.py`: new Python v11 `policy.prepare(batch)` regression test (distinct basename; avoids touching `test_effect_vocabulary.py` to coordinate cleanly with MTG-736).
-- Unchanged consumers that must stay green: `managym/cards/tests/cards/dsk.rs`, `managym/cards/tests/cards/vow.rs`, `managym/tests/rules/cr_202_mana_cost.rs`, `tests/model/test_effect_vocabulary.py`, `tests/model/test_pinned_pilot.py`, `tests/public_api.json`, and `managym/perf/baseline.json` (verify engine budget digests do not move).
+| Surface / Consumer | Impact | Action |
+| --- | --- | --- |
+| `managym/src/flow/combat.rs` | Add `attacker_removed: bool` (set in `remove_from_combat`) and `had_attackers()` on `CombatState`. | Edit |
+| `managym/src/flow/tick.rs` | `advance_to_next_step` and `step_after_passes` both use `skipped_step`. | Edit |
+| `managym/src/flow/game.rs` | Add `TrackedState::advance_step_from(step: usize)`. | Edit |
+| `managym/src/state/hash.rs` | Add `attacker_removed` (`skip_serializing_if = "Not::not"`) to `CanonicalCombat`; keep `MATCH_STATE_HASH_VERSION = 42`. | Edit |
+| `managym/src/flow/interchangeable.rs` | Add `attacker_removed: _` in `walk_combat_state` exhaustive destructure. | Edit |
+| `managym/src/flow/step_skip_tests.rs` | Add `step_after_passes` tests for empty combat, declared attacker, removed attacker, and entering attacking. | Edit |
+| `managym/src/agent/public_facts/tests.rs` | Add test asserting zero `BlockersDeclared` facts and zero `DeclareBlockers`/`CombatDamage` passes on empty combat (both `skip_trivial` modes). | Edit |
+| `managym/tests/rules/cr_508_attackers.rs` | Add directed CR 508.8 tests: Mountain-vs-Island explicit steps; instant in hand with `skip_trivial`; attacker declared then phased out by Teferi's Protection (`cards/src/c17.rs`) cast in `DeclareAttackers` priority, blockers and damage still run, state hash differs from an empty combat; one creature entering attacking via a pushed `attack_targets` row; additional combat resets the flag. | Edit |
+| `managym/tests/rules/cr_510_combat_damage.rs` | `cr_510_negative_no_attacker_means_no_player_damage` currently calls `decline_attack()` then `advance_to_active_step(0, StepKind::CombatDamage)`. Update to advance to `StepKind::EndOfCombat` and assert blockers/damage were skipped. | Edit |
+| `managym/tests/semantic_conformance_tests.rs` & `conformance/semantic-kernel-w17-v6/` | `evidence-hob-4-adventures-skip-empty-combat.json` records all 14 cases in reference/optimized lockstep on the expanded catalog. Trace digests and terminal hashes changed. All cases retain their command counts and outcomes. | Done |
+| `conformance/authored-match-w17-v2/`, `conformance/authored-match-parity-w17-v2/`, `conformance/authored_match_parity.py`, `conformance/public_commitment_parity.py`, `conformance/README.md` | If `ur-vs-gw` seed 0 hits any empty combat with instants, regenerate authority & parity receipts with `scripts/generate_authored_match_receipt.py` and `conformance.authored_match_parity write`, verify `public_commitment_parity`, and document in `conformance/README.md`. | Verify / re-record |
+| `managym/academy/fixtures/*-opening-v1.json` | Five live opening fixtures (`learn`, `precision`, `precision-mana`, `convoke`, `choice-navigation-opening-v1`) use `auto_pass: false` with 8–63 `Pass priority` commands. Any empty-combat `Pass priority` in `DeclareBlockers`/`CombatDamage` will disappear; prune only those removed passes and run `scripts/refresh_academy_fixtures.py` so every fixture still lands on its target decision. Leave historical `*-w17*.json` files untouched. | Verify / refresh |
+| `managym/academy/server.py` | Update comment on `ACTIVE_COMBAT_STOP_STEPS` (line 286). Behavior unchanged. | Edit |
+| `tests/model/test_scene_board.py` | Add check that Scene `step_after_passes` at `DeclareAttackers` with 0 attackers equals `COMBAT_END` and passing lands in `COMBAT_END`. | Edit |
+| `managym/perf/baseline.json` | `bench_steps` and `bench_search` digests (and `bench_steps` step count) will move because empty combat instant windows are skipped. Measure locally before/after; CI `Engine Budget` paired run provides the reference for baseline adoption at ship review. | Measure; adopt from CI at ship-review |
+| `docs/engine.md`, `managym/README.md`, `docs/academy.md` | Document CR 508.8 empty-combat step skipping, public-fact/Scene `step_after_passes` behavior, and Academy stops/Full Control windows. (Drafted in `write-docs`; verify the `docs/engine.md` Python example against the rebuilt extension in Pass 2.) | Done; verify example |
+| Published API (`tests/public_api.json`, `managym/__init__.pyi`, `protocol/*.schema.json`) | Unchanged. Verify with `scripts/public_api.py check`. | Verify only |
 
 ## Absent and error states
 
-- Non-transforming, back-face-up, face-down, and `copy_overrides_faces() == true` objects emit `object_row.back_face == None`.
-- Only front-face-up transforming objects with `copy_overrides_faces() == false` emit `object_row.back_face == Some(catalog_back_face_name)`.
-- `TokenWriter::serialize_str` continues to fail fast (`Err(ContentError)`) if a `CARD_NAME_FIELDS` string is not in `cards_by_name`, and debug `TokenWriter::into_rules_tokens()` continues to panic on any token outside `PROGRAM_VOCABULARY`.
+- **`self.state.combat` is `None`:** `skipped_step` treats it as no attackers
+  (no attackers exist). Normal combat always initializes `combat` in
+  `on_step_start(BeginningOfCombat)` and clears it in `on_step_end(EndOfCombat)`.
+- **Directly constructed `CombatState` in unit tests:** `had_attackers()` reads
+  the rows first, so fixtures setting only `attack_targets` behave identically.
+- **State edit mid-declaration:** removing a partly declared attacker sets
+  `attacker_removed`; see the accepted note under Design choices.
+- **Triggers and expirations at `EndOfCombat`:** `EndOfCombat` is never skipped
+  by CR 508.8, so `StepStarted { EndOfCombat }`, "at end of combat" delayed
+  triggers, `ManaExpiry::EndOfCombat`, `PlayerControlDuration::NextCombat`,
+  `finish_combat_capture()`, and `additional_combats` (CR 500.8) all run
+  unchanged.
+- **`test_no_runner_turns_skipping_off` guard (`tests/env/test_skip_forced_decisions.py`):**
+  Do not write `skip_trivial=false` / `skip_trivial=False` anywhere in
+  `managym/src/`, `manabot/`, `academy/`, `scripts/`, or `experiments/`
+  (including doc comments). Keep such fixtures in `managym/tests/` or `tests/`.
 
 ## Operational boundary
 
-- Strictly less work on DFC copies of single-faced cards/tokens (no `card.name.clone()`, hits `catalog_copiable_row` instead of serializing an inline `CardDefinition`).
-- Zero change to `content_digest`, `token_embedding` row count, `record_token_keys`, observation buffer layout, or published Python API.
-
-## Security and privacy
-
-No auth, credentials, telemetry, untrusted-input, or viewer-privacy changes (`transforming_faces` already returns `None` for face-down objects). `lf security-review` is not needed.
+- **Inline memory:** `CombatState` lives inside `Option<Box<CombatState>>` on
+  `GameState`, so adding `attacker_removed: bool` adds 0 bytes to `GameState`,
+  `TrackedState`, `Game`, `Object`, `Permanent`, and `DerivedCache` (verify in
+  both debug and release profiles per `.lf/qa/engine.md:548`).
+- **Throughput & Engine Budget:** Skipping `DeclareBlockers` and `CombatDamage`
+  on empty combats avoids `on_step_start`, `eligible_blockers`,
+  `resolve_combat_damage`, `stabilize_before_priority`, up to 4
+  `priority_action_space` evaluations, and `clear_mana_pools` per empty combat,
+  and `advance_step_from` avoids invalidating layer/trigger caches. Expect equal
+  or faster `bench_steps` and `bench_search` within the 10% CI budget, with
+  moved digests and fewer `bench_steps` steps.
+- **Test runtime:** Keep all debug tests well under CI's 5-minute nextest
+  timeout; run Cargo builds with `CARGO_BUILD_JOBS=2` and nextest with
+  `--test-threads 2`.
 
 ## Exclusions
 
-- No changes to `managym/src/agent/record_vocabulary.rs` or `tests/model/test_effect_vocabulary.py` (clean coordination with MTG-736).
-- No vocabulary widening or checkpoint schema migration.
-- No card definition edits.
+- No change to `DeclareAttackers` priority (CR 508.2).
+- No change to `record_public_attackers` emitting an `AttackersDeclared` fact at
+  the end of `DeclareAttackers`.
+- No change to Academy stop keys (`ACTIVE_COMBAT_STOP_STEPS`) or UI stop bar.
+- No `MATCH_STATE_HASH_VERSION` bump.
+- No public Python or Rust API surface changes.
 
-## Concept review
+## What goes
 
-- Plan stage (`d858e49c58`): confirmed the one-expression fix. Dropped the catalog-invariant test. *For ship-review:* the alternative was to keep it as a guard for future card batches. It was passed over because it fails whenever a token is registered before the card that creates it. The test matrix collapsed into the targets above.
-- Built code (`89607f9e70`): nothing to change. The review relied on the `.cache/verify-plan.json` receipt and did not rerun tests. Open questions for ship-review: (1) should a token copy of a Mimic that is a copy be a plain token? (2) should deferred finding 1 be filed now?
+- Replace the obsolete assumption in
+  `managym/tests/rules/cr_510_combat_damage.rs::cr_510_negative_no_attacker_means_no_player_damage`
+  that `StepKind::CombatDamage` is reached after declining all attacks.
+- Prune only the removed empty-combat `Pass priority` steps from live Academy
+  `*-opening-v1.json` fixtures (retaining all historical `*-w17*.json` fixtures
+  and prior `conformance/` receipts untouched).
 
 ## Passes
 
-- Pass 1 (`3f101bcb65`): fix plus tests. `scripts/verify_plan.py run --base 3ca4d8d742` passed in 285.7 s, covering Rust conformance, rules, card and engine checks and 294 Python tests. The debug Scene selection passed 8 of 8. The pinned pilot and the public API check passed.
-- Compress passed five debug engine tests covering the copy table, Scene, pending creation and departed forms. The Python Scry regression passed against the checkout’s existing extension.
-- On the sync to `879aee0a37`, all 21 debug effect-execution and Scene tests passed, along with all 17 Python copy, vocabulary and pinned-pilot tests. The public API check and workspace formatting passed.
-- CI covers the Engine Budget digest comparison. The curated Lessons and Allies benchmark decks contain no double-faced copy host.
+- Pass 1 (engine + directed tests + semantic re-record): `b0c7e0d4a4`,
+  `cada5b3173`, `30f769402a`. 28 focused Rust tests incl. 14 conformance cases.
+- Pass 2 (consumers): `0ae3c72723`, results `6683ac10e0`. Scene regression
+  (fails before the rule), 61 focused Python tests, five Academy openings
+  pruned of 40 passes and landing on the same decisions, authored replay 174
+  commands / 1,050 viewer checks, public API check, fmt, Ruff, diff verifier
+  349 Rust + 242 Python tests. Inline sizes unchanged in debug and release.
+  Paired release bench vs `23f3098b02` (shared host): 48,857 → 50,709 steps/s;
+  raw samples in `.cache/mtg-660/engine-budget/`.
+- Concept review 2: `841a9fc33d` — no engine change; two separate outcomes
+  deferred below.
+- Compress verified eight focused Rust tests covering step prediction, public
+  facts and combat progression. The docs example passed against the extension
+  built in pass 2.
+
+## Review targets
+
+Concept review 2 (`.lf/scratch/concept-review.page.html`, commit `841a9fc33d`)
+found targets 1–3 met in the built code (one `attacker_removed` writer, one
+`skipped_without_attackers` predicate naming CR 508.8, all seven directed
+tests present) and no engine change to make. Remaining for ship:
+
+1. CI runs the full Rust workspace suite and the Academy browser suites green
+   on the PR (not run locally; the branch has no PR yet).
+2. CI `Engine Budget` supplies the new `managym/perf/baseline.json` reference
+   (local paired run: steps 117,147 → 115,897, search 49.1 → 42.0 s).
+3. Clippy's seven denied lints in `managym/state` match the base; CI's
+   toolchain decides whether they block.
 
 ## Deferred findings
 
-- **File Task: serialize the runtime back face from `faces.back.0`, not by name.** Runtime `back_face` is derived from `faces` and `copy_overrides_faces` in the same struct, and the writer turns the name back into an id it already holds. This change would remove the name lookup and the "two back faces share a name" risk. It moves the token stream and state digests for transforming tokens, so it needs an engine-budget recording and a pinned-pilot check. Fold it into the next change that already moves those digests. No present failure.
-- **File Task (rules question): token copies of a Mimic that is a copy.** `from_copiable_values` gives such a token the Mimic's physical faces as backing. Whether the token should instead be a plain token Stitched Assistant (CR 707.8a vs 707.2) is a separate rules outcome. Pass 1 asserts only that this shape encodes without crashing. There is no pending `TokenSource::Copy` shape assertion.
+- **Keep the row on removal instead of a flag** (concept review 1, finding 4;
+  *Drop*). If `remove_from_combat` kept the `attack_targets` row as death does,
+  CR 508.8 would need no new state, but `still_in_combat` would change meaning
+  and ~13 readers of `attack_targets`/`attackers()` (damage, blocks, layers,
+  Scene, hash) would move. One bool does the job.
+- **Public-commitment verifier cannot verify** (concept review 2, finding 1;
+  *File Task*). `conformance/public_commitment_parity.py` and
+  `scripts/verify-public-commitment-parity` stop at the authority SHA check
+  (expects `39ec3796`, file hashes `48f7a851`) on base and branch; nothing runs
+  them. Review recommends deleting the verifier and script and keeping the
+  receipts as frozen evidence (1a), over re-recording with a CI job (1b). Needs
+  someone to say whether the property still matters; this diff only reworded
+  the README line.
+- **Conformance corpora accumulate superseded receipts** (concept review 2,
+  finding 2; *File Task*). `conformance/authored-match-w17-v2/` holds 38 files
+  (46 MB), code reads only the newest; this change adds ~60k receipt lines to
+  ~1k lines of real change. Overwriting one receipt per corpus (history in git)
+  changes a convention across three corpora, so it is its own Task (2a).

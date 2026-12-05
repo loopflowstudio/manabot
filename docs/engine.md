@@ -189,6 +189,48 @@ show mana value 0 with no cost clause. Drogskol Armaments shows mana value 2 on
 the stack and no mana cost on its definition. Exude Toxin shows `{X}{B}{B}` on
 the stack because the bound definition is Scavenger Regent.
 
+#### Empty combat steps
+
+When no creature was declared as an attacker or put onto the battlefield
+attacking, both players still get priority in `COMBAT_DECLARE_ATTACKERS`
+(CR 508.2). Passing on an empty stack takes them directly to `COMBAT_END`.
+The blockers and damage steps have no triggers or priority windows (CR 508.8).
+Holding a castable Opt makes the remaining windows visible.
+
+```python
+import managym
+
+game = managym.Env(seed=42)
+obs, _ = game.reset([
+    managym.PlayerConfig("Alice", {"Island": 20, "Opt": 20}),
+    managym.PlayerConfig("Bob", {"Mountain": 40}),
+])
+for _ in range(2):  # keep both opening hands
+    obs, _, _, _, _ = game.step(0)
+
+def choose(obs, action_type):
+    index = next(
+        i for i, action in enumerate(obs.action_space.actions)
+        if action.action_type == action_type
+    )
+    return game.step(index)[0]
+
+obs = choose(obs, managym.ActionEnum.PRIORITY_PLAY_LAND)
+step = managym.StepEnum
+for expected in (
+    step.PRECOMBAT_MAIN_STEP, step.COMBAT_BEGIN,
+    step.COMBAT_DECLARE_ATTACKERS, step.COMBAT_END,
+):
+    assert obs.turn.step == expected
+    obs = choose(obs, managym.ActionEnum.PRIORITY_PASS_PRIORITY)
+assert obs.turn.step == step.POSTCOMBAT_MAIN_STEP
+```
+
+If a creature attacked or entered attacking (CR 508.4), blockers and damage
+still run even if every attacker leaves combat before blockers. Each additional
+combat evaluates the rule independently. End-of-combat triggers and expirations
+run in either case.
+
 ### Executing an action
 
 Whatever chose the action, the engine checks it again before anything changes.
@@ -1672,6 +1714,10 @@ Effect::GrantPlay {
   linked-exile predicate and shared-card-type count both read the distinct
   card types among the linked cards. Use `max_mana_value` for a dynamic
   mana-value cap and `condition` for a condition on the controller.
+- **Alternative costs.** `PlayCost` names what replaces the mana cost.
+  `PayLifeManaValue` (Inside Information) charges life equal to the face's
+  mana value and no mana, so X is zero; additional costs and taxes such as
+  Thalia's still apply. Observations mark such a grant `pay_life`.
 - **Overlapping permissions.** For one face, unlimited statics that grant the
   same cost, timing, mana spending and stack departure share an offer. The
   first qualifying static supplies the route. Omnipresence and Omniscience

@@ -6,6 +6,8 @@
 //! setup and forks remain outside the counted region.
 #[path = "bench_states/hob.rs"]
 mod hob;
+#[path = "bench_states/hob_history.rs"]
+mod hob_history;
 #[path = "bench_states/spg.rs"]
 mod spg;
 #[path = "bench_states/vow.rs"]
@@ -37,6 +39,12 @@ use serde_json::{json, Value};
 use std::{collections::BTreeMap, hint::black_box, sync::Mutex, time::Instant};
 
 const STATES: &[(&str, &str)] = &[
+    ("hone-equipment", "Dwalin beside N creatures each carrying honed Equipment, including Sting; priority action scans grow faster than N even with ordinary Equipment"),
+    ("inside-information", "Inside Information exiles N mixed opposing cards (N >= 4) at four life; land and life-payment offers widen the grant-window search"),
+    ("burglars-plot", "Bilbo's Adventure chooses two permanents sharing a card type among N mixed nonlands (N >= 4)"),
+    ("staff-prowess", "Crash Through beside N Guttersnipes each wearing a Wizard's Staff; order 4N triggers, with a search rollout for each offer in each world. Defaults 1,2,4"),
+    ("thorin-equipment", "Thorin enters beside six creatures and N Equipment; search widens at each sequential Equipment pick"),
+    ("thranduil-elves", "Thranduil inherits abilities from N graveyard Elves (N >= 2); Soul-Guide Lantern exiles a donor; search widens before and after the move"),
     ("forest-gate", "Through the Forest Gate selects N distinct lands among twenty beside two landfall observers (1..20)"),
     ("last-light", "Last Light of Durin's Day searches a library with N distinct Dragons, then the hand"),
     ("getaway-barrel", "Getaway Barrel reveals a library of N cards (1..13), finds a creature and randomly bottoms the rest"),
@@ -163,7 +171,11 @@ const STATES: &[(&str, &str)] = &[
     ("tutelage-mill-chain", "Sphinx's Tutelage after a draw, with 2N blue nonlands on top of the opposing library"),
 ];
 fn states() -> impl Iterator<Item = (&'static str, &'static str)> {
-    STATES.iter().chain(spg::STATES).copied()
+    STATES
+        .iter()
+        .chain(spg::STATES)
+        .chain(hob_history::STATES)
+        .copied()
 }
 
 const LAYERS: &[&str] = &[
@@ -288,6 +300,7 @@ fn recipe(name: &str, size: usize) -> Recipe {
     let mut seats = [Seat::default(), Seat::default()];
     match name {
         name if hob::is_state(name) => hob::seats(name, size, &mut seats),
+        name if hob_history::contains(name) => hob_history::seats(name, size, &mut seats),
         "disturb-offers" => {
             seats[0].graveyard = [
                 "Lantern Bearer",
@@ -1230,7 +1243,11 @@ fn build(recipe: &Recipe) -> Env {
     let mut setup = GameSetup::from(players);
     if matches!(
         recipe.state.as_str(),
-        "float-origins" | "mixed-pools" | "paradise-druid-taps" | "paradise-druid-control"
+        "bolgs-company-goblin-payment"
+            | "float-origins"
+            | "mixed-pools"
+            | "paradise-druid-taps"
+            | "paradise-druid-control"
     ) {
         setup.mana_floats[0] = ManaFloats::All;
     }
@@ -1637,6 +1654,7 @@ fn build(recipe: &Recipe) -> Env {
     if hob::is_state(&recipe.state) {
         hob::prepare(recipe, &mut env);
     }
+    hob_history::prepare(recipe, &mut env);
     vow::prepare(recipe, &mut env);
     spg::prepare(recipe, &mut env);
     env.scenario_refresh().unwrap();
@@ -1656,6 +1674,13 @@ fn nth_action(env: &mut Env, kind: &str, nth: usize) -> Option<usize> {
     let offered = actions(env);
     let matching = offered.iter().enumerate().filter(|(_, a)| match kind {
         "cast" => matches!(a, Action::CastSpell { .. }),
+        "adventure" => matches!(
+            a,
+            Action::CastSpell {
+                profile: managym::state::card::SpellProfile::Adventure,
+                ..
+            }
+        ),
         "land" => matches!(a, Action::PlayLand { .. }),
         "activate" => matches!(
             a,
@@ -1949,6 +1974,9 @@ fn settle(mut env: Env) -> Env {
 }
 
 fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
+    if hob_history::contains(&recipe.state) {
+        return hob_history::checkpoints(root, recipe);
+    }
     if hob::is_state(&recipe.state) {
         return hob::checkpoints(recipe, root);
     }
@@ -2824,9 +2852,15 @@ fn run(
             continue;
         }
         let mut probe = root.fork().unwrap();
-        let index = layer
-            .strip_prefix("step:")
-            .and_then(|kind| first_action(&mut probe, kind));
+        let index = match (recipe.state.as_str(), checkpoint, layer) {
+            ("elrond-mana-triggers-and-bee-wipe", "choose-x", "step:choice") => {
+                Some(hob_history::zenith_x(&mut probe, recipe.size))
+            }
+            ("burglars-plot", _, "step:cast") => first_action(&mut probe, "adventure"),
+            _ => layer
+                .strip_prefix("step:")
+                .and_then(|kind| first_action(&mut probe, kind)),
+        };
         if layer.starts_with("step:") && index.is_none() {
             continue;
         }
@@ -3079,6 +3113,7 @@ fn main() {
         }
         let sizes = match (name, &sizes) {
             (_, Some(given)) => given.clone(),
+            ("staff-prowess", None) => vec![1, 2, 4],
             ("getaway-barrel", None) => vec![4, 8, 13],
             ("lathril-elves", None) => vec![10, 11, 12],
             ("kuruk-waterbend-ozai", None) => vec![4, 6, 8],
@@ -3242,6 +3277,13 @@ mod tests {
     #[test]
     fn spg_stress_shapes_reach_their_choices_at_every_size() {
         for &(name, _) in spg::STATES {
+            assert_choices_at_every_size(name);
+        }
+    }
+
+    #[test]
+    fn hob_history_stress_shapes_reach_their_choices_at_every_size() {
+        for &(name, _) in hob_history::STATES {
             assert_choices_at_every_size(name);
         }
     }

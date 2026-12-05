@@ -1,61 +1,82 @@
-<h1>MTG-746 QA: double-faced copy hosts no longer break the policy input</h1>
-<p>I built debug extensions of the branch (<code>dfc860fd68</code>) and of its merge base (<code>31a2adc5c3</code>) and ran the same scripts on both. In a debug build, <code>TokenWriter::into_rules_tokens</code> panics on any program token outside the vocabulary, so every scenario also checks that guard. Every decision went through v11 <code>ActorCritic.prepare</code>. The sweep and the training run also read the Scene rows.</p>
+<h1>MTG-660 QA: empty combats skip blockers and damage (CR 508.8)</h1>
 
-<h2>1. The reported case: Mirrorhall Mimic copies Stitched Assistant and exploits itself</h2>
-<p>This is a forced board through the public <code>managym</code> API. Mirrorhall Mimic is in hand with six Islands, and the opponent has Stitched Assistant. I cast it, copied the Assistant and sacrificed the copy to its own exploit.</p>
-<pre>== base
-FAIL  'Stitched Assistant': PanicException: runtime program tokens outside the policy vocabulary: (7, 0x0000060e)
-== branch
-OK    'Stitched Assistant': steps=['PriorityCastSpell', 'ChooseTarget', 'SelectCard'] now=Scry
-      mimic_card=[('Mirrorhall Mimic', 'Graveyard')]</pre>
+<p>The people this is for: Academy players holding instants (especially with Full control on), and every runner
+(training, search, conformance) that used to get priority windows in Declare blockers and Combat damage after nobody attacked.
+QA rebuilt the release extension from HEAD (<code data-no-check>ee9e16d942</code>, after compress changed <code>tick.rs</code>),
+installed it atomically, and drove the real Python API and the real Academy server in Chromium. The base engine
+(<code data-no-check>23f3098b02</code>) was built in a detached worktree for the before/after and returning-user checks.
+Nothing broke within the change's scope; no code was changed.</p>
 
-<h2>2. Other hosts and targets, leaving play by exploit, destruction or the legend rule</h2>
-<pre>== base
-FAIL  Mirrorhall Mimic copies Stitched Assistant (exploit): PanicException: ... (7, 0x0000060e)
-FAIL  Mirrorhall Mimic copies Stitched Assistant (destroy): PanicException: ... (7, 0x0000060e)
-OK    (the other nine)
-== branch
-OK    Mirrorhall Mimic copies Stitched Assistant (exploit): graveyard=['Mirrorhall Mimic']
-OK    Mirrorhall Mimic copies Stitched Assistant (destroy): graveyard=['Mirrorhall Mimic']
-OK    Mirrorhall Mimic copies Delver of Secrets (exploit)
-OK    Mirrorhall Mimic copies Delver of Secrets (destroy): copy=Delver of Secrets -&gt; moved to graveyard
-OK    Mirrorhall Mimic copies Cecil, Dark Knight (exploit)
-OK    Mirrorhall Mimic copies Cecil, Dark Knight (destroy): copy=Cecil, Dark Knight -&gt; moved to graveyard
-OK    Mirrorhall Mimic copies Gray Ogre (destroy): copy=Gray Ogre -&gt; moved to graveyard
-OK    Mirrorhall Mimic copies Glasspool Mimic (destroy)
-OK    Glasspool Mimic copies Stitched Assistant (destroy): copy=Stitched Assistant -&gt; moved to graveyard
-OK    Glasspool Mimic copies Delver of Secrets (destroy): copy=Delver of Secrets -&gt; moved to graveyard
-OK    Glasspool Mimic copies Cecil, Dark Knight (destroy): legend rule put the copy in the graveyard</pre>
-<p>Only the single-faced target failed on base in these forced boards. The DFC targets already passed there, so this run shows they still pass, not that the branch fixed them.</p>
+<h2>1. The demo through the Python API</h2>
+<pre>Env(seed=1, skip_trivial=False), Mountain vs Island, turn 1 steps:
+['BeginningUntap', 'BeginningUpkeep', 'BeginningDraw', 'PrecombatMainStep', 'CombatBegin',
+ 'CombatDeclareAttackers', 'CombatEnd', 'PostcombatMainStep', 'EndingEnd']</pre>
+<p>No <code>CombatDeclareBlockers</code>, no <code>CombatDamage</code>.</p>
 
-<h2>3. Seeded random games with copy-heavy decks</h2>
-<p>Both seats played 9 Island, 8 Swamp, 4 Mirrorhall Mimic, 4 Glasspool Mimic, 3 Skull Skaab (Zombie tokens), 4 Stitched Assistant, 4 Delver of Secrets, 2 Cecil, Dark Knight and 2 Gray Ogre, with uniform-random actions.</p>
-<table>
-<tr><th>Run</th><th>Base</th><th>Branch</th></tr>
-<tr><td>300 games (seeds 1000–1299), v11 prepare</td><td>68 panics (64 × id <code data-no-check>0x0000060e</code>, 4 × <code data-no-check>0x0000018a</code>)</td><td>0 failures; 67,689 decisions; 96 frames with <code>copy overrides faces</code></td></tr>
-<tr><td>150 games (seeds 2000–2149), v11 prepare + Scene rows</td><td>33 panics</td><td>0 failures; 34,546 decisions; 43 copy frames</td></tr>
-</table>
+<h2>2. 120 random games with instants, both <code>skip_trivial</code> modes</h2>
+<p>60 seeds of Mountain/Savannah Lions/Lightning Bolt against Plains/Savannah Lions/Razor Rings, random actions. At every decision
+the script read the step and whether any permanent was attacking.</p>
+<pre>decisions in blockers/damage with no attacker seen: [] 0
+skip=False attacked=False reached_blk_or_dmg=False turns=2338
+skip=False attacked=True  reached_blk_or_dmg=True  turns=432
+skip=True  attacked=False reached_blk_or_dmg=False turns=2402
+skip=True  attacked=True  reached_blk_or_dmg=False turns=204   # forced passes skipped as before
+skip=True  attacked=True  reached_blk_or_dmg=True  turns=182</pre>
+<p>Every turn without an attacker skipped both steps; every combat with an attacker still reached them when a choice existed.</p>
 
-<h2>4. Self-play training through <code>etude train</code></h2>
-<p>I copied <code>manabot/recipes/local.py</code> into <code>.runs/qa746/recipes/mimic_local.py</code> with the deck above for both seats. It ran 6 updates on CPU with 4 streams and 64 transitions.</p>
-<pre>branch: outcome {"state":"finished"}; policies 00000000/3/6 written; 24 games
-base:   exit=1
-  File ".../managym/recording.py", line 2150, in _step
-    self.native.step_into_buffers(actions, active)
-pyo3_runtime.PanicException: runtime program tokens outside the policy vocabulary: (7, 0x0000060e)</pre>
+<h2>3. Academy, Full control, nobody attacks</h2>
+<p>Configured launch, hero holding four Lightning Bolts against Passive, auto-pass off. Each priority window has a real choice
+(Cast Lightning Bolt), so Full control stops in every window the engine opens. Six turns, both players' combats:</p>
+<pre>t1 you COMBAT_BEGIN              | To attackers
+t1 you COMBAT_DECLARE_ATTACKERS  | To end of combat
+t1 you COMBAT_END                | To main 2
+t2 opponent COMBAT_BEGIN         | To attackers
+t2 opponent COMBAT_DECLARE_ATTACKERS | To end of combat
+t2 opponent COMBAT_END           | To main 2
+… identical on turns 3–16</pre>
+<lf-component name="before-after">
+  <div slot="before"><p>Base engine, turn 5: the button promised “To end of combat”, then play stopped in Blockers (“To damage”) and again in Damage with nobody attacking.</p><img src="qa/660-base-phantom-blockers.png" alt="Base engine stopping in Declare blockers during an empty combat" width="100%"></div>
+  <div slot="after"><p>Branch, turn 1: Declare attackers → End of combat. The button's “To end of combat” is now true.</p><img src="qa/660-empty-end.png" alt="Branch engine going from Declare attackers to End of combat" width="100%"></div>
+</lf-component>
 
-<h2>5. Existing checkpoints</h2>
-<p><code>tests/model/test_pinned_pilot.py</code> and the new <code>tests/model/test_copy_override_vocabulary.py</code> pass on the fresh HEAD debug extension. The pinned pilot reads the fixed engine output with no new vocabulary and no rebinding.</p>
+<h2>4. Academy, real combats still run</h2>
+<p>MTG-475's Plains/Savannah Lions/Razor Rings mirror against Heuristic, seed 3. Hero attacked on turns 5, 7 and 11 through the board
+draft (“Attack with 3/2/1”); Heuristic attacked on turns 10–16. Every attacked combat reached Declare blockers, the block draft
+(“No blocks”), Combat damage and End of combat, and the hero cast Razor Rings in Declare attackers with an attacker.</p>
+<pre>t10 opponent COMBAT_DECLARE_ATTACKERS | To blockers
+t10 opponent COMBAT_DECLARE_BLOCKERS  | draft: No blocks
+t10 opponent COMBAT_DECLARE_BLOCKERS  | To damage
+t10 opponent COMBAT_DAMAGE            | To end of combat
+t10 opponent COMBAT_END               | To main 2</pre>
+<img src="qa/660-real-blockers.png" alt="Declare blockers during a real attack" width="70%">
 
-<h2>Outcome</h2>
+<h2>5. Returning player: a game saved before the change</h2>
+<p>Played a game on the base engine to turn 6 and left it parked in an empty-combat Declare blockers window (a position that no
+longer exists). Restarted the server on the branch engine with the same traces directory and opened <code>/?game=&lt;id&gt;</code>.</p>
+<pre>{"type":"error","message":"record_diverged: This game no longer plays as recorded at step 23."}</pre>
+<img src="qa/660-resume-refused.png" alt="Resume refused with a link to the replay" width="70%">
+<p>“Open its Replay” opens the recording: positions verified through the first changed window, later boards as recorded,
+“Stopped · saved recording only”. That is the existing handling for any rules change. Games recorded on the branch replay
+<code>complete</code> through the same reader. Older databases copied from other checkouts stop at step 0 with
+<code>ValueError</code>; they were recorded under other rule revisions, so they say nothing about this change.</p>
+<img src="qa/660-replay-old.png" alt="Replay of the pre-change game" width="70%">
+
+<h2>What works now</h2>
 <ul>
-<li>The branch passed the directed copy cases, the seeded v11 and Scene runs, and the six-update self-play run.</li>
-<li><b>Not reached here:</b>
-  <ul>
-    <li>The <code>fra-vow@40903</code> and <code>curriculum-s2-vow@40902</code> checkpoints are not on this machine. The pinned pilot stands in for them.</li>
-    <li>The Rust regressions cover a duration <code>BecomeCopy</code> of a token and a copy of a face-down creature. The renamed-creature case was covered by the serialization audit.</li>
-    <li>I did not play the Academy browser table. Its live decisions go through the same Scene read that the sweep checked.</li>
-  </ul>
-</li>
-<li><b>Still wrong:</b> nothing found. Nothing needed fixing during QA.</li>
+  <li>Empty combats go Declare attackers → End of combat in the engine, the Python API and Academy, with and without <code>skip_trivial</code> and with Full control.</li>
+  <li>Combats with attackers still run blockers and damage, including the board drafts and instant windows.</li>
+  <li>A game saved before the change refuses to resume with a clear message and still replays.</li>
 </ul>
+
+<h2>Not reached</h2>
+<ul>
+  <li>An attacker removed from combat during Declare attackers priority (blockers and damage must still run) was not reached in a live game; the directed Rust test covers it.</li>
+  <li>Full Rust debug suite, Academy e2e suites and the Engine Budget run are left to CI, as the plan says.</li>
+</ul>
+
+<h2>Still wrong, worst first (outside this change)</h2>
+<ol>
+  <li><strong>Academy predicts the next step itself.</strong> <code>academy/ui/src/lib/board/prompt.ts</code> labels the Declare attackers button “To end of combat” whenever no permanent is attacking. After an attacker is removed from combat, the engine now enters Declare blockers while the button still says “To end of combat”. The engine has the right answer (<code>Game::step_after_passes</code>); exposing it in the frame would be a protocol change, so it is noted, not fixed.</li>
+  <li><strong>The primary button truncates “To end of combat”</strong> to “To end of co…” at 1440×900 beside its Space key. It was already shown in empty combats before this change.<br><img src="qa/660-empty-attackers.png" alt="Truncated primary button in Declare attackers" width="70%"></li>
+  <li>The resume refusal counts “step 23” while the replay says “through step 17” for the same game: two different counters for one divergence.</li>
+</ol>

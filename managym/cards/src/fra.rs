@@ -13,8 +13,8 @@ use managym_state::{
         DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
         Except, HistoryTurn, KeywordAction, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty,
         ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter,
-        SpellTargetQuantifier, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
-        TurnStep, Whose,
+        SpellTargetQuantifier, TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition,
+        TriggerSubject, TurnStep, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -1291,13 +1291,13 @@ fn inspired_tethermage() -> CardDefinition {
             toughness: Some(2),
             text_box: text_box.into(),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::PutsCounters {
+                condition: TriggerCondition::PutsCountersOn {
                     who: Actor::You,
-                    kind: CounterKind::Loyalty,
-                    on: CardPredicate {
+                    kind: Some(CounterKind::Loyalty),
+                    subject: TriggerSubject::any(CardPredicate {
                         card_type: Some(CardType::Planeswalker),
                         ..Default::default()
-                    },
+                    }),
                 },
                 intervening_if: None,
                 effects: vec![Effect::PutCounters {
@@ -1795,9 +1795,7 @@ fn way_of_the_necromancer() -> CardDefinition {
         empower: "two",
         text: "Whenever a creature you control dies, put a loyalty counter on each planeswalker you control.",
         abilities: vec![Ability::Triggered {
-            condition: TriggerCondition::Dies {
-                subject: TriggerSubject::you_control(CardPredicate::creature()),
-            },
+            condition: TriggerCondition::dies(TriggerSubject::you_control(CardPredicate::creature())),
             intervening_if: None,
             effects: vec![Effect::put_counters(
                 ObjectSelector::each_you_control(planeswalker()),
@@ -2936,11 +2934,9 @@ fn edgar_ancient_bloodlord() -> CardDefinition {
             power: Some(2),
             toughness: Some(3),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::another_you_control(
-                        CardPredicate::creature_or_planeswalker(),
-                    ),
-                },
+                condition: TriggerCondition::dies(TriggerSubject::another_you_control(
+                    CardPredicate::creature_or_planeswalker(),
+                )),
                 intervening_if: None,
                 effects: vec![Effect::gain_life(1)],
             }],
@@ -3066,11 +3062,9 @@ fn massacre_girl_most_wanted() -> CardDefinition {
             toughness: Some(4),
             abilities: vec![
                 Ability::Triggered {
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::another_you_control(
-                            CardPredicate::creature_or_planeswalker(),
-                        ),
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::another_you_control(
+                        CardPredicate::creature_or_planeswalker(),
+                    )),
                     intervening_if: None,
                     effects: vec![
                         Effect::DealDamageToPlayer {
@@ -3465,7 +3459,7 @@ fn countersculpt() -> CardDefinition {
             ]))],
             spell_effects: [Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec::spell()),
-                exile: false,
+                exile_if: None,
             }]
             .into_iter()
             .chain(Effect::empower_jace(1))
@@ -3587,7 +3581,7 @@ fn gallia_tragic_host() -> CardDefinition {
                     transformed: false,
                     attacking: false,
                     under: None,
-                    add_type: None,
+                    entry_modifications: Vec::new(),
                     linked: None,
                     attach_to: None,
                 }],
@@ -3705,6 +3699,7 @@ fn loot_the_nexus() -> CardDefinition {
                     amount: ObjectSelector::each_you_control(CardPredicate::creature())
                         .property(ObjectProperty::Power, Aggregate::Distinct),
                     chosen_color: false,
+                    restriction: None,
                     creature_purposes: Vec::new(),
                 }],
                 ..Default::default()
@@ -3816,7 +3811,6 @@ fn geist_of_saint_thalia() -> CardDefinition {
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Flying]),
             statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                first_on_own_turn: false,
                 predicate: CardPredicate::noncreature(),
                 condition: Condition::Always,
                 generic: 1.into(),
@@ -4073,7 +4067,7 @@ fn uldaros_theorix() -> CardDefinition {
                 intervening_if: None,
                 effects: vec![Effect::TargetClause {
                     requirement: TargetRequirement {
-                        distinct_card_types: true,
+                        together: Some(TargetsTogether::DistinctCardTypes),
                         ..TargetRequirement::up_to(8, nonland.clone())
                     },
                     effects: vec![
@@ -4107,7 +4101,6 @@ fn tam_the_possibility() -> CardDefinition {
             toughness: Some(4),
             text_box: "Planeswalker spells you cast cost {1} less to cast.\n{W}{U}{B}{R}{G}, {T}: Proliferate X times, where X is the number of planeswalker types among planeswalkers you control. (To proliferate, choose any number of permanents and/or players, then give each another counter of each kind already there.)".into(),
             statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                first_on_own_turn: false,
                 predicate: CardPredicate::card_type(CardType::Planeswalker),
                 condition: Condition::Always,
                 generic: 1.into(),
@@ -5520,6 +5513,7 @@ fn room_of_refuge() -> CardDefinition {
                     effects: vec![Effect::AddOneColorManaValue {
                         amount: 1.into(),
                         chosen_color: true,
+                        restriction: None,
                         creature_purposes: vec![],
                     }],
                     ..Default::default()
@@ -6067,7 +6061,7 @@ fn return_with_finality(cost: &str, condition: Condition) -> ActivatedAbilityDef
             ..Default::default()
         },
         effects: vec![Effect::Move {
-            add_type: None,
+            entry_modifications: Vec::new(),
             what: ObjectSelector::This,
             to: ZoneType::Battlefield,
             tapped: false,
@@ -6628,9 +6622,7 @@ fn apex_witchstalker() -> CardDefinition {
                     TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    TriggerCondition::Dies {
-                        subject: TriggerSubject::This,
-                    },
+                    TriggerCondition::dies(TriggerSubject::This),
                 ]),
                 intervening_if: None,
                 effects: vec![Effect::gain_life(2)],
@@ -6686,9 +6678,9 @@ fn gardenize() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             abilities: vec![
                 Ability::Triggered {
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::you_control(CardPredicate::creature()),
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::you_control(
+                        CardPredicate::creature(),
+                    )),
                     intervening_if: None,
                     effects: vec![Effect::put_counters(
                         ObjectSelector::This,
@@ -7244,9 +7236,7 @@ fn graft_surgeon() -> CardDefinition {
                 condition: None,
             }],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::This),
                 intervening_if: None,
                 effects: vec![Effect::TargetClause {
                     requirement: TargetRequirement {
@@ -7461,7 +7451,7 @@ fn icy_reception() -> CardDefinition {
                     requirement: TargetRequirement::one(target),
                     effects: vec![Effect::CounterUnlessPays {
                         cost: PaymentCost::Mana(ManaCost::parse("{3}")),
-                        exile: false,
+                        exile_if: None,
                     }],
                 }],
                 vec![Effect::until_end_of_turn(
@@ -7516,7 +7506,7 @@ fn precise_redaction() -> CardDefinition {
                     colors_any: vec![Color::White, Color::Black],
                     ..Default::default()
                 })),
-                exile: false,
+                exile_if: None,
             }],
             text_box: "Counter target white or black spell.".into(),
             ..Default::default()
@@ -7545,9 +7535,7 @@ fn sphinx_of_false_conclusions() -> CardDefinition {
                     effects: vec![Effect::draw_cards(1.into()), Effect::discard()],
                 },
                 Ability::Triggered {
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::This,
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::This),
                     intervening_if: Some(Condition::TriggeringMatches(CardPredicate::nontoken())),
                     effects: vec![Effect::CreateTokenCopy {
                         count: 1.into(),
@@ -8020,9 +8008,7 @@ fn simulacrum_shaper() -> CardDefinition {
                     vec![],
                 ])]),
                 Ability::Triggered {
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::This,
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::This),
                     intervening_if: None,
                     effects: vec![Effect::draw_cards(1.into())],
                 },
@@ -8166,9 +8152,7 @@ fn aerid_konstrari() -> CardDefinition {
                     TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    TriggerCondition::Dies {
-                        subject: TriggerSubject::This,
-                    },
+                    TriggerCondition::dies(TriggerSubject::This),
                 ]),
                 intervening_if: None,
                 effects: vec![Effect::create_tokens("token.heartwood", 1)],
@@ -8270,9 +8254,7 @@ fn ferocity_of_the_hunt() -> CardDefinition {
             )],
             // A token that dies leaves no card to return (CR 111.7).
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::Attached,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::Attached),
                 intervening_if: None,
                 effects: vec![Effect::return_to_owner(
                     ObjectSelector::Triggering,
@@ -8430,7 +8412,7 @@ fn theorix_charm() -> CardDefinition {
                     )),
                     effects: vec![Effect::CounterUnlessPays {
                         cost: PaymentCost::Mana(ManaCost::parse("{2}")),
-                        exile: false,
+                        exile_if: None,
                     }],
                 }],
                 vec![Effect::until_end_of_turn(

@@ -223,7 +223,7 @@ def update_damped_iteration(
         "reference": learning.reference,
         "advantage_abs_mean": advantage_abs_mean,
         "advantage_scale": learning.advantage_scale,
-        "bootstrapped_tail_fraction": batch.bootstrapped_tail_fraction(),
+        "bootstrapped_tail_fraction": targets.boundaries.bootstrapped_tail_fraction,
     }
     if learning.kickstart is not None:
         diagnostics["teacher_policy_weight"] = teacher_policy_weight
@@ -256,9 +256,8 @@ def update_damped_iteration(
             advantage_rows,
             residuals,
             actor_rows,
-            batch.dones,
+            targets.boundaries,
             action_types,
-            batch.segment_ends(),
         )
         if isinstance(batch.observation_selection, ObservationSelection):
             diagnostics["cast_timing"] = cast_timing_diagnostics(
@@ -356,7 +355,8 @@ def update_damped_iteration(
                         minibatch_actions = actions[indexes]
                         minibatch_advantages = advantages[indexes]
                         minibatch_targets = value_targets[indexes]
-                        obs, rows = admitted.rows(rows_host, device)
+                        with track("Preparation and transfer"):
+                            obs, rows = admitted.rows(rows_host, device)
                         valid = rl.legal_mask(admitted.legal(obs))
                         behavior_logs = from_numpy(rows.log_probabilities, device)
                         reference = from_numpy(

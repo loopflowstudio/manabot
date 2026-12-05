@@ -14,7 +14,7 @@ use crate::{
     state::{
         ability::{
             Actor, Aggregate, Effect, EffectValue, ObjectProperty, ObjectSelector, PlayerSelector,
-            Scope, TargetRequirement, TargetSpec, TriggerSubject, Whose,
+            Scope, TargetRequirement, TargetSpec, TargetsTogether, TriggerSubject, Whose,
         },
         card::{CardType, Keyword, Keywords},
         effect::{EffectDuration, Modification},
@@ -429,7 +429,7 @@ fn restricted_trigger_rejects_low_value_spell_and_counters_legal_spell() {
                 min_mana_value: Some(2),
                 ..Default::default()
             })),
-            exile: false,
+            exile_if: None,
         }],
         0,
     ));
@@ -462,7 +462,7 @@ fn departed_only_target_prevents_even_untargeted_gain_life() {
                     min_mana_value: Some(2),
                     ..Default::default()
                 })),
-                exile: false,
+                exile_if: None,
             },
             Effect::gain_life(7),
         ],
@@ -495,7 +495,7 @@ fn recast_spell_resolves_before_the_old_targeted_ability() {
                     min_mana_value: Some(2),
                     ..Default::default()
                 })),
-                exile: false,
+                exile_if: None,
             },
             Effect::gain_life(7),
         ],
@@ -1159,9 +1159,7 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
     game.state[source].abilities = vec![
         Ability::Triggered {
             intervening_if: None,
-            condition: TriggerCondition::Dies {
-                subject: TriggerSubject::This,
-            },
+            condition: TriggerCondition::dies(TriggerSubject::This),
             effects: vec![Effect::draw_cards(EffectValue::Fixed(2))],
         },
         Ability::Triggered {
@@ -1190,7 +1188,7 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
             attacking: false,
             under: Some(PlayerSelector::Owner),
             with_counter: None,
-            add_type: None,
+            entry_modifications: Vec::new(),
             linked: None,
             attach_to: None,
         }],
@@ -1248,10 +1246,14 @@ fn retained_departure_predicate_uses_departing_copy_after_reentry() {
     let grantor = game.state.permanents[land].as_ref().unwrap().object;
     game.state[grantor]
         .statics
-        .push(StaticAbility::TriggersAdditionalTime(CardPredicate {
-            card_type: Some(CardType::Land),
-            ..Default::default()
-        }));
+        .push(StaticAbility::TriggersAdditionalTime(
+            crate::state::card::AdditionalTriggers::of(
+                crate::state::card::StaticScope::YouControl(CardPredicate {
+                    card_type: Some(CardType::Land),
+                    ..Default::default()
+                }),
+            ),
+        ));
     let printed = TriggerSourceSnapshot::from(game.snapshot_current_permanent(object).unwrap());
     assert_eq!(game.additional_trigger_times(&printed), 0);
 
@@ -1270,8 +1272,43 @@ fn retained_departure_predicate_uses_departing_copy_after_reentry() {
     );
 }
 
+/// "Other permanents you control" doubles another permanent's triggers and
+/// not the grantor's own, through the shared static scope matcher.
+#[test]
+fn other_you_control_doubles_another_permanents_trigger_not_its_own() {
+    use crate::flow::triggers::TriggerSourceSnapshot;
+    use crate::state::card::{StaticAbility, StaticScope};
+    let (mut game, _, _, Target::Permanent(ogre), Target::Permanent(land)) = fixture() else {
+        unreachable!()
+    };
+    let grantor = game.state.permanents[ogre].as_ref().unwrap().object;
+    let other = game.state.permanents[land].as_ref().unwrap().object;
+    game.state[grantor]
+        .statics
+        .push(StaticAbility::TriggersAdditionalTime(
+            crate::state::card::AdditionalTriggers::of(StaticScope::OtherYouControl(
+                CardPredicate::default(),
+            )),
+        ));
+    let snapshot = |game: &Game, object| {
+        TriggerSourceSnapshot::from(game.snapshot_current_permanent(object).unwrap())
+    };
+    assert_eq!(game.additional_trigger_times(&snapshot(&game, other)), 1);
+    assert_eq!(game.additional_trigger_times(&snapshot(&game, grantor)), 0);
+    let opponents = game
+        .scenario_force_battlefield(PlayerId(1), "Mountain", true)
+        .unwrap();
+    let opponents = game.state.permanents[opponents].as_ref().unwrap().object;
+    assert_eq!(
+        game.additional_trigger_times(&snapshot(&game, opponents)),
+        0
+    );
+}
+
 #[test]
 fn retained_departure_modes_targets_and_description_use_source_face() {
+    use std::sync::Arc;
+
     use crate::agent::observation::Observation;
     use crate::state::ability::{Ability, Actor, TriggerCondition};
     use crate::state::stack_object::StackObject;
@@ -1299,7 +1336,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
     let mut pending = trigger(object, vec![], 200);
     pending.inline_effects = None;
     pending.source_identity = AbilitySource::new(object, Some(object));
-    pending.source_lki = game.snapshot_current_permanent(object);
+    pending.source_lki = game.snapshot_current_permanent(object).map(Arc::new);
     let graveyard = game.move_object(object, ZoneType::Graveyard);
     let current = game.move_object(graveyard, ZoneType::Battlefield);
     let template = game.state[bolt].clone();
@@ -1307,7 +1344,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
 
     let trigger_id = pending.id;
     game.state.trigger_placement = Some(Box::new(crate::flow::trigger::TriggerPlacement {
-        remaining: vec![pending.clone()],
+        remaining: vec![pending],
         active: PlayerId(0),
         group: 0,
         placing: None,
@@ -1319,7 +1356,9 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
         })
         .unwrap();
     assert!(label.contains("Gray Ogre"));
-    // Make the choice through placement, using the departed source's face.
+    // Order and target the trigger on a fork after its source has reentered.
+    let root = game;
+    let mut game = root.clone();
     game.choose_trigger(PlayerId(0), trigger_id).unwrap();
     let space = game.flush_triggers();
     game.set_unfolded_action_space(space);
@@ -1349,6 +1388,12 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
     let StackObject::TriggeredAbility(stacked) = stacked else {
         unreachable!()
     };
+    let waiting = &root.state.trigger_placement.as_ref().unwrap().remaining[0];
+    assert!(waiting.targets.is_empty() && waiting.chosen_modes.is_empty());
+    assert!(Arc::ptr_eq(
+        waiting.source_lki.as_ref().unwrap(),
+        stacked.source_lki.as_ref().unwrap(),
+    ));
     assert_eq!(stacked.source_object(), object);
     assert_eq!(stacked.source_ref(), Some(object));
     let id = stacked.id.0 as i32;
@@ -1488,7 +1533,7 @@ fn shared_creature_type_clause_binds_trigger_targets_and_retargeting() {
         vec![
             Effect::TargetClause {
                 requirement: TargetRequirement {
-                    shares_creature_type: true,
+                    together: Some(TargetsTogether::ShareCreatureType),
                     min: 2,
                     max: 2,
                     ..TargetRequirement::one(TargetSpec::creature())
@@ -1822,6 +1867,53 @@ fn chandra_with_granted_ability(
         EffectDuration::Indefinite,
     );
     (game, chandra)
+}
+
+#[test]
+fn activation_requires_two_creatures_and_offers_every_legal_first_target() {
+    use crate::{agent::action::Action, state::card::ActivatedAbilityDefinition};
+
+    let ability = ActivatedAbilityDefinition {
+        effects: vec![Effect::TargetClause {
+            requirement: TargetRequirement {
+                min: 2,
+                max: 2,
+                ..TargetRequirement::one(TargetSpec::creature())
+            },
+            effects: vec![Effect::tap(ObjectSelector::Targets(TargetSpec::creature()))],
+        }],
+        ..Default::default()
+    };
+    let (mut game, chandra) = chandra_with_granted_ability(430_003, 5, ability);
+    let player = PlayerId(0);
+    let activate = Action::ActivateAbility {
+        player,
+        permanent: chandra,
+        ability_index: 3,
+    };
+    let mut targets = Vec::new();
+    for (token, available) in [
+        ("token.beast_4_4_g_trample", false),
+        ("token.goblin_1_1_r", true),
+        ("token.dwarf_2_2_r", true),
+    ] {
+        let creature = game.create_token(token, player).unwrap();
+        targets.push(Action::ChooseTarget {
+            player,
+            target: Target::Permanent(creature),
+        });
+        game.clear_published_decision();
+        game.finish_action_step().unwrap();
+        assert_eq!(
+            game.action_space().unwrap().actions.contains(&activate),
+            available
+        );
+    }
+
+    step_action(&mut game, &activate);
+    assert_eq!(game.action_space().unwrap().actions, targets);
+    step_action(&mut game, &targets[2]);
+    assert_eq!(game.action_space().unwrap().actions, targets[..2]);
 }
 
 #[test]

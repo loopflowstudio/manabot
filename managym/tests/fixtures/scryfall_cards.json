@@ -25224,5 +25224,1066 @@
     "power": "2",
     "toughness": "2",
     "type_line": "Legendary Creature — Halfling Citizen"
+  },
+  "Balin, Loremaster": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Storied"
+    ],
+    "mana_cost": "{3}{R}{R}",
+    "name": "Balin, Loremaster",
+    "oracle_text": "Storied (If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game.)\nWhenever Balin or another Dwarf you control enters, you may discard your hand. Draw X cards, where X is the number of cards discarded this way. If you have an enduring story, Balin deals X damage to each opponent.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Dwarf Bard"
+  },
+  "Bombur, Gentle Dreamer": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Storied"
+    ],
+    "mana_cost": "{2}{R}",
+    "name": "Bombur, Gentle Dreamer",
+    "oracle_text": "Storied (If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game.)\nBombur doesn't untap during your untap step unless you have an enduring story.",
+    "power": "5",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Dwarf Bard"
+  },
+  "Óin the Brave": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Storied"
+    ],
+    "mana_cost": "{1}{R}",
+    "name": "Óin the Brave",
+    "oracle_text": "Storied (If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game.)\nAs long as you have an enduring story, Óin gets +1/+0 and has haste.\n{1}, {T}, Discard a card: Draw a card.",
+    "power": "1",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Dwarf Warrior"
+  },
+  "Fíli the Pathfinder": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Storied"
+    ],
+    "mana_cost": "{3}{W}",
+    "name": "Fíli the Pathfinder",
+    "oracle_text": "Storied (If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game.)\nAs long as you have an enduring story, creatures you control get +1/+1.\nWhenever Fíli or another nontoken Dwarf you control enters, create a 2/2 red Dwarf creature token.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Dwarf Scout"
+  },
+  "Ori, Keeper of Songs": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Storied"
+    ],
+    "mana_cost": "{2}{W}",
+    "name": "Ori, Keeper of Songs",
+    "oracle_text": "Storied (If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game.)\nAs long as you have an enduring story, Ori gets +1/+0 and has vigilance.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Dwarf Bard"
+  },
+  "Thorin Oakenshield": {
+    "colors": [
+      "R",
+      "W"
+    ],
+    "keywords": [
+      "Trample",
+      "Storied"
+    ],
+    "mana_cost": "{R}{W}",
+    "name": "Thorin Oakenshield",
+    "oracle_text": "Trample\nStoried (If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game.)\nAs long as you have an enduring story, artifacts and creatures you control have ward {1}.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Dwarf Noble"
+  },
+  "Bifur, Melodic Rider": {
+    "colors": [
+      "R",
+      "W"
+    ],
+    "keywords": [
+      "Storied"
+    ],
+    "mana_cost": "{4}{R/W}{R/W}",
+    "name": "Bifur, Melodic Rider",
+    "oracle_text": "Storied (If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game.)\nWhenever Bifur enters or attacks, put a +1/+1 counter on target creature.\nAs long as you have an enduring story, if a triggered ability of a Dwarf you control triggers, that ability triggers an additional time.",
+    "power": "4",
+    "toughness": "5",
+    "type_line": "Legendary Creature — Dwarf Bard"
+  },
+  "Dáin, Lord of the Iron Hills": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Vigilance",
+      "Storied"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Dáin, Lord of the Iron Hills",
+    "oracle_text": "Vigilance\nStoried (If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game.)\nAs long as you have an enduring story, creatures can't attack you unless their controller pays {1} for each of those creatures.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Dwarf Noble"
+  },
+  "Smaug, Wicked Worm": {
+    "colors": [
+      "B",
+      "R"
+    ],
+    "keywords": [
+      "Flying",
+      "Treasure"
+    ],
+    "mana_cost": "{3}{B}{R}",
+    "name": "Smaug, Wicked Worm",
+    "oracle_text": "Flying\nWhen Smaug enters, create X tapped Treasure tokens, where X is the number of artifacts your opponents control.\nWhenever you cast a spell, if mana from a Treasure was spent to cast it, you draw a card and lose 1 life.",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Legendary Creature — Dragon"
+  },
+  "Woodland Weavemaster": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Vigilance"
+    ],
+    "mana_cost": "{1}{G}",
+    "name": "Woodland Weavemaster",
+    "oracle_text": "Vigilance\nWhenever another Elf you control enters, this creature gets +1/+1 until end of turn.\n{T}: Add X mana of any one color, where X is this creature's power. Spend this mana only to cast Elf spells and activate abilities of Elf sources.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Creature — Elf Druid"
+  },
+  "Bolg's Company": {
+    "colors": [
+      "B",
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{B}{R}",
+    "name": "Bolg's Company",
+    "oracle_text": "This creature has haste as long as you control another Goblin.\n{T}, Sacrifice another Goblin: Add {B}{R}.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Goblin Soldier"
+  },
+  "Dwarven Mauler": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{R}",
+    "name": "Dwarven Mauler",
+    "oracle_text": "Equip abilities you activate that target this creature cost {2} less to activate.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Dwarf Warrior"
+  },
+  "Kíli the Resourceful": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Storied"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Kíli the Resourceful",
+    "oracle_text": "Storied (If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game.)\nAs long as you have an enduring story, you may pay {0} rather than pay the equip cost of the first equip ability you activate each turn.\nWhenever another Dwarf or Equipment you control enters, draw a card. This ability triggers only once each turn.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Dwarf Scout"
+  },
+  "Elrond, Moon-Reader": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}",
+    "name": "Elrond, Moon-Reader",
+    "oracle_text": "Whenever you activate an ability of a creature, draw a card. This ability triggers only once each turn.\n{5}{U}{U}: Exile up to two other target nonland permanents you control. Return those cards to the battlefield under their owner's control at the beginning of the next end step.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Elf Noble"
+  },
+  "Great Fierce Bee": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Scry",
+      "Flying"
+    ],
+    "mana_cost": "{2}{B}",
+    "name": "Great Fierce Bee",
+    "oracle_text": "Flying\nWhenever one or more other creatures die, scry 1. (Look at the top card of your library. You may put that card on the bottom.)",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Insect"
+  },
+  "The Great Goblin": {
+    "colors": [
+      "B",
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B/R}{B/R}",
+    "name": "The Great Goblin",
+    "oracle_text": "Whenever you put one or more counters on a Goblin, Orc, or Army you control, The Great Goblin deals 2 damage to target opponent.\nWhenever another Goblin, Orc, or Army you control dies, exile the top card of your library. You may play it until the end of your next turn.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Goblin Noble"
+  },
+  "Desert Were-Worm": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{R}{R}",
+    "name": "Desert Were-Worm",
+    "oracle_text": "This creature gets +2/+0 for each Mountain you control.\nWhenever you attack with creatures with total power 12 or greater for the first time each turn, untap all attacking creatures. After this phase, there is an additional combat phase.",
+    "power": "0",
+    "toughness": "5",
+    "type_line": "Creature — Dragon Wurm"
+  },
+  "Gollum, Riddle Master": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}",
+    "name": "Gollum, Riddle Master",
+    "oracle_text": "As Gollum enters, choose odd or even. (Zero is even.)\nWhenever an opponent casts a spell with mana value of the chosen quality, choose one that hasn't been chosen —\n• Put a +1/+1 counter on Gollum.\n• Each opponent loses 2 life and you gain 2 life.\n• Draw a card.",
+    "power": "3",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Halfling Horror"
+  },
+  "Key to the Side-Door": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{1}",
+    "name": "Key to the Side-Door",
+    "oracle_text": "{2}, {T}: Target creature can't be blocked this turn.\n{1}, {T}, Discard a legendary card with the same name as a legendary permanent you control: Draw two cards.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
+  },
+  "Master's Councillors": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Vigilance",
+      "Mill"
+    ],
+    "mana_cost": "{1}{U}",
+    "name": "Master's Councillors",
+    "oracle_text": "Vigilance\nThis creature gets +2/+0 for each graveyard with seven or more cards in it.\nWhenever you draw your second card each turn, target player mills three cards. (They put the top three cards of their library into their graveyard.)",
+    "power": "1",
+    "toughness": "3",
+    "type_line": "Creature — Human Advisor"
+  },
+  "The Master of Lake-town": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Mill",
+      "Deathtouch"
+    ],
+    "mana_cost": "{1}{B}{B}",
+    "name": "The Master of Lake-town",
+    "oracle_text": "Deathtouch\nWhenever a player loses life, that player mills that many cards. (Damage causes loss of life.)\nWhen The Master of Lake-town dies, draw a card for each graveyard with seven or more cards in it.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Advisor"
+  },
+  "Gleaming Splendor": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Treasure"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Gleaming Splendor",
+    "oracle_text": "Whenever an opponent draws their second card each turn, you create a Treasure token.\n{2}{W}: Two target players each draw a card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Belladonna Took": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Belladonna Took",
+    "oracle_text": "Whenever a token you control enters, you gain 1 life if this is the first time this ability has resolved this turn. If it's the second time, draw a card. If it's the third time, put a +1/+1 counter on each creature you control.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Halfling Citizen"
+  },
+  "Lake-town Toymaker": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{W}",
+    "name": "Lake-town Toymaker",
+    "oracle_text": "At the beginning of combat on your turn, if you've drawn two or more cards this turn, another target creature you control gets +3/+0 and gains first strike until end of turn.",
+    "power": "3",
+    "toughness": "4",
+    "type_line": "Creature — Human Artificer"
+  },
+  "Magnificent End": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{W}",
+    "name": "Magnificent End",
+    "oracle_text": "This spell costs {3} less to cast if it targets a tapped creature.\nMagnificent End deals 5 damage to target creature.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "The Queen of Dale": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Recruit"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "The Queen of Dale",
+    "oracle_text": "Whenever an opponent casts their first noncreature spell each turn, you recruit. (Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token.)",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Human Noble"
+  },
+  "Lakeshore Apothecary": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Vigilance"
+    ],
+    "mana_cost": "{1}{U}",
+    "name": "Lakeshore Apothecary",
+    "oracle_text": "Vigilance\nWhenever you draw your second card each turn, put a +1/+1 counter on this creature.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Creature — Human Cleric"
+  },
+  "The Lord of the Eagles": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying",
+      "Flash"
+    ],
+    "mana_cost": "{7}{U}{U}",
+    "name": "The Lord of the Eagles",
+    "oracle_text": "Flash\nThis spell costs {X} less to cast, where X is the total power of creatures you control with flying.\nFlying",
+    "power": "8",
+    "toughness": "8",
+    "type_line": "Legendary Creature — Bird Noble"
+  },
+  "Uncover the Moon-Letters": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{U}",
+    "name": "Uncover the Moon-Letters",
+    "oracle_text": "Whenever you cast a noncreature spell, you may draw X cards, where X is the amount of mana spent to cast that spell. If you do, discard two cards.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Desolation Prowler": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}",
+    "name": "Desolation Prowler",
+    "oracle_text": "Pay 2 life: This creature gets +2/+2 until end of turn. Activate only once each turn.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Wolf"
+  },
+  "Dreaded Bat-Cloud": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Deathtouch",
+      "Flying"
+    ],
+    "mana_cost": "{4}{B}",
+    "name": "Dreaded Bat-Cloud",
+    "oracle_text": "This spell costs {3} less to cast if a creature died this turn.\nFlying, deathtouch",
+    "power": "4",
+    "toughness": "2",
+    "type_line": "Creature — Bat"
+  },
+  "Nighthowl Pursuer": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Ferocious",
+      "Menace"
+    ],
+    "mana_cost": "{B}",
+    "name": "Nighthowl Pursuer",
+    "oracle_text": "Menace (This creature can't be blocked except by two or more creatures.)\nFerocious — Whenever this creature attacks while you control a creature with power 4 or greater, this creature gets +2/+2 until end of turn.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Wolf"
+  },
+  "Ravening Warg": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Ferocious",
+      "Deathtouch"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "Ravening Warg",
+    "oracle_text": "Deathtouch\nFerocious — Whenever this creature attacks while you control a creature with power 4 or greater, you gain 2 life.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Wolf"
+  },
+  "Stir Up Trouble": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{B}",
+    "name": "Stir Up Trouble",
+    "oracle_text": "As an additional cost to cast this spell, sacrifice an artifact or creature or pay {4}.\nDestroy target creature.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Desolation of Smaug": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R}{R}",
+    "name": "Desolation of Smaug",
+    "oracle_text": "Desolation of Smaug deals 3 damage to each non-Dragon creature.\nAdd four mana in any combination of colors. Spend this mana only to cast Dragon spells.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Smaug the Magnificent": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Flying",
+      "Treasure",
+      "Haste"
+    ],
+    "mana_cost": "{2}{R}{R}",
+    "name": "Smaug the Magnificent",
+    "oracle_text": "Flying, haste\nWhenever Smaug attacks, he deals damage equal to the number of Treasures you control to any target.\nAt the beginning of your upkeep, create a Treasure token.",
+    "power": "4",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Dragon"
+  },
+  "Dancing from Dark to Dawn": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Landfall"
+    ],
+    "mana_cost": "{3}{G}{G}",
+    "name": "Dancing from Dark to Dawn",
+    "oracle_text": "Whenever you cast a creature spell, put X +1/+1 counters on target creature you control, where X is that spell's mana value.\nLandfall — Whenever a land you control enters, create a 2/2 green Bear creature token.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Nasty Little Rabbit": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Ferocious"
+    ],
+    "mana_cost": "{G}",
+    "name": "Nasty Little Rabbit",
+    "oracle_text": "Ferocious — At the beginning of combat on your turn, if you control a creature with power 4 or greater, put a +1/+1 counter on this creature.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Creature — Rabbit"
+  },
+  "Wargling": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Ferocious"
+    ],
+    "mana_cost": "{1}{G}",
+    "name": "Wargling",
+    "oracle_text": "Ferocious — Whenever this creature attacks while you control a creature with power 4 or greater, until end of turn, this creature gets +1/+0 and creatures you control gain trample.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Wolf"
+  },
+  "Wilderland Scrounger": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Ferocious"
+    ],
+    "mana_cost": "{4}{G}",
+    "name": "Wilderland Scrounger",
+    "oracle_text": "Ferocious — Whenever this creature attacks while you control a creature with power 4 or greater, put a +1/+1 counter on each creature you control.",
+    "power": "3",
+    "toughness": "6",
+    "type_line": "Creature — Wolf"
+  },
+  "Bard the Bowman": {
+    "colors": [
+      "U",
+      "W"
+    ],
+    "keywords": [
+      "Reach"
+    ],
+    "mana_cost": "{1}{W}{U}",
+    "name": "Bard the Bowman",
+    "oracle_text": "Reach\nWhenever you draw your second card each turn, put a +1/+1 counter on target creature. It gains lifelink until end of turn.",
+    "power": "1",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Human Archer"
+  },
+  "The Chief Warg": {
+    "colors": [
+      "B",
+      "G"
+    ],
+    "keywords": [
+      "Ferocious",
+      "Menace"
+    ],
+    "mana_cost": "{2}{B}{G}",
+    "name": "The Chief Warg",
+    "oracle_text": "Menace (This creature can't be blocked except by two or more creatures.)\nFerocious — Whenever you attack while you control a creature with power 4 or greater, you draw a card and lose 1 life.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Wolf"
+  },
+  "Elvenking's Halls": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Elvenking's Halls",
+    "oracle_text": "This land enters tapped.\n{T}: Add {G} or {U}.\n{2}{G}{U}, {T}, Sacrifice this land: Put two +1/+1 counters on target Elf you control. Activate only as a sorcery.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Goblin-town": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Goblin-town",
+    "oracle_text": "This land enters tapped.\n{T}: Add {B} or {R}.\n{2}{B}{R}, {T}, Sacrifice this land: Put two +1/+1 counters on target Goblin or Orc you control. Activate only as a sorcery.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Iron Hills": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Iron Hills",
+    "oracle_text": "This land enters tapped.\n{T}: Add {R} or {W}.\n{2}{R}{W}, {T}, Sacrifice this land: Put two +1/+1 counters on target Dwarf you control. Activate only as a sorcery.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Lake-town": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Lake-town",
+    "oracle_text": "This land enters tapped.\n{T}: Add {W} or {U}.\n{2}{W}{U}, {T}, Sacrifice this land: Put two +1/+1 counters on target Human you control. Activate only as a sorcery.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Mirkwood": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Mirkwood",
+    "oracle_text": "This land enters tapped.\n{T}: Add {B} or {G}.\n{2}{B}{G}, {T}, Sacrifice this land: Put two +1/+1 counters on target Bear, Spider, or Wolf you control. Activate only as a sorcery.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "The Lonely Mountain": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "The Lonely Mountain",
+    "oracle_text": "({T}: Add {R}.)\nThis land enters tapped unless you control an Equipment.\n{4}{R}, {T}: Create a 2/2 red Dwarf creature token. This ability costs {1} less to activate for each Equipment you control. Activate only as a sorcery.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Mountain"
+  },
+  "An Unexpected Party": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{W}{W}",
+    "name": "An Unexpected Party",
+    "oracle_text": "As this enchantment enters, choose a creature type.\nCreatures you control of the chosen type get +2/+2.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Beorn's Hospitality": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Landfall"
+    ],
+    "mana_cost": "{1}{G}",
+    "name": "Beorn's Hospitality",
+    "oracle_text": "Landfall — Whenever a land you control enters, put a +1/+1 counter on target creature you control.\n{5}{G}{G}: This enchantment becomes a Bear creature in addition to its other types and gains \"This creature's power and toughness are each equal to the number of lands you control.\" (This effect doesn't end.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Bilbo, Luckwearer": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}",
+    "name": "Bilbo, Luckwearer",
+    "oracle_text": "Bilbo can't be blocked.\nWhenever Bilbo deals combat damage to a player, draw a card, then discard a card.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Halfling Rogue"
+  },
+  "Bilbo's Gambit": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Gift",
+      "Treasure"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Bilbo's Gambit",
+    "oracle_text": "Gift a Treasure (You may promise an opponent a gift as you cast this spell. If you do, they create a Treasure token before its other effects. It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nReturn target spell to its owner's hand. If the gift was promised, players can't cast spells this turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Chief Warg's Company": {
+    "colors": [
+      "B",
+      "G"
+    ],
+    "keywords": [
+      "Trample"
+    ],
+    "mana_cost": "{1}{B}{G}",
+    "name": "Chief Warg's Company",
+    "oracle_text": "Trample\nThis creature can't attack unless you control two or more other Wolves.\nAt the beginning of your upkeep, create a 2/2 green Wolf creature token.",
+    "power": "5",
+    "toughness": "3",
+    "type_line": "Creature — Wolf"
+  },
+  "Down in the Valley": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G}",
+    "name": "Down in the Valley",
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI — Search your library for a basic land card, reveal it, put it into your hand, then shuffle.\nII — This Saga gains \"Landfall — Whenever a land you control enters, create a 1/1 green Elf creature token.\"\nIII, IV — Elves you control get +1/+0 and gain vigilance until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment — Saga"
+  },
+  "Dwalin, Weaponmaster": {
+    "colors": [
+      "R",
+      "W"
+    ],
+    "keywords": [
+      "First strike"
+    ],
+    "mana_cost": "{1}{R/W}",
+    "name": "Dwalin, Weaponmaster",
+    "oracle_text": "First strike\nWhenever Dwalin enters or attacks, put a hone counter on each Equipment you control. (Each hone counter on an Equipment grants +1/+0 to equipped creature.)",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Dwarf Warrior"
+  },
+  "Dwarven Mattock": {
+    "colors": [],
+    "keywords": [
+      "Equip"
+    ],
+    "mana_cost": "{2}",
+    "name": "Dwarven Mattock",
+    "oracle_text": "When this Equipment enters, attach it to target Dwarf you control.\nEquipped creature gets +2/+2 and has ward {1}. (Whenever equipped creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {1}.)\nEquip {3} ({3}: Attach to target creature you control. Equip only as a sorcery.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
+  },
+  "Eagle's Rescue": {
+    "colors": [
+      "U",
+      "W"
+    ],
+    "keywords": [
+      "Enchant"
+    ],
+    "mana_cost": "{2}{W/U}{W/U}",
+    "name": "Eagle's Rescue",
+    "oracle_text": "Enchant creature\nEnchanted creature gets +2/+2 and has flying.\n{2}{W/U}{W/U}: Return this card from your graveyard to the battlefield attached to target creature you control with power 1 or less. Activate only as a sorcery.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment — Aura"
+  },
+  "Enchanted River's Grasp": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Enchant"
+    ],
+    "mana_cost": "{2}{U}",
+    "name": "Enchanted River's Grasp",
+    "oracle_text": "Enchant creature\nWhen this Aura enters, tap enchanted creature and remove all counters from it.\nEnchanted creature loses all abilities and doesn't untap during its controller's untap step.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment — Aura"
+  },
+  "Galion, Elvenking's Butler": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G}{G}",
+    "name": "Galion, Elvenking's Butler",
+    "oracle_text": "Whenever Galion attacks, choose up to one other target creature you control. Its base power and toughness become equal to Galion's power and toughness until end of turn.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Elf Advisor"
+  },
+  "Gollum the Abandoned": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}",
+    "name": "Gollum the Abandoned",
+    "oracle_text": "Gollum can't block.\nWhen Gollum enters, exile up to one target card from an opponent's graveyard. Each opponent loses 2 life.\n{2}, Sacrifice an artifact or creature: Return this card from your graveyard to your hand. Activate only as a sorcery.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Halfling Horror"
+  },
+  "Great Ugly-Looking Goblin": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Amass"
+    ],
+    "mana_cost": "{5}{B}",
+    "name": "Great Ugly-Looking Goblin",
+    "oracle_text": "Each creature you control with a +1/+1 counter on it has menace. (It can't be blocked except by two or more creatures.)",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Goblin Soldier"
+  },
+  "Gundabad Opportunist": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{R}",
+    "name": "Gundabad Opportunist",
+    "oracle_text": "When this creature enters, exile the top card of your library. Until the end of your next turn, you may play that card.",
+    "power": "4",
+    "toughness": "2",
+    "type_line": "Creature — Goblin Rogue"
+  },
+  "Inside Information": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{X}{B}{B}",
+    "name": "Inside Information",
+    "oracle_text": "Exile the top X cards of target opponent's library. You may play those cards this turn. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Iron Hills Stalwart": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Reach",
+      "Trample"
+    ],
+    "mana_cost": "{4}{R}",
+    "name": "Iron Hills Stalwart",
+    "oracle_text": "Reach, trample\nWhen this creature enters, attach target Equipment you control to up to one target creature you control.",
+    "power": "4",
+    "toughness": "5",
+    "type_line": "Creature — Dwarf Warrior"
+  },
+  "Mirkwood Pathmaker": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G}",
+    "name": "Mirkwood Pathmaker",
+    "oracle_text": "Mirkwood Pathmaker's power and toughness are each equal to the number of lands you control.",
+    "power": "*",
+    "toughness": "*",
+    "type_line": "Creature — Elf Ranger"
+  },
+  "Moment of Glory": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flashback"
+    ],
+    "mana_cost": "{W}",
+    "name": "Moment of Glory",
+    "oracle_text": "Put a +1/+1 counter on target creature you control. If this spell was cast from a graveyard, also put a +1/+1 counter on each other creature you control.\nFlashback {4}{W} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Plunder the Trollshaws": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flashback"
+    ],
+    "mana_cost": "{1}{U}",
+    "name": "Plunder the Trollshaws",
+    "oracle_text": "Draw a card. If this spell was cast from a graveyard, draw two cards instead.\nFlashback {3}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Radagast of Rhosgobel": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G}{G}",
+    "name": "Radagast of Rhosgobel",
+    "oracle_text": "The first creature spell you cast each turn costs {2} less to cast and can be cast as though it had flash.",
+    "power": "2",
+    "toughness": "5",
+    "type_line": "Legendary Creature — Avatar Wizard"
+  },
+  "Snowslope Hunter": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R}",
+    "name": "Snowslope Hunter",
+    "oracle_text": "Sacrifice another creature or artifact: Exile the top card of your library. You may play it until the end of your next turn. Activate only during your turn and only once each turn.",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Creature — Goblin Ranger"
+  },
+  "Sting, Bilbo's Sword": {
+    "colors": [],
+    "keywords": [
+      "Equip",
+      "Flash"
+    ],
+    "mana_cost": "{2}",
+    "name": "Sting, Bilbo's Sword",
+    "oracle_text": "Flash\nWhen Sting enters, put a hone counter on Sting for each creature target opponent controls. Attach Sting to up to one target creature you control. (Each hone counter on an Equipment grants +1/+0 to equipped creature.)\nEquip {3}",
+    "power": null,
+    "toughness": null,
+    "type_line": "Legendary Artifact — Equipment"
+  },
+  "Supper for Spiders": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}",
+    "name": "Supper for Spiders",
+    "oracle_text": "Put onto the battlefield under your control all creature cards in your opponents' graveyards that were put there from the battlefield this turn. They are Food artifacts with \"{2}, {T}, Sacrifice this artifact: You gain 3 life.\" (They lose all other types and subtypes.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "The Notary Hobbits": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{G}{G}",
+    "name": "The Notary Hobbits",
+    "oracle_text": "When The Notary Hobbits enter, if they're not a token, create two tokens that are copies of them, except the tokens aren't legendary.\n{T}: Add {C} for each Halfling you control.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Halfling Advisor"
+  },
+  "Thorin, Mountain-king": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Trample"
+    ],
+    "mana_cost": "{3}{R}",
+    "name": "Thorin, Mountain-king",
+    "oracle_text": "Trample\nWhen Thorin enters, attach any number of target Equipment you control to target creature you control. When one or more Equipment become attached to that creature this way, that creature deals damage equal to its power to up to one target creature.",
+    "power": "3",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Dwarf Noble"
+  },
+  "Thranduil's Company": {
+    "colors": [
+      "G",
+      "U"
+    ],
+    "keywords": [
+      "Landfall"
+    ],
+    "mana_cost": "{2}{G}{U}",
+    "name": "Thranduil's Company",
+    "oracle_text": "As long as you control another Elf, you may play an additional land on each of your turns.\nLandfall — Whenever a land you control enters, put two +1/+1 counters on target creature you control. It gains vigilance until end of turn.",
+    "power": "3",
+    "toughness": "4",
+    "type_line": "Creature — Elf Soldier"
+  },
+  "Thranduil's Decree": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{U}{U}",
+    "name": "Thranduil's Decree",
+    "oracle_text": "Counter target spell. If a permanent spell is countered this way, exile it instead of putting it into its owner's graveyard. You may cast that card without paying its mana cost for as long as it remains exiled.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Thranduil, the Elvenking": {
+    "colors": [
+      "B",
+      "G",
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}{G}{U}",
+    "name": "Thranduil, the Elvenking",
+    "oracle_text": "Thranduil has all activated abilities of all Elf cards in your graveyard.\nWhenever another legendary Elf you control enters, draw two cards, then discard a card.",
+    "power": "5",
+    "toughness": "6",
+    "type_line": "Legendary Creature — Elf Noble"
+  },
+  "Tidings of War": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Amass",
+      "Flashback"
+    ],
+    "mana_cost": "{R}",
+    "name": "Tidings of War",
+    "oracle_text": "Amass Goblins 1. If this spell was cast from a graveyard, amass Goblins 3 instead. (To amass Goblins X, put X +1/+1 counters on an Army you control. It's also a Goblin. If you don't control an Army, create a 0/0 black Goblin Army creature token first.)\nFlashback {3}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Tom, Bert, and William": {
+    "colors": [
+      "B",
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{B}{G}",
+    "name": "Tom, Bert, and William",
+    "oracle_text": "{1}, Sacrifice another creature: Draw cards equal to the sacrificed creature's power, then discard a card.\nWhen Tom, Bert, and William die, if they were a creature, return them to the battlefield. They're an artifact. (They're no longer a creature.)",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Legendary Creature — Troll"
+  },
+  "Vow to Erebor": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Vow to Erebor",
+    "oracle_text": "Untap target creature you control. It gets +2/+2 until end of turn. If it's a Dwarf, you may attach an Equipment you control to it.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Wizard's Staff": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Equip"
+    ],
+    "mana_cost": "{1}{U}",
+    "name": "Wizard's Staff",
+    "oracle_text": "Equipped creature has prowess. (Whenever its controller casts a noncreature spell, that creature gets +1/+1 until end of turn.)\nIf a triggered ability of equipped creature triggers, that ability triggers an additional time.\nEquip Wizard {1}\nEquip {3}",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
   }
 }

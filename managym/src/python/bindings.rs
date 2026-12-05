@@ -978,6 +978,8 @@ pub struct PyPlayer {
     #[pyo3(get, set)]
     pub no_maximum_hand_size: bool,
     #[pyo3(get, set)]
+    pub enduring_story: bool,
+    #[pyo3(get, set)]
     pub hexproof: bool,
     #[pyo3(get, set)]
     pub combat_mana: i32,
@@ -1239,6 +1241,7 @@ impl From<PlayerData> for PyPlayer {
             additional_combats: value.additional_combats,
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
+            enduring_story: value.enduring_story,
             combat_mana: value.combat_mana,
             mana: value.mana,
             lesson_mana: value.lesson_mana,
@@ -1286,6 +1289,7 @@ impl From<PyPlayer> for PlayerData {
             additional_combats: value.additional_combats,
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
+            enduring_story: value.enduring_story,
             combat_mana: value.combat_mana,
             mana: value.mana,
             lesson_mana: value.lesson_mana,
@@ -1710,6 +1714,8 @@ pub struct PyCastPermission {
     #[pyo3(get)]
     pub play_lands: bool,
     #[pyo3(get)]
+    pub pay_life: bool,
+    #[pyo3(get)]
     pub condition: Option<String>,
 }
 
@@ -1733,6 +1739,7 @@ impl From<CastPermissionData> for PyCastPermission {
             prepared: value.prepared,
             face_down: value.face_down,
             play_lands: value.play_lands,
+            pay_life: value.pay_life,
             condition: value.condition,
         }
     }
@@ -1942,6 +1949,10 @@ impl PyPermanent {
             EntryChoice::CardName(s) => format!("card name {s}"),
             EntryChoice::Opponent(player) => format!("opponent (seat {})", player.0 + 1),
             EntryChoice::Number(number) => format!("number {number}"),
+            EntryChoice::Parity(parity) => match parity {
+                crate::state::permanent::Parity::Odd => "odd".into(),
+                crate::state::permanent::Parity::Even => "even".into(),
+            },
         })
     }
     #[getter]

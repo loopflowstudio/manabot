@@ -169,7 +169,8 @@ zone change ("then shuffle and put that card on top"). Amounts are
 `put_counters`, `destroy`, `deal_damage`, `gain_life`, `discard`,
 `create_tokens`, `add_mana`, `sacrifice_this`, `may_sacrifice`, `if_you_do`,
 `ObjectSelector::each_you_control`, `chosen`) in card code and write the full
-`Effect::Move { .. }` literal only for `under`, `with_counter` or `linked`.
+`Effect::Move { .. }` literal only for `under`, `with_counter`, `linked` or
+`entry_modifications` (CR 611.2e effects the entrant has as it enters).
 `Counter` reads the clause's exact stack target, which can be a spell or an
 ability. `Destroy` over several objects is one simultaneous event with
 pre-batch trigger sources.
@@ -179,7 +180,7 @@ A `TriggerCondition` is "whenever X does Y": an event over its actor, never an
 `AnyPlayer`): `Casts { who, predicate, nth }`, `Draws { who, nth }`,
 `BeginningOf { step, whose }`, `Performs { who, any_of }` for keyword actions
 (search, scry, surveil, the four bends) and `PutIntoGraveyard { whose,
-predicate }`, `PutsCounters { who, kind, on }`. An object actor is a
+predicate }`, `PutsCountersOn { who, kind, subject }`. An object actor is a
 `TriggerSubject` (`This`, `Attached`, or `Matching { whose, predicate, another }`).
 `Whose` supplies the owner and controller restrictions shared by target clauses
 and battlefield scopes. Card code uses `you_control`, `another_you_control`,
