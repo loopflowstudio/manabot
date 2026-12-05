@@ -114,6 +114,7 @@ def test_run_record_preserves_settings_and_records_effective_targets(
         "backend": "torch",
         "device": "cpu",
         "precision": "float32",
+        "compiled": False,
         "layout": {
             "bucketed_shapes": True,
             "attention": "used_columns",
