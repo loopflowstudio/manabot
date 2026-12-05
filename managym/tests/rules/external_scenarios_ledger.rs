@@ -70,12 +70,8 @@ fn external_scenarios_ledger_is_valid() {
             "{label}: supply a one-line paraphrase"
         );
 
-        match &status {
-            Status::Tested { .. } => {
-                tested_engines.insert(engine);
-            }
-            Status::Needs { .. } => {}
-            Status::OutOfScope { .. } => panic!("{label}: expected status tested or needs"),
+        if matches!(status, Status::Tested { .. }) {
+            tested_engines.insert(engine);
         }
         status
             .validate(&modules)

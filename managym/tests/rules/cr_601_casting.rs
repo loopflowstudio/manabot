@@ -312,6 +312,59 @@ fn cr_601_3_alternative_hand_cost_does_not_reach_an_opponents_hand() {
     s.assert_life(1, 17);
 }
 
+/// A cost reduction opens no zone: neither player's graveyard nor the
+/// opponent's hand is castable until an effect grants permission, and the
+/// reduction then applies on top of that grant.
+#[test]
+fn cr_601_3_cost_reduction_alone_grants_no_permission_but_rides_on_one() {
+    use crate::support::{
+        inspect::top_spell,
+        play::{cast_card, castable, settle},
+    };
+    use managym::state::{
+        ability::{Actor, Effect, ObjectSelector},
+        permission::{PlayDuration, PlayTerms},
+        predicate::CardPredicate,
+    };
+
+    let mut s = response_priority_setup(&["Geist of Saint Thalia", "Divination", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Geist of Saint Thalia");
+    let mine = plant_in_graveyard(&mut s, 0, "Divination");
+    let theirs = plant_in_graveyard(&mut s, 1, "Divination");
+    let their_hand = move_from_library(&mut s, 1, "Divination", ZoneType::Hand);
+    let spell = move_to_hand(&mut s, "Lightning Bolt");
+    s.game_mut().state[spell].spell_effects = vec![
+        Effect::exile(ObjectSelector::graveyard(
+            Actor::AnyPlayer,
+            CardPredicate::default(),
+        )),
+        Effect::GrantPlay {
+            what: ObjectSelector::Moved,
+            until: PlayDuration::ThisTurn,
+            terms: Box::new(PlayTerms::default()),
+        },
+    ];
+    s.set_player_mana_pool(0, "2U");
+    for card in [mine, theirs, their_hand] {
+        assert!(!castable(&mut s, card));
+    }
+
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, spell);
+    settle(&mut s);
+    assert!(!castable(&mut s, their_hand));
+
+    s.set_player_mana_pool(0, "1U");
+    cast_card(&mut s, theirs);
+    assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+    assert_eq!(top_spell(&s).spent.total(), 2);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "1U");
+    cast_card(&mut s, mine);
+    assert_eq!(top_spell(&s).spent.total(), 2);
+    settle(&mut s);
+}
+
 #[test]
 fn cr_601_3_permission_opens_an_opponents_exiled_graveyard_card() {
     use crate::support::{
