@@ -1,13 +1,16 @@
 from pathlib import Path
 from runpy import run_path
+from dataclasses import replace
 
 from etude.errors import EtudeError
 from etude.eval.records import Benchmark, Code, Environment, Seating
 from etude.eval.tournament import evaluating
 from etude.jobs import EvalJob, ExperimentState
 import pytest
+from score_endpoint import amended_environment, amended_pairing
 
 from experiments import tla_scene_encoder_2x2 as study
+from manabot.eval.tla_trophy_deals import trophy_pairings
 from tests.eval.test_tla_scene_throughput import deal_result
 
 readout = run_path(str(Path(__file__).with_name("read_comparison.py")))
@@ -64,10 +67,14 @@ def test_replayed_deals_and_missing_legs(
 
     job = EvalJob(tournament=benchmark, play_batch=study.play_tla)
     monkeypatch.setattr(study, "eval_jobs", lambda _: [job])
-    scores, issues = readout["evidence_scores"](
+    scores, issues, provenance = readout["evidence_scores"](
         ExperimentState(readout["EXPERIMENT"]), track
     )
     assert scores == {(stage, first, second, seed1): {complete.seed: 0.625}}
+    assert (
+        provenance[study.seating_name(tags[complete.seed], complete)]["environment"]
+        == benchmark.environment.identity
+    )
 
     def issue(deal: study.Deal) -> dict[str, object]:
         return issues[study.seating_name(tags[deal.seed], deal)]
@@ -76,6 +83,37 @@ def test_replayed_deals_and_missing_legs(
     assert issue(invalid)["missing_replay_legs"] == [2]
     assert issue(missing)["missing_legs"] == [0, 1, 2, 3]
     assert issue(failed)["status"] == "failed"
+
+    files = "b" * 64
+    environment = amended_environment(benchmark.environment, files)
+    match = matches[invalid.seed]
+    with evaluating(
+        environment, experiment=readout["EXPERIMENT"], directory=track, matches=[match]
+    ) as active:
+        active.store(match, deal_result(match, (1, 0, 0, 1), tmp_path / "blobs"))
+    _, issues, provenance = readout["evidence_scores"](
+        ExperimentState(readout["EXPERIMENT"]), track, files=files
+    )
+    assert study.seating_name(tags[invalid.seed], invalid) not in issues
+    assert (
+        provenance[study.seating_name(tags[invalid.seed], invalid)]["environment"]
+        == environment.identity
+    )
+
+
+def test_300_seconds_only_changes_the_endpoint_leg_limit_and_retains_probe() -> None:
+    deal = next(deal for deal in study.TLA_DEALS if deal.seed == 40939)
+    (match,) = Seating(
+        name="endpoint-probe",
+        players=(Code(name="candidate"), Code(name="native")),
+        config=deal,
+        games=1,
+    ).matches()
+    original = trophy_pairings()
+    assert original(match).game_seconds == 120
+    assert amended_pairing(original)(match) == replace(
+        original(match), game_seconds=300, keep_game_logs=True
+    )
 
 
 def test_identical_match_key_uses_its_own_environment(
@@ -119,22 +157,33 @@ def test_identical_match_key_uses_its_own_environment(
 
     monkeypatch.setattr(study, "eval_jobs", lambda _: jobs)
     state = ExperimentState(readout["EXPERIMENT"])
-    scores, issues = readout["evidence_scores"](state, track)
+    files = "b" * 64
+    tla_amended = amended_environment(tla.environment, files)
+    fdn_amended = amended_environment(fdn.environment, files)
+    score = readout["evidence_scores"]
+    scores, issues, provenance = score(state, track, files=files)
     assert scores == {("equal-update", first, second, seed): {deal.seed: 1.0}}
     assert issues[fdn.seatings[0].name]["status"] == "missing"
+    assert provenance[tla.seatings[0].name]["environment"] == tla.environment.identity
 
-    with evaluating(
-        fdn, experiment=readout["EXPERIMENT"], directory=track, matches=[fdn_match]
-    ) as active:
-        active.store(
-            fdn_match, deal_result(fdn_match, (0, 0, 0, 0), tmp_path / "blobs")
-        )
-    scores, issues = readout["evidence_scores"](state, track)
+    for environment in (tla_amended, fdn_amended):
+        with evaluating(
+            environment,
+            experiment=readout["EXPERIMENT"],
+            directory=track,
+            matches=[fdn_match],
+        ) as active:
+            active.store(
+                fdn_match, deal_result(fdn_match, (0, 0, 0, 0), tmp_path / "blobs")
+            )
+    scores, issues, provenance = score(state, track, files=files)
     assert not issues
     assert scores == {
         ("equal-update", first, second, seed): {deal.seed: 1.0},
         ("fdn", first, second, seed): {deal.seed: 0.0},
     }
+    assert provenance[tla.seatings[0].name]["environment"] == tla.environment.identity
+    assert provenance[fdn.seatings[0].name]["environment"] == fdn_amended.identity
 
 
 def test_paired_promotion_requires_both_seeds_and_fdn() -> None:

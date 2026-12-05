@@ -12,7 +12,6 @@ from statistics import fmean, median
 from typing import TypedDict
 
 from etude.eval.query import statsdb
-from etude.eval.records import Match, assemble
 from etude.experiment import state_of
 from etude.jobs import ExperimentState, TrainingRunSummary
 from etude.run import RunListing
@@ -20,18 +19,26 @@ from etude.storage import storage_from_uri
 from etude.train.read import read_all
 import numpy as np
 from numpy.typing import NDArray
+from score_endpoint import (
+    EXPERIMENT,
+    LEGACY_FILES,
+    WRITER_CARDS,
+    endpoint_deliveries,
+    environments,
+    scheduled,
+    scorer_files,
+)
 
 from experiments import tla_scene_encoder_2x2 as study
 from experiments.tla_scene_throughput import read_deal_games
 from manabot.eval.results import RateInterval, bootstrap_mean_interval
-from manabot.eval.tla_control import read_endpoint_deals
 from manabot.eval.tla_trophy_deals import Deal
 from manabot.infra.artifacts import fetch_etude_checkpoint, verify_file
 from manabot.policy.checkpoint import read_metadata
 from manabot.scene.checkpoint import SceneVocabulary
 from manabot.scene.input import program_vocabulary
+import managym
 
-EXPERIMENT = "tla_scene_encoder_2x2"
 REJECTED = "numerical/rejected_steps"
 NONFINITE = "numerical/nonfinite_count"
 LOG_RATIO = "numerical/behavior_log_ratio_selected_abs_max"
@@ -56,6 +63,11 @@ class Health(TypedDict):
 
 type Cell = tuple[str, str, str, int]
 type DealScores = dict[int, float]
+
+
+class ScoreDelivery(TypedDict):
+    environment: str
+    run: str
 
 
 def read_training(source: str) -> ExperimentState:
@@ -189,36 +201,37 @@ def pooled(seeds: Sequence[DealScores], *, promotion: bool = False) -> RateInter
 def evidence_scores(
     state: ExperimentState,
     track: Path,
-) -> tuple[dict[Cell, DealScores], dict[str, object]]:
+    *,
+    files: str | None = None,
+    legacy_files: str | None = None,
+) -> tuple[dict[Cell, DealScores], dict[str, object], dict[str, ScoreDelivery]]:
     scores: dict[Cell, DealScores] = {}
     issues: dict[str, object] = {}
+    provenance: dict[str, ScoreDelivery] = {}
     storage = storage_from_uri(track)
     with statsdb(EXPERIMENT, storage) as db:
-        for job in study.eval_jobs(state):
+        jobs = (
+            study.eval_jobs(state)
+            if legacy_files is None
+            else study.eval_jobs(state, scoring_files=legacy_files)
+        )
+        for job in jobs:
             tournament = job.tournament
             stage = tournament.name.removeprefix(study.STUDY + "-")
-            recorded = job.recorded().bind(state.lines, experiment=state.experiment)
-            schedule = assemble([recorded]).schedule()
-            by_tag: dict[str, list[Match]] = {}
-            for call in schedule:
-                by_tag.setdefault(call.tags[0], []).append(call.match)
+            by_tag = scheduled(job, state)
             matches = {match.key: match for group in by_tag.values() for match in group}
-            deliveries = {
-                deal.match.key: deal
-                for deal in read_endpoint_deals(
-                    list(matches.values()), db=db, environment=tournament.environment
-                )
-            }
+            sources = environments(tournament.environment, stage, files)
+            deliveries = endpoint_deliveries(list(matches.values()), db, sources)
             invalid = read_deal_games(
                 db,
                 storage,
-                [deal for deal in deliveries.values() if deal.score is None],
+                [deal for _, deal in deliveries.values() if deal.score is None],
             )
             bad_legs = {}
             if invalid and any(
                 row == ("plays",) for row in db.execute("show tables").fetchall()
             ):
-                invalid_runs = [deliveries[key].run for key in invalid]
+                invalid_runs = [deliveries[key][1].run for key in invalid]
                 rows = db.execute(
                     """
                     select p.match, p.game, p.valid, p.score
@@ -240,8 +253,8 @@ def evidence_scores(
                 where r.environment = ? and m.state = 'failed'
                   and m.match in (select unnest(?::varchar[]))
                 qualify row_number() over (partition by m.match order by m.wall_ms desc, m.run desc) = 1
-                """,
-                    [tournament.environment.identity, list(matches)],
+                    """,
+                    [sources[-1].identity, list(matches)],
                 ).fetchall()
             )
             for first, second in study.COMPARISONS[stage]:
@@ -251,16 +264,23 @@ def evidence_scores(
                         continue
                     cell_scores = {}
                     for match in by_tag[tag]:
-                        deal = deliveries[match.key]
+                        environment, deal = deliveries[match.key]
                         seed_id = Deal.model_validate(match.config).seed
+                        entry = f"{tag}-deal-{seed_id}"
                         # The scorer's valid play rows already require a passed Command replay.
                         if deal.score is not None:
+                            assert deal.run is not None
                             cell_scores[seed_id] = deal.score
+                            provenance[entry] = {
+                                "environment": environment.identity,
+                                "run": deal.run,
+                            }
                             continue
                         receipt = invalid.get(match.key)
                         legs = bad_legs.get(match.key, {})
-                        issues[f"{tag}-deal-{seed_id}"] = {
+                        issues[entry] = {
                             "match": match.key,
+                            "environment": environment.identity,
                             "run": deal.run,
                             "status": (
                                 "invalid"
@@ -289,7 +309,7 @@ def evidence_scores(
                         }
                     if len(cell_scores) == len(by_tag[tag]):
                         scores[stage, first, second, seed] = cell_scores
-    return scores, issues
+    return scores, issues, provenance
 
 
 def summarize_seeds(cells: dict[int, DealScores]) -> dict[str, object]:
@@ -417,6 +437,8 @@ def main() -> None:
     parser.add_argument("--track", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
+    if managym.world_identity()["card_digest"] != WRITER_CARDS:
+        raise SystemExit("Use the engine and catalog from training writer 4a110290c2.")
     args.track.mkdir(parents=True, exist_ok=True)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     state = read_training(args.training_source)
@@ -457,7 +479,10 @@ def main() -> None:
             )
             current = program_vocabulary().catalog.words
             rebound[f"{arm}@{seed}"] = len(current.keys() - set(saved.words))
-    scores, issues = evidence_scores(state, args.track)
+    files = scorer_files()
+    scores, issues, provenance = evidence_scores(
+        state, args.track, files=files, legacy_files=LEGACY_FILES
+    )
     args.output.write_text(
         json.dumps(
             {
@@ -465,6 +490,8 @@ def main() -> None:
                 "equal_time_checkpoints": timed,
                 "fdn_rebound_words": rebound,
                 "panels": summaries(scores),
+                "scorer_files": files,
+                "score_deliveries": provenance,
                 "unscored_deals": issues,
                 "promotion": promotion(scores, health),
             },

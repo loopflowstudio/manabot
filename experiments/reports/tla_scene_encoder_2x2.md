@@ -598,10 +598,9 @@ action indices and native digests for every shared decision.
 Scoring stopped with the deadline, arena, checkpoint and deal unchanged.
 The remaining equal-time, equal-update and own-update-50 TLA scores and the
 FDN panel are incomplete. The readout counted one invalid deal in two panels
-and 2,689 missing scheduled entries. It withholds promotion, so GRU with
-frames off remains the default. This study established training health and
-packed throughput, but it did not settle the endpoint strength or transfer
-claims.
+and 2,689 missing scheduled entries. The frozen rule withheld promotion at
+this readout. The study had established training health and packed throughput
+but had not settled the endpoint strength or transfer claims.
 
 **2026-12-05 scoring amendment, before resumed play.** Remaining TLA
 endpoint, FDN and own-update-50 deals have a 300-second per-leg limit in a
