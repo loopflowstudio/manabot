@@ -24,7 +24,7 @@ Report the exact hit rate from that script and the ledger (catalog cards with up
 
 ### First-slice demo (end of Pass 1)
 
-Run after Pass 1 lands the 171 recent-set XMage scenarios (`hob`, `fra`, `vow`, `tla`, `sos`, `fin`, `tdm`) and updates `managym/README.md`:
+Run after Pass 1 lands `scripts/external_census.py` and the 171 recent-set XMage scenarios (`hob`, `fra`, `vow`, `tla`, `sos`, `fin`, `tdm`):
 
 ```bash
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
@@ -86,7 +86,9 @@ Probed locally against all `1,843` cards from `managym_cards::catalog()` (`1,838
   - Single-card ported tests go in `managym/cards/tests/cards/<set>.rs` (referenced as `cards::<set>::<fn>`), matching `managym/cards/tests/cards/README.md` and `cr_examples.jsonl`. All 53 affected set test files already exist and are mounted in their Cargo test roots.
   - Multi-card or general rules scenarios (especially Forge `forge/game/` and `forge/gamesimulationtests/`) go in `managym/tests/rules/cr_<section>_*.rs` (referenced as `rules::<module>::<fn>`).
   - Always check the target file first and reuse an existing test when it already proves the exact scenario and assertions; write a new test whenever the upstream scenario checks an uncovered branch or edge case.
-- **Documentation:** Update `managym/README.md` (`### External-engine rules scenarios ledger`) in Pass 1 so single-card witnesses are documented in `cards/tests/cards/<set>.rs` (matching the CR ledger rule directly above it) and the `git grep 'ignore = "MTG-'` command covers both `managym/tests/rules` and `managym/cards/tests/cards`.
+- **Documentation:** Updated in place ahead of implementation in:
+  - `managym/README.md` (`### External-engine rules scenarios ledger`): whole-file coverage + selected scenarios, `scripts/external_census.py` command and output contract (stdlib only, reads catalog source directly with no native rebuild, reports whole-file 92 files / 391 tests separately from curated topic-file rows), `cards/tests/cards/<set>.rs` single-card witness placement, `out-of-scope` (`multiplayer`, `upstream engine internals`), `source_file` card-row lookup, and `git grep 'ignore = "MTG-'` across both `managym/tests/rules` and `managym/cards/tests/cards`.
+  - `managym/cards/tests/cards/README.md`: notes that single-card witnesses referenced by `external_scenarios.jsonl` live in `cards/<set>.rs` alongside `cr_examples.jsonl` witnesses and are checked by `external_scenarios_ledger`.
 - **Companion-card substitution rule:**
   - *Allowed:* Substitute an unauthored vanilla dummy (`Grizzly Bears` → `Runeclaw Bear` / `Bear Cub`, `Silvercoat Lion` → white 2/2, `Balduvian Bears` → `Runeclaw Bear`, generic `Terminate` → `Murder`) when its specific card text is irrelevant to the tested card's rule.
   - *Forbidden:* Never weaken a test whose point is an interaction with an unauthored card's unique mechanic (`fuse`, `splice`, `mutate`, `commander`, `multiplayer`, `miracle`, etc.); record `status: "needs"` with reusable lowercase kebab-case slugs.
@@ -128,7 +130,7 @@ Exercises managym's newest sets and mechanics first (`Waterbend`, `Earthbend`, `
 - **6 recent-set mechanic suites (64 `@Test`, 0 existing):** `PrepareTest` (32), `DisturbTest` (13), `WaterbendTest` (8), `EmpowerJaceEffectTest` (5), `OmenCardsTest` (4), `EarthbendTest` (2).
 - **17 recent-set card-subject topic methods (0 existing):** `Magma Pummeler` (4), `The Mechanist, Aerial Artisan` (2), `Radiant Grace` (2), `Serpentine Ambush` (2), `Eagle's Rescue` (1), `Tetsuko Umezawa, Pursuer` (1), `Geistlight Snare` (1), `Wolfkin Outcast` (1), `Esper Origins` (1), `Elrond, Moon-Reader` (1), plus `Scavenger Regent` / `Deathcap Glade` / `Howlpack Piper` catalog-card cases.
 - Before porting: add `scripts/external_census.py` and delete the external guard's `OutOfScope` panic arm, so every later row has a status to land in and each pass ends on a shrinking census.
-- Update `managym/README.md` ledger docs: the ledger now holds whole upstream files as well as selected tests, single-card witnesses go in `cards/tests/cards/<set>.rs`, `out-of-scope` shares the CR ledger's reasons, the census command, and the `cards/tests/cards` bug grep.
+- Match `scripts/external_census.py` output to the documented contract in `managym/README.md` (and keep `managym/README.md` / `managym/cards/tests/cards/README.md` aligned if anything shifts).
 - Verify with the First-slice demo commands above.
 
 ### Pass 2 — High-complexity older dedicated XMage card files (84 new scenarios across 13 files)

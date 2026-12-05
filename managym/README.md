@@ -582,61 +582,105 @@ When adding or updating CR example tests:
 
 ### External-engine rules scenarios ledger
 
-The ledger maps selected tests from three pinned suites to managym rules
-witnesses. The Comprehensive Rules and Oracle rulings decide the expected
-outcome. For example, CR 510.1c allows free combat damage assignment even
-when an older upstream test expects blocker ordering.
+The ledger maps whole-file catalog coverage from XMage and Forge — every XMage
+test file named for a catalog card, the six recent-set mechanic suites, and
+every Forge rules or simulation test file naming a catalog card — plus selected
+rules scenarios from XMage, Forge and Phase to managym witnesses. The
+Comprehensive Rules and Oracle rulings decide the expected outcome. For example,
+CR 510.1c allows free combat damage assignment even when an older upstream test
+expects blocker ordering.
 [Scenario ledger](tests/fixtures/external_scenarios.jsonl) ·
 [Comprehensive Rules effective 2026-11-06](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt) ·
 [XMage](https://github.com/magefree/mage/tree/2fa03deedc0950efa2a41563ea01c86823962524) ·
 [Forge](https://github.com/Card-Forge/forge/tree/068513f95dba4820cd02d9c7c96581559f364fda) ·
 [Phase](https://github.com/phase-rs/phase/tree/9afbeabdbb819761a01ea3b4b3267247befe4f8d)
 
+Run the offline guard in debug from the repository root. After adding a card
+batch, run `scripts/external_census.py` (stdlib only, no native rebuild, not
+part of CI) to check whether every `@Test` in whole-file scope has a ledger
+row; on first run it creates gitignored sparse checkouts at the pinned commits
+under `.cache/external/` (needing network once) and reads them offline
+afterward.
+
+```bash
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  --test rules_tests -E 'test(external_scenarios)' --test-threads 2
+uv run --no-project python scripts/external_census.py
+```
+
+```text
+    PASS [   0.02s] managym::rules_tests rules::external_scenarios_ledger::external_scenarios_ledger_is_valid
+     Summary [   0.03s] 1 test run: 1 passed, 0 skipped
+
+catalog: 1838 non-basic cards
+whole-file scope: 92 files, 391 tests (xmage 301, forge 90)
+missing ledger rows: 0
+```
+
+If any whole-file upstream `@Test` lacks a row, `scripts/external_census.py`
+prints each missing `(engine, source_file, source_test)` and exits nonzero.
+Selected topic-file and Phase rows stay curated in the ledger and are verified
+by the offline guard.
+
 Each JSON line identifies one upstream test by `(engine, source_file,
 source_test)`. Use `xmage`, `forge` or `phase` for the engine. Copy the
 repository-relative path and test name from the pinned revision. Record the CR
-subrule in `rule` and describe the behavior in a one-line `summary`. Sort rows by
-numeric rule, then by engine, path and test name.
+subrule the scenario turns on in `rule` (also for single-card rows; find a
+card's rows by `source_file`) and describe the behavior in a one-line
+`summary`. Sort rows by numeric rule, then by engine, path and test name.
 
 ```json
 {"engine":"forge","source_file":"forge-gui-desktop/src/test/java/forge/game/combat/PlayerMustAttackTest.java","source_test":"neverRequiredToPayForAnAttack","rule":"508.1d","status":"needs","needs":["player-must-attack"],"summary":"A player may declare no attackers when their only attack would require paying a cost."}
 {"engine":"xmage","source_file":"Mage.Tests/src/test/java/org/mage/test/combat/FirstStrikeTest.java","source_test":"firstStrikeLostMidCombat","rule":"702.7c","status":"tested","test":"rules::cr_702_keywords::cr_702_7c_losing_first_strike_after_first_damage_step_skips_regular_damage","summary":"A creature that loses first strike after dealing first-strike damage deals no regular combat damage."}
+{"engine":"xmage","source_file":"Mage.Tests/src/test/java/org/mage/test/cards/cost/kicker/GatekeeperOfMalakirTest.java","source_test":"testCard","rule":"702.33e","status":"tested","test":"cards::zen::gatekeeper_of_malakir_triggers_only_when_kicked","summary":"Paying the kicker cost enables the creature's enters trigger, which makes the targeted player sacrifice a creature."}
+{"engine":"xmage","source_file":"Mage.Tests/src/test/java/org/mage/test/multiplayer/BloodchiefAscensionTest.java","source_test":"test_BloodchiefAscension_DieBeforeEndTurn","rule":"800.4j","status":"out-of-scope","reason":"multiplayer","summary":"A turn continues to completion without an active player after that player leaves a multiplayer game."}
 ```
 
-- **`tested`** names an unconditional `#[test]` in a registered module.
+- **`tested`** — names an unconditional `#[test]` in a registered module.
   Reuse a `rules::<module>::<test>` or `cards::<set>::<test>` witness whenever
-  it covers the scenario. Several rows can share it. File new witnesses by rule
-  and behavior in `tests/rules/cr_<section>_*.rs`. Use catalog cards or
-  scenario-local effects. Fix localized engine bugs in `src/flow/`. For a
-  larger divergence, keep the failing assertion and mark the witness
-  `#[ignore = "MTG-<n>: <reason>"]` with its filed Task.
-- **`needs`** lists one or more missing mechanics, subsystems or card
-  definitions as lowercase kebab-case slugs. Reuse slugs across both ledgers
-  so one search finds all affected rules.
+  it covers the scenario; several rows can share one test. Put general and
+  multi-card witnesses in `tests/rules/cr_<section>_*.rs` and single-card
+  witnesses in `cards/tests/cards/<set>.rs`. Use catalog cards or
+  scenario-local effects; substituting an unauthored vanilla or generic-removal
+  dummy is fine when its text is irrelevant, but never weaken an interaction
+  with an unauthored mechanic. Fix localized bugs in `src/flow/` or a single
+  card definition in `cards/src/<set>.rs`. For a larger divergence, file one
+  Task per root cause, keep the failing assertion, and mark the witness
+  `#[ignore = "MTG-<n>: <reason>"]`.
+- **`needs`** — lists one or more missing mechanics, subsystems or substantive
+  unauthored card definitions as lowercase kebab-case slugs (use the mechanic's
+  slug when a mechanic is missing, or the card's name when only the definition
+  is). Reuse slugs across both ledgers so one search finds all affected rules.
+  Reserve `needs` for work someone could author.
+- **`out-of-scope`** — carries `reason` for methods inside a covered whole file
+  that are not two-player Magic rules scenarios. Uses `multiplayer` (matching
+  `cr_examples.jsonl`) for multiplayer-only tests and `upstream engine internals`
+  for engine-specific assertions such as XMage turn rollback or Forge
+  cache/serialization checks.
 
-Run these commands from the repository root. The offline guard checks the
-rows and their test references, and requires a tested row from every engine.
+The offline guard checks row order, source uniqueness, status fields, test
+references, and that every engine has at least one tested row.
 [Ledger guard](tests/rules/external_scenarios_ledger.rs)
 
 ```bash
-# Check the external ledger alone, or run all active rules witnesses.
-CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
-  --test rules_tests -E 'test(external_scenarios)' --test-threads 2
+# Run all active rules witnesses, or count ledger rows by rule section, engine and status.
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   --test rules_tests --test-threads 2
-
-# Count scenarios by rule section, engine and status.
 jq -r '[(.rule|split(".")[0]), .engine, .status] | @tsv' \
   managym/tests/fixtures/external_scenarios.jsonl | sort | uniq -c
 
-# Find affected rules across both ledgers (702.19b, 509.3a and 509.3b).
+# Find all rows for one card test file, or affected rules across both ledgers.
+jq -r 'select(.source_file|endswith("/DoublingSeasonTest.java"))|[.source_test,.status,(.test//.reason//(.needs|join(",")))]|@tsv' \
+  managym/tests/fixtures/external_scenarios.jsonl
 jq -r 'select(.needs|index("multi-blocking")?)|.rule' \
   managym/tests/fixtures/{cr_examples,external_scenarios}.jsonl
 
-# Locate filed bugs, then run all ignored rules tests, including older audits.
-git grep -n 'ignore = "MTG-' -- managym/tests/rules
+# Locate filed bugs across both rules and card tests, then run ignored tests.
+git grep -n 'ignore = "MTG-' -- managym/tests/rules managym/cards/tests/cards
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   --test rules_tests --run-ignored only --test-threads 2
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  -p managym-cards --test hob --run-ignored only --test-threads 2
 ```
 
 ### Native allocator
